@@ -7,7 +7,11 @@ The label and the line (C.co.div.smallBasis · smallLine) wait for Jack word for
 - switch off, or on with either key null (the shipped build): every value, chip, mark, 홈 row, sheet and console line exactly as
   on main 5d12ef1 (tests/fixtures/watch_before_small_5d12ef1: main's watch.js and watch.jsx, run beside today's), for every
   stock of the repository's data.json (the daily run's file), the v2 fixture and, when set, $BAEPSAE_WATCH_DATA (a folder
-  with data.json and corp.json, e.g. a data-branch copy);
+  with data.json and corp.json, e.g. a data-branch copy). One exception, #181's (merged after 5d12ef1): on a file with fcurTot,
+  홈's row of a PBR condition on a converted PBR carries #181's line, which main cannot draw, so main's rows get exactly that
+  line where #181 draws it before they are compared; a copy with #181's numbers stripped (what the old app does: repair.js
+  fcurTotStrip) is compared with nothing added. The sheets here are drawn without `load`, so #181's sheet line is not in them
+  (#181's own tests cover it);
 - on with both keys (here only, in the test): a Korean stock whose all-holder yield is blank and whose 소액주주 yield the company
   page would show (company.js divSmallView) reads that yield, rounded as the chip shows it, judged and marked like any value,
   labelled "{y} · {smallBasis}" on the chip, in the sheet and on 홈's row, with smallLine once under its card;
@@ -30,7 +34,7 @@ V2 = os.path.join(ROOT, "src", "v2")
 OLD = os.path.join(ROOT, "tests", "fixtures", "watch_before_small_5d12ef1")     # main 5d12ef1: watch.js · watch.jsx before this change
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 MODS = {"Wt": "src/v2/watch.js", "Wx": "src/v2/watch.jsx", "E": "src/v2/engine.js", "K": "src/v2/company.js", "SC": "src/v2/smallcfg.js",
-        "CP": "src/copy/v2.js"}
+        "CP": "src/copy/v2.js", "FN": "src/v2/fixnote.jsx", "CF": "src/v2/cofmt.js", "FC": "src/v2/fcur.js", "RP": "src/repair.js"}
 _B = {}
 IMPORT = re.compile(r'from "(\.\.?/[^"]+)"')
 
@@ -98,7 +102,7 @@ def cleanup():
 HEAD = """
 import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h, Fragment } from 'react';
 import fs from 'fs';
-const { Wt, Wx, Wt0, Wx0, E, K, SC, CP } = B; const C2 = CP.C;
+const { Wt, Wx, Wt0, Wx0, E, K, SC, CP, FN, CF, FC, RP } = B; const C2 = CP.C;
 const logs = []; console.warn = (m) => logs.push(String(m)); console.info = (m) => logs.push(String(m));
 const P = __PROP__;
 const set = (on, basis, line) => { SC.SMALL_YIELD.on = on; C2.co.div.smallBasis = basis; C2.co.div.smallLine = line; };
@@ -147,15 +151,20 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
     TPC and stocks whose yield shows: #206 review S1), screens and console lines for every
     stock in the file (plus a TPC로보틱스-shaped row, so a 소액주주 candidate is always there; the screens hold every Korean stock with a
     blank all-holder yield, a reason mark or a 소액주주 field, and 300 others). Control: on with both lines, the only
-    values that change are the 배당수익률 of the stocks divSmallView gives a 소액주주 yield, and the screen shows it."""
+    values that change are the 배당수익률 of the stocks divSmallView gives a 소액주주 yield, and the screen shows it.
+    #181: on the file as published, main's 홈 rows get #181's line exactly where #181 draws it (and nowhere else); on a copy with
+    #181's numbers stripped (repair.js fcurTotStrip), nothing is added (asked Jack 12-04; listed under 안전 규칙 변경)."""
     dp, cp = os.path.join(folder, "data.json"), os.path.join(folder, "corp.json")
     got = run(f"""
       const RAW = fs.readFileSync({json.dumps(dp)}, 'utf8');
       const CO = fs.existsSync({json.dumps(cp)}) ? JSON.parse(fs.readFileSync({json.dumps(cp)}, 'utf8')) : {{ companies: [] }};
-      // #181 (merged after this test): a US stock whose PBR is converted from company totals (data.json fcurTot) gets #181's line in the
-      // sheets and on 홈's row. The frozen copy of main (5d12ef1) predates #181 and cannot draw it. So: on the file as published, everything
-      // must still be exactly main's once that one line (data-ui-v2="fcur-tot", text only) is taken out of today's pages; on a copy with only
-      // fcurTot removed, everything must be exactly main's with nothing taken out (asked Jack 12-04; listed under 안전 규칙 변경).
+      // #181 (merged after this test): a 홈 row for a PBR condition on a PBR converted from company totals (data.json fcurTot has 'pbr')
+      // carries #181's line (watch.jsx WatchHitRows: FcurTotLine right after the hit line). The frozen copy of main (5d12ef1) predates
+      // #181 and cannot draw it. So: on the file as published, main's rows get exactly that line, rendered by #181's own FcurTotLine, in
+      // that place of exactly those rows, and then everything (values, states, hits, marks, lines, console lines and every page) must be
+      // the same; on a copy with #181's numbers stripped as the old app strips them (repair.js fcurTotStrip), nothing is added. The sheets
+      // below are drawn without `load`, so #181's sheet line is not in them here (#181's own tests cover it). Asked Jack 12-04; listed
+      // under 안전 규칙 변경.
       const prep = (D) => {{
         if (!D.divCheck) D.divCheck = {{ v: 1 }};                     // the fixture predates the split check: read it as an exact file
         D.stocks = D.stocks.filter((s) => s.t !== '048770').concat([tpc()]);
@@ -180,7 +189,7 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
           const marks = [...W.watchMarks({{ watch }}, fresh)];
           const lines = hits.map((x) => W.hitText(x.k, x.v, x.val, x.s.cls === 'us'));
           W.watchGuardNote({{ watch }}, loadOf(D, CO, true));
-          const html = {{ screen: rowsOf.screen(fresh, onScreen), staleScreen: rowsOf.screen(stale, onScreen), rows: rows(X, hits, fresh),
+          const html = {{ screen: rowsOf.screen(fresh, onScreen), staleScreen: rowsOf.screen(stale, onScreen), rows: (rowsOf.rows || ((xs, l) => rows(X, xs, l)))(hits, fresh),
             sheets: someSmall.map((t) => sheet(X, fresh, watch, t)), emptySheets: Object.keys(emptyDy).map((t) => sheet(X, fresh, emptyDy, t)),
             typedSheets: yShown.slice(0, 10).map((s) => sheet(X, fresh, watch, s.t)) }};
           // the watch list's own console lines (other modules say some things once per run: not this change's)
@@ -188,27 +197,34 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
           return JSON.stringify({{ vals, st, hits: hits.map(hitRow), marks, lines, said, html }});
         }};
         const now = () => snap(Wt, Wx, {{ screen }}), main = () => snap(Wt0, Wx0, {{ screen: screen0 }});
-        return {{ now, main, fresh, stocks, watch, someSmall, yShown }};
+        const main181 = () => snap(Wt0, Wx0, {{ screen: screen0, rows: rows181 }});
+        return {{ now, main, main181, fresh, stocks, watch, someSmall, yShown }};
       }};
-      // #181's line: one element with data-ui-v2="fcur-tot" and only text inside; count what was taken out
-      let cut = 0;
-      const cutLine = (h) => h.replace(/<(\\w+)[^<>]*\\bdata-ui-v2="fcur-tot"[^<>]*>[^<>]*<\\/\\1>/g, () => {{ cut += 1; return ''; }});
-      const walk = (v) => (typeof v === 'string' ? cutLine(v) : Array.isArray(v) ? v.map(walk)
-        : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, w]) => [k, walk(w)])) : v);
-      const unTot = (x) => {{ const o = JSON.parse(x); o.html = walk(o.html); return JSON.stringify(o); }};
+      // main's 홈 rows, one hit at a time, with #181's line added right after the hit line of a PBR condition on a converted PBR
+      // (the row's inner block is <span style="flex:1;min-width:0"> + the title span + the hit-line span: both hold text only)
+      let ins = 0, lost = 0;
+      const rows181 = (hits, load) => hits.map((x) => {{
+        const one = rows(Wx0, [x], load);
+        if (!(x.k === 'pbrBelow' && FC.fcurTotOf(x.s).includes('pbr'))) return one;
+        const line = renderToStaticMarkup(h(FN.FcurTotLine, {{ s: x.s, md: CF.priceMd(load, x.s), fields: ['pbr'] }}));
+        const a = one.indexOf('<span style="flex:1;min-width:0">');
+        const b = a < 0 ? -1 : one.indexOf('</span>', one.indexOf('</span>', a) + 7);
+        if (b < 0) {{ lost += 1; return one; }}
+        if (line) ins += 1;
+        return one.slice(0, b + 7) + line + one.slice(b + 7);
+      }}).join('');
       const res = {{}};
       {{
         const A = prep(JSON.parse(RAW));
         for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
                               ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
-          cut = 0; set(...a); const x = unTot(A.now()); const n = cut; set(false, null, null); const y = A.main();
-          res['asIs_' + k] = {{ same: x === y, len: x.length, cut: n, mainHasIt: y.includes('fcur-tot') }};
+          ins = 0; lost = 0; set(...a); const x = A.now(); set(false, null, null); const y = A.main181();
+          res['asIs_' + k] = {{ same: x === y, len: x.length, ins, lost }};
         }}
       }}
       const D = JSON.parse(RAW);
-      let noTot = 0;
-      for (const s of D.stocks) if ('fcurTot' in s) {{ delete s.fcurTot; noTot += 1; }}
-      res.noTot = noTot;
+      res.stripped = RP.fcurTotStrip(D.stocks).length;              // #181's numbers taken out as the old app takes them out
+      res.leftTot = D.stocks.filter((s) => 'fcurTot' in s).length;
       const {{ now, main, fresh, stocks, watch, someSmall, yShown }} = prep(D);
       for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
                             ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
@@ -227,9 +243,9 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
     for k in ("off", "onNoBasis", "onNoLine", "wordsOff", "onNoWords"):
         assert got[k]["same"] is True and got[k]["len"] > 10000, (name, k, got[k])
         a = got["asIs_" + k]
-        assert a["same"] is True and a["len"] > 10000 and a["mainHasIt"] is False, (name, "as published", k, a)
-        # the line is taken out only where the file has fcurTot (the fixture has none; today's file has some)
-        assert (a["cut"] > 0) == (got["noTot"] > 0), (name, "as published", k, a, got["noTot"])
+        # main + #181's line where #181 draws it == today, everything compared (a["ins"]: rows that got the line)
+        assert a["same"] is True and a["len"] > 10000 and a["lost"] == 0, (name, "as published", k, a)
+    assert got["leftTot"] == 0, got
     c = got["control"]
     assert c["n"] > 100 and c["small"] >= 1 and c["yShown"] >= 10, c
     assert c["changed"] == c["want"] and "048770|dyAtLeast" in c["want"], c
