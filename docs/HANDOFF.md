@@ -7,7 +7,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-03 KST — read this first)
 
-**Korean split problems blank the stock themselves (#PR, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
+**Korean split problems blank the stock themselves (#211, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
 change, no new wording; live once it merges, from the next publish):** Jack's answer 4 of 12-03 (verbatim): "(a) and (b): the check
 blanks that stock itself and warns. Stop the publish only for a must-have stock or more than 5 in one run. (c) warns." Before
 data.json is written, the run now re-checks (a) today's new Korean split rows against the gate's three checks (`kr_split_rc_pass`:
@@ -91,7 +91,7 @@ stopped by the 16 row — whether this row should stop the publish is Jack's cal
 **Open (asked Jack 11-28):** a holding bought before an unconfirmed split still shows its value at the old count — blanking it needs
 a new totals line (draft in the PR). Answered 12-03 (answer 4): a failed receipt check on a new row and a stock not blanked are
 blanked by the run itself and warn (the publish stops for a must-have stock or more than 5 in a run); a vanished `nofile` record
-warns (#PR, top of this section). Waiting for Jack: should a number left behind, a bad row left in the file, a broken record or
+warns (#211, top of this section). Waiting for Jack: should a number left behind, a bad row left in the file, a broken record or
 a check that stops reading stop the publish (they warn today)? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
 it plugs in.
 
