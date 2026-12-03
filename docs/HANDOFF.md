@@ -9,7 +9,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 **Usage rules (#209, Jack 2026-12-03; CLAUDE.md rule 7):** Opus 5.5 Extra high for building and every review; no Fable for anything until Jack says so (he runs one Fable check near the end). One reviewer per PR; a second round only on the fixes, only after a blocker. At most 2 helpers at once, no polling, scheduled check-ins only around the daily publish, one update to Jack a day. Jack says when to stop for the week. This replaces the older usage limits further down in § 0 (helpers, updates a day, Fable). Resumed 12-03 after the 11-28 pause; the 12-01, 12-02 and 12-03 publishes all passed the gate on their own.
 
-**소액주주 yield switched on (#PR, branch `claude/small-yield-on`, 2026-12-03; app only):** Jack 12-03, answer 7 (verbatim): "label
+**소액주주 yield switched on (#210, branch `claude/small-yield-on`, 2026-12-03; app only):** Jack 12-03, answer 7 (verbatim): "label
 "소액주주 기준"; line "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요."" (his edit: "1주 배당" →
 "1주당 배당금"). `src/v2/smallcfg.js` `SMALL_YIELD.on` is true and `C.co.div.smallBasis` · `smallLine` carry the two lines (approved rows in
 `docs/tasks/v18.3-approved-in-chat.md`). From the deploy, a 차등배당 company whose all-holder yield is hidden (TPC로보틱스, 048770, on the
