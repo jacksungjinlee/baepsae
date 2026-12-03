@@ -68,7 +68,7 @@ Report right after."
 6. One version per PR. Small and reviewable beats big.
 7. Models and usage (Jack, 2026-12-03; replaces the reviewer mix of 2026-11-12):
    - Opus 5.5 at Extra high for building and for every review. No Fable for anything, reviews and audits included,
-     until Jack says so; he runs one Fable check near the end himself.
+     until Jack says so. He'll run one Fable check near the end, using his reset.
    - Fresh-eyes review: one Opus 5.5 Extra high reviewer per PR, whatever the PR touches (pipeline, gate, workflows,
      money, the daily run's test scripts and CI included). A second round reviews only the fixes, and runs only if
      round 1 found a blocker. If round 2 still finds a blocker, stop and ask Jack.
@@ -76,6 +76,7 @@ Report right after."
    - At most 2 helpers at once. No polling. Scheduled check-ins only around the daily publish. One update to Jack a
      day: after-merge summaries and questions go into it (an emergency fix is still reported right after).
    - Jack says when to stop for the week.
+
    Kept from Jack's answers of 2026-11-12:
    - Helpers that write or judge something but don't build or review (Korean text drafts, judging screenshots,
      diagnosing a failed run) run on Opus 5.5 at Extra high, set explicitly. When unsure, Extra high. Helpers with no
@@ -151,13 +152,13 @@ stop and report.
 - print or move secrets.
 
 **After every merge:**
-1. Watch the next relevant workflow run until it finishes. Start one yourself if the change needs it, following the
+1. Look at the next relevant workflow run once it has finished (no polling, rule 7). Start one yourself if the change needs it, following the
    DART rule above.
 2. Check the live site yourself (https://jacksungjinlee.github.io/baepsae/): search 005930 and 현대차, open every tab,
    check the dates.
 3. If anything is wrong, revert the merge right away (a revert PR that you merge once CI is green and the other merge
    checks pass; its review comes afterwards, rule 7), tell Jack what happened, then fix forward in a new PR.
-4. Send Jack a 3–6 line plain-English summary: what changed for users, what you checked, anything he should look at
+4. In the day's one update (rule 7), give Jack a 3–6 line plain-English summary: what changed for users, what you checked, anything he should look at
    on his phone.
 
 **Keep `docs/CHANGELOG.md`:** one line per merge — KST date, PR number, plain-English summary — so Jack and his
@@ -267,7 +268,7 @@ after it merges and what comes next.
 
 ## When you finish a task
 
-Tell Jack, in plain English:
+Tell Jack, in plain English, in the day's one update (rule 7):
 - what changed;
 - what you could not do and why;
 - the PR number and whether it is merged (and if not, the one yes/no question you need answered);
