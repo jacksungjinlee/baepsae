@@ -20,7 +20,8 @@ stopped step (`err`) or a row that stops reading only warn; whether they should 
 Files without `splitBlank` (the site's file until the first publish after merge) pass the new row, so the deploy and watchdog
 checks are unchanged. (c) still only warns;
 answer 5 (the DART reader row) stays a warning. 한화's 12-03 rule (a share change without a price jump is never a split) was already
-how the code works; a new test pins it end to end. Today's published data (12-02) would blank nothing new. **Next:** 무상증자, as below.
+how the code works; a new test pins it end to end. 한화 itself did jump on 8/25 (last close before the halt 83,800원, base
+100,600원; a company split with 감자), so its numbers stay blank (RUNBOOK § Korean stock splits). Today's published data (12-02) would blank nothing new. **Next:** 무상증자, as below.
 
 **Usage rules (#209, Jack 2026-12-03; CLAUDE.md rule 7):** Opus 5.5 Extra high for building and every review; no Fable for anything until Jack says so (he runs one Fable check near the end). One reviewer per PR; a second round only on the fixes, only after a blocker. At most 2 helpers at once, no polling, scheduled check-ins only around the daily publish, one update to Jack a day. Jack says when to stop for the week. This replaces the older usage limits further down in § 0 (helpers, updates a day, Fable). Resumed 12-03 after the 11-28 pause; the 12-01, 12-02 and 12-03 publishes all passed the gate on their own.
 

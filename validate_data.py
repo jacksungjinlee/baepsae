@@ -4696,25 +4696,35 @@ def _check_kr_split_blank(rep, data, mode, rule):
         rep.add(KR_SPLIT_BLANK_ROW, True, "splitBlank 없음 (2026-12-03 전 파일 — 확인할 기록이 없어요)", rule)
         return
     fails, warns = [], []
-    new_bad = kr_split_new_bad(data)
-    if new_bad:
-        warns.append(f"!! 세 확인이 맞지 않는 새 줄이 실렸어요 {len(new_bad)}: " + ", ".join(new_bad[:KR_SPLIT_SHOW]) + (" …" if len(new_bad) > KR_SPLIT_SHOW else "")
-                     + " (파이프라인이 싣지 않고 그 종목을 비웠어야 해요 — 실행 기록을 보세요)")
-    if shape:
-        warns.append(f"!! 기록 모양이 잘못됐어요 ({' · '.join(shape)}) — 읽을 수 있는 줄로만 셌어요")
-    rows = rec.get("rows") or []
-    info = data.get("splitsKr") if isinstance(data.get("splitsKr"), dict) else {}
-    nf_keys = {(x[0], x[1]) for x in _nofile_rows(info)[0] if len(x) > 1}
-    unlinked = [f"{x[0]} {x[2]}" for x in rows if x[1] == "rc" and (x[0], x[2]) not in nf_keys]
-    if unlinked:
-        warns.append(f"!! 싣지 않은 새 줄이 nofile 에 없어요 {len(unlinked)}: " + ", ".join(unlinked[:KR_SPLIT_SHOW]) + " (그 종목의 숫자가 비지 않았을 수 있어요)")
-    by = {s.get("t"): s for s in data.get("stocks", []) if isinstance(s, dict)}
+    rows = rec.get("rows") or []                    # _blank_rec 가 고른 읽을 수 있는 줄 ([코드, 까닭, 날짜]) 만
+    # Jack 의 둘 (필수 종목 · KR_SPLIT_BLANK_MAX 초과) 을 먼저 세요: 아래 경고만 하는 확인이 멈춰도 그 실패는 경고로 바뀌지 않아요 (#211 리뷰 ·
+    # 실패 조건은 그대로 둘뿐이에요).
     codes = list(dict.fromkeys(x[0] for x in rows))
     must = [t for t in codes if t in KR_SPLIT_MUST]
-    if must:
-        (warns if live else fails).append(f"필수 종목 {len(must)}: " + ", ".join(f"{t} {(by.get(t) or {}).get('nk', '')}".strip() for t in must))
-    if len(codes) > KR_SPLIT_BLANK_MAX:
-        (warns if live else fails).append(f"{len(codes)}종목 > {KR_SPLIT_BLANK_MAX} (한 실행에 많아요 — 검사나 공시 읽기가 깨졌을 수 있어요)")
+    try:
+        by = {s.get("t"): s for s in data.get("stocks", []) if isinstance(s, dict)}
+    except Exception:                               # 종목 이름만 못 붙여요 (실패 · 경고 판단은 코드로 해요)
+        by = {}
+    must_msg = (f"필수 종목 {len(must)}: " + ", ".join(f"{t} {(by.get(t) or {}).get('nk', '')}".strip() for t in must)) if must else None
+    many_msg = f"{len(codes)}종목 > {KR_SPLIT_BLANK_MAX} (한 실행에 많아요 — 검사나 공시 읽기가 깨졌을 수 있어요)" if len(codes) > KR_SPLIT_BLANK_MAX else None
+    new_bad, unlinked = [], []
+    try:
+        new_bad = kr_split_new_bad(data)
+        if new_bad:
+            warns.append(f"!! 세 확인이 맞지 않는 새 줄이 실렸어요 {len(new_bad)}: " + ", ".join(new_bad[:KR_SPLIT_SHOW]) + (" …" if len(new_bad) > KR_SPLIT_SHOW else "")
+                         + " (파이프라인이 싣지 않고 그 종목을 비웠어야 해요 — 실행 기록을 보세요)")
+        if shape:
+            warns.append(f"!! 기록 모양이 잘못됐어요 ({' · '.join(shape)}) — 읽을 수 있는 줄로만 셌어요")
+        info = data.get("splitsKr") if isinstance(data.get("splitsKr"), dict) else {}
+        nf_keys = {(x[0], x[1]) for x in _nofile_rows(info)[0] if len(x) > 1}
+        unlinked = [f"{x[0]} {x[2]}" for x in rows if x[1] == "rc" and (x[0], x[2]) not in nf_keys]
+        if unlinked:
+            warns.append(f"!! 싣지 않은 새 줄이 nofile 에 없어요 {len(unlinked)}: " + ", ".join(unlinked[:KR_SPLIT_SHOW]) + " (그 종목의 숫자가 비지 않았을 수 있어요)")
+    except Exception as e:                          # 경고만 (그 확인을 실패로 할지는 Jack 이 따로 정해요) · Jack 의 둘은 위에서 이미 셌어요
+        warns.append(f"!! 확인하다 멈췄어요 ({type(e).__name__}) — 새 줄 · nofile 확인을 마치지 못했어요")
+    for m in (must_msg, many_msg):
+        if m:
+            (warns if live else fails).append(m)
     if rec.get("err"):
         warns.append("!! 비우는 단계가 오류로 멈췄어요 (실행 기록을 보세요 · 남은 숫자는 위 '비움' 줄이 경고해요)")
     names = [f"{x[0]} {(by.get(x[0]) or {}).get('nk', '')} ({KR_SPLIT_BLANK_WHY.get(x[1], x[1])} · {x[2]})".replace("  ", " ") for x in rows]

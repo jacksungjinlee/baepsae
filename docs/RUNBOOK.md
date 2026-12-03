@@ -3807,7 +3807,10 @@ Appendix 1 line for it (`split applied` / `merge applied`).
       looked at again next run), so `mark_split_nofile` blanks the stock like any unconfirmed split, and the run logs
       `!! 한국 주식 분할 — 세 확인이 관문의 확인과 맞지 않아 싣지 않은 새 줄 n …`. A row already published is never taken out
       (the rule above), so a carried row with a bad receipt still only warns in **한국 주식 분할 (splitsKr · 경고만)**. An
-      `rc` entry is not counted in `runNew` (the 16 row); the 5-stock limit below counts it.
+      `rc` entry is not counted in `runNew` (the 16 row); the 5-stock limit below counts it. Because the row is not published,
+      the app does not apply that split to holdings recorded before it (the same as any unconfirmed split: the open 11-28 item
+      in HANDOFF § 0). An `rc` entry whose event is older than the stock's series is listed and counted although nothing was
+      left to blank.
     - (b) `kr_split_hide_guard` (in `main`, after the bonds and funds are fetched, before the scores and corp.json, which copies
       the rows) finds every stock the blanking row would call a leftover: a non-must-have stock (`cls` kr, funds included)
       with a `nofile` event 0–3×365 days before `pxDate` and no `spNo` that late (`nf`: marked with that date and blanked as
@@ -3826,7 +3829,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
       may not be blanked), a malformed record (counted from its readable rows), `err` (the blanking step stopped), or the row
       stopping while it reads. The blanking row above still only warns on a number left behind (data.json or corp.json), the
       same with or without the record. Whether the leftover, bad-row, malformed-record and stopped-reading cases should stop
-      the publish is waiting for Jack's decision (a gate change, his call); until he decides, they warn.
+      the publish is waiting for Jack's decision (a gate change, his call); until he decides, they warn. Jack's two are
+      counted first, so a warn-only check that stops reading never turns their FAIL into a WARN (#211 review).
     - **A file without `splitBlank`** (published before this change: the site's file the deploy and watchdog check right after
       the merge): the new row passes ("splitBlank 없음 …"), the blanking row warns as before, nothing crashes.
     - (c) **공시로 확인하지 못한 분할 기록 이어짐 (경고만)** is unchanged (Jack: "(c) warns"). Answer 5: the DART reader row stays
@@ -3840,9 +3844,13 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   - **A share-count change without a price jump is never a split** (Jack, 2026-12-03, 한화: "Make #186 treat a share-count
     change as a split only when the price also jumps on that date; a change without a jump is a cancellation."). Every path
     needs the base price to move by the ratio on that date (`kr_split_event`, `kr_split_market_checks`, `kr_split_market_whole`,
-    `kr_split_pairs`); `tests/test_kr_split_blank.py` pins it end to end (no candidate, no `nofile`, no `spNo`). 한화 000880
-    2026-08-25 did jump (83,800원 → base 100,600원, shares ×3/4: a company split with 감자, not a treasury-share cancellation),
-    so its blanks stay.
+    `kr_split_pairs`); `tests/test_kr_split_blank.py` pins it end to end (no candidate, no `nofile`, no `spNo`) on 한화's real
+    share counts and pre-halt close with the base price held flat, and checks the real base price as a control. 한화 000880
+    2026-08-25 did jump (Naver and Yahoo daily prices, read 2026-12-03: last close before the 7/30–8/24 halt 83,800원, base
+    100,600원 on 8/25, +20%; Yahoo records a 0.756 split that day; DART 2026-01-14 회사분할결정 and 감자결정), shares ×3/4: a
+    company split with 감자, not a treasury-share cancellation, so its blanks stay. A plain 3:4 병합 would move the base about
+    +33%; the 병합 check accepts ½–2× of the ratio because the re-listing day's opening auction sets the base
+    (`KR_SPLIT_AUCTION_BAND`), and here part of the company was split off as well.
 - **data.json carries codes, never text** (#186 review): the gate's text row fails on words like "None" or "nan" anywhere in
   the file, and a cached reason would repeat every day. `out`, `fail`, `held` and `late` keep the 30 most recent rows, with
   the full counts in `outN`, `failN`, `heldN`.

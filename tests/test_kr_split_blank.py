@@ -145,6 +145,28 @@ def test_a_recent_market_candidate_that_fails_the_receipt_is_kept_for_the_next_r
     assert info["nofile"] == [[t, d, 5.0, "rc"]] and [p[:2] for p in info["pend"]] == [[t, d]]
 
 
+def test_a_a_refused_fixed_table_row_is_blanked_and_recorded_too(monkeypatch):
+    """#211 리뷰 S3 (A): 고정 표 (KR_SPLIT_OVERRIDES) 의 오늘 새 줄도 세 확인이 맞지 않으면 싣지 않고 nofile (rc) · _rc 에 남아 그 종목을 비워요 —
+    고정 표의 사건이라고 nofile 에서 빼지 않아요 (`not rc_row`)."""
+    t = kr_codes(1)[0]
+    ev = {"r": 5.0, "close": 25000.0, "base": 5000.0, "sa": 1_000_000.0, "sb": 5_000_000.0, "dl": D, "rc": "20261001000001"}
+    monkeypatch.setattr(F, "KR_SPLIT_OVERRIDES", {**F.KR_SPLIT_OVERRIDES, (t, D): (5.0, "시험 줄")})
+    monkeypatch.setattr(F, "KR_SPLIT_OVERRIDE_EVIDENCE", {**F.KR_SPLIT_OVERRIDE_EVIDENCE, (t, D): ev})
+    run = lambda: F.kr_splits_fields(None, K.kr_rows(t), [], K.FakeDart(), K.TODAY, seed=[], cmap={t: "C1"})   # noqa: E731
+    rows, info = run()                                                                # 대조: 맞으면 고정 줄로 실려요
+    assert [t, D, 5.0] in rows and [t, D, 5.0] in info["new"] and info["nofile"] == [] and info["_rc"] == []
+    assert any(x[:5] == [t, D, 5.0, "fixed", "KR_SPLIT_OVERRIDES"] for x in info["rows"])
+    drift_px(monkeypatch)
+    rows, info = run()
+    assert [t, D, 5.0] not in rows and [t, D, 5.0] not in info["new"] and not any(x[0] == t for x in info["rows"])
+    assert info["nofile"] == [[t, D, 5.0, "rc"]] and info["_rc"] == [[t, D]]
+    cur, prev, final, hide = published(info["nofile"], rc=info["_rc"])
+    s = next(x for x in cur["data"]["stocks"] if x["t"] == t)
+    assert s["spNo"] == D and all(k not in s for k in V.PX_BAD_DATA) and hide == []
+    rep = T196.check(cur, prev, final)
+    assert not rep.failed and status(rep, ROW) == "WARN", rep.table()
+
+
 def test_the_gate_warns_on_a_bad_new_row_left_in_a_file_with_the_record():
     """splitBlank 기록이 있는 파일에 세 확인이 맞지 않는 오늘 새 줄이 실렸으면 이 줄도 경고 (파이프라인이 싣지 않았어야 해요 · 발행을 막을지는 Jack 이
     따로 정해요) · 기록이 없는 예전 파일은 예전처럼 '한국 주식 분할' 줄의 경고만."""
@@ -215,6 +237,35 @@ def test_one_stock_counts_once_and_the_count_comes_from_this_runs_record():
     prev["data"]["splitsKr"] = {"nofile": [[t, D, 5.0, "nodoc"] for t in codes]}
     rep = T196.check(cur, prev, final)
     assert not rep.failed and status(rep, ROW) == "PASS" and T196.row(rep, ROW)[1] == "이 실행 0종목 (없음)", rep.table()
+
+
+@pytest.mark.parametrize("n, extra, want", [(3, 3, "WARN"), (5, 1, "WARN"), (6, 2, "FAIL")])
+def test_the_gate_counts_stocks_not_rows(n, extra, want):
+    """#211 리뷰 S3 (E): 관문도 서로 다른 종목 수로 세요 — 한 종목에 rc 와 left 두 줄이 있어도 하나 (3종목 · 6줄은 경고 · 5종목 · 6줄도 경고)."""
+    codes = kr_codes(n)
+    cur, prev, final, _h = published([[t, D, 5.0, "rc"] for t in codes], rc=[[t, D] for t in codes])
+    cur["data"]["splitBlank"] = {"v": 1, "n": n, "rows": [[t, "rc", D] for t in codes] + [[t, "left", D] for t in codes[:extra]]}
+    assert len(cur["data"]["splitBlank"]["rows"]) == n + extra
+    rep = T196.check(cur, prev, final)
+    assert status(rep, ROW) == want and T196.row(rep, ROW)[1].startswith(f"이 실행 {n}종목: "), rep.table()
+    assert [r[0] for r in rep.failed] == ([ROW] if want == "FAIL" else []), rep.table()
+
+
+@pytest.mark.parametrize("case", ["must", "many"])
+def test_jacks_two_still_stop_the_publish_when_a_warning_check_stops(monkeypatch, case):
+    """#211 리뷰 (작은 것 1): Jack 의 둘 (필수 종목 · 6종목 이상) 은 경고만 하는 확인 (새 줄 · nofile) 보다 먼저 세요 — 그 확인이 멈춰도 실패가 경고로
+    바뀌지 않아요 (멈춘 것은 경고로 남아요)."""
+    codes = ["005930"] if case == "must" else kr_codes(6)
+
+    def boom(_data):
+        raise RuntimeError("시험")
+    monkeypatch.setattr(V, "kr_split_new_bad", boom)
+    cur, prev, final, _h = published([[t, D, 5.0, "rc"] for t in codes], rc=[[t, D] for t in codes])
+    rep = T196.check(cur, prev, final)
+    assert status(rep, ROW) == "FAIL", rep.table()
+    said = T196.row(rep, ROW)[1]
+    assert "확인하다 멈췄어요 (RuntimeError)" in said and (("필수 종목 1: 005930" in said) if case == "must" else ("6종목 > 5" in said)), said
+    assert status(T196.check(cur, None, final, mode="live"), ROW) == "WARN"
 
 
 def test_a_broken_record_and_an_error_warn():
