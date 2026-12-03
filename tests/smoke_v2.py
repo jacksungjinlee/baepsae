@@ -6891,6 +6891,19 @@ SEEN_JS = ("() => { try { const d = JSON.parse(localStorage.getItem('baepsae2.v1
            " catch (e) { return null; } }")
 
 
+def seen_saved(page, what):
+    """Leaving the guide's 기준 step by a way the overlay does not cover (다음, 이전 단계, 다시 시작) ends the guide one render
+    late: the bubble goes at once, with the step it sits on, and only then app.jsx's effect (offStep -> endGuide(true))
+    writes '본 적 있음' (guideSeen) into the store. Reading the store as soon as the bubble is gone can come before that
+    write (2026-11-28: v19.3c 안내 밖 단계 이동 on PR #191's ci; measured here about 5 ms after the bubble, 30-40 ms
+    with the browser 10x slower). Waits up to WAIT for the write; else fails saying it never came. (The bubble's own buttons and
+    Esc end the guide and write the flag in the same render: they need no wait.)"""
+    try:
+        page.wait_for_function(f"() => ({SEEN_JS})() === '1'", timeout=WAIT)
+    except PWTimeout:
+        raise AssertionError(f"{what}: the guide ended, but '본 적 있음' (guideSeen) was not in the store after {WAIT // 1000} s") from None
+
+
 def forget_guide(page):
     """처음 안내를 본 표시를 저장 기록에서 지우고 페이지를 다시 열어요 (앱이 기억한 표시도 새로 읽게)."""
     page.evaluate("() => { const k = 'baepsae2.v1'; try { const d = JSON.parse(localStorage.getItem(k)); if (d) { delete d.guideSeen;"
@@ -7392,9 +7405,11 @@ def scene_v193c_offstep(R, files, width=390):
         page.locator('[data-card="div"] [data-ui-v2="card-inc"]').click()
         bubble(page, 2).click()
         bubble(page, 3)
+        assert seen() is None, "다음 (3/3): '본 적 있음' is already in the store before the click"
         page.evaluate("() => document.querySelector('[data-ui-v2=\"action-bar\"] button:not([disabled])').click()")   # 3/3 에서 아래 띠의 다음
         see(page, C["build"]["s3"]["title"])
         guide_gone(page)
+        seen_saved(page, "다음 (3/3)")                                      # written one render after the bubble goes
         assert seen() == "1"
         page.locator('[data-ui-v2="app-bar"]').get_by_role("button", name=C["build"]["prevStep"]).click()
         see(page, C["build"]["s1"]["title"])
@@ -7403,9 +7418,11 @@ def scene_v193c_offstep(R, files, width=390):
         for name in (C["build"]["restart"], C["build"]["prevStep"]):        # 1/3 에서 다시 시작 · 이전 단계 (말풍선 밖의 단추)
             unseen()
             guide_step1(page, False)
+            assert seen() is None, f"{name}: '본 적 있음' is already in the store before the click"
             page.evaluate("(n) => [...document.querySelectorAll('[data-ui-v2=\"app-bar\"] button, main button')].find((b) => (b.getAttribute('aria-label') || b.textContent.trim()) === n).click()", name)
             see(page, C["build"]["s0"]["title"])
             guide_gone(page)
+            seen_saved(page, name)
             assert seen() == "1", name
             page.locator('[data-deck="income"]').click()                   # 템플릿을 골라도 2/3 이 저절로 뜨지 않아요
             see(page, C["build"]["s1"]["title"])
@@ -13894,6 +13911,20 @@ def chips_of(page):
       [...c.querySelectorAll('[data-ui-v2="watch-chip"]')].map((x) => [x.dataset.k, x.dataset.state, x.textContent])]))""")
 
 
+def watch_cards_shown(page, ts):
+    """관심 종목 (#stocks/watch) draws its title and sub line at once, and its cards only once today's data has loaded
+    (watch.jsx: `ok && order.map(...)`, all in one render). Opened straight at #stocks/watch, the screen can be visible
+    before data.json is in, and chips_of then reads no card (2026-11-28: KeyError '005380' on PR #179's branch, a full run
+    under load). Waits up to WAIT until every code in ts has its card; else fails naming the codes with no card."""
+    try:
+        page.wait_for_function("(ts) => ts.every((t) => !!document.querySelector(`[data-ui-v2=\"watch-card\"][data-t=\"${t}\"]`))",
+                               arg=list(ts), timeout=WAIT)
+    except PWTimeout:
+        have = page.locator('[data-ui-v2="watch-card"]').evaluate_all("(cs) => cs.map((c) => c.dataset.t)")
+        raise AssertionError(f"관심 종목: no card after {WAIT // 1000} s for {[t for t in ts if t not in have]} (cards shown: {have}); "
+                             "the data did not load, or those cards are missing") from None
+
+
 def scene_v196c(R, files, width, dark=False, deck=False):
     """v19.6c 관심 종목 (390 · 320 · 1280 · 어두운 화면): 종목 탭 맨 위 관심 종목 칸(목록이 있을 때만, 5개 · 전체 보기 ›) → 관심 종목 화면
     (#stocks/watch: 제목 · + 추가 · 날짜 줄 · 설명 줄 · 카드 = 마크 · 이름 · 가격 · 오늘 · 조건 칩 · 종 모양 단추 · 아래 줄) · 맞은 조건은 초록 칩과
@@ -14352,6 +14383,19 @@ def tax_screen_common(page, width, today_iso):
     no_hscroll(page, width)
 
 
+def tax_data_in(page):
+    """연말에 확인할 숫자 with today's data in. Its link on 내 수익 shows whatever the data (returns.jsx: it reads the user's own
+    records), so the screen can open before data.json has loaded: its head shows at once, its cards and the footer line only
+    once the data is in (tax.jsx: g · dv · ls and the footer all need load ok, drawn in one render). Counting the cards
+    before that counts none (2026-11-28: v19.6f 상태 div-nofx, a full run under load). Waits up to WAIT for the footer line;
+    else fails saying the data never came in. After it, a card that is absent is absent with the data in."""
+    try:
+        page.locator('[data-ui-v2="tax-footer"]').wait_for(state="visible", timeout=WAIT)
+    except PWTimeout:
+        raise AssertionError(f"연말에 확인할 숫자: no footer line after {WAIT // 1000} s, so the screen never had today's data "
+                             "(its cards are not drawn without it)") from None
+
+
 # ── say-why N-01 · N-02 (2026-11-22): 숨긴 한국 배당수익률의 줄이 관심 종목 · 두 종목 비교에도 (회사 페이지와 같은 줄) ──
 DIV_LINE_KEYS = {"005380": "rightsHidden", "000660": "dataHidden", "035420": "missingHidden"}     # dvLine 2 · 3 · 4
 DIV_LINE_UI = {"rightsHidden": "div-rights-hidden", "dataHidden": "div-data-hidden", "missingHidden": "div-missing-hidden"}
@@ -14424,6 +14468,7 @@ def scene_div_lines(R, files, width, dark=False):
 
     def watch_lines():
         page.locator('[data-ui-v2="watch"]').wait_for(state="visible")
+        watch_cards_shown(page, list(watch))                     # the cards come with the data, after the screen itself
         card = lambda t: page.locator(f'[data-ui-v2="watch-card"][data-t="{t}"]')     # noqa: E731
         ch = chips_of(page)
         sub = page.locator('[data-ui-v2="watch-sub"]').evaluate("(e) => getComputedStyle(e).color")
@@ -14487,6 +14532,126 @@ def scene_div_lines(R, files, width, dark=False):
             view_shot(page.locator('[data-cmp-row="dy"]'), f"compare-{hold_t}")
         assert not R.errors, R.errors[:2]
     R.check(page, S, "두 종목 비교: 숨긴 배당수익률은 – 와 회사 페이지의 그 줄 (후보 3 · 가진 종목 2 · 4) · 보이는 배당수익률은 숫자만", compare_lines)
+    ctx.close()
+    srv.shutdown()
+
+
+# ── 2026-11-23: 파이프라인이 비운 보고서의 주당 배당 (DART 배당 표 안의 어긋남 · data.json dps 없음 + dvLine) ──
+# A: 총액은 있는데 보통주 주당 칸이 0 · '-' (proofSub nodps · 줄 4): 보통주가 받았는지 몰라요 → 자료가 없어요 + 줄 4 (배당을 줘요 아님)
+# B: 주당 칸의 값이 주당 금액이 아님 (와이엔텍 꼴 · proofSub div · 줄 3): 회사는 배당해요 → 배당을 줘요 + 줄 3 · 총액으로 센 배당성향은 그대로
+DIV_BLANK = {"066570": ("missingHidden", 4), "033780": ("dataHidden", 3)}           # fixture 의 배당 회사 둘 (오늘 데이터의 종목이 아니에요)
+
+
+def div_blank_files(files):
+    """fixture 위에: divCheck 가 있는 파일 · 두 배당 회사의 올해 주당 배당을 파이프라인처럼 비우고 (dps 없음 · dps3[0] 빈 칸 · 확인한 해 없음) 표시
+    dvLine 을 달아요 · 그 회사의 corp.json 총액(cash3 · 억원)."""
+    f = daily_files(files)
+    d = f["data.json"]
+    d["divCheck"] = {}
+    by = {x["t"]: x for x in d["stocks"]}
+    cb = {x["t"]: x for x in f["corp.json"]["companies"]}
+    for t, (_, line) in DIV_BLANK.items():
+        s = by[t]
+        assert (s.get("dps") or 0) > 0 and isinstance(s.get("dps3"), list), f"{t}: the fixture has no dividend to blank"
+        s.pop("dps")
+        s.update(dps3=[None] + list(s["dps3"][1:]), dps3a=[None] * 3, dpsF=[None] * 3, divSt="nd", dvLine=line, fy=2025)
+        s.pop("dyt", None), s.pop("dz", None)
+        cb[t].update(cash3=[100.0, 90.0, 80.0], fy=2025, dps3a=[None] * 3, dpsF=[None] * 3, divSt="nd")
+        cb[t].pop("dps", None), cb[t].pop("dyt", None), cb[t].pop("dz", None)
+    return f
+
+
+def scene_div_blank(R, files, width, dark=False):
+    """2026-11-23 (DART 배당 표 안의 어긋남): 파이프라인이 보고서의 주당 배당을 비운 두 회사 — 회사 페이지 (요약의 배당 칸 · 배당 탭) · 관심 종목 ·
+    두 종목 비교가 승인된 줄을 숫자 자리에: A (줄 4) 는 '자료가 없어요' (배당을 줘요 · 배당을 주지 않았어요가 아님 · 배당성향 없음), B (줄 3) 는
+    '배당을 줘요' (총액으로 센 배당성향은 그대로). 12px · 가로 스크롤 없음 · 뱁이 없음 · 화면 모드 · 오류 없음."""
+    S = f"비운 주당 배당의 줄 {width}{' 어두운' if dark else ''}"
+    wide = width >= 1024
+    data = div_blank_files(files)
+    by = {x["t"]: x for x in data["data.json"]["stocks"]}
+    pxd = data["data.json"]["pxDate"]
+    CD, T = C["co"]["div"], CO["tiles"]
+    (a_t, (a_key, _)), (b_t, (b_key, _)) = DIV_BLANK.items()
+    dy = [{"k": "dyAtLeast", "v": 1}]
+    watch = {a_t: {"at": "2026-11-05", "conds": dy}, b_t: {"at": "2026-11-04", "conds": dy}}
+    hold = {"t": b_t, "nk": by[b_t]["nk"], "cls": "kr", "ind": by[b_t].get("ind"), "kind": "core", "target": 1.0, "setAt": "2026-10-01",
+            "plannedQty": 10, "planPx": by[b_t]["price"], "rules": [{"id": "audit", "kind": "sell", "check": "pending"}]}
+    deck = {"id": "dblank", "name": "모양 포트폴리오", "createdAt": "2026-10-01", "planFx": 1300,
+            "settings": {"points": {"value": 3}, "strict": "loose", "maxPct": 100, "amountMan": 1000}, "holdings": [hold], "purchases": []}
+    store = {"v": 2, "decks": [deck], "guideSeen": pxd, "watch": watch}
+    screen = pc_device(width) if wide else {"viewport": {"width": width, "height": 780}, "device_scale_factor": 2}
+    srv, ctx, page, base = R.open(build_site(data), width, init=v196c_seed(store), path="/app.html?dev=1#stocks",
+                                  device={**screen, "color_scheme": "dark" if dark else "light"})
+
+    def check_page(where):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        assert page.evaluate("() => document.documentElement.dataset.theme || ''") in (("dark",) if dark else ("light", "")), where
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"divblank-{where}-{width}{'-dark' if dark else ''}.png"), full_page=True)
+
+    def open_co(code):
+        co_hash(page, f"#stocks/{code}")
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"co-head\"]'); return !!e && e.dataset.t === t; }", arg=code)
+
+    def tile():
+        t = page.locator('[data-ui-v2="co-tile"][data-topic="div"]')
+        t.first.wait_for(state="visible")
+        num = t.locator('[data-ui-v2="tile-number"]')
+        return t.get_attribute("data-rule"), t.locator('[data-ui-v2="tile-phrase"]').inner_text(), num.inner_text() if num.count() else None, t
+
+    def company():
+        wait_ready(page)
+        for code, key, rule, phrase in ((a_t, a_key, "na", T["na"]), (b_t, b_key, "pays", T["div"]["pays"])):
+            open_co(code)
+            got_rule, got_phrase, num, el = tile()
+            assert (got_rule, got_phrase, num) == (rule, phrase, None), (code, got_rule, got_phrase, num)
+            note = el.locator(f'[data-ui-v2="{DIV_LINE_UI[key]}"]')
+            assert note.count() == 1 and note.inner_text() == CD[key], (code, note.count())
+            check_page(f"{code}-summary")
+            co_open_tab(page, code, "div", "kr")
+            dv = page.locator('[data-ui-v2="co-div"]')
+            assert dv.get_attribute("data-rule") == rule, (code, dv.get_attribute("data-rule"))
+            head = page.locator('[data-ui-v2="co-div-head"]')
+            assert head.locator("h2, h3").first.inner_text() == phrase, (code, head.inner_text())
+            tn = page.locator(f'[data-ui-v2="co-{DIV_LINE_UI[key]}"]')
+            assert tn.count() == 1 and tn.inner_text() == CD[key], (code, tn.count())
+            text = page.locator('[data-ui-v2="co-div"]').inner_text()
+            assert CO["div"]["head"]["none"] not in text and page.locator('[data-ui-v2="co-dps"], [data-ui-v2="co-million"]').count() == 0, code
+            # 배당성향은 총액 ÷ 순이익: 회사가 배당한 B 만 (A 는 보통주가 받았는지 몰라요)
+            assert page.locator('[data-ui-v2="co-payout"]').count() == (1 if code == b_t else 0), code
+            check_page(f"{code}-div")
+    R.check(page, S, "회사 페이지: A 는 '자료가 없어요' + 줄 4 · B 는 '배당을 줘요' + 줄 3 (요약 칸 · 배당 탭) · 배당을 주지 않았어요 없음", company)
+
+    def watch_lines():
+        page.goto(base + "/app.html?dev=1#stocks/watch", wait_until="domcontentloaded")
+        page.locator('[data-ui-v2="watch"]').wait_for(state="visible")
+        for t in (a_t, b_t):            # the cards come only once the data has loaded (the list's frame shows before)
+            page.locator(f'[data-ui-v2="watch-card"][data-t="{t}"]').wait_for(state="visible")
+        ch = chips_of(page)
+        for t, key in ((a_t, a_key), (b_t, b_key)):
+            assert ch[t] == [["dyAtLeast", "blank", "배당수익률 1% 이상· " + C["watch"]["blank"]]], (t, ch[t])
+            card = page.locator(f'[data-ui-v2="watch-card"][data-t="{t}"]')
+            note = card.locator(f'[data-ui-v2="{DIV_LINE_UI[key]}"]')
+            assert note.count() == 1 and note.inner_text() == CD[key], (t, note.count())
+        check_page("watch")
+    R.check(page, S, "관심 종목: 배당수익률 조건은 '정보 없음' · 카드 밑에 그 회사의 줄 (A 4 · B 3)", watch_lines)
+
+    def compare_lines():
+        page.goto(base + f"/app.html?dev=1#portfolio/edit/dblank/compare/{a_t}", wait_until="domcontentloaded")
+        at(page, f"portfolio/edit/dblank/compare/{a_t}")
+        page.locator('[data-ui-v2="cmp-table"]').wait_for(state="visible")
+        for side, key in (("cand", a_key), ("hold", b_key)):
+            c = page.locator(f'[data-cmp-row="dy"] [data-side="{side}"]')
+            n = c.locator('[data-ui-v2="cmp-note"]')
+            assert (c.locator("span").first.inner_text(), n.inner_text() if n.count() else None) == ("–", CD[key]), side
+            assert c.get_attribute("data-blank") == DIV_LINE_UI[key] and c.get_attribute("data-y") == "", side
+        check_page("compare")
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "두 종목 비교: 두 칸 모두 '–' 와 그 회사의 줄 (후보 A 4 · 가진 종목 B 3)", compare_lines)
     ctx.close()
     srv.shutdown()
 
@@ -14764,6 +14929,7 @@ def scene_v196f_states(R, files, width=390):
             elif case == "div-nofx":
                 # a Korean dividend and a US one without a rate (Jack, 2026-11-19: M1): the link opens; the card names the US one
                 go_tax()
+                tax_data_in(page)                                                                  # the cards come with the data
                 assert page.locator('[data-ui-v2="tax-gain"]').count() == 0 and page.locator('[data-ui-v2="tax-loss"]').count() == 0
                 dc = page.locator('[data-ui-v2="tax-div"]')
                 # 84,600 ÷ 0.846 = 100,000원; KO $4.25 (환율 없음) 은 빠지고 M1 줄이 1건이라고 말해요
@@ -14773,6 +14939,7 @@ def scene_v196f_states(R, files, width=390):
                 assert any("1 US dividend(s) dated 2026 have no exchange rate: left out of the pre-tax sum (1 counted)" in m for m in logs), logs
             elif case == "kr-div":
                 go_tax()
+                tax_data_in(page)                                                                  # the same race as div-nofx
                 assert page.locator('[data-ui-v2="tax-gain"]').count() == 0 and page.locator('[data-ui-v2="tax-loss"]').count() == 0
                 dc = page.locator('[data-ui-v2="tax-div"]')
                 # 84,600 ÷ 0.846 = 100,000원
@@ -14864,6 +15031,7 @@ def scene_v196f_gaps(R, files, width=390):
             link.wait_for(state="visible")
             link.locator("button").click()
             tax_screen_common(page, width, today)
+            tax_data_in(page)                                                                      # the cards (and their console lines) come with the data
             said = [m for m in logs if m.startswith("[v2] tax: ")]
             lc, dc = page.locator('[data-ui-v2="tax-loss"]'), page.locator('[data-ui-v2="tax-div"]')
             if case in ("all-left", "mixed-left"):
@@ -16488,6 +16656,400 @@ def scene_v196e_states(R, files, width=390):
     one("2026-12-28 주, 1월 1일(금) 아침 발행 (미국 12월 31일 종가 도착): 카드 '12월 28일 ~ 12월 30일' · 미국 종목도 셈 (fxHist 12-30, 한국 휴장 사이)",
         ny_fri, dt.datetime(2027, 1, 1, 9, 0, tzinfo=KST), new_year)
 
+# ── 2026-11-27 (Jack, answer 12): ETF · 펀드의 PBR 과 가치 점수 — 보이지 않고, 그 자리에 Jack 의 줄 한 번 ──
+FUND_PBR_LINE = "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요."          # Jack, 2026-11-27 (answer 12), 그대로
+
+
+def scene_fund_pbr(R, files, width):
+    """ETF · 펀드의 PBR (Jack, 2026-11-27, answer 12: "Yes, hide them"): 시험 데이터는 SPY · QQQ 에 야후의 펀드 PBR (1.72 · 1.85) 과 가치 점수가
+    있는 파일 그대로 (이 PR 전에 발행된 파일 꼴 — 앱의 불러오기가 빼요). 2.0 두 종목 비교: 가진 SPY 의 PBR 칸은 '–' 와 그 밑의 줄 (표에 한 번), 후보
+    회사 (찾기의 첫 줄 — 찾기는 펀드를 후보로 내지 않아요) 는 예전 그대로 · 삼성전자를 고르면 줄 없음. 관심 종목: SPY · QQQ 의 PBR 조건은 정보 없음 + 카드 밑에 줄 한 번 ·
+    애플은 줄 없음. 예전 뱁새: 종목 고르기에서 펼친 QQQ 의 'PER / PBR' 칸은 '… / –' 이고 칸 밑에 줄 한 번 (애플은 없음) · ③ 진단의 내 포트폴리오의
+    성향 (SPY 를 담은 슬롯) 에 줄 한 번 · 영어 화면은 줄 없이. 12px · 가로 스크롤 없음 · 뱁이 없음 (2.0)."""
+    S = f"펀드 PBR {width}"
+    wide = width >= 1024
+    data = clone(files)
+    by = {x["t"]: x for x in data["data.json"]["stocks"]}
+    assert all(by[t].get("pbr") is not None and by[t].get("vz") is not None for t in ("SPY", "QQQ")), "시험 데이터의 SPY · QQQ 에 펀드 PBR 이 없어요"
+    assert by["AAPL"].get("pbr") is not None
+    pxd = data["data.json"]["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]   # noqa: E731
+    hold = lambda t, w: {"t": t, "nk": by[t]["nk"], "cls": by[t]["cls"], "ind": by[t].get("ind"), "kind": "core", "target": w, "setAt": "2026-10-01",  # noqa: E731
+                         "plannedQty": 10, "planPx": by[t]["price"], "rules": [{"id": "audit", "kind": "sell", "check": "pending"}, *band(w)]}
+    deck = {"id": "dfund", "name": "펀드 포트폴리오", "createdAt": "2026-10-01", "planFx": 1300,
+            "settings": {"points": {"value": 3, "div": 2}, "strict": "normal", "maxPct": 60, "amountMan": 1000},
+            "holdings": [hold("SPY", 0.5), hold("005930", 0.5)], "purchases": []}
+    watch = {"SPY": {"at": "2026-11-05", "conds": [{"k": "pbrBelow", "v": 2}]},
+             "QQQ": {"at": "2026-11-04", "conds": [{"k": "pxBelow", "v": 1000}, {"k": "pbrBelow", "v": 2}]},
+             "AAPL": {"at": "2026-11-03", "conds": [{"k": "pbrBelow", "v": 100}]}}
+    store = {"v": 2, "decks": [deck], "guideSeen": pxd, "watch": watch}
+    device = pc_device(width) if wide else None
+    site = build_site(data)
+    srv, ctx, page, base = R.open(site, width, init=v196c_seed(store), path="/app.html?dev=1#stocks/watch", device=device)
+
+    def check_page(where, name):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"fundpbr-{name}-{width}.png"), full_page=True)
+
+    def watch_lines():
+        page.locator('[data-ui-v2="watch"]').wait_for(state="visible")
+        watch_cards_shown(page, list(watch))
+        card = lambda t: page.locator(f'[data-ui-v2="watch-card"][data-t="{t}"]')     # noqa: E731
+        ch = chips_of(page)
+        for t in ("SPY", "QQQ"):
+            pb = [c for c in ch[t] if c[0] == "pbrBelow"]
+            assert len(pb) == 1 and pb[0][1] == "blank" and pb[0][2].endswith(C["watch"]["blank"]), (t, ch[t])
+            note = card(t).locator('[data-ui-v2="fund-pbr"]')
+            assert note.count() == 1 and note.inner_text() == FUND_PBR_LINE == C["co"]["fundPbr"], (t, note.count())
+            assert card(t).inner_text().count(FUND_PBR_LINE) == 1
+            assert note.bounding_box()["y"] > card(t).locator('[data-ui-v2="watch-chips"]').bounding_box()["y"], t      # 칩 밑
+            for other in (C["co"]["pbrZero"], C["co"]["fgnCut"], C["co"]["noStmt"]):
+                assert other not in card(t).inner_text(), (t, other)
+        px = [c for c in ch["QQQ"] if c[0] == "pxBelow"]
+        assert len(px) == 1 and px[0][1] != "blank", ch["QQQ"]                       # 주가 조건은 그대로 값이 있어요
+        aapl = [c for c in ch["AAPL"] if c[0] == "pbrBelow"]
+        assert len(aapl) == 1 and aapl[0][1] != "blank" and card("AAPL").locator('[data-ui-v2="fund-pbr"]').count() == 0, ch["AAPL"]
+        assert page.locator('[data-ui-v2="fund-pbr"]').count() == 2
+        check_page("관심 종목", "watch")
+    R.check(page, S, "관심 종목: SPY · QQQ 의 PBR 조건은 정보 없음 + 카드 밑에 Jack 의 줄 한 번 · 애플은 숫자 (줄 없음)", watch_lines)
+
+    def cell(rid, side):
+        c = page.locator(f'[data-cmp-row="{rid}"] [data-side="{side}"]')
+        n = c.locator('[data-ui-v2="cmp-note"]')
+        return c.locator("span").first.inner_text(), n.inner_text() if n.count() else None, c.get_attribute("data-blank")
+
+    def pick(hold_t):
+        page.locator('[data-ui-v2="cmp-pick-open"]').click()
+        page.locator(f'[data-ui-v2="cmp-picker"] [data-pick="{hold_t}"]').click()
+        page.wait_for_function("(h) => document.querySelector('[data-ui-v2=\"cmp\"]').dataset.hold === h", arg=hold_t)
+
+    def open_cmp():
+        # the finder offers companies only (a fund candidate is never offered: editor.jsx badCompare), so the candidate is its first row
+        page.goto(base + "/app.html?dev=1#portfolio/edit/dfund/find", wait_until="domcontentloaded")
+        at(page, "portfolio/edit/dfund/find")
+        page.locator('[data-ui-v2="find-list"]').wait_for(state="visible")
+        cand = page.locator("[data-find-row]").first.get_attribute("data-find-row")
+        assert cand and cand not in ("SPY", "005930"), cand
+        page.goto(base + f"/app.html?dev=1#portfolio/edit/dfund/compare/{cand}", wait_until="domcontentloaded")
+        at(page, f"portfolio/edit/dfund/compare/{cand}")
+        page.locator('[data-ui-v2="cmp-table"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="cmp"]').get_attribute("data-cand") == cand
+        return cand
+
+    def compare_lines():
+        cand = open_cmp()
+        pick("SPY")
+        assert page.locator('[data-cmp-row="pbr"] th').inner_text() == C["cmp"]["rows"]["pbr"]
+        assert cell("pbr", "hold") == ("–", FUND_PBR_LINE, "fund"), cell("pbr", "hold")
+        a = cell("pbr", "cand")
+        assert a[1] is None and a[2] is None and (a[0].endswith("배") or a[0] == C["co"]["tiles"]["na"]), (cand, a)     # 회사: 예전 그대로
+        tbl = page.locator('[data-ui-v2="cmp-table"]').inner_text()
+        assert tbl.count(FUND_PBR_LINE) == 1 and "1.72" not in tbl, tbl[:300]       # 시험 데이터의 SPY PBR 1.72 는 어디에도 없어요
+        hold_c = page.locator('[data-cmp-row="pbr"] [data-side="hold"]')
+        note = hold_c.locator('[data-ui-v2="cmp-note"]')
+        assert note.bounding_box()["y"] > hold_c.locator("span").first.bounding_box()["y"]          # '–' 밑
+        check_page("비교 · SPY", "cmp-spy")
+        pick("005930")                                                              # 가진 회사로 바꾸면 줄도 없어요
+        h = cell("pbr", "hold")
+        assert h[0].endswith("배") and h[1] is None, h
+        assert FUND_PBR_LINE not in page.locator('[data-ui-v2="cmp-table"]').inner_text()
+        check_page("비교 · 삼성전자", "cmp-sam")
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "두 종목 비교: 가진 SPY 의 PBR 칸은 '–' 와 Jack 의 줄 (표에 한 번) · 후보 회사 · 가진 삼성전자는 예전 그대로", compare_lines)
+    ctx.close()
+    srv.shutdown()
+
+    # 예전 뱁새 (baepsae.html): SPY 와 애플을 담은 슬롯 · 균형형 성향 (③ 진단이 열리게)
+    profile = {"ready": True, "targetBetaMin": 0.7, "targetBetaMax": 1.1, "targetVolMaxPct": 24, "stocksMin": 2, "stocksMax": 15,
+               "maxPositionPct": 100, "maxSectorPct": 100, "cashFloorPct": 0, "riskNeedPct": 7, "riskCapacity": 6, "riskTolerance": 6}
+    slot = {"schema": 10, "lang": "ko", "stage": 1, "budgetMw": 1000, "profile": profile, "holdings": [{"t": "SPY", "mw": 500}, {"t": "AAPL", "mw": 500}]}
+    local = {"baepsae_v9_seen": "1", "baepsae_v10_slots": json.dumps([{"id": "sfund", "name": "펀드 PBR 시험"}], ensure_ascii=False),
+             "baepsae_v10_slot_sfund": json.dumps(slot, ensure_ascii=False)}
+    init = ("(() => { try { const kv = %s; for (const k in kv) if (localStorage.getItem(k) === null) localStorage.setItem(k, kv[k]); } catch (e) {} })();"
+            % json.dumps(local, ensure_ascii=False))
+    srv, ctx, page, base = R.open(site, width, init=init, path="/baepsae.html?dev=1&from=app", device=device)
+
+    def lines():
+        return page.evaluate("""() => [...document.querySelectorAll('[data-fix="fund-pbr"]')].filter((e) => e.getBoundingClientRect().height > 0)
+          .map((e) => [e.innerText.trim(), parseFloat(getComputedStyle(e).fontSize)])""")
+
+    def tile_of():
+        return page.evaluate("""() => { const k = [...document.querySelectorAll('div')].find((d) => d.children.length === 0 && d.textContent === 'PER / PBR'
+          && d.getBoundingClientRect().height > 0); return k ? k.nextElementSibling.textContent.trim() : null; }""")
+
+    def picker():
+        page.get_by_text("차근차근 만들기", exact=True).click()
+        page.get_by_text("펀드 PBR 시험", exact=False).first.click()
+        see(page, "보통 해 ±")
+        box = page.get_by_placeholder("종목명·코드 검색")
+        box.fill("QQQ")
+        page.get_by_text("QQQ", exact=True).first.click()
+        see(page, "PER / PBR")
+        got = lines()
+        assert got == [[FUND_PBR_LINE, 12.0]] or (len(got) == 1 and got[0][0] == FUND_PBR_LINE and got[0][1] >= 12), got
+        t = tile_of()
+        assert t and t.endswith("/ –") and "1.9" not in t, t                       # 'PER / PBR' 칸: PER 그대로 · PBR '–' (펀드 PBR 1.85 없음)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.locator('[data-fix="fund-pbr"]').first.scroll_into_view_if_needed()
+            page.screenshot(path=os.path.join(R.shots, f"fundpbr-old-picker-{width}.png"))
+        box.fill("AAPL")
+        page.get_by_text("AAPL", exact=True).first.click()
+        see(page, "PER / PBR")
+        assert lines() == [], lines()
+        t = tile_of()
+        assert t and not t.endswith("/ –"), t                                        # 회사: PBR 숫자 그대로
+    R.check(page, S, "예전 뱁새 종목 고르기: 펼친 QQQ 의 'PER / PBR' 은 '… / –' 이고 칸 밑에 Jack 의 줄 한 번 (12px) · 애플은 숫자 (줄 없음)", picker)
+
+    def tilt():
+        page.get_by_role("button", name="③ 진단", exact=False).first.click()
+        see(page, "시장을 이길 수 있을까요?")
+        page.get_by_text("시장을 이길 수 있을까요?", exact=False).first.click()
+        see(page, "내 포트폴리오의 성향 (팩터)")
+        got = lines()
+        assert len(got) == 1 and got[0][0] == FUND_PBR_LINE and got[0][1] >= 12, got
+        inside = page.evaluate("""(title) => { const l = [...document.querySelectorAll('[data-fix="fund-pbr"]')].find((e) => e.getBoundingClientRect().height > 0);
+          let p = l; while (p && !(p.innerText || '').includes(title)) p = p.parentElement;
+          return !!p && (p.innerText || '').indexOf(title) < (p.innerText || '').indexOf(l.innerText.trim()) && !(p.innerText || '').includes('과거 3년 알파 (추정)'); }""",
+                               "내 포트폴리오의 성향 (팩터)")
+        assert inside, "그 줄이 내 포트폴리오의 성향 카드 안 (제목 밑) 에 있지 않아요"
+        see(page, "가치")
+        if R.shots:
+            page.locator('[data-fix="fund-pbr"]').first.scroll_into_view_if_needed()
+            page.screenshot(path=os.path.join(R.shots, f"fundpbr-old-tilt-{width}.png"))
+        page.get_by_role("button", name="EN", exact=True).first.click()
+        see(page, "My portfolio's tilts (factors)")
+        assert lines() == [], lines()                                               # 영어 화면: 승인된 영어 글이 없어 줄 없이
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "예전 뱁새 ③ 진단 · 내 포트폴리오의 성향: SPY 는 가치 평균에서 빠지고 카드 안에 Jack 의 줄 한 번 · 영어 화면은 줄 없이", tilt)
+    ctx.close()
+    srv.shutdown()
+
+
+# ── 2026-11-28 (PR #201 review): the first load gives up after 60 s (src/v2/load.js loadFirst · FIRST_LOAD_TIMEOUT_MS) ──
+# Before, a data.json that never answered kept every screen on the loading state (관심 종목, 연말에 확인할 숫자 …: titles only,
+# no cards, no message). The scenes run a test build whose limit is LOAD_LIMIT_MS (the shipped 60 s is pinned by
+# tests/test_load_limit.py), with the smoke server's ".delay-data.json" hook holding back the first data.json answer.
+LOAD_LIMIT_MS = 5000
+_LOAD_LIMIT = {}
+CLOSED = {"BrokenPipeError", "ConnectionResetError", "ConnectionAbortedError"}
+
+
+def load_limit_app(ms=LOAD_LIMIT_MS):
+    """app.html with the first load's limit (load.js FIRST_LOAD_TIMEOUT_MS) set to ms, built in a temporary folder (not
+    committed; the folder is removed at once)."""
+    if ms not in _LOAD_LIMIT:
+        tmp = tmpdirs.make("baepsae-load-limit-")
+        try:
+            shutil.copytree(os.path.join(ROOT, "src"), os.path.join(tmp, "src"))
+            os.makedirs(os.path.join(tmp, "tools"))
+            for f in ("template.html", "build-app.sh", "package.json", "package-lock.json", os.path.join("tools", "build_tag.py")):
+                shutil.copy(os.path.join(ROOT, f), os.path.join(tmp, f))
+            os.symlink(os.path.join(ROOT, "node_modules"), os.path.join(tmp, "node_modules"))
+            p = os.path.join(tmp, "src", "v2", "load.js")
+            with open(p, encoding="utf-8") as fh:
+                src = fh.read()
+            old = "export const FIRST_LOAD_TIMEOUT_MS = REFETCH_TIMEOUT_MS;"
+            assert src.count(old) == 1, old
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(src.replace(old, f"export const FIRST_LOAD_TIMEOUT_MS = {int(ms)};"))
+            out = os.path.join(tmp, "out")
+            r = subprocess.run(["bash", "build-app.sh", out], cwd=tmp, capture_output=True, text=True, encoding="utf-8")
+            assert r.returncode == 0, r.stdout + r.stderr
+            with open(os.path.join(out, "app.html"), encoding="utf-8") as a, open(os.path.join(ROOT, "app.html"), encoding="utf-8") as b:
+                html = a.read()
+                assert html != b.read(), "한도를 바꿔 빌드했는데 app.html 이 같아요"
+            _LOAD_LIMIT[ms] = html
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return _LOAD_LIMIT[ms]
+
+
+# Every fetch of the page, recorded in the page from its first moment (an init script; a listener added after page.goto could
+# miss the first load's requests): the file, when it was asked for and settled (performance.now), and how it ended.
+FETCH_LOG_JS = """(() => { const f = window.fetch; window.__fx = [];
+  window.fetch = function (u, o) { const rec = { f: String(u).split('?')[0].split('/').pop(), t0: performance.now() }; window.__fx.push(rec);
+    return f.apply(this, arguments).then((r) => { rec.t1 = performance.now(); rec.ok = true; return r; },
+      (e) => { rec.t1 = performance.now(); rec.err = String((e && e.message) || e); throw e; }); }; })();"""
+FX_JS = "(n) => window.__fx.filter((x) => x.f === n)"
+
+
+def late_errors(srv):
+    """The errors of answers the server sent after the browser stopped the request (its connection was closed), kept instead of
+    printed (the smoke server's .delay-<name> hook writes its answer after the wait); the scene checks every one is of that kind."""
+    late = []
+    srv.handle_error = lambda request, client_address: late.append(sys.exc_info()[0].__name__)
+    return late
+
+
+def load_fail_screens(R, page, width):
+    """On a failed first load, from 관심 종목: every tab and 연말에 확인할 숫자 show the load-failure message, no date line, tile,
+    amount or 종목 순위 (종목 still lists the saved portfolio's names, from the records), then back to 관심 종목.
+    -> {screen: its text}, to compare word for word with another way of failing."""
+    out = {"stocks/watch": page.locator('[data-ui-v2="screen"]').inner_text()}
+    R.collect(page)
+    for key in ("home", "stocks", "market", "portfolio"):
+        tab(page, TABS[key])
+        at(page, key)
+        see(page, LOAD_FAIL)
+        disc_settled(page)
+        assert page.locator('[data-ui-v2="date-line"], [data-ui-v2="market-tile"], [data-ui-v2="popular"], [data-ui="amount"]').count() == 0, key
+        out[key] = page.locator('[data-ui-v2="screen"]').inner_text()
+        R.collect(page)
+    page.evaluate("(h) => { location.hash = h; }", "#portfolio/returns/dtaxa")
+    at(page, "portfolio/returns/dtaxa")
+    page.locator('[data-ui-v2="load-fail"]').first.wait_for(state="visible")
+    out["portfolio/returns/dtaxa"] = page.locator('[data-ui-v2="screen"]').inner_text()
+    page.locator('[data-ui-v2="tax-link"] button').click()
+    tax_screen_common(page, width, now_dt().date().isoformat())                   # 연말에 확인할 숫자: the message only
+    lf = page.locator('[data-ui-v2="tax"] [data-ui-v2="load-fail"]')
+    assert lf.count() == 1 and lf.get_attribute("data-picture") == "0" and lf.inner_text() == LOAD_FAIL
+    for k in ("tax-gain", "tax-loss", "tax-div", "tax-footer"):
+        assert page.locator(f'[data-ui-v2="{k}"]').count() == 0, k
+    out["portfolio/tax"] = page.locator('[data-ui-v2="screen"]').inner_text()
+    R.collect(page)
+    page.evaluate("(h) => { location.hash = h; }", "#stocks/watch")
+    at(page, "stocks/watch")
+    page.locator('[data-ui-v2="watch"] [data-ui-v2="load-fail"]').wait_for(state="visible")
+    return out
+
+
+def scene_load_limit(R, files, width, how):
+    """첫 불러오기의 시간 한도 (PR #201 리뷰, 2026-11-28). 시험 빌드의 한도는 LOAD_LIMIT_MS (실제는 60초).
+    stall  data.json 이 한도보다 오래 답하지 않음 (서버가 9초 붙잡음): 한도 전에는 불러오는 화면(관심 종목 제목만 · 실패 문구 없음),
+           한도에 이르면 불러오기 실패 문구 (관심 종목 · 홈 · 종목 · 시장 · 포트폴리오 · 연말에 확인할 숫자), 카드 · 숫자 · 날짜 줄 없음 ·
+           console 에 이유 ('not finished in 5 s') · 그 요청은 페이지가 멈췄어요 (fetch 가 그 이유로 끝남 · requestfailed · 서버의 늦은 답은
+           닫힌 연결에 씀) · 서버의 늦은 답이 나갈 때가 지나도 실패 문구 그대로 · 다시 보이면 한 번 더 받아(네트워크 오류 때와 같은 다시
+           받기) 관심 종목 카드와 새 날짜 줄 · 화면마다 글이 data.json 을 받지 못할 때(404)와 한 글자도 다르지 않아요.
+    under  data.json 이 한도 1.5초 전에 답함: 여느 때처럼 열려요 (카드 · 날짜 줄), 한도가 지난 뒤에도 그대로 · 실패 · 멈춤 줄 없음.
+    returned (#202 리뷰 S1) stall 처럼 붙잡힌 첫 불러오기 중에 화면이 가려졌다가 한도 전에 다시 보여요 (페이지를 얼린 휴대폰은 이 돌아옴을
+           먼저, 늦은 한도를 나중에 보내요): 한도가 불러오기를 멈추면 그 돌아옴 몫의 한 번을 곧바로 받아 관심 종목 카드와 새 날짜 줄 ·
+           data · corp · macro 를 두 번씩만 · console 에 그 이유."""
+    S = f"첫 불러오기 한도 {width}"
+    limit = LOAD_LIMIT_MS / 1000
+    hold = limit - 1.5 if how == "under" else limit + 4          # (1.5 s to spare under a busy machine)
+    data = v196c_files(files)
+    site = build_site(data, app=load_limit_app())
+    with open(os.path.join(site, ".delay-data.json"), "w", encoding="utf-8") as fh:
+        fh.write(str(hold))
+    seed = v196c_seed({"v": 2, "decks": tax_store("below")["decks"], "watch": v196c_watch()})
+    srv, ctx, page, _ = R.open(site, width, init=FETCH_LOG_JS + "\n" + seed, path="/app.html?dev=1#stocks/watch")
+    late = late_errors(srv)
+    failed, logs = [], []
+    page.on("requestfailed", lambda r: failed.append((r.url.rsplit("/", 1)[-1], r.failure)) if DATA_FILE_RX.search(r.url) else None)
+    page.on("console", lambda m: logs.append(m.text))       # the first load's own lines come at the limit, after this
+    cards = page.locator('[data-ui-v2="watch-card"]')
+    fail = page.locator('[data-ui-v2="load-fail"]')
+    got = {}
+
+    def fx(name):
+        return page.evaluate(FX_JS, name)
+
+    def since_first(name):
+        """ms since the page first asked for that file (page time), waiting for the request if need be."""
+        page.wait_for_function("(n) => window.__fx.some((x) => x.f === n)", arg=name)
+        return page.evaluate("(n) => performance.now() - window.__fx.find((x) => x.f === n).t0", name)
+
+    def wait_since_first(name, ms):
+        page.wait_for_function("([n, ms]) => performance.now() - window.__fx.find((x) => x.f === n).t0 >= ms", arg=[name, ms],
+                               timeout=ms + WAIT)
+
+    def stall():
+        el = since_first("data.json")
+        if el < LOAD_LIMIT_MS / 2:
+            page.wait_for_timeout(int(LOAD_LIMIT_MS / 2 - el))
+        # the loading state while the limit has not passed: the title, no message, no card, no date line (one look, in page time)
+        now = page.evaluate("""() => ({ el: performance.now() - window.__fx.find((x) => x.f === 'data.json').t0,
+            watch: !!document.querySelector('[data-ui-v2="watch"]'), fail: document.querySelectorAll('[data-ui-v2="load-fail"]').length,
+            cards: document.querySelectorAll('[data-ui-v2="watch-card"]').length, dl: document.querySelectorAll('[data-ui-v2="date-line"]').length })""")
+        assert now["el"] < LOAD_LIMIT_MS and now["watch"] and now["fail"] == now["cards"] == now["dl"] == 0, now
+        fail.first.wait_for(state="visible", timeout=LOAD_LIMIT_MS + WAIT)
+        first = fx("data.json")
+        assert len(first) == 1 and first[0].get("err") == f"not finished in {round(limit)} s" and not first[0].get("ok"), first
+        took = (first[0]["t1"] - first[0]["t0"]) / 1000
+        assert limit - 0.25 <= took <= limit + 3, f"data.json 을 {took:.2f}초 만에 멈췄어요 (한도 {limit:g}초)"
+        w = page.locator('[data-ui-v2="watch"]')
+        assert w.locator('[data-ui-v2="load-fail"]').inner_text() == LOAD_FAIL and fail.first.get_attribute("data-picture") == "0"
+        assert cards.count() == 0 and page.locator('[data-ui-v2="date-line"], [data-ui="amount"]').count() == 0
+        assert not re.search(r"\d", w.inner_text()), w.inner_text()                     # no number on the screen
+        assert any(f"[v2] load failed: data.json: not finished in {round(limit)} s" in x for x in logs), [x for x in logs if "[v2]" in x][-4:]
+        assert [n for n, _ in failed] == ["data.json"], failed                         # the browser stopped that request
+        assert not [x for x in logs if "while the first load was still out" in x], logs   # no return during the load: nothing owed
+        got["stall"] = load_fail_screens(R, page, width)
+        # past the moment the server sends its late answer: it never reaches the page (the request was stopped)
+        wait_since_first("data.json", int((hold + 1.5) * 1000))
+        assert fail.count() >= 1 and cards.count() == 0 and page.locator('[data-ui-v2="date-line"]').count() == 0
+        assert len(fx("data.json")) == 1 and set(late) <= CLOSED, (fx("data.json"), late)   # only answers the browser no longer took
+        # the retry of a network error, unchanged: back in view after a failed load, the files are fetched once more
+        page.evaluate(HIDE_JS)
+        page.evaluate(SHOW_JS)
+        cards.first.wait_for(state="visible")
+        assert fail.count() == 0 and page.locator(SCREEN_DL).first.get_attribute("data-stale") == "0"
+        assert [len(fx(n)) for n in ("data.json", "corp.json", "macro.json")] == [2, 2, 2], [fx(n) for n in ("data.json", "corp.json", "macro.json")]
+        assert fx("data.json")[1].get("ok") is True, fx("data.json")
+        assert wait_log(logs, "replaces the load-failure message", page)
+        R.collect(page)
+        no_hscroll(page, width)
+        # the same screens, word for word, as when data.json cannot be fetched at all (404: a network error's path)
+        srv2, ctx2, page2, _ = R.open(build_site(data, drop=("data.json",), app=load_limit_app()), width, init=seed,
+                                      path="/app.html?dev=1#stocks/watch")
+        try:
+            page2.locator('[data-ui-v2="watch"] [data-ui-v2="load-fail"]').wait_for(state="visible")
+            other = load_fail_screens(R, page2, width)
+        finally:
+            ctx2.close()
+            srv2.shutdown()
+        assert got["stall"] == other, [(k, got["stall"][k], other[k]) for k in other if got["stall"].get(k) != other[k]][:2]
+        assert set(late) <= CLOSED, late                                               # again at the end (the retry included)
+
+    def returned():
+        since_first("data.json")
+        page.evaluate(HIDE_JS)                                                         # away while the first load is still out
+        page.wait_for_timeout(300)
+        page.evaluate(SHOW_JS)                                                         # back before the limit
+        back = page.evaluate("() => performance.now() - window.__fx.find((x) => x.f === 'data.json').t0")
+        assert back < LOAD_LIMIT_MS and fail.count() == 0 and cards.count() == 0, back
+        # the limit stops the load; the return made during it gets its one fetch, and the page loads
+        cards.first.wait_for(state="visible", timeout=LOAD_LIMIT_MS + WAIT)
+        d = fx("data.json")
+        assert len(d) == 2 and d[0].get("err") == f"not finished in {round(limit)} s" and d[1].get("ok") is True, d
+        assert d[1]["t0"] >= d[0]["t1"] and [len(fx(n)) for n in ("corp.json", "macro.json")] == [2, 2], (d, fx("corp.json"), fx("macro.json"))
+        assert any(f"[v2] load failed: data.json: not finished in {round(limit)} s" in x for x in logs), [x for x in logs if "[v2]" in x][-4:]
+        assert wait_log(logs, "back in view while the first load was still out, and it failed: the return's one fetch happens now", page)
+        assert wait_log(logs, "replaces the load-failure message", page)
+        assert fail.count() == 0 and page.locator(SCREEN_DL).first.get_attribute("data-stale") == "0"
+        wait_since_first("data.json", int((hold + 1.5) * 1000))                       # past the server's late answer: nothing more
+        assert [len(fx(n)) for n in ("data.json", "corp.json", "macro.json")] == [2, 2, 2] and cards.count() > 0 and fail.count() == 0
+        assert set(late) <= CLOSED, late
+        R.collect(page)
+        no_hscroll(page, width)
+
+    def under():
+        cards.first.wait_for(state="visible", timeout=LOAD_LIMIT_MS + WAIT)
+        first = fx("data.json")
+        assert len(first) == 1 and first[0].get("ok") is True, first
+        took = (first[0]["t1"] - first[0]["t0"]) / 1000
+        assert hold - 0.1 <= took < limit, f"data.json 이 {took:.2f}초 만에 (붙잡은 {hold:g}초 · 한도 {limit:g}초)"   # really late: just under
+        assert fail.count() == 0 and page.locator(SCREEN_DL).first.get_attribute("data-stale") == "0"
+        shown = cards.count()
+        wait_since_first("data.json", int((limit + 1.5) * 1000))                      # past the limit: nothing changes
+        assert fail.count() == 0 and cards.count() == shown and shown > 0, (fail.count(), cards.count(), shown)
+        assert not [x for x in logs if "load failed" in x or "not finished" in x], [x for x in logs if "[v2]" in x][-4:]
+        assert not failed and len(fx("data.json")) == 1 and not late, (failed, fx("data.json"), late)
+        R.collect(page)
+        no_hscroll(page, width)
+    R.check(page, S, {"stall": f"data.json 이 {hold:g}초 동안 답하지 않음: 한도({limit:g}초)에 불러오기 실패 문구, 카드 · 숫자 없음 · 늦은 답 없음 · 다시 보이면 다시 받음",
+                      "under": f"data.json 이 {hold:g}초 늦게 답함 (한도 {limit:g}초): 여느 때처럼 열리고 한도가 지나도 그대로",
+                      "returned": f"불러오는 중에 가렸다가 한도 전에 다시 보임 → 한도({limit:g}초)가 멈추면 그 돌아옴 몫으로 한 번 더 받아 열려요"}[how],
+            {"stall": stall, "under": under, "returned": returned}[how])
+    ctx.close()
+    srv.shutdown()
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -16606,6 +17168,7 @@ def main():
                    lambda: scene_div_lines(R, files, 390), lambda: scene_div_lines(R, files, 390, dark=True),   # say-why N-01 · N-02: 숨긴 배당수익률의 줄
                    lambda: scene_div_lines(R, files, 1280), lambda: scene_div_lines(R, files, 1280, dark=True),
                    lambda: scene_div_lines(R, files, 320), lambda: scene_div_lines(R, files, 320, dark=True),   # 리뷰: 320 도
+                   lambda: scene_div_blank(R, files, 390), lambda: scene_div_blank(R, files, 1280, dark=True),  # 2026-11-23: 비운 주당 배당의 줄
                    lambda: scene_v196f(R, files, 390), lambda: scene_v196f(R, files, 320),
                    lambda: scene_v196f(R, files, 1280), lambda: scene_v196f(R, files, 390, dark=True),
                    lambda: scene_v196f(R, files, 1280, dark=True),                                          # v19.6f 연말에 확인할 숫자 (세 상태)
@@ -16625,7 +17188,11 @@ def main():
                    lambda: scene_v196e(R, files, 390), lambda: scene_v196e(R, files, 320),                  # v19.6e 이번 주 정리 (스위치를 켠 빌드)
                    lambda: scene_v196e(R, files, 1280), lambda: scene_v196e(R, files, 390, dark=True),
                    lambda: scene_v196e(R, files, 1280, dark=True),
-                   lambda: scene_v196e_states(R, files)):                                                   # v19.6e 때 · 닫기 · 빠진 종목 · 멈춤 · 실패 · 둘 · nv
+                   lambda: scene_v196e_states(R, files),                                                    # v19.6e 때 · 닫기 · 빠진 종목 · 멈춤 · 실패 · 둘 · nv
+                   lambda: scene_load_limit(R, files, 390, "stall"),                                        # 2026-11-28 첫 불러오기 한도: 답 없음 → 실패 문구
+                   lambda: scene_load_limit(R, files, 390, "under"),                                        # 한도 바로 전의 답 → 여느 때처럼
+                   lambda: scene_load_limit(R, files, 390, "returned"),                                    # #202 리뷰 S1: 불러오는 중의 돌아옴 → 한 번 더
+                   lambda: scene_fund_pbr(R, files, 390), lambda: scene_fund_pbr(R, files, 1280)):          # Jack 2026-11-27: ETF · 펀드의 PBR · 가치 점수
             try:
                 fn()
             except Exception as e:

@@ -220,6 +220,9 @@ export const C = {
     pxBad: "과거 주가 기록 일부에 오류가 있어서 52주 범위와 출렁임·위험 숫자는 비워 두었어요.",   // chat (Jack, 2026-11-14: 그대로)
     // 2026-11-14 저녁 (Jack): 움직임이 1년 넘게 지난 종목은 계산 창에 그 날이 든 숫자만 비워요 (52주 범위는 보여요). 비운 숫자마다 그 자리에 한 번.
     pxBadOne: "과거 주가 기록 일부에 오류가 있어서 이 숫자는 비워 두었어요.",   // chat (Jack, 2026-11-14: 그대로)
+    // 2026-11-27 (Jack, 답 11): 주식 수가 정확히 n:1 · 1:n 으로 바뀌고 기준가도 그 배율로 움직였는데 확인해 주는 DART 공시가 없는 한국 종목(data.json ·
+    // corp.json spNo)은 그 사건이 계산 창에 든 숫자를 비워요. 과거 주가 기록 오류 줄과 같은 자리에 한 번씩 (src/repair.js spNo · src/v2/fix.js spNoFor).
+    spNo: "주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워 두었어요.",   // chat (Jack, 2026-11-27 답 11: 그대로)
     // 2026-11-14 (Jack: design chat 2026-11-08 say-why 22 · 42 · dart-gaps §9, relayed 2026-11-14 — 그대로). 우선주 회사 페이지(engine.isPreferred)는
     // 머리 밑에 한 줄 (모든 탭). 기준일에 거래가 없던 한국 종목(data.json noTrade)과 다른 이유로 오늘 등락률이 빈 한국 종목(d1 빈 칸 · d1Why)은
     // 오늘 등락률 자리에 한 줄: 회사 페이지 머리 · 홈 가진 종목 · 포트폴리오의 가진 종목 · 종목 목록 (fixnote.jsx DayNote). {md} = 가격 날짜 "11월 13일".
@@ -259,6 +262,11 @@ export const C = {
     // Jack, 2026-11-27 (Sony): 그 회사들 중 두 순이익(4분기 합 · 야후의 다른 길 또는 야후 PER 의 부호)이 맞지 않아 PER 을 비운 곳 (data.json fcurNi —
     // Sony: 중단 사업). PER 이 빈 곳에 한 번, 위 통화 줄과 같은 자리 규칙 (가치 탭 · 가치 자세히). 문장은 fgnCut 과 같아요.
     fcurNi: "자료의 숫자가 회사 전체 재무제표와 맞지 않아서 비워 두었어요.",   // chat (Jack, 2026-11-27: "Sony case: PER stays blank with …")
+    // Jack, 2026-11-27 (answer 12, "Yes, hide them: …"): 미국 ETF · 펀드 (data.json cls "us" 에 etf 참 또는 fund — 379800 KODEX 미국S&P500
+    // 도) 의 PBR (야후의 펀드 숫자: 펀드에는 회사의 장부가가 없어요) 과 그 PBR 로 매긴 가치 점수 vz 는 보이지 않아요 (파이프라인이 비우고, 앱도
+    // 불러올 때 펀드 행에서 빼요: src/v2/fcur.js fundBookOff). 그 PBR 자리에 한 번씩: 두 종목 비교의 PBR 칸 · 관심 종목 카드 (PBR 조건이 정보
+    // 없음일 때). 예전 뱁새는 같은 글자를 src/fixnote.jsx FIX_FUND_PBR 에 (종목 고르기의 펼친 종목 · 내 포트폴리오의 성향, 한국어 화면만).
+    fundPbr: "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요.",   // chat (Jack, 2026-11-27: 그대로)
     // 통화 코드(ISO 4217) → 한국어 이름 (src/v2/fcur.js 가 읽어요). Jack, 2026-11-13: 제안대로 승인, 일본 엔화 · 중국 위안화 · 남아공 랜드만
     // 그의 말로. 여기 없는 코드는 줄 없이 '–' 만 (console 에 코드). 2026-11-12 에 나온 통화: BRL CAD CNY DKK EUR HKD JPY KZT SEK TWD VND
     // (미국 773종목 중 27곳).
