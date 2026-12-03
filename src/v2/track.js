@@ -9,7 +9,8 @@
 import { num, hasGroup, universe, priceWon, todayD1 } from "./engine.js";
 import { NO_NEW_MONEY } from "./rules.js";
 import { pfRows } from "./pf.js";
-import { ledger, recordSets, kospiMirror, dayShare, dayParts, dayTotal, DAY_WHY } from "./lots.js";
+import { ledger, recordSets, kospiMirror } from "./lots.js";
+import { dayShare, dayParts, dayTotal, DAY_WHY } from "./dayshare.js";
 
 export const GROUP_MIN = 5;           // 같은 업종 점 띠: a real industry group with at least 5 members in the same market
 export const TOGETHER_SHARE = 0.8;    // "같은 업종이 다 같이 빠졌어요": the stock fell and at least 80% of its group fell
@@ -199,9 +200,9 @@ export function indexSince(deck, idx, pxDate, valueOf = null) {
 // exchange rate is not in the data. A held stock missing from today's data (v19.0c) is left out, as in deckMoney.
 // 2026-11-24 (audit 4.2, PR #177: shares recorded on Saturday at Friday's close showed Friday's whole fall, "오늘 −17만원 (−4.3%)"
 // above "산 가격보다 0원 (0.0%)"): with the deck's records (deck; pxDate: the price date, de.pxDate by default) each held stock
-// counts only what was held over that change (lots.dayShare: a 샀어요 record dated before the price date the whole d1, one dated
+// counts only what was held over that change (dayshare.dayShare: a 샀어요 record dated before the price date the whole d1, one dated
 // on it from its own price to the close, one dated after it nothing; shares sold are no longer held and not counted), and the %
-// is over what was at stake in the change (lots.dayTotal). A stock whose records cannot be placed (lots.DAY_WHY) leaves 오늘 out
+// is over what was at stake in the change (dayshare.dayTotal). A stock whose records cannot be placed (dayshare.DAY_WHY) leaves 오늘 out
 // (null), said once in the console with the reason, never a guess. Without deck (hand-made evaluations, older callers) every
 // share counts at its d1, with exactly the arithmetic of before; so does a deck whose shares were all held over the change.
 // -> { pct, amount (won), mixed (some shares were bought on or after the price date) } | null

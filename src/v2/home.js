@@ -22,24 +22,25 @@
 //   already keeps for built portfolios.
 //   2026-11-24 (audit 4.2, PR #177: a portfolio recorded on Saturday 11-21 at Friday's closes showed "오늘 −17만원 (−4.3%)"
 //   right above "산 가격보다 0원 (0.0%)", a loss nobody had): 오늘 counts only what was held over that change, in both kinds of
-//   portfolio (lots.dayShare, by the open lots of the records): a 가진 종목 row and a 샀어요 record dated before the price date
+//   portfolio (dayshare.dayShare, by the open lots of the records): a 가진 종목 row and a 샀어요 record dated before the price date
 //   (pxDate) count the whole change, a 샀어요 record dated on it from its own price to the close, one dated after it nothing.
-//   The % is that amount over what was at stake in the change (lots.dayTotal: the held shares at the previous close and the
+//   The % is that amount over what was at stake in the change (dayshare.dayTotal: the held shares at the previous close and the
 //   cost of the shares bought on the price date; shares bought after it are in neither); everything bought after it: 0원
 //   (0.0%). Shares sold, on the price date or after it, are no longer held: not in the value, not in 오늘. A holding whose
-//   records cannot be placed (lots.DAY_WHY) leaves 오늘 out (null), as above, said once in the console with the reason. A
+//   records cannot be placed (dayshare.DAY_WHY) leaves 오늘 out (null), as above, said once in the console with the reason. A
 //   holding with only shares held over the change takes exactly the arithmetic of before (no rounding tie moves).
 import { num, todayD1, valueD1 } from "./engine.js";
 import { pfRows, pfState, isImported, CHIP_GROUP } from "./pf.js";
 import { deckMoney, deckDayMove } from "./track.js";
 import { heldQty } from "./held.js";
-import { ledger, dayShare, dayParts, dayTotal, DAY_WHY } from "./lots.js";
+import { ledger } from "./lots.js";
+import { dayShare, dayParts, dayTotal, DAY_WHY } from "./dayshare.js";
 
 const EPS = 1e-9;
 
 // Today's change of a set of holdings: [{ value (won), d1 (%), usd, frozen, day? }] -> { pct, amount } | null.
-// day (2026-11-24): the holding's value split by its records (lots.dayParts: held · on · onCost · after, won); null = its
-// records could not be placed (left out). Without it all of it was held over the change. The sum: lots.dayTotal.
+// day (2026-11-24): the holding's value split by its records (dayshare.dayParts: held · on · onCost · after, won); null = its
+// records could not be placed (left out). Without it all of it was held over the change. The sum: dayshare.dayTotal.
 export function dayMove(items) {
   if (!items || !items.length) return null;
   const rows = [];
@@ -92,7 +93,7 @@ export function homeMoney(deck, de, ctx) {
   return { ok: true, value: m.value, day, gain, absent: m.absent || [] };
 }
 
-// A 가진 종목 portfolio's row split by its records (dayMove's day: lots.dayShare · dayParts): {} when the row is left to dayMove's
+// A 가진 종목 portfolio's row split by its records (dayMove's day: dayshare.dayShare · dayParts): {} when the row is left to dayMove's
 // own rules (no change today, a US listing, a row added by name, no value), { day: null } when its records cannot be placed
 // (dayMove then leaves 오늘 out; said once in the console, with the reason).
 const dayWarned = new Set();

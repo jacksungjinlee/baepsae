@@ -17051,7 +17051,7 @@ def scene_load_limit(R, files, width, how):
     srv.shutdown()
 
 
-# ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/lots.js dayShare · home.js · track.js) ──
+# ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
     '오늘 0원 (0.0%)'이 '산 가격보다 0원 (0.0%)' 바로 위에 나와요 (예전에는 그날 하루의 움직임을 다 받아 '오늘 −17만원 (−4.3%)' 같은 손실을

@@ -2,7 +2,7 @@
 """홈 포트폴리오 카드의 '오늘 {금액} ({%})'는 그 변화 동안 가지고 있던 주식만 세요 (2026-11-24, 감사 4.2) — Node 로 돌려봐요.
 
 감사에서 찾은 것: 토요일(11-21)에 금요일(11-20) 종가로 산 기록이 금요일 하루의 하락을 다 받아서 '오늘 −17만원 (−4.3%)'이
-'산 가격보다 0원 (0.0%)' 바로 위에 나왔어요 (그런 손실은 없었어요). 이제 (src/v2/lots.js dayShare · home.js homeMoney · track.js deckDayMove):
+'산 가격보다 0원 (0.0%)' 바로 위에 나왔어요 (그런 손실은 없었어요). 이제 (src/v2/dayshare.js dayShare · home.js homeMoney · track.js deckDayMove):
 - 가진 종목 줄(가져온 줄)과 가격 날짜(pxDate) 전 날짜의 샀어요 기록: 전날 종가부터, 하루 변화 전부 (예전과 같아요)
 - 가격 날짜의 샀어요 기록: 그 기록의 가격부터 종가까지
 - 가격 날짜 뒤의 샀어요 기록: 0 (양쪽 값이 같아요)
@@ -35,7 +35,7 @@ def run(body, **data):
         tmp = tempfile.mkdtemp(prefix="baepsae-dayafter-")
         entry = os.path.join(tmp, "entry.js")
         with open(entry, "w", encoding="utf-8") as f:
-            for name, mod in (("Hm", "home.js"), ("T", "track.js"), ("R", "rules.js"), ("L", "lots.js"), ("F", "format.js"), ("H2", "home2.jsx"),
+            for name, mod in (("Hm", "home.js"), ("T", "track.js"), ("R", "rules.js"), ("L", "lots.js"), ("D", "dayshare.js"), ("F", "format.js"), ("H2", "home2.jsx"),
                               ("DC", "deckcalc.js"), ("E", "engine.js"), ("P", "pf.js")):
                 f.write(f"export * as {name} from {json.dumps(os.path.join(ROOT, 'src', 'v2', mod))};\n")
             f.write(f"export {{ C }} from {json.dumps(os.path.join(ROOT, 'src', 'copy', 'v2.js'))};\n")
@@ -47,7 +47,7 @@ def run(body, **data):
         os.symlink(os.path.join(ROOT, "node_modules"), os.path.join(tmp, "node_modules"))
         _B["p"] = tmp
     pre = "".join(f"const {k} = {json.dumps(v, ensure_ascii=False)};\n" for k, v in data.items())
-    code = ("import { Hm, T, R, L, F, H2, DC, E, P, C } from './b.mjs';\nconst warns = []; console.warn = (m) => warns.push(String(m)); console.info = () => {};\n"
+    code = ("import { Hm, T, R, L, D, F, H2, DC, E, P, C } from './b.mjs';\nconst warns = []; console.warn = (m) => warns.push(String(m)); console.info = () => {};\n"
             + pre + HELP + "let out;\n" + body + "\nprocess.stdout.write(JSON.stringify(out));")
     r = subprocess.run([NODE, "--input-type=module", "-e", code], cwd=_B["p"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
@@ -236,7 +236,7 @@ def test_bought_on_the_price_date_counts_from_its_own_price():
     got = run("""
       const b = built(['000010'], [buy('000010', 10, 9500, PX)]);
       const i = imp([['000020', 5]], [buy('000010', 10, 9500, PX)]);
-      out = { b: dayOf(b), i: dayOf(i), share: L.dayShare(L.ledger(b, '000010'), 10000, 2, PX) };""", STOCKS=STOCKS, PX=PX)
+      out = { b: dayOf(b), i: dayOf(i), share: D.dayShare(L.ledger(b, '000010'), 10000, 2, PX) };""", STOCKS=STOCKS, PX=PX)
     check_day(got["b"], 10 * (10000 - 9500), 10 * 9500)
     check_day(got["i"], 10 * (10000 - 9500) + held_over("000020", 5), 10 * 9500 + held_base("000020", 5))
     sh = got["share"]
@@ -317,29 +317,29 @@ def test_a_stock_with_no_trade_today():
 
 def test_korean_only_a_us_holding_or_a_carried_close_still_leaves_today_out():
     """미국 종목이 있으면(뒤에 샀어도) '오늘'은 예전처럼 없어요. 마지막 확인 종가로 보이는 한국 종목(pxd)도 d1 이 없어서 없어요.
-    lots.dayShare 는 원화 종목만 (달러 묶음이면 이유 ccy)."""
+    dayshare.dayShare 는 원화 종목만 (달러 묶음이면 이유 ccy)."""
     got = run("""
       out = {
         builtUs: dayOf(built(['000010', 'AAA'], [buy('000010', 10, 9000, BEFORE), buy('AAA', 1, 100, AFTER)])),
         impUs: dayOf(imp([['000010', 10], ['AAA', 1]])),
         carried: dayOf(imp([['000010', 10]], [buy('000070', 2, 7000, AFTER)])),
-        usShare: L.dayShare(L.ledger(imp([['AAA', 1]]), 'AAA'), 100, 0.5, PX),
+        usShare: D.dayShare(L.ledger(imp([['AAA', 1]]), 'AAA'), 100, 0.5, PX),
       };""", STOCKS=STOCKS, PX=PX, BEFORE=BEFORE, AFTER=AFTER)
     assert got == {"builtUs": None, "impUs": None, "carried": None, "usShare": {"why": "ccy"}}
 
 
 def test_records_that_cannot_be_placed_leave_today_out_and_say_why():
     """날짜를 읽을 수 없는 샀어요 기록 · 가격 날짜의 가격이 없는 기록(손으로 만든 파일): '오늘'을 빼고 콘솔에 그 이유를 한 번 말해요. NaN 없음.
-    lots.dayShare 의 이유: 열린 묶음 없음 · 원화가 아님 · 오늘 가격 없음 · 오늘 변화 없음 · 가격 날짜를 읽을 수 없음 · 날짜 · 가격."""
+    dayshare.dayShare 의 이유: 열린 묶음 없음 · 원화가 아님 · 오늘 가격 없음 · 오늘 변화 없음 · 가격 날짜를 읽을 수 없음 · 날짜 · 가격."""
     got = run("""
       const bad = [built(['000010'], [buy('000010', 10, 9000, '2026/11/05')]), imp([['000020', 5]], [buy('000010', 10, 9000, 'someday')]),
         built(['000010'], [buy('000010', 10, null, PX)]), imp([['000020', 5]], [buy('000010', 10, 0, PX)])];
       const days = bad.map((d) => dayOf(d));
       const Lk = L.ledger(imp([['000010', 1]]), '000010');
       out = { days, warns: warns.filter((w) => w.includes("today's change left out")), nan: JSON.stringify(days).includes('NaN'),
-        why: [L.dayShare(null, 1, 1, PX), L.dayShare({ ccy: 'KRW', lots: [] }, 1, 1, PX), L.dayShare(Lk, 0, 1, PX), L.dayShare(Lk, 1, -100, PX),
-              L.dayShare(Lk, 1, null, PX), L.dayShare(Lk, 1, 1, null), L.dayShare(Lk, 1, 1, '11/06')].map((x) => x.why),
-        texts: L.DAY_WHY };""", STOCKS=STOCKS, PX=PX)
+        why: [D.dayShare(null, 1, 1, PX), D.dayShare({ ccy: 'KRW', lots: [] }, 1, 1, PX), D.dayShare(Lk, 0, 1, PX), D.dayShare(Lk, 1, -100, PX),
+              D.dayShare(Lk, 1, null, PX), D.dayShare(Lk, 1, 1, null), D.dayShare(Lk, 1, 1, '11/06')].map((x) => x.why),
+        texts: D.DAY_WHY };""", STOCKS=STOCKS, PX=PX)
     assert got["days"] == [None, None, None, None] and got["nan"] is False
     assert got["why"] == ["lots", "lots", "px", "d1", "d1", "pxDate", "pxDate"], got["why"]
     w = got["warns"]
