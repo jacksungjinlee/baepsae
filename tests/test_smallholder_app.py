@@ -94,9 +94,11 @@ def run(body):
     return json.loads(r.stdout)
 
 
-def test_switches_are_off_and_the_words_wait_for_jack():
+def test_switch_is_on_with_jacks_approved_words():
+    # Jack, 2026-12-03 (answer 7): the label and the line, word for word; the switch goes on with them (was: off, words null)
     got = run("out = { on: SC.SMALL_YIELD.on, basis: C2.co.div.smallBasis, line: C2.co.div.smallLine };")
-    assert got == {"on": False, "basis": None, "line": None}
+    assert got == {"on": True, "basis": "소액주주 기준",
+                   "line": "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요."}
     assert not os.path.exists(os.path.join(ROOT, "src", "smallyield.js"))          # 예전 뱁새: no label in this PR
 
 
@@ -110,7 +112,7 @@ def test_div_small_view_rules():
       res.us = tweak('cls', 'us'); res.noDps = tweak('dpsSmall', undefined); res.zero = tweak('dpsSmall', 0);
       E.setDataShape({}); res.older = v('000660'); E.setDataShape(DATA);
       out = res;""")
-    assert got["off"] is None and got["dflt"] is None
+    assert got["off"] is None and got["dflt"] == {"y": 0.21, "dps": 3000}     # shipped switch on (Jack, 2026-12-03); was None while off
     assert got["on"] == {"y": 0.21, "dps": 3000}
     assert got["noMark"] == {"y": 0.21, "dps": 3000}                 # the record's own line (dvLine 3) may have been blanked: still shown
     for k in ("bad", "shown", "mark2", "big", "us", "noDps", "zero", "older"):
@@ -119,6 +121,7 @@ def test_div_small_view_rules():
 
 def test_off_every_screen_is_as_before():
     got = run("""
+      turnOff();   // the off path, set explicitly now that the shipped switch is on (Jack, 2026-12-03)
       out = { tile: tile('000660'), tab: tab('000660'), cmp: cmp('000660') };
       turnOn(); C2.co.div.smallLine = null; out.halfTile = tile('000660'); out.halfCmp = cmp('000660'); turnOff();
       SC.SMALL_YIELD.on = false; C2.co.div.smallBasis = 'LBL'; C2.co.div.smallLine = 'LINE'; out.wordsOnly = tile('000660'); turnOff();""")
@@ -176,8 +179,14 @@ def test_switch_off_renders_the_same_with_and_without_the_fields():
     assert got["control"]["same"] is False                       # the comparison can see a difference when there is one
 
 
-def test_built_pages_carry_no_proposed_words():
-    for name in ("app.html", "app-preview.html", "baepsae.html"):
+def test_built_pages_carry_the_approved_words_in_2_0_only():
+    # Jack, 2026-12-03 (answer 7): 2.0 carries the approved label and line (was: no built page carries the proposed words);
+    # 예전 뱁새 still carries neither (#183 review: its yield is the report's own, never checked to be the 소액주주 rate)
+    for name in ("app.html", "app-preview.html"):
         with open(os.path.join(ROOT, name), encoding="utf-8") as f:
             html = f.read()
-        assert "소액주주 기준" not in html and "소액주주에게 배당을 더" not in html, name
+        assert "소액주주 기준" in html and "소액주주가 받는 1주당 배당금으로 계산했어요." in html, name
+        assert "소액주주가 받는 1주 배당으로" not in html, name
+    with open(os.path.join(ROOT, "baepsae.html"), encoding="utf-8") as f:
+        html = f.read()
+    assert "소액주주 기준" not in html and "소액주주에게 배당을 더" not in html

@@ -683,7 +683,9 @@ def test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline
         // numbers the pipeline blanked never come back as a value
         const cut = (s.fgnCut && typeof s.fgnCut === 'object') ? s.fgnCut : {{}};
         if ((s.fcur && s.fcur !== 'USD') || s.pbrZero === true || cut.pbr || s.unitChk) {{ if (Wt.watchValue(s, 'pbrBelow') != null && s.pbr == null) out2.leak.push(s.t); }}
-        if (s.cls === 'kr' && s.dyt == null && Wt.watchValue(s, 'dyAtLeast') != null) out2.leak.push(s.t + ':dy');
+        // Jack 2026-12-03 (answer 7): the one exception is the labelled 소액주주 yield (watchSmall), only where data.json has dytSmall
+        if (s.cls === 'kr' && s.dyt == null && Wt.watchValue(s, 'dyAtLeast') != null
+            && !(Wt.watchSmall(s, 'dyAtLeast') && Number.isFinite(s.dytSmall) && s.dytSmall > 0)) out2.leak.push(s.t + ':dy');
       }}
       out = out2;""")
     assert got["n"] > 1000 and not got["bad"] and not got["leak"], (got["bad"][:5], got["leak"][:5])
