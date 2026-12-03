@@ -3590,8 +3590,56 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     marks; the old app shows "–" only and never fills the built-in beta or volatility. Per-share dividend history is guarded
     separately by the dividend basis check (`dvWhy`, `divSt`). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
-    (review N5). Whether this row, a receipt whose three checks fail and a vanished `nofile` record should fail the publish is
-    one question for Jack; until then all three only warn.
+    (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the
+    file only warns here, with or without the record. Whether it should stop the publish is waiting for Jack's decision.
+  - **The check blanks the stock itself** (Jack, 2026-12-03, answer 4, verbatim: "(a) and (b): the check blanks that stock
+    itself and warns. Stop the publish only for a must-have stock or more than 5 in one run. (c) warns." The question: "(a) a new
+    split row that fails its three-way check; (b) a stock that should have been blanked but wasn't; (c) a record of an
+    unconfirmed split that vanished overnight"). Before data.json is written, the pipeline applies the gate's two tests with
+    the same numbers in separate code (`tests/test_kr_split_blank.py` checks they agree on thousands of random cases):
+    - (a) `_kr_splits_fields` re-checks each of today's new Korean rows (`splitsKr.new`) with `kr_split_rc_pass` (the gate's
+      `kr_split_receipt_ok`; `KR_SPLIT_RC_MOVE` and `KR_SPLIT_RC_PAIR_SPAN` name the gate's last two literals, values unchanged).
+      A row with no receipt, another ratio or a failing check is not published (no row, no receipt, so the app does not apply
+      it): its event goes into `nofile` with code `rc` (also `out` code `rc`; a recent market candidate stays in `pend` and is
+      looked at again next run), so `mark_split_nofile` blanks the stock like any unconfirmed split, and the run logs
+      `!! 한국 주식 분할 — 세 확인이 관문의 확인과 맞지 않아 싣지 않은 새 줄 n …`. A row already published is never taken out
+      (the rule above), so a carried row with a bad receipt still only warns in **한국 주식 분할 (splitsKr · 경고만)**. An
+      `rc` entry is not counted in `runNew` (the 16 row); the 5-stock limit below counts it.
+    - (b) `kr_split_hide_guard` (in `main`, after the bonds and funds are fetched, before the scores and corp.json, which copies
+      the rows) finds every stock the blanking row would call a leftover: a non-must-have stock (`cls` kr, funds included)
+      with a `nofile` event 0–3×365 days before `pxDate` and no `spNo` that late (`nf`: marked with that date and blanked as
+      `mark_split_nofile` would, plus the gate's calendar windows `PX_BAD_WIN_IN`; it may blank a stock whose event is before
+      its own series, which `mark_split_nofile` leaves alone), or a marked stock with a value left in its blanked fields (`left`:
+      those are blanked, all of `PX_BAD_DATA` when `spNoF` is malformed). `pxBadF` is widened as above.
+    - Both go into data.json **`splitBlank`** `{v: 1, n: distinct stocks, rows: [[code, rc · nf · left, date]], err: true only
+      when the step stopped}` (this run only; `main` takes `_rc` out of `splitsKr` before writing) and one log line, loud when
+      not empty: `!! 분할 검사로 비운 종목: n — 코드 이름 (이유 · 날짜) …` (`· 분할 검사로 비운 종목: 0` on a clean day). If a step
+      stops, the run logs it loudly and records `err`, and the gate warns (a number left behind also warns in the blanking row).
+    - Gate row **분할 검사로 비운 종목 (splitBlank · 필수 종목이거나 6종목 이상이면 실패)**: WARN naming each stock from one.
+      It stops the publish only for Jack's two: a listed stock is in `KR_SPLIT_MUST`, or more than `KR_SPLIT_BLANK_MAX` = 5
+      distinct stocks are listed (counted from this run's record, never from history). The site check (`--live`, deploy and
+      watchdog) only warns for those two, since the file is already out. Everything else only warns, with `!!` and what
+      happened: a new row with a bad receipt (or none) still in the file, an `rc` row whose event is not in `nofile` (its stock
+      may not be blanked), a malformed record (counted from its readable rows), `err` (the blanking step stopped), or the row
+      stopping while it reads. The blanking row above still only warns on a number left behind (data.json or corp.json), the
+      same with or without the record. Whether the leftover, bad-row, malformed-record and stopped-reading cases should stop
+      the publish is waiting for Jack's decision (a gate change, his call); until he decides, they warn.
+    - **A file without `splitBlank`** (published before this change: the site's file the deploy and watchdog check right after
+      the merge): the new row passes ("splitBlank 없음 …"), the blanking row warns as before, nothing crashes.
+    - (c) **공시로 확인하지 못한 분할 기록 이어짐 (경고만)** is unchanged (Jack: "(c) warns"). Answer 5: the DART reader row stays
+      a warning.
+    - **When it FAILs:** a must-have stock → read the filing as for the must-have row above (the stock is not blanked: fix the
+      reading or add a `KR_SPLIT_OVERRIDES` row with its evidence). More than 5 → a check or the DART reading probably broke
+      (the log line and the run's `out` rows name them); fix the code. Never raise `KR_SPLIT_BLANK_MAX` or clear the record to
+      get past the row. **When it warns with `!!`** (a number left behind, a bad new row in the file, an unlinked `rc` row, a
+      malformed record, `err`, or a row that stopped reading): the file is published, but the pipeline step is broken or
+      stopped (the run's loud log line says which); fix it in a PR the same day.
+  - **A share-count change without a price jump is never a split** (Jack, 2026-12-03, 한화: "Make #186 treat a share-count
+    change as a split only when the price also jumps on that date; a change without a jump is a cancellation."). Every path
+    needs the base price to move by the ratio on that date (`kr_split_event`, `kr_split_market_checks`, `kr_split_market_whole`,
+    `kr_split_pairs`); `tests/test_kr_split_blank.py` pins it end to end (no candidate, no `nofile`, no `spNo`). 한화 000880
+    2026-08-25 did jump (83,800원 → base 100,600원, shares ×3/4: a company split with 감자, not a treasury-share cancellation),
+    so its blanks stay.
 - **data.json carries codes, never text** (#186 review): the gate's text row fails on words like "None" or "nan" anywhere in
   the file, and a cached reason would repeat every day. `out`, `fail`, `held` and `late` keep the 30 most recent rows, with
   the full counts in `outN`, `failN`, `heldN`.
@@ -3623,14 +3671,17 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   today's list, a row may never disappear or change ratio); nothing was loosened. A new row,
   **한국 주식 분할 (splitsKr · 경고만)**, never fails and warns only on a new problem: a failed lookup, a new `diff` (or `shr` ·
   `px`), an event of the last 30 days left out, an error or DART-off run, an unreadable seed, a Korean row without a receipt,
-  a receipt whose three checks are missing or do not fit (`kr_split_receipt_ok`, the gate's own copy of the thresholds), or a
-  count that does not add up. While the backfill simply waits it passes, naming today's new rows and the waiting count. The two
-  FAIL rows and the warn row of "A split without a filing" are above.
+  a receipt whose three checks are missing or do not fit (`kr_split_receipt_ok`, the gate's own copy of the thresholds; since
+  2026-12-03 such a row is not published when it is new, see "The check blanks the stock itself"), or a
+  count that does not add up. While the backfill simply waits it passes, naming today's new rows and the waiting count. The rows of
+  "A split without a filing" and "The check blanks the stock itself" (which fails only for a must-have stock or more than 5) are
+  above.
 - **`splitsKr`** in data.json: `v` 2, `src` (dart · cache · off · err), `n`, `prev`, `new`, `rows` (receipts: code, date,
   ratio, kind split/merge/reduce/fixed, rcept_no, read from doc/cr/fixed, the three checks `{dl, shr, px, rule}` — six fields
   for a `SPLIT_OVERRIDES` correction), `wait`/`waitT`, `out`/`outN`, `fail`/`failN`, `held`/`heldN`, `diffNew`, `late`, `pend`,
-  `dq`, `fixed` (the Korean override rows), `calls`, `cap`, `seed`, `cand`, `seedErr`, `nofile`/`nofileN`. Stocks: `spNo` ·
-  `spNoF` (data.json and corp.json).
+  `dq`, `fixed` (the Korean override rows), `calls`, `cap`, `seed`, `cand`, `seedErr`, `nofile`/`nofileN` (`out` and `nofile`
+  code `rc` since 2026-12-03). Stocks: `spNo` · `spNoF` (data.json and corp.json). Top level since 2026-12-03: `splitBlank`
+  (above).
 - **Not handled (known limits):** 무상증자 (bonus issues) and 주식배당 change the share count but are not splits, so a record
   from before one still reads at the old count — 무상증자 is the next PR (Jack, 2026-11-27: "the next PR right after #186"); its
   listing day does not move the base by the ratio (the 권리락 day does), so `kr_split_event` refuses it today, and the PR adds a

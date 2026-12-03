@@ -7,6 +7,21 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-03 KST — read this first)
 
+**Korean split problems blank the stock themselves (#PR, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
+change, no new wording; live once it merges, from the next publish):** Jack's answer 4 of 12-03 (verbatim): "(a) and (b): the check
+blanks that stock itself and warns. Stop the publish only for a must-have stock or more than 5 in one run. (c) warns." Before
+data.json is written, the run now re-checks (a) today's new Korean split rows against the gate's three checks (`kr_split_rc_pass`:
+a failing row is not published, its event goes to `nofile` with code `rc`, so the stock's numbers are blanked) and (b) every stock
+the gate's blanking row would call a leftover (`kr_split_hide_guard`: marked and blanked in place). Both go into a new record
+`splitBlank` and a loud log line `!! 분할 검사로 비운 종목: n — …`. New gate row **분할 검사로 비운 종목** warns from one stock and
+stops the publish only for Jack's two: a must-have stock, or more than 5 stocks in this run (the site check only warns). A number
+left behind (the blanking row, unchanged), a bad new row left in the file, an `rc` row missing from `nofile`, a malformed record, a
+stopped step (`err`) or a row that stops reading only warn; whether they should stop the publish is waiting for Jack's decision.
+Files without `splitBlank` (the site's file until the first publish after merge) pass the new row, so the deploy and watchdog
+checks are unchanged. (c) still only warns;
+answer 5 (the DART reader row) stays a warning. 한화's 12-03 rule (a share change without a price jump is never a split) was already
+how the code works; a new test pins it end to end. Today's published data (12-02) would blank nothing new. **Next:** 무상증자, as below.
+
 **Usage rules (#209, Jack 2026-12-03; CLAUDE.md rule 7):** Opus 5.5 Extra high for building and every review; no Fable for anything until Jack says so (he runs one Fable check near the end). One reviewer per PR; a second round only on the fixes, only after a blocker. At most 2 helpers at once, no polling, scheduled check-ins only around the daily publish, one update to Jack a day. Jack says when to stop for the week. This replaces the older usage limits further down in § 0 (helpers, updates a day, Fable). Resumed 12-03 after the 11-28 pause; the 12-01, 12-02 and 12-03 publishes all passed the gate on their own.
 
 **Docs wording (#207, 2026-11-28):** the docs call the session that runs the builds, reviews and merges "the build session" (approval notes: "relayed by the build session"). A few source comments and test docstrings still use the older word; they change with the next code PR that touches them.
@@ -74,8 +89,10 @@ Warning rows: `splitsKr`, the blanking check, this run's count, records carried,
 lookups did not confirm a split" (8+ lookups, 80%+, with a loud log line and a GitHub warning; a broken document reader is not
 stopped by the 16 row — whether this row should stop the publish is Jack's call).
 **Open (asked Jack 11-28):** a holding bought before an unconfirmed split still shows its value at the old count — blanking it needs
-a new totals line (draft in the PR). One question to Jack: should a failed receipt check, a stock not blanked and a vanished `nofile`
-record fail the publish? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
+a new totals line (draft in the PR). Answered 12-03 (answer 4): a failed receipt check on a new row and a stock not blanked are
+blanked by the run itself and warn (the publish stops for a must-have stock or more than 5 in a run); a vanished `nofile` record
+warns (#PR, top of this section). Waiting for Jack: should a number left behind, a bad row left in the file, a broken record or
+a check that stops reading stop the publish (they warn today)? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
 it plugs in.
 
 **Screen check and `pxBad` built-ins (#200, branch `claude/smoke-pxbad`, 2026-11-28; tests only):** Track 2 audit 5.1, Jack's
