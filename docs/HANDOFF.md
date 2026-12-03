@@ -14,8 +14,8 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 "1주당 배당금"). `src/v2/smallcfg.js` `SMALL_YIELD.on` is true and `C.co.div.smallBasis` · `smallLine` carry the two lines (approved rows in
 `docs/tasks/v18.3-approved-in-chat.md`). From the deploy, a 차등배당 company whose all-holder yield is hidden (TPC로보틱스, 048770, on the
 12-03 publish) shows its 소액주주 yield labelled "소액주주 기준" with the line: the company page's 배당 tile and 배당 tab, 두 종목 비교, and
-관심 종목's 배당수익률 condition (#206). 예전 뱁새, 종목 순위, 내 기준으로 찾기 and plans are unchanged. Four #183 tests that pinned the
-switch off now pin it on with the approved words and one sets it off itself; `tests/test_v196c_watch.py`'s real-data leak check excepts
+관심 종목's 배당수익률 condition (#206). 예전 뱁새, 종목 순위, 내 기준으로 찾기 and plans are unchanged. Four checks that pinned the
+switch off (three #183 tests and #206's smoke_v2 `scene_watch_small`) now pin it on with the approved words and one sets it off itself; `tests/test_v196c_watch.py`'s real-data leak check excepts
 exactly the labelled value as the chip shows it (planned in #206; a loosening, so it waits for Jack's yes, asked 12-03; listed under 안전 규칙 변경). **Not merged until Jack says yes.** Open with Jack too: TPC's 요약 now shows its 소액주주 yield in the 배당 tile, but 내 기준과 맞는 정도 below
 still ranks 배당 by the all-holder yield and shows "배당 –" with no line (#210 review S2; a line there is new wording). smoke_v2 `scene_watch_small` now checks the shipped build (on) and a throwaway build with the
 switch off.
@@ -50,7 +50,7 @@ earlier close: shown, never judged, like any yield; no exact data: blank). The c
 the line once where its reason lines go, instead of the dataHidden line, and the sheet once under the 배당수익률 field (#206 review S2);
 the console names those stocks. Off or either line null: identical to main for every stock
 (`tests/test_watch_small_yield.py` against main's watch.js · watch.jsx, fixture `watch_before_small_5d12ef1`; smoke_v2
-`scene_watch_small` 390 · 1280, a throwaway build with the switch on and the proposed lines, and the shipped build). One existing test
+`scene_watch_small` 390 · 1280, a throwaway build with the switch on and the proposed lines, and the shipped build; since #210 the shipped build has it on and the throwaway build has it off). One existing test
 edited in its own commit, **Jack's yes 12-03 (answer 2)**: `tests/test_smallholder_app.py` (#183) expected 관심 종목 to keep the dataHidden line
 with the switch on; it now expects the label and the line (answer 14). **For the switch-on PR, on purpose:**
 `tests/test_v196c_watch.py::test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline_blanks_stay_blank` counts a

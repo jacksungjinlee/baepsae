@@ -1991,8 +1991,8 @@ basis (dytSmall, labelled) …"). Switch off, or either line null: identical to 
 `BAEPSAE_WATCH_DATA=DIR` adds a data copy), and smoke_v2 `scene_watch_small` (390 · 1280: the shipped build, switch on, and a
 throwaway build with the switch off). `tests/test_v196c_watch.py`
 `test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline_blanks_stay_blank` counts a Korean stock with `dyt` blank
-and a dividend value as a leak; since the switch-on it excepts exactly the labelled 소액주주 value (`watchSmall` true and `dytSmall` a
-positive number), so any other value behind a blank `dyt` still fails.
+and a dividend value as a leak; since the switch-on it excepts exactly the labelled 소액주주 value (`watchSmall` true, `dytSmall` a
+positive number, and the value exactly `dytSmall` rounded as the chip shows it), so any other value behind a blank `dyt` still fails.
 
 ## 오늘 볼 것 data (v19.6b, since #PR): disc.json `issue`, insider `role`, US `ed` · `xd`
 

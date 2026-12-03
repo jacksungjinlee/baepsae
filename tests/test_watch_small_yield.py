@@ -8,7 +8,7 @@ The label and the line (C.co.div.smallBasis · smallLine) are Jack's of 2026-12-
   on main 5d12ef1 (tests/fixtures/watch_before_small_5d12ef1: main's watch.js and watch.jsx, run beside today's), for every
   stock of the repository's data.json (the daily run's file), the v2 fixture and, when set, $BAEPSAE_WATCH_DATA (a folder
   with data.json and corp.json, e.g. a data-branch copy);
-- on with both keys (here only, in the test): a Korean stock whose all-holder yield is blank and whose 소액주주 yield the company
+- on with both keys (the shipped build since #210; the test also sets it with set()): a Korean stock whose all-holder yield is blank and whose 소액주주 yield the company
   page would show (company.js divSmallView) reads that yield, rounded as the chip shows it, judged and marked like any value,
   labelled "{y} · {smallBasis}" on the chip, in the sheet and on 홈's row, with smallLine once under its card;
 - never while the all-holder yield shows, never for a US stock, never without exact data (blank); on stale data or an earlier
