@@ -17112,6 +17112,249 @@ def scene_load_limit(R, files, width, how):
     srv.shutdown()
 
 
+# 이번 주 정리 · 코스피를 같은 돈의 흐름으로 (위 V196E_KOSPI 의 머리말)
+def scene_v196e_kospi(R, files, width=390, dark=False):
+    """이번 주 정리의 내 포트폴리오 칸 · 코스피를 같은 돈의 흐름으로 (토요일 11월 14일, 11월 9일 주, V196E_KOSPI): (가) 주 중간(11일)에 삼성전자 2주를
+    22만원에 산 포트폴리오 — 코스피도 그 44만원을 그 앞 10일 종가(3,940)에 넣어서 '코스피 +2.6%' (그날 11일 종가 4,120 이면 +2.3%, 한 주 전체는
+    +2.5%: 셋이 갈라져요) · (나) scene_v196e 의 포트폴리오 (11일에 사고 12일에 SK하이닉스 3주 중 1주를 팖: 그 종목 코스피 몫의 1/3 을 11일 종가에) —
+    '코스피 +2.7%' · (다) 산 날 · 판 날 바로 앞의 코스피 종가(10일 · 11일)가 데이터에 없으면 지금처럼 코스피 없이 이득만, console 이 까닭을 말해요
+    (flow). 받은 배당(10일)은 양쪽 모두 빠져요. 칸의 말은 그대로."""
+    S = f"이번 주 정리 코스피 같은 돈 {width}{' 어두운' if dark else ''}"
+    when = dt.datetime(2026, 11, 14, 9, 0, tzinfo=KST)
+
+    def own_day(closes, d):                                                       # 견주기만: 그날 종가 (이 PR 의 첫 판)
+        return closes[d]
+
+    def case(label, data, more, want_k):
+        by = {x["t"]: x for x in data["data.json"]["stocks"]}
+        p, c = (lambda t: by[t]["price"]), (lambda t: by[t]["c1w"])
+        sold = not (more and more.get("sales") == [])
+        legs = [(10 * c("005930"), 10, [("2026-11-11", 440000.0, 2)]),
+                (3 * c("000660"), 3, [("2026-11-12", -1500000.0, -1)] if sold else []),
+                (2 * c("AAPL") * 1400.0, 2, [])]                                    # 미국은 usWkFrom 의 fxHist 1,400
+        start = sum(x[0] for x in legs)
+        end = 12 * p("005930") + (2 if sold else 3) * p("000660") + 2 * p("AAPL") * 1450.0
+        buys, sells = 440000.0, (1500000.0 if sold else 0.0)
+        gain = end - start - buys + sells
+        pct = gain / (start + buys) * 100
+        k = v196e_kospi_expect(legs) if want_k else None
+        other = v196e_kospi_expect(legs, at=own_day) if want_k else None
+        srv, ctx, page, logs = weekly_open(R, data, width, when, e_store(v196e_store(by, more=more)["decks"]), weekly_on_app(), dark)
+
+        def run():
+            wait_ready(page)
+            page.locator(WEEKLY_CARD).wait_for(state="visible")
+            t = page.locator('[data-tile="pf"]')
+            tiles = weekly_tiles(page)
+            pf = [x for x in tiles if x[0] == "pf"]
+            if want_k:
+                # 이 장면이 가르는 것: 그 앞 종가 규칙(k) · 그날 종가 규칙(other) · 한 주 전체(+2.5%) 가 화면의 한 자리 숫자로 모두 달라요
+                assert len({signed_pct(k), signed_pct(other), "+2.5%"}) == 3, (k, other)
+                assert pf == [["pf", WK["pf"], signed_pct(pct), f"{signed_won(gain)} · {fillp(WK['kospi'], pct=want_k)}"]], (pf, k)
+                assert signed_pct(k) == want_k and abs(float(t.get_attribute("data-kospi")) - k) < 0.001, (t.get_attribute("data-kospi"), k)
+                assert not [x for x in logs() if "no KOSPI week" in x], logs()
+            else:
+                assert pf == [["pf", WK["pf"], signed_pct(pct), signed_won(gain)]], pf                 # 코스피 조각만 빠지고 이득은 그대로
+                assert t.get_attribute("data-kospi") == ""
+                assert any("weekly (dweek): no KOSPI week (flow)" in x for x in logs()), logs()
+            assert abs(float(t.get_attribute("data-pct")) - pct) < 0.001 and abs(float(t.get_attribute("data-gain")) - gain) <= 1
+            floor_ok(page, "이번 주 정리")
+            no_hscroll(page, width)
+            R.collect(page)
+        R.check(page, S, label, run)
+        ctx.close()
+        srv.shutdown()
+
+    full = v196e_kospi_files(files)
+    case("(가) 11일에 산 포트폴리오: 코스피도 그 돈을 그 앞 10일 종가(3,940)에 · '코스피 +2.6%' (그날 종가면 +2.3%, 한 주 전체 +2.5%)",
+         full, {"sales": []}, "+2.6%")
+    case("(나) 11일에 사고 12일에 판 포트폴리오 (scene_v196e 의 기록): 판 1/3 은 그 종목 코스피 몫의 1/3 · '코스피 +2.7%'", full, None, "+2.7%")
+    sparse = v196e_kospi_files(files, {d: v for d, v in V196E_KOSPI.items() if d not in ("2026-11-10", "2026-11-11")})
+    case("(다) 산 날 · 판 날 바로 앞의 코스피 종가(10일 · 11일, 한국 거래일)가 없음: 코스피 없이 이득만 · console 'no KOSPI week (flow)'",
+         sparse, None, None)
+
+
+# ── 관심 종목의 소액주주 배당수익률 (Jack 2026-11-27, answer 14 · switch src/v2/smallcfg.js · lines C.co.div.smallBasis · smallLine) ──
+SMALL_PENDING = re.compile(r'^(\s+)(smallBasis|smallLine): (null|"[^"]*"),(\s+// 제안 \([^)]*\): "([^"]+)")', re.M)
+_SMALL = {}
+
+
+def small_proposals():
+    """The two parked lines {key: words}: the copy value once approved, else the proposal in its comment."""
+    with open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8") as fh:
+        found = {m.group(2): (json.loads(m.group(3)) or m.group(5)) for m in SMALL_PENDING.finditer(fh.read())}
+    assert set(found) == {"smallBasis", "smallLine"}, found
+    return found
+
+
+def small_on_app():
+    """app.html with SMALL_YIELD.on true and the two lines set to the proposals (word for word; the approved values once there are
+    any), built in a temporary folder (not committed; the folder is removed at once)."""
+    if "html" not in _SMALL:
+        tmp = tmpdirs.make("baepsae-smallon-")
+        try:
+            shutil.copytree(os.path.join(ROOT, "src"), os.path.join(tmp, "src"))
+            os.makedirs(os.path.join(tmp, "tools"))
+            for f in ("template.html", "build-app.sh", "package.json", "package-lock.json", os.path.join("tools", "build_tag.py")):
+                shutil.copy(os.path.join(ROOT, f), os.path.join(tmp, f))
+            os.symlink(os.path.join(ROOT, "node_modules"), os.path.join(tmp, "node_modules"))
+            p = os.path.join(tmp, "src", "v2", "smallcfg.js")
+            with open(p, encoding="utf-8") as fh:
+                src = fh.read()
+            old = "export const SMALL_YIELD = { on: false };"
+            assert src.count(old) == 1, old
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(src.replace(old, "export const SMALL_YIELD = { on: true };"))
+            p = os.path.join(tmp, "src", "copy", "v2.js")
+            with open(p, encoding="utf-8") as fh:
+                src = fh.read()
+            src, n = SMALL_PENDING.subn(lambda m: f'{m.group(1)}{m.group(2)}: {json.dumps(json.loads(m.group(3)) or m.group(5), ensure_ascii=False)},{m.group(4)}', src)
+            assert n == 2, n
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(src)
+            out = os.path.join(tmp, "out")
+            r = subprocess.run(["bash", "build-app.sh", out], cwd=tmp, capture_output=True, text=True, encoding="utf-8")
+            assert r.returncode == 0, r.stdout + r.stderr
+            with open(os.path.join(out, "app.html"), encoding="utf-8") as a, open(os.path.join(ROOT, "app.html"), encoding="utf-8") as b:
+                html = a.read()
+                assert html != b.read(), "스위치를 켜고 빌드했는데 app.html 이 같아요"
+            assert all(w in html for w in small_proposals().values()), "켠 빌드에 두 줄이 없어요"
+            _SMALL["html"] = html
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return _SMALL["html"]
+
+
+def watch_small_files(files):
+    """div_lines_files (SK하이닉스 dvLine 3 · 현대차 2 · NAVER 4, KB금융 dyt 2.81) plus 소액주주 fields as the pipeline writes them:
+    SK하이닉스 dpsSmall 16,000원 (÷ today's close, 2 decimals) and KB금융 the same kind of numbers, which never show beside its yield."""
+    f = div_lines_files(files)
+    by = {x["t"]: x for x in f["data.json"]["stocks"]}
+    cb = {x["t"]: x for x in f["corp.json"]["companies"]}
+    for t, dps in (("000660", 16000), ("105560", 7800)):
+        y = round(dps / by[t]["price"] * 100, 2)
+        assert abs(dps / by[t]["price"] * 100 - y) < 0.004 and 1 <= y <= 30, (t, y)          # off a rounding edge: JS gives the same
+        by[t].update(dpsSmall=dps, dytSmall=y)
+        cb[t].update(dpsSmall=dps, dytSmall=y)
+    return f
+
+
+def scene_watch_small(R, files, width):
+    """관심 종목의 배당수익률 조건과 소액주주 배당수익률 (Jack 2026-11-27, answer 14: "Yes, use the 소액주주 yield where it exists (관심 종목
+    배당수익률 condition), labelled as such."). 켠 빌드 (스위치와 두 줄의 제안을 넣은 임시 빌드, 커밋하지 않아요): 배당수익률이 비고
+    소액주주 배당수익률이 있는 SK하이닉스의 칩은 '배당수익률 1% 이상 · 지금 {y} · 소액주주 기준' (맞음 · data-small) · 카드 밑에 그 줄 한 번 ·
+    '회사가 공시한 … 비워 두었어요' 줄 없음 · 조건 시트의 칩도 같은 이름표, 배당수익률 칸 밑에 그 줄 한 번 · 홈의 관심 종목 조건 줄은 '… 지금 {y} · 소액주주 기준이에요.'
+    (이름표만, 줄 없음) · 배당수익률이 보이는 KB금융은 소액주주 숫자가 있어도 2.8% 만 · 현대차는 그대로 그 이유 줄. 켠 빌드의 화면은 승인 전
+    제안이라 '보이는 한국어' 출처 검사에 모으지 않아요. 커밋한 빌드: 같은 데이터에서 SK하이닉스는 오늘처럼 '정보 없음' 과 dataHidden 줄 ·
+    이름표 · 그 줄 · data-small 없음 · 홈에 SK하이닉스 줄 없음. 12px · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"관심 종목 소액주주 배당수익률 {width}"
+    wide = width >= 1024
+    P = small_proposals()
+    W_, CD = C["watch"], C["co"]["div"]
+    data = watch_small_files(files)
+    by = {x["t"]: x for x in data["data.json"]["stocks"]}
+    pxd = data["data.json"]["pxDate"]
+    md_text = fillp(C["app"]["md"], m=str(int(pxd[5:7])), d=str(int(pxd[8:10])))
+    y = round(by["000660"]["dytSmall"], 1)
+    y_text = f"{y:.1f}%"
+    dy = [{"k": "dyAtLeast", "v": 1}]
+    watch = {"000660": {"at": "2026-11-05", "conds": dy}, "105560": {"at": "2026-11-04", "conds": dy}, "005380": {"at": "2026-11-03", "conds": dy}}
+    store = {"v": 1, "decks": [], "watch": watch}
+    screen = pc_device(width) if wide else {"viewport": {"width": width, "height": 780}, "device_scale_factor": 2}
+    card = lambda page, t: page.locator(f'[data-ui-v2="watch-card"][data-t="{t}"]')      # noqa: E731
+
+    def common(page, where, collect):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        if collect:
+            R.collect(page)
+
+    def home_rows(page):
+        page.evaluate("(h) => { location.hash = h; }", "#home")
+        at(page, "home")
+        wait_ready(page)
+        page.locator('[data-ui-v2="home-watch"]').first.wait_for(state="visible")
+        return page.locator('[data-ui-v2="home-watch"]').evaluate_all(
+            "(rs) => rs.map((r) => [r.dataset.t, r.dataset.k, r.dataset.small || '', r.innerText.split('\\n')])")
+
+    for on in (True, False):
+        srv, ctx, page, base = R.open(build_site(data, app=small_on_app() if on else None), width, init=v196c_seed(store),
+                                      path="/app.html?dev=1#stocks/watch", device=screen)
+        tag = "켠 빌드" if on else "커밋한 빌드"
+
+        def watch_screen():
+            page.locator('[data-ui-v2="watch"]').wait_for(state="visible")
+            watch_cards_shown(page, list(watch))
+            ch = chips_of(page)
+            sk, kb, hd = card(page, "000660"), card(page, "105560"), card(page, "005380")
+            if on:
+                assert ch["000660"] == [["dyAtLeast", "met", f"배당수익률 1% 이상· {fillp(W_['now'], now=f'{y_text} · ' + P['smallBasis'])}"]], ch["000660"]
+                assert sk.locator('[data-ui-v2="watch-chip"]').get_attribute("data-small") == "1"
+                line = sk.locator('[data-ui-v2="div-small"]')
+                assert line.count() == 1 and line.inner_text() == P["smallLine"] and sk.inner_text().count(P["smallLine"]) == 1
+                assert line.bounding_box()["y"] > sk.locator('[data-ui-v2="watch-chips"]').bounding_box()["y"]   # under the chips
+                assert sk.locator('[data-ui-v2$="-hidden"]').count() == 0 and CD["dataHidden"] not in sk.inner_text()
+                assert page.locator('[data-ui-v2="div-small"]').count() == 1
+            else:
+                assert ch["000660"] == [["dyAtLeast", "blank", "배당수익률 1% 이상· " + W_["blank"]]], ch["000660"]
+                hid = sk.locator('[data-ui-v2="div-data-hidden"]')
+                assert hid.count() == 1 and hid.inner_text() == CD["dataHidden"]
+                assert page.locator('[data-ui-v2="div-small"], [data-small]').count() == 0
+            body = page.locator('[data-ui-v2="watch"]').inner_text()
+            assert (P["smallBasis"] in body) is on and (P["smallLine"] in body) is on, tag
+            # KB금융: its all-holder yield shows, so its 소액주주 numbers never do; 현대차 keeps its own reason line
+            assert ch["105560"] == [["dyAtLeast", "met", f"배당수익률 1% 이상· {fillp(W_['now'], now='2.8%')}"]], ch["105560"]
+            assert kb.locator("[data-small]").count() == 0 and P["smallBasis"] not in kb.inner_text()
+            assert ch["005380"][0][:2] == ["dyAtLeast", "blank"] and hd.locator('[data-ui-v2="div-rights-hidden"]').count() == 1
+            common(page, f"관심 종목 · {tag}", collect=not on)
+            if R.shots:
+                os.makedirs(R.shots, exist_ok=True)
+                page.screenshot(path=os.path.join(R.shots, f"watchsmall-{'on' if on else 'off'}-{width}.png"), full_page=True)
+        R.check(page, S, f"{tag}: 관심 종목 카드 — " + ("소액주주 배당수익률은 이름표와 그 줄 한 번 (dataHidden 줄 없음)" if on else
+                                                    "오늘처럼 정보 없음 · dataHidden 줄 · 이름표 없음"), watch_screen)
+
+        def sheet():
+            card(page, "000660").locator('[data-ui-v2="watch-bell"]').click()
+            sh = page.locator('[data-ui-v2="watch-sheet"]')
+            sh.wait_for(state="visible")
+            prev = sh.locator('[data-ui-v2="watch-field"][data-k="dyAtLeast"] [data-ui-v2="watch-preview"]').inner_text().replace("\n", "")
+            dy_field = sh.locator('[data-ui-v2="watch-field"][data-k="dyAtLeast"]')
+            if on:
+                assert prev == "배당수익률 1% 이상· " + fillp(W_["now"], now=f"{y_text} · {P['smallBasis']}"), prev
+                # the card's line, once, under the 배당수익률 field (#206 review S2, as the fund line sits under PBR)
+                line = dy_field.locator('[data-ui-v2="div-small"]')
+                assert line.count() == 1 and line.inner_text() == P["smallLine"] and sh.inner_text().count(P["smallLine"]) == 1
+                assert line.bounding_box()["y"] > dy_field.locator('[data-ui-v2="watch-preview"]').bounding_box()["y"]
+            else:
+                assert prev == "배당수익률 1% 이상· " + W_["blank"] and P["smallBasis"] not in sh.inner_text(), prev
+                assert sh.locator('[data-ui-v2="div-small"]').count() == 0
+            common(page, f"조건 시트 · {tag}", collect=not on)
+            page.keyboard.press("Escape")
+            sh.wait_for(state="detached")
+        R.check(page, S, f"{tag}: 조건 시트의 칩" + (" · 배당수익률 칸 밑의 그 줄" if on else ""), sheet)
+
+        def home():
+            got = home_rows(page)
+            ts = [g[0] for g in got]
+            if on:
+                assert ts == ["000660", "105560"], got
+                sk = got[0]
+                assert sk[1:3] == ["dyAtLeast", "1"], sk
+                assert sk[3] == [f"{by['000660']['nk']} · {W_['hitKind']}",
+                                 fillp(W_["hit"], condition="배당수익률 1% 이상", now=f"{y_text} · {P['smallBasis']}"),
+                                 fillp(C["why"]["close"], md=md_text)], sk[3]
+                assert sk[3][1].endswith(f"{P['smallBasis']}이에요.") and P["smallLine"] not in page.locator('[data-ui-v2="home-look"]').inner_text()
+            else:
+                assert ts == ["105560"] and P["smallBasis"] not in page.locator('[data-ui-v2="home-look"]').inner_text(), got
+            assert got[-1][2] == "" and got[-1][3][1] == fillp(W_["hitYe"], condition="배당수익률 1% 이상", now="2.8%"), got[-1]   # KB금융: no label
+            common(page, f"홈 · {tag}", collect=not on)
+            assert not R.errors, R.errors[:2]
+        R.check(page, S, f"{tag}: 홈의 관심 종목 조건 줄 — " + ("같은 이름표, 줄 없음" if on else "SK하이닉스 줄 없음"), home)
+        ctx.close()
+        srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -17180,224 +17423,6 @@ def scene_home_day_after(R, files, width):
     R.check(page, S, "가진 종목 줄 4주 + 다음 날 산 2주: '오늘'은 4주의 하루 변화만 (%는 그 종목의 하루 변화)", bought_more)
     ctx.close()
     srv.shutdown()
-# 이번 주 정리 · 코스피를 같은 돈의 흐름으로 (위 V196E_KOSPI 의 머리말)
-def scene_v196e_kospi(R, files, width=390, dark=False):
-    """이번 주 정리의 내 포트폴리오 칸 · 코스피를 같은 돈의 흐름으로 (토요일 11월 14일, 11월 9일 주, V196E_KOSPI): (가) 주 중간(11일)에 삼성전자 2주를
-    22만원에 산 포트폴리오 — 코스피도 그 44만원을 그 앞 10일 종가(3,940)에 넣어서 '코스피 +2.6%' (그날 11일 종가 4,120 이면 +2.3%, 한 주 전체는
-    +2.5%: 셋이 갈라져요) · (나) scene_v196e 의 포트폴리오 (11일에 사고 12일에 SK하이닉스 3주 중 1주를 팖: 그 종목 코스피 몫의 1/3 을 11일 종가에) —
-    '코스피 +2.7%' · (다) 산 날 · 판 날 바로 앞의 코스피 종가(10일 · 11일)가 데이터에 없으면 지금처럼 코스피 없이 이득만, console 이 까닭을 말해요
-    (flow). 받은 배당(10일)은 양쪽 모두 빠져요. 칸의 말은 그대로."""
-    S = f"이번 주 정리 코스피 같은 돈 {width}{' 어두운' if dark else ''}"
-    when = dt.datetime(2026, 11, 14, 9, 0, tzinfo=KST)
-    def own_day(closes, d):                                                       # 견주기만: 그날 종가 (이 PR 의 첫 판)
-        return closes[d]
-    def case(label, data, more, want_k):
-        by = {x["t"]: x for x in data["data.json"]["stocks"]}
-        p, c = (lambda t: by[t]["price"]), (lambda t: by[t]["c1w"])
-        sold = not (more and more.get("sales") == [])
-        legs = [(10 * c("005930"), 10, [("2026-11-11", 440000.0, 2)]),
-                (3 * c("000660"), 3, [("2026-11-12", -1500000.0, -1)] if sold else []),
-                (2 * c("AAPL") * 1400.0, 2, [])]                                    # 미국은 usWkFrom 의 fxHist 1,400
-        start = sum(x[0] for x in legs)
-        end = 12 * p("005930") + (2 if sold else 3) * p("000660") + 2 * p("AAPL") * 1450.0
-        buys, sells = 440000.0, (1500000.0 if sold else 0.0)
-        gain = end - start - buys + sells
-        pct = gain / (start + buys) * 100
-        k = v196e_kospi_expect(legs) if want_k else None
-        other = v196e_kospi_expect(legs, at=own_day) if want_k else None
-        srv, ctx, page, logs = weekly_open(R, data, width, when, e_store(v196e_store(by, more=more)["decks"]), weekly_on_app(), dark)
-        def run():
-            wait_ready(page)
-            page.locator(WEEKLY_CARD).wait_for(state="visible")
-            t = page.locator('[data-tile="pf"]')
-            tiles = weekly_tiles(page)
-            pf = [x for x in tiles if x[0] == "pf"]
-            if want_k:
-                # 이 장면이 가르는 것: 그 앞 종가 규칙(k) · 그날 종가 규칙(other) · 한 주 전체(+2.5%) 가 화면의 한 자리 숫자로 모두 달라요
-                assert len({signed_pct(k), signed_pct(other), "+2.5%"}) == 3, (k, other)
-                assert pf == [["pf", WK["pf"], signed_pct(pct), f"{signed_won(gain)} · {fillp(WK['kospi'], pct=want_k)}"]], (pf, k)
-                assert signed_pct(k) == want_k and abs(float(t.get_attribute("data-kospi")) - k) < 0.001, (t.get_attribute("data-kospi"), k)
-                assert not [x for x in logs() if "no KOSPI week" in x], logs()
-            else:
-                assert pf == [["pf", WK["pf"], signed_pct(pct), signed_won(gain)]], pf                 # 코스피 조각만 빠지고 이득은 그대로
-                assert t.get_attribute("data-kospi") == ""
-                assert any("weekly (dweek): no KOSPI week (flow)" in x for x in logs()), logs()
-            assert abs(float(t.get_attribute("data-pct")) - pct) < 0.001 and abs(float(t.get_attribute("data-gain")) - gain) <= 1
-            floor_ok(page, "이번 주 정리")
-            no_hscroll(page, width)
-            R.collect(page)
-        R.check(page, S, label, run)
-        ctx.close()
-        srv.shutdown()
-    full = v196e_kospi_files(files)
-    case("(가) 11일에 산 포트폴리오: 코스피도 그 돈을 그 앞 10일 종가(3,940)에 · '코스피 +2.6%' (그날 종가면 +2.3%, 한 주 전체 +2.5%)",
-         full, {"sales": []}, "+2.6%")
-    case("(나) 11일에 사고 12일에 판 포트폴리오 (scene_v196e 의 기록): 판 1/3 은 그 종목 코스피 몫의 1/3 · '코스피 +2.7%'", full, None, "+2.7%")
-    sparse = v196e_kospi_files(files, {d: v for d, v in V196E_KOSPI.items() if d not in ("2026-11-10", "2026-11-11")})
-    case("(다) 산 날 · 판 날 바로 앞의 코스피 종가(10일 · 11일, 한국 거래일)가 없음: 코스피 없이 이득만 · console 'no KOSPI week (flow)'",
-         sparse, None, None)
-# ── 관심 종목의 소액주주 배당수익률 (Jack 2026-11-27, answer 14 · switch src/v2/smallcfg.js · lines C.co.div.smallBasis · smallLine) ──
-SMALL_PENDING = re.compile(r'^(\s+)(smallBasis|smallLine): (null|"[^"]*"),(\s+// 제안 \([^)]*\): "([^"]+)")', re.M)
-_SMALL = {}
-def small_proposals():
-    """The two parked lines {key: words}: the copy value once approved, else the proposal in its comment."""
-    with open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8") as fh:
-        found = {m.group(2): (json.loads(m.group(3)) or m.group(5)) for m in SMALL_PENDING.finditer(fh.read())}
-    assert set(found) == {"smallBasis", "smallLine"}, found
-    return found
-def small_on_app():
-    """app.html with SMALL_YIELD.on true and the two lines set to the proposals (word for word; the approved values once there are
-    any), built in a temporary folder (not committed; the folder is removed at once)."""
-    if "html" not in _SMALL:
-        tmp = tmpdirs.make("baepsae-smallon-")
-        try:
-            shutil.copytree(os.path.join(ROOT, "src"), os.path.join(tmp, "src"))
-            os.makedirs(os.path.join(tmp, "tools"))
-            for f in ("template.html", "build-app.sh", "package.json", "package-lock.json", os.path.join("tools", "build_tag.py")):
-                shutil.copy(os.path.join(ROOT, f), os.path.join(tmp, f))
-            os.symlink(os.path.join(ROOT, "node_modules"), os.path.join(tmp, "node_modules"))
-            p = os.path.join(tmp, "src", "v2", "smallcfg.js")
-            with open(p, encoding="utf-8") as fh:
-                src = fh.read()
-            old = "export const SMALL_YIELD = { on: false };"
-            assert src.count(old) == 1, old
-            with open(p, "w", encoding="utf-8") as fh:
-                fh.write(src.replace(old, "export const SMALL_YIELD = { on: true };"))
-            p = os.path.join(tmp, "src", "copy", "v2.js")
-            with open(p, encoding="utf-8") as fh:
-                src = fh.read()
-            src, n = SMALL_PENDING.subn(lambda m: f'{m.group(1)}{m.group(2)}: {json.dumps(json.loads(m.group(3)) or m.group(5), ensure_ascii=False)},{m.group(4)}', src)
-            assert n == 2, n
-            with open(p, "w", encoding="utf-8") as fh:
-                fh.write(src)
-            out = os.path.join(tmp, "out")
-            r = subprocess.run(["bash", "build-app.sh", out], cwd=tmp, capture_output=True, text=True, encoding="utf-8")
-            assert r.returncode == 0, r.stdout + r.stderr
-            with open(os.path.join(out, "app.html"), encoding="utf-8") as a, open(os.path.join(ROOT, "app.html"), encoding="utf-8") as b:
-                html = a.read()
-                assert html != b.read(), "스위치를 켜고 빌드했는데 app.html 이 같아요"
-            assert all(w in html for w in small_proposals().values()), "켠 빌드에 두 줄이 없어요"
-            _SMALL["html"] = html
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-    return _SMALL["html"]
-def watch_small_files(files):
-    """div_lines_files (SK하이닉스 dvLine 3 · 현대차 2 · NAVER 4, KB금융 dyt 2.81) plus 소액주주 fields as the pipeline writes them:
-    SK하이닉스 dpsSmall 16,000원 (÷ today's close, 2 decimals) and KB금융 the same kind of numbers, which never show beside its yield."""
-    f = div_lines_files(files)
-    by = {x["t"]: x for x in f["data.json"]["stocks"]}
-    cb = {x["t"]: x for x in f["corp.json"]["companies"]}
-    for t, dps in (("000660", 16000), ("105560", 7800)):
-        y = round(dps / by[t]["price"] * 100, 2)
-        assert abs(dps / by[t]["price"] * 100 - y) < 0.004 and 1 <= y <= 30, (t, y)          # off a rounding edge: JS gives the same
-        by[t].update(dpsSmall=dps, dytSmall=y)
-        cb[t].update(dpsSmall=dps, dytSmall=y)
-    return f
-def scene_watch_small(R, files, width):
-    """관심 종목의 배당수익률 조건과 소액주주 배당수익률 (Jack 2026-11-27, answer 14: "Yes, use the 소액주주 yield where it exists (관심 종목
-    배당수익률 condition), labelled as such."). 켠 빌드 (스위치와 두 줄의 제안을 넣은 임시 빌드, 커밋하지 않아요): 배당수익률이 비고
-    소액주주 배당수익률이 있는 SK하이닉스의 칩은 '배당수익률 1% 이상 · 지금 {y} · 소액주주 기준' (맞음 · data-small) · 카드 밑에 그 줄 한 번 ·
-    '회사가 공시한 … 비워 두었어요' 줄 없음 · 조건 시트의 칩도 같은 이름표, 배당수익률 칸 밑에 그 줄 한 번 · 홈의 관심 종목 조건 줄은 '… 지금 {y} · 소액주주 기준이에요.'
-    (이름표만, 줄 없음) · 배당수익률이 보이는 KB금융은 소액주주 숫자가 있어도 2.8% 만 · 현대차는 그대로 그 이유 줄. 켠 빌드의 화면은 승인 전
-    제안이라 '보이는 한국어' 출처 검사에 모으지 않아요. 커밋한 빌드: 같은 데이터에서 SK하이닉스는 오늘처럼 '정보 없음' 과 dataHidden 줄 ·
-    이름표 · 그 줄 · data-small 없음 · 홈에 SK하이닉스 줄 없음. 12px · 가로 스크롤 없음 · 뱁이 없음."""
-    S = f"관심 종목 소액주주 배당수익률 {width}"
-    P = small_proposals()
-    W_, CD = C["watch"], C["co"]["div"]
-    data = watch_small_files(files)
-    by = {x["t"]: x for x in data["data.json"]["stocks"]}
-    pxd = data["data.json"]["pxDate"]
-    md_text = fillp(C["app"]["md"], m=str(int(pxd[5:7])), d=str(int(pxd[8:10])))
-    y = round(by["000660"]["dytSmall"], 1)
-    y_text = f"{y:.1f}%"
-    dy = [{"k": "dyAtLeast", "v": 1}]
-    watch = {"000660": {"at": "2026-11-05", "conds": dy}, "105560": {"at": "2026-11-04", "conds": dy}, "005380": {"at": "2026-11-03", "conds": dy}}
-    store = {"v": 1, "decks": [], "watch": watch}
-    screen = pc_device(width) if wide else {"viewport": {"width": width, "height": 780}, "device_scale_factor": 2}
-    card = lambda page, t: page.locator(f'[data-ui-v2="watch-card"][data-t="{t}"]')      # noqa: E731
-    def common(page, where, collect):
-        floor_ok(page, where)
-        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
-        if collect:
-            R.collect(page)
-    def home_rows(page):
-        page.evaluate("(h) => { location.hash = h; }", "#home")
-        at(page, "home")
-        page.locator('[data-ui-v2="home-watch"]').first.wait_for(state="visible")
-        return page.locator('[data-ui-v2="home-watch"]').evaluate_all(
-            "(rs) => rs.map((r) => [r.dataset.t, r.dataset.k, r.dataset.small || '', r.innerText.split('\\n')])")
-    for on in (True, False):
-        srv, ctx, page, base = R.open(build_site(data, app=small_on_app() if on else None), width, init=v196c_seed(store),
-                                      path="/app.html?dev=1#stocks/watch", device=screen)
-        tag = "켠 빌드" if on else "커밋한 빌드"
-        def watch_screen():
-            page.locator('[data-ui-v2="watch"]').wait_for(state="visible")
-            watch_cards_shown(page, list(watch))
-            ch = chips_of(page)
-            sk, kb, hd = card(page, "000660"), card(page, "105560"), card(page, "005380")
-            if on:
-                assert ch["000660"] == [["dyAtLeast", "met", f"배당수익률 1% 이상· {fillp(W_['now'], now=f'{y_text} · ' + P['smallBasis'])}"]], ch["000660"]
-                assert sk.locator('[data-ui-v2="watch-chip"]').get_attribute("data-small") == "1"
-                line = sk.locator('[data-ui-v2="div-small"]')
-                assert line.count() == 1 and line.inner_text() == P["smallLine"] and sk.inner_text().count(P["smallLine"]) == 1
-                assert line.bounding_box()["y"] > sk.locator('[data-ui-v2="watch-chips"]').bounding_box()["y"]   # under the chips
-                assert sk.locator('[data-ui-v2$="-hidden"]').count() == 0 and CD["dataHidden"] not in sk.inner_text()
-                assert page.locator('[data-ui-v2="div-small"]').count() == 1
-            else:
-                assert ch["000660"] == [["dyAtLeast", "blank", "배당수익률 1% 이상· " + W_["blank"]]], ch["000660"]
-                hid = sk.locator('[data-ui-v2="div-data-hidden"]')
-                assert hid.count() == 1 and hid.inner_text() == CD["dataHidden"]
-                assert page.locator('[data-ui-v2="div-small"], [data-small]').count() == 0
-            body = page.locator('[data-ui-v2="watch"]').inner_text()
-            assert (P["smallBasis"] in body) is on and (P["smallLine"] in body) is on, tag
-            # KB금융: its all-holder yield shows, so its 소액주주 numbers never do; 현대차 keeps its own reason line
-            assert ch["105560"] == [["dyAtLeast", "met", f"배당수익률 1% 이상· {fillp(W_['now'], now='2.8%')}"]], ch["105560"]
-            assert kb.locator("[data-small]").count() == 0 and P["smallBasis"] not in kb.inner_text()
-            assert ch["005380"][0][:2] == ["dyAtLeast", "blank"] and hd.locator('[data-ui-v2="div-rights-hidden"]').count() == 1
-            common(page, f"관심 종목 · {tag}", collect=not on)
-            if R.shots:
-                os.makedirs(R.shots, exist_ok=True)
-                page.screenshot(path=os.path.join(R.shots, f"watchsmall-{'on' if on else 'off'}-{width}.png"), full_page=True)
-        R.check(page, S, f"{tag}: 관심 종목 카드 — " + ("소액주주 배당수익률은 이름표와 그 줄 한 번 (dataHidden 줄 없음)" if on else
-                                                    "오늘처럼 정보 없음 · dataHidden 줄 · 이름표 없음"), watch_screen)
-        def sheet():
-            card(page, "000660").locator('[data-ui-v2="watch-bell"]').click()
-            sh = page.locator('[data-ui-v2="watch-sheet"]')
-            sh.wait_for(state="visible")
-            prev = sh.locator('[data-ui-v2="watch-field"][data-k="dyAtLeast"] [data-ui-v2="watch-preview"]').inner_text().replace("\n", "")
-            dy_field = sh.locator('[data-ui-v2="watch-field"][data-k="dyAtLeast"]')
-            if on:
-                assert prev == "배당수익률 1% 이상· " + fillp(W_["now"], now=f"{y_text} · {P['smallBasis']}"), prev
-                # the card's line, once, under the 배당수익률 field (#206 review S2, as the fund line sits under PBR)
-                line = dy_field.locator('[data-ui-v2="div-small"]')
-                assert line.count() == 1 and line.inner_text() == P["smallLine"] and sh.inner_text().count(P["smallLine"]) == 1
-                assert line.bounding_box()["y"] > dy_field.locator('[data-ui-v2="watch-preview"]').bounding_box()["y"]
-            else:
-                assert prev == "배당수익률 1% 이상· " + W_["blank"] and P["smallBasis"] not in sh.inner_text(), prev
-                assert sh.locator('[data-ui-v2="div-small"]').count() == 0
-            common(page, f"조건 시트 · {tag}", collect=not on)
-            page.keyboard.press("Escape")
-            sh.wait_for(state="detached")
-        R.check(page, S, f"{tag}: 조건 시트의 칩" + (" · 배당수익률 칸 밑의 그 줄" if on else ""), sheet)
-        def home():
-            got = home_rows(page)
-            ts = [g[0] for g in got]
-            if on:
-                assert ts == ["000660", "105560"], got
-                sk = got[0]
-                assert sk[1:3] == ["dyAtLeast", "1"], sk
-                assert sk[3] == [f"{by['000660']['nk']} · {W_['hitKind']}",
-                                 fillp(W_["hit"], condition="배당수익률 1% 이상", now=f"{y_text} · {P['smallBasis']}"),
-                                 fillp(C["why"]["close"], md=md_text)], sk[3]
-                assert sk[3][1].endswith(f"{P['smallBasis']}이에요.") and P["smallLine"] not in page.locator('[data-ui-v2="home-look"]').inner_text()
-            else:
-                assert ts == ["105560"] and P["smallBasis"] not in page.locator('[data-ui-v2="home-look"]').inner_text(), got
-            assert got[-1][2] == "" and got[-1][3][1] == fillp(W_["hitYe"], condition="배당수익률 1% 이상", now="2.8%"), got[-1]   # KB금융: no label
-            common(page, f"홈 · {tag}", collect=not on)
-            assert not R.errors, R.errors[:2]
-        R.check(page, S, f"{tag}: 홈의 관심 종목 조건 줄 — " + ("같은 이름표, 줄 없음" if on else "SK하이닉스 줄 없음"), home)
-        ctx.close()
-        srv.shutdown()
 
 
 def main():
