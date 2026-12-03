@@ -5,7 +5,9 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-11-28 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-03 KST — read this first)
+
+**Usage rules (#209, Jack 2026-12-03; CLAUDE.md rule 7):** Opus 5.5 Extra high for building and every review; no Fable for anything until Jack says so (he runs one Fable check near the end). One reviewer per PR; a second round only on the fixes, only after a blocker. At most 2 helpers at once, no polling, scheduled check-ins only around the daily publish, one update to Jack a day. Jack says when to stop for the week. This replaces the older usage limits further down in § 0 (helpers, updates a day, Fable). Resumed 12-03 after the 11-28 pause; the 12-01, 12-02 and 12-03 publishes all passed the gate on their own.
 
 **소액주주 yield switched on (#PR, branch `claude/small-yield-on`, 2026-12-03; app only):** Jack 12-03, answer 7 (verbatim): "label
 "소액주주 기준"; line "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요."" (his edit: "1주 배당" →
@@ -35,6 +37,8 @@ the approved 유상증자 card sentences with proposals for 유무상증자 and 
 other 11-27 answers come next. Also queued: the old app's loads (`baepsae.html`: `src/detail.jsx` `loadLiveData`, `src/data.js`,
 `src/corp.jsx`, `src/macro.jsx`, `src/disc.jsx`) have no time limit, the gap #202 closed in 2.0. On hold: v19.4, v19.6g, v19.6h.
 
+**이번 주 정리: 코스피 over the same money (#204, branch `claude/weekly-kospi-flows`, 2026-11-28; app only, no new words; live once it merges and deploys; its test edits have Jack's yes, 12-03 answer 1):** Track 2 audit 4.1, Jack's 11-27 answer 13 ("Yes, same money flows"). The 내 포트폴리오 tile's "코스피 {pct}" was 코스피's plain week (close of `wkFrom` to close of `pxDate`) next to a portfolio % that counts the week's buys and sales. Now `weekly.js` `weekMoney` keeps, per counted record set, its start value and share units and its counted buys and sales with their won amounts and held.js units (`money.legs`), and `kospiWeek` runs 내 수익's rule (v19.6a A.5 [Q4], `lots.kospiMirror`) on them: the start value is a lot bought at `wkFrom`'s close; a buy's won amount buys 코스피 at `kospiBefore`'s close; a sale sells the same fraction of that stock's 코스피 units as of its shares, so the 코스피 side never goes below zero and a sale never hides 코스피. `kospiBefore` is `track.closeBefore`'s rule (the close strictly before the record's date: a record saved with the price left empty carries that close), never before `wkFrom`'s row nor after `pxDate`'s, and a Korean trading day without its row in between is a missing close (why `flow`, never a neighbour's close). The gain is over the portfolio's own denominator (start + buys); dividends stay out of both; no flows gives exactly the old number. For a portfolio made this week the card and 내 수익 now agree (11-27 data: −3.2% · 코스피 +0.9% on both). `flow`, `sum` and `units` (guards) leave 코스피 out like today's misses, console only. Round 1 (two reviewers) found two blockers, both fixed: the record's own close (on-or-before) put 코스피 a day off the portfolio, and the won-out sale rule hid 코스피 (`over`) when a user sold most of a portfolio after beating it. Test edits with Jack's yes (12-03, answer 1; PR's 안전 규칙 변경): `tests/test_v196e_weekly.py` hand-worked week (WORKED gains 코스피 rows 11-17/18/19 on a copy; 2.0 → 1.584, "코스피 +2.0%" → "+1.6%"), `tests/smoke_v2.py` `scene_v196e` (its data gains the week's daily 코스피 rows on a copy; "코스피 +2.5%" → "+2.7%") and `scene_v196e_states` (the same rows on its 11-09-week copies, so it renders 코스피 as before). New `tests/test_weekly_kospi_flows.py` and scene `scene_v196e_kospi`. **Follow-ups, not in #204:** `flow` hides 코스피 without a screen line and the gate checks only the 코스피 row count (Opus S1: a warn-only gate row or a line for Jack); `tradedays.js` ends 2027-12-31 (after that a holiday reads as a missing close; the RUNBOOK's December update). **After it merges:** the 11-23 week's card is live until Tuesday 12-01's publish; a seeded test portfolio with a mid-week buy should show 코스피 at the same-money value.
+
 **관심 종목 and the 소액주주 yield (#206, branch `claude/watch-small-yield`, 2026-11-28; app only, behind #183's switch, no screen changes today):**
 Jack 11-27, answer 14: "Yes, use the 소액주주 yield where it exists (관심 종목 배당수익률 condition), labelled as such." Built behind
 `src/v2/smallcfg.js` `SMALL_YIELD.on` (false) and `C.co.div.smallBasis` · `smallLine` (null; the label "소액주주 기준" and the line are
@@ -47,7 +51,7 @@ the line once where its reason lines go, instead of the dataHidden line, and the
 the console names those stocks. Off (shipped) or either line null: identical to main for every stock
 (`tests/test_watch_small_yield.py` against main's watch.js · watch.jsx, fixture `watch_before_small_5d12ef1`; smoke_v2
 `scene_watch_small` 390 · 1280, a throwaway build with the switch on and the proposed lines, and the shipped build). One existing test
-edited in its own commit, **waiting for Jack's yes**: `tests/test_smallholder_app.py` (#183) expected 관심 종목 to keep the dataHidden line
+edited in its own commit, **Jack's yes 12-03 (answer 2)**: `tests/test_smallholder_app.py` (#183) expected 관심 종목 to keep the dataHidden line
 with the switch on; it now expects the label and the line (answer 14). **For the switch-on PR, on purpose:**
 `tests/test_v196c_watch.py::test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline_blanks_stay_blank` counts a
 Korean stock with `dyt` blank and a dividend value as a leak, so with the switch on it fails on real data for every `divSmall.on` company
