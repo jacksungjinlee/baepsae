@@ -23,7 +23,8 @@
 //            avg = 평균 단가 as typed, in the stock's currency (never filled in by the app). unscored = the 기준 could not
 //            score it when it was added (a display mark; the report always decides from today's data).
 //   sales    [{ t, qty, price, date, ccy, fx? }] 팔았어요 (v19.6a). qty in 1/10,000 units; a Korean sale is whole shares
-//            unless the stock was imported by amount (then it can only be sold all at once, v19.6 A.2).
+//            unless the stock was imported by amount (then it can only be sold all at once, v19.6 A.2) or a stored split left the
+//            holding with part of a share on the sale date (held.js fracHeld, Jack 2026-11-27: the part the company pays out in cash).
 //   divs     [{ t, amount, ccy, date, fx? }] 배당 받았어요 (v19.6a), after tax, in the stock's currency.
 //   history  [{ t, nk, out, cls?, imported?, purchases?, sales?, divs? }] records of a stock taken out of the portfolio
 //            (v19.6 A.3): they need no matching holding, and a later dividend of that stock goes into its entry.
@@ -98,7 +99,28 @@
 // aside with a console message naming it (portfolio, part, row, stock, reason), the other portfolios stay readable, and
 // the first write keeps the stored text under a backup key, so nothing is ever lost.
 import { okAssume } from "./dcf.js";
-import { okUnits, belowZero, importedUnits, UNIT, okSplit } from "./held.js";
+import { okUnits, belowZero, importedUnits, UNIT, okSplit, splitsOf, splitFactor, splitDateOf, toUnits } from "./held.js";
+// held.js fracHeld, spelled with the parts held.js has had since v19.6a: tests/test_v2_split_round.py reads this file with main's held.js of
+// 511fd6f, which has no fracHeld (tests/test_kr_split_fractions.py checks the two give the same answer). The exact units of each record on
+// the date's basis, summed before rounding (review #186 round 1, Opus S4).
+const fracHeld = (recs, t, date) => {
+  if (!recs || typeof recs !== "object" || typeof t !== "string" || typeof date !== "string" || !date) return false;
+  const sp = splitsOf(recs);
+  const fd = splitFactor(sp, t, date);
+  let x = 0;
+  const add = (list, sign, units) => {
+    for (const r of Array.isArray(list) ? list : []) {
+      if (!r || r.t !== t || (typeof r.date === "string" && r.date && r.date > date)) continue;
+      const u = units(r);
+      if (u != null) x += sign * u * splitFactor(sp, t, splitDateOf(r, recs)) / fd;
+    }
+  };
+  add(recs.imported, 1, importedUnits);
+  add(recs.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 && Number.isSafeInteger(p.qty * UNIT) ? p.qty * UNIT : null));
+  add(recs.sales, -1, (s) => (okUnits(s.qty) ? toUnits(s.qty) : null));
+  if (!(x >= 0.5) || !Number.isFinite(x)) return false;
+  return Math.abs(x - Math.round(x / UNIT) * UNIT) >= 0.5;
+};
 
 export const STORE_KEY = "baepsae2.v1";
 export const PREVIEW_STORE_KEY = "baepsae2.preview.v1";
@@ -148,6 +170,7 @@ function purchaseProblem(p, i, today, holds, part = "purchases") {
   // still read; when present it must be a positive number on a USD purchase.
   if (p.fx != null && !(p.ccy === "USD" && isPos(p.fx))) return bad(part, i, p.t, "exchange rate only on a USD record, above 0");
   if (noFxProblem(p)) return bad(part, i, p.t, noFxProblem(p));
+  if (rateTempProblem(p)) return bad(part, i, p.t, rateTempProblem(p));
   if (!holds(p.t)) return bad(part, i, p.t, "no holding with this code");
   return null;
 }
@@ -157,6 +180,12 @@ function purchaseProblem(p, i, today, holds, part = "purchases") {
 function noFxProblem(r) {
   if (r.noFx == null) return null;
   return r.noFx === true && r.ccy === "USD" && r.fx == null ? null : "noFx is true, on a USD record without a rate, only";
+}
+// #191 (Jack, 2026-11-27): rateTemp: true marks a USD record saved at the latest rate before its date's rate was published
+// (records.js rateFor); records.withOfficialRates replaces the rate and drops the mark once loaded data has that date.
+function rateTempProblem(r) {
+  if (r.rateTemp == null) return null;
+  return r.rateTemp === true && r.ccy === "USD" && isPos(r.fx) ? null : "rateTemp is true, on a USD record with a rate, only";
 }
 
 // 평균 단가 (optional): as typed, in the stock's currency, above 0.
@@ -192,15 +221,16 @@ function importedProblem(r, i, today, holds, part = "imported") {
   return null;
 }
 
-function saleProblem(s, i, today, holds, byAmountT, part = "sales") {
+function saleProblem(s, i, today, holds, byAmountT, part = "sales", partOk = null) {
   if (!plainObj(s) || !isStr(s.t, 20)) return bad(part, i, null, "not a record with a stock code");
   if (!okUnits(s.qty)) return bad(part, i, s.t, "quantity must be above 0 with at most 4 decimals");
-  if (s.ccy === "KRW" && !Number.isInteger(s.qty) && !byAmountT(s.t)) return bad(part, i, s.t, "a Korean sale is whole shares");
+  if (s.ccy === "KRW" && !Number.isInteger(s.qty) && !byAmountT(s.t) && !(partOk && partOk(s))) return bad(part, i, s.t, "a Korean sale is whole shares");
   if (!isPos(s.price)) return bad(part, i, s.t, "price must be a number above 0");
   if (!pastDate(s.date, today)) return bad(part, i, s.t, "date must be a real date, not after today");
   if (!CCY.includes(s.ccy)) return bad(part, i, s.t, "currency must be KRW or USD");
   if (s.fx != null && !(s.ccy === "USD" && isPos(s.fx))) return bad(part, i, s.t, "exchange rate only on a USD record, above 0");
   if (noFxProblem(s)) return bad(part, i, s.t, noFxProblem(s));
+  if (rateTempProblem(s)) return bad(part, i, s.t, rateTempProblem(s));
   if (!holds(s.t)) return bad(part, i, s.t, "no holding with this code");
   return null;
 }
@@ -212,6 +242,7 @@ function divProblem(x, i, today, holds, part = "divs") {
   if (!pastDate(x.date, today)) return bad(part, i, x.t, "date must be a real date, not after today");
   if (x.fx != null && !(x.ccy === "USD" && isPos(x.fx))) return bad(part, i, x.t, "exchange rate only on a USD record, above 0");
   if (noFxProblem(x)) return bad(part, i, x.t, noFxProblem(x));
+  if (rateTempProblem(x)) return bad(part, i, x.t, rateTempProblem(x));
   if (!holds(x.t)) return bad(part, i, x.t, "no holding with this code");
   return null;
 }
@@ -258,7 +289,11 @@ function recordsProblem(x, today, holds, prefix = "") {
       seen.add(imp[i].t);
     }
   }
-  for (let i = 0; i < (lists.sales || []).length; i++) { const p = saleProblem(lists.sales[i], i, today, holds, byAmountT, prefix + "sales"); if (p) return p; }
+  // 2026-11-27 (Jack, answer 11): a Korean sale of part of a share, when the stored splits left the holding with that part on the sale date
+  // (held.js fracHeld, read without this sale: what was held when it was made)
+  const partOk = (s) => fracHeld({ imported: imp, purchases: lists.purchases || [], sales: (lists.sales || []).filter((y) => y !== s),
+    splits: x.splits, createdAt: x.createdAt }, s.t, s.date);
+  for (let i = 0; i < (lists.sales || []).length; i++) { const p = saleProblem(lists.sales[i], i, today, holds, byAmountT, prefix + "sales", partOk); if (p) return p; }
   for (let i = 0; i < (lists.divs || []).length; i++) { const p = divProblem(lists.divs[i], i, today, holds, prefix + "divs"); if (p) return p; }
   const ip = idsProblem(lists, prefix);
   if (ip) return ip;
@@ -1016,7 +1051,39 @@ export function unionRecords(a, b, where = "") {
 // Is record r one of the records of history entry e (by id, or as the same record)?
 const inEntry = (e, r) => ["purchases", "sales", "divs"].some((k) => (e[k] || []).some((x) => sameRec(x, r))) || (!!e.imported && same(e.imported, r));
 // A history entry by its records (the day it was taken out aside: two tabs may take the same stock out on two days).
-const entryKey = (e) => canon({ t: e.t, imported: e.imported || null, purchases: e.purchases || [], sales: e.sales || [], divs: e.divs || [] });
+// #191 (two tabs): a record with an id stands for itself by its id, as in a portfolio's own lists (sameRec: the current copy's
+// fields are kept), so an entry whose dollar record one copy moved from a temporary rate to its date's rate (records.
+// withOfficialRates) is still the same entry, never two entries counting the record twice. Records without an id: as before.
+const recKey = (r) => (hasId(r) ? { id: r.id } : r);
+const entryKey = (e) => canon({ t: e.t, imported: e.imported || null, purchases: (e.purchases || []).map(recKey), sales: (e.sales || []).map(recKey),
+  divs: (e.divs || []).map(recKey) });
+// #191 review (two tabs of different builds): a build before #191 compared every field of an entry's records, so its merge of a
+// copy holding a temporary record with a copy where that record's rate had been replaced kept two entries of the same records,
+// which this build's replacement (records.withOfficialRates) then makes identical: the sale would count twice in 내 수익 and on
+// 연말에 확인할 숫자. An entry whose entryKey (records by id) equals an earlier entry's in the same portfolio holds the same
+// records and goes (the earlier one stays). Only entries with a record that carries an id: entries without ids compare by
+// content, and two equal ones of those may be two real removals. Run on load (app.jsx), said in the console with counts.
+// -> { data (the same object when nothing goes), dropped: [{ id, t }] }
+export function withoutTwinEntries(data) {
+  const dropped = [];
+  if (!data || !Array.isArray(data.decks)) return { data, dropped };
+  let changed = false;
+  const decks = data.decks.map((d) => {
+    if (!plainObj(d) || !Array.isArray(d.history) || d.history.length < 2) return d;
+    const seen = new Set();
+    const keep = d.history.filter((e) => {
+      if (!plainObj(e) || !["purchases", "sales", "divs"].some((k) => Array.isArray(e[k]) && e[k].some(hasId))) return true;
+      const k = entryKey(e);
+      if (!seen.has(k)) { seen.add(k); return true; }
+      dropped.push({ id: d.id, t: e.t });
+      return false;
+    });
+    if (keep.length === d.history.length) return d;
+    changed = true;
+    return { ...d, history: keep };
+  });
+  return { data: changed ? { ...data, decks } : data, dropped };
+}
 
 // v19.7a: a holding's stored plan weight (planW) when it can be used (final review N2). It is on the scale of the plan's
 // own values (won), and it must be a number that adds up: finite, 0 or more (0 is a real weight: a stock that takes no

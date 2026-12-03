@@ -93,7 +93,14 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
       it only when more than 15% of US stocks go missing, and a smaller outage shows in no gate row. When a built-in stock is missing from
       the day's data, or has a blank price, beta or volatility, or when the gold price is an estimate, the old app
       correctly shows its "예시 가격" or "금현물은 … 추정치예요" notice. The check then requires exactly that notice
-      (not "no notice") and says so: `!! 알림` in the log, a warning, the step summary.
+      (not "no notice") and says so: `!! 알림` in the log, a warning, the step summary. A built-in stock marked for a
+      broken price history (`pxBad`, since #128) with today's price is not an example price, whatever its blank beta and
+      volatility: the app leaves them out of the risk numbers and shows no notice, so the check expects none (since #200,
+      Jack 11-27 answer 7; `smoke_app.example_price_stocks` follows `mergeStocks`, and `tests/test_screen_check.py` runs
+      the app's own code to prove it). It still counts toward the limit of 3 below, as before (`example_cap_stocks`), and
+      the run names it: `!! 알림` "과거 주가 기록 오류 표시(pxBad)가 붙은 내장 종목 …", a warning, the step summary. On
+      the gate side, 10 new marks in one run fail (row "새로 생긴 과거 주가 기록 오류 종목 수") and two marked must-have
+      stocks fail; the gate checks marks against the pipeline's own `krSeries.jump` list, not against fresh prices.
       **Up to 3 such stocks; with more the check fails and nothing is published** (one clear line at the top of the
       result: "내장 종목 N개가 …"), because many at once is the pipeline (for example every US beta blank), not the
       market. The number counts every built-in stock that is missing today, not only new ones, so:
@@ -102,9 +109,19 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
         one of the three;
       - if the check fails, first look at the names: long-gone companies mean the list needs that PR; several fresh
         blanks at once mean the pipeline. Do not raise the number.
-    - One scene needs three must-have stocks (005930, 005380, 105560) to have a dividend yield; the gate lets one
-      must-have stock without dividend data through with a warning (Jack, 11-05), so the scene fills a blank one in
-      its own copy and says so in the log.
+    - One scene (B안) holds four Korean stocks, normally 000660, 005930, 005380 and 105560, and needs their beta and
+      volatility. Since #200 (Jack 11-27, answer 7) any of them the app can't use for the risk numbers today (a `pxBad`
+      mark, a blank beta or volatility, missing from the data, or a blank 3-year drawdown or alpha, which the scene
+      reads) is swapped for the next Korean common stock by market cap that it can use, keeping three or more
+      sectors; the run says so (`!! 알림 [B안] …`, a warning, the step summary). It also looks at its own premise: if the
+      portfolio volatility on screen is not above the profile's 24% ceiling, it says so the same way (a note, never a
+      failure: market volatility is the day's data). The scene also needs three of them to
+      have a dividend yield; the gate lets one must-have stock without dividend data through with a warning (Jack,
+      11-05), so the scene fills a blank one in its own copy and says so in the log.
+    - **Not yet covered: 005930 itself.** About a dozen other scenes hold 삼성전자 as their ordinary stock and need its
+      beta and volatility (위험값 없음, 빠진 종목, 베타→수익률, 자동 설정, 한국 날짜, 주가기록 and others). If the gate ever
+      marks 005930 `pxBad` (one marked must-have only warns), those scenes fail and the publish is held (a 11-27 copy
+      with the mark: 127 / 166). Don't skip the check: tell Jack, and fix those scenes the way B안 picks its stocks.
     - `!! 확인 못 함` and `!! 알림` lines are on a green run, where nobody looks by default. The 09:13 morning check
       must report them to Jack: its instructions are extended for the warnings titled "발행 전 화면 검사 …" as an
       after-merge step of #106 (until that is done, nothing reads them).
@@ -318,6 +335,39 @@ probably broken for everyone, so nothing is published (users keep the last good 
 wrote a broken mapping record: fix the record code. Never raise N or skip the row to get a publish out;
 a different N needs Jack's yes with new evidence.
 
+**Our own text and the gate's word row (2026-11-24, #178).** The row "글자에 nan·None·null·undefined 없음" (`validate_data.BAD_WORD`,
+frozen) reads every string in the four files. The pipeline used to write those words itself: a "never stop the publish" step stored its
+error text (`pxSrc.own.err`, `usSrc.own.err`, the `ownDrop.krOwn` and `usExtraMissing` reasons), the records above stored the bad value
+in the reason (`"칸 없음 d; d null"`, `role "None"`), and other record reasons printed a missing value (`usForeign.cut` "야후
+financialCurrency None", a `d1Base.ex` name "nan", "마지막 확인 종가(None)"), so one caught error or one bad row stopped the whole
+publish. What is true now:
+- The guards and the own-check records clean their text where they write it (`fetch_data.pub_text` / `pub_err` / `own_drop_pub`). The
+  `ownDrop` rows are cleaned without a cap: each record already has its own N in its own gate row.
+- Right before data.json is written, `pub_sweep` runs the same cleaning over the strings in the pipeline's own record fields
+  (`PUB_SWEEP_KEYS`: `pxSrc`, `usSrc`, `splitsInfo`, `usForeign`, `usExtraMissing`, `usListSym`, `d1Base`, `ownDrop`; disc.json:
+  `ownDrop`). It skips what the app reads: `pxSrc.own.aged` / `usSrc.own.aged` (`nk` is shown as the stock's name, `src/data.js`) and
+  `splitsInfo.fixed` (`src/v2/lots.js`). Stock, company and filing rows are not touched. The reason builders are unchanged.
+- **The cap (Jack's standing rule, N = 5 per file):** up to 5 changed strings in a file are cleaned, each one logged on its own
+  `  !! … 우리 기록 글 {path}: … — 원문: …` line, and counted in that file's `ownDrop.sweep` (`{n, paths}`, first 30 paths; 0 on a
+  clean run). Above 5, nothing in that file is changed: every path is logged with `  !!` ("그대로 둬요"), the count is recorded, and the
+  word row fails as before, because many at once means our processing broke. If the step itself crashes, `pub_safe` logs `  !!` and the
+  file is written as it was (the gate decides).
+- The cleaning: first the literal values of the DART and ECOS keys (and `GITHUB_TOKEN`) from the environment become "…", then the text is
+  cut (300 characters for error fields), then anything after `?` in a URL, a URL's user part, the ECOS key in its URL path, and
+  key-like values become "…" (`key=`, `crtfc_key: …`, `('crtfc_key', '…')`, `X-Api-Key:`, `Bearer`, `Authorization`, `Cookie`, and names
+  that continue after the key word such as `private_key_id=`, `key1=`, `token_type=`, `keyId=`; not exception names like `KeyError`), and
+  each whole-word match of the gate's own pattern (imported) becomes "빈 값". A second pass can only hide more. Only words change, so
+  reason prefixes the gate and `us_fgn_kind` read (`US_FOREIGN_CUR_WHY`) stay intact.
+- The raw text goes to the run log only, with the environment's key values hidden there too (`pub_raw`, first 4,000 characters). The
+  app never reads the cleaned fields. `splitsInfo.err` goes to the run log only (data.json carries `noCol`).
+- Source text is not rewritten: when a Yahoo summary (`de`) or a DART filer's position (`pos`) contains such a word, `own_src_text` blanks
+  that one field right before the write (log: `!! 출처 글자의 관문 낱말 …: {file} n칸 비움 — {stock} {field} …`) and counts it in that
+  file's `ownDrop.srcText`. More than 5 fields in one file (`SRC_TEXT_MAX`, Jack's default N; every past publish has 0 because the row
+  passed): nothing is blanked, the log says so, and the word row itself fails, so no new gate row exists. disc.json is rebuilt daily
+  from the whole 90-day insider window, so its count covers that window, not only the day's new filings. Insider names (`nm`: the screens
+  show `{nm} · {pos}`, so a blank name would leave numbers with no name and no reason), stock names and `dk` (the field of the 2026-10
+  column-shift incident) are left to the row as before.
+
 ## Checked low-PBR companies (gate warning "PBR 0.1 미만 국내 회사")
 
 The daily gate (`validate_data.py`) warns, by name, about every Korean company with a PBR under 0.1 that the unit check
@@ -507,7 +557,8 @@ yearly swing. On 2026-11-14, 9 of the 18 have their 52주 range blanked (a move 
 How long a mark lasts: while a bad bar is inside the series window (not 252 days). It clears by itself, and the numbers come
 back, when Naver fixes the bar or the bar ages out: 110790 크리스에프앤씨 (2023-10-20) around 11-28 and 121890 에스디시스템
 (2023-10-23) around 12-01, which takes the count from 18 to 16. A stock moves from "52주까지" to "52주는 보임" by itself about a
-year after its last bad day. Repairing the history is a later PR. Gate rows:
+year after its last bad day. Repairing the history: "Repairing the broken histories" below (#182; built, switch OFF until Jack approves the
+screen line). Gate rows:
 
 - **FAIL "과거 주가 기록 오류 종목의 숫자 비움 (pxBad)"**: a published stock named in `krSeries.jump` still has one of its
   `pxBadF` numbers (data.json or corp.json), or its 52주 range is missing although not in `pxBadF`; or `pxBadF` breaks the window
@@ -537,6 +588,103 @@ year after its last bad day. Repairing the history is a later PR. Gate rows:
 Standing daily warnings until the repair PR: "국내 시계열 하루 가격 제한폭 넘는 움직임 (경고만)" (the 18 names), and "국내
 beta 채움" and "국내 vol 채움" at 96.8% (floor 95%, warning under 97%; 2,395 of 2,473: volatility and beta are whole-series,
 so every marked stock blanks them). 45 more marked stocks are still a pass; the 46th would fail both rows.
+
+### Repairing the broken histories (과거 주가 병합 보정 · `KR_PX_REPAIRS` · since #182, switch OFF)
+
+Jack's Track 1 item 4 (2026-11-24): "repair the broken price history for the 18 stocks (old share consolidations)". Most of the
+named moves are a share event Naver did not rescale. `fetch_data.py` `kr_px_repair` multiplies the bars before such an event by
+the event's factor, right after `naver_clean` and before everything else in `one()` (official-close pinning, `pin_audit`, the
+`c1w` Naver pick, `kr_jumps`, every number). A repaired stock simply leaves `krSeries.jump`, so `mark_px_bad` no longer blanks it
+and its numbers come back. No gate rule changed: the pxBad FAIL row, `PX_BAD_NEW_FAIL` and the must-have rows are as before.
+
+**Switch `KR_PX_REPAIR_ON` (False).** A number built on a history 뱁새 itself corrected must say so on screen (CLAUDE.md
+say-why), and no line is approved yet. While OFF the run computes the repair, logs it and records it (`krSeries.adj.on` false),
+but every number is made from Naver's series as before. Switch it on together with the screens PR that shows Jack's line
+(`tests/test_kr_px_repair.py` pins it OFF; that PR flips the pin and lists it under 안전 규칙 변경).
+
+**Rollback trap — the switch-on PR needs a rollback plan agreed with Jack (#182 review, Fable S2).** Once ON, the repaired stocks
+are out of `krSeries.jump`. Turning the switch OFF again (or a bug that makes the repair raise for every table stock in one run)
+puts all of them (12 today) back into `krSeries.jump` at once, and the FAIL row "새로 생긴 과거 주가 기록 오류 종목 수 (10종목 이상이면
+실패)" (`PX_BAD_NEW_FAIL`) then stops the publish: the site keeps the previous day's data. The gate is not changed for this; the plan
+has to be agreed with Jack before switching on (for example: switch off only together with a one-time, named exception Jack approves,
+or remove table entries in batches of fewer than 10 a day). A failure inside one stock's repair is contained:
+`kr_px_repair_step` catches it, that stock alone keeps Naver's series (hidden as before, skip `err`, loud log line), and every other
+table stock is still repaired (tested).
+
+**Which events, which factor.** Only events whose factor two independent sources agree on are in the table `KR_PX_REPAIRS`
+(stock, date of the first bar on the new basis as `krSeries.jump` names it) → (factor, optional first bar, kind, sources). Factor
+= new basis ÷ old basis (10 → 1 consolidation: 10; 1 → 10 split: 0.1).
+- 병합 · 감자 · 분할: the listed-share ratio (= the filed ratio, what a holder actually had). The KRX 기준가 on a 감자 re-listing day
+  is the opening auction price (50–200% range), so it can differ from the ratio by the day's real move (에이프로젠 5,070 vs 293 × 15 =
+  4,395). Naver's own rescale (where it did one) uses 기준가 ÷ previous close instead, e.g. 003060's 2024 10:1 감자 at 9.568 and 304840's
+  2026-11-20 2:1 at 2.175; those stocks are not in `krSeries.jump` and are left as Naver has them.
+- 무상증자 권리락: KRX 기준가 ÷ the previous close (the new shares list weeks later, so the share count does not move that day).
+- An exact ×2 or ×0.5 after a halt is not enough on its own: 121890's re-listing auction hit exactly 200% (739 → 1,478) with no share
+  event, and 229500's base is exactly half with nothing else to confirm it.
+Sources read on 2026-11-24 (no DART calls): KRX listing files in `fdr_krx_data_cache` (2026 dates only: `Stocks`, `Close − Changes`),
+Daum daily quotes (KRX official close, change, listed shares), Naver daily quotes (equal to KRX before Nextrade started in 2025-03;
+KONEX is not on Nextrade) and Yahoo's split records (yfinance `Stock Splits`).
+
+| Stock | Event (first new bar) | Factor | Kind | Agreeing sources |
+|---|---|---|---|---|
+| 001465 BYC우 | 2024-04-17 | ×0.1 | 1 → 10 split | KRX 기준가 19,890 = 198,900 × 0.1 · shares 215,385 → 2,153,850 · Yahoo 1:10 |
+| 003060 에이프로젠바이오로직스 | 2026-05-08 | ×15 | 15 → 1 감자 | shares 198,407,845 → 13,227,189 (KRX file, Daum) · Yahoo 15:1 |
+| 007460 에이프로젠 | 2026-05-08 | ×15 | 15 → 1 감자 | shares 329,305,030 → 21,953,668 (KRX file, Daum) · Yahoo 15:1 |
+| 009310 참엔지니어링 | 2026-05-11 | ×5 | 5 → 1 (halted) | shares 21,885,074 → 4,377,014 (KRX file, Daum) · price 1,065 → 5,330 at the same cap · Yahoo 5:1 |
+| 012170 아센디오 | 2025-03-06 | ×10 | 10 → 1 감자 | shares 103,569,488 → 10,356,948 (Daum) · Yahoo 10:1 |
+| 012170 아센디오 | 2026-08-28 | ×5 | 5 → 1 | KRX 기준가 3,740 = 748 × 5 · shares 20,250,194 → 4,050,038 · Yahoo 5:1 |
+| 012210 삼미금속 | 2025-04-24 | ×2 | 2 → 1 (KONEX then) | Yahoo 2:1 · KRX 기준가 4,000 vs 1,998 × 2 = 3,996 |
+| 110790 크리스에프앤씨 | 2023-10-20 | ×0.5 | 1 → 2 split | KRX 기준가 9,480 = 18,960 × 0.5 · shares × 2 · Yahoo 1:2 |
+| 227420 도부 | 2024-01-19 | ×2 | 2 → 1 (KONEX, halted) | KRX 기준가 1,808 = 904 × 2 · Yahoo 2:1 |
+| 311060 엘에이티 | 2024-01-25 | ×0.5 | 1:1 무상증자 권리락 (KONEX) | KRX 기준가 4,135 = 8,270 × 0.5 · Yahoo 1:2 |
+| 331660 한국미라클피플사 | 2026-05-06 | ×0.2 | 1 → 5 split (KONEX) | KRX 기준가 3,290 = 16,450 × 0.2 · shares 1,100,000 → 5,500,000 · Yahoo 1:5 |
+| 425040 티이엠씨 | 2024-01-02, from 2023-12-28 | ×0.5 | 1:1 무상증자 권리락 | KRX 기준가 25,800 = 51,600 × 0.5 · Naver rescaled every earlier bar by 0.5 but missed 12-28 · Yahoo 1:2 |
+| 472850 폰드그룹 | 2026-01-02, from 2025-12-30 | ×5,660/10,060 | 무상증자 권리락 | KRX 기준가 5,660 = 10,060 × 0.5626 · Naver rescaled every earlier bar by 0.5626 but missed 12-30 (Yahoo 1:1.780175, 0.15% off) |
+
+Not repaired (still hidden, reason in the log from `KR_PX_NOFIX`): 007610 선도전기, 121890 에스디시스템, 206950 볼빅 (real moves after a
+halt, no share event), 107640 한중엔시에스 and 250030 진코스텍 (KONEX → KOSDAQ transfer listings), 210120 빅텐츠 (one Naver bar, 1,552 on
+2026-10-08, is not the official close 2,345 — not a share event; replacing that bar is a different fix), 229500 노브메타파마 (one source
+only), 304840 타임X AI (2:1 감자, but ×2 still leaves +41% on the re-listing day; Naver has since rescaled it by 기준가 ÷ close, so it
+should leave `krSeries.jump` by itself).
+
+**Every run re-checks each entry** on the series it just downloaded (`kr_px_repair`). For each boundary of the event (the bar before
+the event date → the event bar; with a first bar, also the bar before it → it, unless the window now starts at or after that first
+bar: then the repair runs from the window's first bar and only the event boundary is checked), the raw move must be outside the
+daily-limit bounds (`jump_bounds`, the same as `kr_jumps`) and inside them after the factor. This check is coarse: it only proves the
+event day's move is within ±30% (KONEX ±15%), so ×12 instead of ×15 would pass for 007460. The table's two sources are the real guard;
+the daily check only stops a factor from being applied to a series that has changed shape. Otherwise the entry is skipped with a reason
+(`KR_PX_ADJ_SKIP`): `same` (Naver has rescaled it: never applied twice), `after` (after `pxDate`), `old` (the event left the
+three-year window), `nobar`, `still` (the factor no longer fits), `conflict` (all of one stock's entries together break a boundary:
+none applied), `err`. Rescaled bars are rounded to whole won, as Naver's are. Bars after the event, volume and `c1w` (official closes
+from listing files) are untouched.
+
+**Log** (every run): "과거 주가 병합 보정 (KR_PX_REPAIR_ON 켜짐 | 꺼짐 …): 고친 종목 n (m건 · 숨김에서 빠짐 x) | 켜면 고칠 종목 n (m건) —
+code name date ×factor … · 숨긴 채 남는 종목 k (reason n: names …) · 표의 사건을 건너뜀 s: … · 표에 있는데 오늘 보지 못한 종목 … ·
+표에 있는데 발행하지 않는 종목 …". A move on a table event's date or on its first bar counts as that event (fixed, or its skip reason);
+other moves take their `KR_PX_NOFIX` reason, or "아직 확인하지 않은 움직임". With the 11-21 list the OFF line says 12 to repair (13
+events) and 8 to stay hidden. Loud (`!!`) only when an entry is skipped for something other than `same`, `after` or `old`: a verified
+factor no longer fits today's Naver series. Then compare Naver's chart with the table's sources; fix the table in a PR, never the
+bounds.
+
+**Record** data.json `krSeries.adj` = `{on, fix: [{t, d, f, from?, k, n, src}], skip: [[code, date, reason]]}` (published stocks
+only; with the switch off, `fix` lists what turning it on would repair). **Gate** (new, warning only, never fails): "국내 과거 주가 병합
+보정 (krSeries.adj · 경고만)" names each repaired stock and factor (and adds them to the summary when on); it warns on a malformed
+record, on a repaired stock still in `krSeries.jump` on any date (when ON: for example a stale repair after Naver rescaled part of the
+history), and on a skip other than `same` · `after` · `old`. A file without `adj` passes. Any error inside the row becomes a warning of
+that row (`run_checks` wraps it), so it can never stop the gate.
+
+**Adding an event** (a new stock in `krSeries.jump`, or the `new` reason in the log): read the event day in two independent sources
+(listed shares before/after and the KRX 기준가 from the listing file or Daum, Yahoo's split record; DART's decision if the run's cache
+has it). Add it only when two agree on the factor, and run `tests/test_kr_px_repair.py` (add the real bars around the event to
+`REAL`). Never add an entry from the jump size alone.
+
+**On the live copy of 2026-11-21 (pxDate 11-20), simulated with the switch on:** the 12 stocks above leave `krSeries.jump` (20 → 8
+names); the gate's other rows are unchanged except "국내 beta · vol 채움" (96.6% → 97.0%, both now PASS) and the mz · lz coverage, and
+230 other stocks' 추세 · 저변동 percentiles move by the re-ranking. Against Yahoo's split-adjusted closes over the same dates: for the
+events inside the last year, the 52주 range and 1-year return match for 003060, 007460, 012170 and 472850 (Yahoo rounds 1/15 as
+0.0667, so 003060's high is 9,660 vs 9,655); for the older events only whole-series numbers come back, and the 3-year return and
+largest drop match for 001465, 227420, 311060 and 425040. Yahoo's own series is not usable for 009310, 331660 and 012210 (it applies
+its split record only to the last few bars), and for 110790 it also adjusts a 2.9% stock dividend that Naver and KRX did not.
 
 ## Korean stocks with no trade or no change today (국내 거래 없는 종목 · 빈 d1)
 
@@ -834,7 +982,7 @@ publish, Korean data included.
   must-have rows stop the publish.
 - **App late cap:** counts NYSE days up to the KST date (one day stricter than the pipeline's count, the safe side).
 - **Popular list:** keeps US carries (`val` is from average volume, not one day's).
-- **Long lists (Jack, 2026-11-21, answers 8 and 6; market-wide lists only, the coordinator's decision the same day):** on a market-wide
+- **Long lists (Jack, 2026-11-21, answers 8 and 6; market-wide lists only, the build session's decision the same day):** on a market-wide
   list (2.0 종목 순위, 종목 찾기 results, 내 기준으로 찾기, 후보 고르기, the 포트폴리오 만들기 preview; old app 종목 고르기 and the 기업분석
   lists; `ownCloseGroups(…, { compact: true })`) a line names at most 5 carried stocks, then "외 {n}종목" (Korean screens, US and Korean
   carries). When more than half of the US stocks in the file are carried (`data.js` `US_CARRY_WIDE`; history: partial Yahoo gaps ~200 of
@@ -1303,7 +1451,7 @@ What the other pieces see:
   and the dates equal the live file's): that step is skipped and the run counts like a successful run, so **an alarm opened by a red
   later run closes at the next healthy run** ("정상화됐어요"). Runs from before this marker count as neutral.
 - **Deploy:** deploys only after "data 브랜치에 올리기" succeeded, so a run that did not publish deploys nothing.
-- **09:13 check:** it finds publishes by "커밋 & 푸시". Its prompt will be updated by the coordinator after this merges; until then it
+- **09:13 check:** it finds publishes by "커밋 & 푸시". Its prompt will be updated in the build session after this merges; until then it
   does not know about holds (it may report "data not in" on a held morning without saying why). After the update it reports the
   floor, dates-back and lost-stock warnings; the same-day and quiet notices are normal.
 - **Gate:** the rows that compare with the last publish pass a same-day republish unchanged (pxDate is not earlier; the KR count change
@@ -1344,12 +1492,15 @@ number, stops the gate with FAIL before anything is fetched (a shorter limit wou
 - the **watchdog** (`watchdog.py` calls `validate_data.py --live --dir …` with no limit, and removes `BAEPSAE_DAUM_LIMIT_S` from the
   environment it passes to the gate, so it can never inherit one). It opens an alert only on a gate FAIL, so a WARN would turn a
   slow-Daum watchdog run into a quiet pass. If Daum hangs there, the watchdog job's own 30-minute limit ends it, as before;
-- the **daily run's gate** (publish mode) and `--bootstrap`: no limit even if one is given ("· 다음 확인 시간 한도(…)는 사이트
-  점검(--live)에서만 써요 — 이 실행(publish)은 한도 없이 예전 그대로"), every stock asked, coverage short means FAIL.
+- the **daily run's gate** (publish mode) and `--bootstrap`: never this limit or its skip, even if one is given ("· 다음 확인 시간
+  한도(…)는 사이트 점검(--live)에서만 써요 — 이 실행(publish)은 한도 없이 예전 그대로 묻는 대신, 이 값이 아닌 발행 관문의 한도 600초 안에서
+  물어요 (…)"), coverage short means FAIL.
+  Since #198 they have their own 600 s limit that never skips: over it, the check is asked again once, and a second time over is a
+  FAIL (next section, "Publish gate: spot-check time limit").
 
 In the deploy, the whole spot check has a 600 s limit:
 - it logs a start line: "· 관문의 두 출처 확인 시작 (… · 다음 일별 시세 + 발행 기록): 206종목 · 동시 4 · 시간 한도 600초 (배포 — …)"
-  (the watchdog says "시간 한도 없음 (예전 그대로)", the daily gate "시간 한도 없음 (발행 관문 · 예전 그대로)"), and the result line
+  (the watchdog says "시간 한도 없음 (예전 그대로)", the daily gate since #198 "시간 한도 600초 (발행 관문 — …)"), and the result line
   "관문의 두 출처 공식 종가 …" ends with "걸린 시간 n초";
 - the must-haves are asked first; after 600 s no new request is sent, retries included. A request already in flight finishes under
   its own limits (20 s to connect + 20 s between bytes, so about 40 s; a DNS lookup or a server dribbling bytes is outside that,
@@ -1457,6 +1608,100 @@ If the WARN shows:
      code deploys then check prices only against the daily run's two-source record. Do not change the refusal definition, the alert
      list or the count to make a run pass.
 
+## Publish gate: spot-check time limit (발행 관문 두 출처 확인 시간 한도, since #198)
+
+Jack, 2026-11-27, answer 8, verbatim. The question: "May I add a 10-minute limit? If the limit is hit, that run doesn't publish and
+the next scheduled run tries again. That adds a way to stop the publish, so it needs your yes." Jack: "Yes, with one immediate retry
+inside the same run before giving up."
+
+Why: on a backup day (`pxSrc.px` = `daum+yahoo`, no volunteer final file for pxDate yet) the daily run's gate asks Daum and Yahoo
+itself for the 7 must-haves plus a 200-stock sample (`http_px_alt`, 4 at a time, 20 s per request, three tries). Until this change
+that check had no overall limit in the daily gate. On 11-24 a branch dry run sat 46 minutes on "· 관문의 두 출처 확인 시작 (… · 다음 ×
+야후): 204종목 · 동시 4 · 시간 한도 없음 (발행 관문 · 예전 그대로)" with no output (the rerun took 52 s). In the 06:40 publish that
+would have delayed the morning data by up to hours with nobody told. A normal check takes about a minute.
+
+**Who gets it:** the daily run's gate (`update-data.yml`, step "발행 관문 (validate_data.py)", publish mode), its dry runs and
+`--bootstrap`. There is no switch: the limit is in the code (`validate_data.PX_ALT_GATE_BUDGET_S` = 600, `PX_ALT_GATE_TRIES` = 2).
+Unchanged: the deploy's gate (its own 600 s limit that skips with a warning, previous section), and the watchdog (no limit).
+
+**What happens:**
+- The start line says so: "· 관문의 두 출처 확인 시작 (… · 다음 × 야후): 206종목 · 동시 4 · 시간 한도 600초 (발행 관문 — 넘으면 처음부터
+  한 번 더 묻고, 또 넘으면 이번 실행은 발행하지 않아요)".
+- After 600 s no new request is sent (retries included). Requests already in flight finish under their own limits (20 s to connect +
+  20 s between bytes, about 40 s), and every worker thread has ended before the gate goes on. So one try ends by about 10 min 40 s.
+- **First time over:** the log says so at the moment ("!! 관문의 두 출처 확인 시간 한도 600초 (발행 관문): 다음 · 야후에 더 묻지 않아요
+  (확인 n / 대상 m) …") and after ("!! 관문의 두 출처 확인이 시간 한도 600초를 넘겼어요 (발행 관문 · 1/2번째 · Jack 2026-11-27): 대상 m종목 ·
+  끝까지 물은 a (확인 n) · 남은 k · 걸린 시간 s초 — 처음부터 한 번 더 물어요 (… 모든 종목을 다시 물어요 · 이번에 다르거나 받지 못한 종목은
+  그대로 세요)"), and the whole check starts again at once with a fresh 600 s. Every stock is asked again; no first-try close is
+  reused to confirm anything, but nothing the first try found wrong is forgotten either (next bullet but one). The counts: 대상 = stocks to ask; 남은 (left) = stocks the
+  limit stopped from being asked, or from being asked again; 끝까지 물은 = 대상 − 남은, every stock whose asking ended on its own (same
+  close, different close, no close that day, or three failed tries); 확인 = stocks where Daum and Yahoo agree.
+- **"Over the limit" means at least one stock was left (`cut`), whatever its last error.** Unlike the deploy's gate, a stock whose
+  re-ask the limit stopped counts as left even when its last answer was not a network error (a reply that is not JSON, a Yahoo 404).
+  Both round-1 reviewers of #198 found that the first version counted such a stock as "no close that day": the check then looked
+  finished, so it was not asked again, and it could pass what the old rules stop or fail after one try. So a check with nothing left
+  was asked exactly as the old rules ask (same tries, same pauses) and is judged exactly as they judge it.
+- **What the first try saw still counts (since review round 2 of #198).** Fable found that the first version let the retry's record
+  replace the first try's: a wrong close or a missing close the first try had already seen (005930 different between Daum and Yahoo
+  in the first 10 minutes) was forgotten, and a clean retry passed a run the old rules fail. Now the gate keeps, for each stock,
+  what each try saw (`px_alt_gate_merge`, `px_alt_gate_fold`):
+  - a stock the first try asked to the end without confirming it (different closes, no close that day, three failed tries, Yahoo not
+    confirmed) stays not confirmed, with the first try's reason, whatever the retry gets (if the retry saw two different closes for it,
+    that also counts as a different close: no different close either try saw is dropped);
+  - a stock the first try confirmed: confirmed only if the retry confirms the same close. If the retry's two sources differ, that
+    difference stands. If the retry confirms another close, or reads another Daum close it can't confirm, it counts as a different
+    close ("두 확인이 다름"). If the retry gets no Daum close, or the same Daum close without Yahoo, it is not confirmed, and the
+    price rows still compare the first try's close, as the old rules would;
+  - a stock the first try had only Daum's close for (the limit hit while asking Yahoo): confirmed only if the retry confirms that same
+    close; a retry where the two sources differ keeps that difference; anything else counts as a different close;
+  - a stock the first try never finished: the retry's result;
+  - if any try's per-stock record is missing a stock (the worker itself crashed on it, which today's sources can't cause), nothing is
+    merged and the check is not used: "!! 관문의 두 출처 확인: 종목별 기록을 합칠 수 없어요 (종목별 기록 1번째 206 · 2번째 207 / 대상 207) — 이
+    확인은 쓰지 않아요 …", and the date row FAILs with "… 다시 물었지만 종목별 기록을 합칠 수 없어 이 확인은 쓰지 않았어요 (…)". A stock the first
+    try crashed on is never read as "not asked" (review round 3 of #198: that would have let the retry confirm a stock `main` could not).
+  The gate logs them by name: "!! 관문의 두 출처 확인: 첫 확인에서 다르거나 받지 못한 종목 n: 005930 다음 … · 야후 …; … — 다시 물은 확인에서도
+  그대로 세요" and "… 첫 확인과 다시 물은 확인이 다른 종목 m: … — 확인으로 치지 않아요", and the date row's note repeats the counts with
+  examples. Up to the limit the first try asks exactly what the old rules ask, so a stock it finished got the same answer the old
+  rules got. So for every stock the first try finished, the merged check confirms it only if the old rules confirm it, with the
+  same close. It fails every such stock the old rules fail, and its price rows count every different close the old rules count for
+  those stocks.
+- **The second try finishes in time:** it is judged by the same rows and thresholds as before, on the merged record above (a wrong
+  close or a missing must-have fails as before, including one only the first try saw). The log says "!! 관문의 두 출처 확인: 다시 물은
+  확인은 시간 한도 안에 끝났어요 (2/2번째 …) — 예전 기준 그대로 판단해요 (… 첫 확인이 한도를 넘긴 것은 날짜 줄에 적혀요: 다른 까닭이 없으면 경고,
+  있으면 그 실패와 함께)". If nothing else fails, the row **"pxDate = 최종본 날짜" turns WARN** with "첫 확인이 시간 한도 600초를 넘겨 처음부터 다시 물었어요 (Jack 2026-11-27 · 첫 확인: 대상 m종목
+  · 끝까지 물은 a (확인 n) · 남은 k) …". The run publishes (if everything else passes); the 09:13 check sees the warning.
+- **The second try is over too: FAIL, no publish this run.** The log: "!! 관문의 두 출처 확인이 시간 한도 600초를 두 번 넘겼어요 (발행 관문 ·
+  2/2번째 · Jack 2026-11-27): … — 이번 실행은 발행하지 않아요 (관문 실패 · 다음 예정 실행이 다시 해요)". The row "pxDate = 최종본 날짜" (or
+  "최종본 날짜 계산" when the cache has no final file at all) **FAILs** with "관문의 두 출처 확인(다음 × 야후)이 시간 한도 600초를 두 번 넘김
+  (Jack 2026-11-27) — 다시 물은 확인: 대상 m종목 · 끝까지 물은 a (확인 n) · 남은 k · 이번 실행은 발행하지 않아요 (다음 예정 실행이 다시 해요)". It
+  is a GitHub error annotation "발행 관문 실패", which the 09:13 check reads, and the run ends red, so the watchdog raises its alert as
+  for any failed daily run.
+- A check that ran out of time (anything left) is never a pass and never a skip, even when the closes received before the limit would
+  have met the usual bar (all must-haves, 90% of the sample): the stocks it never received could have had a different close.
+- In one case the retry's result is not what the old rules would have seen: stocks the first try never finished are judged on the
+  retry's answers, taken a few minutes after the old rules would have asked. That is the same as the old rules on their next run.
+  The gate never treats them more kindly than the answers the retry got.
+- Worst case the gate step takes about 21 minutes longer (2 × 10 min 40 s); the job's limit is 300 minutes.
+
+**What a FAIL here means:** Daum or Yahoo (or the runner's network) was too slow for 10 minutes, twice in a row. Nothing wrong was
+published: the site keeps the last publish, labelled with its own date.
+
+**What to do:**
+1. One FAIL: nothing. The next scheduled start of the daily run (see `update-data.yml`) checks again from the start. If the volunteer
+   KRX list gets its final file for pxDate in the meantime, the gate compares against that file instead and does not ask Daum or Yahoo.
+2. Read the "!!" lines in the gate log: "걸린 시간", how many were asked to the end ("끝까지 물은") and left ("남은"), and "오류 예" on the
+   line "관문의 두 출처 공식 종가 …" (time-outs, HTTP 429 or 5xx say which side was slow; "(시간 한도로 다시 묻지 않음)" marks a stock the
+   limit stopped from being asked again).
+3. If the next start fails the same way and the data is now more than one trading day late, it is an emergency (CLAUDE.md): find out
+   which source is slow from GitHub's runners (the deploy's and the watchdog's own spot checks ask Daum too) and tell Jack in plain
+   words. Do not raise the limit, skip the check, reuse the first try's answers, or count a partial check as passed to get a publish:
+   that loosens a safety check (Jack decides).
+4. A WARN "첫 확인이 시간 한도 600초를 넘겨 처음부터 다시 물었어요": nothing to do once. If it shows on most backup days, the sources are getting
+   slower; bring the "걸린 시간" numbers to Jack before it turns into FAILs.
+
+**Known limit:** a request stuck outside its own time limits (a DNS lookup that never returns, or a server sending a byte every few
+seconds forever) is still waited for, as in the deploy's gate; never seen. The job's 300-minute limit is the backstop.
+
 ## Korean dividend proof (배당 기준 증명, since #PR — Jack 2026-11-14, item 5)
 
 A Korean payer whose dividend could not be put on today's share basis (`divSt` nc · nd) used to show "배당을 줘요" with no
@@ -1560,10 +1805,175 @@ uncounted 2, data 22, the 32.5% yield 1; lines: 1 → 0 stocks, 2 → 8, 3 → 1
   (since #PR): `divCheck.proofSub` is not v1 with exactly `rights`
   and `data`, its stocks differ from the proof's `rightsT` · `dataT`, a case is unknown, or the marks differ: `dvLine` 2 must be on
   exactly the `rights` stocks with case `sh`, `dvLine` 3 on exactly the `data` stocks with case `div`, `dvLine` 4 on exactly the `data`
-  stocks with case `nototal` · `nostk` · `pref0` · `nopfo` · `prefmix` (`PROVE_SUB_LINE`); a `data` stock with case `other` carries no
+  stocks with case `nototal` · `nostk` · `pref0` · `nopfo` · `prefmix`, and since #179 `nodps` while the stock's `dps` and
+  `dps3[0]` are blank, `divCheck.raw.contra` lists this year and corp.json's `cash3[0]` is above 0 (`PROVE_SUB_LINE`; section "Korean dividend tables that contradict themselves" below); a `data` stock with case `other` carries no
   line, and any `other` turns the row into a WARN (see `data` above). Our own bookkeeping only: look at the run's
   "숨긴 배당수익률의 줄" and "그대로 숨김" log lines. A file without `proofSub` (before #PR) is only a warning unless the previous publish
   had it; without it a `dvLine` 2, 3 or 4 fails the "배당 기준 증명 기록" row.
+
+## Korean dividend tables that contradict themselves (since #179, 2026-11-23 audit of the 11-21 publish)
+
+DART's 배당 table sometimes disagrees with itself. The daily run now checks the parsed table after the DART cache (the cached
+parse is unchanged, so no dividend entry is fetched again) and before the split check (`fetch_data.py` `div_raw_guard`, then
+`apply_div_basis`, then `div_dy_guard`). The rules live once in `validate_data.py` (`div_zero_contra`, `dps_far_years`, `dy_far`,
+`dy_window_ok`). Both steps are all-or-nothing: they look at every stock and build the record and the log lines first, then
+change values at the end, so a crash blanks nothing (logged loudly; the run publishes the old values without the record).
+Stocks left exactly as before, named in the log: foreign issuers (9…: the proof stage gives them no reason line), and a company
+whose this-year 0 has a total that corp.json will not carry above 0 (statements not in won, where `build_corp` drops `cash3`, or a
+total under 50만원 that rounds to 0.00억원; `corp_cash3_of` is the one rounding rule) — the gate accepts line 4 only with a corp
+total above 0, so no line goes out that the gate would reject. After `apply_div_basis` the log counts the blanked stocks with
+and without a reason line ("DART 배당 표 맞춤: 올해를 비운 종목 …"; without a line should always be 0).
+
+What the DART tables say (read on 2026-11-23, 2025 사업보고서, `alotMatter`): 현대코퍼레이션, 한텍, 에코프로머티 and 솔루스첨단소재 have
+one common 주당 현금배당금 row and its 2025 cell is "-" next to a cash total (현대코퍼레이션 also files a 3.10% common yield). There is
+no second common row: the per-share figure is missing from the filing, so line 4 is literally true. 티에스아이 is a preferred-only
+payer (common "-", 우선주 505원 for three years, total 23.60억원 = 4,673,989 preferred shares × 505원). 케이프 files its 700원 under
+a row labelled 우선주 while the total ÷ 700원 is exactly its common share count and its common yield row says 6.60%: the run treats it
+as unknown (line 4); taking such a mislabelled row would be a separate parser change.
+
+- **0 with a total → unknown.** A year whose common 주당 현금배당금 is 0 ("-") while that year's 현금배당금총액 is above 0 becomes
+  unknown (blank), never 0: 0 means "no dividend", and 2.0 said "배당을 주지 않았어요" and ranked those payers last (on 11-21, with the
+  real preferred rows of 8 companies: up to 17 this year, 25 companies / 41 years in all; 16 this year if the run's own share report
+  shows HL D&I's 560원 went to about 9.0M preferred shares). The 0 stays only when the preferred shares took the whole total: that year's preferred
+  주당 배당 × today's listed preferred shares (or, when an unlisted class was paid, the latest year-end 주식의 총수 현황 count, used for
+  the earlier years too) explains the total within ±15% (`PREF_ONLY_TOL`). Otherwise unknown. A per-share figure is never made up
+  from the total. When this year's figure is blanked and DART's `dy` for it is 0 (a "-" read as 0), that `dy` is blanked too.
+  Blanking this year also removes the earlier bars in 2.0: the split check needs this year's dividend for its factor, so
+  `dps3a` becomes all blank and `divSt` nd (현대코퍼레이션: 700 · 600원 stay in `dps3` for the old app, no bars in 2.0).
+- **A per-share cell that is not a per-share amount → blank** that year: 주당 배당 × today's common shares above 1,000 × that year's
+  total (`DPS_CASH_FAR`; 와이엔텍 wrote the total in the per-share cell, 18 million ×; sound values on 11-21 stay under 70 ×, including
+  splits and pre-listing years). A figure at or above today's close is not blanked: when the total confirms it, it is a real
+  figure; when there is no total, the proof stage gives its existing `nototal` line 4 as before.
+- When this year's figure is blanked (always with a total above 0), the stock is recorded in the proof's `data` and gets a line:
+  - 0 with a total → new case `nodps`, `dvLine` 4, Jack's line of 2026-11-19 ("회사 공시에 배당 계산에 필요한 자료가 빠져 있어서
+    배당수익률은 비워 두었어요."). The gate accepts `nodps` only while the stock's `dps` and `dps3[0]` are blank, `divCheck.raw.contra`
+    lists this year and corp.json's `cash3[0]` is above 0 (`div_line_bad_rows`); otherwise the run blanks the line
+    (`ownDrop.divLine`) like any other unbacked line. A file without a well-formed `ownDrop.divLine` (the older rule's path) never
+    lets `nodps` set a line: such a line fails, as before #179. None of the five existing line-4 cases fits: each names the piece
+    that is missing (`nototal` "총액 없음" …), and here the total is there. Accepting `nodps` is a loosening Jack approved on
+    2026-11-27: "#179: yes. The dividend shows as unknown with the existing line "회사 공시에 배당 계산에 필요한 자료가 빠져 있어서
+    배당수익률은 비워 두었어요." Block only if many appear in one run."
+  - a per-share cell more than 1,000 × off the total → the existing case `div`, `dvLine` 3 ("회사가 공시한 배당 자료와 주식 수가 서로
+    맞지 않아서 배당수익률은 비워 두었어요.") — the same case and line the proof stage gave 와이엔텍 before. No gate change for it.
+  - Every blanked year 0 gets one of these lines; nothing is blanked without a line.
+- **2.0** (`src/v2/company.js` `divBlankKind`): a Korean stock with no `dps` and `dvLine` 4 shows 자료가 없어요 with line 4 (whether the
+  common shares were paid is not known, so never 배당을 줘요, and no 배당성향); with `dvLine` 3 it shows 배당을 줘요 with line 3 and the
+  배당성향 from the totals only while corp.json's `cash3[0]` is above 0 (else 자료가 없어요 with line 3). Same places as the other
+  lines: the 배당 tile and tab, 관심 종목, 두 종목 비교 (each shows the line once; `tests/test_kr_div_unknown_lines.py`). corp.json keeps
+  `cash3` · `eps3r` · `epsNi3` · `epsB` for every stock with a 배당 table, also when all three per-share years were blanked (와이엔텍's ring).
+- **The old app (예전 뱁새)** gets no reason line and no new wording, but its company card changes where `dps3[0]` is blank: the
+  per-share bars and their 증가 · 감소 · 유지 word give way to its existing "3년 추이 데이터 없음" (현대코퍼레이션 loses "600 · 700 · 0"
+  and "감소"; so do the other 16 and 와이엔텍). Its 배당수익률 is DART's own `dy` (data.json, and corp.json for the company card), so a
+  company keeps the yield it filed (현대코퍼레이션 3.1%; the check below has no per-share figure to compare it with) and shows "—" where
+  `dy` was blanked (a 0 next to the blanked year: HL D&I, 한텍, 에코프로머티 showed 0.0% before). It reads no `dps` for the yield; no
+  배당성향 without `dps` (as before for a 0); a holding with no `dy` is counted in its existing note ("배당 정보가 없는 종목 {n}개는
+  0원으로 계산했어요.").
+- **DART 배당수익률 (`dy`, the old app's 배당수익률) → blank** when it is more than 3 × away (`DY_FAR`) from today's per-share
+  dividend (`dps3a[0]`, only where the split check confirmed this year's basis) over the 52-week high–low range and today's close
+  (흥국 56.0 = dividend ÷ par, 지투파워 33.7 = the payout ratio, 아비코전자 30.0, 알피바이오 10.0); a 0 with a payer, or a yield with a 0
+  dividend, too. When the report year's 31 December lies outside the 52-week window (`dy_window_ok`: from January to the new
+  사업보고서, and for companies still on an older report) the band widens to 4 × (`DY_FAR_OUT`) instead of switching off; a value
+  kept only because of the wider band is named in the log and by the gate's warning row. 2.0 does not use `dy`. On 11-21: kept
+  values stay under 2.4 ×, blanked ones start at 5.1 × (17 blanked); with today set to 2027-01-01 the same 흥국 56.0 · 지투파워 33.7 ·
+  아비코전자 30.0 · 알피바이오 10.0 · 한일철강 6.0 · 갤럭시아머니트리 0.05 · 디와이피엔에프 0.5 are still blanked and none is kept by the
+  wider band.
+- **Record:** data.json `divCheck.raw` = `{v: 1, contra, prefOnly, dpsBad: {code: [year index 0 · 1 · 2]}, dyBad: {code: the
+  blanked dy}, dyOk, dyNo, pre: {code: [dps, dy] before blanking}}`, present whenever anything was
+  blanked. Run log: "DART 배당 표 0원인데 그해 현금배당금총액이 있는 해" (with the 우선주 · 종류주만 받아 0 그대로 count and names),
+  "DART 주당 배당이 주당 금액이 아닌 해", "DART 배당 표 맞춤", "DART 배당수익률(dy)이 … 벗어남".
+- **"주당 배당금·배당수익률 맞음" (existing FAIL row, kept at full strength):** blanking removes exactly the mismatches this row counts,
+  so the row adds back every stock that `pre` shows was mismatched before blanking (0 with a yield, or the reverse) — the same count
+  as before #179 on the same DART input, against the same `DPS_DY_ODD_MAX` (11-21: 21, 0.8%). A record that is present but
+  malformed fails the row (it can't count the blanked values).
+- **Gate (warning only, never fails, also when the check itself crashes):** "DART 배당 표 0원인데 총액이 있는 해 (경고만)" names any
+  year still at 0 with a total (except `prefOnly`) and any year the record says was blanked but still has a value; "DART 주당 배당 ·
+  배당수익률 그럴듯함 (경고만)" names any per-share figure or `dy` still outside the rules, with the count of yields checked and
+  kept. Both warn when the record is missing (a file from before this change) or malformed. What to do: read the stock's 배당 table
+  on DART; if the rule caught something sound, the threshold is a safety rule — ask Jack with the evidence, never loosen it.
+- **Gate (FAIL, Jack 2026-11-27: "Block only if many appear in one run"):** "DART 배당 표로 새로 모름이 된 종목 수 (20종목 이상이면
+  실패)" (`check_div_unknown_new`, `DIV_UNKNOWN_NEW_FAIL` = 20) counts the stocks whose this-year dividend the run left unknown
+  (`divCheck.raw.contra` lists year 0) and that were not already like that in the previous publish. 1–19 warns and names them (all
+  in the summary list); 20 or more fails the publish. No previous publish (not publish mode) → not compared.
+  - "Already like that" (`div_unknown_before`): with a well-formed record, the previous publish's `contra` year 0. Without one (a file
+    from before #179, a day `div_raw_guard` crashed, a revert, a data-branch rollback) or with a malformed one, the previous publish's
+    own rows: this year's common 주당 배당 0 with that year's total above 0 in its corp.json (`div_zero_contra`, the same count as the
+    warning row above), plus its `proofSub.data` `nodps` stocks. A preferred-only 0 can't be told from rows, so it counts as "already".
+    So one publish without the record does not make every later run count the same companies again (review #179 round 3, S1).
+  - On the 11-27 copies: today 17 unknown; the previous publish (made by `main`'s code) shows 18 as 0 with a total (the 17 + 티에스아이)
+    → "새로 0종목". The first run after #179 should read about 0. New ones come only with a new or corrected 사업보고서 (about 9 in a
+    whole March season, spread over the filing days).
+  - A record that is present but malformed fails this row too, the same condition that fails "주당 배당금·배당수익률 맞음".
+  - Known limit: a per-share cell blanked as "not a per-share amount" (`dpsBad`, line 3, 와이엔텍's kind) is not counted here; many of
+    those at once would only warn in "DART 주당 배당 · 배당수익률 그럴듯함 (경고만)" (the nearest stop is the dividend coverage drop).
+  - What to do when it fails: read the run log's "DART 배당 표" lines and two or three of the named companies' 배당 tables on DART. If
+    our parse broke, fix the parser; if the tables really say so (a new annual-report season), ask Jack with the evidence — never
+    raise the number on your own.
+
+## 소액주주 yield for differential dividends (차등배당, since #183 — Jack 2026-11-19 Q6, 2026-11-23)
+
+Some Korean companies pay a **차등배당**: the largest shareholder takes less (often nothing) and everyone else gets the per-share
+dividend in the 사업보고서's table. DART's dividend API (alotMatter) gives that figure as a plain 보통주 row; the note that says whose
+figure it is sits only under the table in the report itself. Because the total ÷ that figure is far below the share count, the
+dividend proof hides these yields as `data` / `div` (dvLine 3, "회사가 공시한 배당 자료와 주식 수가 서로 맞지 않아서 …"). An individual
+investor gets the 소액주주 figure, so Jack asked for that yield, "labelled as the 소액주주 rate".
+
+What the daily run does (`fetch_data.py` `small_holder_div`, right after `apply_div_basis`, before the DART cache is saved):
+- **Who:** only the payers the proof left as `data` / `div` this run (`divCheck.proofSub.data` case `div`; **16** on the 11-21 publish).
+  Four were read by hand on 11-23: 교보증권 and TPC로보틱스 qualify; 엘앤씨바이오 and 블랙야크아이앤씨 do not mention 차등배당. The other
+  12 (CR홀딩스, 화천기공, 신영증권, 아세아제지, 와이엔텍, 지에이이노더스, 인화정공, 아이패밀리에스씨, 인터로조, 유니테크노, 젝시믹스, 조선내화)
+  have not been read by anyone: the first run may find more. **Before the switch PR, read the evidence sentence (`q`) of every company in
+  `divSmall.on` against the filing.** (남성 and 대동기어, named as examples in the 11-23 brief, are not differential: 남성's API rows say
+  보통주(소액주주) 25 and 보통주(최대주주) 25; 대동기어 has one 보통주 row.)
+- **Basis first** (`small_div_basis`, no DART call: the proof's own filings lookup and year-end share table): no split, merge or bonus
+  issue of any size after the year end; no 유상증자, 회사분할, 주식배당, 감자, 주식교환 or 합병 decision from half a year before the year end
+  to the price date; today's listed common shares between the year-end outstanding −3% and the year-end issued +3%. Otherwise nothing
+  (`divSmall.no` ev · blk · nostk · shr). Known limit: the filings lookup is cached (refetched when the share count moves 3%), so a
+  decision filed in the last few weeks whose shares are not listed yet may not be seen; the proof has the same limit.
+- **The report** (`small_div_doc`, cached under `{corp}|{fy}|11011|sdiv2`): `list.json` (정기공시 A001, last versions) finds the
+  "사업보고서 ({fy}.12)" receipt number — **December year-ends only** (a March year-end company would match an earlier year's report:
+  left as `nf`); `document.xml` gives the report; `small_div_section` cuts the "배당에 관한 사항" section (its TITLE to the end of that
+  SECTION level; the 60,000-character cap applies only when that end is missing) and keeps paragraph and table-cell ends as line breaks,
+  so a table header's 전기 never joins the note under it. Two DART calls per company the first time, at most `SMALL_DIV_PER_RUN` = 30
+  reports a run; read again after 90 days (a corrected report), a report or section not found after 7 days; a failed re-read keeps the
+  facts found before. A run that may not call DART (same-day re-run `no_call`) uses whatever is cached, whatever its age, spends no
+  limit, and leaves uncached companies as `nocall` (not a failure).
+- **The figure** (`small_div_facts` · `small_div_pick`, tightened after #183's first review; the cache tag went sdiv1 → sdiv2 so every
+  report is read once more, about 32 calls): a sentence, or the 주N) note it sits in, must
+  - say **차등배당** or **차등 배당** (not a bare 차등: 차등의결권 does not count), with no 않 · 없 · 미실시 · 아니 next to it, no 전기 · 전전기 ·
+    전년 · 작년 · 지난해, and no year other than the report's own (`2024년` in a 2025 report rejects it; so does a record date written as
+    `2026년 3월`, which costs a figure rather than risk one);
+  - tie a number to 소액주주 / 기타주주 / 일반주주: the first "N원" (`won`) or "N주" (`cnt`) within 120 characters after the word, with no
+    최대주주 · 대주주 · 특수관계 · 우선주 · 종류주 · 액면 · 전기 or another holder word in between ("최대주주 외", "최대주주를 제외한",
+    "최대주주 및 자기주식 외" are exclusions and fine; a number is never read from the middle of another, so "550.5원" is 550.5, not 5);
+  - and exactly one distinct amount must be tied to the small holders, equal to the table's dividend per share (`won`: 교보증권 2025
+    "기타주주(최대주주 외) 550원, 최대주주 무배당을 배당하는 차등배당입니다."), or, with no amount, exactly one share count whose × the table's
+    dividend per share equals the table's total within max(1백만원, 0.1%) (`cnt`: TPC로보틱스 2025 10원 × 7,787,204주 = 77,872,040원 against
+    78백만원). Two or more → `many`; one that does not match → `nofig`; no usable 차등배당 sentence → `nodiff`.
+  The figure is always the table's own per-share number, published as it is (a fractional figure is not rounded) with `dytSmall`
+  worked from that same value; nothing is computed but the yield. Above 30% → `big`; under 0.005% → `tiny`.
+  `tests/test_smallholder_div.py` holds both real notes and every note the first review built to fool the first version.
+- **Written:** data.json stock `dpsSmall` (원) and `dytSmall` (dpsSmall ÷ today's close, %, 2 decimals), the same two in corp.json, and
+  data.json `divSmall` {v, cand, on {code: nk · d · y · how · rc · q (the sentence relied on)}, no {code: reason}, fail {code: why},
+  read, calls, skip, err}; data.json `units` describes `dpsSmall`, `dytSmall` and `divSmall`. Fields left from an earlier row are removed
+  first. `dps`, `dyt`, `dz` and `dvLine` are not touched: **the dividend ranking keeps `dyt` only**, so these companies stay out of it.
+  The stage never stops the run: an error clears every `dpsSmall` · `dytSmall`, logs "!!" and writes `divSmall.err`.
+- **Log lines:** "소액주주 배당(차등배당 · dpsSmall · dytSmall): 대상 N · 실음 n: 030610 교보증권 550원 7.33% (won) … · 그대로 m (reasons) ·
+  조회 실패 k … · 건너뜀 … · 원문 새로 읽음 r · DART 호출 c", with "!!" when something failed; then one "근거 {code} …: {sentence}" line
+  per company published, then the names left as they are.
+
+Gate: **WARN "소액주주 배당수익률 (dpsSmall · dytSmall · divSmall · 경고만)"** — never fails (no Jack yes for a publish-stopping row). It
+names the companies and figures (PASS) and shows `divSmall.skip`. It warns when a company joins `on` that the previous publish did not
+have (its evidence sentence is listed under the table for a person to read — on the first publish with this stage, every company), when
+the previous publish had `divSmall` and this one does not, when a field disagrees with the table's dividend per share, with ÷ today's
+close or with the record, is not a number (text "550" counts as wrong), lacks its sentence, disagrees with corp.json, sits on a stock
+whose yield shows, on another mark, on a non-Korean or preferred row, when the record is missing or malformed, when a lookup failed, or
+when the stage errored. Look at the run's "소액주주 배당" log lines.
+
+App: 2.0 only, behind `src/v2/smallcfg.js` `SMALL_YIELD.on` (false) and the copy `C.co.div.smallBasis` · `smallLine` (null, waiting for
+Jack): the 요약 배당 tile shows "배당수익률 {y} · {smallBasis}" with `smallLine` in the hidden-yield line's place, the 배당 tab the 소액주주
+dividend per share and yield labelled, 두 종목 비교 the yield labelled with the line (`company.js divSmallView`). Switch off, or on without
+the words, every screen renders exactly as without the fields (test). 관심 종목, 종목 순위, 내 기준으로 찾기 and plans keep `dyt`. 예전 뱁새
+shows no label (#183 review: its 배당수익률 is the report's own yield, never checked to be the 소액주주 rate).
 
 ## 오늘 볼 것 data (v19.6b, since #PR): disc.json `issue`, insider `role`, US `ed` · `xd`
 
@@ -1882,6 +2292,73 @@ Korean ratio outside 0.5–2.0 then warns (the limit is unknown).
 The gate cannot see the base-price link itself (data.json carries only counts in `krSeries.ref`), so a Korean row the pipeline
 should have blanked for an unconfirmed link is caught by the gate only if its move breaks the compounded limit.
 
+## When the S&P 500 list can't be read (S&P 500 목록 이어 쓰기, since #199)
+
+**What happened.** FinanceDataReader reads the S&P 500 list from Wikipedia ("List of S&P 500 companies"). On 2026-11-28 at
+00:35 KST (run 46026291142 on `main`) Wikipedia answered 429 ("We suspect this request is automated: if so, please respect our
+robot policy"). The run logged "(S&P500 목록 실패: …)", went on with Nasdaq's first 400 and `EXTRA_US` only (465 tickers), and the
+gate correctly failed "미국 종목 수 458 (기준 ≥ 500)" and "미국 종목 수 변화 800 → 458". Nothing was published. Earlier runs read the
+list fine (different runner addresses), so it may be intermittent, but one refusal at 06:40 would hold the morning publish. We
+respect Wikipedia's policy: no changed or rotated User-Agent, no proxy, no other route to the same page.
+
+**What the run does now** (`fetch_data.us_tickers`, `us_sp500_prev`, `us_sp500_odd`):
+1. If the read raises, or returns a list it can't trust, the run waits `US_SP500_RETRY_PAUSE_S` (5) seconds and sends the same
+   request once more (`US_SP500_TRIES` = 2; never more). "Can't trust" uses the two numbers the run already uses after the price
+   download (`US_SP500_MIN` 400 overlap, `US_SP500_MAX` 550 tickers); at read time today's prices aren't there yet, so the overlap
+   is with the last publish's US list. With no last publish only an empty or over-550 list counts. The later check on today's
+   priced list (`sp_ok`, below under "When the S&P 500 list can't be trusted") is unchanged.
+2. If that fails too, and the last publish's `usListSym.spTickers` is a plausible list (Yahoo-form tickers, no repeats, at most
+   550, overlapping that publish's US list by at least 400), those tickers become the S&P 500 part of today's list and the S&P 500
+   set every later step uses. Log: `!! S&P 500 목록을 읽지 못해 (1차: … · 2차: …) 지난 발행본의 목록(2026-11-27 읽음 · 503종목 · 1일 전)을
+   썼어요 …`. The head says what happened: `읽지 못해` (both reads stopped, e.g. the 429), `읽었지만 쓸 수 없어` (both returned a list that
+   can't be trusted) or `한 번은 읽지 못하고 한 번은 읽었지만 쓸 수 없어`. For a list that came back unusable each reason gives the rows
+   received, the usable tickers, the rows that could not become a Yahoo ticker with the first three raw values, and the plausibility
+   reason, e.g. `받은 목록 503행 · 쓸 수 있는 티커 12곳 · 야후 모양으로 바꾸지 못한 행 491 (앞: 'APPLE INC.', …) — 목록 12곳 · …` (a
+   renamed ticker column looks like this; a 429 looks like `HTTPError: 429 Client Error …`). The tickers read that day are not used.
+3. The record: `data.json` `usListSym.spCarried` = `{"from": the day the list was first read (KST), "why": both reads' reasons
+   ("1차: … · 2차: …", "1차와 같음" when the same; at most 600 characters)}`, only on such a day (normal days' files are unchanged).
+   "First read" is the last publish's `publishedAt` date (KST), or, if that publish had itself carried the list, its
+   `spCarried.from`: carrying a carried list never resets the date. A `spCarried` that is present but unreadable (including
+   `null`) is not carried, and the gate row warns on it.
+4. A list first read more than `US_SP500_CARRY_DAYS` (7) calendar days (KST) before today is not used, nor one whose date can't be
+   read. Then the run behaves exactly as before: no S&P 500 part, BF-B named as missing, and the gate's US count rows hold the publish.
+
+**How the carried list is treated downstream (same as a list read that day):** `spTickers` is the carried list, `spGone` · `noPx` ·
+`spErr` are measured against it, `usForeign.sp500` records its overlap with today's priced list and the country rule (#133) uses it
+when that overlap passes, BF-B comes through the carried list (it has `BF-B` in Yahoo form), and `read` keeps its meaning ("the run
+left a source-ticker record"; it did). Within 7 days the index changes by a handful of companies at most: one that joined since is
+missing unless it is in Nasdaq's first 400 (its absence is not named); one that left stays in our list for those days. A carried
+ticker Yahoo has no price for (delisted since) warns in the share-class row's `noPx`, and the log says the list was carried. US
+companies get no list name from the S&P list that day (`listName`); Yahoo's names are still used for the preferred-share rule.
+
+On a carried day `mapped` has no S&P 500 rows (nothing was read from the S&P list, and the carried tickers are already in Yahoo
+form), so the share-class row "미국 목록 출처 티커" reads "바꿈 0" and its "관문 표와 다르게 바꿈" check has nothing to compare for BRK-B
+and BF-B that day. Harmless: the carried list is the one a gated publish used, and the next day's read is checked as usual.
+
+**Gate row "미국 S&P 500 목록 이어 씀 (usListSym.spCarried · 경고만)"** (`check_us_sp_carry`, warning only, never fails in any
+mode, also when its own check crashes): PASS "이어 쓰지 않음 (그날 읽은 목록)" on a normal day (or "… 그날 S&P 500 목록 없음 — 미국 종목 수
+줄들이 봐요" when there was none); WARN naming the list's first-read day, the days to the file's publish date, the count and the
+reasons, e.g. "지난 발행본의 S&P 500 목록을 이어 씀: 2026-11-27 읽음 (발행일 2026-11-28 까지 1일) · 503종목 · 오늘의 목록을 쓰지 못한 까닭:
+1차: HTTPError: 429 …"; it also warns on a malformed record (`spCarried: null` included) or a list older than 7 days (the pipeline
+should never write one). On a publish it also checks the first-read day against the previous publish on its own (the same rule as
+the pipeline: that publish's `spCarried.from` if it carried, else its `publishedAt` day) and adds "처음 읽은 날 … 이 … 보다 뒤 — 날짜가
+새로 매겨졌을 수 있어요 (7일 한도 확인 필요)" when it is later (or "… 와 맞춰 봄 (같음)"); the 7-day limit itself is enforced by the
+pipeline only (making the gate fail on it would need Jack's yes). SKIP for a file without `usListSym`. No other gate row changed.
+
+**Where it shows.** The gate's GitHub annotations show at most 10 warnings per step (`validate_data.annotations`, then "외 N개 더"),
+so this row can be pushed out of them. The data step ("데이터 수집") therefore prints its own annotation, which the 09:13 KST check
+reads like the gate's: `::warning title=S&P 500 목록 이어 씀 (지난 발행본)::S&P 500 목록을 읽지 못해: 2026-11-27 에 읽은 지난 발행본의
+목록 503종목을 썼어요 (…) — 까닭: …` on a carried day, and `::warning title=S&P 500 목록 없음 (이어 쓰지 못함)::…` on a day nothing could
+be carried (the US count rows then fail). It is the only annotation that step prints. In the run: the log line `!! S&P 500 목록을
+읽지 못해 …` / `읽었지만 쓸 수 없어 …` in "데이터 수집", the gate's `!! 경고  미국 S&P 500 목록 이어 씀 …` line, and the row
+"미국 S&P 500 목록 이어 씀 (usListSym.spCarried · 경고만)" in the run summary's "뱁새 발행 관문" table.
+
+**What to do.** One carried day: nothing; the next run reads the list again. Several days in a row (the warning repeats with the
+same first-read date): Wikipedia is refusing the runner's requests, or the list's format changed (the reasons say which: `HTTPError:
+429` vs `받은 목록 … 바꾸지 못한 행 …`); tell Jack before day 7, because on day 8 the publish stops on the US count. Do not work around
+the block; a second, independent source for the S&P 500 list is Jack's decision (outside services). A format change needs a code
+fix in `us_tickers` (with a test). Rolling back: a revert PR; the old code ignores `spCarried` and the old gate has no such row.
+
 ## US stocks added by hand (EXTRA_US)
 
 The US list is the S&P 500 (FinanceDataReader's list), Nasdaq's first 400 and `EXTRA_US` in `fetch_data.py`, every ticker in
@@ -1960,6 +2437,59 @@ has PER, PBR and 배당수익률 blanked unchecked, each marked `stopped`, and 2
 못해서 비워 두었어요." (`co.fgnStopped`, Jack 2026-11-15) in the same places — no longer "자료가 없어요". The gate row warns that day
 (naming the companies; it never holds the publish). The next run checks again. A file from before #PR has no marks on such a day
 (the gate reads it as before). The old app shows "–" for these, as for the currency case.
+
+**Recently split US companies (since #188, 2026-11-24; SNDK).** After its 8:1 split on 2026-11-20, Yahoo's trailing EPS for Sandisk
+read 923.70 a share and the 11-24 publish showed PER 0.1. That EPS is about 54 times the company's own figure (net income 19.42십억 달러
+÷ 1.138십억 shares ≈ 17.06 a share; about 136 even before the split), not off by the split ratio; market cap ÷ net income is 5.14.
+The run now puts every US company with a split dated from 30 days before `usPxDate` up to the run day (KST) through the foreign
+companies' comparison (`us_split_step` → `us_split_check` in `fetch_data.py`, right after the foreign check and after #176's rescale):
+the split list comes from the same sources as the published `splits` (today's download, the previous publish's `splits`,
+`SPLIT_OVERRIDES`), the comparison is `us_foreign_cuts` with the same kinds and switch, and the inputs are the same cached Yahoo details
+(`us-info-v1`, refreshed every 3 days) and the download's dividend column: **no extra Yahoo requests**. **The band is the split's size,
+not the foreign band** (#188 review 1): a number is cut only when it is off by more than max(1.5, √ratio), applied to PER, PBR and the
+yield alike (`us_split_check_band`, the same function as #176's gate row, `validate_data.us_split_band`; 8:1 → 2.83×, 2:1 → 1.5×, 1:10
+→ 3.16×). The foreign bands (1.10 · 1.35 · 1.10) blank correct numbers on ordinary US companies: NVDA's PBR is 1.39× off because ROE uses
+average equity, APH's forward yield is 1.19× its trailing dividends after a raise, Up-C companies like IBKR fail all three. The foreign
+check keeps its own bands. Still possible false positives, which fail safe (blank plus the approved line): a split company whose
+forward yield is at least 1.5× its trailing dividends, an Up-C structure, and a company with no PER or ROE (its PBR is blanked as
+can't-compare, then held after the 30 days until it can be compared and agrees). Foreign companies (already checked), `fcur` companies (already blank) and ETFs/funds (no company totals)
+are skipped by name. A number that agrees stays; one that does not, or cannot be compared, is blanked with the same kind (`mismatch`,
+`currency`, `norecord`, `nocompare-own`, `stopped` if the check crashes), and 2.0 shows an approved line under it: `co.fgnCut` for
+`mismatch`, `co.fgnNoCmp` ("회사 전체 숫자와 비교할 수 없어서 …") for `nocompare-own` **and, on a split company, for `currency` and
+`norecord`** (nothing was compared, so "…맞지 않아서" would be untrue; a foreign company keeps its lines), `co.fgnStopped` for `stopped`
+(in the 가치 tab and 가치 자세히 for PER; PBR and yield also in 한눈에, 비교 and 내 기준). `co.fgnNoCmp` under `norecord` (and a yield under
+`currency`) is truer than "…맞지 않아서" but not literal: what is missing there is the dividend record or the price, not company totals.
+**After 30 days (the hold, #188 review 2 S1)**, every field blanked in the previous publish (`splCut`, any kind) and every field in the
+previous `usSplitChk.held` stays checked (`held` {ticker: {d split date, f fields, since first held day}}, with its last split's band).
+A held field is released only when a run actually compared it and it agreed; can't-compare, a stopped check, a crashed step (the
+guard blanks held stocks too), a missing value or missing details keep it held and blank, with the approved line for that kind. The
+next run after the release stops checking the stock. **Permanent holds:** a company whose per-share numbers structurally disagree with
+its totals (an Up-C like IBKR, PER 29.2 against market cap ÷ net income 110.7; in the 11-24 file 22 of 581 US companies are beyond
+1.5× on PBR ↔ PER × ROE) stays blanked after a split until they agree, which may be never. The line stays true, and the gate row warns
+every day while anything is held, naming each stock, its fields and since when. If a held stock is truly fine, a person decides (there
+is no switch for it yet; ask Jack). The mark is the
+stock's `splCut` (same shape as `fgnCut`), not `fgnCut`, because the gate row above fails `fgnCut` on any stock outside the foreign set
+and that row stays as it is; `src/v2/fcur.js` reads both marks. Record: `data.json usSplitChk` (`days`, `recent` {ticker: split date},
+`held` {ticker: {d, f, since}}, `band` {ticker: band}, `checked`, `cut`, `kind`, `kept`, `nocmp`, `skip` {foreign, fcur, etf}, `srcErr`,
+`holdErr`, `bandErr`, `err`). Reason text never carries nan/None/null/undefined (written "없음"). Run log: `· 최근 30일 안에 분할한 미국
+종목 … (… 폭 2.83배)`, `!! 30일이 지났지만 … 이어서 봐요` when a stock is held, and `!! 최근 30일 안에 분할한 미국 회사의 주당 숫자 … PER 비움
+N곳 (…)` with one line per blank and its band. If the step itself crashes, `fetch_us` carries on (`us_split_guard`): a loud `!!` line,
+and the recent-split companies from the previous publish's `splits` and the fixed table, and the held stocks, are blanked unchecked
+(`stopped`). If the recent-split list can't be worked out, the held stocks are still checked. Reason text also goes through #178's last
+cleaning pass (`usSplitChk` is in `PUB_SWEEP_KEYS`). Gate row
+`미국 분할 뒤 주당 숫자: 회사 합계와 맞춤 (splCut · 경고만)` (`check_us_split_cut`) only ever warns: any held stock (named with its fields,
+since when and for how many days), unchecked numbers of a recently split or held company, a blanked or held number back, a blank
+without a mark or a mark without a `cut` row, a mark on a foreign / `fcur` / ETF stock or outside `recent` and `held`, a wrong kind, a
+bad `held` / `band`, a crash, the split column unread, or `holdErr` / `bandErr`. Usually nothing to do by hand: Yahoo usually corrects
+itself, the cache is re-read every 3 days and the number comes back once it agrees. A hold that lasts weeks is the structural case
+above. Known limits: an
+ETF that split is not checked (no company totals; 2026-11-23: SOXX PBR 0.37 after its 3:1 split, 가치 점수 100), a split smaller than
+1.5:1, or a 3:2 split's full 1.5× error, leaves its error inside the band (the test is "more than"), a halved PBR after a 2:1 split
+on an NVDA-like company reads 1.44× and stays, and a pre-split cached copy rescaled by price alone or by a wrong factor moves PER and market cap
+together, which this comparison cannot see (#176's record `usSrc.split` and its gate row name those). The check reads the same cache
+entry #176 chose, so a copy × split factor that agrees stays; Yahoo's fresh EPS that #176 accepts (SNDK 11-24, not a 1/8 pattern) is
+blanked here. Rolling back: a revert PR; the old gate and app ignore `splCut` and `usSplitChk`, and the blanked number comes back with
+the next publish.
 
 **Which companies count as foreign (since #PR; Jack, 2026-11-14 Q5: "widen it").** The run finds them by a rule every day
 (`us_foreign_set` in `fetch_data.py`, never a hand list), among company shares (not ETFs or funds):
@@ -2125,7 +2655,9 @@ gate warns once on that first publish: "주식 분할 목록 변화 … 새 줄 
 ticker, reason]] · `spTickers` the day's S&P 500 tickers in Yahoo form (null when the list could not be read) · `spGone` S&P 500
 tickers missing from the day's list → reason (null on a day the list was not trusted, #133) · `noPx` those Yahoo gave no price at
 all · `spErr` those whose processing stopped on an error (a different problem: not a sign of a dotted class) · `missing` stocks
-this rule added (`BF-B`) that are not in the day's list → reason · `read` whether the run left a ticker record.
+this rule added (`BF-B`) that are not in the day's list → reason · `read` whether the run left a ticker record · `spCarried`
+(since #199, only on a day the list could not be read and the last publish's list was used: `{from, why}`; `spTickers` is then that
+list; see "When the S&P 500 list can't be read" above).
 
 **Gate rows** (`check_us_share_class`; added as stricter-only rows in #139, and since #149 a missing BF-B warns instead of failing):
 - "주식 종류 티커로 들어온 미국 종목 (BF-B): 목록에 있거나 빠진 이유" — #126's rule for the stocks this rule added
@@ -2189,12 +2721,293 @@ longer holds `BFB`.
 **Rolling back #PR**: a revert PR. The reverted gate ignores `usListSym`; the next data run drops BF-B again (users who saved it
 see the existing "no longer in today's data" handling). No data run is needed for the site checks.
 
+## US company sizes for 종목 순위 (미국 최소 크기, since #185)
+
+Jack, 2026-11-13: "v19.5b's US minimum sizes (25억원 of quarterly revenue, 100억원 of equity, at the day's rate) need a small
+data PR first." The Korean 기준별 성장 and 수익성 lists keep only companies of 100억원 or more (`src/v2/ranks.js` `MIN_EOK`);
+this gives the US lists the figures to do the same.
+
+**What the daily run publishes** (`fetch_data.py` `us_size_step`): for every US company row (not an ETF or fund) whose statements
+are in dollars (`financialCurrency` USD), data.json carries
+- `qrev` · `qrevD`: the latest quarter's revenue (Yahoo quarterly statements, `TotalRevenue`) and that quarter's end date;
+- `qeq` · `qeqD`: the latest quarter's common equity (`CommonStockEquity`, the equity ROE is computed on; negative = 자본잠식,
+  kept as it is) and that quarter's end date.
+
+Whole dollars, like `price`. The app converts with the day's rate (`fx`). Why `CommonStockEquity` rather than
+`StockholdersEquity`: on 2026-11-20's 728 dollar filers the two differ only by preferred stock (75 companies), and only one
+company lands on the other side of 100억원 — PAA, a partnership whose `StockholdersEquity` is 0.
+
+`data.json` `usSize` records the counts:
+- companies, dollar filers and fields filled;
+- `noData`, the rows whose size is blank;
+- `pending`, described below;
+- blank reasons per field (`why`), and `blank`, each blank row's ticker with its reason (pending reasons left out);
+- the cache size, today's requests, and the companies given up on (`gaveUp`);
+- why the step stopped and what kind of stop it was (`stop`, `stopKind`: `429` or `empty`).
+
+**Where it runs, and what protects the prices** (reviews 2026-11-23 and 11-24):
+- **Last in `main()`:** after every Yahoo request the publish depends on. That covers the Korean second source in
+  `fetch_korea`, the US closes, company details and split read in `fetch_us`, the split history, the gold price (`GC=F`), the
+  funds, `fetch_macro` and the exchange-rate history. It also runs after data.json, corp.json and macro.json are written; only
+  the DART disclosure phase follows.
+  - There is no separate US second source: a US stock without a Yahoo close carries our own last confirmed close.
+  - It runs inside `ph.run("미국 회사 크기", …)`, so its time shows in the run summary (`⏱`).
+- **data.json is written twice:** first without the fields (`usSize.stopped` "notRun"), then again with them.
+  - If the step stops or the second write fails, the first file stands: the app shows the lists as before and the gate row warns.
+  - `write_json` writes a temporary file and swaps it in with `os.replace`, so a failed write never leaves a half-written
+    data.json.
+  - A leftover `data.json.tmp` is never published: the workflow's publish step adds only the four named data files.
+- **One request per company:** both lines in one call, yfinance's quarterly time-series function `_get_financials_time_series`.
+  - Pinned with yfinance 1.7.0; `tests/test_us_min_sizes.py` checks it is there.
+  - Unlike the public `get_income_stmt` / `get_balance_sheet` (two requests, about 150 lines each), it raises Yahoo's 429 instead
+    of hiding it.
+  - A 429 costs more than one request: yfinance retries with a new cookie and then tries the chunked form, so each ticker in
+    flight at a 429 sends about 4 requests. At most 3 are in flight, and the step stops at the first 429.
+- **At most 300 companies per run** (`US_SIZE_PER_RUN`), in three queues so no cache entry falls out (`us_size_order`):
+  1. companies with nothing cached, a broken date, or a last fetch that failed, while they have fewer than 3 failed tries in a
+     row (`US_SIZE_TRIES`) — largest market cap first;
+  2. every other entry older than 7 days (`US_SIZE_FRESH_DAYS`) — oldest first;
+  3. companies that failed 3 times in a row — at most once per 7 days, after the others.
+- **Filling the cache:** the first three runs after the merge fetch 300, 300, then 128, so it is complete after the third. A
+  simulation on 2026-11-24 took 18 s, 18 s and 7 s, with no refusal.
+  - Refreshes then come in weekly lumps, not daily. Seven days later the same 300 / 300 / 128 come due on three days in a row,
+    oldest first, then nothing for the rest of the week.
+- **Limits:** 180 seconds (`US_SIZE_BUDGET_S`) and 3 at a time. Either stop below is logged with `!!` naming its real cause, and
+  the next run continues from where it stopped.
+  - The step stops at the first 429 (`stopKind` `429`).
+  - It also stops after 3 empty answers or errors in a row (`US_SIZE_EMPTY_STOP`, `stopKind` `empty`), but only counting
+    companies that had not failed before. A few companies that always answer empty can no longer stop the step on every run
+    (review 2026-11-24, S1).
+- **A failed fetch** keeps the cached value, with its own quarter date, adds one to that entry's `tries`, and is retried by the
+  next run.
+
+**`pending` and when the app's minimum is on.** `usSize.pending` counts dollar filers whose size can still be learned: nothing
+cached yet, or no successful answer yet with fewer than 3 tries. A refused or failed new listing counts as pending (review
+2026-11-24, S2).
+- Permanently unknown companies don't count: another currency, unknown currency, half-yearly reporters, a quarter older than 200
+  days, and companies with 3 failed tries.
+- The app applies the minimum only when `pending` is 0.
+- A cache loss, or a new listing that hasn't answered yet, turns it off again until the cache is complete. The gate warns when
+  `pending` rises from 0.
+
+**Blanks** (each logged with count and tickers; every name is listed except for the still-pending reasons):
+
+| Reason (`usSize.why`) | What it means |
+|---|---|
+| `fcur` | Statements in another currency (38 on 2026-11-20: TSM, ASML, NVO, SONY, TM, SAP, BABA …). The data has no won rate for that currency, so the field stays blank rather than mixed. Follow-up: once #181's non-dollar company totals are switched on, these companies could get `qeq` in dollars. |
+| `cur` | Statement currency unknown (no company details today, `usFcurUnknown`: FISV on 2026-11-20). |
+| `wait` | Not fetched yet: the 300-per-run cap. Pending. |
+| `time` / `stop` | The 180-second limit or a stop came before this company. Pending. |
+| `retry` | Asked, but no answer yet (refused, error or empty), fewer than 3 tries. Pending. |
+| `gaveUp` | 3 failed tries in a row with no answer ever. Permanently unknown; retried once a week. |
+| `noRow` | Yahoo's answer had no such line: half-yearly reporters (BHP, RIO, DEO, WSE have no quarterly revenue). |
+| `fail` | An earlier answer came, but this line has no value. |
+| `old` | The newest quarter ends more than 200 days before the US price date (`US_SIZE_MAX_AGE_DAYS`). |
+| `future` | The quarter end is after the US price date (a broken value). |
+
+**The app** (`src/v2/ranks.js` `usMinState`, `usMinOf`, `critOut`, `noteCrit`; `rank.jsx` `critBasis`):
+- **On only when the fill is complete** (`usSize.pending` 0). While companies are pending, or for a file without the figures, `fx`
+  or a valid `pending`, the US lists are exactly as today with no minimum and no line. The console names the state:
+  - `pending`: "keeps no minimum size (no line), as before: N US companies still wait to be fetched";
+  - `on`: "applies the US minimum …";
+  - `noFigure`, `noFx` or `noPending`: off, with the reason.
+- **기준별 · 수익성 under 미국, when on** (review 2026-11-24, Fable S3; decided in the build session, Jack told and can reverse it):
+  - A company leaves when its equity is known and under 100억원 (`qeq × fx ÷ 10⁸ < 100`, `US_MIN_EQ_EOK`; negative included,
+    reason `smallEquity`).
+  - It also leaves when its equity is unknown (`noEquity`): another currency, unknown currency, half-yearly, older quarter, or
+    given up. This matches the Korean list, which drops a company without equity in corp.json under the same approved line.
+  - The approved "· 자본 100억원 이상" is then true of every company shown. Before this, the line would have stated something we
+    never checked: Ascendis sat around #13 with negative common equity until 2025-12-31.
+  - The browser console names every company dropped, with its reason (from `usSize.blank`) and a count, no cap.
+  - Switch: `US_MIN_PROFIT_ON` (on).
+- **기준별 · 성장 under 미국** would apply the same rule with `qrev × fx ÷ 10⁸ < 25` (`US_MIN_REV_EOK`), but its switch
+  `US_MIN_GROWTH_ON` is **off**. The Korean words "매출 100억원 이상" are not true of it, and its own line ("분기 매출 25억원
+  이상", `rank.p.floorGrowthUs`) waits for Jack. To switch it on after his yes:
+  - fill `rank.p.floorGrowthUs` in `src/copy/v2.js` and move the row to the approved file;
+  - set `US_MIN_GROWTH_ON = true`;
+  - update the two "off" checks in `tests/test_us_min_ranks.py`;
+  - rebuild.
+- **Effect on 2026-11-20's data**, with the figures added by running the step three times (simulation on 2026-11-24):
+  - After runs 1 and 2 (`pending` 428, then 128) the lists are as today.
+  - After run 3 (`pending` 0), 수익성 under 미국 goes from 707 to 664 companies.
+    - 6 leave for negative common equity: Gartner #2, Halozyme #6, Las Vegas Sands #8, DaVita #24, Coca-Cola Consolidated #29,
+      FDXF.
+    - 37 leave because their equity is unknown, all other-currency filers (Ascendis #16, ASML, NVO, TSM, SAP, SONY …).
+  - Top 10 before: TPR, IT, STX, CL, MA, HALO, APP, LVS, LYFT, FTAI. After: TPR, STX, CL, MA, APP, LYFT, FTAI, FTNT, AAPL, SNDK.
+
+**Gate row** `미국 회사 크기 (qrev · qeq · 경고만)` (`validate_data.check_us_size`): warning only, it never stops a publish.
+- **It warns when:**
+  - either field is filled for fewer than 90% of the dollar filers that are not pending (`wait` · `time` · `stop` · `retry` are
+    left out, so the planned fill does not warn; `US_SIZE_FILL_WARN`);
+  - `usSize.pending` is not a count;
+  - `pending` rose from 0 in the previous publish (a cache loss);
+  - a field is malformed: not a number, no date, or a date after the US price date or more than 200 days before it;
+  - a non-dollar filer, ETF or fund carries a field;
+  - `usSize` is missing;
+  - the step crashed or never ran (`usSize.stopped`, including "notRun");
+  - the step stopped fetching early. The row names which kind: "야후 거절(429)로 받기를 멈춤" or "빈 답이 이어지는 회사가 있어 받기를
+    멈춤".
+- The value shows "아직 받지 않음 N" with whether the app's minimum is on, and the number of companies given up on.
+- A file from before this PR passes with "칸 없음".
+- **What to do on a warning:** read the run log's `미국 회사 크기` lines (counts, reasons, tickers).
+  - A 429 or many `retry`/`time`: Yahoo was refusing that day. The cache keeps earlier values and the next runs continue.
+  - A run of empty answers that keeps naming the same companies after their third try is not a refusal: they move to the
+    weekly queue (`gaveUp`).
+  - A malformed field is our bug: fix forward.
+
+**Rolling back #185**: a revert PR. The app then ignores `qrev` · `qeq` (the lists are as before), the reverted pipeline stops
+writing them, and the cache file is left unused in `.dart-cache`. No data run needed.
+## US stock splits and the Yahoo details copy (분할 뒤 보관본 맞춤 · usSrc.split · gate warning "미국 분할 뒤 상세 숫자", since #176)
+
+Audit, 2026-11-23: SNDK split 8:1 on 2026-11-20; the 11-21 publish had PER 5.1, PBR 0.63, ROE 141.2%, 가치 99. Two different problems
+sit behind US numbers after a split:
+
+- **Ours (fixed here): a pre-split copy rescaled by price alone.** `fetch_us` keeps Yahoo's details (PER, PBR, 시가총액, 배당수익률,
+  평균 거래량) for up to 3 days (14 when Yahoo refuses) with the price they were fetched at (`px`), and rescales them by today's price ÷
+  that price (`us_rescale`). After an N:1 split that ratio is about 1/N, so PER, PBR and 시가총액 came out N times too small, 배당수익률
+  N times too big, and 거래대금 (average volume × today's price, never rescaled) N times too small (audit: 8:1, no real move, PER 40 →
+  5.0, 134.6조원 → 16.8조원). Now:
+  - the split list is read before the details step from the same sources as the published `splits` (today's download, the previous
+    publish's `splits`, `SPLIT_OVERRIDES`; `us_info_split_map`), because `splits_fields` only runs in `main` after `fetch_us`. Dates up to
+    today (KST). When Yahoo moved a split's date (same ratio within 10 days), the rescale uses Yahoo's current date, which its price series
+    follows (the published `splits` keep the earlier date as before); a fixed-table row is never moved, and a Yahoo row near it is the
+    same event (never multiplied twice). Ratios that are 0, negative or not a number are ignored;
+  - each copy gets a decision (`us_info_split_view`): the splits after the copy's anchor day (`pd`, the run's US date, written since #176;
+    older copies: the day before `at`) and up to the stock's price basis (its `pxd` for a carried close, otherwise the US date) are
+    multiplied in: today's price × ratios ÷ the copy's price, and the average volume × ratios (reverse splits below 1, two splits multiply).
+    A split dated after the US date counts only if Yahoo's series already shows it. Between "no factor", "the dated splits" and "also
+    the later-dated ones", the one that puts the price ratio closest to 1 wins (ties go to the dates);
+  - a copy whose factor is accepted is **not** fetched again for the split (Yahoo's fresh numbers right after a split can be the stale
+    ones), but it is logged with `!!` and the gate warns (`fit`): a factor chosen by dates and prices can be wrong (a copy already on the new
+    share count plus a real price fall). When the copy is refreshed the normal way, the fresh numbers are compared with copy × ratio
+    (`us_info_fresh_vs_copy`), one direction only: a fresh number counts as pre-split when it is within 1.25× (`US_SPLIT_STALE_TOL`) of the
+    copy **without** the ratio and at least 1.5× (`US_SPLIT_DIFF_MIN`) from copy × ratio (so an earnings change, or anything after a 3:2
+    split or a stock dividend, never counts). If the fresh 시가총액 is pre-split that way, the factor was wrong (Yahoo computes market cap
+    from today's price and today's share count): the fresh details are used and stored (`unfit`). If instead PER, PBR or average volume are
+    pre-split while 시가총액 agrees (or can't be compared), Yahoo is still on the old per-share numbers: the copy × ratio is used and kept
+    (`diff`), and the next refresh compares again (copies live 14 days; after that the fresh numbers go out);
+  - fetched again that run (same three passes and pauses): a copy dated before a split whose factor would move the price ratio further
+    from 1 (`odd`: it may already be on the new share count), and a copy whose price moved more than 2× (`US_INFO_JUMP`) with no split
+    known (`jump`: a split Yahoo reported late). If Yahoo refuses, the copy is used as before, price ratio only (`left`);
+  - a carried row put back on Yahoo's bar after a split found late (`us_own_split_late`) uses the same rule (`us_own_restore_split`),
+    with the copy's anchor day from `fetch_us` (`_usOwnInfoPd`): ×N, no copy day known (factor 1, `rNoDay`) or rejected (`rOdd`).
+  - Log: `· 미국 분할 뒤 보관본 맞춤 (…): 곱함 0 · 그래서 다시 물음 0` on a normal day; `!!` with names for `fit`, `odd`, `jump`, `left`, a
+    split dated after the US date on a copy (not on details fetched today), `diff`, `unfit` or an error. `!! 미국 분할을 읽지 못해 …`: that run keeps the
+    price-only rescale for every copy (count given). `!! 오늘 다운로드에 분할 칸이 없는 미국 종목 …`: those tickers use the previous
+    publish's and the fixed table's splits only. `!! 야후 봉으로 되돌린 미국 종목 …의 상세 숫자 (분할 배율): …` for the late path.
+  - `data.json usSrc.split` (only when there is something to say; `fetch_data.us_split_rec_keep`, rows of tickers no longer in the file
+    are dropped): `fit` [[ticker, ratio]] · `odd` · `jump` · `left` · `late` [[ticker, applied]] · `diff` [[ticker, "pbr 8.00배"]] ·
+    `unfit` [[ticker, "cap 2.00배"]] · `bad` · `noCol` · `err` (the error's type name only: a pandas message such as "None of [Index…]"
+    would fail the gate's `글자에 nan·None·null·undefined 없음` row; the full text is in the log) + `errN` · `rx` · `rNoDay` · `rOdd`.
+- **Yahoo's (not fixed, warned): stale per-share numbers right after a split.** The 11-21 SNDK details were a fresh fetch after the split
+  (implied shares 142.3M → 1,138M, average volume 10.8M → 84.5M: ×8), so the copy fix above would not have changed them, and there was
+  no older copy to compare with. Yahoo's `priceToBook` still used the pre-split book value per share (79.24 ÷ 126 = 0.63; the 11-11
+  publish had 7.76 at $977.69); PER and 시가총액 were right. On 11-06 the ETFs that split 11-05 (MTUM, QUAL 4:1, SOXX 3:1) had 거래대금
+  3–4 times too small for one day. The old code never rescaled average volume, so a pre-split copy would give exactly that; but the
+  same day's 배당수익률, which the old code did rescale by the same price ratio, was normal (MTUM 0.64% vs 0.65% on 11-09, QUAL 0.85% vs
+  0.85%, SOXX 0.26% vs 0.27%), and a pre-split copy would have shown it 3–4 times too high. So those details were most likely fetched
+  after the split, with Yahoo's average volume not yet adjusted. The file can't prove it either way.
+- **Gate row `미국 분할 뒤 상세 숫자 (PBR ↔ PER × ROE · usSrc.split · 경고만)` (`validate_data.check_us_split_pbr`), warning only, in every
+  mode, also when its own check stops:**
+  - for each US company (not ETF, fund or `fcur`) with a split in `splits` within 30 days up to `usPxDate`, PBR should equal PER × ROE.
+    It warns, naming the stock, when they differ by more than √(split ratio), at least 1.5 (`US_SPLIT_BAND_MIN`): the same idea as
+    `US_FOREIGN_BAND` (a band narrower than √error puts every error of that size outside it), with a floor from 11-21's 582 US companies
+    (95% within 1.40×, 96% within 1.5×, 98% within 2×; SNDK before its split 1.42×). **Blind spots:** an error from a split with a ratio
+    of 1.5 or less (3:2, stock dividends) stays inside the floor, and an error that moves PER and PBR together (the copy problem above)
+    cancels out. Only `YYYY-MM-DD` dates and ratios other than 1 are read (the `주식 분할 목록 (splits)` row judges the rest);
+  - it names every path recorded in `usSrc.split`, all as warnings (`fit` and `rx` too, since a chosen factor can be wrong); a record
+    with `errN` but no `err` still warns;
+  - SKIP when the file has no `splits` (or `splits` is null) and no `usSrc.split`: the `주식 분할 목록 (splits)` row further down judges
+    that (it fails when the previous publish had `splits`).
+- **On a warning:** for a named PBR, compare it with the price ÷ book value per share in the latest filing; Yahoo usually corrects
+  itself within days, and the copy is fetched again every 3 days. For `left`, `odd` or `jump`, the next run asks Yahoo again; if a
+  ticker stays there for more than two runs, look at its split history on Yahoo and add a fixed-table row if Yahoo has it wrong. For
+  `diff`, nothing to do while the copy lasts (14 days); if Yahoo is still stale after that, the fresh numbers go out, so tell Jack. For
+  `fit`, check the named stock's split on Yahoo: right after a real split it is expected; a `fit` followed by `unfit` means the earlier
+  publishes carried that stock's PER, PBR, 시가총액 and 거래대금 off by the ratio, so tell Jack. Blanking
+  such a number on the site needs a new line on screen, so it is Jack's decision.
+
+**Rolling back #176**: a revert PR. Copies written with `pd` are read by the old code as before (it ignores the key); `usSrc.split` is
+ignored by the old gate and the app.
+
+## Factor scores: companies only (팩터 점수 · gate warning "팩터 점수: 회사끼리 순위", since #189)
+
+`fetch_data.add_percentiles` ranks the six factor scores (규모 `pz`, 가치 `vz`, 추세 `mz`, 퀄리티 `qz`, 저변동 `lz`, 배당 `dz`, Korea
+only) within each market over company shares only (preferred shares included); a row with `etf` true or `fund`
+(`validate_data.factor_fund`, the 2.0 app's `isStockLike` rule) is not in the ranking. Such a fund still gets each score whose input it has,
+placed against that market's companies (`fund_percentile`): with b companies below the fund's value and e equal to it, out of n companies
+with a value, its rank is b + (e + 1) ÷ 2 when e > 0 (the tied companies' own average rank, so the same value always gets the same score,
+review S1) and b when e = 0; p = rank ÷ n × 100, the score is p (추세, 퀄리티, 배당) or 100 − p (규모, 가치, 저변동), rounded with `round()` as
+the companies' are, always 0–100; a blank input means no score, as before. Each score's input and direction is defined once,
+`validate_data.FACTOR_SRC`, for companies, funds and the gate. Why: the 11-24 publish ranked 33 US ETFs (23 with
+Yahoo's `priceToBook`, meaningless for a fund: SOXX 0.37, TLT 0.55, SPY 1.76 against a real P/B of about 5) and 3 Korean listed
+infrastructure funds (088980, 415640, 094800) with the companies, so 547 of 665 US companies' `vz` were off by up to 3 points (mean 1.2;
+JPM 67 → 70, TDY 62 → 65), US `mz` · `lz` by up to 2 · 3, Korean `pz` · `mz` · `lz` by 1. Funds keep their scores so that nothing disappears
+from the old app's 내 포트폴리오의 성향 card or 기업분석 strip (review #189 S1 · S2); theirs move by up to 3 (SPY `lz` 97 → 99, QQQ `vz` 77 → 79,
+GLD `lz` 87 → 90; SOXX and TLT stay 가치 100, because Yahoo's fund PBR is below every company's). The log line after the ranking is `· 팩터 점수 (국내|미국):
+회사 주식 N종목 (우선주 n 포함)끼리 순위 (가치 vz … · 추세 mz … · 저변동 lz …) · 펀드 M곳은 순위에 넣지 않고 회사 분포에 견줘 매김 (점수 있는
+펀드 m) (names)`. The gate row `팩터 점수: 회사끼리 순위 · 펀드는 회사 분포에 견줌 (다시 매겨 맞춰 봄 · 경고만)` (`check_factor_pool`) re-scores
+the file from its own values without pandas (`factor_score_diffs`: average rank ÷ count × 100 for companies, the formula above for funds)
+and names every cell that differs (a blank as `빈 값`), plus any score on a `fund` row, a bond, gold or another non-stock row; its value says
+what it compared (`모두 같음 (다시 매겨 견준 것: 회사 3,275 · 펀드 36 · 칸 19,944 · 점수가 없어야 할 행 13)` on the re-scored 11-24 file); it
+warns, never fails, in every mode, and warns too when it can't read `stocks`. Until the first publish after #189 its warning takes one of
+the visible annotation slots (review note N5). On a warning: a file published before #189 differs in about 2,000 cells (expected until
+the first publish with this code); otherwise a fund ranked with the companies, a score input changed after the ranking, or a wrong `etf`
+mark (see the `etf 표시가 맞음` row). A fund's PBR and 가치 score are blank since #203 (next section), so funds now have no 가치 score at all
+and this row expects none (a blank input gives no score); a US fund's PER still comes from Yahoo. Rolling back: a plain revert PR (funds are
+ranked with companies again from the next publish; the gate row goes with it; no stored data depends on it).
+
+## ETF and fund PBR (펀드 PBR · gate warning "펀드에 PBR · 가치 점수 없음", since #203)
+
+Jack, 2026-11-27 (answer 12, verbatim): "Yes, hide them: "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요."" A fund (`etf` true or
+`fund`, `validate_data.factor_fund` · `src/repair.js` `fundRow`) has no book value like a company, so Yahoo's fund-level PBR (SPY 1.70 on the
+11-28 publish against a real P/B of about 5, SOXX 0.32, TLT 0.55) and the 가치 score `vz` made from it mean nothing. **Pipeline:**
+`fetch_data.fund_book_blank` removes `pbr` and `vz` from every fund row (all lists: Korean, US, bonds, funds; null cells and company rows untouched)
+right before `add_percentiles`, so a fund gets no 가치 score and the companies' ranks are exactly as before (funds left the ranking in #189);
+corp.json copies the blank (`build_corp`). Log line `· 펀드의 PBR · 가치 점수 비움 (Jack 2026-11-27): N곳 (미국 n · 그 밖 m) — … (names) · 펀드 행 M곳`;
+record data.json `fundPb` = {"v": 1, "n": funds blanked this run, "t": [codes]} (11-28: 23 US ETFs, 0 Korean: Korean funds never get a PBR).
+**Gate row** `펀드에 PBR · 가치 점수 없음 (data.json · corp.json · 경고만)` (`check_fund_book`, every mode): PASS `없음 (펀드 N곳 · 이번 실행이 비운
+펀드 n곳 (…))`; WARN naming each fund cell still carrying a value (`SPY.pbr`, `corp.088980.vz`; 0 counts as a value; a fund left in both files counts as one
+place in "N곳"), a malformed `fundPb`, or a check that stopped. It never fails: Jack approved no stricter gate. Until the first publish after the merge the deploy and watchdog checks warn
+on the file already on the site (46 cells, "기록 없음"); that is expected. It is not one of the 9 warnings shown one by one (11-28 file: the
+12th of 21 warnings), so it only raises the "외 N개 더" count. A warning after that means a step after
+the blank put a PBR back on a fund: look at the named rows; the apps still hide them (below). **Apps:** each loader drops the two fields from
+fund rows too, so a file published before the change shows none (2.0 `src/v2/load.js` → `fcur.fundBookOff`, console "[v2] PBR and value score
+(vz) dropped from N fund rows …"; the old app `src/data.js` `mergeStocks`, console "[뱁새] ETF·펀드의 PBR · 가치 점수(vz)를 뺀 종목 …", marking
+the merged row `fundNoBook`). **Reason line** (copy `co.fundPbr`; the old app's `FIX_FUND_PBR`, the same words, Korean screen only as the pxBad
+lines): where a US fund's PBR stood (`cls` "us", 379800 included), once per section — 2.0 두 종목 비교 (a held US ETF's PBR cell "–" with the
+line; the finder never offers a fund as the candidate), 2.0 관심 종목 (a PBR condition on a US ETF reads 정보 없음, the line under the card; in
+the card's condition sheet the PBR field reads 정보 없음, the line under that field), the
+old app's 종목 고르기 (an opened US ETF's "PER / PBR" tile reads "… / –", the line under the tiles) and ③ 진단 · 내 포트폴리오의 성향 (a held US ETF
+leaves the 가치 average because it has no 가치 score, `fundVzOut`; the line under the bars, also when no tilt can be shown, and also when the user
+typed a PBR for it in 종목 데이터 수정, since the fund is still left out). Korean funds keep their display (they never had a PBR, and
+"ETF는" would be untrue for the listed infrastructure funds 088980 · 415640 · 094800 and KRX 금현물). The old app's built-in example rows (VOO · QQQ ·
+SCHD · 379800 · 069500 and the three gold and silver rows, shown only when that stock is missing from today's data) carry no PBR since #203
+either; the four US ones are marked `fundNoBook`, so they show the line like a loaded US fund. Known limit: a PBR the user types into the
+old app's 종목 데이터 수정 shows on 종목 고르기, without the line beside it (a fund's PER still shows: answer 12 covers PBR and 가치 only).
+Rolling back: a plain revert PR. The apps then show a fund PBR again at once only while the file on the site still carries them (a file
+published before #203); after the first publish with #203 the file has none, so they come back with the next publish after the revert.
+
 ## Roll back
 
 - **A bad code release** (the app looks broken after a merge): Claude opens the merged pull request, presses
   **Revert**, and merges the revert pull request. The deploy runs by itself after the merge. Ask: "뱁새 마지막 머지를
   되돌려 줘." The same applies to a merge whose deploy was blocked by the deploy check: the site is still fine, but
   `main` is ahead of it until the revert.
+- **#184 (the 기록 split count, 2026-11-24): fix forward, don't plain-revert.** After #184 a user's records can come to a state
+  only #184's count reads, around a split whose ratio leaves a fraction of a 1/10,000 share. Two ways: a sale only #184's count
+  accepts (e.g. 1 + 1 DD shares bought before 2026-06-24 and both sold with a date before it), or any record the user saves for
+  a stock whose earlier records main's count reads only without the split: the record stores data.json's split with it
+  (`records.withRecord`, so the store's check reads it on today's basis), e.g. 10 DD bought and 5 + 5 sold before 06-24, then a
+  DD purchase or dividend recorded today. Main's code before #184 reads such a portfolio as "sold more than held".
+  On a plain revert, or in a tab still open from before #184, it sets that portfolio aside: `store.js` readStore (:1710–1711)
+  leaves it off every screen, 포트폴리오 says "이전에 저장한 기록을 읽지 못해 따로 보관해 두었어요." (`portfolio.jsx` :244) and
+  recording waits for the next save. Nothing is lost: the stored text stays as it is, the first save copies it whole to
+  `baepsae2.v1.unreadable.<time>` (`store.js` :1792; main never removes that copy, `readCopy` :929 and `dropCovered` :1455, and
+  기록 내보내기 carries it, `setAsideCopies` :1465), and a build with #184's count merges it back on the next start (`restoreMoved`
+  :1325). So if #184 must be undone, keep `held.js`'s count (and `lots.withStoredSplitsChecked`) and revert or fix only the part
+  that is wrong; a plain revert hides those portfolios until the count is back. The app's automatic split save never stores
+  a split main's count would refuse; only a record the user saves (above) does.
 - **Bad data** (the numbers are wrong and the gate missed it): Claude reverts the last commit on the `data` branch
   (and, until v17.6 part 3b, the same data commit on `main`), then starts **Actions → Deploy → Run workflow**. Users get
   the previous day's data back within about 15 minutes (a deploy started by hand runs the deploy check). Ask: "뱁새 어제
@@ -2283,9 +3096,37 @@ see the existing "no longer in today's data" handling). No data run is needed fo
     date: that date's row, or the last row before it (a weekend or Korean holiday uses the last row before). **Contract,
     for every source: rows speak only for dates on or before `asOf`. The app refuses any later date, except today, which
     uses `data.json` `fx` when the data is fresh.** A date with no row on or before it is refused too (under ECOS:
-    2016-01-01 to 01-03, before its first business day).
+    2016-01-01 to 01-03, before its first business day). "Today" is Korea's date and, for a dollar record, also the US trade
+    date of now (#191, audit 2.1): New York's date, rolled over at 20:00 New York when the overnight session (주간거래) starts
+    booking the next trading day (`format.usTradeDay`; it differs from Korea's date from 00:00 to 10:00 KST in winter, 09:00
+    in summer).
+  - **Temporary rates (Jack, 2026-11-27, #191):** "not at today's rate. Save it right away at the latest available rate,
+    marked temporary, and replace it with that date's official rate automatically when the morning data arrives." A dollar
+    record dated "today" (either date above) that the history does not have yet is saved at once at `data.json` `fx` (the
+    newest rate the data carries, whichever source the run took it from; `fxSrc` says which when present) and marked
+    `rateTemp: true` on the record (`records.rateFor` · `ratePart`). From 10:00 to 24:00 KST (09:00 in summer) that is every
+    new US record: it stays marked until the next morning's publish. Each start of the app, and each change of the records,
+    `records.withOfficialRates` (app.jsx, only when the records can be written, said in the console with counts) replaces the
+    rate of every marked record whose date the loaded history covers and drops the mark: its own row; a date that never gets
+    one (a weekend, a Korean holiday) once a later row exists, then the last row before it (as above; a Sunday record waits
+    until Tuesday morning's publish, which has Monday's row); never while the history ends before the date or ends on it with
+    a last row not marked final. A sale of a holding put in by amount keeps its won amount (its dollar price moves with the
+    rate). While a record is marked, each screen that counts it says "지금은 최근 환율로 저장했어요. 이 날짜의 환율이 들어오면
+    자동으로 바꿔요." once (`rec.rateTemp`): the stock's record sheet (also right after 저장), 팔았어요's form (its 산 가격보다
+    counts a saved temporary purchase), the sheet after a full sale, 매수 계획's 기록했어요, 내 수익, 홈 (above the money cards and
+    이번 주 정리), 포트폴리오, 연말에 확인할 숫자 and 종목 바꾸기 (where 팔고 빼기 · 팔고 바꾸기 return). Not for the sale being typed
+    before 저장 (nothing of it is saved yet), and the CSV export carries the temporary rate without a
+    mark (it leaves the app; a known limit). Stale data still refuses a "today" record (`rec.noTodayRate`); any other date
+    after `asOf` keeps `rec.rateNotYet`. Records saved before #191 carry no mark and are never touched. Two tabs: a history
+    entry is the same entry when its records carry the same ids (store.js `entryKey`), so a replaced record is never counted
+    twice; entries of the same records that a build before #191 merged into two are made one on load
+    (`store.withoutTwinEntries`, console count). **If #191 is reverted**, marked records keep their temporary rate, the
+    older build reads them as ordinary rates (no line, no replacement); once #191 is deployed again it replaces the ones still
+    marked.
   - **Which date a record uses (for the app):** the US trading date of the purchase, sale or dividend, as the user typed
-    it. Row D of each source means:
+    it. The forms open on the US trade date of now for a dollar stock (`records.recordToday`; 매수 계획's 샀어요 dates its
+    dollar rows so when its date is left blank) and on Korea's date for every other stock; any date up to Korea's today
+    can be typed. Row D of each source means:
     - `ecos_close`: the Seoul 15:30 close on Korean business day D (ECOS 731Y003 · 0000003). ECOS posts it during the
       night (it was there by about 02:00 KST the next day; the exact time is not published). If the 06:40 run finds it
       missing, the history simply ends one business day earlier, the gate warns (holiday-table check below), and that
@@ -2322,8 +3163,40 @@ see the existing "no longer in today's data" handling). No data run is needed fo
     for ECOS or 7 for Yahoo, a jump of more than 10% between two rows, a value outside 900–2,000, not starting in the first
     week of 2016, `asOf` not the last row, a last row after today (or on today for `ecos_next` and Yahoo), a Yahoo history
     that does not end on `fxDate`, a last value more than 10% from `fx` (the two come from different sources and times;
-    unit or currency mistakes are caught by the 900–2,000 range), `final` not true/false, or `fxHistFresh` after the
-    publish date. Every rate saved from it stays in users' records, so never loosen the row; ask Claude to find the cause.
+    unit or currency mistakes are caught by the 900–2,000 range) or, when `fx` is the history's own last row (#192:
+    `fxSrc.src` is not `yahoo`), more than 10% from that run's Yahoo value `fxSrc.yahoo.fx` (the same check, comparing the
+    two sources again; a file without `fxSrc`, like every publish before #192, is judged exactly as before), `final` not
+    true/false, or `fxHistFresh` after the publish date. Every rate saved from it stays in users' records, so never loosen the row; ask Claude to find the cause.
+  - **Today's rate, `data.json` `fx` · `fxDate` · `fxSrc`** (2026-11-24, Track 2 audit 3.8, #192). `fx` is the last row of the
+    run's `fxHist` and `fxDate` is that row's date, whenever the run read the history's source itself (`fxHistFresh` = the
+    run's date; a same-day re-run whose ECOS read failed keeps that day's earlier history, which counts too: its rows are the
+    real closes read that morning) and that row is not stale: under `ecos_close`, the Seoul 15:30 close of the last Korean
+    business day ECOS has posted (normally the day before the 06:40 publish; one business day earlier on the ~5% of mornings
+    ECOS has not posted yet; on a late manual run it can be that day's own close). "Stale" uses the gate's holiday table
+    (`validate_data.fx_close_floor`): more than one Korean business day before the day the table expects
+    (`_ecos_tail_min`); outside the table's years, more than 14 days before the publish. On a Korean holiday the Seoul market
+    is closed and ECOS has no row, so the rate stays at the last Seoul close, with its date shown (추석 2025: 1,400.0 → 1,421.0,
+    1.5% over 8 days; the largest 4-day gap since 2016 was 1.8%; the first publish after a long holiday takes the whole move,
+    well inside the 5% `환율 변화` row). So "today's rate" and a past date's rate come from one source, and the date shown under a won
+    figure ("원화는 {md} 환율 …", the 원/달러 tile) describes the number. US market values and 거래대금 in won, every "약 {won}"
+    under a $ price, 내 수익, 연말 and new US records dated today all use it; nothing in the app changed. Before this, `fx` was
+    Yahoo's last USD/KRW bar, still open at the 06:40 publish, under a past date: 11-21 showed 1,345.7 under 11-20 (that
+    day's close 1,336.2, −0.7%); 11-24 showed 1,340.7 under 11-23 (close 1,345.9: 10 AAPL at $349.08 read 4,680,116원, now
+    4,698,268원). How it is built: the US step builds `fxHist` first (Yahoo's value is the cross-check, ±10%, as before),
+    takes the rate from it, then prices US stocks in won; `main` puts the same history into `macro.json` (ECOS is asked once
+    a run, `ecos_fx_series_once`, failures included, so the two never differ). Yahoo is still used, and said, when the
+    history was not read this run (kept from an earlier publish, missing, its last row stale as above, or the choice
+    crashed): `fxSrc` = `{src: "yahoo", why: noHist | kept | old | err, yahoo: {d, fx, final}}` and the log has a `!! 환율(data.json fx)`
+    line. Its `fxDate` is the bar's own date only once the bar has finished (London midnight, 08:00/09:00 KST); an unfinished
+    bar is dated the run's Korean date, never a past close. `fxSrc.yahoo` always records Yahoo's bar (date, value, finished)
+    for comparison; when `fx` and Yahoo's value differ by more than 2% (normal days: median 0.25%, 99% 1.44%) the log line
+    is `!!`. Gate row **환율 출처 (fx · 경고만)** (warning only, never fails): passes when `fx` equals the `fxHist` row of
+    `fxDate` (to one decimal); otherwise it warns and names the source and reason (Yahoo, no row for that date, a mismatch,
+    or a file without `fxSrc`, as the 11-24 file was). It also warns when `fx` is more than 2% from `fxSrc.yahoo.fx`, when
+    the value is unfinished (`fxSrc.final` false, only possible under `yahoo_next`), and when an ECOS close's date is stale as
+    above. The 3-year Yahoo series still feeds US `vol` in won and the won gold and
+    silver series (history, not a day's rate); `fetch_data.fx_official`. The 데이터 출처 page names the source as "환율: 한국은행
+    경제통계시스템(ECOS)" (Jack, 2026-11-27; `src/info.jsx`).
   - `data.json` `splits` lists every US stock split since 2016-01-01 (`splitsFrom`), `[code, date, ratio]` (ratio = new
     shares per old share; the date is the first US trading day on the new count, or the ex-date for a stock dividend).
     It is "Yahoo plus fixes", not guaranteed complete: a small stock dividend Yahoo leaves out is only there if someone
@@ -2513,6 +3386,259 @@ it for good.
   stored split stays at the old date (the records need it) and data.json's corrected row is applied too, so those
   records can count the split twice; the console names both dates. Within 10 days (the pipeline's same-event window)
   the two are one split and only the stored one applies.
+
+## Korean stock splits (한국 주식 분할, since #186 — Jack 2026-11-23, Track 1; three checks and splits without a filing, Jack 2026-11-27)
+
+`data.json` `splits` now also holds Korean 액면분할 · 주식병합 rows, in the same shape and meaning as the US rows
+(`[code, date, ratio]`: from that date one old share is `ratio` new shares; 10:1 split 10, 5:1 merge 0.2). Korean rows are
+the ones whose code starts with a digit (`fetch_data.kr_split_code`). The app reads them with no change (`held.js`): a record
+dated before the row reads at the new basis (quantity × ratio, price ÷ ratio, the same won), and the 기록 sheet shows the
+Appendix 1 line for it (`split applied` / `merge applied`).
+
+- **The date is the first trading day on the new share count** (신주권상장예정일 = 매매거래 재개일), never the board date or
+  the legal effective date (신주의 효력발생일). Checked on the 49 split/merge filings the dividend check (`dvWhy`) had already
+  read: 48 match a market event with the same ratio, listed 1–32 days after the legal date (median about 18; merges about 3
+  weeks: 시큐브 131090 legal 2025-04-29, listed 05-20); the 49th (동국홀딩스) disagrees and is left out (below).
+- **Three checks for every row** (Jack, 2026-11-27, answer 4: "yes, as long as the filing text is cross-checked against the
+  change in share count and the price jump on the effective date"; `kr_split_checks`). A row is added only when the DART
+  decision and that day's market agree on all three, and its receipt (`splitsKr.rows`, seventh field) names them with their
+  values `{dl, shr, px, rule}`:
+  - `dl` **filing**: the decision's 신주권상장예정일 is the market's day;
+  - `shr` **share count**: that day's listed-share ratio fits the decision's ratio (a split ± 10%, `KR_SPLIT_SHR_TOL`, for a
+    same-day issue or cancellation: 영풍 2025-04-25 ×10 had ×10.37; a merge exactly, ± 1% for the dropped fractions);
+  - `px` **price jump**: previous official close ÷ that day's KRX base price (`Close − Changes`) — a split's base is the close
+    ÷ ratio ± 1% (`rule` "split"); a merge's base is set by KRX's opening auction on the relisting day (알파칩스 117670
+    2025-07-09: close 790, base 9,580, ÷ 10 would be 7,900), so it must be within ½ to 2× of close ÷ ratio
+    (`KR_SPLIT_AUCTION_BAND`) and move more than 10% (`rule` "auction"; a halted day that repeats the last price is no jump).
+  - **Market candidates (KRX):** the listed share count moved by more than 10% that day and the market alone passes the
+    share and price checks (`kr_split_event`, in this order): the share count moved by exactly n:1 or 1:n (± 1%) with its
+    price check (a split's base at close ÷ n, so a 무상증자 listing day is not one); otherwise the clean fraction closest to
+    previous close ÷ base (± 1%) with the share count within 10% of it (5:2 splits). Daily candidates come from the recent final KRX lists (`kr_split_cands` on
+    `kr_ref_links`' breaks, in `fetch_korea`, logged `· 한국 주식 분할 후보 …`). A day with no list file hides the base reset,
+    so a Korean stock whose listed shares moved more than 10% since the previous publish is also read from Daum's daily rows
+    (`kr_split_daum_cands`: one call each, at most 30 stocks, stops after 3 failures in a row or 120 seconds, loud line; the
+    stocks not read are carried in `splitsKr.dq` and read on the next runs, for up to 50 days). KONEX stocks are not sent to
+    Daum (Daum has no KONEX: HTTP 400), and a 4xx answer counts as read, not as a failure. 2016-01-01 → 2026-11-20 comes
+    from the committed seed `data/kr_splits_seed.csv` (586 candidates: Daum's unadjusted daily rows, read once on 2026-11-23 for
+    the 2,444 Korean stocks Daum has; the file is the same rule's output and its loader re-runs the rule on every line and
+    refuses the whole file if one line disagrees). On 2026-11-27 the merge price check removed 13 seed lines whose share count
+    fell exactly 1:n but whose base did not jump that day; of the 374 exact-share merges, the 361 kept have close ÷ base
+    between 0.67× and 1.97× the ratio.
+  - **Halted merges: two days** (review #186 round 1, Opus S1; `kr_split_pairs`). A halted stock's share count can fall
+    exactly 1:n on one day (A) while its price repeats, and its base be reset by the ratio a few days later (B): 043220
+    티에스넥스젠 2025-12-09 shares ÷ 10 at 171원, 12-10 base 1,710원. A and B are paired into one candidate when B is within
+    `KR_SPLIT_PAIR_DAYS` = 5 trading days after A, the share count stays put in between (± 1%), and B's previous close ÷ base
+    passes the price check for A's ratio. It is found the same way in the KRX lists (`kr_split_cands`: a base reset whose
+    share change came up to 5 list days earlier), in Daum's daily rows and in the seed (column `price_date`). The candidate is
+    dated A (`d`) with `dp` = B; the filing's listing date must be A or B, the row is dated that day, and the receipt adds
+    `{dShr: A, dPx: B, dlOn: "shr" | "px"}`. A `nofile` entry adds B as a fifth field (blanking reads the windows from B);
+    `pend` carries B as a seventh field. Of the 13 lines removed on 11-27, 6 pass as pairs and are back (000300 · 009310 ·
+    011000 · 041590 · 043220 · 074610) and a scan of every stock's Daum history adds 1 candidate, 182400 엔케이젠바이오텍코리아
+    2025-07-22 (review round 2, S3: it is **not** a 5:6 merge — shares ×0.8347 on 07-22, base ×1.359 on 07-23, most likely a
+    capital reduction plus new shares the same day; the rule's share check snaps ×0.8347 to 5/6 within 1% and the merge band
+    lets ×1.359 through). It stays in the seed as a market candidate, not as a split: only a filing that says 5:6 (×0.8333)
+    with listing day 07-22 or 07-23 would publish it (a filing at ×0.8347 or any other ratio passes the market checks but is
+    not a clean ratio, so it ends `diff`); any other filing, or none, leaves it unconfirmed and the stock's numbers across it
+    are blanked with Jack's line, which is right (review round 3). Taking the line out
+    would leave the event unseen (no live path reads a 2025 event), so the stock would show numbers computed across the jump;
+    7 stay out:
+    4 had no base reset by the ratio within 5 days (001230, 007700, 036630 twice: company splits or cancellations), and for 3
+    Daum's row has no previous-close field and its change is against the old close, so the base cannot be read (017650,
+    101140, 900260). All 12 stocks are live.
+    **Two days in two runs** (review round 2, S1): when Daum shows A's share change and B has not come yet, the stock is not
+    counted as read: it stays in `splitsKr.dq` (loud `· 한국 주식 분할: {code} 상장주식수가 {A} 에 …` line,
+    `kr_split_pair_open`) and Daum is read again on the next runs until the pair completes or 5 trading days pass without a
+    reset (B's run would not read Daum otherwise: the share count no longer differs from the previous publish).
+    **A stock shown at its last confirmed close** (review round 3, S2): a halted stock is usually carried on backup-source
+    days (`pxd`; on 11-27, 5 of the 7 seed pair stocks), so its row keeps the old share count and the change shows only on the
+    day it trades again (B). Daum's window then starts at the previous row's `pxd` when that is earlier than the previous
+    publish's date, so A is inside it. A stock missing from the previous publish and back today is read from Daum too (window
+    from 50 days back, `· 한국 주식 분할: 지난 발행본에 없다가 돌아온 국내 종목 …` line), within the 30-a-run limit (the rest
+    wait in `dq`); on days the list swings by a few dozen stocks this uses part of that limit.
+  - **DART:** 거래소 수시공시 (I001) 주식분할결정 · 주식병합결정 (final corrected version, withdrawn ones dropped, the list
+    paged up to 5 × 100). There is no structured API for them, so the original document is read (`parse_kr_split_doc`, the
+    same fixed KRX form `dvWhy` reads): ratio = 1주당 가액 before ÷ after, listing date = 신주권상장예정일. If none matches and
+    the candidate is a merge, 주요사항보고서 (B001) 감자결정 (`crDecsn.json`): only a 감자 by merging shares, read as the
+    holder's ratio from the method text (`kr_split_cr_ratio`: exactly one "N주를 … M주로" / "N:M" ratio, equal to the 감자비율;
+    text with 차등 · 최대주주 · 소각 is refused, code `cr`), and its 신주상장예정일.
+  - **Confirmed** when all three checks pass against DART's exact ratio (a cached verdict is checked again on every run). The
+    published ratio is DART's.
+  - **A document DART does not serve** (status 014, e.g. 삼성전자's 2018 [기재정정]주식분할결정) never confirms a row: the
+    event is left out with code `gone`. 800, 900 and any other status are retried next run (`fail`, nothing cached).
+    삼성전자 005930 and 삼성전자우 005935 2018-05-04 ×50 are hand-checked rows in the Korean override table
+    (`KR_SPLIT_OVERRIDES`, published as `splitsKr.fixed`). Their market evidence is written in `KR_SPLIT_OVERRIDE_EVIDENCE`
+    (previous close 2,650,000 and 2,125,000; base 53,000 and 42,500; listed shares 128,386,494 → 6,419,324,700 and
+    18,072,580 → 903,629,000, the same numbers as the seed's lines; listing day 2018-05-04; the DART list entry
+    20180316800856) and must pass the same three checks on every run, or the row is not added (loud line); its receipt is
+    `{dl, shr, px, rule, doc: "list", rc}`. These checks run against numbers typed into the code, not against filing text
+    read again: the filing's own text is not available (014).
+    NAVER 035420 2018-10-12 ×5 and 카카오 035720 2021-04-15 ×5 are fixed rows too (review round 1, Fable S4: a must-have stock
+    must not depend on the first live run's DART answer). Their numbers come from the decision documents DART served on
+    2026-11-23 (kept in `tests/fixtures/kr_splits`: 1주당 가액 500 → 100, 신주권상장예정일 2018-10-12 / 2021-04-15) and the
+    seed's market lines; receipt `doc: "copy"`. Any Korean row with a ratio in either table (`SPLIT_OVERRIDES` too, review
+    N3) needs evidence that passes the three checks (`kr_split_override_checks`), or it is neither added nor changed.
+  - Everything else is left out and named by code in `splitsKr.out` (detail in the log only): `nodoc` no decision (company
+    splits: 삼성바이오로직스 2025-11-24), `diff` no decision lists that day (동국홀딩스 001230 2026-05-29: DART 5:1, market
+    ÷ 4.48), `shr` a decision for that day whose ratio the share count does not fit, `px` one whose ratio the base price does
+    not fit, `gone`, `unread` (also a listed 감자결정 that `crDecsn.json` does not give, 013), `cr`, `nocorp` (no DART code: ETFs,
+    some KONEX), `pages` (I001 list over 5 pages). A `nocorp` candidate found today is kept in `pend` (round 2), so it is
+    asked once a DART code appears; it counts toward `runNew` only on the run that first finds it (a `nocorp|…` mark in the
+    DART cache, review round 3). `unread` and `pages` are about our reading, not the company: they are asked again every
+    `KR_SPLIT_DOC_RETRY_DAYS` = 30 days whatever the event's age, but only with the budget left after every event never asked
+    (review round 3, S3: they go last, and not at all on a run where a never-asked event had to wait), and every run logs
+    their count loudly (`!! 한국 주식 분할 — 원문을 읽지 못한 판정 …`, with how many were asked again). `gone` (014) is not asked
+    again: DART gives the same answer. When a due re-ask cannot be made (DART down, or the lookup fails), the cached verdict
+    and its record stay as they were (review round 3, S4; loud line `다시 물으려던 판정 …`).
+    The record keeps the reason: `unread` means a decision filing exists that we could not read, not "no filing"; the log
+    line and the gate's summary row count each reason separately (`결정 공시 없음 · 공시를 읽지 못함 · …`). Both are blanked:
+    an unconfirmed split is the safe side either way.
+  - **Only a real DART answer is a verdict** (review round 1, Fable S4). A connection failure, timeout or empty reply (`net`),
+    a throttling or maintenance status (020, 800, 900, a reply without a status, and since round 2 a list or `crDecsn.json`
+    reply with status 000 but no list or an empty one — DART says "nothing" with 013: `status`) and an exception in our code
+    (`err`) are `fail`: nothing is cached, the candidate waits for the next run, and it never enters `nofile` (so a must-have
+    stock can fail the publish only on a real answer without the filing). A cached "no" with an unknown or `err` code is
+    asked again. A preferred share's verdict is cached under its own key (`…|{date}|{code}`), since a "no" depends on that
+    share's own market numbers.
+- **A split without a filing** (Jack, 2026-11-27, answer 11: "A split without a filing stops the publish only for a must-have
+  stock (삼성전자, NAVER, 카카오) or when many appear in one run. Any other stock gets its affected numbers blanked with
+  '주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워 두었어요.'"): a market event whose share count moved by a
+  clean ratio (n:1, 1:n, and since round 1 also 2:5 · 5:2 and others with both terms ≤ 10, `kr_split_share_clean`: 32 seed
+  events have such a non-whole ratio — 3/4, 4/5, 5/2, 2/5, 9/8, 7/6, 5/6 … — among them 한화 000880 2026-08-25 ×3/4, so a
+  large stock can show blanks after its lookup; several are likely 무상증자, which the next PR handles) with the
+  matching price check (`kr_split_market_whole`) and no decision that confirms it (any `out` code, `nocorp` included) is
+  listed in `splitsKr.nofile` `[code, date, ratio, code(, price day)]` (all of them, newest first). An entry not judged today
+  (DART off, waiting, a failed lookup, the step stopped, or the stock missing from today's list: review round 1, B1) keeps
+  yesterday's entry until it is 3 years 40 days old (the price series' span) or the event is confirmed; a candidate carried in
+  `pend` for a stock missing today is kept the same way. If `kr_splits_step` itself stops, `main` carries the previous
+  publish's `splitsKr` (rows, receipts, `nofile`, `pend`, `dq`) with a loud count line (`kr_splits_step_carry`).
+  - **Must-have stocks** (`validate_data.KR_SPLIT_MUST`: Jack's 삼성전자 · NAVER · 카카오 plus the gate's must-have list, which
+    has SK하이닉스 · 현대차 · 한국전력 · KB금융 · 한화에어로스페이스 and not 카카오; blanking those five would stop the publish
+    anyway through `필수 종목 추세 · 저변동 순위`): any date → gate row **필수 종목의 공시로 확인하지 못한 분할 (splitsKr.nofile)**
+    FAILs. Their numbers are not blanked. To fix: read the filing; if it confirms the split, add a `KR_SPLIT_OVERRIDES` row with
+    `KR_SPLIT_OVERRIDE_EVIDENCE` (the three checks must pass), or fix the reading code. Never loosen the row. The five stocks
+    beyond Jack's three make this row stricter than his words only for an event older than the price series (about 3 years
+    40 days); inside the series, blanking their 추세 · 저변동 scores would fail `필수 종목 추세 · 저변동 순위` anyway. None of the
+    five has a seed event today.
+  - **Many in one run** (review round 1: Jack's words "when many appear in one run"; review round 2, B1): gate row **한 실행에
+    새로 생긴 공시로 확인하지 못한 분할 (16건 이상이면 실패)** counts `splitsKr.runNew`: the entries this run judged itself and
+    that are new (a DART "no" or a decision that fails the three checks, for an event that had no verdict before this run, plus a
+    first-found `nocorp`, not in the previous publish's `nofile`), whatever their date. A re-asked event never counts (review
+    round 3, S4), and neither does a cached verdict: a run that does not publish still saves the DART cache
+    (`update-data.yml` `DART 캐시 저장`, `if: always()`), so counting "new since the last publish" added up the verdicts of runs
+    that did not publish and, after one FAIL, failed every run after it. A file with `nofile` but no `runNew` list FAILs (the
+    count is unknown); a carried `splitsKr` (`kr_splits_carry`) has `runNew: []`.
+    The threshold comes from an offline backfill simulation (no DART calls; the 586 seed events, 50 calls a run, each event
+    given a fixed random "no filing" with probability p; the first run with no `splitsKr` in the previous publish): the most new
+    entries in one run were 1 · 6 · 9 · 12 · 15 for p = 0 · 0.1 · 0.2 · 0.3 · 0.5 (first run 1 · 3 · 6 · 8 · 12), and 16–30 per
+    run (first run 26) when every lookup answers "no" because no filing exists (1–2 calls each). So half the filings missing does
+    not stop the backfill. **A broken document reader is not stopped by this row** (review round 3, S1): when a filing exists and
+    we fail to read it, a split costs 2 calls and a merge 3–4, so a run asks only 13–20 events. Simulated (Fable's `broken.py`,
+    no DART calls): every lookup `unread` → 5 of 41 runs stop, 36 pass with 10–18 new each, and all 546 records publish over the
+    backfill; only the merge reading broken → no run stops in 41, 375 records. The first run after merge with the reader broken
+    (`first.py`): 15 lookups, 14 new, PASS, and in-series stocks such as LS ELECTRIC, 에이피알 and 에코프로 are blanked. A partly
+    broken reading likewise blanks up to 15 stocks a run with yellow rows only. Warning-only row **이 실행에 새로 물은 DART 판정
+    대부분이 분할을 확인하지 못함 (8건 이상 · 80% 이상 · 경고만)** (`splitsKr.read {n, no, doc}`) turns yellow, with a loud log
+    line and a GitHub warning, when 8 or more of this run's fresh lookups were made and 80% or more of them did not confirm a
+    split (`unread` · `gone` · `pages` · any other "no"). In the same simulation it is yellow on every run when the whole reader
+    is broken (41 of 41; 52 of 52 when every merge also asks `crDecsn.json`) and on 21 of 41 runs when only the merge reading is
+    broken (the first runs ask mostly splits). Whether it should stop the publish is
+    Jack's call (asked in the build session). When it is yellow, open three or four of the run's lookups on DART: if decisions
+    exist that we did not read, fix the reader and bump `KR_SPLIT_TAG` (the way out below). The
+    KRX lists of 11-21 to 11-27 add no candidate (3 share changes over 10% — 코나아이 ×1.50, 삼성FN리츠 ×1.21, 풍전약품 ×1.12 —
+    with the base unchanged).
+    **When it FAILs (the way out):** the run log's `!! 한국 주식 분할 — 공시로 확인하지 못한 분할 …` line and the row list the
+    entries (`runNew`). Open three or four of them on DART: (a) if the companies really have no split decision (a wave of
+    company splits or 무상증자, a market-wide event), nothing is wrong — the next run clears the row by itself, because those
+    verdicts are now cached and no longer this run's own, and it publishes them (their stocks are blanked with Jack's line);
+    (b) if the decisions exist and our reading missed them (a changed DART form, the 감자 path broken), fix the reading in a PR
+    and bump `KR_SPLIT_TAG` in it, so the cached wrong verdicts are asked again with the fixed code (still at most 50 calls a
+    run, so it is not a full-DART run; the backfill simply restarts). Until that PR merges,
+    the next run would publish the wrong verdicts as blanks (numbers hidden with Jack's line, never wrong numbers shown); to
+    keep them out, merge the fix before the next scheduled start. Never raise `KR_SPLIT_NOFILE_RUN_FAIL` or clear the cache by
+    hand to get past the row.
+    Warning-only row **공시로 확인하지 못한 분할 · 이번 실행 (경고만)** shows this run's own count, the entries new since the
+    previous publish (verdicts of runs that did not publish land here) and the number of blanked stocks; yellow when there
+    are new ones since the previous publish. Warning-only row **공시로 확인하지 못한 분할 기록 이어짐 (경고만)** names
+    previous-publish entries that disappeared without an age or confirmation reason, including a day whose file has no
+    `splitsKr`.
+  - **Any other stock:** `mark_split_nofile` (in `main`, right after the Korean split step, before the scores and corp.json)
+    blanks the numbers whose calculation window holds the event, with the same fields and windows as the price-history hide
+    (`pxBad`, #128: the whole-series fields always, 52주 · 1년 · 추세 when the event is in the last 252 bars, 3개월 in 64, 1개월
+    in 22; nothing when the event is before the series' first bar; everything when the stock has no window, e.g. one shown at
+    its last confirmed close), and marks it `spNo` (latest such date) · `spNoF` (fields) in data.json and corp.json. A stock
+    that also has `pxBad` gets `pxBadF` widened to the union (the pxBad gate row requires a blank 52주 to be in `pxBadF`).
+    2.0 shows Jack's line in the places the price-history lines go, once per section (company page header in the 52주 bar's
+    place when the 52주 range is blank; otherwise under each blanked number), the split's line winning on a stock with both
+    marks; the old app shows "–" only and never fills the built-in beta or volatility. Per-share dividend history is guarded
+    separately by the dividend basis check (`dvWhy`, `divSt`). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
+    경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
+    (review N5). Whether this row, a receipt whose three checks fail and a vanished `nofile` record should fail the publish is
+    one question for Jack; until then all three only warn.
+- **data.json carries codes, never text** (#186 review): the gate's text row fails on words like "None" or "nan" anywhere in
+  the file, and a cached reason would repeat every day. `out`, `fail`, `held` and `late` keep the 30 most recent rows, with
+  the full counts in `outN`, `failN`, `heldN`.
+- **Rows that leave a fraction of a share publish** (`KR_SPLIT_FRACTION_ROWS_ON = True`, Jack 2026-11-27, answer 11:
+  "팔았어요 accepts fractions (same unit as the spec, 1/10,000 share)"). A merge (r < 1) or a non-whole split (5:2) leaves a
+  holder a fraction the company pays in cash (단주 대금): 2.0 shows it as it is (1.4주) and 팔았어요 takes it in 1/10,000 shares
+  when a split left the holding with part of a share on the sale date (`held.js` `fracHeld`, `records.js` `fracSaleOk`; the
+  store checks the same with the split it saves with the record, `store.js`; a Korean holding of whole shares and a date
+  before the split still take whole shares). Won amounts are never rounded in the ledger: proceeds are quantity × price, a
+  sale takes its exact share of the cost, and the costs taken plus the cost left always equal the money put in. Turning the
+  switch off again holds such events (`held`, logged `확인했지만 싣지 않은 몫이 남는 사건`); rows already published are always
+  carried.
+- **DART calls.** Only in DART-on runs that are not full-DART (`dart=cache`, a cache that was not empty at start, and not a
+  rerun for the same price date that skips DART, `no_call`), at most `KR_SPLIT_DART_PER_RUN` = 50 new calls a run. Order:
+  today's candidates (KRX lists, Daum), candidates carried from earlier runs (`splitsKr.pend`, so a new event is never lost
+  after the KRX list window or the one Daum look: candidates with no verdict yet, held fraction rows so they publish when the
+  switch is turned on, and "no" verdicts under 120 days old so the 14-day re-ask still happens; at most 500, loud line if
+  more) and any event of the last 30 days first; then the seed, biggest market cap
+  first. A candidate takes 2 calls (list + document), 3–4 for a 감자. Verdicts are cached under `{corp}|krsplit|v2|{date}` (a
+  preferred share reuses its common's; v2 since #186, so v1 verdicts are asked again), so a candidate is asked once; a "no"
+  is asked again after 14 days while the event is under 120 days old (a late correction). **Expected:** the first runs each
+  use the full 50 (about 20 candidates); the seed's 586 candidates need about 1,280 calls, so about 26 DART-on runs. After
+  that, 0 on most days and 2–4 when a new event appears.
+- **Never taken out, never blocks.** Every Korean row of yesterday's file is carried, whatever fails (DART down, an error in
+  this step, the stock leaving the list). A failed lookup is retried next run. The step never stops the run. An event dated
+  after the stock's own price date (`pxDate`, or its `pxd` when it is shown at its last confirmed close) waits for the next
+  publish (`late`): the price would still be the old basis while the app already counts the new shares.
+- **Gate.** The two existing rows check Korean rows exactly as US rows (shape, clean ratio, a new row's stock must be in
+  today's list, a row may never disappear or change ratio); nothing was loosened. A new row,
+  **한국 주식 분할 (splitsKr · 경고만)**, never fails and warns only on a new problem: a failed lookup, a new `diff` (or `shr` ·
+  `px`), an event of the last 30 days left out, an error or DART-off run, an unreadable seed, a Korean row without a receipt,
+  a receipt whose three checks are missing or do not fit (`kr_split_receipt_ok`, the gate's own copy of the thresholds), or a
+  count that does not add up. While the backfill simply waits it passes, naming today's new rows and the waiting count. The two
+  FAIL rows and the warn row of "A split without a filing" are above.
+- **`splitsKr`** in data.json: `v` 2, `src` (dart · cache · off · err), `n`, `prev`, `new`, `rows` (receipts: code, date,
+  ratio, kind split/merge/reduce/fixed, rcept_no, read from doc/cr/fixed, the three checks `{dl, shr, px, rule}` — six fields
+  for a `SPLIT_OVERRIDES` correction), `wait`/`waitT`, `out`/`outN`, `fail`/`failN`, `held`/`heldN`, `diffNew`, `late`, `pend`,
+  `dq`, `fixed` (the Korean override rows), `calls`, `cap`, `seed`, `cand`, `seedErr`, `nofile`/`nofileN`. Stocks: `spNo` ·
+  `spNoF` (data.json and corp.json).
+- **Not handled (known limits):** 무상증자 (bonus issues) and 주식배당 change the share count but are not splits, so a record
+  from before one still reads at the old count — 무상증자 is the next PR (Jack, 2026-11-27: "the next PR right after #186"); its
+  listing day does not move the base by the ratio (the 권리락 day does), so `kr_split_event` refuses it today, and the PR adds a
+  kind with the same three checks (권리락 base, listing-day share count, the 무상증자결정 filing) and the same rows and receipts.
+  KONEX before 2026-11-23 (not in Daum); a Korean record bought before a split that no filing confirms still reads at the old
+  count (its numbers are blanked, the holding is not); events whose checks disagree or whose document DART does not serve
+  (named in `out`; a person can add an override row with the evidence).
+- **To add or correct a Korean row:** a hand-checked row whose two sources a person confirmed (for example a decision whose
+  document DART does not serve) goes into `KR_SPLIT_OVERRIDES` (add only, with the evidence in its note; receipt
+  `KR_SPLIT_OVERRIDES`; it never changes the ratio of a row already published, which would stop the publish: the run keeps
+  the published row and logs a loud line). To remove a Korean
+  row or change its ratio, use the US override table (`SPLIT_OVERRIDES`, which accepts Korean codes): an "out" row (ratio
+  `None`) or a new ratio, published in `splitsInfo.fixed`, so the gate and the app (which removes a stored split on an "out"
+  row) see it; `tests/test_v196a_fxhist_splits.py::test_override_table_pins` pins that table, so that PR updates the pin
+  (listed under 안전 규칙 변경). Override notes go into `splitsInfo.fixed`, so never write "None", "nan", "null" or
+  "undefined" in them.
+- **Ratios that aren't whole numbers (#184).** 47 of data.json's 150 splits (DD 1:3, UL 8:9, AMCR 1:5, HON 1:2, SNEX 3:2 …).
+  A record dated before one is read x r, which may not be a whole 1/10,000 share (11 of them: one share; the rest: a
+  0.0001-share sale or a 금액으로 넣기 row). `held.js` `count()` rounds it two ways and uses one for every screen, the ledger and
+  the store's check, position by position: a sale that takes the per-record count (what main showed) or the running exact
+  total to exactly 0 closes the position and the next record starts from 0; an open position shows the per-record count while
+  it stays at or above 0, else the running one; when that reading goes below 0, the running count over the whole history is
+  used, else main's own count (records main saved read as main read them). A held count can
+  differ from the exact one by a unit or two (as on main): 3 x 1 old DD share shows 0.9999, and a sale of 0.9999 or 1 both
+  leave 0. The app stores such a split with a portfolio's records stock by stock, only where main's count reads them too;
+  otherwise the records stay as they are (the screens still apply the split) and the console says why, once per visit.
 
 ## Known limits: the date of a US record (v19.6a)
 

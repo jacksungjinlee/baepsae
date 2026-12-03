@@ -10,6 +10,7 @@
 // A code with no Korean name (not in the map, or its name still waits for Jack): no line at all, never the raw code; the
 // numbers stay blank, and the console names the code once.
 import { num } from "./engine.js";
+import { FUND_BOOK, fundRow } from "../repair.js";
 
 export const FCUR_FIELDS = ["per", "pbr", "dy"];
 // The 기준 cards that read a blanked number (engine.js CARDS): 가치 (vz, from pbr) and 배당 (US: dy).
@@ -87,9 +88,32 @@ export const pbrZeroRowsBlank = (s, rows) => pbrZeroOf(s) && (rows || []).some((
 // co.fgnCut, both reasons: the currency line needs a currency name) right under it, the same places as the currency line.
 // Never for a currency stock (its own line says why) and never beside a number: a field still carrying a value is not listed.
 export const FGN_FIELDS = ["per", "pbr", "dy"];
+// data.json splCut (2026-11-24, fetch_data.py us_split_check): the same comparison, kinds and lines on a US company within 30 days of a
+// stock split (SNDK's PER 0.1 after its 8:1 split: Yahoo's trailing EPS read 923.7, about 54 times the company's own figure). Its own
+// field because the gate's foreign-company row accepts fgnCut on foreign companies only; the screens read both marks alike (fgnCut first
+// where a stock carried both).
+const markOk = (m) => !!m && typeof m === "object" && !Array.isArray(m);
+function fgnMarks(s) {
+  const a = markOk(s.fgnCut) ? s.fgnCut : null, b = markOk(s.splCut) ? s.splCut : null;
+  return a && b ? { ...b, ...a } : a || b;
+}
+// A split company's kinds where nothing was compared (#188 review 1, N1): "currency" (statements not confirmed in dollars) and "norecord"
+// (no dividend record or price for the yield) take the approved can't-compare line co.fgnNoCmp, not co.fgnCut ("…맞지 않아서" would be
+// untrue). A foreign company's fgnCut keeps its approved lines as they are.
+const SPL_NOCMP = ["currency", "norecord"];
+// The kind whose line shows under field k (undefined when none).
+export const fgnKindOf = (s, k) => {
+  if (!s) return undefined;
+  const a = markOk(s.fgnCut) ? s.fgnCut[k] : undefined;
+  if (a) return a;
+  const b = markOk(s.splCut) ? s.splCut[k] : undefined;
+  return SPL_NOCMP.includes(b) ? FGN_OWN : b;
+};
 export function fgnCutOf(s) {
-  if (!s || s.cls !== "us" || fcurOf(s) || !s.fgnCut || typeof s.fgnCut !== "object" || Array.isArray(s.fgnCut)) return [];
-  return FGN_FIELDS.filter((k) => typeof s.fgnCut[k] === "string" && s.fgnCut[k] && num(s[k]) == null);
+  if (!s || s.cls !== "us" || fcurOf(s)) return [];
+  const m = fgnMarks(s);
+  if (!m) return [];
+  return FGN_FIELDS.filter((k) => typeof m[k] === "string" && m[k] && num(s[k]) == null);
 }
 export const fgnBlank = (s, k) => fgnCutOf(s).includes(k);
 // The kind of each blanked number (2026-11-14 Q5 review): "mismatch" (compared, did not agree), "currency" (statements not confirmed in
@@ -98,7 +122,7 @@ export const fgnBlank = (s, k) => fgnCutOf(s).includes(k);
 // switch (validate_data.US_FGN_NOCMP) is "own": those take the design chat's own line co.fgnNoCmp, and no line while that copy is missing
 // (a plain "–"; a test asks for the copy whenever the switch is "own"). The app follows the kind in the data, not the switch itself.
 export const FGN_OWN = "nocompare-own";
-export const fgnOwnOf = (s, fields) => fgnCutOf(s).filter((k) => (!fields || fields.includes(k)) && s.fgnCut[k] === FGN_OWN);
+export const fgnOwnOf = (s, fields) => fgnCutOf(s).filter((k) => (!fields || fields.includes(k)) && fgnKindOf(s, k) === FGN_OWN);
 // "stopped" (Jack, 2026-11-15): the pipeline's check stopped that day, so the number was blanked unchecked — co.fgnStopped.
 export const FGN_STOPPED = "stopped";
 // The copy key of the line under each kind; the order is the order the lines stand in when one section has several kinds.
@@ -107,3 +131,27 @@ export const FGN_LINE_KEYS = [["fgnCut", (k) => k !== FGN_OWN && k !== FGN_STOPP
 // A section of 내 기준과 맞는 정도 shows the line when its 가치 row (from PBR) or 배당 row (US: the yield) is blank because of this.
 export const fgnRowsBlank = (s, rows) => (rows || []).some((r) => r && r.blank
   && ((r.id === "value" && fgnBlank(s, "pbr")) || (r.id === "div" && fgnBlank(s, "dy"))));
+
+// ---------------- ETF and fund PBR (Jack, 2026-11-27, answer 12: "Yes, hide them") ----------------
+// A fund has no book value in the company sense: Yahoo's fund-level PBR (SPY 1.70 against a real P/B of about 5, SOXX 0.32) and the
+// 가치 score vz made from it (SOXX · TLT 100) mislead. The pipeline blanks both on every fund row (fetch_data.fund_book_blank, record
+// data.json fundPb; the gate warns if one is left: validate_data.check_fund_book), and the loader drops them too (fundBookOff, from
+// load.js resolveLoad), so a file published before that change, still on the site until the next publish, shows none either. A fund
+// is validate_data.factor_fund's row, the same as engine.isStockLike's "not a company": etf true, or fund (src/repair.js fundRow,
+// shared with the old app).
+export { FUND_BOOK, fundRow };
+// The line "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요." (copy co.fundPbr) goes where such a PBR stood: US funds (cls "us",
+// 379800 included), the ones Yahoo gives a PBR. Korean funds never had one (KRX and DART give them none), so their PBR keeps the display
+// it had; the line would be untrue for the listed infrastructure funds and KRX 금현물, which are not ETFs. Never beside a number.
+export const fundPbrOf = (s) => fundRow(s) && s.cls === "us" && num(s.pbr) == null;
+// Drops pbr and vz from every fund row of a stocks list, in place (the rows are data.json's own objects). -> the codes that had one
+// (tests; load.js names them in the console).
+export function fundBookOff(stocks) {
+  const out = [];
+  for (const s of Array.isArray(stocks) ? stocks : []) {
+    if (!fundRow(s) || !FUND_BOOK.some((k) => s[k] != null)) continue;
+    for (const k of FUND_BOOK) delete s[k];
+    out.push(String(s.t));
+  }
+  return out;
+}
