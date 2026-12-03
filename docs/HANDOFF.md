@@ -5,7 +5,25 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-11-28 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-03 KST — read this first)
+
+**Korean split problems blank the stock themselves (#211, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
+change, no new wording; live once it merges, from the next publish):** Jack's answer 4 of 12-03 (verbatim): "(a) and (b): the check
+blanks that stock itself and warns. Stop the publish only for a must-have stock or more than 5 in one run. (c) warns." Before
+data.json is written, the run now re-checks (a) today's new Korean split rows against the gate's three checks (`kr_split_rc_pass`:
+a failing row is not published, its event goes to `nofile` with code `rc`, so the stock's numbers are blanked) and (b) every stock
+the gate's blanking row would call a leftover (`kr_split_hide_guard`: marked and blanked in place). Both go into a new record
+`splitBlank` and a loud log line `!! 분할 검사로 비운 종목: n — …`. New gate row **분할 검사로 비운 종목** warns from one stock and
+stops the publish only for Jack's two: a must-have stock, or more than 5 stocks in this run (the site check only warns). A number
+left behind (the blanking row, unchanged), a bad new row left in the file, an `rc` row missing from `nofile`, a malformed record, a
+stopped step (`err`) or a row that stops reading only warn; whether they should stop the publish is waiting for Jack's decision.
+Files without `splitBlank` (the site's file until the first publish after merge) pass the new row, so the deploy and watchdog
+checks are unchanged. (c) still only warns;
+answer 5 (the DART reader row) stays a warning. 한화's 12-03 rule (a share change without a price jump is never a split) was already
+how the code works; a new test pins it end to end. 한화 itself did jump on 8/25 (last close before the halt 83,800원, base
+100,600원; a company split with 감자), so its numbers stay blank (RUNBOOK § Korean stock splits). Today's published data (12-02) would blank nothing new. **Next:** 무상증자, as below.
+
+**Usage rules (#209, Jack 2026-12-03; CLAUDE.md rule 7):** Opus 5.5 Extra high for building and every review; no Fable for anything until Jack says so (he runs one Fable check near the end). One reviewer per PR; a second round only on the fixes, only after a blocker. At most 2 helpers at once, no polling, scheduled check-ins only around the daily publish, one update to Jack a day. Jack says when to stop for the week. This replaces the older usage limits further down in § 0 (helpers, updates a day, Fable). Resumed 12-03 after the 11-28 pause; the 12-01, 12-02 and 12-03 publishes all passed the gate on their own.
 
 **Docs wording (#207, 2026-11-28):** the docs call the session that runs the builds, reviews and merges "the build session" (approval notes: "relayed by the build session"). A few source comments and test docstrings still use the older word; they change with the next code PR that touches them.
 
@@ -24,6 +42,27 @@ the approved 유상증자 card sentences with proposals for 유무상증자 and 
 11-27: "Yes, skip Part L"; the v19.3 spec's Status line says what covered each item), so Track 1's data follow-ups and Jack's
 other 11-27 answers come next. Also queued: the old app's loads (`baepsae.html`: `src/detail.jsx` `loadLiveData`, `src/data.js`,
 `src/corp.jsx`, `src/macro.jsx`, `src/disc.jsx`) have no time limit, the gap #202 closed in 2.0. On hold: v19.4, v19.6g, v19.6h.
+
+**이번 주 정리: 코스피 over the same money (#204, branch `claude/weekly-kospi-flows`, 2026-11-28; app only, no new words; merged and deployed 12-03; its test edits have Jack's yes, 12-03 answer 1):** Track 2 audit 4.1, Jack's 11-27 answer 13 ("Yes, same money flows"). The 내 포트폴리오 tile's "코스피 {pct}" was 코스피's plain week (close of `wkFrom` to close of `pxDate`) next to a portfolio % that counts the week's buys and sales. Now `weekly.js` `weekMoney` keeps, per counted record set, its start value and share units and its counted buys and sales with their won amounts and held.js units (`money.legs`), and `kospiWeek` runs 내 수익's rule (v19.6a A.5 [Q4], `lots.kospiMirror`) on them: the start value is a lot bought at `wkFrom`'s close; a buy's won amount buys 코스피 at `kospiBefore`'s close; a sale sells the same fraction of that stock's 코스피 units as of its shares, so the 코스피 side never goes below zero and a sale never hides 코스피. `kospiBefore` is `track.closeBefore`'s rule (the close strictly before the record's date: a record saved with the price left empty carries that close), never before `wkFrom`'s row nor after `pxDate`'s, and a Korean trading day without its row in between is a missing close (why `flow`, never a neighbour's close). The gain is over the portfolio's own denominator (start + buys); dividends stay out of both; no flows gives exactly the old number. For a portfolio made this week the card and 내 수익 now agree (11-27 data: −3.2% · 코스피 +0.9% on both). `flow`, `sum` and `units` (guards) leave 코스피 out like today's misses, console only. Round 1 (two reviewers) found two blockers, both fixed: the record's own close (on-or-before) put 코스피 a day off the portfolio, and the won-out sale rule hid 코스피 (`over`) when a user sold most of a portfolio after beating it. Test edits with Jack's yes (12-03, answer 1; PR's 안전 규칙 변경): `tests/test_v196e_weekly.py` hand-worked week (WORKED gains 코스피 rows 11-17/18/19 on a copy; 2.0 → 1.584, "코스피 +2.0%" → "+1.6%"), `tests/smoke_v2.py` `scene_v196e` (its data gains the week's daily 코스피 rows on a copy; "코스피 +2.5%" → "+2.7%") and `scene_v196e_states` (the same rows on its 11-09-week copies, so it renders 코스피 as before). New `tests/test_weekly_kospi_flows.py` and scene `scene_v196e_kospi`. **Follow-ups, not in #204:** `flow` hides 코스피 without a screen line and the gate checks only the 코스피 row count (Opus S1: a warn-only gate row or a line for Jack); `tradedays.js` ends 2027-12-31 (after that a holiday reads as a missing close; the RUNBOOK's December update). **After it merges:** the 11-23 week's card is live until Tuesday 12-01's publish; a seeded test portfolio with a mid-week buy should show 코스피 at the same-money value.
+
+**관심 종목 and the 소액주주 yield (#206, branch `claude/watch-small-yield`, 2026-11-28; app only, behind #183's switch, no screen changes today):**
+Jack 11-27, answer 14: "Yes, use the 소액주주 yield where it exists (관심 종목 배당수익률 condition), labelled as such." Built behind
+`src/v2/smallcfg.js` `SMALL_YIELD.on` (false) and `C.co.div.smallBasis` · `smallLine` (null; the label "소액주주 기준" and the line are
+still waiting for Jack word for word). Once both are set: `watch.js` `watchValue(s, "dyAtLeast")` reads `dytSmall` for a Korean stock
+whose all-holder yield (`dytOf`) is blank and whose 소액주주 yield the company page shows (`divSmallView`; `watchSmall`), never beside an
+all-holder yield, rounded as the chip shows it; met / not, the `hitAt` mark and 홈's 관심 종목 조건 row use that value (stale data or an
+earlier close: shown, never judged, like any yield; no exact data: blank). The chip, the condition sheet and 홈's row say
+"{y} · 소액주주 기준" (홈: "… 지금 0.2% · 소액주주 기준이에요.", the label only: a one-line notice whose tap opens the card); the card shows
+the line once where its reason lines go, instead of the dataHidden line, and the sheet once under the 배당수익률 field (#206 review S2);
+the console names those stocks. Off (shipped) or either line null: identical to main for every stock
+(`tests/test_watch_small_yield.py` against main's watch.js · watch.jsx, fixture `watch_before_small_5d12ef1`; smoke_v2
+`scene_watch_small` 390 · 1280, a throwaway build with the switch on and the proposed lines, and the shipped build). One existing test
+edited in its own commit, **Jack's yes 12-03 (answer 2)**: `tests/test_smallholder_app.py` (#183) expected 관심 종목 to keep the dataHidden line
+with the switch on; it now expects the label and the line (answer 14). **For the switch-on PR, on purpose:**
+`tests/test_v196c_watch.py::test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline_blanks_stay_blank` counts a
+Korean stock with `dyt` blank and a dividend value as a leak, so with the switch on it fails on real data for every `divSmall.on` company
+(TPC로보틱스 on the 11-28 publish) until it learns the labelled 소액주주 value (an existing-test edit for Jack then). 종목 순위, 내 기준으로
+찾기 and plans keep `dyt`. RUNBOOK "소액주주 yield for differential dividends".
 
 **ETF and fund PBR (#203, branch `claude/fund-pbr`, 2026-11-28; pipeline + both apps + one warning-only gate row; live once it merges and deploys, the data part from the next publish):** Jack, 11-27 (answer 12, verbatim): "Yes, hide them: "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요."" A fund (`etf` true or `fund`: `validate_data.factor_fund`, `src/repair.js` `fundRow`) has no book value like a company, so Yahoo's fund-level PBR and the 가치 score `vz` made from it (#189 placed it against the companies) mean nothing. The daily run blanks both on every fund row right before the factor scores (`fetch_data.fund_book_blank`, all lists; corp.json copies the blank; record data.json `fundPb` {v, n, t}; log `· 펀드의 PBR · 가치 점수 비움 …`); 11-28 publish: 23 US ETFs (DIA, GLD, IAU, IEF, IVE, IVV, IWM, QQQ, SHY, SLV, SOXX, SPY, TLT, VBR, VOO, VTI, XLE, XLF, XLI, XLK, XLP, XLV, XLY). Funds simply have no 가치 score; company scores and ranks are unchanged (funds left the ranking in #189), and the #189 gate row still re-scores the file to the cell. New gate row "펀드에 PBR · 가치 점수 없음 (data.json · corp.json · 경고만)" (`check_fund_book`): warns naming any fund cell left, never fails (Jack approved no more); until the first publish after the merge, the deploy and watchdog checks warn on the file already on the site (46 cells; the 12th of 21 warnings on the 11-28 file, so it only raises the "외 N개 더" count). Both apps also drop the two fields from fund rows when they load a file (2.0 `load.js` → `fcur.fundBookOff`, console names them; the old app `src/data.js` `mergeStocks`, which marks the merged row `fundNoBook`), so that file shows no fund PBR either. Jack's line shows where a **US** fund's PBR stood (`cls` "us", 379800 included; copy `co.fundPbr`, approved row in `docs/tasks/v18.3-approved-in-chat.md`), once per section: 2.0 두 종목 비교 (a held US ETF's PBR cell "–" and the line; the finder never offers a fund as the candidate, `oneFundLine` keeps it to one if both were), 2.0 관심 종목 (a PBR condition on a US ETF reads 정보 없음, the line under the card; its condition sheet: the PBR field reads 정보 없음, the line under it); the old app (`src/fixnote.jsx` `FIX_FUND_PBR`, Korean screen only, as the pxBad lines: the English screens show "–" only) 종목 고르기 (an opened US ETF's "PER / PBR" reads "… / –", the line under the tiles) and ③ 진단's 내 포트폴리오의 성향 (a held US ETF leaves the 가치 average because it has no 가치 score, the line under the bars, `fundVzOut`: a PBR the user typed does not hide it). Korean funds keep their display: they never had a PBR (KRX, DART), and "ETF는" would be untrue for the listed infrastructure funds (088980 · 415640 · 094800) and KRX 금현물. The old app's built-in example rows (VOO · QQQ · SCHD · 379800 · 069500, three gold and silver rows) carry no PBR either; the four US ones are marked `fundNoBook`, so they show the line. Not changed: a PBR the user types into the old app's 종목 데이터 수정 (종목 고르기 shows it, no line beside a number), fund PER. With funds left out, the old app's 가치 bar and "가장 두드러진 성향" come from the companies only (11-28: SPY 60% + AAPL 40% gives 가치 −48 from AAPL alone), as 규모 and 퀄리티 already do for ETFs. Works with #186: `mark_split_nofile` runs earlier and blanks other fields, so a fund marked `spNo` gets both blanks. Tests: `tests/test_fund_pbr.py` (pipeline, gate), `tests/test_fund_pbr_app.py` (both apps), smoke_v2 `scene_fund_pbr` (390 · 1280). RUNBOOK "ETF and fund PBR".
 
@@ -51,8 +90,10 @@ Warning rows: `splitsKr`, the blanking check, this run's count, records carried,
 lookups did not confirm a split" (8+ lookups, 80%+, with a loud log line and a GitHub warning; a broken document reader is not
 stopped by the 16 row — whether this row should stop the publish is Jack's call).
 **Open (asked Jack 11-28):** a holding bought before an unconfirmed split still shows its value at the old count — blanking it needs
-a new totals line (draft in the PR). One question to Jack: should a failed receipt check, a stock not blanked and a vanished `nofile`
-record fail the publish? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
+a new totals line (draft in the PR). Answered 12-03 (answer 4): a failed receipt check on a new row and a stock not blanked are
+blanked by the run itself and warn (the publish stops for a must-have stock or more than 5 in a run); a vanished `nofile` record
+warns (#211, top of this section). Waiting for Jack: should a number left behind, a bad row left in the file, a broken record or
+a check that stops reading stop the publish (they warn today)? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
 it plugs in.
 
 **Screen check and `pxBad` built-ins (#200, branch `claude/smoke-pxbad`, 2026-11-28; tests only):** Track 2 audit 5.1, Jack's
@@ -267,6 +308,8 @@ rolled deadline. Round-3 review fixes in. The 11-24 publish moved to 3Q under th
 after that KST day's publish (the branch has had no data runs, so it has no older DART cache of its own). RUNBOOK "DART: asking
 again after a filing deadline".
 
+**홈 오늘 counts only what was held (#177, 2026-11-24; audit 4.2; Jack 12-03: "ship now"; live once it merges and deploys):** the portfolio card's "오늘 {amount} ({pct})" applied the last close-to-close change to every share held now, so shares recorded on Sat 11-21 at the 11-20 close showed "오늘 −17만원 (−4.3%)" above "산 가격보다 0원 (0.0%)". Now (`src/v2/dayshare.js` `dayShare` · `dayParts` · `dayTotal`, over the open lots of `lots.js` `ledger`; in their own module since 12-03 so `tests/test_v2_split_round.py` can still bundle today's modules beside main's old `lots.js`): a 가진 종목 row (its date is a valuation close, not a purchase) and a 샀어요 record dated before `pxDate` count the whole d1; one dated on `pxDate` counts from its own price to the close; one dated after counts 0. The % = that amount ÷ (held shares at the previous close + cost of the shares bought on `pxDate`); shares bought after are in neither (round-1 review S1), and all bought after → 0원 (0.0%). Shares sold (on `pxDate` or after) are no longer held, so they are in neither the value nor 오늘 (their result is in 내 수익); the remaining shares keep each lot's share (moving average). Known limit: a buy and a sale of one stock on the same date carry no time of day; the ledger's buys-before-sales order decides. A holding with only shares held over the change takes exactly the old arithmetic (review S2: no rounding tie moves, e.g. 휴스틸 −3.95% stays "−3.9%"). Both kinds of portfolio: `home.js` `homeMoney` (가진 종목, via `dayMove`'s new `day`) and `track.js` `deckDayMove` (built; `deckDayChange(de)` without the deck is unchanged, and the HOME2-off `DeckStrip` passes the deck too). Unchanged: Korean only (a US holding still blanks 오늘), a row added by name (frozen) still blanks it, a stock without d1 (carried `pxd`, `d1Why`) still blanks it, no-trade stocks still use `ntD1`. A record that can't be placed blanks 오늘 with a console line naming the reason (`dayshare.DAY_WHY`). `home2.jsx` and `tracking.jsx` `signedWon` and `pfview.jsx`'s money line never write "+0원" (round-2 N1). The 포트폴리오 tab shows no portfolio-level 오늘 (only each stock's own d1). Jack 12-03 (answer 11): "ship now."; a reason line when the card's 오늘 differs from the rows (new wording) comes later. Tests: `tests/test_home_day_after.py` (new), `tests/smoke_v2.py` `scene_home_day_after` (390 · 1280; fails on the old build with "오늘 −5만원 (−1.6%)"). No new wording.
+
 **CI checks the two PR rules (#175, 2026-11-23; Jack: "Automate the rules you missed"):** the last step of `ci.yml`'s `checks`
 job runs `tools/pr_rules.py`, so the required `ci` check goes red when either rule is missed. Run it yourself before pushing:
 `python tools/pr_rules.py --body-file BODY.md --base $(git merge-base origin/main HEAD) --head HEAD` (CI compares
@@ -289,6 +332,30 @@ push or manual run on a branch fails on purpose (its green would cover the PR's 
 can't read (event file, git) fails with a message. Replayed on past merges it flags #170, #171 and #172 (the misses of 11-22) and
 passes #173.
 
+**#181 (non-dollar filers from company totals), 2026-11-24, switch-on built 2026-11-27, switched ON 2026-12-03 with Jack's line (live
+from the first publish after the merge):** Jack's 11-13 "Next, within days" for the `fcur` companies (38: the 27 plus 11 of the 11-14 additions). The daily run computes
+PER = market value ÷ TTM net income and PBR = market value ÷ latest-quarter common equity (Yahoo statements, both converted at the Yahoo
+hourly rate at the US close, confirmed within 2% by ECOS's next Korean-morning row) and checks Yahoo's yield against dividends actually
+paid (published: Yahoo's figure, within 10%), writing everything to data.json `usFcurTot` with a reason for every blank; a warning-only
+gate row names disagreements once. Jack, 11-27: "#181: yes" (the #114 gate row, three tests and the app) and "Sony case: PER stays blank
+with "자료의 숫자가 회사 전체 재무제표와 맞지 않아서 비워 두었어요."". Built on the branch: the #114 row accepts, only with the switch on,
+numbers exactly equal to the record (`validate_data.us_fcur_tot_ok`, plus `vz` from an accepted PBR); `tests/test_us_fcur.py`'s three
+tests now cover the switch on too; the pipeline marks restored fields (`fcurTot`) and Sony-type PERs (`fcurNi`, any `niUnconfirmed`:
+Sony, Unilever); 2.0 handles each number on its own (`src/v2/fcur.js` `fcurBlankOf`): converted PER · PBR with the converted line once
+per section in the #114 places, Sony's PER "–" with `co.fcurNi`, other blanks with #114's line; 예전 뱁새 keeps #114's "–"
+(`src/repair.js` `fcurTotStrip`). Review round 1 of the switch-on (11-28, Opus + Fable): blocker fixed — the totals step now uses #176's split factor (a 4:1 split had left PER and PBR at a quarter, unnoticed); the switched-on gate row checks more (date, stale closes, currency, inputs, recomputed PER/PBR, market value = `cap`); FX on early-close days uses the 13:00 bar; Futu and H World checked against their filings. Round 2 (11-28, Fable): blocker fixed — with the switch on, a day without a confirmed rate (ECOS down, no FX bar, statements missing, `mc`/`cap` off, unknown currency) would have failed the whole publish because the gate asked rate, `mc` and `cap` of the yield too; now only PER/PBR marks need them (the yield keeps every other check). Also: ranges checked on the rounded value with the gate's own bounds (edge cases blank as `range`), an unknown split ratio (`sp_left`, splits unreadable) blanks as `split` with a loud count line, the list for Jack corrected (SAN, VOD, BZ get their yield back). Round 3 (11-28, Fable): no blocker, so the rounds stop; fixed: error texts in the record go through `pub_err` and `usFcurTot` is swept (one "KeyError: None …" could have stopped every publish, switch off too); a missing split column or a dropped split event after the details' anchor day also blanks as `split`; the step checks what it publishes with the gate's own `us_fcur_tot_ok` first (`selfChk`). Lists (종목 순위 가치, 주의할 점) show a converted PBR without the line, added to Jack's question. **Switched on 2026-12-03:** Jack approved the converted line (answer 6, verbatim): "재무제표가 {통화} 기준이라 {날짜} 환율을 적용해 미국
+달러로 바꿔 계산했어요." ("미국 달러", so it can't be confused with 대만·홍콩·캐나다 달러). It is `co.fcurTot` ("…{currency}…{md}…",
+e.g. "재무제표가 대만 달러 기준이라 12월 2일 환율을 적용해 미국 달러로 바꿔 계산했어요.") and `US_FCUR_TOT_ON = True`, in the same commit;
+two tests pin the shipped pair (both on, the line exactly Jack's). The switch-on's test edits (the 8 in the #181 test files that pinned the old "off": the off
+path now set explicitly, the shipped state tested both ways; the #181 gate rows say "스위치 켬 / 끔", not "켜짐", so the deploy
+gate's Daum data-deploy test, whose bare "켜짐" check would have met them, stays exactly as it was) are listed in the PR under 안전 규칙 변경. Files published
+before the merge carry no `usFcurTot` (made without this step), so the screens change from the first publish after it: what that
+publish should show is in the RUNBOOK ("First publish after switching on"). Still to do before the merge: the switch-on's fresh-eyes
+review and a `dry_run` on the branch. Open: the lists (종목 순위 가치, 주의할 점) show a converted PBR without the line; the relayed
+answer gives the line's words only, so they stay as built.
+Sample against SEC filings (11-25 close): Yahoo's totals equal the companies' own (13 of 14 to 0%), our method on their own totals
+matches their per-share figures within 3% for most (Toyota −10%: buyback; Alibaba +7%: share count, not verified), Enbridge (quarterly
+10-Qs) equal to the million. RUNBOOK "US companies not reporting in dollars: PER · PBR · yield from company totals".
 **US minimum sizes (#185, 2026-11-24; Jack 11-13: "v19.5b's US minimum sizes (25억원 of quarterly revenue, 100억원 of equity, at
 the day's rate) need a small data PR first"):**
 - **Data:** the daily run adds, for each US company with statements in dollars, the latest quarter's revenue and common equity
@@ -336,8 +403,9 @@ warns when a company joins that the previous publish lacked, listing its sentenc
 `소액주주 배당(차등배당 · dpsSmall · dytSmall)` with one "근거" line per company published (교보증권 and TPC로보틱스 at least, unless their
 basis check stops them) and that row WARN once, "새로 실은 회사". 예전 뱁새 gets no label (round 1: its yield is the report's own, never
 checked to be the 소액주주 rate). **Waiting for Jack:** the label "소액주주 기준" and the line "이 회사는 소액주주에게 배당을 더 줘요(차등배당).
-소액주주가 받는 1주 배당으로 계산했어요." (`src/v2/smallcfg.js` + `C.co.div.smallBasis` · `smallLine`); and whether 관심 종목 conditions
-should use the 소액주주 yield (today they keep `dyt`). RUNBOOK "소액주주 yield for differential dividends".
+소액주주가 받는 1주 배당으로 계산했어요." (`src/v2/smallcfg.js` + `C.co.div.smallBasis` · `smallLine`). Whether 관심 종목 conditions
+should use the 소액주주 yield: Jack 11-27, answer 14, yes, labelled (built behind the switch, paragraph above). RUNBOOK "소액주주 yield
+for differential dividends".
 **#176 (US details after a stock split; audit 2026-11-23, SNDK 8:1 on 11-20):** after it merges, the daily run's US details step
 puts a Yahoo details copy (cached up to 3 days, 14 when Yahoo refuses) taken before a split on today's share count: today's price ×
 the split ratios ÷ the copy's price, for PER, PBR, 시가총액, 배당수익률 and 거래대금 (`fetch_data.us_info_split_view`; splits from today's
@@ -706,7 +774,7 @@ just stops blocking screen work.
     v19.7a → missing US stocks → v19.7b → v19.6f (in review by Dec 1, merged by Dec 10) → v19.6c, v19.6b, v19.6e,
     v19.6g → v19.4 → v19.6h.
   - Small follow-ups, none started: the CLAUDE.md "Choices I made" line; v19.5b's US 성장 line and US minimum sizes;
-    dark mode's six spots; PER, PBR and yield back for the 27 non-dollar filers from whole-company totals; Korean
+    dark mode's six spots; PER, PBR and yield back for the 27 non-dollar filers from whole-company totals (built behind a switch, #181, 11-24); Korean
     splits; the daily run split into a read-only job and a publishing job; the item 4 report and the
     dates-and-time-zones audit; the 3-year USD/KRW series' one-day lag; the 11-19 special-session row's source text
     (KRX confirmed 10:00–16:30 on 11-05).
