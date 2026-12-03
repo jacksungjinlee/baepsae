@@ -150,40 +150,66 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
     values that change are the 배당수익률 of the stocks divSmallView gives a 소액주주 yield, and the screen shows it."""
     dp, cp = os.path.join(folder, "data.json"), os.path.join(folder, "corp.json")
     got = run(f"""
-      const D = JSON.parse(fs.readFileSync({json.dumps(dp)}, 'utf8'));
+      const RAW = fs.readFileSync({json.dumps(dp)}, 'utf8');
       const CO = fs.existsSync({json.dumps(cp)}) ? JSON.parse(fs.readFileSync({json.dumps(cp)}, 'utf8')) : {{ companies: [] }};
-      if (!D.divCheck) D.divCheck = {{ v: 1 }};                     // the fixture predates the split check: read it as an exact file
-      D.stocks = D.stocks.filter((s) => s.t !== '048770').concat([tpc()]);
-      E.setDataShape(D);
-      const fresh = loadOf(D, CO, true), stale = loadOf(D, CO, false);
-      const stocks = D.stocks.filter((s) => s.cls === 'kr' || s.cls === 'us');
-      const watch = Object.fromEntries(stocks.map((s, i) => [s.t, {{ at: '2026-11-01', ts: i + 1,
-        conds: [{{ k: 'pxBelow', v: 1e12 }}, {{ k: 'pbrBelow', v: 1000 }}, {{ k: 'dyAtLeast', v: 0.1 }}] }}]));
-      const someSmall = stocks.filter((s) => s.cls === 'kr' && s.dytSmall != null).map((s) => s.t);
-      // the screens: every Korean stock with a blank all-holder yield, a reason mark or a 소액주주 field, and the first 300 others
-      const odd = (s) => s.cls === 'kr' && (s.dyt == null || s.dvLine != null || s.dytSmall != null || s.dpsSmall != null);
-      const shown = new Set([...stocks.filter(odd), ...stocks.filter((s) => !odd(s)).slice(0, 300)].map((s) => s.t));
-      const onScreen = Object.fromEntries(Object.entries(watch).filter(([t]) => shown.has(t)));
-      // sheets with the 배당수익률 field empty (#206 review S1: its "지금 …" line): TPC, 30 Korean and 10 US stocks whose yield shows
-      const yShown = [...stocks.filter((s) => s.cls === 'kr' && E.dytOf(s) != null).slice(0, 30), ...stocks.filter((s) => s.cls === 'us' && E.okDy(s) != null).slice(0, 10)];
-      const emptyDy = Object.fromEntries(['048770', ...yShown.map((s) => s.t)].map((t, i) => [t, {{ at: '2026-11-01', ts: i + 1, conds: [{{ k: 'pxBelow', v: 1e12 }}] }}]));
-      const snap = (W, X, rowsOf) => {{
-        logs.length = 0;
-        const vals = stocks.map((s) => KINDS.map((k) => W.watchValue(s, k)));
-        const st = [fresh, stale].map((l) => stocks.map((s) => KINDS.map((k) => W.condState(l, s, {{ k, v: k === 'dyAtLeast' ? 0.1 : 1 }}, l === fresh))));
-        const hits = W.watchHits({{ watch }}, fresh);
-        const marks = [...W.watchMarks({{ watch }}, fresh)];
-        const lines = hits.map((x) => W.hitText(x.k, x.v, x.val, x.s.cls === 'us'));
-        W.watchGuardNote({{ watch }}, loadOf(D, CO, true));
-        const html = {{ screen: rowsOf.screen(fresh, onScreen), staleScreen: rowsOf.screen(stale, onScreen), rows: rows(X, hits, fresh),
-          sheets: someSmall.map((t) => sheet(X, fresh, watch, t)), emptySheets: Object.keys(emptyDy).map((t) => sheet(X, fresh, emptyDy, t)),
-          typedSheets: yShown.slice(0, 10).map((s) => sheet(X, fresh, watch, s.t)) }};
-        // the watch list's own console lines (other modules say some things once per run: not this change's)
-        const said = logs.filter((m) => m.startsWith('[v2] watch list'));
-        return JSON.stringify({{ vals, st, hits: hits.map(hitRow), marks, lines, said, html }});
+      // #181 (merged after this test): a US stock whose PBR is converted from company totals (data.json fcurTot) gets #181's line in the
+      // sheets and on 홈's row. The frozen copy of main (5d12ef1) predates #181 and cannot draw it. So: on the file as published, everything
+      // must still be exactly main's once that one line (data-ui-v2="fcur-tot", text only) is taken out of today's pages; on a copy with only
+      // fcurTot removed, everything must be exactly main's with nothing taken out (asked Jack 12-04; listed under 안전 규칙 변경).
+      const prep = (D) => {{
+        if (!D.divCheck) D.divCheck = {{ v: 1 }};                     // the fixture predates the split check: read it as an exact file
+        D.stocks = D.stocks.filter((s) => s.t !== '048770').concat([tpc()]);
+        E.setDataShape(D);
+        const fresh = loadOf(D, CO, true), stale = loadOf(D, CO, false);
+        const stocks = D.stocks.filter((s) => s.cls === 'kr' || s.cls === 'us');
+        const watch = Object.fromEntries(stocks.map((s, i) => [s.t, {{ at: '2026-11-01', ts: i + 1,
+          conds: [{{ k: 'pxBelow', v: 1e12 }}, {{ k: 'pbrBelow', v: 1000 }}, {{ k: 'dyAtLeast', v: 0.1 }}] }}]));
+        const someSmall = stocks.filter((s) => s.cls === 'kr' && s.dytSmall != null).map((s) => s.t);
+        // the screens: every Korean stock with a blank all-holder yield, a reason mark or a 소액주주 field, and the first 300 others
+        const odd = (s) => s.cls === 'kr' && (s.dyt == null || s.dvLine != null || s.dytSmall != null || s.dpsSmall != null);
+        const shown = new Set([...stocks.filter(odd), ...stocks.filter((s) => !odd(s)).slice(0, 300)].map((s) => s.t));
+        const onScreen = Object.fromEntries(Object.entries(watch).filter(([t]) => shown.has(t)));
+        // sheets with the 배당수익률 field empty (#206 review S1: its "지금 …" line): TPC, 30 Korean and 10 US stocks whose yield shows
+        const yShown = [...stocks.filter((s) => s.cls === 'kr' && E.dytOf(s) != null).slice(0, 30), ...stocks.filter((s) => s.cls === 'us' && E.okDy(s) != null).slice(0, 10)];
+        const emptyDy = Object.fromEntries(['048770', ...yShown.map((s) => s.t)].map((t, i) => [t, {{ at: '2026-11-01', ts: i + 1, conds: [{{ k: 'pxBelow', v: 1e12 }}] }}]));
+        const snap = (W, X, rowsOf) => {{
+          logs.length = 0;
+          const vals = stocks.map((s) => KINDS.map((k) => W.watchValue(s, k)));
+          const st = [fresh, stale].map((l) => stocks.map((s) => KINDS.map((k) => W.condState(l, s, {{ k, v: k === 'dyAtLeast' ? 0.1 : 1 }}, l === fresh))));
+          const hits = W.watchHits({{ watch }}, fresh);
+          const marks = [...W.watchMarks({{ watch }}, fresh)];
+          const lines = hits.map((x) => W.hitText(x.k, x.v, x.val, x.s.cls === 'us'));
+          W.watchGuardNote({{ watch }}, loadOf(D, CO, true));
+          const html = {{ screen: rowsOf.screen(fresh, onScreen), staleScreen: rowsOf.screen(stale, onScreen), rows: rows(X, hits, fresh),
+            sheets: someSmall.map((t) => sheet(X, fresh, watch, t)), emptySheets: Object.keys(emptyDy).map((t) => sheet(X, fresh, emptyDy, t)),
+            typedSheets: yShown.slice(0, 10).map((s) => sheet(X, fresh, watch, s.t)) }};
+          // the watch list's own console lines (other modules say some things once per run: not this change's)
+          const said = logs.filter((m) => m.startsWith('[v2] watch list'));
+          return JSON.stringify({{ vals, st, hits: hits.map(hitRow), marks, lines, said, html }});
+        }};
+        const now = () => snap(Wt, Wx, {{ screen }}), main = () => snap(Wt0, Wx0, {{ screen: screen0 }});
+        return {{ now, main, fresh, stocks, watch, someSmall, yShown }};
       }};
-      const now = () => snap(Wt, Wx, {{ screen }}), main = () => snap(Wt0, Wx0, {{ screen: screen0 }});
+      // #181's line: one element with data-ui-v2="fcur-tot" and only text inside; count what was taken out
+      let cut = 0;
+      const cutLine = (h) => h.replace(/<(\\w+)[^<>]*\\bdata-ui-v2="fcur-tot"[^<>]*>[^<>]*<\\/\\1>/g, () => {{ cut += 1; return ''; }});
+      const walk = (v) => (typeof v === 'string' ? cutLine(v) : Array.isArray(v) ? v.map(walk)
+        : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, w]) => [k, walk(w)])) : v);
+      const unTot = (x) => {{ const o = JSON.parse(x); o.html = walk(o.html); return JSON.stringify(o); }};
       const res = {{}};
+      {{
+        const A = prep(JSON.parse(RAW));
+        for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
+                              ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
+          cut = 0; set(...a); const x = unTot(A.now()); const n = cut; set(false, null, null); const y = A.main();
+          res['asIs_' + k] = {{ same: x === y, len: x.length, cut: n, mainHasIt: y.includes('fcur-tot') }};
+        }}
+      }}
+      const D = JSON.parse(RAW);
+      let noTot = 0;
+      for (const s of D.stocks) if ('fcurTot' in s) {{ delete s.fcurTot; noTot += 1; }}
+      res.noTot = noTot;
+      const {{ now, main, fresh, stocks, watch, someSmall, yShown }} = prep(D);
       for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
                             ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
         set(...a); const x = now(); set(false, null, null); const y = main(); res[k] = {{ same: x === y, len: x.length }};
@@ -200,6 +226,10 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
       out = res;""")
     for k in ("off", "onNoBasis", "onNoLine", "wordsOff", "onNoWords"):
         assert got[k]["same"] is True and got[k]["len"] > 10000, (name, k, got[k])
+        a = got["asIs_" + k]
+        assert a["same"] is True and a["len"] > 10000 and a["mainHasIt"] is False, (name, "as published", k, a)
+        # the line is taken out only where the file has fcurTot (the fixture has none; today's file has some)
+        assert (a["cut"] > 0) == (got["noTot"] > 0), (name, "as published", k, a, got["noTot"])
     c = got["control"]
     assert c["n"] > 100 and c["small"] >= 1 and c["yShown"] >= 10, c
     assert c["changed"] == c["want"] and "048770|dyAtLeast" in c["want"], c
