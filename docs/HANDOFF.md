@@ -5,7 +5,9 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-11-28 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-03 KST — read this first)
+
+**Usage rules (#209, Jack 2026-12-03; CLAUDE.md rule 7):** Opus 5.5 Extra high for building and every review; no Fable for anything until Jack says so (he runs one Fable check near the end). One reviewer per PR; a second round only on the fixes, only after a blocker. At most 2 helpers at once, no polling, scheduled check-ins only around the daily publish, one update to Jack a day. Jack says when to stop for the week. This replaces the older usage limits further down in § 0 (helpers, updates a day, Fable). Resumed 12-03 after the 11-28 pause; the 12-01, 12-02 and 12-03 publishes all passed the gate on their own.
 
 **Docs wording (#207, 2026-11-28):** the docs call the session that runs the builds, reviews and merges "the build session" (approval notes: "relayed by the build session"). A few source comments and test docstrings still use the older word; they change with the next code PR that touches them.
 
@@ -37,7 +39,7 @@ the line once where its reason lines go, instead of the dataHidden line, and the
 the console names those stocks. Off (shipped) or either line null: identical to main for every stock
 (`tests/test_watch_small_yield.py` against main's watch.js · watch.jsx, fixture `watch_before_small_5d12ef1`; smoke_v2
 `scene_watch_small` 390 · 1280, a throwaway build with the switch on and the proposed lines, and the shipped build). One existing test
-edited in its own commit, **waiting for Jack's yes**: `tests/test_smallholder_app.py` (#183) expected 관심 종목 to keep the dataHidden line
+edited in its own commit, **Jack's yes 12-03 (answer 2)**: `tests/test_smallholder_app.py` (#183) expected 관심 종목 to keep the dataHidden line
 with the switch on; it now expects the label and the line (answer 14). **For the switch-on PR, on purpose:**
 `tests/test_v196c_watch.py::test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline_blanks_stay_blank` counts a
 Korean stock with `dyt` blank and a dividend value as a leak, so with the switch on it fails on real data for every `divSmall.on` company
