@@ -66,21 +66,20 @@ Report right after."
    - **Fresh-eyes review** — what it found and what you fixed.
    - **After merge** — what you will run and check yourself, and anything Jack should look at on his phone, or "없음".
 6. One version per PR. Small and reviewable beats big.
-7. Models (Jack, 2026-11-12): build on Opus 5.5 at Extra high. Fresh-eyes review: PRs that touch the data pipeline,
-   validate_data.py, the publish or deploy workflows, or money calculations get two independent reviewers in round 1
-   (Opus 5.5 at Extra high and Fable 5.2 at High, neither seeing the other); later rounds use Fable 5.2 at High alone.
-   Other PRs get one Opus 5.5 Extra high reviewer, and a third round only if round 2 found a blocker. Audits of past
-   work: a Fable 5.2 High helper with one narrow target, when Jack asks. Helpers with no judgement in them stay at
-   medium.
-   Jack's answers on the details (2026-11-12):
+7. Models and usage (Jack, 2026-12-03; replaces the reviewer mix of 2026-11-12):
+   - Opus 5.5 at Extra high for building and for every review. No Fable for anything, reviews and audits included,
+     until Jack says so; he runs one Fable check near the end himself.
+   - Fresh-eyes review: one Opus 5.5 Extra high reviewer per PR, whatever the PR touches (pipeline, gate, workflows,
+     money, the daily run's test scripts and CI included). A second round reviews only the fixes, and runs only if
+     round 1 found a blocker. If round 2 still finds a blocker, stop and ask Jack.
+   - Audits of past work, when Jack asks: an Opus 5.5 Extra high helper with one narrow target.
+   - At most 2 helpers at once. No polling. Scheduled check-ins only around the daily publish. One update to Jack a
+     day: after-merge summaries and questions go into it (an emergency fix is still reported right after).
+   - Jack says when to stop for the week.
+   Kept from Jack's answers of 2026-11-12:
    - Helpers that write or judge something but don't build or review (Korean text drafts, judging screenshots,
-     diagnosing a failed run) run on Opus 5.5 at Extra high, set explicitly. When unsure, Extra high. (Audits keep
-     their own line above.)
-   - On pipeline PRs (the two-reviewer kind above), the Fable rounds stop at the first round with no blocker. On
-     other PRs, if round 3 still finds a blocker, stop and ask Jack.
-   - Changes to the test scripts the daily run uses (and the test helpers they import), and to the CI workflow, are
-     reviewed like pipeline PRs: two reviewers in round 1, then Fable 5.2 at High alone (nothing else about them
-     changes). Other test-only changes get one reviewer.
+     diagnosing a failed run) run on Opus 5.5 at Extra high, set explicitly. When unsure, Extra high. Helpers with no
+     judgement in them stay at medium.
    - A revert PR that only undoes a bad merge merges once CI is green and the other merge checks pass, without
      waiting for its review, which comes afterwards (Jack: "(e) still needs green CI").
 
