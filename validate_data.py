@@ -5760,7 +5760,7 @@ def check_us_fcur(rep, us, tot=None, px_date=None, fx_won=None):
             + f" · 남은 칸 {len(bad)}" + (f" (예: {', '.join(bad[:4])})" if bad else "")
             + (f" · 회사 합계 숫자를 실은 곳 {back} (usFcurTot 과 같음)" if US_FCUR_TOT_ON else ""),
             "fcur 가 있는 회사는 per·pbr·dy·vz 없음 (0 도 안 됨" + (", 배당 0% 는 됨" if US_FCUR_KEEP_ZERO_DY else "") + ") · fcur 는 USD 가 아닌 세 글자"
-            + (" · 스위치 켜짐: 회사 합계 기록(usFcurTot)과 똑같은 숫자(fcurTot 표시 · 그날 종가)와 그 PBR 의 가치 점수만 됨" if US_FCUR_TOT_ON else ""))
+            + (" · 스위치 켬: 회사 합계 기록(usFcurTot)과 똑같은 숫자(fcurTot 표시 · 그날 종가)와 그 PBR 의 가치 점수만 됨" if US_FCUR_TOT_ON else ""))
 
 
 def _tot_fold(a, b):
@@ -5804,7 +5804,7 @@ def check_us_fcur_tot(rep, data, us, pdata, mode="publish"):
     켜진 기록의 줄 없이 남은 표시(fcurTot · fcurNi). 기록이 없는 파일: 발행이면 경고, 사이트 점검이면 통과 (예전 파일).
     종목 칸의 숫자는 위 check_us_fcur 가 봐요 (꺼져 있으면 비어 있는지 · 켜져 있으면 이 기록과 똑같은지 — 그 줄은 실패해요). 이 줄은 경고만이에요."""
     rule = (f"회사 합계로 계산한 PER 이 야후 PER 과 · PER · PBR 이 지난 발행본과 (가격 빼고) {US_FCUR_TOT_WARN:g}배 넘게 다르면 이름 (새 이름만 경고) · "
-            f"계산된 수가 절반 아래로 · 기록 모양 · 스위치 (경고만 · 실패 없음 · 스위치 {'켜짐' if US_FCUR_TOT_ON else '꺼짐: 종목 칸은 #114 그대로 빈 칸'})")
+            f"계산된 수가 절반 아래로 · 기록 모양 · 스위치 (경고만 · 실패 없음 · 스위치 {'켬' if US_FCUR_TOT_ON else '끔: 종목 칸은 #114 그대로 빈 칸'})")
     rec = (data or {}).get("usFcurTot") if isinstance(data, dict) else None
     if rec is None:
         rep.add(US_FCUR_TOT_ROW, True, "기록 없음" + (" — 이 파이프라인은 늘 적어요 (확인)" if mode == "publish" else " (이 기록 전의 파일)"), rule,
@@ -5847,7 +5847,7 @@ def check_us_fcur_tot(rep, data, us, pdata, mode="publish"):
         elif rec.get("on") is True:
             bad = [f for f in US_FCUR_TOT_FIELDS if f in vals and vals[f] != 0 and num(s.get(f)) != num(vals[f])]
             if bad:
-                off.append(f"{t} (스위치 켜짐인데 종목 칸 {'·'.join(bad)} 이 기록과 다름)")
+                off.append(f"{t} (스위치가 켜졌는데 종목 칸 {'·'.join(bad)} 이 기록과 다름)")
             # 2026-11-27 (Jack: Sony 의 PER 은 빈 칸에 "자료의 숫자가 …" 줄): 두 순이익이 맞지 않아 비운 PER 에만 fcurNi 표시 (앱이 그 줄을 골라요)
             ni = (r.get("why") or {}).get("per") == "niUnconfirmed"
             if (s.get("fcurNi") is True) != (ni and s.get("per") is None):
@@ -5889,7 +5889,7 @@ def check_us_fcur_tot(rep, data, us, pdata, mode="publish"):
     blank = (rec.get("n") or {}).get("blank") if isinstance(rec.get("n"), dict) else None
     head = (f"{len(rows)}곳 · PER {n['per']} · PBR {n['pbr']} · 배당 {n['dy']} 계산됨"
             + (f" · 빈 칸 {sum(v for v in blank.values() if isinstance(v, int))}" if isinstance(blank, dict) else "")
-            + f" · 스위치 {'켜짐' if rec.get('on') is True else '꺼짐'}"
+            + f" · 스위치 {'켬' if rec.get('on') is True else '끔'}"
             + (f" · 이름 {len(names)} (지난 발행본에도 있던 {len(names) - len(fresh)} 은 경고하지 않음)" if names else ""))
     rep.add(US_FCUR_TOT_ROW, True, " · ".join([head] + issues), rule, warn=bool(issues))
     if names or far_p or off:

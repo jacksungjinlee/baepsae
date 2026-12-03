@@ -2731,7 +2731,7 @@ and approved the converted line on 2026-12-03 (answer 6), so the switch and the 
     실은 곳 n (usFcurTot 과 같음)" (n about 34);
   - the warning-only row "달러 아닌 재무제표 회사: 회사 합계로 계산한 PER · PBR · 배당수익률 (usFcurTot · 경고만)" WARN once, naming
     each name for the first time (the previous publish has no record to compare with: FUTU and HTHT by Yahoo's PER, SONY by its sign),
-    with "스위치 켜짐" and no "어긋난 줄" or "스위치 기록";
+    with "스위치 켬" and no "어긋난 줄" or "스위치 기록";
   - the factor-score row PASS; every US company's 가치 score moves a little (about 30 more companies in the US ranking); #185's US
     수익성 list unchanged (it reads `qeq`, still blank for these companies).
   - On the site (2.0): TSMC (TSM) shows PER and PBR with the line on 요약, the 가치 tab and 가치 자세히; Sony's PER "–" with

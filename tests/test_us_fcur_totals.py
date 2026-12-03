@@ -721,7 +721,7 @@ def test_fetch_us_puts_the_checked_numbers_back_when_on(tmp_path, monkeypatch):
     V.check_us_fcur(rep, V.us_stocks(data_json), rec, data_json["usPxDate"], data_json["fx"])
     assert rep.rows[0][3] == "PASS" and rep.rows[0][1] == "1곳 (TWD 1) · 남은 칸 0 · 회사 합계 숫자를 실은 곳 1 (usFcurTot 과 같음)", rep.rows
     r = gate(data_json).rows[0]
-    assert "어긋난 줄" not in r[1] and "스위치 기록" not in r[1] and "스위치 켜짐" in r[1], r
+    assert "어긋난 줄" not in r[1] and "스위치 기록" not in r[1] and "스위치 켬" in r[1], r
 
 
 # ── 관문 (경고만) ────────────────────────────────────────────
@@ -761,8 +761,8 @@ def test_gate_passes_a_clean_record(on, monkeypatch):
     monkeypatch.setattr(V, "US_FCUR_TOT_ON", on)
     clean = (lambda: on_stock(gdata())) if on else gdata
     r = gate(clean()).rows[0]                    # 야후 PBR 61.2 (#114 가 비운 그 숫자) 는 맞춰 보지 않아요 — 늘 어긋나니까요
-    assert r[3] == "PASS" and r[1].startswith("1곳 · PER 1 · PBR 1 · 배당 1 계산됨 · 빈 칸 0 · 스위치 " + ("켜짐" if on else "꺼짐")), r
-    assert r[2].endswith("스위치 켜짐)" if on else "스위치 꺼짐: 종목 칸은 #114 그대로 빈 칸)"), r
+    assert r[3] == "PASS" and r[1].startswith("1곳 · PER 1 · PBR 1 · 배당 1 계산됨 · 빈 칸 0 · 스위치 " + ("켬" if on else "끔")), r
+    assert r[2].endswith("스위치 켬)" if on else "스위치 끔: 종목 칸은 #114 그대로 빈 칸)"), r
     same = {"usFcurTot": {"rows": {"TSM": {"px": 300.0, "pbr": 7.33, "per": 20.3}}}}   # 지난 발행본: 가격만 바뀜
     assert gate(clean(), same).rows[0][3] == "PASS"
 
@@ -917,7 +917,7 @@ def test_the_114_row_is_unchanged_while_the_switch_is_off(monkeypatch):
     rep = V.Report()
     V.check_us_fcur(rep, [s], rec, PD, FXW)
     assert rep.rows[0][3] == "FAIL" and rep.rows[0][1] == "1곳 (TWD 1) · 남은 칸 4 (예: TSM.per, TSM.pbr, TSM.dy, TSM.vz)"
-    assert "스위치 켜짐" not in rep.rows[0][2]
+    assert "스위치 켬" not in rep.rows[0][2]
     rep = V.Report()
     V.check_us_fcur(rep, [{"t": "TSM", "cls": "us", "fcur": "TWD", "price": 318.71}], rec, PD, FXW)
     assert rep.rows[0][3] == "PASS" and rep.rows[0][1] == "1곳 (TWD 1) · 남은 칸 0"

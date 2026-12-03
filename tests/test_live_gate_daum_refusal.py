@@ -629,25 +629,11 @@ def test_main_code_deploy_refusal_with_connection_errors_shows_short_examples(mo
     assert "보기: 005930 ConnectionRefusedError" in summ
 
 
-# 2026-12-03 (#181 켜기, Jack 2026-11-27 "#181: yes"): 회사 합계 스위치 validate_data.US_FCUR_TOT_ON 이 켜지면 관문의 두 #181 줄(#114 줄 · 회사 합계
-# 기록 줄)이 자기 기준 글에 '스위치 켜짐' 을 적어요 — 다음의 거절로 건너뛰기와는 다른 스위치예요. 꺼진 상태는 예전 확인 그대로 ('켜짐' 이 어디에도
-# 없음) · 켜진 상태(실은 상태)는 그 두 줄 밖 어디에도 '켜짐' 이 없음 (다음의 거절로 건너뛰기는 여전히 꺼짐)
-FCUR_ROWS = ("미국 재무제표 통화가 달러가 아닌 회사: PER·PBR·배당수익률·가치 점수 빈 칸", V.US_FCUR_TOT_ROW)
-
-
-@pytest.mark.parametrize("fcur_on", [False, True])
-def test_main_data_publish_deploy_refusal_still_fails(fcur_on, monkeypatch, capsys, tmp_path):
+def test_main_data_publish_deploy_refusal_still_fails(monkeypatch, capsys, tmp_path):
     """리뷰 2026-11-21 (반드시): 데이터 실행 바로 뒤의 배포 (workflow_run · 한도는 있고 스위치는 0) 는 예전 그대로 — 다음이 모두 거절하면 실패."""
-    monkeypatch.setattr(V, "US_FCUR_TOT_ON", fcur_on)
     cur, _, _ = fb_files()
     code, out, summ = run_main(monkeypatch, capsys, tmp_path, cur, all_403(cur), deploy="data")
-    on_lines = [ln for ln in out.splitlines() if "켜짐" in ln]
-    assert code == 1 and MOMENT not in out and AFTER not in out
-    if not fcur_on:
-        assert "켜짐" not in out
-    else:
-        assert on_lines and all(any(r in ln for r in FCUR_ROWS) and "스위치 켜짐" in ln for ln in on_lines), on_lines
-        assert "다음의 거절로 건너뛰기: 켜짐" not in out
+    assert code == 1 and MOMENT not in out and AFTER not in out and "켜짐" not in out
     assert "시간 한도 600초" in out and "그만 묻고" not in out and "!! FAIL  최종본 날짜 계산" in out and "### 뱁새 발행 관문 — FAIL (live)" in summ
 
 

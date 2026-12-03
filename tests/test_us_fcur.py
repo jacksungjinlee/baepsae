@@ -267,7 +267,7 @@ def test_gate_passes_blanked_companies_and_shows_the_count(on, monkeypatch):
     name, value, rule, st = gate_row(us)
     assert name == ROW and st == "PASS"
     assert value == "4곳 (EUR 2 · KZT 1 · TWD 1) · 남은 칸 0" + (SHIPPED_ON if on else "")
-    assert ("스위치 켜짐" in rule) is on
+    assert ("스위치 켬" in rule) is on
 
 
 # Jack, 2026-11-27 ("#181: yes"): 스위치가 켜진 관문도 회사 합계 기록(usFcurTot)과 똑같은 숫자만 받아요. 여기 남은 숫자는 기록과 다르거나
