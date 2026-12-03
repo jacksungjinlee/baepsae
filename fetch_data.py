@@ -113,6 +113,10 @@ from validate_data import PX_BAD_DATA, PX_BAD_MUST_FAIL, PX_BAD_WIN, PX_BAD_WIN_
 from validate_data import KR_SPLIT_MUST, KR_SPLIT_NOFILE_RUN_FAIL, KR_SPLIT_READ_MIN, KR_SPLIT_READ_SHARE
 # 2026-12-03 (Jack 답 4): 분할 검사로 비우는 종목 — 기록 이름 · 까닭 부호 · 관문이 막는 수 · 시계열 안의 날수 (관문과 같은 선 · 검사 코드는 따로)
 from validate_data import KR_SPLIT_BLANK_REC, KR_SPLIT_BLANK_WHY, KR_SPLIT_BLANK_MAX, KR_SPLIT_NOFILE_SERIES_DAYS
+# 2026-12-03 (#205 무상증자 줄을 켬 · Jack 답 8 · 답 3): 실을 무상증자 줄의 영수증을 다시 볼 때 (kr_bonus_rc_pass) 관문 kr_bonus_receipt_ok 와 같은 수
+# (영수증의 m 은 6자리로 반올림돼요 — 그래서 자기주식 몫의 아래 끝도 관문의 수 · 검사 코드는 따로)
+from validate_data import (KR_BONUS_RC_PX_TOL, KR_BONUS_RC_SHR_TOL, KR_BONUS_RC_TAU_AUTO, KR_BONUS_RC_TAU_FLOOR, KR_BONUS_RC_HOLIDAY_DAYS,
+                           KR_BONUS_RC_LIST_SPAN, KR_BONUS_RC_MOVE)
 # 2026-11-14 (Q5 리뷰 S1 · S2): 외국 회사 검사의 '맞춰 볼 값이 없음' 스위치와 그 사유 글, S&P 500 목록을 믿을 최소 겹침도 관문 파일에 있어요
 from validate_data import US_FGN_NOCMP, US_FGN_NOCMP_KIND, US_FGN_NOCMP_WHY, US_FGN_NOREC_WHY, US_FGN_NOREC, US_SP500_MIN, US_SP500_MAX
 # 2026-11-24 (#188 리뷰 1차 S1): 최근 분할한 미국 회사 검사의 허용 폭 — #176 의 관문 줄과 같은 함수 · 같은 바닥 (max(1.5, √배율))
@@ -17892,10 +17896,13 @@ def kr_split_dart(client, corp, cand, today):
 # 유무상증자: 무상 몫만 (fric_*) 줄이 돼요 — 유상 몫은 청약한 사람만 받는 주식이라 그 사람이 '샀어요' 로 적어요 (disc.json issue 의 rights 줄은 화면의
 # 공시 카드일 뿐 주식 수를 바꾸지 않아요). 유상 몫의 권리락이 무상 몫과 같은 날이면 기준가가 둘을 함께 반영해 px 가 맞지 않아요 → 싣지 않아요.
 # 공시로 확인하지 못한 권리락 (유상증자 · 주식배당 · 결정 없음): 줄 없이 크게 남겨요 — nofile · runNew · 필수 종목 줄에는 넣지 않아요 (Jack 의 범주 2).
-# 싣는 스위치 KR_BONUS_ROWS_ON (꺼짐): 기록 시트의 분할 줄 "{date}에 주식 1주가 {r}주로 나뉘었어요." 가 무상증자에는 맞지 않아서 (주식이 나뉜 게
-# 아니라 새 주식을 받아요 · 새 주식은 B 에 들어와요) Jack 이 무상증자 줄을 승인할 때까지 확인만 하고 싣지 않아요 (splitsKr.bonus.held · 'off').
-# 배율이 깨끗한 분수가 아닌 줄 (대한제강 ×1.6616554) 은 관문 '주식 분할 목록 (splits)' 의 깨끗한 배율 줄이 발행을 막아서 스위치를 켜도 싣지 않아요
-# ('odd' · Jack 의 범주 2 질문).
+# 싣는 스위치 KR_BONUS_ROWS_ON (켬 · 2026-12-03): 기록 시트의 분할 줄 "{date}에 주식 1주가 {r}주로 나뉘었어요." 가 무상증자에는 맞지 않아서 (주식이
+# 나뉜 게 아니라 새 주식을 받아요) Jack 이 무상증자 줄을 승인할 때까지 꺼 뒀어요. Jack 2026-12-03 답 8 (그대로): "{날짜} 무상증자로 1주당 {x}주를 더
+# 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요." — 2.0 기록 시트가 영수증의 종류 (splitsKr.rows · "bonus") 로 이 줄을 골라요 (C.rec.bonus ·
+# src/v2/splitline.js). 끄면 (False) 새로 확인한 사건은 다시 'off' 로 싣지 않아요 · 이미 실은 줄은 그대로 이어요 (빠지지 않아요 — RUNBOOK '무상증자').
+# 배율이 깨끗한 분수가 아닌 줄 (폰드그룹 ×1.780175): Jack 2026-12-03 답 3 ("yes") 로 관문 '주식 분할 목록 (splits)' 이 그 줄의 무상증자 영수증이 세 확인을
+# 지나고 배율이 같을 때만 그 정확한 배율을 받아요 (validate_data.kr_bonus_exact) — 그래서 'odd' 로 잡아 두지 않아요. 실을 새 줄의 영수증은 #211 의
+# 다시 보기 (kr_split_rc_pass → kr_bonus_rc_pass) 가 관문과 같은 수로 봐요: 맞지 않으면 싣지 않고 그 종목을 비워요 (분할과 같은 길 · Jack 12-03 답 4).
 KR_BONUS_SEED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "kr_bonus_seed.csv")
 KR_BONUS_SEED_HEAD = "code,date,close,base,list_date,shares_before,shares_after,next1,next2"
 KR_BONUS_LIST_DAYS = 60         # 권리락 날 뒤 이 거래일 안에 신주 상장일 (시드 2023-10 ~ 2026-11: 11 ~ 22 거래일, 하나는 57 · 유상증자는 약 40)
@@ -17920,9 +17927,8 @@ KR_BONUS_LIST_AFTER = 30        # 상장일 뒤 정정 공시까지
 KR_BONUS_LIST_PAGES = 2         # 주요사항보고서(B001) 목록 100건짜리 쪽 수 상한 (넘으면 'pages')
 KR_BONUS_ONE_MAX = KR_BONUS_LIST_PAGES + 2   # 후보 하나의 호출 수 상한 (목록 + fricDecsn + pifricDecsn)
 KR_BONUS_PEND_MAX = 200         # 이어 둘 무상증자 후보 상한
-KR_BONUS_ROWS_ON = False        # 확인한 무상증자를 splits 에 싣는지 — Jack 이 기록 시트의 무상증자 줄을 승인할 때까지 꺼요 (위)
-KR_BONUS_HELD_WHY = {"off": "무상증자 줄을 Jack 이 승인할 때까지 싣지 않아요 (KR_BONUS_ROWS_ON)",
-                     "odd": "배율이 깨끗한 분수가 아니라 관문의 깨끗한 배율 줄이 발행을 막아요 (Jack 의 범주 2 질문)",
+KR_BONUS_ROWS_ON = True         # 확인한 무상증자를 splits 에 싣는지 — Jack 2026-12-03 답 8 로 기록 시트의 무상증자 줄을 승인해 켰어요 (위 · 끄는 법 RUNBOOK)
+KR_BONUS_HELD_WHY = {"off": "KR_BONUS_ROWS_ON 이 꺼져 있어 싣지 않아요",
                      "tau": "자기주식 몫이 커서 (KR_BONUS_TREASURY_MAX 넘게) 사람이 볼 때까지 싣지 않아요",
                      "frac": "몫이 남는 배율인데 KR_SPLIT_FRACTION_ROWS_ON 이 꺼져 있어요"}
 KR_BONUS_OUT_WHY = {"nodoc": "무상증자 · 유무상증자 결정 공시 없음 (유상증자 · 주식배당의 권리락일 수 있어요)", "diff": "공시의 날짜나 수가 시세와 달라요",
@@ -18324,8 +18330,9 @@ def _kr_people_first(xs, held):
 
 def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, upto, show, keep_from):
     """무상증자 후보를 DART 로 확인 (_kr_splits_fields 안에서 분할 다음에 · 분할이 남긴 호출만 써요: used = 분할이 쓴 호출 · 합은 per_run 안) →
-    (used, 새 줄 [[코드, 권리락 날, r]], 영수증 [[코드, 날짜, r, "bonus", 접수번호, fric|pifric, 세 확인]], splitsKr.bonus). 줄은 KR_BONUS_ROWS_ON 일 때만 ·
-    깨끗한 배율일 때만 (관문). 판정이 '없음' · 맞지 않음이어도 nofile · runNew 에는 넣지 않아요 (공시로 확인하지 못한 권리락은 줄 없이 크게 남겨요).
+    (used, 새 줄 [[코드, 권리락 날, r]], 영수증 [[코드, 날짜, r, "bonus", 접수번호, fric|pifric, 세 확인]], splitsKr.bonus). 줄은 KR_BONUS_ROWS_ON 일 때만
+    (2026-12-03 Jack 답 8 로 켬) · 깨끗하지 않은 배율도 (Jack 답 3: 관문이 그 영수증으로 받아요). 판정이 '없음' · 맞지 않음이어도 nofile · runNew 에는
+    넣지 않아요 (공시로 확인하지 못한 권리락은 줄 없이 크게 남겨요).
     DART 오류 · 시간 초과 · 한도는 판정이 아니에요 (보관하지 않고 다음 실행에 다시 · 기다림)."""
     new, recs, held, out, fail, wait, late, pend, pend_no = [], [], [], [], [], [], [], [], []
     held_rec, notes = [], {}
@@ -18445,8 +18452,6 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
             why = "tau"
             notes[(t, d)] = (f"x {chk['x']:g} · 새 주식 {v.get('n'):,.0f} ÷ 증자 전 {v.get('b'):,.0f} → m {chk['m']:g} · 자기주식 몫 τ {chk['tau']:.1%} "
                              + (f"(> {KR_BONUS_TREASURY_MAX:.0%})" if chk["tau"] > 0 else "(0 보다 작아요: 공시의 x 가 반올림돼 r 이 m 보다 작아요)") + f" · {rc}")
-        elif not split_is_clean(r):
-            why = "odd"                                         # 관문 '주식 분할 목록 (splits)' 의 깨끗한 배율 줄이 발행을 막아요 — Jack 의 범주 2
         elif not KR_BONUS_ROWS_ON:
             why = "off"
         elif not KR_SPLIT_FRACTION_ROWS_ON and not kr_split_whole_row(r):
@@ -18581,9 +18586,13 @@ def kr_split_rc_pass(x):
     2026-12-03 Jack 답 4 (a): "a new split row that fails its three-way check" — 맞지 않는 새 줄은 싣지 않고 그 종목을 비워요). SPLIT_OVERRIDES 로
     고친 줄 (여섯 칸) 은 그대로 지나요 · 그 밖은 일곱째 칸 {dl, shr, px, rule (, dShr, dPx, dlOn)}: dl = 줄의 날짜 · 분할 (배율 > 1) 은 rule split,
     |px ÷ 배율 − 1| ≤ 1%, |shr ÷ 배율 − 1| ≤ 10% · 병합은 rule auction, |shr ÷ 배율 − 1| ≤ 1%, px ÷ 배율이 ½ ~ 2배이고 |px − 1| > 10% · 두 날로 짝지은
-    사건은 기준가의 날이 주식 수의 날 뒤 14일 안 · 줄의 날짜가 둘 중 하나 · dlOn 이 그 날."""
+    사건은 기준가의 날이 주식 수의 날 뒤 14일 안 · 줄의 날짜가 둘 중 하나 · dlOn 이 그 날.
+    2026-12-03 (#205 무상증자 줄을 켬): 종류가 "bonus" 인 영수증은 무상증자의 세 확인 (kr_bonus_rc_pass = 관문 kr_bonus_receipt_ok) 으로만 봐요 — 분할
+    규칙으로 보면 줄의 날짜 (권리락 날) 와 dl (신주 상장일) 이 달라 모든 무상증자 줄을 싣지 않고 그 종목을 비웠을 거예요."""
     if not isinstance(x, (list, tuple)) or len(x) < 3:
         return False
+    if len(x) >= 4 and x[3] == "bonus":
+        return kr_bonus_rc_pass(x)
     if len(x) == 6 and x[4] == "SPLIT_OVERRIDES":
         return True
     r = _kr_rc_num(x[2])
@@ -18603,6 +18612,32 @@ def kr_split_rc_pass(x):
         return c.get("rule") == "split" and abs(px / r - 1) <= KR_SPLIT_PX_TOL and abs(shr / r - 1) <= KR_SPLIT_SHR_TOL
     lo, hi = KR_SPLIT_AUCTION_BAND
     return c.get("rule") == "auction" and abs(shr / r - 1) <= KR_SPLIT_EXACT_TOL and lo <= px / r <= hi and abs(px - 1) > SHARE_SAME
+
+
+def kr_bonus_rc_pass(x, tau_max=KR_BONUS_RC_TAU_AUTO):
+    """무상증자 영수증 한 줄 [코드, 권리락 날, r, "bonus", 접수번호, fric|pifric, {rule, dx, dl, dr, x, m, tau, px, shr}] 이 관문의 무상증자 세 확인
+    (validate_data.kr_bonus_receipt_ok) 을 지나는지 — 같은 수 (관문 파일의 KR_BONUS_RC_*), 코드는 따로 (순수 함수 · 2026-12-03 #205 무상증자 줄을 켬:
+    #211 의 다시 보기 kr_split_rc_pass 가 무상증자 영수증을 이리로 보내요). 공시: dx = 줄의 날짜 · dx < dr ≤ dl · dl 은 dx 뒤 KR_BONUS_RC_LIST_SPAN 일 안 ·
+    dr 은 dx 뒤 KR_BONUS_RC_HOLIDAY_DAYS 일 안 · 공시의 수: r = 1 + x · m 이 1 에서 KR_BONUS_RC_MOVE 넘게 · 자기주식 몫 τ = 1 − (m − 1) ÷ x 가
+    KR_BONUS_RC_TAU_FLOOR ~ tau_max (tau_max 가 자동 확인의 선보다 크면 아래 끝은 −1 만) · px = m ± 1% · shr = m ± 1%."""
+    if not isinstance(x, (list, tuple)) or len(x) != 7 or not isinstance(x[6], dict):
+        return False
+    c = x[6]
+    r = _kr_rc_num(x[2])
+    if r is None or x[3] != "bonus" or c.get("rule") != "bonus" or x[5] not in ("fric", "pifric") or c.get("dx") != x[1]:
+        return False
+    if not (_kr_day(c.get("dx")) and _kr_day(c.get("dl")) and _kr_day(c.get("dr"))):
+        return False
+    dx, dl, dr = (dt.date.fromisoformat(c[k]) for k in ("dx", "dl", "dr"))
+    if not (dx < dr <= dl) or (dl - dx).days > KR_BONUS_RC_LIST_SPAN or (dr - dx).days > KR_BONUS_RC_HOLIDAY_DAYS:
+        return False
+    xx, m, px, shr = (_kr_rc_num(c.get(k)) for k in ("x", "m", "px", "shr"))
+    if any(v is None or v <= 0 for v in (xx, m, px, shr)) or abs(r - (1 + xx)) > 1e-6 * r or m <= 1 + KR_BONUS_RC_MOVE:
+        return False
+    tau = 1 - (m - 1) / xx
+    if tau > tau_max + 1e-9 or (tau_max <= KR_BONUS_RC_TAU_AUTO and tau < KR_BONUS_RC_TAU_FLOOR) or tau <= -1:
+        return False
+    return abs(px / m - 1) <= KR_BONUS_RC_PX_TOL and abs(shr / m - 1) <= KR_BONUS_RC_SHR_TOL
 
 
 def kr_prev_pend(prev):

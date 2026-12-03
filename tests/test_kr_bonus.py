@@ -5,7 +5,8 @@ Jack 의 답 4 (그대로): "yes, as long as the filing text is cross-checked ag
 무상증자는 두 날이에요: 권리락 날 (KRX 기준가 = 앞날 종가 ÷ m · 주식 수 그대로) · 몇 주 뒤 신주 상장일 (주식 수 × m · 기준가 그대로). 세 확인
 (fetch_data.kr_bonus_checks): 공시 (신주상장예정일 = 상장일 · 신주배정기준일이 그 권리락 날의 기준일) · 권리락 기준가 (± 1%) · 상장일 주식 수 (± 1%).
 m = 1 + 새 주식 ÷ 증자 전 주식 (공시의 두 수 · 자기주식도 세어요) · 줄의 배율 r = 1 + x (주주 한 사람의 1주당 신주 수) — 자기주식은 받지 않아서 m ≤ r.
-줄의 날짜 = 권리락 날 (그날부터 주가가 새 기준). 싣는 스위치 KR_BONUS_ROWS_ON 은 꺼져 있어요 (기록 시트의 분할 줄이 무상증자에는 맞지 않아요 — PR 의 질문).
+줄의 날짜 = 권리락 날 (그날부터 주가가 새 기준). 싣는 스위치 KR_BONUS_ROWS_ON 은 켜져 있어요 (2026-12-03: Jack 답 8 로 기록 시트의 무상증자 줄
+"{날짜} 무상증자로 1주당 {x}주를 더 받았어요. …" 을 승인 · 답 3 으로 '주식 분할 목록 (splits)' 이 세 확인을 지난 정확한 무상증자 배율을 받아요).
 
 픽스처: tests/fixtures/kr_bonus (2026-11-28 에 받은 진짜 DART 응답 · 키 없음 · 다음 일별 시세의 사건 앞뒤 줄) · tests/fixtures/dvwhy · v196b 의 진짜 결정.
 """
@@ -274,9 +275,10 @@ def _fields(client, bseed, kr=None, prev=None, per_run=None, today=TODAY, px="20
 
 
 def test_switch_off_confirms_but_publishes_no_row(monkeypatch):
-    """스위치 꺼짐 (지금): 세 확인이 맞아도 splits 에 싣지 않아요 (held 'off') · 영수증은 splitsKr.bonus.rec 에 · nofile · runNew 에 들지 않아요."""
+    """스위치를 끄면 (2026-12-03 부터 켜져 있어요 — 끄는 길이 그대로인지): 세 확인이 맞아도 splits 에 싣지 않아요 (held 'off') · 영수증은
+    splitsKr.bonus.rec 에 · nofile · runNew 에 들지 않아요."""
     Log(monkeypatch)
-    assert F.KR_BONUS_ROWS_ON is False
+    monkeypatch.setattr(F, "KR_BONUS_ROWS_ON", False)
     rows, info = _fields(real_dart("183300", "084010"), [seed_of("183300", "2026-05-26"), seed_of("084010", "2026-01-05")])
     b = info["bonus"]
     assert rows == [] and info["new"] == [] and info["nofile"] == [] and info["runNew"] == []
@@ -287,22 +289,27 @@ def test_switch_off_confirms_but_publishes_no_row(monkeypatch):
     assert b["read"] == {"n": 2, "no": 0} and b["calls"] == 4 and info["calls"] == 0          # splitsKr.calls 는 분할의 호출만 (#186 그대로)
 
 
-def test_switch_on_publishes_clean_ratios_only(monkeypatch):
-    """스위치를 켜면 (Jack 이 기록 줄을 승인한 뒤 · 다음 PR) 깨끗한 배율의 줄만 [코드, 권리락 날, r] 로 실려요 · 영수증은 splitsKr.rows 에. 깨끗하지 않은 r
-    (폰드그룹 ×1.780175 · τ 0.02%) 은 관문의 '주식 분할 목록 (splits)' 깨끗한 배율 줄이 발행을 막아서 그대로 held 'odd' · 대한제강 (τ 24.4%) 은 'tau'."""
+def test_switch_on_publishes_confirmed_rows_with_exact_ratios(monkeypatch):
+    """스위치 켬 (2026-12-03 Jack 답 8): 세 확인을 지난 무상증자가 [코드, 권리락 날, r] 로 실려요 · 영수증은 splitsKr.rows 에. Jack 답 3 ("yes"): 깨끗하지
+    않은 r (폰드그룹 ×1.780175 · τ 0.02%) 도 그 정확한 배율로 실려요 (관문 '주식 분할 목록 (splits)' 이 그 영수증으로 받아요) · 대한제강 (τ 24.4%) 은
+    그대로 'tau' (사람이 봐요). #211 의 다시 보기 (kr_split_rc_pass) 와 관문 (kr_split_receipt_ok) 은 무상증자 영수증을 무상증자 규칙으로 봐요 — 분할
+    규칙으로 보면 모든 무상증자 줄이 'rc' 로 빠지고 그 종목이 비워졌어요 (main 을 합친 뒤 이 시험이 그렇게 실패했어요)."""
     Log(monkeypatch)
-    monkeypatch.setattr(F, "KR_BONUS_ROWS_ON", True)
+    assert F.KR_BONUS_ROWS_ON is True
     global CL1
     CL1 = real_dart("183300", "084010", "196170", "472850")
     rows, info = _fields(CL1,
                          [seed_of("183300", "2026-05-26"), seed_of("084010", "2026-01-05"), seed_of("196170", "2026-08-05"), seed_of("472850", "2026-01-02")])
-    assert rows == [["183300", "2026-05-26", 2.0], ["196170", "2026-08-05", 1.3]] and info["new"] == rows
-    assert sorted((x[0], x[3]) for x in info["bonus"]["held"]) == [("084010", "tau"), ("472850", "odd")]
+    assert rows == [["183300", "2026-05-26", 2.0], ["196170", "2026-08-05", 1.3], ["472850", "2026-01-02", 1.780175]] and info["new"] == rows
+    assert [(x[0], x[3]) for x in info["bonus"]["held"]] == [("084010", "tau")]
+    assert info["nofile"] == [] and info["runNew"] == [] and "_rc" in info and info["_rc"] == [] and not any(x[2] == "rc" for x in info["out"])
     rec = {(x[0], x[1]): x for x in info["rows"]}
     assert rec[("183300", "2026-05-26")][3:6] == ["bonus", "20260522000156", "fric"] and V.kr_bonus_receipt_ok(rec[("183300", "2026-05-26")])
-    # 1차 리뷰 S2: 실린 줄의 영수증 (splitsKr.rows) 은 예전 규칙 그대로라 무상증자 영수증은 거기서 경고돼요 — 스위치를 켜는 PR 이 그 규칙을 (Jack 의 yes 와
-    # 함께) 넓혀야 해요. 지금은 느슨해진 곳이 없어요
-    assert not V.kr_split_receipt_ok(rec[("183300", "2026-05-26")])
+    # 실린 줄의 영수증 (splitsKr.rows) 은 무상증자 규칙으로 (관문 · 파이프라인 모두) — 분할 규칙의 dl (= 줄의 날짜) 로는 지나지 않아요
+    for k in rec:
+        assert rec[k][3] == "bonus" and V.kr_split_receipt_ok(rec[k]) and F.kr_split_rc_pass(rec[k]) and V.kr_bonus_receipt_ok(rec[k]), rec[k]
+        assert rec[k][6]["dl"] != k[1]                                                  # 줄의 날짜는 권리락 날 · dl 은 신주 상장일
+    assert V.kr_split_new_bad({"splitsKr": info}) == [] and V.kr_bonus_exact({"splitsKr": info}) == {k: rec[k][2] for k in rec}
     # 다음 실행: 지난 발행본의 줄 · 영수증이 그대로 이어져요 (보관본의 판정 · DART 호출 없음)
     prev = {"splits": rows, "splitsKr": info}
     cl2 = real_dart("183300", "084010", "196170", "472850")
@@ -370,7 +377,9 @@ def test_budget_split_loop_is_exactly_186_and_bonus_takes_the_leftover(monkeypat
         return {k: info[k] for k in ("calls", "wait", "out", "outN", "nofile", "runNew", "read")}, info["bonus"], rows
     with_b, b, rows_b = run([seed_of("183300", "2026-05-26"), seed_of("084010", "2026-01-05"), seed_of("196170", "2026-08-05")])
     without, b0, rows_0 = run([])
-    assert with_b == without and rows_b == rows_0 and b0["calls"] == 0
+    # 2026-12-03 (스위치 켬): 무상증자 줄 둘이 더해질 뿐 분할의 줄 · 호출 · 판정 · nofile · runNew 는 그대로예요
+    assert b["new"] == [["183300", "2026-05-26", 2.0], ["196170", "2026-08-05", 1.3]]
+    assert with_b == without and [x for x in rows_b if x not in b["new"]] == rows_0 and len(rows_b) == len(rows_0) + 2 and b0["calls"] == 0
     assert with_b["calls"] + b["calls"] <= 50 and 0 < b["calls"] <= 50 - with_b["calls"]
     late, bl, _ = run([{**seed_of("183300", "2026-05-26"), "dl": "2026-12-01"} | {}])     # 상장일이 가격 날짜 뒤 (다음 발행)
     assert late == without and bl["calls"] == 0
@@ -471,7 +480,8 @@ def test_daum_step_finds_a_bonus_and_does_not_hold_its_listing_day(monkeypatch):
     sp = {"splits": [], "splitsFrom": "2016-01-01"}
     out = F.kr_splits_step(sp, prev, kr, real_dart("020400"), dt.date(2026, 5, 8), [], px_date="2026-05-07", daum=fetch, bonus=True, bseed=[])
     info = out["splitsKr"]
-    assert info["dq"] == [] and [(x[0], x[1], x[3]) for x in info["bonus"]["held"]] == [("020400", "2026-04-10", "off")]
+    assert info["dq"] == [] and info["bonus"]["held"] == [] and info["bonus"]["new"] == [["020400", "2026-04-10", 2.0]]   # 2026-12-03 스위치 켬: 줄이에요
+    assert ["020400", "2026-04-10", 2.0] in out["splits"] and info["new"] == [["020400", "2026-04-10", 2.0]]
     assert not log.has("기준가는 아직 그대로예요")
     off = F.kr_splits_step(sp, prev, kr, real_dart("020400"), dt.date(2026, 5, 8), [], px_date="2026-05-07", daum=fetch)
     assert off["splitsKr"]["bonus"]["held"] == [] and off["splitsKr"]["dq"] == [["020400", "2026-05-06"]]
@@ -538,15 +548,26 @@ def test_gate_passes_a_clean_file_and_warns_on_a_bad_receipt(monkeypatch):
     assert F.kr_bonus_tau_floor(0.33, 2) < 1 - 0.333333 / 0.33 < 0 and F.kr_bonus_tau_floor(1.0, 0) == -1e-6
 
 
-def test_gate_keeps_the_old_rule_for_published_rows_and_warns_on_a_bonus_row_while_off(monkeypatch):
-    """1차 리뷰 Opus S2 · Fable S4b: splitsKr.rows 의 영수증 규칙은 main 그대로 (kr_split_receipt_ok 는 바뀌지 않았어요) · 스위치가 꺼졌는데 무상증자 줄의
-    영수증이 rows 에 있으면 따로 경고해요."""
-    rows, info = _clean_info(monkeypatch)
+def test_gate_reads_a_published_bonus_receipt_by_the_bonus_rule_and_warns_on_a_bonus_row_while_off(monkeypatch):
+    """2026-12-03 (스위치 켬 · 1차 리뷰 Opus S2 · Fable S4b 가 이 PR 에 남긴 일): splitsKr.rows 의 무상증자 영수증은 무상증자의 세 확인 (kr_bonus_receipt_ok ·
+    자동 확인의 자기주식 몫 5% 까지) 으로 봐요 — 맞는 영수증은 경고하지 않고, 틀린 영수증은 예전처럼 '세 확인 … 맞지 않는 영수증' 으로 경고해요. 분할
+    · 병합 영수증은 예전 규칙 그대로. 스위치가 꺼졌는데 무상증자 줄의 영수증이 rows 에 있으면 따로 경고해요."""
+    rows, info = _clean_info(monkeypatch)                                    # 스위치를 끈 실행 (held 'off' · rec 에 영수증)
     bad = json.loads(json.dumps(info))
     rec = bad["bonus"]["rec"][0]
     bad["rows"] = [rec]
     row, _ = _gate(bad, [rec[:3]])
-    assert row[1] is True and row[2] is True and "스위치가 꺼졌는데 실린 무상증자 줄 1" in row[3] and "세 확인(공시 상장일" in row[3]
+    assert row[1] is True and row[2] is True and "스위치가 꺼졌는데 실린 무상증자 줄 1" in row[3] and "세 확인(공시 상장일" not in row[3], row
+    rows_on, on = _clean_info(monkeypatch, on=True)                         # 켜진 실행: 두 줄 · 영수증이 rows 에
+    assert on["bonus"]["on"] is True and [x[3] for x in on["rows"]] == ["bonus", "bonus"] and len(rows_on) == 2
+    assert _gate(on, rows_on)[0][2] is False, _gate(on, rows_on)[0]           # 맞는 무상증자 영수증은 경고 없이 지나요
+    for change in ({"dl": on["rows"][0][1]}, {"px": 1.5}, {"rule": "split"}, {"x": 3.0}):  # 분할 규칙의 dl · 맞지 않는 기준가 · 분할 표시 · r ≠ 1 + x
+        b2 = json.loads(json.dumps(on))
+        b2["rows"][0][6].update(change)
+        row, _ = _gate(b2, rows_on)
+        assert row[2] is True and "세 확인(공시 상장일" in row[3], (change, row)
+    split = ["000010", "2026-03-03", 2.0, "split", "20260201000001", "doc", {"dl": "2026-03-03", "shr": 2.0, "px": 2.0, "rule": "split"}]
+    assert V.kr_split_receipt_ok(split) and not V.kr_split_receipt_ok(split[:3] + ["bonus"] + split[4:])   # 분할 영수증을 'bonus' 로 적으면 지나지 않아요
 
 
 def test_gate_warns_on_held_receipts_failures_and_recent_no_but_never_fails(monkeypatch):
@@ -569,8 +590,10 @@ def test_gate_warns_on_held_receipts_failures_and_recent_no_but_never_fails(monk
     assert _gate(old, rows)[0][2] is False                           # 무상증자 전 파일은 그대로
 
 
-def test_gate_splits_list_row_refuses_a_non_simple_ratio_so_odd_stays_held():
-    """관문 '주식 분할 목록 (splits)' (실패 줄 · 바꾸지 않았어요): 깨끗하지 않은 배율의 새 줄은 실패 — 그래서 'odd' 는 스위치를 켜도 싣지 않아요."""
+def test_gate_simple_ratio_itself_is_unchanged():
+    """관문 '주식 분할 목록 (splits)' (실패 줄) 의 깨끗한 분수 판정 simple_ratio 는 그대로예요: 1.6616554 는 깨끗하지 않아요. 2026-12-03 (Jack 답 3)
+    부터 그 줄은 splitsKr.rows 의 무상증자 영수증이 세 확인을 지나고 배율이 같은 한국 줄만 정확한 배율로 받아요 (simple_ratio 를 넓히지 않고,
+    validate_data.kr_bonus_exact · tests/test_kr_bonus_on.py)."""
     assert not V.simple_ratio(1.6616554) and V.simple_ratio(2.0) and V.simple_ratio(1.3)
 
 
@@ -651,12 +674,17 @@ def test_part_shares_from_a_bonus_are_sellable_in_ten_thousandths():
     assert got["five"]["ok"] is False and got["costB"] == [137200]                    # 7 × 19,600원 그대로
 
 
-def test_switch_pinned_off_until_jack_approves_a_bonus_line():
-    """기록 시트의 분할 줄 (C.rec.split "{date}에 주식 1주가 {r}주로 나뉘었어요. 그 전 기록은 나뉜 기준으로 맞춰 계산했어요.") 은 무상증자에 맞지 않아요
-    (주식이 나뉘지 않고 새 주식을 받아요 · 새 주식은 권리락 날이 아니라 상장일에 들어와요) — 스위치를 켜는 PR 이 무상증자 줄과 함께 이 고정을 바꿔요."""
-    assert F.KR_BONUS_ROWS_ON is False
+def test_switch_pinned_on_with_jacks_bonus_line():
+    """2026-12-03 (Jack 답 8, 그대로): "{날짜} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요." — 기록 시트의 분할
+    줄 (C.rec.split "…1주가 {r}주로 나뉘었어요…") 은 무상증자에 맞지 않아서 (주식이 나뉘지 않고 새 주식을 받아요) 이 줄이 승인될 때까지 꺼 뒀어요.
+    이제 켜져 있고, 그 줄이 copy 파일 · 승인 표에 그대로 있어요 (분할 줄도 그대로)."""
+    assert F.KR_BONUS_ROWS_ON is True
     copy = open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8").read()
     assert '"{date}에 주식 1주가 {r}주로 나뉘었어요. 그 전 기록은 나뉜 기준으로 맞춰 계산했어요."' in copy
+    line = "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요."
+    assert f'bonus: "{line}",   // chat (Jack, 2026-12-03, answer 8)' in copy
+    appr = open(os.path.join(ROOT, "docs", "tasks", "v18.3-approved-in-chat.md"), encoding="utf-8").read()
+    assert f"| `rec.bonus` | {line} | Jack, 2026-12-03 (answer 8" in appr
 
 
 def test_a_bonus_error_never_stops_the_split_step(monkeypatch):
