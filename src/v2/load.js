@@ -9,6 +9,7 @@ import { lateDays } from "./tradedays.js";
 import { detectFeatures, missingForBuild, CUSHION_ASSETS, setDataShape } from "./engine.js";
 import { R2022 } from "./y2022.js";
 import { setEpsBasis } from "./fix.js";
+import { fundBookOff } from "./fcur.js";
 
 // publishedAt must be a time we can read: without it we cannot tell whether the data is fresh, so the file is refused
 // like any other format problem (the load-failure message), never treated as fresh.
@@ -24,7 +25,7 @@ export const CHECKS = {
     && typeof d.asOf === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.asOf) && typeof d.publishedAt === "string" && Number.isFinite(Date.parse(d.publishedAt))),
 };
 
-// opts.signal: stops the requests (refetchNewer's timeout, when a page whose first load failed comes back into view).
+// opts.signal: stops the requests (loadFirst's time limit; refetchNewer's, when a page whose first load failed comes back into view).
 export async function loadAll(now, opts) {
   const o = opts && opts.signal ? { signal: opts.signal } : undefined;
   const [data, corp, macro] = await Promise.all([
@@ -33,6 +34,28 @@ export async function loadAll(now, opts) {
     loadJson("./macro.json", CHECKS.macro, o),
   ]);
   return resolveLoad({ data, corp, macro }, now);
+}
+
+// The live page's first load (main.jsx): loadAll with a time limit, FIRST_LOAD_TIMEOUT_MS (60 s, the same limit as disc.json's
+// and a return's fetch). PR #201 review, 2026-11-28: before it, a connection that never answered and never failed kept every
+// screen on the loading state (titles only, no cards and no message) for as long as the browser kept the request open.
+// One budget for the whole load, as refetchNewer's: once it passes, every request still out is stopped (AbortController),
+// so its answer can never arrive later. A stopped data.json or corp.json is a plain load failure (resolveLoad: the
+// load-failure message on every screen, the reason "not finished in 60 s" in the console: no answer yet, or one still
+// arriving; one more try on a return to view: returnWatch, and app.jsx gives a return made during the load its one fetch),
+// exactly as a network error; a stopped macro.json alone goes on without it, as when it fails to load.
+// A load that finishes inside the limit is unchanged (the timer is cleared). opts.timeoutMs: for tests. Without
+// AbortController there is no limit, as loadWithin (every browser that runs app.html has it).
+export async function loadFirst(now, opts = {}) {
+  const ms = opts.timeoutMs == null ? FIRST_LOAD_TIMEOUT_MS : opts.timeoutMs;
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  if (!ctrl) return loadAll(now);
+  const timer = setTimeout(() => ctrl.abort(new Error("not finished in " + Math.round(ms / 1000) + " s")), ms);
+  try {
+    return await loadAll(now, { signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // v19.1a: disc.json, only when a company page opens or (v19.3e) 홈 opens with a Korean stock held (the live page; app.jsx
@@ -161,8 +184,11 @@ const nOf = (a) => (Array.isArray(a) ? a.length : 0);
 const errText = (e) => String((e && e.message) || e);
 // A fetch made when a page comes back into view gives up after this long: one budget for the whole fetch (every file it
 // asks for, data.json first and then the others), not per request. A hung connection would otherwise keep every later
-// return from fetching. The first load has no such limit.
+// return from fetching. The first load has the same limit (FIRST_LOAD_TIMEOUT_MS, loadFirst; since 2026-11-28).
 export const REFETCH_TIMEOUT_MS = 60000;
+// The first load's limit (loadFirst): the same 60 s. Its own name so a test build can set it alone (tests/smoke_v2.py
+// load_limit_app); the shipped value is REFETCH_TIMEOUT_MS (tests/test_load_limit.py).
+export const FIRST_LOAD_TIMEOUT_MS = REFETCH_TIMEOUT_MS;
 // After a return's fetch that put nothing on screen (it failed, found no later publish, or found files from different
 // publishes), the next return does not fetch for this long: GitHub Pages lets data.json be cached for 10 minutes
 // (max-age=600), so a sooner fetch almost always gets the same copy.
@@ -355,6 +381,13 @@ export function resolveLoad({ data, corp, macro }, now, opts = {}) {
   }
   if (!macro.ok) console.warn("[v2] macro.json not loaded: " + macro.error + " (features that need it stay hidden)");
   const d = data.data, c = corp.data, m = macro.ok ? macro.data : null;
+  // 2026-11-27 (Jack, answer 12): a fund's PBR and the 가치 score made from it are never shown (fcur.js fundBookOff). The pipeline
+  // blanks them (data.json fundPb); a file published before that still carries them, so they are dropped here, named in the console.
+  const fundOff = fundBookOff(d.stocks);
+  if (fundOff.length && !opts.preview) {
+    console.warn(`[v2] PBR and value score (vz) dropped from ${fundOff.length} fund rows (a fund has no book value; the pipeline blanks `
+      + `them since the fundPb record, so this file was published before it): ${fundOff.slice(0, 30).join(", ")}${fundOff.length > 30 ? ` and ${fundOff.length - 30} more` : ""}`);
+  }
   // v19.1b: data.json with divCheck carries the exact dividend fields and the beta error band (engine.setDataShape). The
   // whole app reads this one file one way; a file without it keeps the earlier behaviour. The console line with the
   // counts is company.jsx logSplitGuard (once per load, in the browser).
