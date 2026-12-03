@@ -560,7 +560,7 @@ US_FCUR_SHOW = 10        # 관문 값 칸에 적는 티커 수 (나머지는 rep
 #   PER 은 Jack 의 줄 co.fcurNi · 남은 빈 칸은 #114 의 줄). 그래도 아직 False 예요: 바꿔 계산한 숫자의 줄 co.fcurTot ("재무제표가 {currency} 기준이라
 #   {md} 미국 장 마감 환율로 달러로 바꿔 계산했어요.") 을 Jack 이 승인하지 않았고, 그 줄 없이 숫자를 보이면 "고치거나 추정한 숫자는 무슨 일인지
 #   말한다" 는 규칙을 어겨요. 승인되면 그 문구를 넣고 이 한 줄을 True 로 바꿔요 (tests/test_us_fcur_tot_app.py 가 둘이 함께인지 봐요).
-US_FCUR_TOT_ON = False
+US_FCUR_TOT_ON = True
 US_FCUR_TOT_WARN = 1.5   # 경고: 회사 합계로 계산한 PER 이 야후 PER(그날 종가 기준)과, PER · PBR 이 지난 발행본(가격을 뺀 값)과 이만큼 넘게 다르면 이름을 적어요
 US_FCUR_TOT_DROP = 0.5   # 경고: 계산된 PER · PBR 수가 지난 발행본의 이 비율 아래로 줄면 (재무제표를 받지 못한 날 · 지난 발행본에 5곳 이상일 때)
 US_FCUR_TOT_DROP_MIN = 5
