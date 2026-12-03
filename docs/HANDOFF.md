@@ -299,6 +299,30 @@ push or manual run on a branch fails on purpose (its green would cover the PR's 
 can't read (event file, git) fails with a message. Replayed on past merges it flags #170, #171 and #172 (the misses of 11-22) and
 passes #173.
 
+**#181 (non-dollar filers from company totals), 2026-11-24, switch-on built 2026-11-27, switched ON 2026-12-03 with Jack's line (live
+from the first publish after the merge):** Jack's 11-13 "Next, within days" for the `fcur` companies (38: the 27 plus 11 of the 11-14 additions). The daily run computes
+PER = market value ÷ TTM net income and PBR = market value ÷ latest-quarter common equity (Yahoo statements, both converted at the Yahoo
+hourly rate at the US close, confirmed within 2% by ECOS's next Korean-morning row) and checks Yahoo's yield against dividends actually
+paid (published: Yahoo's figure, within 10%), writing everything to data.json `usFcurTot` with a reason for every blank; a warning-only
+gate row names disagreements once. Jack, 11-27: "#181: yes" (the #114 gate row, three tests and the app) and "Sony case: PER stays blank
+with "자료의 숫자가 회사 전체 재무제표와 맞지 않아서 비워 두었어요."". Built on the branch: the #114 row accepts, only with the switch on,
+numbers exactly equal to the record (`validate_data.us_fcur_tot_ok`, plus `vz` from an accepted PBR); `tests/test_us_fcur.py`'s three
+tests now cover the switch on too; the pipeline marks restored fields (`fcurTot`) and Sony-type PERs (`fcurNi`, any `niUnconfirmed`:
+Sony, Unilever); 2.0 handles each number on its own (`src/v2/fcur.js` `fcurBlankOf`): converted PER · PBR with the converted line once
+per section in the #114 places, Sony's PER "–" with `co.fcurNi`, other blanks with #114's line; 예전 뱁새 keeps #114's "–"
+(`src/repair.js` `fcurTotStrip`). Review round 1 of the switch-on (11-28, Opus + Fable): blocker fixed — the totals step now uses #176's split factor (a 4:1 split had left PER and PBR at a quarter, unnoticed); the switched-on gate row checks more (date, stale closes, currency, inputs, recomputed PER/PBR, market value = `cap`); FX on early-close days uses the 13:00 bar; Futu and H World checked against their filings. Round 2 (11-28, Fable): blocker fixed — with the switch on, a day without a confirmed rate (ECOS down, no FX bar, statements missing, `mc`/`cap` off, unknown currency) would have failed the whole publish because the gate asked rate, `mc` and `cap` of the yield too; now only PER/PBR marks need them (the yield keeps every other check). Also: ranges checked on the rounded value with the gate's own bounds (edge cases blank as `range`), an unknown split ratio (`sp_left`, splits unreadable) blanks as `split` with a loud count line, the list for Jack corrected (SAN, VOD, BZ get their yield back). Round 3 (11-28, Fable): no blocker, so the rounds stop; fixed: error texts in the record go through `pub_err` and `usFcurTot` is swept (one "KeyError: None …" could have stopped every publish, switch off too); a missing split column or a dropped split event after the details' anchor day also blanks as `split`; the step checks what it publishes with the gate's own `us_fcur_tot_ok` first (`selfChk`). Lists (종목 순위 가치, 주의할 점) show a converted PBR without the line, added to Jack's question. **Switched on 2026-12-03:** Jack approved the converted line (answer 6, verbatim): "재무제표가 {통화} 기준이라 {날짜} 환율을 적용해 미국
+달러로 바꿔 계산했어요." ("미국 달러", so it can't be confused with 대만·홍콩·캐나다 달러). It is `co.fcurTot` ("…{currency}…{md}…",
+e.g. "재무제표가 대만 달러 기준이라 12월 2일 환율을 적용해 미국 달러로 바꿔 계산했어요.") and `US_FCUR_TOT_ON = True`, in the same commit;
+two tests pin the shipped pair (both on, the line exactly Jack's). The switch-on's test edits (the 8 in the #181 test files that pinned the old "off": the off
+path now set explicitly, the shipped state tested both ways; the #181 gate rows say "스위치 켬 / 끔", not "켜짐", so the deploy
+gate's Daum data-deploy test, whose bare "켜짐" check would have met them, stays exactly as it was) are listed in the PR under 안전 규칙 변경. Files published
+before the merge carry no `usFcurTot` (made without this step), so the screens change from the first publish after it: what that
+publish should show is in the RUNBOOK ("First publish after switching on"). Still to do before the merge: the switch-on's fresh-eyes
+review and a `dry_run` on the branch. Open: the lists (종목 순위 가치, 주의할 점) show a converted PBR without the line; the relayed
+answer gives the line's words only, so they stay as built.
+Sample against SEC filings (11-25 close): Yahoo's totals equal the companies' own (13 of 14 to 0%), our method on their own totals
+matches their per-share figures within 3% for most (Toyota −10%: buyback; Alibaba +7%: share count, not verified), Enbridge (quarterly
+10-Qs) equal to the million. RUNBOOK "US companies not reporting in dollars: PER · PBR · yield from company totals".
 **US minimum sizes (#185, 2026-11-24; Jack 11-13: "v19.5b's US minimum sizes (25억원 of quarterly revenue, 100억원 of equity, at
 the day's rate) need a small data PR first"):**
 - **Data:** the daily run adds, for each US company with statements in dollars, the latest quarter's revenue and common equity
@@ -717,7 +741,7 @@ just stops blocking screen work.
     v19.7a → missing US stocks → v19.7b → v19.6f (in review by Dec 1, merged by Dec 10) → v19.6c, v19.6b, v19.6e,
     v19.6g → v19.4 → v19.6h.
   - Small follow-ups, none started: the CLAUDE.md "Choices I made" line; v19.5b's US 성장 line and US minimum sizes;
-    dark mode's six spots; PER, PBR and yield back for the 27 non-dollar filers from whole-company totals; Korean
+    dark mode's six spots; PER, PBR and yield back for the 27 non-dollar filers from whole-company totals (built behind a switch, #181, 11-24); Korean
     splits; the daily run split into a read-only job and a publishing job; the item 4 report and the
     dates-and-time-zones audit; the 3-year USD/KRW series' one-day lag; the 11-19 special-session row's source text
     (KRX confirmed 10:00–16:30 on 11-05).

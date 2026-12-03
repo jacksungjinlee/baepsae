@@ -22,9 +22,9 @@ import { CoMark } from "./logo.jsx";
 import { isCompany, ownCloses } from "./stocklist.js";
 import { todayD1 } from "./engine.js";
 import { signedPct } from "./deckcalc.js";
-import { closeLine } from "./cofmt.js";
-import { DayNote, FcurNote, PbrZeroNote, FgnCutNote, UnitChkNote, StmtCurNote, NoStmtNote, PrefNote, prefText, FundPbrNote } from "./fixnote.jsx";
-import { fcurBlank, fcurDyBlank, pbrZeroOf, fgnBlank, fundPbrOf } from "./fcur.js";
+import { closeLine, priceMd } from "./cofmt.js";
+import { DayNote, FcurNote, FcurTotNote, FcurTotLine, PbrZeroNote, FgnCutNote, UnitChkNote, StmtCurNote, NoStmtNote, PrefNote, prefText, FundPbrNote } from "./fixnote.jsx";
+import { fcurBlankOf, fcurDyBlank, fcurTotOf, pbrZeroOf, fgnBlank, fundPbrOf } from "./fcur.js";
 import { unitHeldFor, stmtNotWonFor, noStmtFor } from "./fix.js";
 import { divHiddenLine, DIV_HIDDEN_UI } from "./company.js";
 import { WATCH_MAX, WATCH_KINDS, WATCH_DEC, okWatchValue, watchOf, watchOrder, withWatchAdd, withWatchRemove, withWatchConds, watchSaveTime } from "./store.js";
@@ -67,7 +67,7 @@ function BlankWhy({ s, co, kinds }) {
   if (prefText(s)) out.push(<PrefNote key="pref" s={s} style={style} />);
   else {
     if (fundP) out.push(<FundPbrNote key="fund" s={s} style={style} />);
-    if ((pbr && fcurBlank(s)) || (dy && fcurDyBlank(s))) out.push(<FcurNote key="fcur" s={s} style={style} />);
+    if ((pbr && fcurBlankOf(s, "pbr")) || (dy && fcurDyBlank(s))) out.push(<FcurNote key="fcur" s={s} style={style} />);
     if (pbr && pbrZeroOf(s)) out.push(<PbrZeroNote key="pbr0" s={s} style={style} />);
     const fg = [...(pbr && fgnBlank(s, "pbr") ? ["pbr"] : []), ...(dy && fgnBlank(s, "dy") ? ["dy"] : [])];
     if (fg.length) out.push(<FgnCutNote key="fgn" s={s} fields={fg} style={style} />);
@@ -133,6 +133,9 @@ function WatchCard({ t, e, load, fresh, onCond, canEdit }) {
         </div>
       )}
       <BlankWhy s={s} co={co} kinds={sts.filter((x) => x.state === "blank").map((x) => x.k)} />
+      {/* #181 switch-on (2026-11-27): a PBR condition read on a PBR converted from whole-company totals: that line once */}
+      {s && sts.some((x) => x.k === "pbrBelow" && x.state !== "blank") && fcurTotOf(s).includes("pbr")
+        && <FcurTotNote s={s} md={priceMd(load, s)} fields={["pbr"]} style={{ marginTop: SPACE(2) }} />}
       {/* a 소액주주 yield on a chip (watch.js watchSmall): the company page's line for it, once, where the reason lines go */}
       {sts.some((x) => x.small) && C.co.div.smallLine && <Note data-ui-v2="div-small" style={{ marginTop: SPACE(2) }}>{C.co.div.smallLine}</Note>}
     </section>
@@ -160,7 +163,7 @@ export function parseCond(k, text, us) {
 }
 const typedOf = (k, v, us) => (v == null ? "" : k === "pxBelow" && !us ? String(Math.round(v)) : String(v));
 
-export function CondSheet({ open, store, setStoreData, onClose }) {
+export function CondSheet({ open, store, setStoreData, onClose, load }) {
   const { wide } = useLayout();
   const t = open && open.t;
   const e = t ? watchOf(store.data)[t] : null;
@@ -216,6 +219,10 @@ export function CondSheet({ open, store, setStoreData, onClose }) {
               {/* a US ETF or fund (Jack, 2026-11-27, answer 12): its PBR is never shown (fcur.js fundPbrOf), so the PBR field reads
                   정보 없음 (empty) or a 정보 없음 chip (typed); his line under it, once in the sheet (#203 reviews) */}
               {k === "pbrBelow" && <FundPbrNote s={open.s} style={{ marginTop: SPACE(1) }} />}
+              {/* a PBR converted from whole-company totals (#181 switch-on review S1): the card's line, once, under the PBR field,
+                  shown or typed, so the sheet never shows that PBR without it */}
+              {k === "pbrBelow" && now != null && load && fcurTotOf(open.s).includes("pbr")
+                && <FcurTotNote s={open.s} md={priceMd(load, open.s)} fields={["pbr"]} style={{ marginTop: SPACE(1) }} />}
               {/* a 소액주주 yield (watch.js watchSmall; #206 review S2): the card's line, once, under the 배당수익률 field */}
               {small && C.co.div.smallLine && <Note data-ui-v2="div-small" style={{ marginTop: SPACE(1) }}>{C.co.div.smallLine}</Note>}
               {Number.isNaN(v) && <Note tone="watch" data-ui-v2="watch-bad">{W().form.bad}</Note>}
@@ -270,7 +277,7 @@ export function WatchScreen({ load, store, setStoreData, pad, onBack, onAdd }) {
         </div>
         <Footer />
       </Page>
-      {cond && <CondSheet key={cond.t} open={cond} store={store} setStoreData={setStoreData} onClose={() => setCond(null)} />}
+      {cond && <CondSheet key={cond.t} open={cond} store={store} setStoreData={setStoreData} onClose={() => setCond(null)} load={load} />}
     </>
   );
 }
@@ -340,6 +347,8 @@ export function WatchHitRows({ hits, load, onOpen }) {
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink, { display: "block" })}>{hitTitle(h.s.nk || h.t)}</span>
           <span style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", marginTop: 2, wordBreak: "keep-all" })}>{hitText(h.k, h.v, h.val, usOf(h.s), !!h.small)}</span>
+          {/* #181 switch-on (review round 1 S2): a PBR condition hit on a PBR converted from whole-company totals: that line */}
+          {h.k === "pbrBelow" && fcurTotOf(h.s).includes("pbr") && <FcurTotLine s={h.s} md={priceMd(load, h.s)} fields={["pbr"]} />}
           {date && <span data-ui-v2="home-watch-date" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3, { display: "block" })}>{date}</span>}
         </span>
         <Icon name="chevronRight" size={18} tone="on" />
