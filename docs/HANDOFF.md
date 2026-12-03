@@ -7,7 +7,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-04 KST — read this first)
 
-**Holdings bought before an unconfirmed Korean split (#186 follow-up B, branch `claude/kr-split-holdings`, 2026-12-04; 2.0 screens
+**Holdings bought before an unconfirmed Korean split (#213, #186 follow-up B, branch `claude/kr-split-holdings`, 2026-12-04; 2.0 screens
 only, no pipeline or gate change; live once it merges):** Jack's answer 9 of 12-03 (verbatim): "yes, without the comma: "주식 수가
 크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."
 A Korean stock marked `spNo` (a split no DART filing confirms) has no `splits` row, so 2.0's records keep the old share count: a
