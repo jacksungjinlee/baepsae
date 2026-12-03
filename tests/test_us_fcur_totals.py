@@ -10,6 +10,7 @@ us_fcur_* 와 validate_data.py check_us_fcur_tot. (네트워크 없음 · 야후
   fcurNi, #114 줄은 기록과 똑같은 숫자만 받아요 (us_fcur_tot_ok). 꺼진 길을 보는 시험은 스위치를 직접 꺼요 (monkeypatch)
 - 회사 합계 기록의 관문 줄은 경고만 (실패하지 않아요)
 """
+import copy
 import datetime as dt
 import inspect
 import json
@@ -793,6 +794,24 @@ def test_gate_only_warns(data, pdata, mode, want, monkeypatch):
     monkeypatch.setattr(V, "US_FCUR_TOT_ON", False)       # 2026-12-03: 이 표는 꺼진 관문의 경우예요 (켜진 관문은 아래 시험)
     r = gate(data, pdata, mode).rows[0]
     assert r[3] == "WARN" and want in r[1], r
+
+
+def test_gate_only_warns_with_the_switch_on_too(monkeypatch):
+    """#181 켜기 리뷰 N3 (2026-12-03): 위 표의 경우를 켜진 관문(실은 상태)으로도 — 켜진 기록이면 그 숫자를 종목에 실은 모양으로 바꿔서. 모두
+    경고만 (실패 없음) · 같은 말. '스위치 기록 True' 만 켜진 관문에서는 다른 경고예요: 켜진 기록인데 종목 칸이 기록과 달라요."""
+    monkeypatch.setattr(V, "US_FCUR_TOT_ON", True)
+    cases = next(m.args[1] for m in test_gate_only_warns.pytestmark if m.name == "parametrize")
+    assert len(cases) == 15
+    for data, pdata, mode, want in cases:
+        d = copy.deepcopy(data)
+        rec = d.get("usFcurTot")
+        if want == "스위치 기록 True":
+            want = "스위치가 켜졌는데"
+        elif isinstance(rec, dict) and "on" in rec:
+            rec["on"] = True
+            d = on_stock(d)
+        r = gate(d, pdata, mode).rows[0]
+        assert r[3] == "WARN" and want in r[1], (want, r)
 
 
 @pytest.mark.parametrize("gate_on", [False, True])

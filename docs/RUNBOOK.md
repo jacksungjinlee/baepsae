@@ -2738,8 +2738,13 @@ and approved the converted line on 2026-12-03 (answer 6), so the switch and the 
   `tests/test_us_fcur_totals.py` (`test_shipped_switch_is_on_and_shared`) fail unless both are on and the line is exactly Jack's. 2.0
   still drops any converted number whose line it can't say (line `null`, a currency without a Korean name, no US close date:
   `src/v2/load.js`). **To turn it off again** (Jack decides: it changes what users see): set `US_FCUR_TOT_ON = False` and `co.fcurTot`
-  back to `null` in the same PR; the two shipped-state tests above change with it, listed under 안전 규칙 변경. The data already
-  published keeps its numbers until the next publish, and 2.0 drops them at load once the line is `null`.
+  back to `null` in the same PR; the two shipped-state tests above change with it, listed under 안전 규칙 변경. **That PR (or a
+  revert of #181) does not go live by itself:** the deploy checks the data branch's files with `validate_data.py --live` first, and
+  with the switch off the #114 row FAILs on a file published with it on (the numbers are back in the fields: "남은 칸 n"), so the
+  deploy stops and the watchdog's site check alarms. Users keep the switched-on build with its line meanwhile, so nothing wrong is
+  shown. Never loosen the row to get past this. After merging, start a data run by hand (Actions → 시세 데이터 갱신 → Run workflow,
+  `dart=cache`, outside 03:40–08:30 KST; a manual run skips the already-published check): its publish blanks the numbers again with
+  the off code, and the deploy that follows passes. Only then do 2.0's screens change.
 - **First publish after switching on** (the first daily run after the merge; files published before it were made by a pipeline
   without this step, so they carry no `usFcurTot` and the screens show "–" with #114's line until then):
   - the log's "· 달러 아닌 재무제표 …곳: PER n / PBR n / 배당 n 되살림 … — 스위치 켜짐: 종목 칸에 실었어요" (an in-memory run on the

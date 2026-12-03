@@ -163,7 +163,7 @@ export function parseCond(k, text, us) {
 }
 const typedOf = (k, v, us) => (v == null ? "" : k === "pxBelow" && !us ? String(Math.round(v)) : String(v));
 
-export function CondSheet({ open, store, setStoreData, onClose }) {
+export function CondSheet({ open, store, setStoreData, onClose, load }) {
   const { wide } = useLayout();
   const t = open && open.t;
   const e = t ? watchOf(store.data)[t] : null;
@@ -219,6 +219,10 @@ export function CondSheet({ open, store, setStoreData, onClose }) {
               {/* a US ETF or fund (Jack, 2026-11-27, answer 12): its PBR is never shown (fcur.js fundPbrOf), so the PBR field reads
                   정보 없음 (empty) or a 정보 없음 chip (typed); his line under it, once in the sheet (#203 reviews) */}
               {k === "pbrBelow" && <FundPbrNote s={open.s} style={{ marginTop: SPACE(1) }} />}
+              {/* a PBR converted from whole-company totals (#181 switch-on review S1): the card's line, once, under the PBR field,
+                  shown or typed, so the sheet never shows that PBR without it */}
+              {k === "pbrBelow" && now != null && load && fcurTotOf(open.s).includes("pbr")
+                && <FcurTotNote s={open.s} md={priceMd(load, open.s)} fields={["pbr"]} style={{ marginTop: SPACE(1) }} />}
               {/* a 소액주주 yield (watch.js watchSmall; #206 review S2): the card's line, once, under the 배당수익률 field */}
               {small && C.co.div.smallLine && <Note data-ui-v2="div-small" style={{ marginTop: SPACE(1) }}>{C.co.div.smallLine}</Note>}
               {Number.isNaN(v) && <Note tone="watch" data-ui-v2="watch-bad">{W().form.bad}</Note>}
@@ -273,7 +277,7 @@ export function WatchScreen({ load, store, setStoreData, pad, onBack, onAdd }) {
         </div>
         <Footer />
       </Page>
-      {cond && <CondSheet key={cond.t} open={cond} store={store} setStoreData={setStoreData} onClose={() => setCond(null)} />}
+      {cond && <CondSheet key={cond.t} open={cond} store={store} setStoreData={setStoreData} onClose={() => setCond(null)} load={load} />}
     </>
   );
 }

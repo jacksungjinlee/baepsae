@@ -30,8 +30,8 @@ export function fcurOf(s) {
 // whole-company totals (PER = market value ÷ the last four quarters' net income, PBR = market value ÷ the latest quarter's equity,
 // both converted at the exchange rate of the US close; the yield is Yahoo's, checked against the dividends actually paid), checked
 // by the gate against data.json usFcurTot (validate_data.us_fcur_tot_ok). Only a number that is there counts (never 0 or below).
-// The PER and PBR are converted numbers: wherever one shows, the line co.fcurTot ("재무제표가 {currency} 기준이라 {md} 미국 장 마감
-// 환율로 달러로 바꿔 계산했어요.", waiting for Jack) sits under it once per section, in the places of the #114 line. The yield is
+// The PER and PBR are converted numbers: wherever one shows, the line co.fcurTot ("재무제표가 {currency} 기준이라 {md} 환율을 적용해
+// 미국 달러로 바꿔 계산했어요.", Jack 2026-12-03, answer 6) sits under it once per section, in the places of the #114 line. The yield is
 // dollars ÷ dollars and Yahoo's own figure, so it takes no line. While co.fcurTot is missing the app never sees these numbers at all
 // (src/repair.js fcurTotStrip, from src/v2/load.js): no converted number without its line.
 export const FCUR_TOT_CONV = ["per", "pbr"];

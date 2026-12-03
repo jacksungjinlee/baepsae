@@ -330,3 +330,27 @@ def test_the_two_more_places_say_the_line_once():
         off: { pick: count(off.pick, TOT_WORDS), hit: count(off.hit, TOT_WORDS) } };""")
     assert got["on"] == {"pick": 1, "asml": 0, "hit": 1}, got["on"]                        # ASML: PBR 이 빈 칸 · 배당 조건 줄에는 없어요
     assert got["off"] == {"pick": 0, "hit": 0}
+
+
+def test_the_condition_sheet_says_the_line_under_a_converted_pbr():
+    """#181 켜기 리뷰 S1 (2026-12-03): 관심 종목 조건 시트 (watch.jsx CondSheet) 의 PBR 칸이 회사 합계로 바꿔 계산한 PBR 을 보여 주면 (빈 칸의
+    '지금 7.79배' 든, 적은 값의 칩이든) 그 칸 밑에 그 줄을 한 번 — 카드에 PBR 조건이 아직 없어도. PBR 이 빈 칸인 회사 (ASML) · 문구가 null 이면 없어요."""
+    got = run("""
+      const keep = C2.co.fcurTot;
+      const conv = TOT_LINE.split('{currency}').join('대만 달러').split('{md}').join('10월 30일');
+      const sheet = (t, conds) => { const s = LOAD.byT.get(t); return renderToStaticMarkup(h(WJ.CondSheet, { open: { t, name: s.nk, s, us: true },
+        store: { key: 'k', data: { v: 1, decks: [], watch: { [t]: { at: '2026-11-01', ts: 1, conds } } }, writable: true },
+        setStoreData() {}, onClose() {}, load: LOAD })); };
+      const draw = () => ({ empty: sheet('TSM', []), typed: sheet('TSM', [{ k: 'pbrBelow', v: 10 }]), dy: sheet('TSM', [{ k: 'dyAtLeast', v: 1 }]),
+        asml: sheet('ASML', []) });
+      C2.co.fcurTot = TOT_LINE;
+      const on = draw();
+      C2.co.fcurTot = null;
+      const off = draw();
+      C2.co.fcurTot = keep;
+      out = { on: Object.fromEntries(Object.entries(on).map(([k, v]) => [k, count(v, conv)])),
+        off: Object.fromEntries(Object.entries(off).map(([k, v]) => [k, count(v, TOT_WORDS)])),
+        now: text(on.empty).includes('지금 7.79배'), field: /data-k="pbrBelow"[\\s\\S]*data-ui-v2="fcur-tot"[\\s\\S]*data-k="dyAtLeast"/.test(on.empty) };""")
+    assert got["on"] == {"empty": 1, "typed": 1, "dy": 1, "asml": 0}, got["on"]
+    assert got["off"] == {"empty": 0, "typed": 0, "dy": 0, "asml": 0}, got["off"]
+    assert got["now"] and got["field"], got                                      # the line sits in the PBR field, before the 배당수익률 field
