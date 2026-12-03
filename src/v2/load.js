@@ -383,7 +383,7 @@ export function resolveLoad({ data, corp, macro }, now, opts = {}) {
   }
   if (!macro.ok) console.warn("[v2] macro.json not loaded: " + macro.error + " (features that need it stay hidden)");
   const d = data.data, c = corp.data, m = macro.ok ? macro.data : null;
-  // #181 (Jack, 2026-11-27): no converted number without its line. While co.fcurTot waits for Jack (null), a file that carries PER ·
+  // #181 (Jack, 2026-11-27): no converted number without its line. If co.fcurTot is null (it was until Jack's 2026-12-03 yes), a file that carries PER ·
   // PBR · 배당수익률 from whole-company totals (data.json fcurTot: the pipeline's switch on) is read as #114 left it ("–" with the
   // currency line): src/repair.js fcurTotStrip. Said once per load with the count.
   // Review round 1 nit (2026-11-28): the same when the line could not be said for a stock: its currency has no Korean name (MYR is

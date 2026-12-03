@@ -5,15 +5,16 @@ us_fcur_* 와 validate_data.py check_us_fcur_tot. (네트워크 없음 · 야후
 - PER = 시가총액 ÷ 지난 4분기 순이익 · PBR = 시가총액 ÷ 최근 분기 자본 (둘 다 그 통화 금액을 미국 종가 시각의 환율로 달러로)
 - 순이익은 두 길이 맞아야 · 자본 · 순이익은 최근 보고 분기 것이어야 · 환율은 야후(미국 종가 시각 1시간 봉) × ECOS 가 맞아야 · 아니면 빈 칸과 까닭
 - 배당수익률은 실제 배당의 주기가 고르고 야후 배당수익률과 맞을 때만, 싣는 값은 야후의 것 (2026-11-27) · 0% 는 #114 규칙 그대로
-- 스위치 validate_data.US_FCUR_TOT_ON 이 꺼져 있으면(지금) 종목 칸은 #114 그대로 빈 칸 · 기록(usFcurTot)과 관문 경고만
-- 켜면 (Jack 2026-11-27 "#181: yes" · 바꿔 계산한 줄 co.fcurTot 이 승인되면): 숫자를 종목에 싣고 fcurTot · Sony 는 fcurNi, #114 줄은 기록과
-  똑같은 숫자만 받아요 (us_fcur_tot_ok)
+- 스위치 validate_data.US_FCUR_TOT_ON 이 꺼져 있으면 종목 칸은 #114 그대로 빈 칸 · 기록(usFcurTot)과 관문 경고만
+- 켜면 (Jack 2026-11-27 "#181: yes" · 바꿔 계산한 줄 co.fcurTot 은 2026-12-03 승인 · 지금 켜져 있어요): 숫자를 종목에 싣고 fcurTot · Sony 는
+  fcurNi, #114 줄은 기록과 똑같은 숫자만 받아요 (us_fcur_tot_ok). 꺼진 길을 보는 시험은 스위치를 직접 꺼요 (monkeypatch)
 - 회사 합계 기록의 관문 줄은 경고만 (실패하지 않아요)
 """
 import datetime as dt
 import inspect
 import json
 import os
+import re
 import sys
 import types
 
@@ -435,8 +436,18 @@ def test_switch_on_puts_checked_numbers_on_the_stock_and_marks_them(monkeypatch)
     assert rep.rows[0][3] == "FAIL" and rep.rows[0][1].startswith("4곳 (EUR 2 · CNY 1 · TWD 1) · 남은 칸 4 (예: TSM.per, TSM.pbr, TSM.dy, TSM.vz)") and "회사 합계" not in rep.rows[0][1]
 
 
-def test_shipped_switch_is_off_and_shared():
-    assert V.US_FCUR_TOT_ON is False and F.US_FCUR_TOT_ON is V.US_FCUR_TOT_ON
+# Jack, 2026-12-03 (answer 6, 그대로): 바꿔 계산한 숫자의 줄. 스위치와 이 줄은 함께 켜져요 (둘 다 또는 둘 다 아님 · 앱 쪽은 tests/test_us_fcur_tot_app.py)
+TOT_LINE = "재무제표가 {currency} 기준이라 {md} 환율을 적용해 미국 달러로 바꿔 계산했어요."
+
+
+def test_shipped_switch_is_on_and_shared():
+    # 2026-12-03 (#181 켜기): 예전 이름 test_shipped_switch_is_off_and_shared — 실은 상태가 꺼짐 → 켜짐 (Jack 의 줄과 함께)
+    assert V.US_FCUR_TOT_ON is True and F.US_FCUR_TOT_ON is V.US_FCUR_TOT_ON
+    with open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8") as f:
+        got = re.findall(r'^\s*fcurTot:\s*(null|"[^"\n]*")\s*,', f.read(), re.M)
+    assert len(got) == 1, got
+    assert (got[0] != "null") == V.US_FCUR_TOT_ON                                      # 둘 다 또는 둘 다 아님
+    assert got[0] == json.dumps(TOT_LINE, ensure_ascii=False)                         # 실은 줄은 승인된 문구 그대로
     assert F.US_FCUR_TOT_FIELDS == ("per", "pbr", "dy")
     assert "mostRecentQuarter" in F.US_INFO_KEYS and F.US_INFO_SCHEMA == 3            # 칸만 더하고 모양 표시는 그대로
 
@@ -673,6 +684,7 @@ def test_fetch_us_writes_the_record_and_keeps_114_blanks(tmp_path, monkeypatch):
     monkeypatch.setattr(F, "us_fcur_ecos_rows", lambda c, d: [[d.isoformat(), 33.0]])
     lines = []
     monkeypatch.setattr(F, "log", lines.append)
+    monkeypatch.setattr(F, "US_FCUR_TOT_ON", False)          # 2026-12-03: 꺼진 길 (실은 상태는 켜짐 — 아래 시험)
     us, *_rest, meta = F.fetch_us(today - dt.timedelta(days=500), today, 0.03)
     tsm = {r["t"]: r for r in us}["TSM"]
     assert tsm["fcur"] == "TWD" and not any(k in tsm for k in ("per", "pbr", "dy", "fcurTot"))
@@ -683,6 +695,33 @@ def test_fetch_us_writes_the_record_and_keeps_114_blanks(tmp_path, monkeypatch):
     assert row["why"]["dy"] == "divNoRecord"                                           # 가짜 다운로드에 배당 칸이 없어요
     assert any(x.startswith("· 달러 아닌 재무제표 1곳: PER 1 / PBR 1 / 배당 0 되살림") for x in lines), lines
     json.dumps(rec, allow_nan=False)
+
+
+def test_fetch_us_puts_the_checked_numbers_back_when_on(tmp_path, monkeypatch):
+    """2026-12-03 (#181 켜기 · 실은 상태): 위 시험과 같은 가짜 야후 (fake_us) 로, 스위치가 켜진 fetch_us 는 기록의 PER · PBR 을 TSM 칸에 그대로
+    싣고 fcurTot 로 표시해요 (배당 기록이 없어 배당수익률은 빈 칸) · 기록은 on True · 로그는 '스위치 켜짐' · 관문의 두 줄은 그 파일을 받아요
+    (#114 줄 PASS · 회사 합계 숫자를 실은 곳 1, 경고 줄에 '어긋난 줄' · '스위치 기록' 없음). 스위치를 꺼 둔 실행은 위 시험이 봐요 (#114 그대로)."""
+    today = dt.date(2026, 11, 12)
+    lines = fake_us(monkeypatch, tmp_path, today, splits_col={})
+    monkeypatch.setattr(F, "US_FCUR_TOT_ON", True)
+    monkeypatch.setattr(V, "US_FCUR_TOT_ON", True)
+    us, _bench, _fx, fx_last, _vol, meta = F.fetch_us(today - dt.timedelta(days=500), today, 0.03)
+    tsm = {r["t"]: r for r in us}["TSM"]
+    rec = meta["usFcurTot"]
+    row = rec["rows"]["TSM"]
+    assert rec["on"] is True and rec["d"] == meta["usPxDate"] and row["why"] == {"dy": "divNoRecord"}
+    assert tsm["fcurTot"] == ["per", "pbr"] and (tsm["per"], tsm["pbr"]) == (row["per"], row["pbr"]) and "dy" not in tsm
+    assert row["pbr"] == round(row["mc"] / (6997.9e9 / row["fx"]), 2) and row["per"] == round(row["mc"] / (2527.57e9 / row["fx"]), 1)
+    assert "fcurNi" not in tsm
+    head = next(x for x in lines if x.startswith("· 달러 아닌 재무제표 1곳"))
+    assert head.startswith("· 달러 아닌 재무제표 1곳: PER 1 / PBR 1 / 배당 0 되살림") and head.endswith(" — 스위치 켜짐: 종목 칸에 실었어요"), head
+    json.dumps(rec, allow_nan=False)
+    data_json = {"stocks": us, "usFcurTot": rec, "usPxDate": meta["usPxDate"], "fx": round(fx_last, 1)}
+    rep = V.Report()
+    V.check_us_fcur(rep, V.us_stocks(data_json), rec, data_json["usPxDate"], data_json["fx"])
+    assert rep.rows[0][3] == "PASS" and rep.rows[0][1] == "1곳 (TWD 1) · 남은 칸 0 · 회사 합계 숫자를 실은 곳 1 (usFcurTot 과 같음)", rep.rows
+    r = gate(data_json).rows[0]
+    assert "어긋난 줄" not in r[1] and "스위치 기록" not in r[1] and "스위치 켜짐" in r[1], r
 
 
 # ── 관문 (경고만) ────────────────────────────────────────────
@@ -703,11 +742,29 @@ def gdata(rows=None, **kw):
             "usFcurTot": rec}
 
 
-def test_gate_passes_a_clean_record():
-    r = gate(gdata()).rows[0]                    # 야후 PBR 61.2 (#114 가 비운 그 숫자) 는 맞춰 보지 않아요 — 늘 어긋나니까요
-    assert r[3] == "PASS" and r[1].startswith("1곳 · PER 1 · PBR 1 · 배당 1 계산됨 · 빈 칸 0 · 스위치 꺼짐")
+def on_stock(data):
+    """2026-12-03 (#181 켜기): 켜진 날의 깨끗한 모양 — 기록을 on True 로 하고 줄의 0 보다 큰 숫자(per · pbr · dy)를 종목 칸에 그대로 싣고 fcurTot 로
+    표시해요 (파이프라인이 켜진 날 쓰는 모양 · test_switch_on_puts_checked_numbers_on_the_stock_and_marks_them)."""
+    rec = data["usFcurTot"]
+    rec["on"] = True
+    for s in data["stocks"]:
+        row = rec["rows"].get(s["t"])
+        if isinstance(row, dict):
+            got = [f for f in V.US_FCUR_TOT_FIELDS if isinstance(row.get(f), (int, float)) and row[f] > 0]
+            s.update({f: row[f] for f in got}, fcurTot=got)
+    return data
+
+
+# 2026-12-03 (#181 켜기): 꺼진 관문 + 꺼진 기록 (예전 그대로) · 켜진 관문(실은 상태) + 켜진 기록과 그 숫자를 실은 종목 — 둘 다 깨끗하면 통과
+@pytest.mark.parametrize("on", [False, True])
+def test_gate_passes_a_clean_record(on, monkeypatch):
+    monkeypatch.setattr(V, "US_FCUR_TOT_ON", on)
+    clean = (lambda: on_stock(gdata())) if on else gdata
+    r = gate(clean()).rows[0]                    # 야후 PBR 61.2 (#114 가 비운 그 숫자) 는 맞춰 보지 않아요 — 늘 어긋나니까요
+    assert r[3] == "PASS" and r[1].startswith("1곳 · PER 1 · PBR 1 · 배당 1 계산됨 · 빈 칸 0 · 스위치 " + ("켜짐" if on else "꺼짐")), r
+    assert r[2].endswith("스위치 켜짐)" if on else "스위치 꺼짐: 종목 칸은 #114 그대로 빈 칸)"), r
     same = {"usFcurTot": {"rows": {"TSM": {"px": 300.0, "pbr": 7.33, "per": 20.3}}}}   # 지난 발행본: 가격만 바뀜
-    assert gate(gdata(), same).rows[0][3] == "PASS"
+    assert gate(clean(), same).rows[0][3] == "PASS"
 
 
 @pytest.mark.parametrize("data, pdata, mode, want", [
@@ -732,9 +789,21 @@ def test_gate_passes_a_clean_record():
     ({"stocks": [{"t": "TSM", "cls": "us", "fcur": "TWD", "price": 318.71}]}, None, "publish", "기록 없음"),
     ({"stocks": [], "usFcurTot": ["broken"]}, None, "live", "기록 모양이 틀림"),
 ])
-def test_gate_only_warns(data, pdata, mode, want):
+def test_gate_only_warns(data, pdata, mode, want, monkeypatch):
+    monkeypatch.setattr(V, "US_FCUR_TOT_ON", False)       # 2026-12-03: 이 표는 꺼진 관문의 경우예요 (켜진 관문은 아래 시험)
     r = gate(data, pdata, mode).rows[0]
     assert r[3] == "WARN" and want in r[1], r
+
+
+@pytest.mark.parametrize("gate_on", [False, True])
+def test_gate_warns_when_the_record_switch_is_not_the_gates(gate_on, monkeypatch):
+    """2026-12-03 (#181 켜기): 기록의 스위치(on)가 관문의 스위치와 다르면 경고 — 꺼진 관문에 켜진 기록 (위 표의 '스위치 기록 True') · 켜진
+    관문(실은 상태)에 꺼진 기록 (켜기 전에 만든 파일). 같으면 그 경고는 없어요 (켜진 쪽은 기록의 숫자를 실은 깨끗한 모양)."""
+    monkeypatch.setattr(V, "US_FCUR_TOT_ON", gate_on)
+    r = gate(gdata(on=not gate_on)).rows[0]
+    assert r[3] == "WARN" and f"스위치 기록 {not gate_on} ≠ 관문 {gate_on}" in r[1], r
+    r = gate(on_stock(gdata()) if gate_on else gdata()).rows[0]
+    assert r[3] == "PASS" and "스위치 기록" not in r[1], r
 
 
 def test_gate_reads_old_files_quietly_on_site_checks():
@@ -742,12 +811,19 @@ def test_gate_reads_old_files_quietly_on_site_checks():
     assert r[3] == "PASS" and "이 기록 전의 파일" in r[1]
 
 
-def test_gate_names_the_same_company_only_once():
+@pytest.mark.parametrize("on", [False, True])             # 2026-12-03: 꺼진 관문 · 켜진 관문 (실은 상태 · 켜진 기록과 그 숫자를 실은 종목)
+def test_gate_names_the_same_company_only_once(on, monkeypatch):
+    monkeypatch.setattr(V, "US_FCUR_TOT_ON", on)
     far = {"TSM": {"cur": "TWD", "px": 318.71, "per": 21.6, "pbr": 7.79, "y": [40.0, 7.8, None], "why": {}}}
-    r = gate(gdata(rows=far), {"usFcurTot": {"rows": {"TSM": {"px": 300.0, "per": 20.3, "pbr": 7.33, "y": [38.0, 7.3, None], "why": {}}}}}).rows[0]
-    assert r[3] == "PASS" and "이름 1 (지난 발행본에도 있던 1 은 경고하지 않음)" in r[1]       # FUTU · HTHT 처럼 날마다 같은 이름
+
+    def mk():
+        d = gdata(rows={t: dict(r) for t, r in far.items()})
+        return on_stock(d) if on else d
+    r = gate(mk(), {"usFcurTot": {"rows": {"TSM": {"px": 300.0, "per": 20.3, "pbr": 7.33, "y": [38.0, 7.3, None], "why": {}}}}}).rows[0]
+    assert r[3] == "PASS" and "이름 1 (지난 발행본에도 있던 1 은 경고하지 않음)" in r[1], r   # FUTU · HTHT 처럼 날마다 같은 이름
     rep = V.Report()
-    V.check_us_fcur_tot(rep, gdata(rows=far), V.us_stocks(gdata()), None)
+    d = mk()
+    V.check_us_fcur_tot(rep, d, V.us_stocks(d), None)
     assert rep.details and "TSM PER 21.6 ↔ 야후 40.0" in rep.details[0][1]            # 이름은 늘 detail 에
 
 
@@ -834,8 +910,8 @@ def test_anything_off_the_record_still_fails_the_114_row(change, monkeypatch):
     assert rep.rows[0][3] == "FAIL"
 
 
-def test_the_114_row_is_unchanged_while_the_switch_is_off():
-    assert V.US_FCUR_TOT_ON is False
+def test_the_114_row_is_unchanged_while_the_switch_is_off(monkeypatch):
+    monkeypatch.setattr(V, "US_FCUR_TOT_ON", False)       # 2026-12-03: 꺼진 길을 직접 (실은 상태는 켜짐: test_shipped_switch_is_on_and_shared)
     rec, s = on_pair()
     assert V.us_fcur_tot_ok(s, rec, PD, FXW) == set()
     rep = V.Report()

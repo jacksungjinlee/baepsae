@@ -98,8 +98,8 @@ export function fcurText(s, line, names) {
 export const fcurRowsBlank = (s, rows) => !!fcurOf(s) && (rows || []).some((r) => r && FCUR_CARDS.includes(r.id) && r.blank
   && fcurBlankOf(s, r.id === "value" ? "pbr" : "dy"));
 
-// The converted-number line (#181 switch-on) for this stock, or null: line = the copy's co.fcurTot ("…{currency}…{md}…", null while it
-// waits for Jack), names = co.curName, md = the US close date the price and the rate are from ("11월 20일"), fields = the numbers this
+// The converted-number line (#181 switch-on) for this stock, or null: line = the copy's co.fcurTot ("…{currency}…{md}…", Jack
+// 2026-12-03; null before), names = co.curName, md = the US close date the price and the rate are from ("11월 20일"), fields = the numbers this
 // section shows (default PER and PBR). Only when one of them is a converted number (fcurTotOf ∩ FCUR_TOT_CONV); never without the
 // currency's Korean name or the date (no line with an empty slot or a raw code).
 export function fcurTotText(s, line, names, md, fields = FCUR_TOT_CONV) {

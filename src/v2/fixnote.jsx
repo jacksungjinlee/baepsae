@@ -145,10 +145,11 @@ export function FcurNote({ s, style }) {
   return text ? <Note data-ui-v2="fcur" data-cur={fcurOf(s)} style={style}>{text}</Note> : null;
 }
 
-// FcurTotNote (#181 switch-on, Jack 2026-11-27; the words wait for his yes): "재무제표가 {currency} 기준이라 {md} 미국 장 마감 환율로 달러로
-// 바꿔 계산했어요." once under a section that shows a PER or PBR the pipeline computed from whole-company totals (data.json fcurTot,
-// src/v2/fcur.js fcurTotText). md: the US close date of the price and the rate (cofmt.priceMd). fields: the numbers the section shows
-// (default PER and PBR). Nothing while co.fcurTot is null (and then the app has dropped those numbers: src/repair.js fcurTotStrip).
+// FcurTotNote (#181 switch-on, Jack 2026-11-27; the words approved 2026-12-03, answer 6): "재무제표가 {currency} 기준이라 {md} 환율을
+// 적용해 미국 달러로 바꿔 계산했어요." once under a section that shows a PER or PBR the pipeline computed from whole-company totals
+// (data.json fcurTot, src/v2/fcur.js fcurTotText). md: the US close date of the price and the rate (cofmt.priceMd). fields: the numbers
+// the section shows (default PER and PBR). Nothing if co.fcurTot is ever null (and then the app has dropped those numbers:
+// src/repair.js fcurTotStrip).
 export const fcurTotNoteText = (s, md, fields) => fcurTotText(s, C.co.fcurTot, C.co.curName, md, fields);
 export function FcurTotNote({ s, md, fields, style }) {
   const text = fcurTotNoteText(s, md, fields);

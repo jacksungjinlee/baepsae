@@ -4,12 +4,12 @@ src/v2/fcur.js fcurTotOf · fcurNiOf · fcurBlankOf · fcurTotText · fcurTotRow
 src/repair.js fcurTotStrip · src/v2/load.js resolveLoad · 회사 페이지 (요약 · 가치 탭 · 가치 자세히 · 배당 탭) · 두 종목 비교 칸.
 
 - data.json fcurTot (켜진 날 파이프라인이 다시 실은 칸) · fcurNi (두 순이익이 맞지 않아 비운 PER — Sony).
-- 바꿔 계산한 PER · PBR 밑에는 영역마다 한 번 "재무제표가 {currency} 기준이라 {md} 미국 장 마감 환율로 달러로 바꿔 계산했어요." (co.fcurTot ·
-  Jack 의 승인을 기다려요: 문구 파일에서는 null). 배당수익률은 달러 ÷ 달러 · 야후 값이라 그 줄이 없어요.
+- 바꿔 계산한 PER · PBR 밑에는 영역마다 한 번 "재무제표가 {currency} 기준이라 {md} 환율을 적용해 미국 달러로 바꿔 계산했어요." (co.fcurTot ·
+  Jack 2026-12-03 승인, answer 6). 배당수익률은 달러 ÷ 달러 · 야후 값이라 그 줄이 없어요.
 - Sony 의 PER: '–' 밑에 Jack 의 줄 "자료의 숫자가 회사 전체 재무제표와 맞지 않아서 비워 두었어요." (co.fcurNi · 2026-11-27 승인).
 - 남은 빈 칸: #114 의 통화 줄 그대로. 스위치가 꺼진 데이터(fcurTot 없음)는 예전과 한 글자도 다르지 않아요 (tests/test_us_fcur_app.py 그대로).
-- 그 줄의 문구가 없으면(null) 앱은 그 숫자를 보지 않아요 (resolveLoad → fcurTotStrip) · 예전 뱁새는 늘 #114 그대로 ('–').
-- 스위치(validate_data.US_FCUR_TOT_ON)와 문구(co.fcurTot)는 함께 켜져요 — 하나만 켜지면 이 시험이 걸려요.
+- 그 줄의 문구가 없으면(null) 앱은 그 숫자를 보지 않아요 (resolveLoad → fcurTotStrip · 시험은 null 을 직접 넣어 봐요) · 예전 뱁새는 늘 #114 그대로 ('–').
+- 스위치(validate_data.US_FCUR_TOT_ON)와 문구(co.fcurTot)는 함께 켜져요 — 하나만 켜지면 이 시험이 걸려요. 2026-12-03 부터 둘 다 켜져 있어요.
 """
 import json
 import os
@@ -29,8 +29,10 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node 가 없어요")
 MODS = {"R": "src/repair.js", "FC": "src/v2/fcur.js", "FN": "src/v2/fixnote.jsx", "CO": "src/v2/company.jsx", "CP": "src/copy/v2.js",
         "L": "src/v2/load.js", "CM": "src/v2/compare.jsx", "PK": "src/v2/pick.jsx", "WJ": "src/v2/watch.jsx"}
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
-# Jack 이 아직 승인하지 않은 줄 (2026-11-27 설계 채팅 초안 그대로 · docs/tasks/v18.3-new-strings-pending.md) — 시험 안에서만 넣어 봐요
-DRAFT = "재무제표가 {currency} 기준이라 {md} 미국 장 마감 환율로 달러로 바꿔 계산했어요."
+# Jack 이 승인한 줄 (2026-12-03, answer 6, 그대로 · docs/tasks/v18.3-approved-in-chat.md) — 실은 co.fcurTot 이 이 줄과 똑같아야 해요
+# (test_the_switch_and_the_line_go_together). 2026-11-27 초안 "… {md} 미국 장 마감 환율로 달러로 …" 은 "미국 달러" 로 바뀌었어요 (대만 · 홍콩 · 캐나다 달러와 헷갈리지 않게)
+TOT_LINE = "재무제표가 {currency} 기준이라 {md} 환율을 적용해 미국 달러로 바꿔 계산했어요."
+TOT_WORDS = "환율을 적용해 미국 달러로 바꿔 계산했어요"    # 줄이 없어야 하는 곳에서 세는 조각 (다른 문구에 없어요)
 NI_LINE = "자료의 숫자가 회사 전체 재무제표와 맞지 않아서 비워 두었어요."
 CUR_LINE = "주가는 달러, 재무제표는 {currency} 기준이라 이 숫자는 계산하지 않았어요."
 MD = "10월 30일"                      # 시험 데이터의 usPxDate 2026-10-30
@@ -97,7 +99,7 @@ def run(body, **data):
             f"const DATA = JSON.parse(fs.readFileSync({json.dumps(_B['data'])}, 'utf8')); const CORP = JSON.parse(fs.readFileSync({json.dumps(_B['corp'])}, 'utf8'));\n"
             "const LOAD = { status: 'ok', data: DATA, corp: CORP, fresh: { md: null, days: 0, stale: false }, byT: new Map(DATA.stocks.map((s) => [s.t, s])),"
             " coByT: new Map(CORP.companies.map((x) => [x.t, x])), preview: false };\n"
-            f"const DRAFT = {json.dumps(DRAFT, ensure_ascii=False)};\n"
+            f"const TOT_LINE = {json.dumps(TOT_LINE, ensure_ascii=False)}; const TOT_WORDS = {json.dumps(TOT_WORDS, ensure_ascii=False)};\n"
             + decl + "let out;\n" + body + "\nconsole.log(JSON.stringify(out));")
     r = subprocess.run([NODE, "--input-type=module", "-e", code], cwd=bundle_dir(), capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
@@ -143,15 +145,15 @@ def test_the_converted_line_needs_its_words_a_name_a_date_and_a_converted_number
     got = run("""
       const N = C2.co.curName, s = LOAD.byT.get('TSM');
       out = [
-        FC.fcurTotText(s, DRAFT, N, '10월 30일'), FC.fcurTotText(s, DRAFT, N, '10월 30일', ['pbr']),
-        FC.fcurTotText(s, null, N, '10월 30일'), FC.fcurTotText(s, DRAFT, N, null), FC.fcurTotText(s, DRAFT, N, ''),
-        FC.fcurTotText({ ...s, fcur: 'MYR' }, DRAFT, N, '10월 30일'),                                 // 이름 없는 통화 → 줄 없음
-        FC.fcurTotText({ ...s, fcurTot: ['dy'] }, DRAFT, N, '10월 30일'),                              // 배당수익률만: 바꿔 계산한 숫자가 아님
-        FC.fcurTotText(LOAD.byT.get('ASML'), DRAFT, N, '10월 30일', ['pbr']),                          // 이 영역에 바꾼 숫자가 없음
+        FC.fcurTotText(s, TOT_LINE, N, '10월 30일'), FC.fcurTotText(s, TOT_LINE, N, '10월 30일', ['pbr']),
+        FC.fcurTotText(s, null, N, '10월 30일'), FC.fcurTotText(s, TOT_LINE, N, null), FC.fcurTotText(s, TOT_LINE, N, ''),
+        FC.fcurTotText({ ...s, fcur: 'MYR' }, TOT_LINE, N, '10월 30일'),                                 // 이름 없는 통화 → 줄 없음
+        FC.fcurTotText({ ...s, fcurTot: ['dy'] }, TOT_LINE, N, '10월 30일'),                              // 배당수익률만: 바꿔 계산한 숫자가 아님
+        FC.fcurTotText(LOAD.byT.get('ASML'), TOT_LINE, N, '10월 30일', ['pbr']),                          // 이 영역에 바꾼 숫자가 없음
         FC.fcurTotText(s, '재무제표를 바꿔 계산했어요.', N, '10월 30일'),
       ];""")
-    want = filled(DRAFT, "대만 달러")
-    assert got[0] == got[1] == want == "재무제표가 대만 달러 기준이라 10월 30일 미국 장 마감 환율로 달러로 바꿔 계산했어요."
+    want = filled(TOT_LINE, "대만 달러")
+    assert got[0] == got[1] == want == "재무제표가 대만 달러 기준이라 10월 30일 환율을 적용해 미국 달러로 바꿔 계산했어요."
     assert got[2:] == [None] * 7
 
 
@@ -180,7 +182,7 @@ def test_resolve_load_hides_them_while_the_line_waits_and_shows_them_with_it():
       C2.co.fcurTot = null;
       const a = L.resolveLoad(files(), Date.parse('2026-10-31T12:00:00+09:00'));
       const w1 = warns.filter((x) => x.includes('fcurTot'));
-      C2.co.fcurTot = DRAFT;
+      C2.co.fcurTot = TOT_LINE;
       const b = L.resolveLoad(files(), Date.parse('2026-10-31T12:00:00+09:00'));
       C2.co.fcurTot = keep;
       const pick = (l, t) => { const s = l.byT.get(t); return [s.per ?? null, s.pbr ?? null, s.dy ?? null, s.vz ?? null, s.fcurTot ?? null, s.fcurNi ?? null]; };
@@ -208,21 +210,21 @@ PAGES = """
 def test_company_pages_say_each_line_once_where_it_belongs():
     got = run(PAGES + """
       const keep = C2.co.fcurTot;
-      C2.co.fcurTot = DRAFT;
-      const conv = (code, cur) => DRAFT.split('{currency}').join(cur).split('{md}').join('10월 30일');
+      C2.co.fcurTot = TOT_LINE;
+      const conv = (code, cur) => TOT_LINE.split('{currency}').join(cur).split('{md}').join('10월 30일');
       const curl = (cur) => C2.co.fcur.split('{currency}').join(cur);
       out = {
         tsm: { conv: lines('TSM', conv('TSM', '대만 달러')), cur: lines('TSM', curl('대만 달러')), ni: lines('TSM', C2.co.fcurNi) },
         baba: { conv: lines('BABA', conv('BABA', '중국 위안화')), cur: lines('BABA', curl('중국 위안화')), ni: lines('BABA', C2.co.fcurNi) },
         asml: { conv: lines('ASML', conv('ASML', '유로')), cur: lines('ASML', curl('유로')), ni: lines('ASML', C2.co.fcurNi) },
-        aapl: lines('AAPL', '미국 장 마감 환율로'),
+        aapl: lines('AAPL', TOT_WORDS),
         tsmValue: /data-ui-v2="co-pbr"[^>]*>/.test(page('TSM', 'value')) && !/data-blank="fcur"/.test(page('TSM', 'value')),
         babaPer: (page('BABA', 'value').match(/data-ui-v2="co-per"[^>]*data-blank="fcurNi"/g) || []).length,
         asmlPbr: (page('ASML', 'value').match(/data-ui-v2="co-pbr"[^>]*data-blank="fcur"/g) || []).length,
         tsmDate: /data-ui-v2="date-line"/.test(page('TSM', 'value')),
       };
       C2.co.fcurTot = null;
-      out.waiting = { tsm: lines('TSM', '미국 장 마감 환율로'), baba: lines('BABA', '미국 장 마감 환율로') };
+      out.waiting = { tsm: lines('TSM', TOT_WORDS), baba: lines('BABA', TOT_WORDS) };
       C2.co.fcurTot = keep;""")
     # 쪽마다 줄 수: 요약 (한눈에 칸 밑 + 내 기준과 맞는 정도 카드 — 영역 둘) · 가치 탭 · 가치 자세히 · 배당 탭
     assert got["tsm"] == {"conv": [2, 1, 1, 0], "cur": [0, 0, 0, 0], "ni": [0, 0, 0, 0]}, got["tsm"]
@@ -236,14 +238,14 @@ def test_company_pages_say_each_line_once_where_it_belongs():
 def test_compare_cell_carries_the_line_with_a_converted_pbr():
     got = run("""
       const keep = C2.co.fcurTot;
-      C2.co.fcurTot = DRAFT;
+      C2.co.fcurTot = TOT_LINE;
       const ctx = { stocks: DATA.stocks, points: null, names: {}, load: LOAD, groups: null, row: null, betaShort: false };
       const cell = (t) => { const c = CM.compareCells(LOAD.byT.get(t), null, ctx); return { pbr: [c.pbr.text, c.pbr.note, c.pbr.data], dy: [c.dy.text, c.dy.note] }; };
       out = { tsm: cell('TSM'), baba: cell('BABA'), asml: cell('ASML'), aapl: cell('AAPL') };
       C2.co.fcurTot = keep;""")
-    assert got["tsm"]["pbr"][0] == "7.79배" and got["tsm"]["pbr"][1] == filled(DRAFT, "대만 달러") and got["tsm"]["pbr"][2]["conv"] == "1"
+    assert got["tsm"]["pbr"][0] == "7.79배" and got["tsm"]["pbr"][1] == filled(TOT_LINE, "대만 달러") and got["tsm"]["pbr"][2]["conv"] == "1"
     assert got["tsm"]["dy"][1] is None                                                # 배당수익률은 줄 없음
-    assert got["baba"]["pbr"][1] == filled(DRAFT, "중국 위안화") and got["baba"]["dy"] == ["–", CUR_LINE.replace("{currency}", "중국 위안화")]
+    assert got["baba"]["pbr"][1] == filled(TOT_LINE, "중국 위안화") and got["baba"]["dy"] == ["–", CUR_LINE.replace("{currency}", "중국 위안화")]
     assert got["asml"]["pbr"] == ["–", CUR_LINE.replace("{currency}", "유로"), {"blank": "fcur"}]
     assert got["aapl"]["pbr"][1] is None and "conv" not in got["aapl"]["pbr"][2]
 
@@ -253,14 +255,14 @@ def test_the_switch_and_the_line_go_together():
     got = run("out = { tot: C2.co.fcurTot, ni: C2.co.fcurNi, fgn: C2.co.fgnCut };")
     assert got["ni"] == NI_LINE == got["fgn"]
     assert (got["tot"] is not None) == V.US_FCUR_TOT_ON, "스위치와 바꿔 계산한 줄은 함께 켜요 (승인된 문구를 넣고 스위치를 켜요)"
-    if got["tot"] is not None:
-        assert got["tot"] == DRAFT or "{currency}" in got["tot"] and "{md}" in got["tot"]
+    # 2026-12-03 (Jack, answer 6): 실은 상태는 둘 다 켜짐이고, 실은 줄은 승인된 문구와 한 글자도 다르지 않아요
+    assert V.US_FCUR_TOT_ON is True and got["tot"] == TOT_LINE, got["tot"]
     with open(os.path.join(ROOT, "docs", "tasks", "v18.3-new-strings-pending.md"), encoding="utf-8") as f:
         pending = f.read()
     with open(os.path.join(ROOT, "docs", "tasks", "v18.3-approved-in-chat.md"), encoding="utf-8") as f:
         approved = f.read()
-    if got["tot"] is None:
-        assert f"| `co.fcurTot` | {DRAFT} |" in pending
+    # 2026-12-03: 줄이 null 이던 동안의 확인 (기다리는 문서에 초안) 대신 — 승인된 줄은 승인 기록에 있고 기다리는 문서에서는 빠져요
+    assert f"| `co.fcurTot` | {TOT_LINE} | Jack, 2026-12-03" in approved and "co.fcurTot" not in pending
     assert f"| `co.fcurNi` | {NI_LINE} | Jack, 2026-11-27" in approved
 
 
@@ -280,12 +282,12 @@ def test_a_split_mark_never_takes_over_a_non_dollar_filer():
       const b = { ...LOAD.byT.get('BABA'), splCut: { per: 'mismatch', dy: 'norecord' } };
       out = {
         cut: [FC.fgnCutOf(s), FC.fgnCutOf(b)], blank: [FC.fgnBlank(s, 'per'), FC.fgnBlank(b, 'per'), FC.fgnBlank(b, 'dy')],
-        tot: FC.fcurTotText(s, DRAFT, C2.co.curName, '10월 30일'), ni: FC.fcurNiOf(b), dy: FC.fcurBlankOf(b, 'dy'),
+        tot: FC.fcurTotText(s, TOT_LINE, C2.co.curName, '10월 30일'), ni: FC.fcurNiOf(b), dy: FC.fcurBlankOf(b, 'dy'),
         note: [renderToStaticMarkup(h(FN.FgnCutNote, { s })), renderToStaticMarkup(h(FN.FgnCutNote, { s: b }))],
         dollar: FC.fgnCutOf({ t: 'DOLL', cls: 'us', splCut: { per: 'mismatch' } }),
       };""")
     assert got["cut"] == [[], []] and got["blank"] == [False, False, False] and got["note"] == ["", ""]
-    assert got["tot"] == filled(DRAFT, "대만 달러") and got["ni"] is True and got["dy"] is True
+    assert got["tot"] == filled(TOT_LINE, "대만 달러") and got["ni"] is True and got["dy"] is True
     assert got["dollar"] == ["per"]                                                  # 달러 회사의 splCut 은 그대로 읽어요 (#188)
 
 
@@ -295,7 +297,7 @@ def test_no_number_without_a_sayable_line():
     got = run("""
       const files = (mut) => { const d = JSON.parse(JSON.stringify(DATA)); mut(d); return { data: { ok: true, data: d }, corp: { ok: true, data: CORP }, macro: { ok: false, error: 'x' } }; };
       const keep = C2.co.fcurTot;
-      C2.co.fcurTot = DRAFT;
+      C2.co.fcurTot = TOT_LINE;
       const pick = (l, t) => { const s = l.byT.get(t); return [s.per ?? null, s.pbr ?? null, s.fcurTot ?? null]; };
       const myr = L.resolveLoad(files((d) => { d.stocks.find((x) => x.t === 'TSM').fcur = 'MYR'; }), Date.parse('2026-10-31T12:00:00+09:00'));
       const nodate = L.resolveLoad(files((d) => { delete d.usPxDate; }), Date.parse('2026-10-31T12:00:00+09:00'));
@@ -309,22 +311,22 @@ def test_no_number_without_a_sayable_line():
 
 def test_the_two_more_places_say_the_line_once():
     """리뷰 1차 S2 (2026-11-28): 종목 고르기의 근거 (pick.jsx Receipts) 와 홈 · 오늘 볼 것의 관심 종목 조건 줄 (watch.jsx WatchHitRows) 도 바꿔 계산한
-    PBR 옆에 그 줄을 한 번 (문구가 승인되면 · 지금은 null 이라 없어요)."""
+    PBR 옆에 그 줄을 한 번 (2026-12-03 승인된 문구 · 문구가 null 이면 없어요)."""
     got = run("""
       const keep = C2.co.fcurTot;
-      const conv = DRAFT.split('{currency}').join('대만 달러').split('{md}').join('10월 30일');
+      const conv = TOT_LINE.split('{currency}').join('대만 달러').split('{md}').join('10월 30일');
       const draw = () => ({
         pick: renderToStaticMarkup(h(PK.Receipts, { s: LOAD.byT.get('TSM'), co: null, c: { total: null, scores: {} }, st: { points: {} }, load: LOAD })),
         pickAsml: renderToStaticMarkup(h(PK.Receipts, { s: LOAD.byT.get('ASML'), co: null, c: { total: null, scores: {} }, st: { points: {} }, load: LOAD })),
         hit: renderToStaticMarkup(h('div', null, WJ.WatchHitRows({ hits: [{ t: 'TSM', k: 'pbrBelow', s: LOAD.byT.get('TSM'), v: 10, val: 7.79, date: '2026-10-30' },
           { t: 'TSM', k: 'dyAtLeast', s: LOAD.byT.get('TSM'), v: 1, val: 1.18, date: '2026-10-30' }], load: LOAD, onOpen() {} }))),
       });
-      C2.co.fcurTot = DRAFT;
+      C2.co.fcurTot = TOT_LINE;
       const on = draw();
       C2.co.fcurTot = null;
       const off = draw();
       C2.co.fcurTot = keep;
       out = { on: { pick: count(on.pick, conv), asml: count(on.pickAsml, conv), hit: count(on.hit, conv) },
-        off: { pick: count(off.pick, '미국 장 마감 환율로'), hit: count(off.hit, '미국 장 마감 환율로') } };""")
+        off: { pick: count(off.pick, TOT_WORDS), hit: count(off.hit, TOT_WORDS) } };""")
     assert got["on"] == {"pick": 1, "asml": 0, "hit": 1}, got["on"]                        # ASML: PBR 이 빈 칸 · 배당 조건 줄에는 없어요
     assert got["off"] == {"pick": 0, "hit": 0}

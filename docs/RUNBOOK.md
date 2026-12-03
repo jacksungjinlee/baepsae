@@ -2667,8 +2667,8 @@ Everything goes into data.json `usFcurTot` (rows with the inputs, results, Yahoo
 counts)", then the statement line, the rates and one line per company). `units.usFcurTot`, `units.fcurTot` and `units.fcurNi` describe the fields. A crash
 in the step leaves every stock as it was and writes `usFcurTot.err`.
 
-**The switch (`validate_data.US_FCUR_TOT_ON`, still `False`).** Jack said yes to the switch-on on 2026-11-27 ("#181: yes"), and
-everything it needs is built:
+**The switch (`validate_data.US_FCUR_TOT_ON`, `True` since 2026-12-03).** Jack said yes to the switch-on on 2026-11-27 ("#181: yes")
+and approved the converted line on 2026-12-03 (answer 6), so the switch and the line went on together. What is on:
 - **Pipeline:** with the switch on, the checked numbers go on the stocks (`per` · `pbr` · `dy`; `fcurTot` lists which; the 가치 score
   `vz` then comes from that PBR like any US stock's), and a PER blanked because the two profit figures disagree gets `fcurNi`. A crash
   in the step takes all of it back off. `apply_us_info` clears both marks.
@@ -2692,7 +2692,8 @@ everything it needs is built:
   가치 tab, 가치 자세히, 두 종목 비교's PBR cell, 관심 종목's PBR condition and, since review round 1, 종목 고르기's 근거 and 홈 · 오늘 볼 것's 관심 종목 rows); Sony's PER "–" with `co.fcurNi`; any other blank keeps "–"
   with #114's currency line. The yield takes no line (Yahoo's dollars ÷ dollars). Lists (종목 순위, 주의할 점) show the numbers without a
   line: a list row leaves its reason line to the company page, and the only line a list carries is the one for stocks priced at an
-  earlier close (`rank.jsx` `OwnCloseNote`). Whether these lists get one line under them is part of Jack's `co.fcurTot` question.
+  earlier close (`rank.jsx` `OwnCloseNote`). These lists went to Jack with the `co.fcurTot` question; the answer relayed on 12-03
+  (answer 6) gives the line's words only, so the lists stay as built, without a line.
 - **예전 뱁새:** shows these companies as #114 left them ("–"), whatever the data says (`src/repair.js` `fcurTotStrip` at load): it has
   no place for the converted line.
 - **Splits (review round 1 of the switch-on, 2026-11-28, blocker B1):** when `fetch_us` keeps a details entry taken before a split
@@ -2710,14 +2711,31 @@ everything it needs is built:
   does not match its `cap` at the day's won rate (0.5%) is blank as "시가총액이 종목의 시가총액(cap)과 맞지 않음" (`cap`). #188's split check
   and its stopped path skip `fcur` companies (`us_split_skip` "fcur"); both split gate rows skip them too, and a stray `splCut` on an
   `fcur` stock is never read by the app (`tests/test_us_fcur_totals.py`, `tests/test_us_fcur_tot_app.py`).
-- **Why it is still off:** the converted line "재무제표가 {currency} 기준이라 {md} 미국 장 마감 환율로 달러로 바꿔 계산했어요." waits for
-  Jack (`co.fcurTot` is `null`, `docs/tasks/v18.3-new-strings-pending.md`). A converted number without it would break the say-why rule,
-  so the numbers stay off too, and 2.0 drops any such numbers while the line is `null` (`src/v2/load.js`). **To switch on after his
-  yes:** put the approved words in `co.fcurTot` and its row in `docs/tasks/v18.3-approved-in-chat.md`, set `US_FCUR_TOT_ON = True`
-  (`tests/test_us_fcur_tot_app.py` fails if only one of the two is done), rebuild, and run the real-data checks.
-- **First publish after switching on:** the log's "· 달러 아닌 재무제표 …곳 … — 스위치 켜짐: 종목 칸에 실었어요", the #114 row PASS with
-  "회사 합계 숫자를 실은 곳 n (usFcurTot 과 같음)", every US company's 가치 score moving a little (about 30 more companies in the US
-  ranking), and #185's US 수익성 list unchanged (it reads `qeq`, still blank for these companies).
+- **The line and the switch (on since 2026-12-03):** Jack's words, verbatim: "재무제표가 {통화} 기준이라 {날짜} 환율을 적용해 미국
+  달러로 바꿔 계산했어요." ("미국 달러", so it can't be confused with 대만·홍콩·캐나다 달러). In `src/copy/v2.js` it is `co.fcurTot` =
+  "재무제표가 {currency} 기준이라 {md} 환율을 적용해 미국 달러로 바꿔 계산했어요." ({currency} = the currency's Korean name `co.curName`,
+  {md} = the US close date of the price and the rate), recorded in `docs/tasks/v18.3-approved-in-chat.md`; for example "재무제표가 대만
+  달러 기준이라 12월 2일 환율을 적용해 미국 달러로 바꿔 계산했어요." `US_FCUR_TOT_ON = True`. The two go together: a converted number
+  without the line would break the say-why rule, so `tests/test_us_fcur_tot_app.py` (`test_the_switch_and_the_line_go_together`) and
+  `tests/test_us_fcur_totals.py` (`test_shipped_switch_is_on_and_shared`) fail unless both are on and the line is exactly Jack's. 2.0
+  still drops any converted number whose line it can't say (line `null`, a currency without a Korean name, no US close date:
+  `src/v2/load.js`). **To turn it off again** (Jack decides: it changes what users see): set `US_FCUR_TOT_ON = False` and `co.fcurTot`
+  back to `null` in the same PR; the two shipped-state tests above change with it, listed under 안전 규칙 변경. The data already
+  published keeps its numbers until the next publish, and 2.0 drops them at load once the line is `null`.
+- **First publish after switching on** (the first daily run after the merge; files published before it were made by a pipeline
+  without this step, so they carry no `usFcurTot` and the screens show "–" with #114's line until then):
+  - the log's "· 달러 아닌 재무제표 …곳: PER n / PBR n / 배당 n 되살림 … — 스위치 켜짐: 종목 칸에 실었어요" (an in-memory run on the
+    11-26 data gave 37 companies, PER 28 / PBR 30 / 배당 20) and its "재무제표:" line (first run: no statement cache, about 114
+    statement requests, about 40 s; the 180 s limit must not be hit);
+  - the #114 row "미국 재무제표 통화가 달러가 아닌 회사: PER·PBR·배당수익률·가치 점수 빈 칸" PASS with "… 남은 칸 0 · 회사 합계 숫자를
+    실은 곳 n (usFcurTot 과 같음)" (n about 34);
+  - the warning-only row "달러 아닌 재무제표 회사: 회사 합계로 계산한 PER · PBR · 배당수익률 (usFcurTot · 경고만)" WARN once, naming
+    each name for the first time (the previous publish has no record to compare with: FUTU and HTHT by Yahoo's PER, SONY by its sign),
+    with "스위치 켜짐" and no "어긋난 줄" or "스위치 기록";
+  - the factor-score row PASS; every US company's 가치 score moves a little (about 30 more companies in the US ranking); #185's US
+    수익성 list unchanged (it reads `qeq`, still blank for these companies).
+  - On the site (2.0): TSMC (TSM) shows PER and PBR with the line on 요약, the 가치 tab and 가치 자세히; Sony's PER "–" with
+    "자료의 숫자가 회사 전체 재무제표와 맞지 않아서 비워 두었어요."; the old app still "–".
 
 **Gate row "달러 아닌 재무제표 회사: 회사 합계로 계산한 PER · PBR · 배당수익률 (usFcurTot · 경고만)".** Never fails: its call is wrapped
 (`check_us_fcur_tot_safe`), so any odd record shape becomes a WARN line. It names companies in three kinds and **warns only for names

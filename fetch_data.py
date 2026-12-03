@@ -16516,7 +16516,7 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
     ufor["sp500"] = sp_rec                  # 관문: S&P 500 목록 크기 · 오늘 목록과 겹침 · 믿었는지 (못 믿은 날은 경고)
     # 2026-11-23 (Jack 2026-11-13 "Next"): 달러 아닌 재무제표 회사(fcur)의 PER · PBR · 배당수익률을 회사 합계로 계산해 data.json usFcurTot 에 적어요
     # (시가총액 ÷ 최근 분기 자본 · 지난 4분기 순이익, 그날 미국 종가 시각의 환율 · 실제 배당 ÷ 종가). 스위치 validate_data.US_FCUR_TOT_ON 이 꺼져
-    # 있으면(지금) 종목 칸은 #114 그대로 비어 있어요. 멈춰도 발행은 이어가요 (종목은 그대로 · 관문 경고)
+    # 있으면 종목 칸은 #114 그대로 비어 있어요 (2026-12-03 부터 켜짐: 확인된 숫자를 싣고 fcurTot 로 표시). 멈춰도 발행은 이어가요 (종목은 그대로 · 관문 경고)
     # 리뷰 1차 B1 (2026-11-28): 상세 정보 보관본에 곱한 분할 배율(sp_k) · 분할 판단이 멈춘 종목(sp_bad) · 그날 원/달러(cap 과 맞춰 봐요)를 넘겨요
     # 리뷰 2차 S2: 분할 배율을 모르는 종목은 sp_bad 만이 아니라 sp_left · 분할을 읽지 못한 날의 보관본도 (sp_unknown · 위 로그) — 모두 빈 칸(split)
     ufcur_tot = us_fcur_totals_safe(yf, out, cache, data, us_px_date, today, no_info, split=dict(sp_k), split_bad=sp_unknown, fx_won=fx_last)

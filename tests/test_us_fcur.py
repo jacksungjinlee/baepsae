@@ -254,12 +254,20 @@ def us_row(t, **kw):
     return s
 
 
-def test_gate_passes_blanked_companies_and_shows_the_count():
+# 2026-12-03 (#181 켜기 · Jack 의 2026-11-27 "#181: yes"): 스위치가 꺼진 관문은 예전 값 그대로 · 켜진 관문(지금 실은 상태)은 같은 값 뒤에 회사 합계
+# 숫자를 실은 곳의 수 (여기는 기록이 없어 0) — 두 상태를 모두 봐요
+SHIPPED_ON = " · 회사 합계 숫자를 실은 곳 0 (usFcurTot 과 같음)"
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_gate_passes_blanked_companies_and_shows_the_count(on, monkeypatch):
+    monkeypatch.setattr(V, "US_FCUR_TOT_ON", on)
     us = [us_row("TSM", fcur="TWD"), us_row("KSPI", fcur="KZT"), us_row("ASML", fcur="EUR"), us_row("SNY", fcur="EUR"),
           us_row("AAPL", per=30.0, pbr=40.0, dy=0.4, vz=3)]
-    name, value, _, st = gate_row(us)
+    name, value, rule, st = gate_row(us)
     assert name == ROW and st == "PASS"
-    assert value == "4곳 (EUR 2 · KZT 1 · TWD 1) · 남은 칸 0"
+    assert value == "4곳 (EUR 2 · KZT 1 · TWD 1) · 남은 칸 0" + (SHIPPED_ON if on else "")
+    assert ("스위치 켜짐" in rule) is on
 
 
 # Jack, 2026-11-27 ("#181: yes"): 스위치가 켜진 관문도 회사 합계 기록(usFcurTot)과 똑같은 숫자만 받아요. 여기 남은 숫자는 기록과 다르거나
@@ -302,16 +310,18 @@ def test_gate_fails_on_a_bad_currency_code(fc):
     assert st == "FAIL" and "TSM.fcur" in value, value
 
 
-def test_gate_never_fails_because_yahoo_omitted_the_currency():
+@pytest.mark.parametrize("on", [False, True])
+def test_gate_never_fails_because_yahoo_omitted_the_currency(on, monkeypatch):
+    monkeypatch.setattr(V, "US_FCUR_TOT_ON", on)                   # 2026-12-03: 꺼진 관문 · 켜진 관문 (지금 실은 상태) 둘 다
     # fcur 가 없는 회사(달러거나 야후가 통화를 주지 않음)는 PBR 이 있어도 이 줄은 통과 · 오늘의 발행본(fcur 없음)도 통과
     _, value, _, st = gate_row([us_row("FISV", per=12.0, pbr=3.0, dy=1.0, vz=50), us_row("TSM", per=26.8, pbr=78.88, dy=0.94, vz=0)])
-    assert st == "PASS" and value == "0곳 · 남은 칸 0"
+    assert st == "PASS" and value == "0곳 · 남은 칸 0" + (SHIPPED_ON if on else "")
     cur, prev, final = good_pair()
     rep = V.run_checks(cur, prev, final, dt.date(2026, 10, 31), count_between=lambda a, b: 1,
                        sessions={"dates": [dt.date(2026, 10, d) for d in (27, 28, 29, 30)], "src": "시험"},
                        now=dt.datetime(2026, 10, 31, 11, 0, tzinfo=V.KST), hilo=None)
     rows = [r for r in rep.rows if r[0] == ROW]
-    assert len(rows) == 1 and rows[0][3] == "PASS" and rows[0][1] == "0곳 · 남은 칸 0"
+    assert len(rows) == 1 and rows[0][3] == "PASS" and rows[0][1] == "0곳 · 남은 칸 0" + (SHIPPED_ON if on else "")
 
 
 def test_gate_row_runs_inside_run_checks_on_the_us_list():

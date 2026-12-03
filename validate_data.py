@@ -553,13 +553,14 @@ US_FCUR_SHOW = 10        # 관문 값 칸에 적는 티커 수 (나머지는 rep
 # figures before showing anything."): fetch_data.us_fcur_totals_step 이 fcur 회사의 PER · PBR · 배당수익률을 회사 합계로 계산해요 (시가총액 ÷
 # 최근 분기 자본 · ÷ 지난 4분기 순이익, 자본과 순이익은 그날 미국 종가 시각의 환율로 달러로 · 배당은 실제로 받은 배당 ÷ 종가). 결과는 늘
 # data.json usFcurTot 에 적고, 아래 줄(check_us_fcur_tot)이 경고만 해요. 이 스위치가 종목 칸에 싣을지를 정해요:
-#   False (지금) = 계산 · 기록 · 경고만. 종목의 per · pbr · dy · vz 는 #114 그대로 비어 있고 화면도 그대로예요.
-#   True = 확인된 숫자를 종목 칸에 싣고 rec["fcurTot"] 에 어느 칸인지, 두 순이익이 맞지 않아 PER 을 비운 회사(Sony)에 rec["fcurNi"] 를 적어요.
+#   False = 계산 · 기록 · 경고만. 종목의 per · pbr · dy · vz 는 #114 그대로 비어 있고 화면도 그대로예요 (2026-12-03 까지).
+#   True (지금 · 2026-12-03 부터) = 확인된 숫자를 종목 칸에 싣고 rec["fcurTot"] 에 어느 칸인지, 두 순이익이 맞지 않아 PER 을 비운 회사(Sony)에 rec["fcurNi"] 를 적어요.
 # Jack, 2026-11-27 ("#181: yes" — #114 의 관문 줄 · 시험 셋 · 앱을 바꿔 켜기): 켜는 데 필요한 것은 모두 있어요 — check_us_fcur 는 켜져 있으면
 #   기록과 똑같은 숫자만 받고 (us_fcur_tot_ok), 앱은 칸마다 이유를 말해요 (src/v2/fcur.js: 되살린 숫자 밑에 바꿔 계산한 줄 co.fcurTot · Sony 의
-#   PER 은 Jack 의 줄 co.fcurNi · 남은 빈 칸은 #114 의 줄). 그래도 아직 False 예요: 바꿔 계산한 숫자의 줄 co.fcurTot ("재무제표가 {currency} 기준이라
-#   {md} 미국 장 마감 환율로 달러로 바꿔 계산했어요.") 을 Jack 이 승인하지 않았고, 그 줄 없이 숫자를 보이면 "고치거나 추정한 숫자는 무슨 일인지
-#   말한다" 는 규칙을 어겨요. 승인되면 그 문구를 넣고 이 한 줄을 True 로 바꿔요 (tests/test_us_fcur_tot_app.py 가 둘이 함께인지 봐요).
+#   PER 은 Jack 의 줄 co.fcurNi · 남은 빈 칸은 #114 의 줄).
+# Jack, 2026-12-03 (answer 6): 바꿔 계산한 숫자의 줄 co.fcurTot "재무제표가 {currency} 기준이라 {md} 환율을 적용해 미국 달러로 바꿔
+#   계산했어요." 이 승인되어 그 문구를 넣고 켰어요 (True). 줄 없이 숫자를 보이면 "고치거나 추정한 숫자는 무슨 일인지 말한다" 는 규칙을 어기므로
+#   스위치와 문구는 늘 함께예요 (tests/test_us_fcur_tot_app.py · tests/test_us_fcur_totals.py test_shipped_switch_is_on_and_shared 가 봐요).
 US_FCUR_TOT_ON = True
 US_FCUR_TOT_WARN = 1.5   # 경고: 회사 합계로 계산한 PER 이 야후 PER(그날 종가 기준)과, PER · PBR 이 지난 발행본(가격을 뺀 값)과 이만큼 넘게 다르면 이름을 적어요
 US_FCUR_TOT_DROP = 0.5   # 경고: 계산된 PER · PBR 수가 지난 발행본의 이 비율 아래로 줄면 (재무제표를 받지 못한 날 · 지난 발행본에 5곳 이상일 때)
