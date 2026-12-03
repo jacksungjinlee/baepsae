@@ -2,8 +2,8 @@
 """소액주주 배당수익률 (차등배당 · Jack 2026-11-19 Q6 "labelled as the 소액주주 rate"): the app side, both apps — Node runs the real code.
 
 The pipeline (fetch_data.small_holder_div, tests/test_smallholder_div.py) puts dpsSmall · dytSmall on a 차등배당 payer whose yield is
-hidden with dvLine 3. The screens show it only behind a switch that is OFF until Jack approves the label and the line:
-- 2.0: src/v2/smallcfg.js SMALL_YIELD.on false and C.co.div.smallBasis · smallLine null -> every screen exactly as before (the 배당
+hidden with dvLine 3. The screens show it behind a switch, ON since Jack approved the label and the line (2026-12-03, answer 7):
+- 2.0 with the switch off or either line null: every screen exactly as before (the 배당
   tile, the 배당 tab and 두 종목 비교 keep "회사가 공시한 배당 자료와 주식 수가 서로 맞지 않아서 …").
 - With the switch on and the lines set (test words, not proposals): the 요약 배당 tile shows "배당수익률 {y} · {label}" with the line in
   the hidden-yield line's place, the 배당 tab shows the 소액주주 dividend per share and yield labelled, 두 종목 비교 the yield labelled with

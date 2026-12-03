@@ -2,9 +2,9 @@
 """관심 종목의 배당수익률 조건과 소액주주 배당수익률 — Node runs the shipped src/v2/watch.js · watch.jsx (adds only).
 
 Jack, 2026-11-27 (answer 14): "Yes, use the 소액주주 yield where it exists (관심 종목 배당수익률 condition), labelled as such."
-The label and the line (C.co.div.smallBasis · smallLine) wait for Jack word for word, so everything sits behind #183's switch
-(src/v2/smallcfg.js SMALL_YIELD.on) and those two copy keys:
-- switch off, or on with either key null (the shipped build): every value, chip, mark, 홈 row, sheet and console line exactly as
+The label and the line (C.co.div.smallBasis · smallLine) are Jack's of 2026-12-03 (answer 7); everything sits behind #183's switch
+(src/v2/smallcfg.js SMALL_YIELD.on, on since then) and those two copy keys:
+- switch off, or on with either key null: every value, chip, mark, 홈 row, sheet and console line exactly as
   on main 5d12ef1 (tests/fixtures/watch_before_small_5d12ef1: main's watch.js and watch.jsx, run beside today's), for every
   stock of the repository's data.json (the daily run's file), the v2 fixture and, when set, $BAEPSAE_WATCH_DATA (a folder
   with data.json and corp.json, e.g. a data-branch copy);
@@ -142,7 +142,7 @@ def data_sets():
 
 @pytest.mark.parametrize("name,folder", data_sets(), ids=[n for n, _ in data_sets()])
 def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name, folder):
-    """Switch off (shipped), on with either line null, or the lines without the switch: today's watch.js / watch.jsx give exactly
+    """Switch off, on with either line null, or the lines without the switch: today's watch.js / watch.jsx give exactly
     main's values, condition states (fresh and stale), marks, 홈 rows and their lines, sheets (typed, and with the 배당수익률 field empty for
     TPC and stocks whose yield shows: #206 review S1), screens and console lines for every
     stock in the file (plus a TPC로보틱스-shaped row, so a 소액주주 candidate is always there; the screens hold every Korean stock with a

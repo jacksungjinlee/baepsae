@@ -683,9 +683,13 @@ def test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline
         // numbers the pipeline blanked never come back as a value
         const cut = (s.fgnCut && typeof s.fgnCut === 'object') ? s.fgnCut : {{}};
         if ((s.fcur && s.fcur !== 'USD') || s.pbrZero === true || cut.pbr || s.unitChk) {{ if (Wt.watchValue(s, 'pbrBelow') != null && s.pbr == null) out2.leak.push(s.t); }}
-        // Jack 2026-12-03 (answer 7): the one exception is the labelled 소액주주 yield (watchSmall), only where data.json has dytSmall
-        if (s.cls === 'kr' && s.dyt == null && Wt.watchValue(s, 'dyAtLeast') != null
-            && !(Wt.watchSmall(s, 'dyAtLeast') && Number.isFinite(s.dytSmall) && s.dytSmall > 0)) out2.leak.push(s.t + ':dy');
+        // 소액주주 yield switch-on (answer 7; this exception waits for Jack's yes): the one exception is the labelled 소액주주 yield
+        // (watchSmall), only where data.json has dytSmall, and only that exact value as the chip rounds it (#210 review N1)
+        const dv = Wt.watchValue(s, 'dyAtLeast');
+        const shownSmall = Number.isFinite(s.dytSmall) && s.dytSmall > 0
+          ? (s.dytSmall < 0.1 ? Math.round(s.dytSmall * 100) / 100 : Math.round(s.dytSmall * 10) / 10) : null;
+        if (s.cls === 'kr' && s.dyt == null && dv != null
+            && !(Wt.watchSmall(s, 'dyAtLeast') && shownSmall != null && Math.abs(dv - shownSmall) < 1e-9)) out2.leak.push(s.t + ':dy');
       }}
       out = out2;""")
     assert got["n"] > 1000 and not got["bad"] and not got["leak"], (got["bad"][:5], got["leak"][:5])
