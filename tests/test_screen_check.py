@@ -894,6 +894,17 @@ def test_example_limit_still_counts_marked_built_ins(SA, monkeypatch, capsys):
     assert out.count("!! 알림  [정상]") == 1 and out.count("::warning title=발행 전 화면 검사 · 과거 주가 기록 오류 내장 종목::[정상] ") == 1
     both = {"data.json": {"stocks": [ok(s["t"], beta=None) if s["t"] == kr[3] else s for s in mark(kr[:1])["data.json"]["stocks"]]}}
     assert SA.banner_due(FakeRunner(), "정상", both) == [SA.NONLIVE]
+    # 표시된 내장 종목과 예시 가격 종목이 한 날에: 예시 가격 글은 그 종목 코드를 그대로 쓰고 (함수 이름이 아니라), 몇 번 불려도 한 번만 (#208 리뷰 B1)
+    capsys.readouterr()
+    R = FakeRunner()
+    for scene in ("정상", "미국 자기 날짜", "정상"):
+        assert SA.banner_due(R, scene, both) == [SA.NONLIVE]
+    out = capsys.readouterr().out
+    ex = [n for n in R.notes if "예시 가격 · 금 환산" in n]
+    assert len(R.notes) == 2 and len(ex) == 1, R.notes
+    assert f"내장 종목 1개가 오늘 데이터에 없거나 가격 · 베타 · 변동성이 비었어요 ({kr[3]})" in ex[0] and "<function" not in ex[0] and "lambda" not in ex[0]
+    assert out.count("::warning title=발행 전 화면 검사 · 예시 가격 안내가 뜨는 날::") == 1 and out.count("::warning title=발행 전 화면 검사 · 과거 주가 기록 오류 내장 종목::") == 1
+    assert out.count("!! 알림  [") == 2 and "<function" not in out
     # CI (고정 데이터): 안내 규칙은 앱과 같아요 — 표시된 내장 종목만 있으면 '배너 없음' 그대로, 알림 없음
     monkeypatch.setattr(SA, "REAL_DATA", False)
     R = FakeRunner()

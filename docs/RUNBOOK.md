@@ -125,7 +125,9 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
       beta and volatility (then the scene is exactly as before), else the next old-app built-in Korean common stock by market
       cap that is `risk_ready` and also has the numbers that scene reads (`smoke_app.pick_plain`; the 주가 분해 picks also need
       `decomp_numbers`, checked against `src/corp.jsx` by node), and says so the same three ways as B안 (`!! 알림 [scene] …
-      바꿔 담아 …`, a warning, the step summary). The checks themselves are unchanged. Scenes that look at 삼성전자 for
+      바꿔 담아 …`, a warning, the step summary). GitHub shows at most 10 warnings per step, so on a day 005930 itself is marked
+      (about 16 swap notes) some swaps appear only in the step summary and the log, which always list every one (#208 review S2).
+      The checks themselves are unchanged. Scenes that look at 삼성전자 for
       another reason (search, its name, its company page and card, the being-fixed lines, file and saved-portfolio round
       trips) stay on it. A marked 005930 still counts toward the limit of 3. On a day with that note, read the reason it gives: a `pxBad` mark means the gate's mark
       rows apply (a second marked must-have fails the gate); a blank beta or volatility on 005930 without a mark is the

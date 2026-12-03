@@ -515,8 +515,8 @@ def banner_due(R, scene, f):
         kinds = (("과거 주가 기록 오류 표시(pxBad)", "과거 주가 기록 오류"), ("공시로 확인하지 못한 분할 표시(spNo)", "공시로 확인하지 못한 분할"))
         groups = [(k, row, [t for t in marked if (mark_why(first.get(norm(t))) or kinds[0][0]) == k]) for k, row in kinds]
         groups = [g for g in groups if g[2]]
-        names = lambda ts: f"{', '.join(ts[:8])}{' …' if len(ts) > 8 else ''}"   # noqa: E731
-        msg = (f"오늘 데이터: {' · '.join(f'{k}가 붙은 내장 종목 {len(ts)}개 ({names(ts)})' for k, _, ts in groups)} — "
+        short = lambda ts: f"{', '.join(ts[:8])}{' …' if len(ts) > 8 else ''}"   # noqa: E731  (names 는 아래 예시 가격 글이 써요: 덮어쓰지 않아요 · #208 리뷰 B1)
+        msg = (f"오늘 데이터: {' · '.join(f'{k}가 붙은 내장 종목 {len(ts)}개 ({short(ts)})' for k, _, ts in groups)} — "
                f"가격은 오늘 것이라 예전 뱁새는 이 종목에 '예시 가격' 안내를 보여 주지 않아요 (안내 없음을 확인해요). 내장 종목 한도에는 세어요 "
                f"({EXAMPLE_MAX}개를 넘으면 발행하지 않아요 — 관문의 {' · '.join(row for _, row, _ in groups)} 줄도 보세요)")
         title = " · ".join(row for _, row, _ in groups)
