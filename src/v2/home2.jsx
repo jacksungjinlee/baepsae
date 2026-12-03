@@ -48,7 +48,7 @@ import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, OwnCloseNote, KrA
 import { CoMark } from "./logo.jsx";
 import { isCompany, ownCloses } from "./stocklist.js";
 import { shownName } from "./legacy.js";
-import { MissingNote } from "./tracking.jsx";
+import { MissingNote, SpNote } from "./tracking.jsx";
 import { statusChips } from "./daily.jsx";
 import { isImported } from "./pf.js";
 import { signedPct } from "./deckcalc.js";
@@ -59,7 +59,7 @@ import { MarketGlance, Hero, calmLine } from "./today.jsx";
 import { RankCard } from "./rank.jsx";
 import { discDate } from "./company.js";
 import { filingRows, filingsChecked, holdsKorean } from "./home.js";
-import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, DayNote } from "./fixnote.jsx";
+import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote } from "./fixnote.jsx";
 import { watchHits } from "./watch.js";
 import { lateSay } from "./tradedays.js";
 import { WatchHitRows } from "./watch.jsx";
@@ -132,7 +132,8 @@ function RulesHero({ block, many, narrow }) {
 
 // ---------------- the portfolio card ----------------
 // No value today (a held stock has no price: track.deckMoney why "price"): 포트폴리오 shows no reason line for that case, so
-// the card is left out and the console says why; a stock missing from today's data keeps the approved missing line.
+// the card is left out and the console says why; a stock missing from today's data keeps the approved missing line, and one bought before
+// a split no filing confirms (#186 follow-up; Jack, 2026-12-03, answer 9: track.js spl) his line (tracking.jsx SpNote), right after it.
 // late (rules.js checkState, Jack 2026-11-19): data checked on an older close shows nothing labelled 오늘 (review, 2026-11-19):
 // no "오늘 {amount}" and no line that speaks of today's rate or today's data; a number that only such a line explains is left
 // out with it (a stock missing from the data: the whole card; a gain at today's rate: the gain line), said in the console.
@@ -140,7 +141,8 @@ const warnedMoney = new Set();
 function MoneyCard({ block, pxDate, load, late = false }) {
   const { deck, money } = block;
   const lateAbsent = late && money.absent && money.absent.length > 0;
-  if (lateAbsent || (!money.ok && !(money.absent && money.absent.length))) {
+  const spl = (money.spl || []).length > 0;
+  if (lateAbsent || (!money.ok && !(money.absent && money.absent.length) && !spl)) {
     const why = lateAbsent ? "late data with a held stock missing from it: its line speaks of today's data" : money.why || "unknown";
     const k = deck.id + "|" + why;
     if (!warnedMoney.has(k)) { warnedMoney.add(k); console.warn(`[v2] ${deck.id}: no portfolio value on the home screen today (${why}): the card is left out`); }
@@ -179,6 +181,7 @@ function MoneyCard({ block, pxDate, load, late = false }) {
       )}
       {gainShown && money.gain.usdToday && <Note data-ui-v2="usd-today">{C.pfr.usdToday}</Note>}
       {money.absent && money.absent.length > 0 && <MissingNote absent={money.absent} deckId={deck.id} />}
+      {spl && <SpNote spl={money.spl} deckId={deck.id} />}
       {/* v19.1c (PR #82): a held US stock priced at an earlier close is in the value and the list below: named once here */}
       <OwnCloseNote groups={ownCloses(load, block.list.rows.filter((r) => r.t && !r.absent).map((r) => block.byT && block.byT.get(r.t)))} data-deck-id={deck.id} />
     </Card>
@@ -233,6 +236,8 @@ function HeldCard({ block, onWhy, md = null, late = false, aged = null }) {
               {!late && !r.absent && r.t && block.byT && <DayNote s={block.byT.get(r.t)} md={md} block={false} style={{ marginTop: SPACE(1) }} />}
               {/* 2026-11-20 (Jack, a): left out past the age limit of its last confirmed close */}
               {r.absent && <KrAgedLine aged={aged} t={r.t} style={{ marginTop: SPACE(1) }} />}
+              {/* #186 follow-up (Jack, 2026-12-03, answer 9): bought before a split no filing confirms: its weight is blank, said here */}
+              <SpHeldNote show={!!r.spl} t={r.t} block={false} style={{ marginTop: SPACE(1) }} />
             </span>
             <span data-ui-v2="home-change" style={tx(SIZE.sm, WEIGHT.heavy, r.d1 == null ? COLOR.text3 : tone(Math.round(r.d1 * 10)), { minWidth: 56, textAlign: "right", flexShrink: 0, whiteSpace: "nowrap" })}>
               {r.d1 != null && !late ? signedPct(r.d1) : ""}</span>

@@ -16,6 +16,7 @@ import { todayCtx } from "./rules.js";
 import { signedPct } from "./deckcalc.js";
 import { returnsOf, roundRows, fxSplit, returnsPct } from "./lots.js";
 import { missingNames } from "./tracking.jsx";
+import { spHeld, setRecs } from "./spheld.js";
 import { recordsCsv, csvName, downloadCsv } from "./csv.js";
 import { hasTempRate } from "./records.js";
 import { TaxLink } from "./tax.jsx";
@@ -133,10 +134,13 @@ export function Returns({ deck, load, store, pad, onBack, onTax }) {
     const pxOf = (t) => { const s = ctx.byT.get(t); return s && s.price > 0 ? s.price : null; };
     const absent = new Set();
     for (const h of deck.holdings || []) if (h && !ctx.byT.has(h.t)) absent.add(h.t);
-    return { pxOf, fx: ctx.fx, absent };
+    // #186 follow-up (Jack, 2026-12-03, answer 9): records that held shares over a split no filing confirms (spheld.js) leave, named
+    const spl = (set) => { const s = ctx.byT.get(set.t); return !!s && spHeld(setRecs(set), set.t, s, ctx.coByT ? ctx.coByT.get(set.t) || null : null); };
+    return { pxOf, fx: ctx.fx, absent, spl };
   }, [live, ctx, deck]);
   const r = useMemo(() => (q ? returnsOf(deck, q) : null), [deck, q]);
-  const gone = r ? new Set([...r.absent, ...r.noPrice]) : new Set();
+  const rSpl = (r && r.spl) || [];        // lots.js returnsOf names spl only when there is one
+  const gone = r ? new Set([...r.absent, ...r.noPrice, ...rSpl]) : new Set();
   // the stocks the rows leave out for a missing rate (noFx) stay out of the card too (round-2 review); the noFx line names them
   const fx = useMemo(() => (r && q ? fxSplit(r.ledgers.filter((L) => !gone.has(L.t) && !r.noFx.includes(L.t)), q.pxOf, q.fx) : null), [r, q]);
   const holdingOf = (t) => (deck.holdings || []).find((x) => x.t === t) || (deck.history || []).find((x) => x.t === t);
@@ -151,6 +155,7 @@ export function Returns({ deck, load, store, pad, onBack, onTax }) {
     if (r.noFx.length) warnOnce(`[v2] ${deck.id}: returns leave out ${r.noFx.join(", ")} (a USD record without a rate): money put in and return not computed`);
     if (r.noPrice.length) warnOnce(`[v2] ${deck.id}: returns leave out ${r.noPrice.join(", ")} (no price today)`);
     if (r.soldOut) warnOnce(`[v2] ${deck.id}: returns leave out ${r.soldOut} sale(s) whose gain could not be computed`);
+    if (rSpl.length) warnOnce(`[v2] ${deck.id}: returns leave out ${rSpl.join(", ")} (records held over a split no filing confirms, spNo: the old number of shares)`);
   }
   const total = rr ? rr.total : 0;
   const none = !!rr && rr.rows.every((v) => v == null);          // every row is "–": the headline too, never "0원"
@@ -218,6 +223,8 @@ export function Returns({ deck, load, store, pad, onBack, onTax }) {
             {r.noAvg.length > 0 && <Note data-ui-v2="ret-no-avg">{fill(C.ret.noAvg, { n: r.noAvg.length, names: names(r.noAvg).join(", ") })}</Note>}
             {missing.length > 0 && <Note tone="watch" data-ui-v2="ret-missing">{fill(C.missing.line, { n: missing.length, names: missingNames(missing.map((t) => ({ t, nk: names([t])[0], cls: (holdingOf(t) || {}).cls, cost: null }))) })}</Note>}
             {r.noPrice.length > 0 && <Note tone="watch" data-ui-v2="ret-no-price">{C.ret.noPrice}</Note>}
+            {/* #186 follow-up (Jack, 2026-12-03, answer 9): bought before a split no filing confirms: left out of every row, named as above */}
+            {rSpl.length > 0 && C.missing.spNo && <Note tone="watch" data-ui-v2="ret-sp-no">{fill(C.missing.spNo, { n: rSpl.length, names: missingNames(rSpl.map((t) => ({ t, nk: names([t])[0], cls: (holdingOf(t) || {}).cls, cost: null }))) })}</Note>}
             {r.usdOnly && <Note data-ui-v2="usd-today">{C.pfr.usdToday}</Note>}
             {r.usdOnlySold && <Note data-ui-v2="usd-sold">{C.rec.usdOnly}</Note>}
             {/* v19.1c (#82): a held US stock priced at an earlier close than the US date is named, as everywhere else */}

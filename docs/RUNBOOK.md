@@ -3791,7 +3791,18 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     2.0 shows Jack's line in the places the price-history lines go, once per section (company page header in the 52주 bar's
     place when the 52주 range is blank; otherwise under each blanked number), the split's line winning on a stock with both
     marks; the old app shows "–" only and never fills the built-in beta or volatility. Per-share dividend history is guarded
-    separately by the dividend basis check (`dvWhy`, `divSt`). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
+    separately by the dividend basis check (`dvWhy`, `divSt`).
+    **Holdings** (Jack, 2026-12-03, answer 9 to PR #186 question 2: "yes, without the comma: "주식 수가 크게 바뀌었는데 공시로
+    확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."): no `splits`
+    row is published for such an event, so 2.0's records stay on the old share count. A Korean holding whose records held shares
+    over the mark's day (`src/v2/spheld.js` `heldOver`: the records dated before `spNo`, an undated 가진 종목 row on the day the
+    portfolio was made, add up to at least half a 1/10,000 share; an unreadable mark counts every holding of the stock, said in
+    the console) has its value and gain blanked with `co.spNo` (now without the comma) in their place, and is left out of every
+    total that holds it (value, 원금 · 수익, 오늘, the KOSPI comparison, 내 수익 with its sales and dividends, 이번 주 정리) and named
+    with `missing.spNo` where the missing-stock line goes (홈 card, 오늘, 포트폴리오, 내 수익; 이번 주 정리 names it with its own
+    left-out line). Its weights wait as for a missing stock (the `missing.paused` line). A holding bought only on or after that
+    day, or sold out before it, counts as before. 팔았어요's result card blanks the gain of a sale dated on or after the day.
+    The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
     (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the
     file only warns here, with or without the record. Whether it should stop the publish is waiting for Jack's decision.
@@ -3898,7 +3909,10 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   listing day does not move the base by the ratio (the 권리락 day does), so `kr_split_event` refuses it today, and the PR adds a
   kind with the same three checks (권리락 base, listing-day share count, the 무상증자결정 filing) and the same rows and receipts.
   KONEX before 2026-11-23 (not in Daum); a Korean record bought before a split that no filing confirms still reads at the old
-  count (its numbers are blanked, the holding is not); events whose checks disagree or whose document DART does not serve
+  count (since 2026-12-03 2.0 blanks such a holding's value and gain and leaves it out of the totals, named: "A split without a
+  filing", Holdings; the records are not moved, and the holding counts again at the old count once the mark is gone: when the
+  event leaves the price series, about 3 years 40 days, unless a filing or an override row confirms it first; the old app is
+  unchanged); events whose checks disagree or whose document DART does not serve
   (named in `out`; a person can add an override row with the evidence).
 - **To add or correct a Korean row:** a hand-checked row whose two sources a person confirmed (for example a decision whose
   document DART does not serve) goes into `KR_SPLIT_OVERRIDES` (add only, with the evidence in its note; receipt

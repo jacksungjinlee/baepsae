@@ -559,6 +559,9 @@ export const RETURNS_EXACT = true;
 //           which also says 원금 and 수익률 were not computed, so cost is null then)
 //   absent  a held stock missing from today's data; noPrice a held stock in the data without a price today: both left out
 //           and named on screen with the approved missing-stock line (round-1 review: never console only)
+//   spl     (#186 follow-up; Jack, 2026-12-03, answer 9; only when there is one: otherwise the result is main's, key for key) records
+//           that held shares over a split no filing confirms (q.spl(set) -> true: spheld.js, given by the screen): from that day on they count the old number of shares, so the whole stock leaves
+//           (all or nothing in either RETURNS_PARTIAL state: its sales after that day are off too), named with his line (missing.spNo)
 // Rows: held (가진 종목, unrealized), sold (판 종목, realized; a stock taken out keeps them, A.3), divs (받은 배당, after tax).
 // cost (산 금액 전체): the won cost of every lot of the counted stocks, shares sold later included; a stock taken out counts
 // with the cost its sales removed (its unsold shares left with their cost, A.3); dollar-only lots at today's rate ([Q11]).
@@ -574,6 +577,7 @@ export function returnsOf(deck, q, opts = {}) {
     const L = ledger(set.recs, set.t, set.ctx);
     if (!set.history) out.ledgers.push(L);
     if (!L.lots.length && !L.sales.length && !L.divs.length && !L.putIn.unknown && !(L.putIn.won > 0)) continue;   // planned, never bought
+    if (typeof q.spl === "function" && q.spl(set)) { if (!out.spl) out.spl = []; name("spl", set.t); continue; }   // bought before an unconfirmed split: left out, named
     const usdRate = L.ccy === "USD" ? (pos(q.fx) ? q.fx : null) : 1;
     for (const s of L.sales) if (s.gain == null) out.soldOut += 1;
     // what is known of this stock, part by part

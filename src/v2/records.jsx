@@ -16,6 +16,8 @@ import { withRemoval, sellAllQty } from "./edit.js";
 import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
 import { splitsFor } from "./lots.js";
+import { spHeld } from "./spheld.js";
+import { spNoDate } from "./fix.js";
 import {
   stockState, checkSale, checkPurchase, checkDiv, withRecord, withoutRecord, recordsOf, salePreview, soldOutNow, rateEnv, typed, decksFor, recordCcy,
   closeIsDefault, rateRefusal, fracSaleOk, recordToday, hasTempRate,
@@ -202,6 +204,11 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
   }, [kind, deck, t, v, qty, s, env.fx, env.fxHist, env.stale, env.usDay]);
   // the result card (팔았어요): live from what is typed, before anything is saved
   const prev = kind === "sell" && check.ok ? salePreview(deck, check.rec) : null;
+  // #186 follow-up (Jack, 2026-12-03, answer 9): a sale dated on or after a split no filing confirms, of records that held shares over it
+  // (spheld.js), is set against the old number of shares: its gain is blanked with his line (the proceeds are what was typed: kept)
+  const spDay = prev && s ? spNoDate(s, load.coByT ? load.coByT.get(t) || null : null) : null;
+  const spSale = spDay != null && (spDay === "" || !(typeof check.rec.date === "string" && check.rec.date < spDay))
+    && spHeld(deck, t, s, load.coByT ? load.coByT.get(t) || null : null);
   const md = s ? mdText(priceDate(load, s)) : null;
   const submit = () => {
     setTried(true);
@@ -274,7 +281,7 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
           invalid={bad("date") || (!!rateNo && !!rateLine)} />
         {/* a US record's date is the US trading date (#117 RUNBOOK), which can be the day before the Korean date */}
         {usd && <p data-ui-v2="rec-us-date" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{C.rec.usDateHint}</p>}
-        {kind === "sell" && prev && <SaleResult prev={prev} usd={usd} />}
+        {kind === "sell" && prev && <SaleResult prev={prev} usd={usd} sp={spSale} />}
         {/* #191 round 2: 산 가격보다 above counts a purchase already saved at the latest rate (its date's rate not in yet): the line,
             once (that record is saved, so "저장했어요" holds); none while nothing of this stock is temporary */}
         {kind === "sell" && hasTempRate(deck, t) && C.rec.rateTemp && <Note data-ui-v2="rec-rate-temp">{C.rec.rateTemp}</Note>}
@@ -291,9 +298,10 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
 }
 
 // 판 금액 · 산 가격보다 (won first: a US sale shows its dollars small under the won amount), then the note or why the gain
-// could not be computed (the sale is still recorded).
-function SaleResult({ prev, usd }) {
-  const gainText = prev.gain != null ? plus(exactWon(prev.gain), Math.round(prev.gain)) + (prev.pct != null ? ` (${signedPct(prev.pct)})` : "") : null;
+// could not be computed (the sale is still recorded). sp (#186 follow-up; Jack, 2026-12-03, answer 9): the sale is set against the old
+// number of shares of a split no filing confirms: no gain, his line (co.spNo) in place of the note.
+function SaleResult({ prev, usd, sp = false }) {
+  const gainText = !sp && prev.gain != null ? plus(exactWon(prev.gain), Math.round(prev.gain)) + (prev.pct != null ? ` (${signedPct(prev.pct)})` : "") : null;
   return (
     <section data-ui-v2="rec-result" style={{ marginTop: SPACE(3), background: COLOR.page, borderRadius: RADIUS.md, padding: `${SPACE(3)}px ${SPACE(4)}px` }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: SPACE(2), flexWrap: "wrap" }}>
@@ -309,10 +317,12 @@ function SaleResult({ prev, usd }) {
           <span data-ui-v2="rec-gain" data-gain={Math.round(prev.gain)} style={tx(SIZE.body, WEIGHT.heavy, priceColor(Math.round(prev.gain), true))}>{gainText}</span>
         </div>
       )}
-      <p data-ui-v2="rec-result-note" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2), wordBreak: "keep-all" })}>
-        {prev.gain == null ? (prev.why === "noRate" ? C.rec.noRate : C.rec.noCost) : C.rec.note}
-      </p>
-      {prev.gain != null && prev.usdOnly && <p data-ui-v2="rec-usd-only" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{C.rec.usdOnly}</p>}
+      {sp && C.co.spNo ? <p data-ui-v2="sp-no-held" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2), wordBreak: "keep-all" })}>{C.co.spNo}</p> : (
+        <p data-ui-v2="rec-result-note" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2), wordBreak: "keep-all" })}>
+          {prev.gain == null ? (prev.why === "noRate" ? C.rec.noRate : C.rec.noCost) : C.rec.note}
+        </p>
+      )}
+      {!sp && prev.gain != null && prev.usdOnly && <p data-ui-v2="rec-usd-only" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{C.rec.usdOnly}</p>}
     </section>
   );
 }

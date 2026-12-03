@@ -5,7 +5,17 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-03 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-04 KST — read this first)
+
+**Holdings bought before an unconfirmed Korean split (#186 follow-up B, branch `claude/kr-split-holdings`, 2026-12-04; 2.0 screens
+only, no pipeline or gate change; live once it merges):** Jack's answer 9 of 12-03 (verbatim): "yes, without the comma: "주식 수가
+크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."
+A Korean stock marked `spNo` (a split no DART filing confirms) has no `splits` row, so 2.0's records keep the old share count: a
+holding whose records held shares over that day (`src/v2/spheld.js`) now has its value and gain blanked with `co.spNo` (no comma
+now) and is left out of every total that holds it, named with the new `missing.spNo` line where the missing-stock line goes (홈,
+오늘, 포트폴리오, 내 수익; 이번 주 정리 with its own left-out line); its weights wait as for a missing stock; a holding bought only on
+or after that day counts as before. The old app is unchanged. RUNBOOK § "A split without a filing", **Holdings**. **Next:**
+무상증자 (#205, as below).
 
 **Korean split problems blank the stock themselves (#211, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
 change, no new wording; live once it merges, from the next publish):** Jack's answer 4 of 12-03 (verbatim): "(a) and (b): the check
@@ -80,7 +90,8 @@ only), NAVER 2018 · 카카오 2021 (numbers from the documents DART served on 1
 the list): must-have stock → FAIL row; 16+ that this run judged itself (`splitsKr.runNew`, never cached verdicts: a run that
 does not publish still saves the DART cache) → FAIL row (threshold from a backfill simulation; RUNBOOK has the way out); any other stock →
 `mark_split_nofile` blanks the numbers computed across it (same fields and windows as `pxBad`) and marks `spNo` · `spNoF`; 2.0 shows
-Jack's line "주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워 두었어요." where the price-history lines go; old app "–".
+Jack's line "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요." (no comma since his answer 9 of 12-03) where the
+price-history lines go, and in place of the value and gain of a holding bought before the day (#186 follow-up B); old app "–".
 **Fractions** (answer 11): merges and 5:2 splits publish; 팔았어요 takes a part of a share in 1/10,000 where a split left one
 (`held.js` `fracHeld`, exact per-record units; a Korean holding's shown count is the exact holding rounded once, so 1+1+1
 through a 1:3 merge shows and sells 1주). A halted merge whose two days fall in two runs stays in `splitsKr.dq`; a carried row's

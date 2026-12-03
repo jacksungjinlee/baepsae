@@ -81,6 +81,16 @@ export function MissingNote({ absent, deckId }) {
   });
   return <Note tone="watch" data-ui-v2="missing-line">{fill(C.missing.line, { n: absent.length, names })}</Note>;
 }
+// #186 follow-up (Jack, 2026-12-03, answer 9): "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({names})는 빼고 계산했어요." — the
+// held stocks bought before a split no filing confirms (track.js spl · spheld.js), left out of the totals. Placed, filled and logged as the
+// missing line above (names: missingNames, "이름 금액" joined by ", "), right after it when both show.
+export function SpNote({ spl, deckId }) {
+  const names = missingNames(spl);
+  useEffect(() => {
+    warnOnce(`[v2] ${deckId}: ${spl.length} held stock(s) bought before a split no filing confirms (spNo), left out of the totals and the weights: ${spl.map((a) => a.t).join(", ")}`);
+  });
+  return C.missing.spNo ? <Note tone="watch" data-ui-v2="sp-no-line">{fill(C.missing.spNo, { n: spl.length, names })}</Note> : null;
+}
 // The weight bars, the bands and 추가로 넣을 돈 wait while a held stock is missing from today's data (rules.js paused).
 export function PausedNote() {
   return <Note data-ui-v2="weights-paused">{C.missing.paused}</Note>;
