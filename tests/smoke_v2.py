@@ -17174,6 +17174,111 @@ def scene_v196e_kospi(R, files, width=390, dark=False):
          sparse, None, None)
 
 
+# ── 코스피 비교 밑의 한 줄 (Jack 2026-12-03, answer 10: "add "코스피 수익률은 내 돈이 들어가고 나간 날짜에 맞춰 계산했어요." under the
+# comparison, here and in 내 수익.") — 이번 주 정리 (C.weekly.kospiFlow) · 포트폴리오의 내 포트폴리오 · 코스피 두 칸 (C.deck.vsFlow).
+# 숫자 시험은 tests/test_kospi_flow_line.py (main 의 코드와 같은 % · 줄 하나만 달라요). 지어낸 시험 데이터예요.
+def kospi_flow_decks(pxd):
+    """포트폴리오 탭의 만든 포트폴리오 셋 (v196a_store 의 dbuilt 바탕, 이름은 승인 문구 조각): dflow = dbuilt 그대로 (10월 1일에 사고 15일에 AAPL
+    1주를 더 삼 · 배당 기록) · done = 10월 1일에 산 것만 (배당 기록) · dsold = 10월 1일에 사고 20일에 삼성전자 3주를 팖."""
+    base = v196a_store(pxd)["decks"][0]
+    one = [p for p in base["purchases"] if p["date"] == "2026-10-01"]
+    assert len(one) == 3 and len(base["purchases"]) == 4 and base["divs"]
+    return [dict(base, id="dflow"), dict(base, id="done", name="내 포트폴리오", purchases=one),
+            dict(base, id="dsold", name="포트폴리오", purchases=one, divs=[],
+                 sales=[{"id": "s1aaaaaa", "t": "005930", "date": "2026-10-20", "qty": 3, "price": 210000, "ccy": "KRW"}])]
+
+
+def scene_kospi_flow(R, files, width=390, dark=False):
+    """코스피 비교 밑의 한 줄 (Jack 2026-12-03, answer 10). (가) 포트폴리오 탭: 15일에 더 산 포트폴리오와 20일에 판 포트폴리오는 내 포트폴리오 ·
+    코스피 두 칸 바로 밑에 그 줄 (그 다음에 원래의 배당 · 판 금액 줄, 글자 그대로), 하루에 산 포트폴리오에는 없음 · (나) 이번 주 정리: 11일에 사고
+    12일에 판 주는 칸들 바로 밑 (가장 많이 움직인 종목보다 앞)에 그 줄 · 산 · 판 기록이 없는 주, 코스피를 빼고 보여 주는 칸에는 없음 ·
+    12px 이상 · 원래 줄과 같은 색 토큰 (어두운 화면 포함) · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"코스피 비교 밑의 줄 {width}{' 어두운' if dark else ''}"
+    line = C["deck"]["vsFlow"]
+    assert line == C["weekly"]["kospiFlow"] == "코스피 수익률은 내 돈이 들어가고 나간 날짜에 맞춰 계산했어요."
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else ""
+    sfx = f"{width}{'-dark' if dark else ''}"
+
+    def shot(page, name, sel):
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.locator(sel).first.screenshot(path=os.path.join(R.shots, f"kospi-flow-{name}-{sfx}.png"))
+
+    # (가) 포트폴리오 탭
+    data = v196a_files(files)
+    pxd = data["data.json"]["pxDate"]
+    srv, ctx, page, base = R.open(build_site(data), width, init=e_store(kospi_flow_decks(pxd)) + theme, path="/app.html?dev=1#portfolio",
+                                  device=pc_device(width) if width >= 1024 else None)
+
+    def portfolio():
+        at(page, "portfolio")
+        for d in ("dflow", "done", "dsold"):
+            page.locator(f'[data-deck-id="{d}"] [data-ui-v2="vs-kospi"]').wait_for(state="visible")
+        # the elements right after the two boxes, in order (data-ui-v2), for each portfolio
+        after = page.evaluate("""() => Object.fromEntries(['dflow', 'done', 'dsold'].map((d) => {
+            const b = document.querySelector(`[data-deck-id="${d}"] [data-ui-v2="vs-kospi"]`); const out = [];
+            for (let e = b.nextElementSibling; e; e = e.nextElementSibling) out.push(e.dataset.uiV2 || '');
+            return [d, out]; }))""")
+        assert after == {"dflow": ["vs-flow", "vs-note"], "done": ["vs-note"], "dsold": ["vs-flow", "vs-note"]}, after
+        for d, why, note in (("dflow", "divs", C["deck"]["vsNoDiv"]), ("done", "divs", C["deck"]["vsNoDiv"]), ("dsold", "sold", C["deck"]["vsSold"])):
+            n = page.locator(f'[data-deck-id="{d}"] [data-ui-v2="vs-note"]')
+            assert n.get_attribute("data-why") == why and n.inner_text() == note, (d, n.inner_text())
+        for d in ("dflow", "dsold"):
+            f = page.locator(f'[data-deck-id="{d}"] [data-ui-v2="vs-flow"]')
+            assert f.inner_text() == line and f.get_attribute("data-flows") == "1", (d, f.inner_text())
+            # the same look as the note under it: size (13px), weight and colour token, inside the card
+            st = page.evaluate("""(d) => { const g = (s) => { const c = getComputedStyle(document.querySelector(`[data-deck-id="${d}"] [data-ui-v2="${s}"]`));
+                return [c.fontSize, c.fontWeight, c.color]; }; const f = document.querySelector(`[data-deck-id="${d}"] [data-ui-v2="vs-flow"]`).getBoundingClientRect(),
+                card = document.querySelector(`[data-deck-id="${d}"]`).getBoundingClientRect();
+                return [g('vs-flow'), g('vs-note'), f.left >= card.left && f.right <= card.right + 0.5]; }""", d)
+            assert st[0] == st[1] and float(st[0][0][:-2]) >= 12 and st[2], st
+        floor_ok(page, "포트폴리오")
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0
+        R.collect(page)
+        shot(page, "portfolio-flow", '[data-deck-id="dflow"] [data-ui-v2="deck-summary"]')
+        shot(page, "portfolio-sold", '[data-deck-id="dsold"] [data-ui-v2="deck-summary"]')
+        shot(page, "portfolio-oneday", '[data-deck-id="done"] [data-ui-v2="deck-summary"]')
+    R.check(page, S, "포트폴리오: 더 산 · 판 포트폴리오는 두 칸 바로 밑에 그 줄, 그 다음 원래 줄 · 하루에 산 포트폴리오는 없음", portfolio)
+    ctx.close()
+    srv.shutdown()
+
+    # (나) 이번 주 정리 (토요일 11월 14일, 11월 9일 주)
+    when = dt.datetime(2026, 11, 14, 9, 0, tzinfo=KST)
+    full = v196e_kospi_files(files)
+    by = {x["t"]: x for x in full["data.json"]["stocks"]}
+    sparse = v196e_kospi_files(files, {d: v for d, v in V196E_KOSPI.items() if d not in ("2026-11-10", "2026-11-11")})
+    for label, data, more, want in (("산 · 판 주", full, None, True), ("기록 없는 주", full, {"purchases": [], "sales": []}, False),
+                                    ("코스피를 뺀 칸", sparse, None, False)):
+        srv, ctx, page, logs = weekly_open(R, data, width, when, e_store(v196e_store(by, more=more)["decks"]), weekly_on_app(), dark)
+
+        def weekly():
+            wait_ready(page)
+            c = page.locator(WEEKLY_CARD)
+            c.wait_for(state="visible")
+            pf = [x for x in weekly_tiles(page) if x[0] == "pf"]
+            assert len(pf) == 1 and ("코스피" in pf[0][3]) == (data is full), pf
+            f = c.locator('[data-ui-v2="weekly-kospi-flow"]')
+            assert f.count() == (1 if want else 0), f.count()
+            if want:
+                # right under the tiles (its next sibling), before 가장 많이 움직인 종목, with the notes' look
+                nxt = page.evaluate("""() => { const t = document.querySelector('[data-ui-v2="weekly-tiles"]'); const a = t.nextElementSibling;
+                    return [a && a.dataset.uiV2, a && a.nextElementSibling && a.nextElementSibling.dataset.uiV2]; }""")
+                assert nxt == ["weekly-kospi-flow", "weekly-mover"], nxt
+                assert f.inner_text() == line and f.get_attribute("data-flows") == "2"
+                st = page.evaluate("""() => { const c = getComputedStyle(document.querySelector('[data-ui-v2="weekly-kospi-flow"]')),
+                    s = getComputedStyle(document.querySelector('[data-tile="pf"] [data-ui-v2="weekly-sub"]')); return [c.fontSize, c.color, s.color]; }""")
+                assert float(st[0][:-2]) >= 12 and st[1] == st[2], st
+                shot(page, "weekly", WEEKLY_CARD)
+            floor_ok(page, "이번 주 정리")
+            no_hscroll(page, width)
+            assert page.locator(MASCOT_IN_MAIN).count() == 0
+            R.collect(page)
+        R.check(page, S, f"이번 주 정리 · {label}: 줄 {'있음 (칸들 바로 밑)' if want else '없음'}", weekly)
+        ctx.close()
+        srv.shutdown()
+
+
 # ── 관심 종목의 소액주주 배당수익률 (Jack 2026-11-27, answer 14 · switch src/v2/smallcfg.js · lines C.co.div.smallBasis · smallLine) ──
 SMALL_PENDING = re.compile(r'^(\s+)(smallBasis|smallLine): (null|"[^"]*"),(\s+// 제안 \([^)]*\): "([^"]+)")', re.M)
 _SMALL = {}
@@ -17570,6 +17675,8 @@ def main():
                    lambda: scene_fund_pbr(R, files, 390), lambda: scene_fund_pbr(R, files, 1280),           # Jack 2026-11-27: ETF · 펀드의 PBR · 가치 점수
                    lambda: scene_v196e_kospi(R, files, 390),                                                # 이번 주 정리: 코스피도 같은 돈의 흐름으로
                    lambda: scene_v196e_kospi(R, files, 1280, dark=True),                                   #   (Jack 2026-11-27 answer 13)
+                   lambda: scene_kospi_flow(R, files, 390), lambda: scene_kospi_flow(R, files, 320),       # 코스피 비교 밑의 줄 (Jack 12-03, 10)
+                   lambda: scene_kospi_flow(R, files, 390, dark=True),
                    lambda: scene_watch_small(R, files, 390), lambda: scene_watch_small(R, files, 1280)):   # 관심 종목 소액주주 배당수익률 (Jack 11-27, 14)
             try:
                 fn()
