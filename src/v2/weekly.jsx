@@ -12,6 +12,8 @@
 //                 오늘 볼 것 can show, so no 지분 변동 while look.js ROLE_OF is null) · 다음 주 / 다음 주 미국 일정 ("실적 발표 {n}", the
 //                 first name). A tile with nothing to show is left out; a tile whose words are not approved yet is left out too (the
 //                 console says which).
+//   코스피 line   right under the tiles, C.weekly.kospiFlow (Jack 12-03, answer 10), only when the 내 포트폴리오 tile shows 코스피 and
+//                 weekly.js kospiWeek counted it with the week's buys and sales (flows); never in a week without them.
 //   mover         가장 많이 움직인 종목: mark, name, the week's move, and the reason line only from the same-industry rule (fell · rose).
 //   notes         the stocks left out of the week's gain (C.weekly.leftOut; more than LEFT_NAMES names: C.weekly.leftOutMore with
 //                 the first LEFT_NAMES), US dividends without a rate (C.tax.divNoFx), and under WEEK_NV "note" the Naver footnote
@@ -58,11 +60,15 @@ export function cardModel(args, mode) {
 const tone = (r) => (r > 0 ? COLOR.up : r < 0 ? COLOR.down : COLOR.text2);
 const r1 = (x) => Math.round(x * 10);                       // the sign as shown at one decimal
 
-// What a card shows, from the model and the approved words. -> { tiles, mover, notes, say: [console lines], show }
+// What a card shows, from the model and the approved words.
+// -> { tiles, kospiFlow (the line under the tiles, or null), mover, notes, say: [console lines], show }
+// kospiFlow (Jack 12-03, answer 10): C.weekly.kospiFlow only when the 내 포트폴리오 tile shows 코스피 and kospiWeek counted that 코스피
+// with the week's buys and sales (flows above 0); never in a week without them, never when the tile leaves 코스피 out.
 export function weeklyView(m, opts = {}) {
   const say = [];
   const tiles = [], notes = [];
-  if (!m || !m.ok) return { tiles, mover: null, notes, say, show: false };
+  let kospiFlow = null;
+  if (!m || !m.ok) return { tiles, kospiFlow, mover: null, notes, say, show: false };
   const L = W();
   // 내 포트폴리오
   const money = m.money;
@@ -78,6 +84,10 @@ export function weeklyView(m, opts = {}) {
       sub: [signedWon(money.gain), k != null ? fill(L.kospi, { pct: signedPct(k) }) : null].filter(Boolean).join(" · "),
       data: { "data-pct": Math.round(money.pct * 1000) / 1000, "data-gain": Math.round(money.gain), "data-kospi": k != null ? Math.round(k * 1000) / 1000 : "",
         "data-n": money.n, "data-left": money.left.length } });
+    if (k != null && m.kospi.flows > 0) {
+      if (L.kospiFlow) kospiFlow = L.kospiFlow;
+      else say.push("the line on the index counted with the week's buys and sales waits for Jack (C.weekly.kospiFlow)");
+    }
     if (names.length > LEFT_NAMES) notes.push({ id: "left", text: fill(L.leftOutMore, { names: names.slice(0, LEFT_NAMES).join(", "), n: names.length - LEFT_NAMES }) });
     else if (names.length) notes.push({ id: "left", text: fill(L.leftOut, { n: names.length, names: names.join(", ") }) });
   }
@@ -122,7 +132,7 @@ export function weeklyView(m, opts = {}) {
   else if (nv.length && nv.length <= LEFT_NAMES && L.nvNote) notes.push({ id: "nv", text: fill(L.nvNote, { names: nv.join(", ") }) });
   const show = tiles.length > 0 || !!mover;
   if (!show) say.push("nothing to show but the heading: no card");
-  return { tiles, mover, notes, say, show };
+  return { tiles, kospiFlow, mover, notes, say, show };
 }
 
 const said = new Set();
@@ -192,6 +202,10 @@ function WeeklyCard({ block, m, v, many, onClose, nvSet }) {
         <div data-ui-v2="weekly-tiles" style={{ marginTop: SPACE(2) + 2, display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: SPACE(2) }}>
           {v.tiles.map((t) => <Tile key={t.id} t={t} />)}
         </div>
+      )}
+      {v.kospiFlow && (
+        <p data-ui-v2="weekly-kospi-flow" data-flows={m.kospi.flows}
+          style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2), padding: `0 ${SPACE(1)}px`, wordBreak: "keep-all" })}>{v.kospiFlow}</p>
       )}
       {v.mover && <Mover mv={v.mover} />}
       {v.notes.map((n) => (
