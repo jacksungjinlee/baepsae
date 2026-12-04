@@ -10,8 +10,8 @@ The label and the line (C.co.div.smallBasis · smallLine) wait for Jack word for
   with data.json and corp.json, e.g. a data-branch copy). One exception, #181's (merged after 5d12ef1): on a file with fcurTot,
   홈's row of a PBR condition on a converted PBR carries #181's line, which main cannot draw, so main's rows get exactly that
   line where #181 draws it before they are compared; a copy with #181's numbers stripped (what the old app does: repair.js
-  fcurTotStrip) is compared with nothing added. The sheets here are drawn without `load`, so #181's sheet line is not in them
-  (#181's own tests cover it);
+  fcurTotStrip) is compared with nothing added. The sheets here are drawn without `load` and the screens hold no US stock, so
+  #181's sheet and screen lines are not compared here (#181's own tests cover them);
 - on with both keys (here only, in the test): a Korean stock whose all-holder yield is blank and whose 소액주주 yield the company
   page would show (company.js divSmallView) reads that yield, rounded as the chip shows it, judged and marked like any value,
   labelled "{y} · {smallBasis}" on the chip, in the sheet and on 홈's row, with smallLine once under its card;
@@ -163,8 +163,9 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
       // #181 and cannot draw it. So: on the file as published, main's rows get exactly that line, rendered by #181's own FcurTotLine, in
       // that place of exactly those rows, and then everything (values, states, hits, marks, lines, console lines and every page) must be
       // the same; on a copy with #181's numbers stripped as the old app strips them (repair.js fcurTotStrip), nothing is added. The sheets
-      // below are drawn without `load`, so #181's sheet line is not in them here (#181's own tests cover it). Asked Jack 12-04; listed
-      // under 안전 규칙 변경.
+      // below are drawn without `load`, so #181's sheet line is not in them here, and the screens below hold no US stock (the 300
+      // "others" are Korean), so #181's screen lines are not compared here either (#181's own tests cover both). Asked Jack 12-04;
+      // listed under 안전 규칙 변경.
       const prep = (D) => {{
         if (!D.divCheck) D.divCheck = {{ v: 1 }};                     // the fixture predates the split check: read it as an exact file
         D.stocks = D.stocks.filter((s) => s.t !== '048770').concat([tpc()]);
@@ -214,6 +215,18 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
         return one.slice(0, b + 7) + line + one.slice(b + 7);
       }}).join('');
       const res = {{}};
+      // control: on with both lines, the only values that change are the 소액주주 yields (run on the file as published, where #181's
+      // converted numbers are, and on the stripped copy; review round 2)
+      const control = ({{ fresh, stocks, watch, someSmall, yShown }}) => {{
+        set(true, P.smallBasis, P.smallLine);
+        const changed = [];
+        for (const s of stocks) for (const k of KINDS) if (Wt.watchValue(s, k) !== Wt0.watchValue(s, k)) changed.push(s.t + '|' + k);
+        const want = stocks.filter((s) => s.cls === 'kr' && E.dytOf(s) == null && K.divSmallView(s) != null).map((s) => s.t + '|dyAtLeast');
+        const on = screen(fresh, {{ '048770': watch['048770'] }});
+        set(false, null, null);
+        return {{ changed, want, label: text(on).includes('지금 0.2% · ' + P.smallBasis), line: text(on).split(P.smallLine).length - 1,
+          n: stocks.length, small: someSmall.length, yShown: yShown.length }};
+      }};
       {{
         const A = prep(JSON.parse(RAW));
         for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
@@ -221,6 +234,7 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
           ins = 0; lost = 0; set(...a); const x = A.now(); set(false, null, null); const y = A.main181();
           res['asIs_' + k] = {{ same: x === y, len: x.length, ins, lost }};
         }}
+        res.controlAsIs = control(A);
       }}
       const D = JSON.parse(RAW);
       res.stripped = RP.fcurTotStrip(D.stocks).length;              // #181's numbers taken out as the old app takes them out
@@ -230,15 +244,7 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
                             ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
         set(...a); const x = now(); set(false, null, null); const y = main(); res[k] = {{ same: x === y, len: x.length }};
       }}
-      // control: on with both lines
-      set(true, P.smallBasis, P.smallLine);
-      const changed = [];
-      for (const s of stocks) for (const k of KINDS) if (Wt.watchValue(s, k) !== Wt0.watchValue(s, k)) changed.push(s.t + '|' + k);
-      const want = stocks.filter((s) => s.cls === 'kr' && E.dytOf(s) == null && K.divSmallView(s) != null).map((s) => s.t + '|dyAtLeast');
-      const on = screen(fresh, {{ '048770': watch['048770'] }});
-      set(false, null, null);
-      res.control = {{ changed, want, label: text(on).includes('지금 0.2% · ' + P.smallBasis), line: text(on).split(P.smallLine).length - 1,
-        n: stocks.length, small: someSmall.length, yShown: yShown.length }};
+      res.control = control({{ fresh, stocks, watch, someSmall, yShown }});
       out = res;""")
     for k in ("off", "onNoBasis", "onNoLine", "wordsOff", "onNoWords"):
         assert got[k]["same"] is True and got[k]["len"] > 10000, (name, k, got[k])
@@ -246,10 +252,10 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
         # main + #181's line where #181 draws it == today, everything compared (a["ins"]: rows that got the line)
         assert a["same"] is True and a["len"] > 10000 and a["lost"] == 0, (name, "as published", k, a)
     assert got["leftTot"] == 0, got
-    c = got["control"]
-    assert c["n"] > 100 and c["small"] >= 1 and c["yShown"] >= 10, c
-    assert c["changed"] == c["want"] and "048770|dyAtLeast" in c["want"], c
-    assert c["label"] is True and c["line"] == 1, c
+    for c in (got["control"], got["controlAsIs"]):
+        assert c["n"] > 100 and c["small"] >= 1 and c["yShown"] >= 10, c
+        assert c["changed"] == c["want"] and "048770|dyAtLeast" in c["want"], c
+        assert c["label"] is True and c["line"] == 1, c
 
 
 def test_on_a_tpc_shaped_row_reads_the_small_holder_yield_rounded_judged_and_labelled_like_the_chip():
