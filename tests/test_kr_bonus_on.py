@@ -242,20 +242,45 @@ def drift_bonus_px(monkeypatch, by=1.03):
     monkeypatch.setattr(F, "kr_bonus_checks", drifted)
 
 
-def test_211_pipeline_publishes_good_bonus_rows_and_blanks_a_stock_whose_receipt_fails(monkeypatch):
-    """파이프라인 (#211 의 마지막 확인 kr_split_rc_pass): 맞는 무상증자 줄은 그대로 실려요 (rc 없음 · 비움 없음). 영수증이 관문과 맞지 않으면 그 줄은
-    싣지 않고 nofile (부호 rc · 날짜 = 권리락 날) → mark_split_nofile 이 그 종목을 비워요 · _rc 로 splitBlank 에 · 크게 남겨요."""
+def refuse_bonus_at_the_recheck(monkeypatch):
+    """#211 의 마지막 다시 보기 (kr_split_rc_pass · _kr_splits_fields) 만 무상증자 영수증을 거절하는 날 (무상증자 루프의 kr_bonus_rc_pass 는 그대로 —
+    지금은 둘이 같은 선이라 이 길은 지키는 길이에요 · #205 리뷰 S1)."""
+    real = F.kr_split_rc_pass
+    monkeypatch.setattr(F, "kr_split_rc_pass", lambda x: False if len(x) >= 4 and x[3] == "bonus" else real(x))
+
+
+def test_211_pipeline_publishes_good_bonus_rows_holds_a_drifted_one_and_blanks_one_the_recheck_refuses(monkeypatch):
+    """파이프라인: 맞는 무상증자 줄은 그대로 실려요 (rc 없음 · 비움 없음). #205 리뷰 N1: 싣는 영수증이 관문의 세 확인과 맞지 않으면 (여기서는 기준가 비가
+    3% 어긋남) 무상증자 루프가 'rc' 로 싣지 않고 크게 남겨요 — 줄 · nofile · 비움 없이 (관문이 거절할 줄은 새 줄이 되지 않아요 · 다른 '싣지 않음' 과 같아요).
+    그래도 #211 의 마지막 다시 보기가 무상증자 줄을 거절하면 (지키는 길) 예전처럼 싣지 않고 nofile (부호 rc · 날짜 = 권리락 날) → mark_split_nofile 이 그
+    종목을 비워요 · _rc 로 splitBlank 에 · splitsKr.bonus 에도 'rc' 로 (리뷰 S1 · new 에 남지 않아요)."""
     log = B.Log(monkeypatch)
     assert F.KR_BONUS_ROWS_ON is True
     seeds = [B.seed_of("183300", "2026-05-26"), B.seed_of("196170", "2026-08-05")]
     rows, info = B._fields(B.real_dart("183300", "196170"), seeds)
     assert rows == [["183300", "2026-05-26", 2.0], ["196170", "2026-08-05", 1.3]] and info["nofile"] == [] and info["_rc"] == []
-    drift_bonus_px(monkeypatch)
+    with monkeypatch.context() as mp:
+        drift_bonus_px(mp)
+        rows, info = B._fields(B.real_dart("183300", "196170"), seeds)
+    b = info["bonus"]
+    assert rows == [] and info["new"] == [] and info["rows"] == [] and info["nofile"] == [] and info["_rc"] == [] and info["runNew"] == []
+    assert sorted(b["held"]) == [["183300", "2026-05-26", 2.0, "rc"], ["196170", "2026-08-05", 1.3, "rc"]] and b["new"] == [] and b["heldN"] == 2
+    assert len(b["rec"]) == 2 and not any(V.kr_bonus_receipt_ok(x) for x in b["rec"]) and b["pend"] == []       # 시드는 시드가 다시 줘요
+    assert log.has("!! 한국 무상증자 — 세 확인은 맞았는데 싣는 영수증", "관문의 세 확인과 맞지 않아 싣지 않은 것 2", "196170")
+    assert not log.has("세 확인이 관문의 확인과 맞지 않아 싣지 않은 새 줄")
+    rep = B.Rep()
+    V.check_kr_splits(rep, {"splits": rows, "splitsKr": info}, B.TODAY)
+    row = [x for x in rep.rows if x[0] == V.KR_SPLITS_ROW][0]
+    assert row[1] is True and row[2] is True and "세 확인이 없거나 맞지 않는 무상증자 영수증 2" in row[3] and "rc 2" in row[3], row
+    # 지키는 길: #211 의 다시 보기가 거절하면 그 종목을 비워요 (예전 그대로)
+    refuse_bonus_at_the_recheck(monkeypatch)
     rows, info = B._fields(B.real_dart("183300", "196170"), seeds)
-    assert rows == [] and info["new"] == [] and info["rows"] == []                  # 둘 다 어긋났어요 (by 1.03): 줄도 영수증도 싣지 않아요
+    b = info["bonus"]
+    assert rows == [] and info["new"] == [] and info["rows"] == []
     assert info["nofile"] == [["196170", "2026-08-05", 1.3, "rc"], ["183300", "2026-05-26", 2.0, "rc"]]
     assert sorted(info["_rc"]) == [["183300", "2026-05-26"], ["196170", "2026-08-05"]]
     assert ["196170", "2026-08-05", "rc"] in info["out"] and ["183300", "2026-05-26", "rc"] in info["out"]
+    assert b["new"] == [] and sorted(b["held"]) == [["183300", "2026-05-26", 2.0, "rc"], ["196170", "2026-08-05", 1.3, "rc"]] and len(b["rec"]) == 2
     assert log.has("!! 한국 주식 분할 — 세 확인이 관문의 확인과 맞지 않아 싣지 않은 새 줄 2", "196170")
     stocks = [{"t": t, "cls": "kr", **{k: 1.0 for k in V.PX_BAD_DATA}} for t in ("183300", "196170", "005930")]
     F.mark_split_nofile(stocks, info["nofile"], {})
@@ -446,3 +471,177 @@ def test_pipeline_rows_to_the_app_shares_and_lines_end_to_end():
     assert got["wonBefore"] == got["wonOn"] == 39000000                               # 넣은 돈 그대로
     assert got["pond"] == 12.4612 and got["pondWon"] == 140000 and got["pondFrac"] is True
     assert got["pondSellAll"] == {"ok": True, "qty": 12.4612} and got["pondSellMore"] == {"ok": False}
+
+
+# ── 5. fresh-eyes 리뷰 (2026-12-04 · 막는 것 없음) 뒤에 더한 시험: S1 · N1 · N2 · N3 ──────────────────────────────────────────────────
+A196, D196 = "196170", "2026-08-05"
+
+
+def krx_cand():
+    """알테오젠 196170 의 무상증자 (×1.3 · 권리락 08-05) 를 오늘 목록 파일에서 찾은 후보로 (src krx · 시드가 아니라서 이어 두는 쪽)."""
+    return {**B.seed_of(A196, D196), "src": "krx"}
+
+
+def run_day(client, cands, prev=None):
+    rows, info = F.kr_splits_fields(prev, B.kr_rows(A196), cands, client, B.TODAY, seed=[], px_date="2026-11-27", bseed=[])
+    return rows, info
+
+
+def next_prev(rows, info):
+    """오늘 발행본 → 다음 실행의 지난 발행본 (main 이 _rc 를 꺼내요)."""
+    info = {k: v for k, v in info.items() if k != "_rc"}
+    return json.loads(json.dumps({"splits": rows, "splitsKr": info}))
+
+
+@pytest.mark.parametrize("path", ["n1_drift", "s1_recheck"])
+def test_s1_a_market_candidate_that_is_refused_is_asked_again_the_next_run(monkeypatch, path):
+    """리뷰 S1 (리뷰어의 재현): 목록 파일에서 찾은 196170 (src krx) 의 영수증이 관문의 세 확인과 맞지 않은 날 — n1_drift: 파이프라인의 기준가 비가 3% 어긋남
+    (이제 무상증자 루프가 'rc' 로 잡아요 · N1) · s1_recheck: #211 의 마지막 다시 보기만 거절 (지키는 길). 어느 쪽이든 그 후보는 무상증자 대기열
+    (splitsKr.bonus.pend · 아홉 칸) 에 남고 splitsKr.bonus.new 에는 없어요 (분할의 pend 에는 들지 않아요 · 줄 모양이 달라요). 다음 날 어긋남이 풀리면 그
+    줄이 실려요 (예전에는 nofile 만 남고 대기열이 비어 다시 묻지 않았어요)."""
+    c = krx_cand()
+    cl = B.real_dart(A196)
+    with monkeypatch.context() as mp:
+        drift_bonus_px(mp) if path == "n1_drift" else refuse_bonus_at_the_recheck(mp)
+        rows, info = run_day(cl, [c])
+    b = info["bonus"]
+    assert rows == [] and info["new"] == [] and b["new"] == [] and info["pend"] == []
+    assert b["held"] == [[A196, D196, 1.3, "rc"]] and b["heldN"] == 1 and len(b["rec"]) == 1
+    assert b["pend"] == [F.kr_bonus_row_of(c)]
+    if path == "n1_drift":
+        assert info["nofile"] == [] and info["_rc"] == []                              # 줄이 된 적이 없어요 (비우지 않아요 · 다른 '싣지 않음' 과 같아요)
+    else:
+        assert info["nofile"] == [[A196, D196, 1.3, "rc"]] and info["_rc"] == [[A196, D196]]     # 실린 뒤 거절 → 예전처럼 비워요 (안전한 쪽)
+    rows2, info2 = run_day(cl, [], prev=next_prev(rows, info))                          # 다음 날: 목록 파일에는 이제 없어요 (대기열에서만)
+    assert rows2 == [[A196, D196, 1.3]] and info2["new"] == rows2 and info2["bonus"]["new"] == rows2
+    assert info2["nofile"] == [] and info2["bonus"]["pend"] == [] and info2["bonus"]["held"] == []
+    assert V.kr_bonus_exact({"splitsKr": info2}) == {(A196, D196): 1.3}
+
+
+def edge_case(name):
+    """#205 리뷰 N1 의 세 가장자리 (공시의 수 · 그날 시세 모두 정수 가격 · 주식 수): 반올림 전의 수로는 세 확인을 지나지만 영수증의 6자리 수로는 관문이 거절해요.
+    → (판정 · 시세 후보 · r). tau: x 0.5000001 · τ 정확히 5% (m 1.475000095 → 1.475 · 관문의 τ 5.00002%) · m: x 0.10001 · m 1.1000001 → 1.1 (관문 m > 1.1) ·
+    px: x 0.3000005 · m 1.3000004 → 1.3 · 기준가 비 1.313 (반올림 전 0.99996% · 뒤 1.00000%+)."""
+    b = 1e7
+    x, xp, m, close = {"tau": (0.5000001, 7, 1 + 0.95 * 0.5000001, 147500.0), "m": (0.10001, 5, 1.1000001, 110500.0),
+                       "px": (0.3000005, 7, 1.3000004, 131300.0)}[name]
+    s = B.seed_of(A196, D196)
+    r = round(1 + x, 7)
+    ev = {"v": "ok", "k": "bonus", "src": "fric", "rc": "20260720000129", "x": x, "xp": xp, "r": r, "n": b * (m - 1), "b": b, "dr": "2026-08-06", "dl": s["dl"]}
+    sb = float(round(b * (close / 100000.0 if name == "m" else m)))
+    c = F._kr_bonus_cand(A196, D196, close, 100000.0, s["dl"], b, sb, s["n1"], s["n2"], "krx")
+    assert c, name
+    return ev, c, r
+
+
+@pytest.mark.parametrize("name", ["tau", "m", "px"])
+def test_n1_the_pipeline_judges_the_rounded_receipt_it_publishes(monkeypatch, name):
+    """리뷰 N1: 세 확인 (kr_bonus_checks) 은 반올림 전의 m · τ · 기준가 비 · 주식 수 비로 보지만 영수증은 6자리로 반올림해 실어요 — 가장자리에서는 관문이
+    거절할 영수증이 생겨요. 이제 파이프라인은 싣는 영수증 그대로 kr_bonus_rc_pass (= 관문 kr_bonus_receipt_ok) 로 보고, 맞지 않으면 'rc' 로 싣지 않아요
+    (크게 · 숫자와 함께 · 시드가 아닌 후보는 이어 둬요) — 실렸다가 거절돼 그 종목을 비우는 일이 없어요 (예전: 싣고 → #211 이 거절 → nofile rc)."""
+    log = B.Log(monkeypatch)
+    ev, c, r = edge_case(name)
+    chk, bad = F.kr_bonus_checks(ev, c)
+    assert bad is None and chk is not None, name                                         # 반올림 전의 수로는 지나요
+    rec = [A196, D196, r, "bonus", "20260720000129", "fric", chk]
+    assert not F.kr_bonus_rc_pass(rec) and not V.kr_bonus_receipt_ok(rec), (name, chk)      # 싣는 수로는 관문이 거절해요
+    cl = B.FakeDart()
+    cl.entries[f"{B.CORP[A196]}|{F.KR_BONUS_TAG}|{D196}"] = {"st": "000", "at": B.TODAY.isoformat(), "d": ev}   # 보관본의 판정 (DART 호출 없이)
+    rows, info = run_day(cl, [c])
+    b = info["bonus"]
+    assert cl.calls == [] and rows == [] and info["new"] == [] and info["rows"] == [] and info["nofile"] == [] and info["_rc"] == []
+    assert b["held"] == [[A196, D196, r, "rc"]] and b["rec"] == [rec] and b["new"] == [] and b["pend"] == [F.kr_bonus_row_of(c)]
+    assert log.has("!! 한국 무상증자 — 세 확인은 맞았는데 싣는 영수증", "관문의 세 확인과 맞지 않아 싣지 않은 것 1", A196, "20260720000129")
+    assert log.has("!! 한국 무상증자: 확인 1 (새 줄 0 · 싣지 않음 1: 싣는 영수증이 관문의 세 확인과 맞지 않아 싣지 않아요 1)")
+    assert not log.has("세 확인이 관문의 확인과 맞지 않아 싣지 않은 새 줄")
+    # 같은 수가 반올림 뒤에도 선 안이면 (가장자리에서 조금 안쪽) 그대로 실려요 — 잡는 것은 관문이 거절할 영수증뿐
+    ok_ev = dict(ev, n=ev["b"] * (round(ev["n"] / ev["b"], 6) + (1e-6 if name != "px" else 0)))
+    if name == "px":
+        c = {**c, "close": 131200.0}
+    chk2, _ = F.kr_bonus_checks(ok_ev, c)
+    assert chk2 and F.kr_bonus_rc_pass([A196, D196, r, "bonus", "20260720000129", "fric", chk2]), (name, chk2)
+    cl.entries[f"{B.CORP[A196]}|{F.KR_BONUS_TAG}|{D196}"]["d"] = ok_ev
+    rows, info = run_day(cl, [c])
+    assert rows == [[A196, D196, r]] and info["bonus"]["held"] == [] and info["bonus"]["new"] == rows, (name, chk2)
+
+
+def test_n1_the_people_first_order_keeps_rc_and_dup_in_the_thirty():
+    """'rc' · 'dup' 도 사람이 볼 것이라 data.json 의 held · rec 30줄에서 먼저예요 ('tau' 와 같이)."""
+    held = [[f"{i:06d}", f"2026-{2 + i % 9:02d}-{1 + i % 27:02d}", 2.0, "off"] for i in range(40)]
+    held += [["000001", "2020-01-02", 1.5, "rc"], ["000002", "2020-01-03", 1.5, "dup"], ["084010", "2026-01-05", 1.6616554, "tau"]]
+    kept = F._kr_people_first(held, held)
+    assert len(kept) == F.KR_SPLIT_KEEP and {x[3] for x in kept[:3]} == {"tau", "rc", "dup"}
+    assert set(F.KR_BONUS_HELD_WHY) == {"off", "tau", "frac", "rc", "dup"} and F.KR_BONUS_PEOPLE == ("tau", "rc", "dup")
+
+
+def test_n3_a_bonus_row_on_a_split_rows_day_never_replaces_the_split_receipt(monkeypatch):
+    """리뷰 N3: 무상증자 영수증은 실제로 더한 무상증자 줄의 것만 더해요 (예전: b_new 로 걸러, 같은 종목 · 같은 날의 분할 줄이 있으면 그 줄의 영수증을
+    무상증자 영수증이 덮었어요 → #211 의 다시 보기가 맞는 분할 줄을 거절하고 그 종목을 비웠어요). 이제 분할 줄과 그 영수증은 그대로 · 무상증자 줄은
+    splitsKr.bonus 에 'dup' 으로 (new 에 없음 · 크게)."""
+    log = B.Log(monkeypatch)
+    cl = B.real_dart("183300")
+    cl.meta["corpMap"]["131090"] = "00402110"
+    cl.entries["00402110|krsplit|v2|2025-05-20"] = K.ok_verdict(0.2, "20250310901128", "merge", "2025-05-20")   # 5:1 병합 (보관본의 판정 · 호출 없이)
+    real = F._kr_bonus_fields
+
+    def clash(*a, **k):                    # 무상증자 줄이 131090 의 병합 줄과 같은 종목 · 같은 날이 된 날 (줄 · 영수증 · 후보 모두 옮겨요)
+        out = real(*a, **k)
+        mv = lambda x: ["131090", "2025-05-20"] + list(x[2:])        # noqa: E731
+        new, recs = [mv(x) for x in out[1]], [mv(x) for x in out[2]]
+        rest = tuple({("131090", "2025-05-20"): v for v in out[4].values()} for _ in out[4:5])
+        return (out[0], new, recs, {**out[3], "new": sorted(new)}) + rest
+    monkeypatch.setattr(F, "_kr_bonus_fields", clash)
+    kr = B.kr_rows("131090", "183300")
+    krx = {**B.seed_of("183300", "2026-05-26"), "src": "krx"}                           # 목록 파일에서 찾은 후보 (시드라면 어차피 잇지 않아요)
+    rows, info = F.kr_splits_fields(None, kr, [krx], cl, B.TODAY, seed=[K.cand("131090")], px_date="2026-11-27", bseed=[])
+    b = info["bonus"]
+    assert rows == [["131090", "2025-05-20", 0.2]] and info["new"] == rows and info["nofile"] == [] and info["_rc"] == []
+    assert [x[3] for x in info["rows"]] == ["merge"] and info["rows"][0][:3] == ["131090", "2025-05-20", 0.2]
+    assert b["new"] == [] and b["held"] == [["131090", "2025-05-20", 2.0, "dup"]] and b["heldN"] == 1 and [x[3] for x in b["rec"]] == ["bonus"]
+    assert b["pend"] == []                                                                  # 같은 날의 줄이 실려 있어 다시 묻지 않아요 (사람이 봐요)
+    assert log.has("!! 한국 무상증자 — 같은 종목 · 같은 날의 분할 줄이 있어 싣지 않은 무상증자 1", "131090")
+    assert V.kr_split_new_bad({"splitsKr": info}) == []
+
+
+def test_n2_when_the_carry_also_stops_the_published_bonus_receipts_still_go_out(monkeypatch):
+    """리뷰 N2: kr_splits_step 이 멈추고 지난 발행본을 잇는 kr_splits_step_carry 마저 멈춘 날 — 예전에는 splitsKr 없이 썼고, 그러면 관문 '주식 분할 목록
+    (splits)' 이 지난 발행본에 있던 폰드그룹 꼴 (×1.780175) 의 줄을 영수증 없이 보아 발행을 막았어요 (#205 전에는 없던 멈춤). 이제 오늘 splits 에 남은 한국
+    줄의 지난 발행본 영수증을 splitsKr {v, src err, rows} 로 실어요 — 관문은 바꾸지 않고 그 영수증을 그대로 다시 봐요 · nofile 두 줄은 splitsKr 이 없는
+    날처럼 지나요 · '한국 주식 분할' 은 '오류로 멈춤' 을 경고해요."""
+    log = B.Log(monkeypatch)
+    t, r = kr_code(), 1.780175
+    rc = bonus_rc(t, r=r)
+    kept = (("005930", "2018-05-04", 50.0), (t, D, r))
+    cur, prev, final = K.gate_pair(new_kr=kept, prev_kr=kept)
+    prev["data"]["splitsKr"] = {**cur["data"]["splitsKr"], "rows": [["005930", "2018-05-04", 50.0, "fixed", "SPLIT_OVERRIDES", "fixed"], rc,
+                                                                  ["000660", "2019-05-03", 2.0, "split", "20190101000001", "doc"]]}   # 오늘 없는 줄
+    sp = {k: v for k, v in cur["data"].items() if k.startswith("splits") and k != "splitsKr"}
+    monkeypatch.setattr(F, "kr_splits_carry", lambda *a, **k: 1 / 0)
+    out = F.kr_splits_step_carry(sp, prev["data"], dt.date(2026, 10, 31))
+    assert out["splits"] == sp["splits"]
+    assert out["splitsKr"] == {"v": 2, "src": "err", "rows": sorted([["005930", "2018-05-04", 50.0, "fixed", "SPLIT_OVERRIDES", "fixed"], rc])}
+    assert log.has("!! 한국 주식 분할: 지난 발행본의 splitsKr 을 잇지도 못했어요", "지난 발행본 영수증 2건만 실어요")
+    cur["data"]["splitsKr"] = out["splitsKr"]
+    rep = T196.check(cur, prev, final)
+    assert not rep.failed, rep.table()
+    assert T196.row(rep, SPL)[3] == "PASS"
+    assert T196.row(rep, V.KR_SPLITS_ROW)[3] == "WARN" and "오류로 멈춰" in T196.row(rep, V.KR_SPLITS_ROW)[1]
+    assert T196.row(rep, V.KR_NOFILE_MUST_ROW)[3] == "PASS" and T196.row(rep, V.KR_NOFILE_RUN_ROW)[3] == "PASS"
+    assert F.kr_split_hide_guard(cur["data"]["stocks"], out["splitsKr"], {}, cur["data"]["pxDate"]) == []
+    # 예전 (splitsKr 없음) 이면 관문이 막았어요 — 이 시험이 지키는 것
+    cur["data"].pop("splitsKr")
+    rep = T196.check(cur, prev, final)
+    assert any(ODD in x[1] for x in rep.failed), rep.table()
+    # 배율이 다르거나 오늘 없는 줄의 영수증은 잇지 않아요 · 지난 발행본을 읽지 못하면 예전처럼 splitsKr 없이 (크게)
+    assert F.kr_splits_salvage(prev["data"], [["005930", "2018-05-04", 50.0], [t, D, 1.78]]) == [["005930", "2018-05-04", 50.0, "fixed", "SPLIT_OVERRIDES", "fixed"]]
+    assert F.kr_splits_salvage({"splits": 5}, sp["splits"]) == [] and F.kr_splits_step_carry(sp, {"splits": 5}, dt.date(2026, 10, 31)) == sp
+    monkeypatch.setattr(F, "kr_prev_splits", lambda p: 1 / 0)
+    assert F.kr_splits_salvage(prev["data"], sp["splits"]) == [] and log.has("!! 한국 주식 분할: 지난 발행본의 영수증도 읽지 못했어요")
+
+
+def test_n2_main_blanks_from_last_publishs_list_when_the_splitskr_has_no_nofile():
+    """리뷰 N2: 영수증만 이은 splitsKr (nofile 칸 없음) 이어도 main 은 splitsKr 이 없는 날처럼 지난 발행본의 nofile 로 숫자를 비워요 (다시 보이지 않게)."""
+    src = open(os.path.join(ROOT, "fetch_data.py"), encoding="utf-8").read()
+    m = src[src.index("def main():"):]
+    i = m.index("mark_split_nofile(kr, nf, ")
+    assert 'nf = kinfo.get("nofile") if isinstance(kinfo, dict) and "nofile" in kinfo else kr_prev_nofile(prev)' in m[i - 400:i]

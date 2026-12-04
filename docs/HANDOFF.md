@@ -117,9 +117,18 @@ whose one `splitsKr.rows` receipt is a bonus receipt passing `kr_bonus_receipt_o
 (`kr_split_receipt_ok` → `kr_bonus_receipt_ok`) and in the pipeline's re-check (`kr_split_rc_pass` → `kr_bonus_rc_pass`) — before
 that fix the merged branch refused every bonus row as `rc` and blanked the stock. First publish after merge: "새 줄 정수 아닌 배율"
 on **주식 분할 목록 변화** is yellow (expected). To turn off: `KR_BONUS_ROWS_ON = False` (published rows stay; daily warning; RUNBOOK).
-**Open:** Q8c the 2–4 weeks between 권리락 and listing, when a pre-권리락 holding reads the old count × the new price with no line,
-and a holding typed between the two days. **Next:** after merge, check the first publish's new rows and the 기록 line on the
-phone; then Q8c.
+**Fresh-eyes review (12-04, no blocker) fixes:** the bonus loop now checks the rounded receipt it will publish with the gate's
+line (`kr_bonus_rc_pass`) before an event becomes a row — a misfit is held `rc` (no row, not blanked, loud; non-seed candidates
+stay queued), so nothing becomes a row the gate would refuse (N1); if #211's final re-check still refuses a bonus row (a guard
+now), it is blanked as before and also written to `bonus.held` `rc`, dropped from `bonus.new` and re-queued in `bonus.pend` (S1);
+a split row on the same code and day keeps its own receipt and the bonus event is held `dup` (N3); if the Korean step and its
+carry both stop, `splitsKr` still carries the previous publish's receipts of today's rows (`src` err) so the 폰드그룹 row does not
+stop the publish (N2; residual risk when the receipts cannot be read at all, RUNBOOK). No path yet to publish 대한제강 after a
+person checks it (needs code + a category-2 gate change, RUNBOOK N6). Known limits recorded in the RUNBOOK: `cap` about 1/m low
+between A and B, the weekly view's fake drop across A, bonus issues ≤ 10%, and the split line on a bonus row when `splitsKr` is
+missing (N4). **Open:** Q8c the 2–4 weeks between 권리락 and listing, when a pre-권리락 holding reads the old count × the new price
+with no line, and a holding typed between the two days. **Next:** after merge, check the first publish's new rows and the 기록
+line on the phone; then Q8c.
 
 **Screen check and `pxBad` built-ins (#200, branch `claude/smoke-pxbad`, 2026-11-28; tests only):** Track 2 audit 5.1, Jack's
 11-27 answer 7 ("Yes, under the standing rule"). `tests/smoke_app.py --data` (the third pre-publish screen check) counted a

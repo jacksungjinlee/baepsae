@@ -4483,7 +4483,8 @@ def _kr_bonus_warns(info, today, warns, notes, name):
     if n_held:
         why = collections.Counter(x[3] for x in held if len(x) >= 4 and isinstance(x[3], str))
         notes.append(f"확인했지만 싣지 않은 무상증자 {n_held} (" + " · ".join(f"{k} {v}" for k, v in sorted(why.items())) + " · off: 스위치 KR_BONUS_ROWS_ON 이 꺼져 있어요 · "
-                     "tau: 자기주식 몫이 커서 사람이 봐요 · odd: 깨끗하지 않은 배율 (2026-12-03 전 · 이제는 Jack 답 3 으로 실어요))")
+                     "tau: 자기주식 몫이 커서 사람이 봐요 · rc: 싣는 영수증이 세 확인과 맞지 않아 사람이 봐요 · dup: 같은 종목 · 같은 날의 분할 줄이 있어 사람이 봐요 · "
+                     "odd: 깨끗하지 않은 배율 (2026-12-03 전 · 이제는 Jack 답 3 으로 실어요))")
     return ([f"무상증자 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in held if len(x) >= 3]
             + [f"무상증자 공시로 확인하지 못함 {name(x)} ({x[2] if len(x) > 2 and isinstance(x[2], str) else '?'})" for x in out]
             + [f"무상증자 조회 실패 {name(x)}" for x in fail] + [f"세 확인이 맞지 않는 무상증자 영수증 {x}" for x in bad])
