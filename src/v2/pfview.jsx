@@ -16,10 +16,10 @@ import { shownName } from "./legacy.js";
 import { isCompany, ownCloseGroups } from "./stocklist.js";
 import { ownCarried } from "../data.js";
 import { subjectParticle } from "./track.js";
-import { MissingNote } from "./tracking.jsx";
+import { MissingNote, SpNote } from "./tracking.jsx";
 import { avgOf, CHIP_GROUP } from "./pf.js";
 import { signedPct } from "./deckcalc.js";
-import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, DayNote } from "./fixnote.jsx";
+import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { heldUnits } from "./held.js";
 import { RecordButton } from "./records.jsx";
 import { lateSay } from "./tradedays.js";
@@ -173,6 +173,9 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
       )}
       {moneyLine && m.usdToday && <Note data-ui-v2="usd-today">{C.pfr.usdToday}</Note>}
       {m && m.absent && m.absent.length > 0 && <MissingNote absent={m.absent} deckId={deck.id} />}
+      {/* #186 follow-up (Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (pf.js spl), left out of the
+          value and 원금 · 수익; each one's row says why its weight is blank (SpHeldNote) */}
+      {m && m.spl && m.spl.length > 0 && <SpNote spl={m.spl} deckId={deck.id} />}
       {/* 2026-11-19 (Jack): a held Korean stock at its last confirmed close (pxd) is in the value and the rows below: named, with his
           line. Korean stocks only: this card named no US stock at an earlier close before, and that stays as it was. 2026-11-20 (Jack:
           "US stocks carry like Korean ones … the same line"): a US stock carried because Yahoo had no close (pxc) is named too */}
@@ -191,13 +194,14 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
         const open = r.t && !r.absent && openStock && isCompany(byT && byT.get(r.t)) ? () => openStock(r.t) : undefined;
         return (
           <div key={r.key} data-pf-holding={r.key} data-weight={r.w != null ? Math.round(r.w * 1000) / 10 : undefined}>
-            <ListRow title={r.nk} sub={sub} value={r.w != null ? `${pct(r.w)}%` : null} change={!late && !r.absent && r.s ? (r.s.d1 ?? null) : null} onClick={open}
+            <ListRow title={r.nk} sub={sub} value={r.w != null ? `${pct(r.w)}%` : r.spl ? <SpDash t={r.t} /> : null} change={!late && !r.absent && r.s ? (r.s.d1 ?? null) : null} onClick={open}
               lead={r.t ? <CoMark t={r.t} name={r.nk} size={SPACE(9)} /> : null} />
             {r.w != null && <WeightBar w={r.w} shade={shades[i] || HOLDING_SHADES[HOLDING_SHADES.length - 1]} />}
             {/* 2026-11-14 (Jack, design chat 2026-11-08): no change today, said under the row (its change stays empty, never 0.0%) */}
             {!late && !r.absent && r.s && <DayNote s={r.s} md={mdText((st && st.pxDate) || pxDate)} style={{ marginTop: SPACE(1) }} />}
             {/* 2026-11-20 (Jack, a): left out past the age limit of its last confirmed close: his line under the row */}
             {r.absent && <KrAgedLine aged={aged} t={r.t} style={{ marginTop: SPACE(1) }} />}
+            <SpHeldNote show={!!r.spl} t={r.t} style={{ marginTop: SPACE(1) }} />
             {((r.absent && onRemove && !late) || (onRecord && r.t)) && (
               <div data-ui-v2="row-actions" style={{ display: "flex", gap: SPACE(2), flexWrap: "wrap", padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
                 {onRecord && r.t && <RecordButton name={r.nk} onClick={() => onRecord(r.t, r.nk)} />}

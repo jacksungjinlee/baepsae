@@ -273,8 +273,9 @@ export function fcurTotStrip(stocks, keep = () => false) {
 // A Korean stock whose listed share count changed by exactly n:1 or 1:n on a day its KRX base price moved by that ratio too, with no DART
 // decision that confirms it (data.json splitsKr.nofile; not a must-have stock: those stop the publish). The pipeline (fetch_data.py
 // mark_split_nofile) blanks the same numbers as for pxBad, by the same calculation windows, and marks the stock spNo (the date) with
-// spNoF (the blanked fields), in data.json and corp.json. 2.0 says Jack's line "주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워
-// 두었어요." in the places the pxBad lines go (src/v2/fix.js spNoFor · src/v2/fixnote.jsx); the old app shows "–" only (no line). A mark
+// spNoF (the blanked fields), in data.json and corp.json. 2.0 says Jack's line "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워
+// 두었어요." (no comma since Jack, 2026-12-03, answer 9) in the places the pxBad lines go (src/v2/fix.js spNoFor · src/v2/fixnote.jsx), and
+// in place of the value and gain of a holding bought before that day (src/v2/spheld.js); the old app shows "–" only (no line). A mark
 // that is not a non-empty string is no mark; one without a readable list counts as everything blanked.
 export function spNo(row) {
   return !!row && typeof row === "object" && typeof row.spNo === "string" && row.spNo.length > 0;

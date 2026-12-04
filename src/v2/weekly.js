@@ -44,6 +44,8 @@
 //                              종목 바꾸기) remain). A stock the change log names may never have been bought (종목 바꾸기 can take out a
 //                              planned stock); it is named all the same: the records cannot tell, and a name is never hidden.
 //     name                     a row added by name only (no code, not in the data: its week cannot be checked)
+//     spl                      records that held shares over a split no filing confirms (spheld.js; #186 follow-up, Jack 2026-12-03,
+//                              answer 9): from that day on they count the old number of shares, so neither end is right
 //   코스피 (kospiWeek): macro.json idxHist KOSPI, over the same money as the portfolio's (Jack, 2026-11-27, answer 13: "Yes, same
 //   money flows"; Track 2 audit 4.1), by 내 수익's own rule (v19.6a A.5 [Q4], lots.kospiMirror): each counted stock's value at
 //   the start is one lot bought at wkFrom's close; each counted 샀어요 record's won amount buys 코스피 at the last close before
@@ -74,6 +76,7 @@ import { discDate } from "./company.js";
 import { rateFor, rateEnv } from "./records.js";
 import { kstDate } from "../data.js";
 import { WEEK_NV } from "./weekcfg.js";
+import { spHeld } from "./spheld.js";
 
 // The largest gap (days) between a market's week start and the price date the pipeline writes (fetch_data C1W_FROM_MAX_DAYS).
 export const FROM_MAX_DAYS = 12;
@@ -149,7 +152,7 @@ export function weekPct(s, starts, nv = WEEK_NV, splits = null, today = null) {
 
 // ---------------- 내 포트폴리오 ----------------
 // deck: the portfolio as the screens read it (with data.json's splits, held.js VIEW_SPLITS) · q: { byT, week (weekState), rateAt(date)
-// -> won per dollar from fxHist | null, usPxDate, nv, splits, today }.
+// -> won per dollar from fxHist | null, usPxDate, nv, splits, today, coByT (corp.json rows: the spNo mark, spheld.js) }.
 // -> { ok, gain, pct, start, buys, sells, end, n, left: [{ t, nk, why }], per: [{ t, nk, start, end, buys, sells, gain, nv }], nvUsed: [t],
 //      legs: [{ t, start, u0, ev: [{ date, won, u }] }] (kospiWeek: one per counted record set, its value and share units at the
 //      start, then its counted buys (+won, +units) and sales (−won, −units) of the week in held.js's order: by date, buys first) }
@@ -195,6 +198,7 @@ export function weekMoney(deck, q) {
       if (!r) why = why || "fx"; else { const won = x.qty * x.price * r; sells += won; moneyOf.set(x, -won); }
     }
     if (!(uStart > 0) && !(uEnd > 0) && !moved) continue;                     // not part of this week
+    if (s && spHeld(recs, t, s, q.coByT ? q.coByT.get(t) || null : null)) why = "spl";   // the old number of shares (#186 follow-up)
     const usRow = !!s && s.cls === "us" && !s.fund;
     if (uStart > 0) {
       if (madeLate && imp.some((r) => !r.date && importedUnits(r) != null)) why = why || "made";
@@ -428,7 +432,8 @@ export function weeklyModel({ deck, load, ctx, disc = null, nv = WEEK_NV, now = 
   const today = kstDate(now == null ? Date.now() : now);
   const rateAt = weekRate(load, today);
   const splits = [...dataSplits(load.data).list, ...(Array.isArray(deck.splits) ? deck.splits : []), ...(Array.isArray(deck[VIEW_SPLITS]) ? deck[VIEW_SPLITS] : [])];
-  const money = weekMoney(deck, { byT, week, rateAt, usPxDate: load.data.usPxDate, nv, splits, today });
+  const coByT = (ctx && ctx.coByT) || load.coByT || null;
+  const money = weekMoney(deck, { byT, week, rateAt, usPxDate: load.data.usPxDate, nv, splits, today, coByT });
   const held = new Set([...heldUnits(deck, week.sun)].filter(([, u]) => u > 0).map(([t]) => t));
   return {
     ok: true, week, nv, held, money,

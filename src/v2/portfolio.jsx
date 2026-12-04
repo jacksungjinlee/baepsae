@@ -21,14 +21,14 @@ import { evaluateAll, todayCtx } from "./rules.js";
 import { lateSay } from "./tradedays.js";
 import { HoldingRow } from "./daily.jsx";
 import { deckMoney } from "./track.js";
-import { DeckSummary, ByStockHead, WeightLine, AddMoney, MissingNote, PausedNote, plainEdges } from "./tracking.jsx";
+import { DeckSummary, ByStockHead, WeightLine, AddMoney, MissingNote, SpNote, PausedNote, plainEdges } from "./tracking.jsx";
 import { shownName } from "./legacy.js";
 import { IosHint } from "./hint.jsx";
 import { isCompany, ownCloses } from "./stocklist.js";
 import { heldQty } from "./held.js";
 import { pfState, isImported, usHeld, avgOf, usdOf } from "./pf.js";
 import { ImportedDeck, qtyText } from "./pfview.jsx";
-import { EpsOwnersNote } from "./fixnote.jsx";
+import { EpsOwnersNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { RecordButton, RecordFlow, startFlow } from "./records.jsx";
 import { hasTempRate } from "./records.js";
 import { Icon } from "../ui/icons.jsx";
@@ -173,7 +173,7 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
         // them speaks of today's data, so it is not shown on an older close) and no 포트폴리오에서 빼기, as before the late check
         const m = late && m0.absent && m0.absent.length ? { ok: false } : m0;
         if (m !== m0) lateSay(`${d.id}: the value, money put in and return are left out (${m0.absent.map((a) => a.t).join(", ")} missing from the data; the line that says so speaks of today's data)`);
-        const paused = !!(de && de.ok && de.weights && de.weights.paused);    // v19.0c: a held stock is missing from today's data
+        const paused = !!(de && de.ok && de.weights && de.weights.paused);    // v19.0c: a held stock is missing from today's data (or spl)
         const start = d.purchases.reduce((a, p) => (p.qty > 0 && (a == null || p.date < a) ? p.date : a), null);
         return (
           <Card key={d.id} data-deck-id={d.id}>
@@ -188,6 +188,9 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
             </div>
             {m.ok && <DeckSummary deck={d} de={de} m={m} load={load} />}
             {m.absent && m.absent.length > 0 && <MissingNote absent={m.absent} deckId={d.id} />}
+            {/* #186 follow-up (Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (track.js spl), left out of
+                the totals; their rows say why their own numbers are blank (SpHeldNote) */}
+            {m.spl && m.spl.length > 0 && <SpNote spl={m.spl} deckId={d.id} />}
             {/* v19.1c: the totals and rows include a US stock priced at an earlier close (pxd): named here, beside the missing line */}
             {de && de.ok && <OwnCloseNote groups={ownCloses(load, de.holdings.filter((x) => !x.absent).map((x) => ctx.byT.get(x.t)))} data-deck-id={d.id} />}
             {m.ok && <ByStockHead plain={plainEdges(de)} paused={paused} />}
@@ -202,7 +205,9 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               return <HoldingRow key={t} t={t} title={h.nk} sub={a ? fill(C.deck.holding, { qty: qtyText(a.qty), price: money(a.avg, a.ccy) }) : null}
                 onOpen={!gone && openStock && load.status === "ok" && isCompany(load.byT.get(t)) ? () => openStock(t) : undefined}
                 x={x} names={names} onConfirm={(item, answer) => onConfirm(d.id, item, answer)} change={ret}
-                extra={!gone && m.ok && x ? <WeightLine x={x} /> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : null}
+                value={!gone && x && x.spl && ret == null ? <SpDash t={t} style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2)} /> : null}
+                extra={!gone && x && x.spl ? <SpHeldNote t={t} style={{ marginTop: SPACE(1) }} />
+                  : !gone && m.ok && x ? <WeightLine x={x} /> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : null}
                 action={(gone && !late) || rec ? (
                   <div data-ui-v2="row-actions" style={{ display: "flex", gap: SPACE(2), flexWrap: "wrap", padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
                     {rec && <RecordButton name={h.nk} onClick={rec} />}
