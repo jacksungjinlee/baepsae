@@ -243,6 +243,25 @@ def test_my_returns_leave_the_whole_stock_out_and_name_it():
     assert got["plain"] is False                                                    # q.spl 없이 부르는 곳은 예전 그대로
 
 
+def test_my_returns_leave_the_stock_out_whole_even_when_it_was_bought_again_after_the_day():
+    """#213 review (NIT 4): all or nothing per stock, not per set of records, so the line that names the stock is true. 가나전자 held over
+    the day, sold after it and taken out (its records in history), then bought again after the day: the new position leaves with it."""
+    got = run("""
+      const ctx = ctxOf();
+      const q = (deck) => ({ pxOf: (t) => (ctx.byT.get(t) || {}).price || null, fx: 1300, absent: new Set(),
+        spl: (set) => { const s = ctx.byT.get(set.t); return !!s && S.spHeld(S.setRecs(set), set.t, s, null); } });
+      const again = { ...built([DA, GA], [buy(DA.t, 1, 90000, '2026-10-01'), buy(GA.t, 10, 4800, '2026-10-27')]),
+        history: [{ t: GA.t, nk: GA.nk, out: '2026-10-26', purchases: [buy(GA.t, 10, 6000, '2026-10-01')], sales: [sell(GA.t, 10, 1000, '2026-10-25')] }] };
+      const r = L.returnsOf(again, q(again));
+      // control: only the new position (no history held over the day): counted as before
+      const fresh = built([DA, GA], [buy(DA.t, 1, 90000, '2026-10-01'), buy(GA.t, 10, 4800, '2026-10-27')]);
+      const r2 = L.returnsOf(fresh, q(fresh));
+      out = { spl: r.spl ?? null, held: r.held, sold: r.sold, cost: r.cost, n: r.n, spl2: r2.spl ?? null, held2: r2.held, n2: r2.n };""")
+    assert got["spl"] == ["099990"] and got["n"] == 1                                # 이름이 나온 종목은 기록이 하나도 세어지지 않아요
+    assert got["held"] == 10000 and got["sold"] == 0 and got["cost"] == 90000        # 다라화학만: 9만원 → 10만원
+    assert got["spl2"] is None and got["n2"] == 2 and got["held2"] == 10000 + 10 * (5000 - 4800)
+
+
 def test_the_week_names_it_with_the_existing_left_out_line():
     got = run("""
       const T0 = '2026-11-20', PUB = '2026-11-21T06:45:00+09:00', NOW = Date.parse('2026-11-21T09:00:00+09:00');
@@ -277,6 +296,26 @@ def test_the_two_screen_pieces_say_jacks_lines_and_nothing_when_nothing_is_affec
     assert got["two"] == "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 종목 2개(가나전자 6만원, USX)는 빼고 계산했어요."
     assert got["missing"] == "오늘 데이터에 없는 종목 1개(가나전자 6만원)는 빼고 계산했어요."             # 같은 이름 모양
     assert got["oneId"] is True and got["held"] == HELD and got["heldId"] is True and got["inlineTag"] is True and got["off"] == ""
+
+
+def test_the_blank_dash_stands_in_the_numbers_place_with_the_line_under_it():
+    """#213 review (SHOULD 1): Jack's line always sits under a visible "–" in the blanked number's own place (as co.pxBadOne), never only
+    beside a number that is not blank: 홈 가진 종목 (비중), 포트폴리오 두 종류 (수익률 · 비중), 회사 페이지 (평가금액), 팔았어요 (산 가격보다)."""
+    got = run("""
+      const d = renderToStaticMarkup(h(FN.SpDash, { t: '099990' }));
+      out = { dash: FN.SP_DASH, text: text(d), id: /data-ui-v2="sp-no-dash"/.test(d) && /data-t="099990"/.test(d) };""")
+    assert got["dash"] == "–" and got["text"] == "–" and got["id"] is True             # 2.0 의 빈 숫자 "–" (0 이 아니에요)
+    src = {f: open(os.path.join(ROOT, "src", "v2", f), encoding="utf-8").read()
+           for f in ("home2.jsx", "portfolio.jsx", "pfview.jsx", "company.jsx", "records.jsx")}
+    for f, s in src.items():
+        assert "<SpDash" in s, f
+    # the "–" comes before the line in each place (the line under it); the screens check where it lands (tests/smoke_v2.py 분할 전 보유)
+    assert src["home2.jsx"].index("<SpDash") < src["home2.jsx"].index("<SpHeldNote")
+    assert src["pfview.jsx"].index("<SpDash") < src["pfview.jsx"].index("<SpHeldNote")
+    assert src["portfolio.jsx"].index("value={!gone && x && x.spl") < src["portfolio.jsx"].index("<SpHeldNote t={t}")
+    assert src["company.jsx"].index("<SpDash") < src["company.jsx"].index("<SpHeldNote")
+    rec = src["records.jsx"]
+    assert rec.index("<SpDash") < rec.index('data-ui-v2="sp-no-held"')
 
 
 def test_every_screen_that_shows_a_total_places_the_new_line_beside_the_missing_one():

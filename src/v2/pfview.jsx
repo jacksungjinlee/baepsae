@@ -19,7 +19,7 @@ import { subjectParticle } from "./track.js";
 import { MissingNote, SpNote } from "./tracking.jsx";
 import { avgOf, CHIP_GROUP } from "./pf.js";
 import { signedPct } from "./deckcalc.js";
-import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote } from "./fixnote.jsx";
+import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { heldUnits } from "./held.js";
 import { RecordButton } from "./records.jsx";
 import { lateSay } from "./tradedays.js";
@@ -194,7 +194,7 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
         const open = r.t && !r.absent && openStock && isCompany(byT && byT.get(r.t)) ? () => openStock(r.t) : undefined;
         return (
           <div key={r.key} data-pf-holding={r.key} data-weight={r.w != null ? Math.round(r.w * 1000) / 10 : undefined}>
-            <ListRow title={r.nk} sub={sub} value={r.w != null ? `${pct(r.w)}%` : null} change={!late && !r.absent && r.s ? (r.s.d1 ?? null) : null} onClick={open}
+            <ListRow title={r.nk} sub={sub} value={r.w != null ? `${pct(r.w)}%` : r.spl ? <SpDash t={r.t} /> : null} change={!late && !r.absent && r.s ? (r.s.d1 ?? null) : null} onClick={open}
               lead={r.t ? <CoMark t={r.t} name={r.nk} size={SPACE(9)} /> : null} />
             {r.w != null && <WeightBar w={r.w} shade={shades[i] || HOLDING_SHADES[HOLDING_SHADES.length - 1]} />}
             {/* 2026-11-14 (Jack, design chat 2026-11-08): no change today, said under the row (its change stays empty, never 0.0%) */}

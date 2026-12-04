@@ -18,6 +18,7 @@ import { signedPct } from "./deckcalc.js";
 import { splitsFor } from "./lots.js";
 import { spHeld } from "./spheld.js";
 import { spNoDate } from "./fix.js";
+import { SpDash } from "./fixnote.jsx";
 import {
   stockState, checkSale, checkPurchase, checkDiv, withRecord, withoutRecord, recordsOf, salePreview, soldOutNow, rateEnv, typed, decksFor, recordCcy,
   closeIsDefault, rateRefusal, fracSaleOk, recordToday, hasTempRate,
@@ -299,7 +300,7 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
 
 // 판 금액 · 산 가격보다 (won first: a US sale shows its dollars small under the won amount), then the note or why the gain
 // could not be computed (the sale is still recorded). sp (#186 follow-up; Jack, 2026-12-03, answer 9): the sale is set against the old
-// number of shares of a split no filing confirms: no gain, his line (co.spNo) in place of the note.
+// number of shares of a split no filing confirms: the 산 가격보다 row reads "–" (#213 review), his line (co.spNo) in place of the note.
 function SaleResult({ prev, usd, sp = false }) {
   const gainText = !sp && prev.gain != null ? plus(exactWon(prev.gain), Math.round(prev.gain)) + (prev.pct != null ? ` (${signedPct(prev.pct)})` : "") : null;
   return (
@@ -315,6 +316,13 @@ function SaleResult({ prev, usd, sp = false }) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: SPACE(2), marginTop: SPACE(1), flexWrap: "wrap" }}>
           <span style={tx(SIZE.sm, WEIGHT.bold, COLOR.text2)}>{C.rec.vsCost}</span>
           <span data-ui-v2="rec-gain" data-gain={Math.round(prev.gain)} style={tx(SIZE.body, WEIGHT.heavy, priceColor(Math.round(prev.gain), true))}>{gainText}</span>
+        </div>
+      )}
+      {/* #213 review: the gain row stays with "–" in the gain's place, Jack's line under it */}
+      {sp && C.co.spNo && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: SPACE(2), marginTop: SPACE(1), flexWrap: "wrap" }}>
+          <span style={tx(SIZE.sm, WEIGHT.bold, COLOR.text2)}>{C.rec.vsCost}</span>
+          <SpDash style={tx(SIZE.body, WEIGHT.heavy, COLOR.text2)} />
         </div>
       )}
       {sp && C.co.spNo ? <p data-ui-v2="sp-no-held" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2), wordBreak: "keep-all" })}>{C.co.spNo}</p> : (

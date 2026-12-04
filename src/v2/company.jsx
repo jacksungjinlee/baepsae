@@ -43,7 +43,7 @@ import { todayD1, isPreferred } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SpHeldNote } from "./fixnote.jsx";
+  DayNote, PrefNote, PrefFitNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -659,6 +659,8 @@ function Holdings({ held, single, action = null, onRemove = null }) {
                 )}
               </div>
               {x.value != null && x.value > 0 && <span data-ui-v2="co-held-value" style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink, { whiteSpace: "nowrap" })}><Amount text={wonText(x.value)} /></span>}
+              {/* #213 review: bought before a split no filing confirms: "–" in the value's place, Jack's line under it */}
+              {x.spl && !(x.value > 0) && <SpDash t={x.t} style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink, { whiteSpace: "nowrap" })} />}
             </div>
             <SpHeldNote show={!!x.spl} t={x.t} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />
             {(chips || k > 0) && (

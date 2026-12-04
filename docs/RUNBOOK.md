@@ -3797,11 +3797,14 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     row is published for such an event, so 2.0's records stay on the old share count. A Korean holding whose records held shares
     over the mark's day (`src/v2/spheld.js` `heldOver`: the records dated before `spNo`, an undated 가진 종목 row on the day the
     portfolio was made, add up to at least half a 1/10,000 share; an unreadable mark counts every holding of the stock, said in
-    the console) has its value and gain blanked with `co.spNo` (now without the comma) in their place, and is left out of every
-    total that holds it (value, 원금 · 수익, 오늘, the KOSPI comparison, 내 수익 with its sales and dividends, 이번 주 정리) and named
+    the console) has its value and gain blanked: "–" in that number's own place (홈 가진 종목 and a 가진 종목 넣기 portfolio's
+    rows: the weight; a built portfolio's rows on 포트폴리오: the return; the company page's 내 포트폴리오 row: the value; #213
+    review, as `co.pxBadOne`), with `co.spNo` (now without the comma) under it. It is left out of every total that holds it (value, 원금 · 수익, 오늘, the KOSPI comparison, 내 수익 with its sales and dividends, 이번 주 정리) and named
     with `missing.spNo` where the missing-stock line goes (홈 card, 오늘, 포트폴리오, 내 수익; 이번 주 정리 names it with its own
     left-out line). Its weights wait as for a missing stock (the `missing.paused` line). A holding bought only on or after that
-    day, or sold out before it, counts as before. 팔았어요's result card blanks the gain of a sale dated on or after the day.
+    day, or sold out before it, counts as before. 내 수익 and 이번 주 정리 leave a stock out whole: when any set of its records
+    held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
+    out (#213 review). 팔았어요's result card keeps its 산 가격보다 row with "–" for a sale dated on or after the day, the line under it.
     The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
     (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the

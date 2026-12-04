@@ -11,8 +11,9 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 only, no pipeline or gate change; live once it merges):** Jack's answer 9 of 12-03 (verbatim): "yes, without the comma: "주식 수가
 크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."
 A Korean stock marked `spNo` (a split no DART filing confirms) has no `splits` row, so 2.0's records keep the old share count: a
-holding whose records held shares over that day (`src/v2/spheld.js`) now has its value and gain blanked with `co.spNo` (no comma
-now) and is left out of every total that holds it, named with the new `missing.spNo` line where the missing-stock line goes (홈,
+holding whose records held shares over that day (`src/v2/spheld.js`) now has its value and gain blanked: "–" in that number's place
+with `co.spNo` (no comma now) under it (#213 review). It is left out of every total that holds it (내 수익: the whole stock, every set
+of its records), named with the new `missing.spNo` line where the missing-stock line goes (홈,
 오늘, 포트폴리오, 내 수익; 이번 주 정리 with its own left-out line); its weights wait as for a missing stock; a holding bought only on
 or after that day counts as before. The old app is unchanged. RUNBOOK § "A split without a filing", **Holdings**. **Next:**
 무상증자 (#205, as below).

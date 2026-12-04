@@ -3059,6 +3059,16 @@ def scene_missing(R, files, width):
 SP_T, SP_NK, SP_DAY = "000270", "기아", "2026-10-20"        # 시험 데이터의 한 종목에 공시로 확인하지 못한 분할 표시를 달아요 (지어낸 날짜)
 SP_HELD = "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요."            # Jack, 2026-12-03 (답 9): 쉼표 없이
 SP_LEFT = "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({names})는 빼고 계산했어요."  # Jack, 2026-12-03 (답 9)
+SP_DASH = "–"                                                                              # 2.0 의 빈 숫자 (0 이 아니에요)
+
+
+def sp_dash_over_line(box, what):
+    """#213 리뷰 (SHOULD 1): Jack 의 줄은 늘 비운 숫자 자리의 보이는 "–" 밑에 있어요 (co.pxBadOne 처럼). 비우지 않은 숫자 옆에만 있지 않아요."""
+    dash, line = box.locator('[data-ui-v2="sp-no-dash"]'), box.locator('[data-ui-v2="sp-no-held"]')
+    assert dash.count() == 1 and line.count() == 1, (what, dash.count(), line.count())
+    assert dash.is_visible() and dash.inner_text() == SP_DASH and line.inner_text() == SP_HELD, what
+    d, l = dash.bounding_box(), line.bounding_box()
+    assert d["y"] + d["height"] <= l["y"] + 1, (what, d, l)                                 # 줄은 "–" 밑에
 
 
 def sp_held_files(files):
@@ -3105,21 +3115,23 @@ def scene_sp_held(R, files, width):
         d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
         assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_built
         assert d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="sp-no-held"]').inner_text() == SP_HELD
-        assert d.locator('[data-holding="005930"] [data-ui-v2="sp-no-held"]').count() == 0
+        sp_dash_over_line(d.locator(f'[data-holding="{SP_T}"]'), "만든 포트폴리오 · 수익률 자리")
+        assert d.locator('[data-holding="005930"] [data-ui-v2="sp-no-held"], [data-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
         assert d.locator('[data-ui-v2="deck-value"]').inner_text() == man(value)            # 합계는 기아를 빼고
         assert d.locator('[data-ui-v2="missing-line"]').count() == 0
         assert d.locator('[data-ui-v2="weights-paused"]').count() == 1 and d.locator('[data-ui-v2="weight"]').count() == 0   # 비중은 기다려요
         assert d.locator('[data-ui-v2="missing-remove"]').count() == 0                     # 포트폴리오에서 빼기는 빠진 종목만
         k = deck("dsafe")                                                                    # 그날 뒤에만 산 포트폴리오: 그대로
-        assert k.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="weights-paused"]').count() == 0
+        assert k.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"], [data-ui-v2="weights-paused"]').count() == 0
         assert k.locator('[data-ui-v2="weight"]').count() == 2
         i = deck("dspi")                                                                     # 가진 종목 넣기
         assert i.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_imp
         assert i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="sp-no-held"]').inner_text() == SP_HELD
-        assert i.locator('[data-pf-holding="005930"] [data-ui-v2="sp-no-held"]').count() == 0
+        sp_dash_over_line(i.locator(f'[data-pf-holding="{SP_T}"]'), "넣은 포트폴리오 · 비중 자리")
+        assert i.locator('[data-pf-holding="005930"] [data-ui-v2="sp-no-held"], [data-pf-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "포트폴리오: 분할 전 기아 줄에 Jack 의 줄 · 합계는 빼고 새 줄(이름 금액) · 비중 멈춤 · 그날 뒤에 산 포트폴리오는 그대로 · 넣은 포트폴리오도", portfolio)
+    R.check(page, S, "포트폴리오: 분할 전 기아 줄에 \"–\" 와 그 밑에 Jack 의 줄 · 합계는 빼고 새 줄(이름 금액) · 비중 멈춤 · 그날 뒤에 산 포트폴리오는 그대로 · 넣은 포트폴리오도", portfolio)
 
     def sale():
         d = deck("dsp")
@@ -3134,16 +3146,18 @@ def scene_sp_held(R, files, width):
         res = page.locator('[data-ui-v2="rec-result"]')
         res.wait_for(state="visible")
         assert res.locator('[data-ui-v2="sp-no-held"]').inner_text() == SP_HELD
+        sp_dash_over_line(res, "팔았어요 · 산 가격보다 자리")
+        assert C["rec"]["vsCost"] in res.inner_text(), res.inner_text()                      # 산 가격보다 줄은 남고 그 값이 "–"
         assert res.locator('[data-ui-v2="rec-gain"], [data-ui-v2="rec-result-note"]').count() == 0
         assert res.locator('[data-ui-v2="rec-proceeds"]').count() == 1                     # 판 금액은 적은 그대로
         inputs.nth(2).fill("2026-10-10")                                                    # 그날 전의 판매: 예전처럼 수익
         res.locator('[data-ui-v2="rec-gain"]').wait_for(state="visible")
-        assert res.locator('[data-ui-v2="sp-no-held"]').count() == 0 and res.locator('[data-ui-v2="rec-result-note"]').count() == 1
+        assert res.locator('[data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"]').count() == 0 and res.locator('[data-ui-v2="rec-result-note"]').count() == 1
         no_hscroll(page, width)
         R.collect(page)
         page.keyboard.press("Escape")                                                       # 저장하지 않고 닫아요
         page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
-    R.check(page, S, "팔았어요: 그날이나 그 뒤의 판매는 수익 자리에 Jack 의 줄 · 그날 전의 판매는 예전처럼", sale)
+    R.check(page, S, "팔았어요: 그날이나 그 뒤의 판매는 산 가격보다 \"–\" 와 그 밑에 Jack 의 줄 · 그날 전의 판매는 예전처럼", sale)
 
     def home():
         tab(page, TABS["home"])
@@ -3156,11 +3170,12 @@ def scene_sp_held(R, files, width):
         row = page.locator(f'[data-ui-v2="home-held"][data-deck-id="dsp"] [data-home-holding="{SP_T}"]')
         if C["home"]["held"]:                                                                 # 가진 종목 카드 (제목이 승인된 동안)
             assert row.count() == 1 and row.locator('[data-ui-v2="sp-no-held"]').inner_text() == SP_HELD
-            assert row.locator('[data-ui-v2="home-weight"]').count() == 0                    # 비중 숫자 자리에 그 줄
-        assert page.locator(f'[data-ui-v2="home-held"][data-deck-id="dsafe"] [data-ui-v2="sp-no-held"]').count() == 0
+            assert row.locator('[data-ui-v2="home-weight"]').count() == 0                    # 비중 숫자는 없고
+            sp_dash_over_line(row, "홈 가진 종목 · 비중 자리")                                    # 그 자리에 "–", 그 밑에 그 줄
+        assert page.locator('[data-ui-v2="home-held"][data-deck-id="dsafe"] [data-ui-v2="sp-no-held"], [data-ui-v2="home-held"] [data-home-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "홈: 그 포트폴리오 카드에 새 줄 · 평가 금액은 빼고 · 다른 포트폴리오는 줄 없음", home)
+    R.check(page, S, "홈: 그 포트폴리오 카드에 새 줄 · 평가 금액은 빼고 · 가진 종목 비중 자리에 \"–\" 와 그 밑에 Jack 의 줄 · 다른 포트폴리오는 줄 없음", home)
 
     def returns():
         page.evaluate("location.hash = '#portfolio/returns/dsp'")
@@ -3184,11 +3199,12 @@ def scene_sp_held(R, files, width):
             r = page.locator(f'[data-ui-v2="co-held-row"][data-deck-id="{i}"]')
             assert r.locator('[data-ui-v2="sp-no-held"]').inner_text() == SP_HELD, i
             assert r.locator('[data-ui-v2="co-held-value"]').count() == 0, i                # 그 포트폴리오의 평가금액은 비워요
+            sp_dash_over_line(r, f"회사 페이지 {i} · 평가금액 자리")
         r = page.locator('[data-ui-v2="co-held-row"][data-deck-id="dsafe"]')
-        assert r.locator('[data-ui-v2="sp-no-held"]').count() == 0 and r.locator('[data-ui-v2="co-held-value"]').count() == 1
+        assert r.locator('[data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"]').count() == 0 and r.locator('[data-ui-v2="co-held-value"]').count() == 1
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "회사 페이지: 내 포트폴리오 줄마다 분할 전 보유는 Jack 의 줄 (금액 없음) · 그날 뒤에 산 포트폴리오는 금액", company)
+    R.check(page, S, "회사 페이지: 내 포트폴리오 줄마다 분할 전 보유는 금액 자리에 \"–\" 와 그 밑에 Jack 의 줄 · 그날 뒤에 산 포트폴리오는 금액", company)
     ctx.close()
     srv.shutdown()
 

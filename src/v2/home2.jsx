@@ -59,7 +59,7 @@ import { MarketGlance, Hero, calmLine } from "./today.jsx";
 import { RankCard } from "./rank.jsx";
 import { discDate } from "./company.js";
 import { filingRows, filingsChecked, holdsKorean } from "./home.js";
-import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote } from "./fixnote.jsx";
+import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { watchHits } from "./watch.js";
 import { lateSay } from "./tradedays.js";
 import { WatchHitRows } from "./watch.jsx";
@@ -231,6 +231,8 @@ function HeldCard({ block, onWhy, md = null, late = false, aged = null }) {
                   <span data-ui-v2="home-weight" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { minWidth: 36, textAlign: "right", whiteSpace: "nowrap" })}>{wText(r.w)}%</span>
                 </span>
               )}
+              {/* #213 review: bought before a split no filing confirms: "–" in the weight's place, Jack's line under it */}
+              {r.w == null && r.spl && <SpDash t={r.t} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", marginTop: SPACE(1) })} />}
               {chips && <span style={{ display: "flex", marginTop: SPACE(1) }}>{chips}</span>}
               {/* 2026-11-14 (Jack, design chat 2026-11-08): no change today, said in the row (the change cell stays empty, never 0.0%) */}
               {!late && !r.absent && r.t && block.byT && <DayNote s={block.byT.get(r.t)} md={md} block={false} style={{ marginTop: SPACE(1) }} />}

@@ -28,7 +28,7 @@ import { isCompany, ownCloses } from "./stocklist.js";
 import { heldQty } from "./held.js";
 import { pfState, isImported, usHeld, avgOf, usdOf } from "./pf.js";
 import { ImportedDeck, qtyText } from "./pfview.jsx";
-import { EpsOwnersNote, SpHeldNote } from "./fixnote.jsx";
+import { EpsOwnersNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { RecordButton, RecordFlow, startFlow } from "./records.jsx";
 import { hasTempRate } from "./records.js";
 import { Icon } from "../ui/icons.jsx";
@@ -205,6 +205,7 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               return <HoldingRow key={t} t={t} title={h.nk} sub={a ? fill(C.deck.holding, { qty: qtyText(a.qty), price: money(a.avg, a.ccy) }) : null}
                 onOpen={!gone && openStock && load.status === "ok" && isCompany(load.byT.get(t)) ? () => openStock(t) : undefined}
                 x={x} names={names} onConfirm={(item, answer) => onConfirm(d.id, item, answer)} change={ret}
+                value={!gone && x && x.spl && ret == null ? <SpDash t={t} style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2)} /> : null}
                 extra={!gone && x && x.spl ? <SpHeldNote t={t} style={{ marginTop: SPACE(1) }} />
                   : !gone && m.ok && x ? <WeightLine x={x} /> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : null}
                 action={(gone && !late) || rec ? (

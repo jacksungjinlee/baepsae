@@ -87,6 +87,13 @@ export function PxBadOneNote({ s, co, field, show = true, style }) {
 // number of shares) has its value and gain blanked with the same line, C.co.spNo, once in their place (data-ui-v2 sp-no-held; the totals
 // leave it out and say so with tracking.jsx SpNote). show: this holding is one (rules.js de.spl · pf.js row spl · lots.js spl) · t: its
 // code · block: false inside phrasing content (a span), as DayNote. The same quiet 13 px line as the others.
+// #213 review (SHOULD 1): the line always sits under a visible "–" in the blanked number's own place (the weight, value, return or gain
+// that place shows), as co.pxBadOne does (pxBad review round 2), never beside a number that is not blank. SpDash is that "–" (a blank
+// number, as everywhere in 2.0: never 0); it takes the look of the slot it stands in (style).
+export const SP_DASH = "–";
+export function SpDash({ t = null, style }) {
+  return <span data-ui-v2="sp-no-dash" data-t={t || undefined} style={style}>{SP_DASH}</span>;
+}
 export function SpHeldNote({ show = true, t = null, block = true, style }) {
   const text = show && C.co.spNo ? C.co.spNo : null;
   if (!text) return null;
