@@ -188,6 +188,37 @@ def test_weekly_line_never_shows_when_the_tile_leaves_kospi_out_whatever_the_why
     assert "pf" not in got["noWords"][0] and got["noWords"][1] == 1 and got["noWords"][2] is None
 
 
+def test_weekly_line_needs_the_tiles_kospi_even_when_a_model_carries_flows():
+    """#214 review: the line's own rule is the tile's 코스피 (weekly.jsx `k != null`), not only flows. kospiWeek never gives flows without
+    a pct today (every why returns { pct: null, why }; the one return with flows computes pct from checked closes): the first half pins
+    that on every week and every why the model can reach. The second half feeds weeklyView a model with flows and no pct (a stub: no
+    kospiWeek gives it), so the line keeps following the tile if kospiWeek's shape ever changes."""
+    got = run("""
+      const without = (d) => macroOf(KROWS.filter((r) => r[0] !== d));
+      const macros = { normal: macroOf(), dayBefore: without('2026-11-17'), start: without('2026-11-13'), end: without('2026-11-20'), rows: macroOf([]) };
+      const shapes = [];
+      for (const [mk, macro] of Object.entries(macros)) for (const [k, deck] of Object.entries(WEEKS)) {
+        const kw = model(NEW, deck, loadOf(ST, {}, macro)).kospi;
+        shapes.push({ at: mk + '.' + k, pct: kw.pct, finite: Number.isFinite(kw.pct), flows: 'flows' in kw ? kw.flows : '-', why: kw.why || null });
+      }
+      const base = model(NEW, WEEKS.both, loadOf(ST));
+      const stub = Object.fromEntries(['rows', 'start', 'end', 'flow', 'sum', 'units'].map((why) => {
+        const v = NEW.WV.weeklyView({ ...base, kospi: { pct: null, why, flows: 2 } }); const pf = v.tiles.find((t) => t.id === 'pf');
+        return [why, { line: v.kospiFlow, sub: pf ? pf.sub : null }]; }));
+      const ctl = NEW.WV.weeklyView(base);
+      out = { shapes, stub, ctl: [base.kospi.flows, ctl.kospiFlow] };""")
+    assert len(got["shapes"]) == 30
+    for s in got["shapes"]:
+        if s["flows"] != "-":
+            assert s["finite"] and s["why"] is None and s["flows"] > 0, s           # flows only beside a number
+        else:
+            assert s["finite"] or (s["pct"] is None and s["why"]), s               # no flows: a plain week, or a why without a number
+    assert any(s["flows"] != "-" for s in got["shapes"]) and any(s["pct"] is None for s in got["shapes"])
+    for why, x in got["stub"].items():
+        assert x["line"] is None and x["sub"] is not None and "코스피" not in x["sub"], (why, x)
+    assert got["ctl"] == [2, LINE]                                                  # the same model with its pct: the line
+
+
 def test_weekly_line_sits_right_under_the_tiles_before_the_mover_and_the_notes():
     got = run("""
       const L0 = loadOf(ST);
@@ -279,6 +310,37 @@ def test_portfolio_line_never_shows_without_the_two_boxes():
         noRate: g(noRate, IDX), before: g(built(TWO, { purchases: [pb('000010', 10, 1000, '2026-09-30'), pb('000020', 2, 5000, '2026-10-10')] }), IDX) };""")
     for k, x in got.items():
         assert x["ok"] and x["boxes"] == -1 and x["flow"] == -1 and x["note"] == -1, (k, x)
+
+
+def test_portfolio_line_never_shows_when_my_side_has_no_number_though_money_moved():
+    """#214 review: the comparison worked out (k.ok) with money moving after the start (flows > 0), but 내 포트폴리오 has no number on
+    the same basis (k.mine null: a stock the records hold has no value of its own today), so neither box shows (tracking.jsx `both`)
+    and neither does the line. stray goes through the app's own steps (evaluateDeck, deckMoney, indexSince): a 샀어요 record of a stock
+    that is not one of the holdings. unknown / unknownSold hand DeckSummary a deckMoney result with one held stock's value unknown,
+    the case DeckSummary's own comment names (deckMoney itself leaves the whole total out when a held stock has no price). main's code
+    draws the same summary for each."""
+    got = run("""
+      const ctx = ctxOf();
+      const load = { macro: { idxHist: { KOSPI: IDX } }, data: { pxDate: PX } };
+      const g = (N, deck, edit) => { const de = N.R.evaluateDeck(deck, ctx); let m = N.Tr.deckMoney(deck, de, ctx); if (edit) m = edit(m);
+        const k = N.Tr.indexSince(N.Tr.withoutAbsent(deck, de), IDX, PX, (t) => (m.per[t] ? m.per[t].value : null));
+        return { m: [m.ok, m.cost], k, html: renderToStaticMarkup(h(N.TK.DeckSummary, { deck, de, m, load })) }; };
+      const unknown = (t) => (m) => ({ ...m, per: { ...m.per, [t]: { ...m.per[t], value: null } } });
+      const cases = {
+        stray: [built([['000010', 'a', 1]], { purchases: [pb('000010', 10, 1000, '2026-10-01'), pb('000020', 2, 5000, '2026-10-10')] }), null],
+        unknown: [DECKS.laterBuy, unknown('000020')],
+        unknownSold: [DECKS.sold, unknown('000010')],
+        unknownDivs: [DECKS.laterBuyDivs, unknown('000010')],
+      };
+      out = {};
+      for (const [c, [deck, edit]] of Object.entries(cases)) {
+        const a = g(NEW, deck, edit), b = g(OLD, deck, edit);
+        out[c] = { m: a.m, ok: a.k.ok, mine: a.k.mine, flows: a.k.flows, boxes: at(a.html, 'vs-kospi'), flow: at(a.html, 'vs-flow'), note: at(a.html, 'vs-note'),
+          money: at(a.html, 'deck-money'), main: a.html === b.html };
+      }""")
+    for c, x in got.items():
+        assert x["m"][0] is True and x["m"][1] > 0 and x["ok"] is True and x["mine"] is None and x["flows"] >= 1, (c, x)
+        assert x["boxes"] == -1 and x["flow"] == -1 and x["note"] == -1 and x["money"] > 0 and x["main"], (c, x)
 
 
 def test_portfolio_numbers_and_summary_are_mains_but_for_the_one_line():
