@@ -1,0 +1,35 @@
+// ================= The 기록 sheet's split lines (v19.6a Appendix 1; 무상증자 since #205, Jack 2026-12-03 answer 8) =================
+// One line per split that changed a record of the stock (lots.splitsFor), above the stock's records (records.jsx).
+// data.json `splits` rows all have one shape, [code, date, ratio], so a Korean 무상증자 row (#205: [code, 권리락 day, r], r = 1 + the
+// new shares per share held) looks like a split. It is told apart by its receipt in data.json splitsKr.rows (kind "bonus", the same
+// stock, date and ratio) and gets rec.bonus, never rec.split: "…1주가 {r}주로 나뉘었어요" is not true for a 무상증자 (no share is
+// split; the company issues new shares). Every other row keeps rec.split (r > 1) or rec.merge (r < 1), as before.
+// Pure, no React and no Korean (the words are in src/copy/v2.js). Unit tests: tests/test_kr_bonus_on.py (through Node).
+import { C, fill, recDate } from "./format.js";
+
+const isNum = (x) => typeof x === "number" && Number.isFinite(x);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// A ratio as the approved lines write it: "2", "1.5", "0.3" (no trailing zeros), at most two decimals ("0.66" for 0.6616554).
+export const ratioText = (r) => Number(r).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+
+// data.json splitsKr.rows receipts of a 무상증자: [{ t, date, r }]. Rows of another kind, or not of the receipt's shape, are left out
+// (such a row reads as a split or merge, as every row did before #205).
+export function bonusRows(data) {
+  const info = data && data.splitsKr && typeof data.splitsKr === "object" && !Array.isArray(data.splitsKr) ? data.splitsKr : null;
+  const rows = info && Array.isArray(info.rows) ? info.rows : [];
+  return rows.filter((x) => Array.isArray(x) && x.length >= 4 && x[3] === "bonus" && typeof x[0] === "string" && x[0] && typeof x[1] === "string"
+    && DAY.test(x[1]) && isNum(x[2]) && x[2] > 1).map((x) => ({ t: x[0], date: x[1], r: x[2] }));
+}
+
+// Is split s ({ date, r }) of stock t a 무상증자 row (a bonus receipt of the same stock, date and ratio)?
+export const isBonus = (bonus, t, s) => !!s && (bonus || []).some((b) => b.t === t && b.date === s.date && Math.abs(b.r - s.r) < 1e-9 * Math.max(1, b.r));
+
+// The line for split s of stock t. bonus: bonusRows(data.json) · today: KST ("YYYY-MM-DD"), for the date's form (recDate).
+//   무상증자  rec.bonus: "{date} 무상증자로 1주당 {x}주를 더 받았어요. …" ({x} = r − 1: 0.3 for ×1.3, 1 for ×2)
+//   split     rec.split ({r} = r) · merge rec.merge ({r} = 1 / r)
+export function splitLine(s, t, bonus, today) {
+  const date = recDate(s.date, today);
+  if (isBonus(bonus, t, s)) return fill(C.rec.bonus, { date, x: ratioText(s.r - 1) });
+  return s.r >= 1 ? fill(C.rec.split, { date, r: ratioText(s.r) }) : fill(C.rec.merge, { date, r: ratioText(1 / s.r) });
+}

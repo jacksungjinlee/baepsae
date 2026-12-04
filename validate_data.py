@@ -4120,7 +4120,8 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
     #    (어제도 있던 줄)은 종목이 오늘 목록에서 빠져도 남아요 (그 종목을 가진 사람이 있어요) — 그런 줄은 경고만, 새 줄은 실패.
     name = "주식 분할 목록 (splits)"
     th = (f"[코드, 날짜, 배율] · splitsFrom = {SPLITS_FROM} · {SPLITS_FROM} ≤ 날짜 ≤ 오늘 · 배율 {SPLIT_R[0]:g}~{SPLIT_R[1]:g}, 1 아님, 기약분수 "
-          f"p/q 의 min(p, q) ≤ {SPLIT_SIMPLE_MAX} (splitsInfo.fixed 의 줄은 그 배율 그대로) · 같은 종목·날짜 한 번 · 새 줄은 오늘 목록의 종목 · "
+          f"p/q 의 min(p, q) ≤ {SPLIT_SIMPLE_MAX} (splitsInfo.fixed 의 줄은 그 배율 그대로 · 한국 무상증자 줄은 splitsKr.rows 의 그 줄 무상증자 영수증이 세 "
+          "확인을 지나고 배율이 같을 때만 그 정확한 배율 — Jack 2026-12-03 답 3) · 같은 종목·날짜 한 번 · 새 줄은 오늘 목록의 종목 · "
           f"꼭 있어야 할 분할 {len(MUST_SPLITS)}건 · splitsAsOf 있고 오늘 뒤 아님 ({SPLIT_FRESH_MAX_DAYS}일 넘게 오래면 큰 경고 · 없음 · 지난 발행본에서 이음 · 읽지 못한 종목 · "
           f"야후와 다름 · 지운 고정 줄 · {SPLIT_NEAR_DAYS}일 안에 둘 · 오늘 목록에서 빠짐(첫날) · 미국 기준일 뒤 날짜면 경고 · "
           "직전 발행본에 있었는데 빠지면 실패)")
@@ -4129,6 +4130,10 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
     cur = {}
     info = data.get("splitsInfo")
     fixed, fbad = _fixed_map(info)
+    try:                                    # 2026-12-03 (Jack 답 3): 세 확인을 지난 무상증자 영수증의 정확한 배율 (읽다 멈추면 빈 표 — 예전처럼 실패해요)
+        bonus_exact = kr_bonus_exact(data)
+    except Exception:
+        bonus_exact = {}
     if sp is None:
         had = bool(pdata) and "splits" in pdata
         rep.add(name, not had, "없음" + (" — 직전 발행본에는 있었어요: 분할 전 기록이 옛 주식 수로 보여요" if had
@@ -4161,7 +4166,7 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
                     probs.append(f"{t} {d} 배율 {r:g} ≠ 고정 표 {fx_r:g}")
             elif not (SPLIT_R[0] <= r <= SPLIT_R[1]) or r == 1:
                 probs.append(f"{t} {d} 배율 {r:g}")
-            elif not simple_ratio(r):
+            elif not simple_ratio(r) and not same_ratio(bonus_exact.get(k), r):
                 probs.append(f"{t} {d} 배율 {r:g} (깨끗한 분수가 아니에요 — 분사 조정?)")
             if d > today:
                 probs.append(f"{t} {d} 오늘 뒤")
@@ -4291,6 +4296,19 @@ KR_SPLIT_RC_EXACT_TOL = 0.01        # 병합: 상장주식수의 비 = 배율 ±
 KR_SPLIT_RC_AUCTION = (0.5, 2.0)    # 병합: 앞날 종가 ÷ 기준가 가 배율의 ½ ~ 2배 (동시호가) 이고 1 에서 10% 넘게
 KR_SPLIT_RC_MOVE = 0.10             # 병합: 그 '10% 넘게' (fetch_data.SHARE_SAME 과 같은 수 · 2026-12-03 이름만 붙였어요 — 값 · 뜻 그대로)
 KR_SPLIT_RC_PAIR_SPAN = 14          # 두 날로 짝지은 사건: 기준가의 날이 주식 수의 날 뒤 이 날수 안 (fetch_data.KR_SPLIT_RC_PAIR_SPAN · 2026-12-03 이름만)
+# 무상증자 영수증 (Jack 2026-11-27 답 11 "the next PR right after #186" · 경고만 · 파이프라인 fetch_data.kr_bonus_checks 와 같은 선 · 검사 코드는 따로):
+# splitsKr.bonus.rec 에만 써요 — splitsKr.rows (실린 줄의 영수증) 는 예전 규칙 그대로예요 (1차 리뷰 Opus S2 · Fable S4b: 느슨해진 곳 없음).
+# 줄의 날짜 = 권리락 날 dx · 공시의 신주상장예정일 dl 은 그 뒤 (120일 안) · 신주배정기준일 dr 은 dx 뒤 15일 안 (가장 긴 KRX 휴장: 2017 추석 — 권리락 9-29 ·
+# 기준일 10-10 은 11일) · 줄의 배율 r = 1 + x (x 공시의 1주당 신주 수) · m = 공시의 1 + 새 주식 ÷ 증자 전 주식 (10% 넘게) · 자기주식 몫 τ = 1 − (m − 1) ÷ x:
+# 반올림만큼 아래 (−2% · 공시가 x 를 2자리로 적어도) ~ 5% (넘으면 'tau' 로 싣지 않은 것만) · 권리락 기준가의 비 px = m ± 1% · 상장일 주식 수의 비 shr = m ± 1%
+KR_BONUS_RC_PX_TOL = 0.01
+KR_BONUS_RC_SHR_TOL = 0.01
+KR_BONUS_RC_TAU_AUTO = 0.05          # 파이프라인 fetch_data.KR_BONUS_TREASURY_MAX 와 같은 선
+KR_BONUS_RC_TAU_FLOOR = -1e-5         # 2차 리뷰 S1: 자동으로 확인한 줄은 τ ≥ 0 (파이프라인 KR_BONUS_TAU_MIN −1e-6 · 영수증의 m 이 6자리로 반올림돼 −1e-5 까지)
+KR_BONUS_READ_MIN = 3                 # 파이프라인 fetch_data.KR_BONUS_READ_MIN 과 같은 수 (2차 리뷰 S3: 채우는 동안 한 실행의 무상증자 판정은 3 ~ 4건)
+KR_BONUS_RC_HOLIDAY_DAYS = 15
+KR_BONUS_RC_LIST_SPAN = 120           # 공시의 상장예정일 dl 은 권리락 날 dx 뒤 이 날수 안 (2026-12-03 이름만 붙였어요 — 값 · 뜻 그대로 · 파이프라인 kr_bonus_rc_pass 가 같은 수)
+KR_BONUS_RC_MOVE = 0.10               # 회사 배율 m 이 1 에서 이만큼 넘게 (fetch_data.SHARE_SAME 과 같은 수 · 2026-12-03 이름만 · 값 그대로)
 # ── 2026-11-27 (Jack 답 11, 그대로: "A split without a filing stops the publish only for a must-have stock (삼성전자, NAVER, 카카오) or when many
 # appear in one run. Any other stock gets its affected numbers blanked with '주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워
 # 두었어요.'") — 발행을 막는 새 줄 둘 (Jack 이 승인한 범주 2) + 비움이 맞는지 보는 경고 줄 하나. data.json splitsKr.nofile = 주식 수가 정확히 n:1 ·
@@ -4321,6 +4339,7 @@ KR_NOFILE_KEEP_ROW = "공시로 확인하지 못한 분할 기록 이어짐 (경
 KR_SPLIT_READ_MIN = 8
 KR_SPLIT_READ_SHARE = 0.8
 KR_READ_ROW = f"이 실행에 새로 물은 DART 판정 대부분이 분할을 확인하지 못함 ({KR_SPLIT_READ_MIN}건 이상 · {KR_SPLIT_READ_SHARE:.0%} 이상 · 경고만)"
+KR_BONUS_READ_ROW = f"이 실행에 새로 물은 무상증자 판정 대부분이 확인되지 않음 ({KR_BONUS_READ_MIN}건 이상 · {KR_SPLIT_READ_SHARE:.0%} 이상 · 경고만)"   # 1차 리뷰 Opus S5
 KR_NOFILE_KEEP_DAYS = int(365.25 * 3) + 40   # 파이프라인의 KR_SPLIT_NOFILE_KEEP_DAYS 와 같은 날수 (시계열이 닿는 날 · 그보다 오래되면 빠져도 돼요)
 # ── 2026-12-03 (Jack 답 4, 그대로: "(a) and (b): the check blanks that stock itself and warns. Stop the publish only for a must-have stock or more than
 # 5 in one run. (c) warns.") — 물은 것: "three split problems only warn today: (a) a new split row that fails its three-way check; (b) a stock that
@@ -4400,6 +4419,7 @@ def _check_kr_splits(rep, data, today, rule):
         warns.append(f"세 확인(공시 상장일 · 주식 수 · 기준가)이 없거나 맞지 않는 영수증 {len(bad_chk)}: " + ", ".join(bad_chk[:KR_SPLIT_SHOW]))
     if json_num(info.get("n")) is not None and int(json_num(info.get("n"))) != len(rows):
         warns.append(f"splitsKr.n {int(json_num(info.get('n')))} ≠ 한국 줄 {len(rows)}")
+    b_items = _kr_bonus_warns(info, today, warns, notes, name)       # 무상증자 (splitsKr.bonus · 경고만 · 없으면 그대로)
     if new:
         notes.append(f"오늘 새 한국 줄 {len(new)}: " + ", ".join(f"{name(x)} ×{json_num(x[2]) or 0:g}" for x in new[:KR_SPLIT_SHOW] if len(x) >= 3)
                      + (" …" if len(new) > KR_SPLIT_SHOW else ""))
@@ -4414,15 +4434,71 @@ def _check_kr_splits(rep, data, today, rule):
              + [f"몫이 남아 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g}" for x in held if len(x) >= 3]
              + [f"싣지 않음 {name(x)} ({x[2] if len(x) > 2 and isinstance(x[2], str) else '?'})" for x in out]
              + [f"조회 실패 {name(x)} ({x[2] if len(x) > 2 and isinstance(x[2], str) else '?'})" for x in fail] + [f"영수증 없음 {x}" for x in no_rec]
-             + [f"세 확인이 맞지 않는 영수증 {x}" for x in bad_chk])
+             + [f"세 확인이 맞지 않는 영수증 {x}" for x in bad_chk] + b_items)
     if items:
         rep.detail("한국 주식 분할 (splitsKr) 확인할 것", items)
+
+
+def _kr_bonus_warns(info, today, warns, notes, name):
+    """splitsKr.bonus (무상증자) → 경고 · 알림을 더하고 '확인할 것' 줄을 돌려줘요 (경고만 · 실패 없음). 없는 파일 (무상증자 전) 은 그대로.
+    경고: 모양이 틀림 · 조회 실패 · 최근 30일 공시로 확인하지 못한 권리락 · 싣지 않은 확인의 영수증이 세 확인에 맞지 않음. 알림: 확인했지만 싣지 않은 수 (까닭별)."""
+    b = info.get("bonus")
+    if b is None:
+        return []
+    if not isinstance(b, dict):
+        warns.append("무상증자 기록(splitsKr.bonus)의 모양이 틀렸어요")
+        return []
+    # 2차 리뷰 nit: 줄마다 코드 · 날짜가 글자인 것만 (코드가 목록이면 묶음 키로 쓸 수 없어 경고 줄 전체가 '읽다 멈춤' 이 됐어요) — 나머지는 수를 세어 경고
+    raw = {k: b.get(k) if isinstance(b.get(k), list) else [] for k in ("out", "fail", "held", "rec")}
+    ok_row = lambda x: isinstance(x, list) and len(x) >= 2 and isinstance(x[0], str) and isinstance(x[1], str)     # noqa: E731
+    out, fail, held, rec = ([x for x in raw[k] if ok_row(x)] for k in ("out", "fail", "held", "rec"))
+    odd_n = sum(len(raw[k]) for k in raw) - len(out) - len(fail) - len(held) - len(rec)
+    if odd_n:
+        warns.append(f"무상증자 기록(splitsKr.bonus)에 모양이 틀린 줄 {odd_n} (코드 · 날짜가 글자가 아니에요)")
+    held = [x for x in held if len(x) >= 4 and x[3] == "tau"] + [x for x in held if not (len(x) >= 4 and x[3] == "tau")]   # 2차 리뷰 S4: 사람이 볼 것 먼저
+    n_fail = int(json_num(b.get("failN")) or 0) if json_num(b.get("failN")) is not None else len(fail)
+    n_held = int(json_num(b.get("heldN")) or 0) if json_num(b.get("heldN")) is not None else len(held)
+    # 1차 리뷰 S4: 후보는 상장일 (넷째 칸) 부터 있어요 — '최근 30일' 은 그날부터 (없으면 권리락 날)
+    recent = [x for x in out if len(x) >= 2 and _iso_day(x[3] if len(x) > 3 and _iso_day(x[3]) else x[1])
+              and (today - _iso_day(x[3] if len(x) > 3 and _iso_day(x[3]) else x[1])).days <= KR_SPLIT_RECENT_DAYS]
+    tau_held = {(x[0], x[1]) for x in held if len(x) >= 4 and x[3] == "tau"}
+    bad = [f"{x[0]} {x[1]}" for x in rec if len(x) >= 3 and isinstance(x[0], str)
+           and not kr_bonus_receipt_ok(x, tau_max=1.0 if (x[0], x[1]) in tau_held else KR_BONUS_RC_TAU_AUTO)]
+    # 1차 리뷰 Fable S4b: 스위치가 꺼졌는데 실린 줄의 영수증 (splitsKr.rows) 에 무상증자가 있으면 경고 (그 줄은 예전 규칙으로도 맞지 않아 따로 경고돼요)
+    on_rows = [f"{x[0]} {x[1]}" for x in (info.get("rows") if isinstance(info.get("rows"), list) else []) if isinstance(x, list) and len(x) >= 4 and x[3] == "bonus"]
+    if on_rows and b.get("on") is not True:
+        warns.append(f"!! 스위치가 꺼졌는데 실린 무상증자 줄 {len(on_rows)}: " + ", ".join(on_rows[:KR_SPLIT_SHOW]))
+    taus = [x for x in held if len(x) >= 4 and x[3] == "tau"]
+    if taus:
+        notes.append(f"자기주식 몫이 {KR_BONUS_RC_TAU_AUTO:.0%} 넘거나 0 보다 작아 사람이 볼 무상증자 {len(taus)}: " + ", ".join(name(x) for x in taus[:KR_SPLIT_SHOW]))
+    if b.get("src") == "err":
+        warns.append("!! 무상증자 확인이 오류로 멈춰 지난 후보만 이었어요 (로그를 보세요)")
+    if fail or n_fail:
+        warns.append(f"무상증자 조회 실패 {max(n_fail, len(fail))} (다음 실행에 다시)")
+    if recent:
+        warns.append(f"최근 {KR_SPLIT_RECENT_DAYS}일 공시로 확인하지 못한 무상증자 권리락 {len(recent)}: " + ", ".join(name(x) for x in recent[:KR_SPLIT_SHOW])
+                     + " (줄 없음 · 숫자는 그대로 — 공시를 확인하세요)")
+    if bad:
+        warns.append(f"세 확인이 없거나 맞지 않는 무상증자 영수증 {len(bad)}: " + ", ".join(bad[:KR_SPLIT_SHOW]))
+    if n_held:
+        why = collections.Counter(x[3] for x in held if len(x) >= 4 and isinstance(x[3], str))
+        notes.append(f"확인했지만 싣지 않은 무상증자 {n_held} (" + " · ".join(f"{k} {v}" for k, v in sorted(why.items())) + " · off: 스위치 KR_BONUS_ROWS_ON 이 꺼져 있어요 · "
+                     "tau: 자기주식 몫이 커서 사람이 봐요 · rc: 싣는 영수증이 세 확인과 맞지 않아 사람이 봐요 · dup: 같은 종목 · 같은 날의 분할 줄이 있어 사람이 봐요 · "
+                     "odd: 깨끗하지 않은 배율 (2026-12-03 전 · 이제는 Jack 답 3 으로 실어요))")
+    return ([f"무상증자 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in held if len(x) >= 3]
+            + [f"무상증자 공시로 확인하지 못함 {name(x)} ({x[2] if len(x) > 2 and isinstance(x[2], str) else '?'})" for x in out]
+            + [f"무상증자 조회 실패 {name(x)}" for x in fail] + [f"세 확인이 맞지 않는 무상증자 영수증 {x}" for x in bad])
 
 
 def kr_split_receipt_ok(x):
     """영수증 한 줄의 세 확인이 맞는지 (2026-11-27 Jack 답 4 · 순수 함수 · 경고에만 써요): SPLIT_OVERRIDES 로 고친 줄(여섯 칸)은 그대로 통과 · 그 밖은
     일곱째 칸 {dl, shr, px, rule}: dl = 줄의 날짜 · 분할(배율 > 1)은 rule split, |px ÷ 배율 − 1| ≤ 1%, |shr ÷ 배율 − 1| ≤ 10% · 병합(배율 < 1)은 rule
-    auction, |shr ÷ 배율 − 1| ≤ 1%, px ÷ 배율이 ½ ~ 2배이고 |px − 1| > 10%."""
+    auction, |shr ÷ 배율 − 1| ≤ 1%, px ÷ 배율이 ½ ~ 2배이고 |px − 1| > 10%.
+    2026-12-03 (#205 무상증자 줄을 켬 · Jack 답 8 의 기록 줄 · 답 3): 종류가 "bonus" 인 영수증 (무상증자 · 줄의 날짜는 권리락 날 · dl 은 신주 상장일이라 분할
+    규칙으로는 늘 맞지 않아요) 은 무상증자의 세 확인 kr_bonus_receipt_ok (자동 확인의 자기주식 몫 5% 까지) 으로만 봐요 — 분할 규칙으로는 지나지 않아요.
+    파이프라인 fetch_data.kr_split_rc_pass 도 같은 갈래 (kr_bonus_rc_pass · 같은 수 · 코드는 따로)."""
+    if isinstance(x, (list, tuple)) and len(x) >= 4 and x[3] == "bonus":
+        return kr_bonus_receipt_ok(x)
     if len(x) == 6 and x[4] == "SPLIT_OVERRIDES":
         return True
     r = json_num(x[2])
@@ -4441,6 +4517,49 @@ def kr_split_receipt_ok(x):
         return c.get("rule") == "split" and abs(px / r - 1) <= KR_SPLIT_RC_PX_TOL and abs(shr / r - 1) <= KR_SPLIT_RC_SHR_TOL
     lo, hi = KR_SPLIT_RC_AUCTION
     return c.get("rule") == "auction" and abs(shr / r - 1) <= KR_SPLIT_RC_EXACT_TOL and lo <= px / r <= hi and abs(px - 1) > KR_SPLIT_RC_MOVE
+
+
+def kr_bonus_receipt_ok(x, tau_max=KR_BONUS_RC_TAU_AUTO):
+    """무상증자 영수증 한 줄 [코드, 권리락 날, r, "bonus", 접수번호, fric|pifric, {rule, dx, dl, dr, x, m, tau, px, shr}] (splitsKr.bonus.rec) 의 세 확인이
+    맞는지 (순수 함수 · 경고에만): 공시 (dl 상장예정일이 권리락 날 dx = 줄의 날짜 뒤 120일 안 · dr 신주배정기준일이 dx 뒤 KR_BONUS_RC_HOLIDAY_DAYS 일 안 ·
+    dl 앞) · 공시의 수 (r = 1 + x · m 이 1 에서 10% 넘게 · 자기주식 몫 KR_BONUS_RC_TAU_FLOOR ~ tau_max — 'tau' 로 싣지 않은 줄은 1 까지) · px 권리락
+    기준가의 비 = m ± 1% · shr 상장일 주식 수의 비 = m ± 1%."""
+    c = x[6] if len(x) == 7 and isinstance(x[6], dict) else None
+    r = json_num(x[2])
+    if c is None or r is None or x[3] != "bonus" or c.get("rule") != "bonus" or x[5] not in ("fric", "pifric") or c.get("dx") != x[1]:
+        return False
+    dx, dl, dr = _iso_day(c.get("dx")), _iso_day(c.get("dl")), _iso_day(c.get("dr"))
+    if dx is None or dl is None or dr is None or not (dx < dr <= dl) or (dl - dx).days > KR_BONUS_RC_LIST_SPAN or (dr - dx).days > KR_BONUS_RC_HOLIDAY_DAYS:
+        return False
+    xx, m, px, shr = (json_num(c.get(k)) for k in ("x", "m", "px", "shr"))
+    if any(v is None or v <= 0 for v in (xx, m, px, shr)) or abs(r - (1 + xx)) > 1e-6 * r or m <= 1 + KR_BONUS_RC_MOVE:
+        return False
+    tau = 1 - (m - 1) / xx
+    if tau > tau_max + 1e-9 or (tau_max <= KR_BONUS_RC_TAU_AUTO and tau < KR_BONUS_RC_TAU_FLOOR) or tau <= -1:
+        return False
+    return abs(px / m - 1) <= KR_BONUS_RC_PX_TOL and abs(shr / m - 1) <= KR_BONUS_RC_SHR_TOL
+
+
+def kr_bonus_exact(data):
+    """2026-12-03 (Jack 답 3, 그대로: "yes" — 물은 것: "may the '주식 분할 목록 (splits)' FAIL row accept an exact 무상증자 ratio that the three checks
+    confirm, e.g. 대한제강 ×1.6616554, 폰드그룹 ×1.780175?"): 그 실패 줄이 깨끗한 분수가 아닌 배율을 받는 한 가지 경우 → {(코드, 날짜): 영수증의 배율}.
+    splitsKr.rows 에 그 줄 (한국 코드 · 같은 날짜) 의 영수증이 하나뿐이고, 종류가 무상증자 ("bonus") 이고, 무상증자의 세 확인 kr_bonus_receipt_ok (자동
+    확인의 자기주식 몫 5% 까지) 을 지날 때만 넣어요. 분할 · 병합 영수증 · 영수증 없음 · 세 확인이 맞지 않음 · 같은 줄의 영수증이 둘 · 모양이 틀림은 넣지
+    않아요 (그 줄은 예전처럼 실패). 배율이 같은지는 부르는 쪽이 봐요 (same_ratio). (순수 함수)"""
+    info = data.get("splitsKr") if isinstance(data, dict) else None
+    rows = info.get("rows") if isinstance(info, dict) else None
+    out, seen = {}, collections.Counter()
+    for x in rows if isinstance(rows, list) else []:
+        if isinstance(x, list) and len(x) >= 2 and isinstance(x[0], str) and isinstance(x[1], str):
+            seen[(x[0], x[1])] += 1
+    for x in rows if isinstance(rows, list) else []:
+        if not (isinstance(x, list) and len(x) == 7 and isinstance(x[0], str) and KR_SPLIT_CODE_RE.fullmatch(x[0]) and isinstance(x[1], str)
+                and _iso_day(x[1]) and x[3] == "bonus" and seen[(x[0], x[1])] == 1):
+            continue
+        r = json_num(x[2])
+        if r is not None and kr_bonus_receipt_ok(x):
+            out[(x[0], x[1])] = r
+    return out
 
 
 def _nofile_rows(info):
@@ -4505,6 +4624,7 @@ def check_kr_split_nofile(rep, data, comps, today, pdata):
             f"{'?' if new is None else len(new)}건 · 전체 {len(rows)}건" + (f" ({why_t})" if why_t else "") + f" · 숫자를 비운 종목 {spn}",
             "경고만 — 직전 발행본 뒤 새로 생긴 줄이 있으면 노랗게 (공시를 확인하세요 · 발행하지 못한 실행의 판정도 여기 들어요 · 실패는 위 두 줄)", warn=bool(new))
     _check_kr_split_read(rep, info)
+    _check_kr_bonus_read(rep, info)
     _check_kr_split_keep(rep, data, today, pdata, rows)
     try:
         _check_kr_split_hide(rep, data, comps, rows)
@@ -4533,6 +4653,24 @@ def _check_kr_split_read(rep, info):
     bad = n >= KR_SPLIT_READ_MIN and no >= KR_SPLIT_READ_SHARE * n
     rep.add(KR_READ_ROW, True, f"새로 물은 판정 {n}건 · 확인되지 않음 {no}건" + (f" ({no / n:.0%})" if n else "")
             + (f" · 그중 원문 문제 (읽지 못함 · DART 가 주지 않음 · 목록이 너무 김) {doc}" if doc else ""), rule, warn=bad)
+
+
+def _check_kr_bonus_read(rep, info):
+    """1차 리뷰 Opus S5 (경고만 · 분할의 같은 줄을 무상증자에): splitsKr.bonus.read {n 이 실행에 새로 물은 판정, no 그중 확인되지 않은 것}. bonus 가 없는
+    파일 (무상증자 전) 은 통과."""
+    rule = (f"경고만 — 새로 물은 무상증자 판정 {KR_BONUS_READ_MIN}건 이상 중 {KR_SPLIT_READ_SHARE:.0%} 이상이 확인되지 않으면 노랗게 (무상증자 결정을 읽는 코드가 "
+            "깨졌을 수 있어요 · 몇 건을 DART 에서 직접 보세요)")
+    b = info.get("bonus") if isinstance(info, dict) else None
+    if b is None:
+        rep.add(KR_BONUS_READ_ROW, True, "splitsKr.bonus 없음 (무상증자 전 형식)", rule)
+        return
+    rd = b.get("read") if isinstance(b, dict) else None
+    n, no = (rd.get(k) if isinstance(rd, dict) and isinstance(rd.get(k), int) and not isinstance(rd.get(k), bool) else None for k in ("n", "no"))
+    if n is None or no is None:
+        rep.add(KR_BONUS_READ_ROW, True, "splitsKr.bonus.read 모양이 잘못됐어요", rule, warn=True)
+        return
+    bad = n >= KR_BONUS_READ_MIN and no >= KR_SPLIT_READ_SHARE * n
+    rep.add(KR_BONUS_READ_ROW, True, f"새로 물은 판정 {n}건 · 확인되지 않음 {no}건" + (f" ({no / n:.0%})" if n else ""), rule, warn=bad)
 
 
 def _check_kr_split_keep(rep, data, today, pdata, rows):
