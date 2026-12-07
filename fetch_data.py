@@ -19150,8 +19150,8 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
             continue                                            # 이미 실은 사건
         if c["t"] not in cap_of:
             # 1차 리뷰 B1: 오늘 목록에 없는 종목의 이어 둔 후보는 그대로 이어요 (다시 들어오면 그때 물어요) — 시드 후보는 시드에 늘 있어요 · 시계열이
-            # 닿는 날(KR_SPLIT_NOFILE_KEEP_DAYS)보다 오래된 것만 버려요 (판정이 없는 후보만이에요: 그 종목의 공시로 확인하지 못한 분할 줄은 아래에서
-            # 나이와 상관없이 따로 이어요 · 2026-12-07)
+            # 닿는 날(KR_SPLIT_NOFILE_KEEP_DAYS)보다 오래된 것만 버려요 (이 후보 목록만이에요 · 판정과 상관없이: 그 종목의 공시로 확인하지 못한 분할 줄은
+            # 아래에서 나이와 상관없이 따로 이어요 · 2026-12-07 · #220 리뷰 N4)
             if c.get("src") != "seed" and c["d"] >= keep_from:
                 away.append(c)
             continue
