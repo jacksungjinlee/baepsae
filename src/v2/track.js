@@ -11,8 +11,7 @@ import { NO_NEW_MONEY } from "./rules.js";
 import { pfRows } from "./pf.js";
 import { ledger, recordSets, kospiMirror } from "./lots.js";
 import { dayShare, dayParts, dayTotal, DAY_WHY } from "./dayshare.js";
-import { spNoDate } from "./fix.js";
-import { spSet, spStocks } from "./spheld.js";
+import { spSet, spStocks, spDays, spHeldDays } from "./spheld.js";
 
 export const GROUP_MIN = 5;           // 같은 업종 점 띠: a real industry group with at least 5 members in the same market
 export const TOGETHER_SHARE = 0.8;    // "같은 업종이 다 같이 빠졌어요": the stock fell and at least 80% of its group fell
@@ -103,10 +102,14 @@ function builtMoney(deck, de, ctx) {
 }
 // The money put in shown beside a stock left out for a split no filing confirms (the missing line's "이름 금액" shape): its remaining cost,
 // unless a sale dated on or after the split day took a part of it at the old count (then that cost is not known: the name only).
+// #213 follow-up: the split days are those the records held shares over (spheld.spHeldDays: the stock's mark or an older event of
+// data.json splitsKr.nofile), else every day of the stock (spDays: with one day, the mark's alone, as before).
 function splCost(deck, t, ctx) {
   const s = ctx && ctx.byT ? ctx.byT.get(t) : null;
-  const d = spNoDate(s, ctx && ctx.coByT ? ctx.coByT.get(t) || null : null);
-  if (d == null || (deck.sales || []).some((x) => x && x.t === t && (d === "" || typeof x.date !== "string" || x.date >= d))) return null;
+  const co = ctx && ctx.coByT ? ctx.coByT.get(t) || null : null;
+  const held = spHeldDays(deck, t, s, co);
+  const ds = held.length ? held : spDays(t, s, co);
+  if (!ds.length || (deck.sales || []).some((x) => x && x.t === t && ds.some((d) => d === "" || typeof x.date !== "string" || x.date >= d))) return null;
   return heldCost(deck, t);
 }
 // The remaining won cost of a stock's open lots (lots.js), dollar-only lots at today's rate; null when any is unknown.
