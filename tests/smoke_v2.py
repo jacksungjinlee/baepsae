@@ -17452,6 +17452,99 @@ def scene_watch_small(R, files, width):
         srv.shutdown()
 
 
+# ── #210 follow-up (Jack 2026-12-07, answer 8): 차등배당 회사의 '내 기준과 맞는 정도' 배당 줄 (company.js smallRowsBlank · fixnote.jsx SmallFitNote) ──
+def scene_small_fit(R, files, width, dark=False):
+    """차등배당 회사 (데이터의 표시: dvLine 3 · dpsSmall · dytSmall, 이름이나 코드가 아니라) 의 요약: 배당 칸은 소액주주 배당수익률, 내 기준과 맞는
+    정도의 배당 줄은 '–' 이고 줄들 밑에 Jack 의 줄 한 번 (배당 줄보다 아래) · '기준 카드 8개 모두 보기' 시트에도 한 번 (시장 전체 · 업종 안에서) ·
+    배당 순위가 있는 KB금융 (소액주주 숫자가 있어도), 다른 이유로 배당 줄이 빈 현대차 · 삼성전자, 같은 회사의 배당 탭에는 없음 · 12px 이상 ·
+    화면의 작은 회색 (밝게 · 어둡게, 카드 위에서 읽힘) · 가로 스크롤 없음 · 뱁이 없음. 데이터: watch_small_files (SK하이닉스가 표시된 회사)."""
+    S = f"차등배당 순위 줄 {width}{' 어두운' if dark else ''}"
+    line = C["co"]["fit"]["smallDiv"]
+    assert line == "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이 달라서 순위에 넣지 않았어요."
+    data = watch_small_files(files)
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    sfx = f"{width}{'-dark' if dark else ''}"
+    srv, ctx, page, base = R.open(build_site(data), width, init=theme, path="/app.html?dev=1#stocks/000660")
+    fit_sel, line_sel = '[data-ui-v2="co-fit"]', '[data-ui-v2="co-fit-small"]'
+
+    def look(loc, where):
+        # 13px (Note), the screen's small grey, readable on what it sits on (the first ancestor with a background), inside the page width
+        fg, bg, size = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert size >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, size)
+        assert page.evaluate("() => document.documentElement.dataset.theme || ''") in (("dark",) if dark else ("light", "")), where
+
+    def common(where, name, sel=None):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            (page.locator(sel).first if sel else page).screenshot(path=os.path.join(R.shots, f"small-fit-{name}-{sfx}.png"))
+
+    def card():
+        co_wait(page)
+        fit = page.locator(fit_sel)
+        fit.wait_for(state="visible")
+        tile = page.locator('[data-ui-v2="co-tile"][data-topic="div"]')
+        assert C["co"]["div"]["smallBasis"] in tile.inner_text(), tile.inner_text()               # the tile above shows the 소액주주 yield
+        rows = fit.locator('[data-ui-v2="rank-row"]').evaluate_all("(els) => els.map((e) => [e.dataset.card, e.dataset.side])")
+        assert ["div", "blank"] in rows, rows
+        ln = fit.locator(line_sel)
+        assert ln.count() == 1 and ln.inner_text() == line and page.locator(line_sel).count() == 1, ln.count()
+        assert fit.inner_text().count(line) == 1
+        div_row = fit.locator('[data-ui-v2="rank-row"][data-card="div"]').bounding_box()
+        assert ln.bounding_box()["y"] >= div_row["y"] + div_row["height"] - 0.5, (ln.bounding_box(), div_row)   # under the rows
+        look(ln, "카드")
+        common("요약", "card", fit_sel)
+    R.check(page, S, "SK하이닉스 요약: 배당 줄 '–' 밑에 그 줄 한 번 (카드 안)", card)
+
+    def sheet():
+        page.locator(fit_sel).get_by_role("button", name=C["co"]["fit"]["all"]).click()
+        sh = page.locator('[data-ui-v2="co-fit-sheet"]')
+        sh.wait_for(state="visible")
+        scopes = ["market"]
+        seg = sh.locator('[data-ui="segmented"]')
+        if seg.count():
+            scopes.append("ind")
+        for sc in scopes:
+            if sc == "ind":
+                seg.get_by_role("radio", name=C["co"]["fit"]["ind"]).click()
+                page.wait_for_function("() => document.querySelector('[data-ui-v2=\"co-fit-sheet\"]').dataset.scope === 'ind'")
+            assert sh.get_attribute("data-scope") == sc
+            ln = sh.locator(line_sel)
+            assert sh.locator('[data-ui-v2="rank-row"][data-card="div"]').get_attribute("data-side") == "blank", sc
+            assert ln.count() == 1 and ln.inner_text() == line and sh.inner_text().count(line) == 1, (sc, ln.count())
+            div_row = sh.locator('[data-ui-v2="rank-row"][data-card="div"]').bounding_box()
+            assert ln.bounding_box()["y"] >= div_row["y"] + div_row["height"] - 0.5, sc
+            look(ln, f"시트 {sc}")
+            common(f"시트 {sc}", f"sheet-{sc}", '[data-ui-v2="co-fit-sheet"]')
+        assert len(scopes) == 2, "SK하이닉스의 업종(반도체)에서도 볼 수 있어야 해요"
+        page.keyboard.press("Escape")
+        sh.wait_for(state="detached")
+    R.check(page, S, "기준 카드 8개 모두 보기: 시장 전체 · 업종 안에서 모두 그 줄 한 번", sheet)
+
+    def others():
+        for t, want_side in (("105560", ("top", "bottom")), ("005380", ("blank",)), ("005930", ("blank",))):
+            co_hash(page, f"#stocks/{t}")
+            page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"]'); return !!e && e.dataset.t === t; }", arg=t)
+            fit = page.locator(fit_sel)
+            fit.wait_for(state="visible")
+            side = fit.locator('[data-ui-v2="rank-row"][data-card="div"]').get_attribute("data-side")
+            assert side in want_side, (t, side)
+            assert page.locator(line_sel).count() == 0 and line not in page.locator("main").inner_text(), t
+        co_hash(page, "#stocks/000660/div")
+        page.locator('[data-ui-v2="co-div"]').first.wait_for(state="visible")
+        assert page.locator(line_sel).count() == 0 and line not in page.locator("main").inner_text()
+        common("다른 회사 · 배당 탭", "others")
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "KB금융(순위 있음) · 현대차 · 삼성전자(다른 이유로 빈 줄) · SK하이닉스 배당 탭: 그 줄 없음", others)
+    ctx.close()
+    srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -17669,7 +17762,9 @@ def main():
                    lambda: scene_v196e_kospi(R, files, 1280, dark=True),                                   #   (Jack 2026-11-27 answer 13)
                    lambda: scene_kospi_flow(R, files, 390), lambda: scene_kospi_flow(R, files, 320),       # 코스피 비교 밑의 줄 (Jack 12-03, 10)
                    lambda: scene_kospi_flow(R, files, 390, dark=True),
-                   lambda: scene_watch_small(R, files, 390), lambda: scene_watch_small(R, files, 1280)):   # 관심 종목 소액주주 배당수익률 (Jack 11-27, 14)
+                   lambda: scene_watch_small(R, files, 390), lambda: scene_watch_small(R, files, 1280),     # 관심 종목 소액주주 배당수익률 (Jack 11-27, 14)
+                   lambda: scene_small_fit(R, files, 390), lambda: scene_small_fit(R, files, 320),         # 차등배당 회사의 배당 순위 줄 (Jack 12-07, 8)
+                   lambda: scene_small_fit(R, files, 390, dark=True), lambda: scene_small_fit(R, files, 320, dark=True)):
             try:
                 fn()
             except Exception as e:

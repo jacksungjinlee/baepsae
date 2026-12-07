@@ -6,7 +6,7 @@
 //   rule "na" = an input is missing ("판단할 자료가 없어요"), never a guess.
 // "업종" is the `ind` group (hasGroup: never "other" / "etc" / missing) inside the same market, as 왜 움직였나 uses.
 // Units: corp.json op / ni / rev are 억원; KR prices are 원; US prices are $ (data.json units).
-import { num, hasGroup, universe, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
+import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
   krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand } from "./engine.js";
 import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
@@ -286,6 +286,14 @@ export function divSmallView(s, co = null, on = SMALL_YIELD.on) {
   const st = krDivState(s, co);
   return st && !st.zero && st.y == null ? { y, dps: d } : null;
 }
+// #210 follow-up (Jack 2026-12-07, answer 8; #210 review S2): 내 기준과 맞는 정도 ranks 배당 by the yield every shareholder gets (dyt,
+// engine.cardRaw), so a 차등배당 company whose page shows its 소액주주 yield instead has no rank there. A section of that card (the card or
+// its 8-card sheet) shows the line co.fit.smallDiv once under its rows when its 배당 row is blank for this reason: a Korean stock the
+// ranking counts (engine.inUniverse; a 우선주 has its own line, never this one), its 배당 row blank (never beside a rank) and divSmallView
+// giving its 소액주주 yield (so the switch, exact data, dvLine 3 and numbers that agree; then dyt is blank, which is why the row is).
+// Data-based: any company the data marks (dytSmall · dpsSmall), never a stock code or name. rows: cardRanks(...).rows (or the ones on screen).
+export const smallRowsBlank = (s, co, rows) => !!s && s.cls === "kr" && inUniverse(s)
+  && (rows || []).some((r) => r && r.id === "div" && r.blank === true) && divSmallView(s, co) != null;
 
 // US until v19.2: data.json has no US dividend per share, only Yahoo's yield. Missing is not "no dividend".
 export function divUs(s) {

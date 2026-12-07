@@ -20,6 +20,7 @@ import { Note, tx } from "./ui.jsx";
 import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor } from "./fix.js";
 import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
 import { isPreferred, noTradeOf, d1MissingOf } from "./engine.js";
+import { smallRowsBlank } from "./company.js";
 
 // The line with its date ("11월 10일"), or null when a word or the date is missing (never a line with an empty slot).
 export function epsFixText() {
@@ -249,4 +250,15 @@ export const prefFitText = (s) => (!!s && isPreferred(s) && C.co.fit && C.co.fit
 export function PrefFitNote({ s, style }) {
   const text = prefFitText(s);
   return text ? <Note data-ui-v2="co-fit-pref" style={style}>{text}</Note> : null;
+}
+// 차등배당 (Jack 2026-12-07, answer 8; #210 review S2): "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이
+// 달라서 순위에 넣지 않았어요." once under the rows of 내 기준과 맞는 정도, in the card and in its 8-card sheet (as the fcur and 공시 단위 lines),
+// when that section's 배당 row is blank because the company page shows a 소액주주 yield (company.js smallRowsBlank: any company the data
+// marks). Only where the page's own label and line for that yield are set too (the 배당 tile shows them: company.jsx tileViews), so it never
+// stands beside the hidden-yield line. s: the data.json row · co: its corp.json row · rows: the section's rows. -> the words, or null.
+export const smallFitText = (s, co, rows) => (C.co.fit && C.co.fit.smallDiv && C.co.div && C.co.div.smallBasis && C.co.div.smallLine
+  && smallRowsBlank(s, co, rows) ? C.co.fit.smallDiv : null);
+export function SmallFitNote({ s, co, rows, style }) {
+  const text = smallFitText(s, co, rows);
+  return text ? <Note data-ui-v2="co-fit-small" style={style}>{text}</Note> : null;
 }
