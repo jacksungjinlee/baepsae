@@ -9,6 +9,8 @@ import { lateDays } from "./tradedays.js";
 import { detectFeatures, missingForBuild, CUSHION_ASSETS, setDataShape } from "./engine.js";
 import { R2022 } from "./y2022.js";
 import { setEpsBasis } from "./fix.js";
+import { C, mdText } from "./format.js";
+import { fcurTotStrip } from "../repair.js";
 import { fundBookOff } from "./fcur.js";
 
 // publishedAt must be a time we can read: without it we cannot tell whether the data is fresh, so the file is refused
@@ -381,6 +383,22 @@ export function resolveLoad({ data, corp, macro }, now, opts = {}) {
   }
   if (!macro.ok) console.warn("[v2] macro.json not loaded: " + macro.error + " (features that need it stay hidden)");
   const d = data.data, c = corp.data, m = macro.ok ? macro.data : null;
+  // #181 (Jack, 2026-11-27): no converted number without its line. If co.fcurTot is null (it was until Jack's 2026-12-03 yes), a file that carries PER ·
+  // PBR · 배당수익률 from whole-company totals (data.json fcurTot: the pipeline's switch on) is read as #114 left it ("–" with the
+  // currency line): src/repair.js fcurTotStrip. Said once per load with the count.
+  // Review round 1 nit (2026-11-28): the same when the line could not be said for a stock: its currency has no Korean name (MYR is
+  // convertible but unnamed) or the file has no readable US close date ({md}).
+  if (Array.isArray(d.stocks)) {
+    const names = C.co.curName || {};
+    const named = (s) => typeof s.fcur === "string" && Object.prototype.hasOwnProperty.call(names, s.fcur) && typeof names[s.fcur] === "string"
+      && names[s.fcur].trim() !== "";
+    const sayable = !!C.co.fcurTot && !!mdText(d.usPxDate);
+    const cut = fcurTotStrip(d.stocks, (s) => sayable && named(s));
+    if (cut.length) console.warn(`[v2] ${cut.length} US companies carry numbers from whole-company totals (data.json fcurTot) but the line `
+      + `for converted numbers can't be said (co.fcurTot ${C.co.fcurTot ? "approved" : "not approved yet"}, US close date `
+      + `${mdText(d.usPxDate) ? "read" : "unreadable"}, or no Korean name for the currency), so they show as before (PR 114: "–"): `
+      + cut.slice(0, 30).join(", "));
+  }
   // 2026-11-27 (Jack, answer 12): a fund's PBR and the 가치 score made from it are never shown (fcur.js fundBookOff). The pipeline
   // blanks them (data.json fundPb); a file published before that still carries them, so they are dropped here, named in the console.
   const fundOff = fundBookOff(d.stocks);
