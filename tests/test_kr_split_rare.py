@@ -16,6 +16,7 @@ check_kr_split_blank · kr_split_blank_codes · kr_split_hide_items) 을 봐요:
 5. main 에서 실패하던 것은 모두 그대로 실패해요 (무작위로 많이 · main 의 규칙을 이 파일에 그대로 옮겨 견줘요).
 """
 import copy
+import datetime as dt
 import inspect
 import os
 import random
@@ -78,6 +79,27 @@ def last_check(cur, prev, rc=()):
     return keep, extra
 
 
+def main_order(sp, stocks, px, prev):
+    """main 의 차례 그대로 (test_main_wiring_marks_every_stopped_check_as_err_... 이 그 글자를 지켜요): _rc · _rcErr 꺼내기 → 쓰기 앞 마지막 확인 →
+    지킴이 → 기록 (어느 것이 멈추면 err). → splitBlank 기록."""
+    err, rc, last, hide = False, [], [], []
+    try:
+        kinfo = sp.get("splitsKr") if isinstance(sp, dict) else None
+        rc = list(kinfo.pop("_rc", None) or []) if isinstance(kinfo, dict) else []
+        err = bool(kinfo.pop("_rcErr", None)) if isinstance(kinfo, dict) else False
+    except Exception:
+        err = True
+    try:
+        rc, last = F.kr_split_last_rows(sp, rc, stocks, {}, px, prev=prev)
+    except Exception:
+        err = True
+    try:
+        hide = F.kr_split_hide_guard(stocks, sp.get("splitsKr") if isinstance(sp, dict) else None, {}, px)
+    except Exception:
+        err = True
+    return F.kr_split_blank_rec(rc, last + hide, err=err)
+
+
 def stock(cur, t):
     return next(x for x in cur["data"]["stocks"] if x["t"] == t)
 
@@ -138,6 +160,15 @@ def test_row_a_row_without_a_numeric_ratio_is_blanked_but_no_ratio_is_invented()
     _keep, extra = last_check(cur, prev)
     assert extra == [[t, "row", D]] and cur["data"]["splitsKr"]["nofile"] == []      # 배율을 지어내지 않아요
     assert stock(cur, t)["spNo"] == D and "vol" not in stock(cur, t)                   # 이 실행은 비워요
+    # #218 리뷰 N1: 관문의 글이 맞아요 — 그 종목은 비웠어요 ('숫자가 비지 않았을 수 있어요' 가 아니에요) · 세는 수는 그대로 (1종목)
+    rep = T196.check(cur, prev, final)
+    assert not rep.failed and status(rep) == "WARN" and f"이 실행 1종목: {t}" in said(rep), rep.table()
+    assert f"!! nofile 에 없는 줄 1: {t} {D} (그 종목은 그 날짜로 표시하고 비웠어요" in said(rep) and "숫자가 비지 않았을 수 있어요" not in said(rep)
+    # 표시가 없는 종목 (비우지 못했을 수 있어요) 은 #211 의 글 그대로
+    stock(cur, t).pop("spNo")
+    rep = T196.check(cur, prev, final)
+    assert f"!! 싣지 않은 새 줄이 nofile 에 없어요 1: {t} {D} (그 종목의 숫자가 비지 않았을 수 있어요)" in said(rep) and "nofile 에 없는 줄" not in said(rep)
+    assert status(rep) == "WARN" and f"이 실행 1종목: {t}" in said(rep), rep.table()
 
 
 def test_row_a_row_already_published_is_never_taken_out_and_the_gate_still_counts_it(monkeypatch):
@@ -222,14 +253,34 @@ def test_link_an_rc_row_whose_event_is_not_in_nofile_blanks_the_stock(monkeypatc
     assert "이 실행 2종목" in said(rep) and "nofile 에 없어 쓰기 앞에 비웠어요" in said(rep)
 
 
-def test_link_an_rc_row_whose_event_was_published_by_another_row_is_left_out_loudly(monkeypatch):
+def test_link_an_rc_row_near_a_published_row_of_the_same_stock_is_still_blanked_and_counted(monkeypatch):
+    """#218 리뷰 S2: 같은 종목의 실린 줄이 10일 안에 있어도 기록에서 빼지 않아요 (배율까지 같은 사건인지 여기서는 몰라요) — 비우고 link 로 세요."""
     log = K.Log(monkeypatch)
     t = B.kr_codes(1)[0]
     cur, prev, final = K.gate_pair(new_kr=(("005930", "2018-05-04", 50.0), (t, "2026-10-23", 5.0)))
     cur["data"]["splitsKr"].update(nofile=[], nofileN=0)
     keep, extra = last_check(cur, prev, rc=[[t, D]])
-    assert keep == [] and extra == [] and "spNo" not in stock(cur, t)                   # 같은 사건이 실렸어요 (4일 차이) — 비울 것이 없어요
-    assert log.has("같은 사건의 줄이 실려 기록에서 뺀 rc 줄 1", t)
+    assert keep == [] and extra == [[t, "link", D]] and stock(cur, t)["spNo"] == D
+    assert cur["data"]["splitBlank"]["rows"] == [[t, "link", D]]
+    assert log.has("nofile 에 없어 비운 rc 줄 1", t)
+    rep = T196.check(cur, prev, final)
+    assert [x[0] for x in rep.failed if "분할" in x[0]] == [] and status(rep) == "WARN" and f"이 실행 1종목: {t}" in said(rep), rep.table()
+
+
+def test_link_a_must_have_refused_row_near_a_published_row_still_stops_the_publish_as_on_main():
+    """#218 리뷰 S2 (그 입력 그대로): splits [005930 2026-10-25 ×2] · nofile 없음 · rc [005930 2026-10-30] — main 의 기록은 005930 을 적어 발행을 막아요.
+    배율이 다를 수 있으니 같은 사건으로 보지 않고 기록에 남겨요 (필수 종목은 비우지 않아요) → 그대로 실패."""
+    cur, prev, final = K.gate_pair()
+    before = copy.deepcopy(stock(cur, "005930"))
+    sp = {"splits": [["005930", "2026-10-25", 2.0]], "splitsKr": {"nofile": []}}
+    keep, extra = F.kr_split_last_rows(sp, [["005930", "2026-10-30"]], cur["data"]["stocks"], {}, cur["data"]["pxDate"])
+    assert keep == [] and extra == [["005930", "link", "2026-10-30"]] and stock(cur, "005930") == before
+    assert sp["splits"] == [["005930", "2026-10-25", 2.0]]
+    for rec in (F.kr_split_blank_rec(keep, extra), F.kr_split_blank_rec([["005930", "2026-10-30"]], [])):   # 이 가지 · main (#211)
+        c = copy.deepcopy(cur)
+        c["data"][V.KR_SPLIT_BLANK_REC] = rec
+        rep = T196.check(c, prev, final)
+        assert [x[0] for x in rep.failed] == [ROW] and "필수 종목 1: 005930" in said(rep), (rec, rep.table())
 
 
 def test_a_clean_day_changes_nothing(monkeypatch):
@@ -411,7 +462,8 @@ def test_the_row_stopping_while_it_reads_stops_the_publish(monkeypatch, target):
 
 
 def test_what_stays_a_warning(monkeypatch):
-    """'비움' 줄 · 한국 주식 분할 줄 (자료를 받는 단계가 멈춰 지난 줄을 이은 날 src err 포함) 은 그대로 경고만 — 그 줄이 읽다 멈춰도."""
+    """'비움' 줄 · 한국 주식 분할 줄 (src err 인 파일 포함) 은 그대로 경고만 — 그 줄이 읽다 멈춰도. (자료를 받는 단계가 멈춘 날을 main 의 차례로 돌려
+    보는 것은 아래 test_a_failed_download_step_still_only_warns_through_mains_order — #218 리뷰 B1)"""
     t = B.kr_codes(1)[0]
     cur, prev, final, _h = B.published([[t, D, 5.0, "nodoc"]])
     cur["data"]["splitsKr"]["src"] = "err"                                             # 한국 분할 단계가 멈춰 지난 줄을 이은 날 (자료 쪽)
@@ -424,6 +476,39 @@ def test_what_stays_a_warning(monkeypatch):
     monkeypatch.setattr(V, "_check_kr_splits", lambda *a: 1 / 0)
     rep = T196.check(cur, prev, final)
     assert not rep.failed and status(rep, V.KR_SPLITS_ROW) == "WARN", rep.table()
+
+
+@pytest.mark.parametrize("salvage", [False, True])
+def test_a_failed_download_step_still_only_warns_through_mains_order(monkeypatch, salvage):
+    """#218 리뷰 B1: 한국 분할 단계가 오류로 멈춘 날은 자료를 받는 단계가 멈춘 것 (Jack 답 5 의 '검사' 가 아니에요) — main 의 차례 그대로 돌려도 기록에
+    err 가 없고 분할 줄은 실패하지 않아요 ('한국 주식 분할' 줄이 경고해요). salvage False: 지난 발행본을 이은 날 (kr_splits_carry · nofile 있음) ·
+    True: 그것마저 멈춰 영수증만 이은 날 (#205 리뷰 N2 의 kr_splits_salvage · {v, src err, rows} · nofile 칸 없음 — 지킴이처럼 할 일이 없어요).
+    test_kr_bonus_on.test_n2_when_the_carry_also_stops_the_published_bonus_receipts_still_go_out 의 픽스처 그대로."""
+    K.Log(monkeypatch)
+    t, r = BO.kr_code(), 1.780175
+    rc = BO.bonus_rc(t, r=r)
+    kept = (("005930", "2018-05-04", 50.0), (t, BO.D, r))
+    cur, prev, final = K.gate_pair(new_kr=kept, prev_kr=kept)
+    prev["data"]["splitsKr"] = {**cur["data"]["splitsKr"], "rows": [["005930", "2018-05-04", 50.0, "fixed", "SPLIT_OVERRIDES", "fixed"], rc]}
+    sp = {k: v for k, v in cur["data"].items() if k.startswith("splits") and k != "splitsKr"}
+    if salvage:
+        monkeypatch.setattr(F, "kr_splits_carry", lambda *a, **k: 1 / 0)
+    out = F.kr_splits_step_carry(sp, prev["data"], dt.date(2026, 10, 31))
+    assert out["splitsKr"]["src"] == "err" and ("nofile" in out["splitsKr"]) is not salvage
+    rec = main_order(out, cur["data"]["stocks"], cur["data"]["pxDate"], prev["data"])
+    assert rec == {"v": 1, "n": 0, "rows": []}, rec                                     # err 없음 (main: salvage 날 err → 발행하지 않았어요)
+    cur["data"].update(splits=out["splits"], splitsKr=out["splitsKr"])
+    cur["data"][V.KR_SPLIT_BLANK_REC] = rec
+    for mode, pv in (("publish", prev), ("live", None)):
+        rep = T196.check(cur, pv, final, mode=mode)
+        assert not [x for x in rep.failed if "분할" in x[0]] and status(rep) == "PASS", rep.table()
+        assert status(rep, V.KR_SPLITS_ROW) == "WARN" and "오류로 멈춰" in said(rep, V.KR_SPLITS_ROW), rep.table()
+    # nofile 이 있는데 목록이 아니면 검사가 멈춘 것 (main 이 err 로 · 관문이 발행을 막아요)
+    bad = {"splits": list(out["splits"]), "splitsKr": {**out["splitsKr"], "nofile": "x"}}
+    assert main_order(bad, cur["data"]["stocks"], cur["data"]["pxDate"], prev["data"]).get("err") is True
+    # splits 칸이 없어도 멈추지 않아요 (칸을 만들지도 않아요)
+    none = {"splitsKr": {"nofile": [], "new": []}}
+    assert F.kr_split_last_rows(none, [], [], {}, cur["data"]["pxDate"]) == ([], []) and "splits" not in none
 
 
 @pytest.mark.parametrize("mode", ["publish", "live"])

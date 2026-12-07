@@ -4906,9 +4906,16 @@ def _check_kr_split_blank(rep, data, mode, rule, comps):
         info = data.get("splitsKr") if isinstance(data.get("splitsKr"), dict) else {}
         nf_rows = _nofile_rows(info)[0]
         nf_keys = {(x[0], x[1]) for x in nf_rows if len(x) > 1}
-        unlinked = [f"{x[0]} {x[2]}" for x in rows if x[1] in KR_SPLIT_BLANK_LINKED and (x[0], x[2]) not in nf_keys]
-        if unlinked:
-            warns.append(f"!! 싣지 않은 새 줄이 nofile 에 없어요 {len(unlinked)}: " + ", ".join(unlinked[:KR_SPLIT_SHOW]) + " (그 종목의 숫자가 비지 않았을 수 있어요)")
+        unl = [x for x in rows if x[1] in KR_SPLIT_BLANK_LINKED and (x[0], x[2]) not in nf_keys]
+        unlinked = [f"{x[0]} {x[2]}" for x in unl]                     # 모두 세요 (아래 more)
+        # #218 리뷰 N1: 그 날짜로 표시 (spNo) 한 종목은 비웠어요 — 배율이 숫자가 아닌 줄은 파이프라인이 nofile 에 적지 않고 이 실행만 비워요 (지어내지 않아요)
+        shut = [f"{x[0]} {x[2]}" for x in unl if (by.get(x[0]) or {}).get("spNo") == x[2]]
+        open_ = [f"{x[0]} {x[2]}" for x in unl if (by.get(x[0]) or {}).get("spNo") != x[2]]
+        if open_:
+            warns.append(f"!! 싣지 않은 새 줄이 nofile 에 없어요 {len(open_)}: " + ", ".join(open_[:KR_SPLIT_SHOW]) + " (그 종목의 숫자가 비지 않았을 수 있어요)")
+        if shut:
+            warns.append(f"!! nofile 에 없는 줄 {len(shut)}: " + ", ".join(shut[:KR_SPLIT_SHOW])
+                         + " (그 종목은 그 날짜로 표시하고 비웠어요 — 배율을 몰라 nofile 에 적지 않았을 수 있어요 · 실행 기록을 보세요)")
         if "nofile" in info:                        # '비움' 줄과 같은 조건 (nofile 칸이 없는 파일은 그 줄도 보지 않아요)
             left = list(dict.fromkeys(t for _p, is_left, t in kr_split_hide_items(data, comps or [], nf_rows)[0] if is_left))
         if left:

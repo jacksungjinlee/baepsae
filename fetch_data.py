@@ -10095,18 +10095,22 @@ def kr_split_last_rows(sp_fields, rc_rows, stocks, cuts, px_date, prev=None, mus
       같은 셋) 그 줄을 splits · new · 영수증에서 빼고 (splitsKr.n · out · outN 도) 그 사건을 nofile 에 부호 rc 로 더해요 (날짜는 (a) 처럼 영수증의 주식 수의
       날 · 기준가의 날 · 배율이 숫자가 아니면 nofile 에는 적지 않고 이 실행만 비워요 — 지어내지 않아요). 지난 발행본에 있던 줄은 빼지 않아요 (실은 줄은
       빼지 않는 규칙 · 관문이 그대로 세요).
-    link: 이 실행의 rc 줄 (_rc · [코드, 날짜]) 의 사건이 nofile 에 없으면 — 그 종목의 실린 한국 줄이 그 날에서 SPLIT_SAME_EVENT_DAYS 일 안이면 같은 사건이
-      실린 것이라 비울 것이 없어 기록에서 빼요 (크게) · 아니면 그 날짜로 이 실행만 표시하고 비워요 (배율을 모르니 nofile 에는 적지 않아요).
+    link: 이 실행의 rc 줄 (_rc · [코드, 날짜]) 의 사건이 nofile 에 없으면 그 날짜로 이 실행만 표시하고 비워요 (배율을 모르니 nofile 에는 적지 않아요) —
+      기록에서 빼지 않아요: 그 종목은 늘 기록에 남아 관문이 세요 (#218 리뷰 S2 · main 의 기록처럼 · 같은 종목의 실린 줄이 가까이 있어도 배율까지 같은지
+      여기서는 알 수 없어요).
     비우기는 그 종목만 kr_split_hide_guard 로 (필수 종목은 비우지 않아요 — 관문이 발행을 막아요 · 목록에 없거나 사건이 시계열보다 앞이면 비울 것이 없어도
-    적어요). splitsKr 이 없으면 (오늘 한국 분할 단계가 splits 칸 없이 끝난 날) 할 일이 없어요.
+    적어요). splitsKr 이 없거나 nofile 칸이 없으면 (오늘 한국 분할 단계가 splits 칸 없이 끝난 날 · 지난 발행본을 잇다 멈춰 영수증만 이은 날 #205 리뷰 N2)
+    할 일이 없어요 — 지킴이 kr_split_hide_guard 와 관문처럼 (자료를 받는 단계가 멈춘 날은 그대로 경고 · 발행을 막지 않아요 · #218 리뷰 B1). nofile 이
+    있는데 목록이 아니면 이 검사를 할 수 없어 멈춰요 (main 이 err 로).
     무상증자 줄 (#205 · 영수증 종류 bonus 이거나 splitsKr.bonus.new 의 줄) 을 빼면 (a) 처럼 splitsKr.bonus 에도 그대로 적어요 (_kr_bonus_unload · new 에서
     빼고 held 'rc' · 영수증 — 기록이 실린 것과 같게)."""
     info = sp_fields.get("splitsKr") if isinstance(sp_fields, dict) else None
     rc_rows = list(rc_rows or [])
-    if not isinstance(info, dict):
+    if not isinstance(info, dict) or "nofile" not in info:   # #218 리뷰 B1: 지킴이 · 관문과 같은 조건 (영수증만 이은 날 · splitsKr 이 없는 날)
         return rc_rows, []
-    if not isinstance(info.get("nofile"), list) or not isinstance(sp_fields.get("splits"), list):
-        raise ValueError("splitsKr.nofile 이나 splits 가 목록이 아니에요")   # 검사 자체가 멈춘 것 (main 이 splitBlank err 로)
+    if not isinstance(info["nofile"], list):
+        raise ValueError("splitsKr.nofile 이 목록이 아니에요")   # 검사 자체가 멈춘 것 (main 이 splitBlank err 로)
+    has_splits = isinstance(sp_fields.get("splits"), list)   # splits 칸이 없는 날: 실린 줄이 없어요 (splits 에서 뺄 것이 없어요 · 칸을 만들지 않아요)
     nf = info["nofile"]
     nf_keys = {(x[0], x[1]) for x in nf if isinstance(x, (list, tuple)) and len(x) >= 2}
     is_kr = lambda y: isinstance(y, (list, tuple)) and len(y) >= 3 and kr_split_code(y[0]) and isinstance(y[1], str)   # noqa: E731
@@ -10116,7 +10120,7 @@ def kr_split_last_rows(sp_fields, rc_rows, stocks, cuts, px_date, prev=None, mus
     b_info = info.get("bonus") if isinstance(info.get("bonus"), dict) else None
     b_keys = {(y[0], y[1]) for y in (b_info.get("new") if b_info is not None and isinstance(b_info.get("new"), list) else [])
               if isinstance(y, (list, tuple)) and len(y) >= 2}
-    out, blank, kept_old, covered, b_drop = [], [], [], [], []
+    out, blank, kept_old, b_drop = [], [], [], []
     keep_new = []
     for x in info.get("new") if isinstance(info.get("new"), list) else []:
         if not is_kr(x):
@@ -10134,7 +10138,8 @@ def kr_split_last_rows(sp_fields, rc_rows, stocks, cuts, px_date, prev=None, mus
         d0 = c["dShr"] if _kr_day(c.get("dShr")) and c["dShr"] <= x[1] else x[1]
         dp = c["dPx"] if _kr_day(c.get("dPx")) and c["dPx"] > d0 else None
         ratio = _kr_rc_num(x[2])
-        sp_fields["splits"] = [y for y in sp_fields["splits"] if not (is_kr(y) and y[0] == x[0] and y[1] == x[1])]
+        if has_splits:
+            sp_fields["splits"] = [y for y in sp_fields["splits"] if not (is_kr(y) and y[0] == x[0] and y[1] == x[1])]
         if isinstance(info.get("rows"), list):   # 그 줄의 영수증만 빼요 (다른 줄은 그대로)
             info["rows"] = [y for y in info["rows"] if not (isinstance(y, (list, tuple)) and len(y) >= 2 and y[0] == x[0] and y[1] == x[1])]
         info["out"] = _kr_recent(list(info.get("out") or []) + [[x[0], d0, "rc"]])
@@ -10153,18 +10158,15 @@ def kr_split_last_rows(sp_fields, rc_rows, stocks, cuts, px_date, prev=None, mus
             + ", ".join(f"{x[0][0]} {x[0][1]}" for x in b_drop[:KR_SPLIT_SHOW]))
     if len(keep_new) != len(info.get("new") or []):
         info["new"] = keep_new
-        info["n"] = sum(1 for y in sp_fields["splits"] if is_kr(y))
+        if has_splits:
+            info["n"] = sum(1 for y in sp_fields["splits"] if is_kr(y))
         info["nofileN"] = len(nf)
-    kr_rows = [y for y in sp_fields["splits"] if is_kr(y) and _kr_day(y[1])]
     keep_rc = []
     for x in rc_rows:
         if not (isinstance(x, (list, tuple)) and len(x) >= 2 and isinstance(x[0], str) and _kr_day(x[1])) or (x[0], x[1]) in nf_keys:
             keep_rc.append(x)                    # 모양이 틀린 줄은 kr_split_blank_rec 가 봐요 (rec)
             continue
-        d = dt.date.fromisoformat(x[1])
-        if any(y[0] == x[0] and abs((dt.date.fromisoformat(y[1]) - d).days) <= SPLIT_SAME_EVENT_DAYS for y in kr_rows):
-            covered.append(f"{x[0]} {x[1]}")
-            continue
+        # #218 리뷰 S2: 같은 종목의 실린 줄이 가까이 있어도 빼지 않아요 (배율까지 같은 사건인지 여기서는 몰라요) — 늘 비우고 기록에 남겨 관문이 세요
         blank.append([x[0], x[1]])               # 기록에는 rc 대신 link 로 (그 사건이 nofile 에 없다는 뜻)
         out.append([x[0], "link", x[1]])
     if blank:
@@ -10172,12 +10174,11 @@ def kr_split_last_rows(sp_fields, rc_rows, stocks, cuts, px_date, prev=None, mus
         kr_split_hide_guard([s for s in stocks or [] if isinstance(s, dict) and s.get("t") in codes], {"nofile": blank}, cuts, px_date, must=must)
     out = sorted(out)
     nm = {s.get("t"): s.get("nk") or "" for s in stocks or [] if isinstance(s, dict)}
-    loud = bool(out or kept_old or covered)
+    loud = bool(out or kept_old)
     log(f"{'  !! ' if loud else '· '}분할 검사 — 쓰기 앞 마지막 확인: "
         + (f"세 확인이 맞지 않아 뺀 새 줄 {sum(1 for x in out if x[1] == 'row')} · nofile 에 없어 비운 rc 줄 {sum(1 for x in out if x[1] == 'link')}"
            + (" — " + ", ".join(f"{x[0]} {nm.get(x[0], '')} ({x[1]} · {x[2]})".replace("  ", " ") for x in out[:KR_SPLIT_SHOW]) if out else "")
            + (f" · 지난 발행본에 있어 빼지 않은 나쁜 새 줄 {len(kept_old)}: {', '.join(kept_old[:KR_SPLIT_SHOW])} (관문이 세요)" if kept_old else "")
-           + (f" · 같은 사건의 줄이 실려 기록에서 뺀 rc 줄 {len(covered)}: {', '.join(covered[:KR_SPLIT_SHOW])}" if covered else "")
            + " (Jack 2026-12-07 답 5: 그 종목은 비우고 경고 · 필수 종목이거나 6종목 이상이면 관문이 발행을 막아요)" if loud else "고칠 것 없음"))
     return keep_rc, out
 
@@ -19588,7 +19589,7 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
             "bonus": b_info}                                               # 무상증자 (Jack 2026-11-27 답 11 · 줄은 KR_BONUS_ROWS_ON 일 때만)
     info["_rc"] = [[x[0], x[1]] for x in rc_out if (x[0], x[1]) in nofile]   # 2026-12-03: main 이 꺼내 splitBlank 에 (data.json splitsKr 에는 없어요)
     # nofile 에 남지 않은 rc 사건 = 같은 사건의 다른 줄이 실렸어요 (위 nofile 정리: 실린 줄과 같은 날 · 같은 사건이면 빼요) — 앱이 그 분할을 적용하니
-    # 비울 숫자가 없어요. 조용히 넘기지 않아요 (2026-12-07 · 쓰기 앞 마지막 확인 kr_split_last_rows 도 같은 사건을 봐요)
+    # 비울 숫자가 없어요. 조용히 넘기지 않아요 (2026-12-07 · 이 거르기는 #211 그대로예요 — main 에 넘기는 _rc 는 nofile 에 있는 사건뿐)
     rc_kept = [x for x in rc_out if (x[0], x[1]) not in nofile]
     if rc_kept:
         log(f"  !! 한국 주식 분할 — 싣지 않은 새 줄 {len(rc_kept):,} 은 같은 사건의 다른 줄이 실려 그 종목을 비우지 않아요 (앱이 실린 줄로 분할을 적용해요): "

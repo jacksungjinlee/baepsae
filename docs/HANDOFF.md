@@ -14,8 +14,9 @@ row or a broken record: the check blanks or drops that stock, warns loudly, and 
 Before data.json is written, a last check (`fetch_data.kr_split_last_rows`, in `main` just before #211's guard) drops a bad new
 Korean row still in the file (no receipt, another ratio or a failing three-way check: its event goes to `nofile` code `rc` and the
 stock is blanked; recorded `row`; a 무상증자 row is also written to `splitsKr.bonus` held `rc`, as #205 does; a row already
-published is never taken out) and blanks the stock of an `rc` row whose event is missing from `nofile` (recorded `link`; left out
-of the record, loudly, when a published row covers the same event). `kr_split_blank_rec` rewrites a malformed record entry as
+published is never taken out) and blanks the stock of an `rc` row whose event is missing from `nofile` (recorded `link`; always
+kept in the record, review S2). A `splitsKr` without `nofile` (the salvage day of #205 review N2) gives the last check nothing to
+do, like the guard, so a failed download still only warns (review B1). `kr_split_blank_rec` rewrites a malformed record entry as
 `rec`. All of them count toward the same one-run total, and every step logs loudly with counts. Gate row **분할 검사로 비운 종목**
 now counts, together with the record's stocks, every stock with a number left behind (data.json or corp.json), a bad new row in
 the file, an `rc` row missing from `nofile` or a malformed record entry: FAIL for a must-have stock or more than 5, otherwise a loud

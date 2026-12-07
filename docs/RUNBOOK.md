@@ -3957,17 +3957,21 @@ Appendix 1 line for it (`split applied` / `merge applied`).
         `nofile` (no ratio is invented): the stock is blanked for this run only. A 무상증자 row is also written to
         `splitsKr.bonus` (out of `new`, held `rc` with its receipt), as (a) does since #205. A row already in the previous
         publish is never taken out (the rule above); the gate still counts it.
-      - `link`: an `rc` entry of this run whose event is not in `nofile`. When a published Korean row of the same stock lies
-        within `SPLIT_SAME_EVENT_DAYS` (the app applies that split), there is nothing to blank and the entry leaves the record,
-        logged loudly; otherwise the stock is marked with that date and blanked for this run (no ratio known, so no `nofile`
-        row), and the record says `link` instead of `rc`.
+      - `link`: an `rc` entry of this run whose event is not in `nofile`. The stock is marked with that date and blanked for
+        this run (no ratio known, so no `nofile` row), and the record says `link` instead of `rc`. The entry never leaves the
+        record, even when a published Korean row of the same stock lies within `SPLIT_SAME_EVENT_DAYS`: without the ratio the
+        check cannot tell whether it is the same event (#218 review S2), so the stock is counted as `main`'s record would count
+        it. (The `_rc` hand-over itself only passes events that are in `nofile`, as in #211, so this path is a guard.)
       - `rec`: `kr_split_blank_rec` checks every record entry (a stock code, a known reason, a real date); an entry it cannot
         trust is rewritten `[code, rec, today]`, so the stock is still counted. An entry with no stock code cannot be counted:
         that is the check failing, so `err`.
       - (a)'s re-check erroring on one row drops the row as before and now also sets `err` (`_rcErr`, taken out by `main`).
       One log line, loud when anything changed: `!! 분할 검사 — 쓰기 앞 마지막 확인: 세 확인이 맞지 않아 뺀 새 줄 n · nofile 에 없어
-      비운 rc 줄 m — …` (`· … 고칠 것 없음` on a clean day). If `kr_split_last_rows` cannot read `splits` or `nofile`, or crashes,
-      `main` logs it loudly and records `err`.
+      비운 rc 줄 m — …` (`· … 고칠 것 없음` on a clean day). When `splitsKr` has no `nofile` field (the Korean step and its carry
+      both stopped and only the receipts were salvaged, #205 review N2 — a failed download step, not the check) the last check
+      has nothing to do, like the guard, and the day publishes with the `splitsKr` warning (#218 review B1); a missing `splits`
+      field is not an error either. If `nofile` is there but is not a list, or the last check crashes, `main` logs it loudly
+      and records `err`.
     - Both go into data.json **`splitBlank`** `{v: 1, n: distinct stocks, rows: [[code, rc · nf · left · row · link · rec, date]],
       err: true only when a check stopped}` (this run only; `main` takes `_rc` out of `splitsKr` before writing) and one log line,
       loud when not empty: `!! 분할 검사로 비운 종목: n — 코드 이름 (이유 · 날짜) …` (`· 분할 검사로 비운 종목: 0` on a clean day).
