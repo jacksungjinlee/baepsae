@@ -66,6 +66,8 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tmpdirs  # noqa: E402
 from testclock import TestClock, drift_ok  # noqa: E402
+sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import validate_data  # noqa: E402  (필수 종목 목록만 읽어요 — 관문의 것 그대로 · SP_MUST)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE_FILES = (["baepsae.html", "index.html", "manifest.webmanifest", "sw.js", "og-v19.png", "icon-192.png", "icon-512.png"]
@@ -315,6 +317,8 @@ def none_today(R, scene, what, hint=""):
 # 세어요 (example_cap_stocks · 리뷰 #200: 표시가 한꺼번에 많이 붙는 날은 막아요) — 한도 안이면 실행 기록에 크게 알려요 (banner_due).
 # 공시로 확인하지 못한 분할 표시(spNo · #186 mark_split_nofile)도 앱은 똑같이 다뤄요 (내장 값을 쓰지 않고 베타 · 변동성 '–', 예시 가격 안내
 # 없음 · src/data.js mergeStocks) — 이 검사도 같아요 (2026-11-28, 같은 답 7: 숫자를 비우는 내장 종목의 표시 하나가 모두의 발행을 멈추지 않게).
+# 다만 필수 종목(SP_MUST · 관문의 목록)의 spNo 표시는 넘어가 주지 않아요: 장면들 앞의 check_must_split 이 실패해요 (Jack 2026-12-07, 답 4: "Yes
+# for built-in stocks that aren't must-haves. Must-haves keep the 11-28 rule").
 # 금현물을 국제 금값으로 환산한 날(est)에는 "금현물은 … 추정치예요" 줄이 떠요. 발행 관문이 '목록에 있음'을 보장하는 것은 75개 가운데
 # 17개뿐이고(나머지 58개는 보장 없음), 그 17개도 베타 · 변동성까지 보장하지는 않아요.
 # 그래서 '배너가 없어야 해요'라고만 보면 상장폐지 한 건 · 베타가 빈 하루 · 금 환산 하루에 모두의 데이터 발행이 멈춰요.
@@ -338,6 +342,12 @@ assert len(BASE_TICKERS) == len(set(BASE_TICKERS)) == len(re.findall(r"\bnk:\s*\
 BASE_NK = dict(re.findall(r'\{\s*t:\s*"([^"]+)",\s*nk:\s*"([^"]+)"', _block))
 assert sorted(BASE_NK) == sorted(BASE_TICKERS) and BASE_NK["005930"] == "삼성전자", "src/detail.jsx 의 내장 종목 이름을 읽지 못했어요"
 GOLD_SPOT = "04020000"          # 금현물: 국제 금값 환산(est)은 이 종목에만 붙어요 (fetch_data.py)
+# 필수 종목 (Jack 2026-12-07, 답 4: "Yes for built-in stocks that aren't must-haves. Must-haves keep the 11-28 rule: an unconfirmed split on
+# 삼성전자, NAVER or 카카오 stops the publish."): 관문의 목록 그대로 (validate_data.KR_SPLIT_MUST — 관문의 '필수 종목의 공시로 확인하지 못한 분할'
+# 줄이 보는 종목 · 파이프라인의 mark_split_nofile 이 표시하지 않고 남겨 두는 종목). 손으로 옮겨 적지 않아요. 오늘은 여덟 종목 모두 예전 뱁새의 내장
+# 종목이에요. 이 종목의 공시로 확인하지 못한 분할 표시(spNo)는 넘어가 주지 않아요: 장면들 앞의 check_must_split 이 실패하고 (발행하지 않아요),
+# pick_plain 도 그 종목을 다른 종목으로 바꿔 담지 않아요. 필수 종목이 아닌 내장 종목의 spNo 는 #208 그대로 (안내 없음 · 바꿔 담기 · 크게 알림).
+SP_MUST = tuple(validate_data.KR_SPLIT_MUST)
 
 
 def px_bad(L):
@@ -355,6 +365,39 @@ def sp_no(L):
 def mark_why(L):
     """앱이 베타 · 변동성을 비우는 표시의 이름 (실행 기록에 쓰는 말) — 없으면 None. 둘 다 있으면 앱처럼 과거 주가 기록 오류가 먼저예요 (mergeStocks)."""
     return "과거 주가 기록 오류 표시(pxBad)" if px_bad(L) else "공시로 확인하지 못한 분할 표시(spNo)" if sp_no(L) else None
+
+
+def must_split_marks(f):
+    """data.json 에서 공시로 확인하지 못한 분할 표시(spNo · 앱과 같은 규칙 sp_no)가 붙은 필수 종목(SP_MUST · 관문의 목록) → [(종목코드, 표시 날짜)]
+    (종목코드 순). 파이프라인은 필수 종목에 이 표시를 붙이지 않아요 (관문이 발행을 막아요) — 붙어 있으면 무언가 고장 난 날이에요."""
+    got = {}
+    for L in f["data.json"]["stocks"]:
+        if isinstance(L, dict) and L.get("t") in SP_MUST and sp_no(L):
+            got.setdefault(L["t"], L["spNo"])
+    return sorted(got.items())
+
+
+def check_must_split(R, f):
+    """장면들 앞에서 한 번 (고정 데이터 · 실제 데이터 모두 · Jack 2026-12-07, 답 4): 필수 종목에 공시로 확인하지 못한 분할 표시(spNo)가 붙어 있으면
+    실패 → 발행하지 않아요 (11-28 규칙 그대로 — 관문의 '필수 종목의 공시로 확인하지 못한 분할' 줄과 같은 목록). 필수 종목이 아닌 내장 종목의 표시는
+    이 검사가 넘어가 주지만 (안내 없음 · 바꿔 담기 · 크게 알림), 필수 종목의 것은 넘어가 주지 않아요. 결과 줄은 160자에서 잘려요: 종목과 표시를
+    앞에 쓰고, 전체 글은 따로 찍어요."""
+    def must():
+        bad = must_split_marks(f)
+        if not bad:
+            return
+        msg = (f"필수 종목 {len(bad)}개에 공시로 확인하지 못한 분할 표시(spNo)가 붙어 있어요: "
+               + ", ".join(f"{t} {BASE_NK.get(t, '')} (spNo {d})".replace("  ", " ") for t, d in bad)
+               + " — 필수 종목은 11-28 규칙 그대로 발행하지 않아요 (Jack 2026-12-07, 답 4 · 관문의 '필수 종목의 공시로 확인하지 못한 분할' 줄과 같은 목록). "
+               "이 검사는 필수 종목의 이 표시를 넘어가 주지 않아요 (다른 종목으로 바꿔 담지 않아요). 먼저 볼 것: 파이프라인은 필수 종목에 이 표시를 "
+               "붙이지 않아요 — 붙은 까닭부터 보세요. 분할이 맞으면 공시를 확인해 KR_SPLIT_OVERRIDES 에 근거와 함께, 또는 공시 읽기를 고쳐요 "
+               "(RUNBOOK '한국 주식 분할')")
+        print(f"\n!! 필수 종목 분할  {msg}\n", flush=True)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::error title=발행 전 화면 검사 · 필수 종목의 공시로 확인하지 못한 분할::{msg}", flush=True)
+        raise AssertionError(msg)
+    R.check(None, "필수 종목", f"공시로 확인하지 못한 분할 표시(spNo)가 붙은 필수 종목이 없어요 ({'·'.join(SP_MUST)} — 관문의 목록 · 붙어 있으면 "
+            "발행하지 않아요, Jack 12-07 답 4)", must)
 
 
 def _num(v):
@@ -420,8 +463,13 @@ def pick_plain(R, scene, stocks, avoid=(), need=(), want="005930", also=None):
     다루는 종목), 시가총액 큰 순, avoid(장면이 같이 담는 종목)는 빼고. 같은 데이터면 언제나 같은 종목이에요. 바꿔 담은 날은 크게 알려요
     (pick_ready: 실행 기록의 '!! 알림' · GitHub 경고 · 끝의 '다르게 확인한 것').
     쓸 종목이 하나도 없으면 그 자리에서 실패해요 (지어낸 종목을 담지 않아요 — 그날은 내장 종목 한도 검사도 먼저 실패해요).
+    필수 종목(SP_MUST)인 want 에 공시로 확인하지 못한 분할 표시(spNo)만 붙은 날은 (과거 주가 기록 오류 표시는 없음) 바꿔 담지 않고 want 그대로예요
+    (Jack 2026-12-07, 답 4: 필수 종목은 11-28 규칙 그대로) — 장면은 예전처럼 그 종목으로 돌고, 장면들 앞의 check_must_split 이 이유와 함께 실패해요.
+    pxBad 도 붙었으면 예전처럼 바꿔 담아요 (Jack 11-27, 답 7 그대로 — 그날도 check_must_split 이 실패해요).
     돌려줌: (종목코드, 앱이 보여 주는 한국어 이름)."""
     assert want not in avoid, (want, avoid)
+    if want in stocks and want in SP_MUST and sp_no(stocks[want]) and not px_bad(stocks[want]):
+        return want, BASE_NK.get(want) or stocks[want].get("nk")       # 필수 종목의 spNo: 넘어가 주지 않아요 (바꿔 담지 않아요 · 알림 없음)
     if want in stocks and risk_ready(stocks[want]):
         return want, BASE_NK.get(want) or stocks[want].get("nk")
     got = pick_ready(R, scene, stocks, [want], 1, need=need, avoid=avoid, pool=set(BASE_TICKERS), also=also)
@@ -3495,7 +3543,7 @@ def scene_old_app_lines(R, files):
 # 2026-11-14 (Jack): 과거 주가 기록 오류 종목 (data.json · corp.json pxBad · pxBadF — fetch_data.py mark_px_bad)
 PX_BAD_LINE = "과거 주가 기록 일부에 오류가 있어서 52주 범위와 출렁임·위험 숫자는 비워 두었어요."
 PX_BAD_ONE = "과거 주가 기록 일부에 오류가 있어서 이 숫자는 비워 두었어요."
-# validate_data.PX_BAD_DATA · PX_BAD_CORP · 창 (smoke 는 관문 파일을 읽지 않아요 — tests/test_px_bad.py 가 그 목록을 지켜요)
+# validate_data.PX_BAD_DATA · PX_BAD_CORP · 창 (smoke 는 이 목록들을 관문 파일에서 읽지 않아요 — tests/test_px_bad.py 가 그 목록을 지켜요)
 PX_BAD_DATA = ("hi", "lo", "vol", "beta", "betaSE", "betaN", "al", "r1", "r3", "r36", "mom", "sh", "mdd", "hit", "mz", "lz")
 PX_BAD_CORP = ("hi", "lo", "vol", "beta", "betaSE", "betaN", "r1", "r3", "r36", "sh", "mdd", "mz", "lz")
 PX_BAD_OLD = ["vol", "beta", "betaSE", "betaN", "al", "r36", "sh", "mdd", "hit", "lz"]           # 252봉보다 오래된 움직임: 시계열 전체 칸만
@@ -4233,6 +4281,7 @@ def main():
                         print(f"::error title=발행 전 화면 검사 · 내장 종목 한도::{e}", flush=True)
                     raise
             R.check(None, "오늘 데이터", f"예전 뱁새의 내장 종목 가운데 오늘 데이터에 없거나 값이 빈 종목이 {EXAMPLE_MAX}개 이하 · 금 환산 표시는 금현물만", cap)
+        check_must_split(R, fresh)      # 장면들 앞에서 한 번 (고정 · 실제 데이터 모두): 필수 종목의 spNo 표시는 넘어가 주지 않아요 (Jack 12-07 답 4)
         for key, fn in scenes:
             if args.only and key != args.only:
                 continue

@@ -1018,32 +1018,56 @@ def sp_marked(stocks, *ts, **kw):
     return {t: (dict(s, **gone) if t in ts else s) for t, s in stocks.items()}
 
 
-def test_plain_pick_swaps_005930_when_it_is_an_unconfirmed_split(SA, monkeypatch, capsys):
-    """005930 에 spNo 표시가 붙으면 (베타 · 변동성이 남아 있어도 — 앱이 비워요) pick_plain 은 다음 내장 보통주로 바꿔 담고 그 표시의 이름으로 크게
-    알려요. spNo 표시가 붙은 종목은 바꿔 담는 종목으로도 고르지 않아요 · B안(pick_ready)도 같아요."""
+def test_plain_pick_swaps_an_unconfirmed_split_only_when_it_is_not_a_must_have(SA, monkeypatch, capsys):
+    """Jack 2026-12-07 (답 4: "Yes for built-in stocks that aren't must-haves. Must-haves keep the 11-28 rule"): 필수 종목이 아닌 내장 종목(want)에
+    spNo 표시가 붙으면 (베타 · 변동성이 남아 있어도 — 앱이 비워요) pick_plain 은 다음 내장 보통주로 바꿔 담고 그 표시의 이름으로 크게 알려요. 필수
+    종목(관문의 목록)인 005930 에 spNo 표시만 붙으면 바꿔 담지 않고 005930 그대로예요 (알림 없음 — 장면들 앞의 check_must_split 이 실패해요). pxBad 도
+    붙었으면 예전처럼 바꿔 담아요 (Jack 11-27, 답 7). spNo 표시가 붙은 종목은 바꿔 담는 종목으로 고르지 않아요 · B안(pick_ready)도 같아요."""
     import random
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     st = plain_rows()
+    assert "005930" in SA.SP_MUST and "373220" not in SA.SP_MUST and "373220" in SA.BASE_TICKERS
+    # 필수 종목 005930 의 spNo (파이프라인 모양 · 표시만): 그대로 · 알림 없음
     for rows in (sp_marked(st, "005930"), dict(st, **{"005930": dict(st["005930"], spNo=SP)})):
         R = FakeRunner()
-        assert SA.pick_plain(R, "시험", rows) == ("000660", "SK하이닉스")
+        assert SA.pick_plain(R, "시험", rows) == ("005930", "삼성전자") and not R.notes and capsys.readouterr().out == ""
+        assert SA.pick_plain(FakeRunner(), "시험", rows, avoid=("000660",), need=("sh",), also=lambda s: False)[0] == "005930"
+    # 필수 종목이 아닌 내장 종목(373220)의 spNo: 다음 내장 보통주로 · 그 표시의 이름으로 크게
+    for rows in (sp_marked(st, "373220"), dict(st, **{"373220": dict(st["373220"], spNo=SP)})):
+        R = FakeRunner()
+        assert SA.pick_plain(R, "시험", rows, want="373220") == ("005930", "삼성전자")
         out = capsys.readouterr().out
-        assert len(R.notes) == 1 and "005930 공시로 확인하지 못한 분할 표시(spNo)" in R.notes[0] and "000660" in R.notes[0], R.notes
+        assert len(R.notes) == 1 and "373220 공시로 확인하지 못한 분할 표시(spNo)" in R.notes[0] and "005930" in R.notes[0], R.notes
         assert out.count("!! 알림  [시험] ") == 1 and out.count("::warning title=발행 전 화면 검사 · 바꿔 담은 종목::[시험] ") == 1
-    left = dict(sp_marked(st, "005930"), **{"000660": dict(st["000660"], spNo=SP)})          # 000660: 표시만 (베타 · 변동성 남음)
-    assert SA.pick_plain(FakeRunner(), "시험", left)[0] == "373220"
+    # 005930 의 pxBad (두 표시 모두여도): 예전처럼 바꿔 담아요 (Jack 11-27, 답 7) — 알림은 앱처럼 pxBad 가 먼저
+    for rows in (marked(st, "005930"), marked(st, "005930", spNo=SP)):
+        R = FakeRunner()
+        assert SA.pick_plain(R, "시험", rows) == ("000660", "SK하이닉스")
+        assert len(R.notes) == 1 and "005930 과거 주가 기록 오류 표시(pxBad)" in R.notes[0], R.notes
+    capsys.readouterr()
+    left = dict(marked(st, "005930"), **{"000660": dict(st["000660"], spNo=SP)})             # 000660: 표시만 (베타 · 변동성 남음)
+    assert SA.pick_plain(FakeRunner(), "시험", left)[0] == "373220"                          # 바꿔 담는 종목으로 spNo 종목을 고르지 않아요
     assert SA.pick_plain(FakeRunner(), "시험", dict(st, **{"005930": dict(st["005930"], spNo="")}))[0] == "005930"   # 빈 글자는 표시 아님
+    assert SA.pick_plain(FakeRunner(), "시험", dict(st, **{"373220": dict(st["373220"], spNo="")}), want="373220")[0] == "373220"
     R = FakeRunner()
     got = SA.pick_ready(R, "B안", sp_marked(st, "000660"), ["000660", "005930", "005380", "105560"], 4, need=("mdd", "al"), secs=3)
     assert len(got) == 4 and "000660" not in got and "000660 공시로 확인하지 못한 분할 표시(spNo)" in R.notes[0], (got, R.notes)
     rnd = random.Random(20261128)
+    kept = 0
     for _ in range(1000):
         rows = {t: dict(x, **({"spNo": SP} if rnd.random() < 0.3 else {}), **({"pxBad": SP} if rnd.random() < 0.1 else {})) for t, x in st.items()}
+        must_kept = SA.sp_no(rows["005930"]) and not SA.px_bad(rows["005930"])
         try:
             t = SA.pick_plain(FakeRunner(), "무작위", rows)[0]
         except AssertionError:
+            assert not must_kept
+            continue
+        if must_kept:                                                       # 필수 종목의 spNo: 그대로 (check_must_split 이 실패해요)
+            assert t == "005930" and ("005930", SP) in SA.must_split_marks({"data.json": {"stocks": list(rows.values())}})
+            kept += 1
             continue
         assert not SA.sp_no(rows[t]) and not SA.px_bad(rows[t]) and SA.risk_ready(rows[t]), (t, rows[t])
+    assert kept > 100
 
 
 def test_plain_pick_is_never_looser_than_risk_ready_and_is_deterministic(SA):
@@ -1278,24 +1302,48 @@ def test_scenes_hold_005930_on_fixed_data_and_swap_it_loudly_when_it_is_marked(S
         assert capsys.readouterr().out.count("!! 알림  [다시 읽은 뒤] ") == 1
 
 
-def sp_mark_files(files, t, fields, day=SP):
-    """파이프라인처럼 공시로 확인하지 못한 분할 표시 (#186 mark_split_nofile · build_corp): spNo · spNoF, 그 칸은 data.json 에서 빼고 corp.json 에서는 null."""
+SP_CUT = {"y": "2025-11-10", "q": "2026-08-10", "m": "2026-10-10", "s": "2023-09-25"}   # 고정 데이터 (pxDate 2026-11-10) 의 계산 창 첫날
+SP_Y = "2026-05-08"                                                                         # 252봉 안의 사건 (52주까지 비워요)
+
+
+def pipe_sp_mark(files, codes, day=SP, must=None):
+    """파이프라인의 함수 그대로 (fetch_data.mark_split_nofile) 공시로 확인하지 못한 분할 표시를 붙인 사본: data.json 의 그 종목 줄을 그 함수가 비우고
+    표시해요 (SP 는 시계열 전체 칸만 · SP_Y 는 52주까지). corp.json 은 build_corp 가 쓰는 모양 (같은 칸이 빈 칸 · spNo · spNoF).
+    must=(): 필수 종목도 표시해요. 파이프라인은 필수 종목을 표시하지 않고 남겨 두고 관문이 발행을 막아요 — 필수 종목에 표시가 붙은 날은 무언가 고장
+    난 날이라, 그 날을 만들려면 그 함수의 필수 종목 칸을 비워야 해요. 돌려줌: (사본, 그 함수의 답)."""
+    if ROOT not in sys.path:
+        sys.path.insert(1, ROOT)
+    import fetch_data as F
     f = json.loads(json.dumps(files, allow_nan=True))
-    s = next(x for x in f["data.json"]["stocks"] if x.get("t") == t)
-    c = next(x for x in f["corp.json"]["companies"] if x.get("t") == t)
-    for k in fields:
-        s.pop(k, None)
-        if k in c:
-            c[k] = None
-    s.update(spNo=day, spNoF=list(fields))
-    c.update(spNo=day, spNoF=list(fields))
-    return f
+    kr = [x for x in f["data.json"]["stocks"] if x.get("cls") == "kr"]
+    got = F.mark_split_nofile(kr, [[t, day, 5.0, "nodoc"] for t in codes], {t: dict(SP_CUT) for t in codes},
+                              **({} if must is None else {"must": must}))
+    cby = {c.get("t"): c for c in f["corp.json"]["companies"]}
+    for t in got["hidden"]:
+        x = next(y for y in kr if y["t"] == t)
+        for k in x["spNoF"]:
+            if k in cby[t]:
+                cby[t][k] = None
+        cby[t].update(spNo=x["spNo"], spNoF=list(x["spNoF"]))
+    return f, got
 
 
-@pytest.mark.parametrize("real", [False, True])
-def test_scenes_swap_005930_loudly_when_it_is_an_unconfirmed_split(SA, monkeypatch, capsys, tmp_path, real):
-    """005930 에 공시로 확인하지 못한 분할 표시(spNo)를 파이프라인처럼 붙이면 (52주는 보임 · 52주까지) 바꾼 장면마다 그 표시의 이름으로 바꿈 알림이
-    하나씩 크게 남고, 저장본에도 · 주가 분해 확인에도 005930 이 없어요 (pxBad 와 같아요) · 다시 읽은 뒤의 비교 회사도."""
+def plain_scene_runs(SA, f):
+    """PLAIN_SCENES 를 브라우저 없이 돌려요 → [(함수, 장면 이름들, 바꿈 알림, 검사 이름, 저장본에 담은 종목)]."""
+    out = []
+    for fn, scene, slots in PLAIN_SCENES:
+        R = SceneRunner()
+        if fn == "scene_fix_notes":
+            SA.scene_fix_notes(R, f)
+            SA.scene_fix_notes(R, f, live=True)
+        else:
+            getattr(SA, fn)(R, f)
+        scenes = [scene] if fn != "scene_fix_notes" else ["고치는 중 안내 지금", "고치는 중 안내 끝"]
+        out.append((fn, scenes, [x for x in R.notes if "바꿔 담아" in x], [x[0] for x in R.results], R.held() if slots else None))
+    return out
+
+
+def scene_env(SA, monkeypatch, tmp_path, real):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setattr(SA, "REAL_DATA", real)
     n = [0]
@@ -1307,32 +1355,102 @@ def test_scenes_swap_005930_loudly_when_it_is_an_unconfirmed_split(SA, monkeypat
         return str(p)
     monkeypatch.setattr(SA, "build_site", site)
     files, _ = SA.read_snapshot()
-    fresh = SA.upgrade(json.loads(json.dumps(files, allow_nan=True)))
+    return SA.upgrade(json.loads(json.dumps(files, allow_nan=True)))
+
+
+def must_check(SA, f):
+    """main 이 장면들 앞에서 부르는 그 검사 (check_must_split) 를 진짜 Runner 로 (검사 함수를 돌려요 · 브라우저 없음) → 결과 줄."""
+    R = SA.Runner(None, None)
+    SA.check_must_split(R, f)
+    assert len(R.results) == 1 and R.results[0][0].startswith("[필수 종목] 공시로 확인하지 못한 분할 표시(spNo)가 붙은 필수 종목이 없어요 ("), R.results
+    return R.results[0]
+
+
+@pytest.mark.parametrize("real", [False, True])
+def test_a_non_must_have_unconfirmed_split_is_covered_with_a_note(SA, monkeypatch, capsys, tmp_path, real):
+    """Jack 2026-12-07 (답 4: "Yes for built-in stocks that aren't must-haves"): 필수 종목이 아닌 내장 종목 (한미반도체 042700 · LG에너지솔루션
+    373220) 에 파이프라인의 함수로 spNo 표시를 붙인 사본 (시계열 전체 칸만 · 52주까지): 필수 종목 검사는 통과, 예시 가격 안내는 없음 (앱과 같아요 ·
+    실제 데이터면 그 표시의 이름으로 크게 알림), 장면들은 예전처럼 005930 을 담고 바꿈 알림이 없어요 — #208 그대로."""
+    fresh = scene_env(SA, monkeypatch, tmp_path, real)
     capsys.readouterr()
-    for fields in (SA.PX_BAD_OLD, SA.PX_BAD_Y):
-        bad = sp_mark_files(fresh, "005930", fields)
-        for fn, scene, slots in PLAIN_SCENES:
-            R = SceneRunner()
-            if fn == "scene_fix_notes":
-                SA.scene_fix_notes(R, bad)
-                SA.scene_fix_notes(R, bad, live=True)
-            else:
-                getattr(SA, fn)(R, bad)
-            swaps, labels = [x for x in R.notes if "바꿔 담아" in x], [x[0] for x in R.results]
+    for codes in (["042700"], ["373220"]):
+        assert not set(codes) & set(SA.SP_MUST) and set(codes) <= set(SA.BASE_TICKERS)
+        for day in (SP, SP_Y):
+            f, got = pipe_sp_mark(fresh, codes, day)
+            assert got["hidden"] == codes and not got["must"], got
+            row = next(x for x in f["data.json"]["stocks"] if x["t"] == codes[0])
+            assert row["spNo"] == day and "beta" not in row and "vol" not in row and ("hi" not in row) == (day == SP_Y), row
+            assert must_check(SA, f)[1] is True and SA.must_split_marks(f) == []
+            assert SA.example_price_stocks(f)[0] == [] and SA.example_cap_stocks(f)[0] == codes
+            R = FakeRunner()
+            assert SA.banner_due(R, "정상", f) == []
             out = capsys.readouterr().out
-            scenes = [scene] if fn != "scene_fix_notes" else ["고치는 중 안내 지금", "고치는 중 안내 끝"]
-            assert [x.split(": ")[0] for x in swaps] == scenes and all("005930 공시로 확인하지 못한 분할 표시(spNo)" in x for x in swaps), (fn, swaps)
-            for x in scenes:
-                assert out.count(f"!! 알림  [{x}] ") == 1 and out.count(f"::warning title=발행 전 화면 검사 · 바꿔 담은 종목::[{x}] ") == 1, (fn, out[-800:])
-            if slots:
-                assert "005930" not in R.held() and R.held(), (fn, R.held())
+            if real:
+                assert len(R.notes) == 1 and f"공시로 확인하지 못한 분할 표시(spNo)가 붙은 내장 종목 1개 ({codes[0]})" in R.notes[0], R.notes
+                assert out.count("::warning title=발행 전 화면 검사 · 공시로 확인하지 못한 분할 내장 종목::[정상] ") == 1, out[-600:]
             else:
-                split = [x for x in labels if "주가 분해: 두 끝이 같은 기준" in x]
-                assert len(split) == 2 and not any("(005930)" in x for x in split), split
+                assert not R.notes
+            for fn, scenes, swaps, labels, held in plain_scene_runs(SA, f):
+                assert not swaps, (fn, swaps)
+                assert ("005930" in held) if held is not None else sum("주가 분해: 두 끝이 같은 기준 (005930)" in x for x in labels) == 2, (fn, held, labels)
+            capsys.readouterr()
+
+
+@pytest.mark.parametrize("real", [False, True])
+def test_a_must_have_unconfirmed_split_stops_the_check_and_is_never_swapped(SA, monkeypatch, capsys, tmp_path, real):
+    """Jack 2026-12-07 (답 4: "Must-haves keep the 11-28 rule: an unconfirmed split on 삼성전자, NAVER or 카카오 stops the publish"): 필수 종목은
+    관문의 목록 그대로 (validate_data.KR_SPLIT_MUST · 손으로 적지 않아요 · 여덟 종목 모두 예전 뱁새의 내장 종목). 필수 종목에 spNo 표시가 붙은
+    사본 (파이프라인의 함수로 · 필수 종목 칸만 비워서 — 파이프라인은 필수 종목을 표시하지 않아요): main 이 장면들 앞에서 부르는 검사가 그 종목과
+    표시를 이름으로 대며 실패해요 (결과 줄 · 실행 기록 · GitHub 오류). 005930 이면 장면들은 바꿔 담지 않고 005930 그대로 (알림 없음 — 예전처럼 그
+    종목으로 돌아요). pxBad 는 예전처럼 바꿔 담아요 (Jack 11-27, 답 7): pxBad 만이면 필수 종목 검사도 통과, 두 표시 모두면 바꿔 담되 이 검사가 실패."""
+    import validate_data as V
+    assert SA.SP_MUST == V.KR_SPLIT_MUST and {"005930", "035420", "035720"} <= set(SA.SP_MUST) and set(SA.SP_MUST) <= set(SA.BASE_TICKERS)
+    fresh = scene_env(SA, monkeypatch, tmp_path, real)
+    capsys.readouterr()
+    # 파이프라인의 함수는 필수 종목을 표시하지 않아요 (관문이 발행을 막아요) — 그 사본은 표시가 없어 검사도 통과
+    f0, got0 = pipe_sp_mark(fresh, ["005930"])
+    assert got0["must"] == ["005930"] and not got0["hidden"] and must_check(SA, f0)[1] is True
+    capsys.readouterr()
+    for t, name in (("005930", "삼성전자"), ("035420", "NAVER"), ("035720", "카카오")):
+        for day in (SP, SP_Y):
+            f, got = pipe_sp_mark(fresh, [t], day, must=())
+            assert got["hidden"] == [t], got
+            capsys.readouterr()
+            label, ok, msg = must_check(SA, f)
+            out = capsys.readouterr().out
+            head = f"필수 종목 1개에 공시로 확인하지 못한 분할 표시(spNo)가 붙어 있어요: {t} {name} (spNo {day}) — 필수 종목은 11-28 규칙 그대로 발행하지 않아요"
+            assert ok is False and msg.startswith(head[:150]), msg
+            assert f"\n!! 필수 종목 분할  {head}" in out and f"  FAIL  {label}" in out, out[-800:]
+            assert out.count("::error title=발행 전 화면 검사 · 필수 종목의 공시로 확인하지 못한 분할::" + head) == 1, out[-800:]
+            assert SA.must_split_marks(f) == [(t, day)]
+    # 005930: 장면들은 바꿔 담지 않아요 (005930 그대로 · 바꿈 알림 없음) · 다시 읽은 뒤의 비교 회사도
+    for day in (SP, SP_Y):
+        f, _ = pipe_sp_mark(fresh, ["005930"], day, must=())
+        for fn, scenes, swaps, labels, held in plain_scene_runs(SA, f):
+            assert not swaps, (fn, swaps)
+            assert ("005930" in held) if held is not None else sum("주가 분해: 두 끝이 같은 기준 (005930)" in x for x in labels) == 2, (fn, held, labels)
         R = SceneRunner()
-        got = SA.won_control(R, "다시 읽은 뒤", bad)
-        assert got != "005930" and len(R.notes) == 1 and "005930 공시로 확인하지 못한 분할 표시(spNo)" in R.notes[0], (got, R.notes)
-        capsys.readouterr()
+        assert SA.won_control(R, "다시 읽은 뒤", f) == "005930" and not R.notes
+        assert not [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("!! 알림  [") and "바꿔 담아" in ln]
+    # pxBad (Jack 11-27, 답 7 그대로): pxBad 만이면 필수 종목 검사는 통과하고 장면은 바꿔 담아요 · 두 표시 모두면 바꿔 담되 (pxBad) 이 검사가 실패
+    px = mark_files(fresh, "005930", SA.PX_BAD_OLD)
+    assert must_check(SA, px)[1] is True
+    both, _ = pipe_sp_mark(px, ["005930"], must=())
+    assert SA.sp_no(next(x for x in both["data.json"]["stocks"] if x["t"] == "005930")) and must_check(SA, both)[1] is False
+    for f in (px, both):
+        for fn, scenes, swaps, labels, held in plain_scene_runs(SA, f):
+            assert [x.split(": ")[0] for x in swaps] == scenes and all("005930 과거 주가 기록 오류 표시(pxBad)" in x for x in swaps), (fn, swaps)
+            assert ("005930" not in held and held) if held is not None else not any("(005930)" in x for x in labels if "주가 분해: 두 끝이 같은 기준" in x)
+    capsys.readouterr()
+    # main 은 이 검사를 장면들 앞에서 한 번, 고정 데이터 · 실제 데이터 모두에서 불러요 · pick_plain 의 필수 종목 줄은 risk_ready 줄 앞
+    src = open(os.path.join(ROOT, "tests", "smoke_app.py"), encoding="utf-8").read()
+    m = src[src.index("def main():"):]
+    assert src.count("check_must_split(R, fresh)") == 1 and "\n        check_must_split(R, fresh)" in m
+    assert m.index("            R.check(None, \"오늘 데이터\"") < m.index("check_must_split(R, fresh)") < m.index("        for key, fn in scenes:")
+    pp = src[src.index("def pick_plain("):src.index("\ndef ", src.index("def pick_plain(") + 1)]
+    g = "    if want in stocks and want in SP_MUST and sp_no(stocks[want]) and not px_bad(stocks[want]):"
+    assert pp.count(g) == 1 and pp.index(g) < pp.index("    if want in stocks and risk_ready(stocks[want]):")
+    assert "SP_MUST = tuple(validate_data.KR_SPLIT_MUST)" in src and src.count("SP_MUST = ") == 1
 
 
 def test_every_plain_swap_is_loud_and_goes_through_one_picker():
