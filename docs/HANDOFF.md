@@ -41,6 +41,8 @@ missing (N4). **Open:** Q8c the 2–4 weeks between 권리락 and listing, when 
 with no line, and a holding typed between the two days. **Next:** after merge, check the first publish's new rows and the 기록
 line on the phone; then Q8c.
 
+**Approved test edits merge without asking (#215, branch `claude/approved-test-edits`, 2026-12-07; CLAUDE.md only; merged 12-07):** Jack's yes of 12-07 added to CLAUDE.md § GitHub process › Tests and checks, verbatim: "A test edit that only makes a test accept text or behaviour Jack has already approved, exactly where it was approved, is not loosening. List it under 안전 규칙 변경 and merge without asking." Why: #212 (a test made to accept #181's approved line exactly where #181 draws it) waited four days for a yes and held every pull request's CI. Anything a test edit would accept beyond the approved text or behaviour, or in another place, is still loosening (category 2).
+
 **Holdings bought before an unconfirmed Korean split (#213, #186 follow-up B, branch `claude/kr-split-holdings`, 2026-12-04; 2.0 screens
 only, no pipeline or gate change; merged 12-07, live once deployed):** Jack's answer 9 of 12-03 (verbatim): "yes, without the comma: "주식 수가
 크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."
