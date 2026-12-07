@@ -16,6 +16,7 @@ import { withRemoval, sellAllQty } from "./edit.js";
 import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
 import { splitsFor } from "./lots.js";
+import { bonusRows, splitLine } from "./splitline.js";
 import { spHeld } from "./spheld.js";
 import { spNoDate } from "./fix.js";
 import { SpDash } from "./fixnote.jsx";
@@ -27,8 +28,6 @@ import {
 const usdText = (v) => "$" + nf(v, 2);
 // Shares: whole numbers as they are, a fraction (US, or derived from an amount) with up to 4 decimals (as pfview.qtyText).
 const qtyText = (q) => Number(q).toLocaleString("ko-KR", { maximumFractionDigits: 4 });
-// A split's ratio as the approved line writes it: "2", "1.5" (no trailing zeros), "0.25" -> shown as 1 / r for a 병합.
-const ratioText = (r) => Number(r).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 const ownMoney = (v, ccy) => (ccy === "USD" ? usdText(v) : fill(C.app.won, { n: nf(Math.round(v)) }));
 // "포트폴리오에서도 뺄까요?" and "판 기록과 배당 기록은 내 수익에 남아요." (one approved line: the question titles the sheet)
 const firstSentence = (t) => { const m = /^(.+?\?)\s*(.*)$/.exec(String(t || "")); return m ? [m[1], m[2]] : [t, ""]; };
@@ -86,7 +85,7 @@ function save(store, setStoreData, next) {
 }
 
 // ---------------- the sheet: three actions above the stock's records ----------------
-function RecordList({ flow, setFlow, store, setStoreData, deck, close, shift, sample }) {
+function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shift, sample }) {
   const t = flow.t;
   const today = todayKst();
   const st = stockState(deck, t);
@@ -96,6 +95,9 @@ function RecordList({ flow, setFlow, store, setStoreData, deck, close, shift, sa
   const [fail, setFail] = useState(false);
   const go = (stage) => setFlow({ ...flow, stage, saved: false });
   const splits = splitsFor(deck, t);
+  // #205 (Jack, 2026-12-03, answer 8): a 무상증자 row of data.json splits is told by its receipt (splitsKr.rows, kind "bonus") and
+  // gets its own line (splitline.js); every other split keeps the split or merge line
+  const bonus = useMemo(() => bonusRows(load && load.status === "ok" ? load.data : null), [load]);
   const del = (it) => {
     const r = withoutRecord(store.data, deck.id, it, today);
     if (!r.ok) { setRefused({ key: it.key, why: r.why }); setAsk(null); return; }
@@ -122,8 +124,7 @@ function RecordList({ flow, setFlow, store, setStoreData, deck, close, shift, sa
             stored split out or moved it to the corrected date) */}
         {store.splitFixed && store.splitFixed.has(`${deck.id}|${t}`) && <Note data-ui-v2="rec-split-fixed">{C.rec.splitFixed}</Note>}
         {splits.map((s) => (
-          <Note key={s.date} data-ui-v2="rec-split">{s.r >= 1 ? fill(C.rec.split, { date: recDate(s.date, today), r: ratioText(s.r) })
-            : fill(C.rec.merge, { date: recDate(s.date, today), r: ratioText(1 / s.r) })}</Note>
+          <Note key={s.date} data-ui-v2="rec-split">{splitLine(s, t, bonus, today)}</Note>
         ))}
         {items.length > 0 && (
           <ul data-ui-v2="rec-list" style={{ listStyle: "none", margin: `${SPACE(3)}px 0 0`, padding: 0 }}>
