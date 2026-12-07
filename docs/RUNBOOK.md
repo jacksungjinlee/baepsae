@@ -3386,6 +3386,12 @@ replays (`fake get`) cover the rest.
 ## How the pieces fit (since v17.6)
 
 - **`main`** holds the code. Every pull request must pass the `ci` check (build, all tests, phone-size smoke tests).
+  pytest runs on two machines at once (since #NNN, 2026-12-07; job `빌드 · pytest · 글자 점검 (1/2)` and `(2/2)`): `tests/conftest.py`
+  `--part N/M` gives each machine whole test files, every file to exactly one part, balanced by test count, and prints
+  `· pytest 몫 N/M: 시험 파일 … · 시험 …` (`tests/test_pytest_parts.py` checks that the parts together run every test exactly
+  once). Without `--part` (your own machine) everything runs. If one machine again nears the
+  20-minute limit (`tests/test_workflows.py` keeps every CI job at 20 minutes or less), add a part: `"3/3"` and change the
+  others to `/3` in `ci.yml`; no test changes.
 - **`data`** is a branch that holds only the four data files (`data.json`, `corp.json`, `disc.json`, `macro.json`). Only
   the daily run writes to it, and only after the publication gate and (since 2026-11-12) the screen check passed: each
   leaves a fingerprint (sha256) of the four files it checked, and the upload refuses any file that doesn't match either
