@@ -5,10 +5,10 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-04 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
 
 **Holdings bought before an unconfirmed Korean split (#213, #186 follow-up B, branch `claude/kr-split-holdings`, 2026-12-04; 2.0 screens
-only, no pipeline or gate change; live once it merges):** Jack's answer 9 of 12-03 (verbatim): "yes, without the comma: "주식 수가
+only, no pipeline or gate change; merged 12-07, live once deployed):** Jack's answer 9 of 12-03 (verbatim): "yes, without the comma: "주식 수가
 크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."
 A Korean stock marked `spNo` (a split no DART filing confirms) has no `splits` row, so 2.0's records keep the old share count: a
 holding whose records held shares over that day (`src/v2/spheld.js`) now has its value and gain blanked: "–" in that number's place
@@ -20,6 +20,8 @@ the same PR adds the remove button to that row; the screen already promises it."
 as before. Follow-up Jack asked for on 12-07 (a later PR, not built): let the user type the shares held now ("지금 갖고 있는 주식
 수"), which brings the stock back and ends the pause. The old app is unchanged. RUNBOOK § "A split without a filing", **Holdings**. **Next:**
 무상증자 (#205, as below).
+
+**CI fix for #181's line (#212, branch `claude/watch-test-fcur`, 2026-12-04; tests only; merged 12-07):** the 12-04 publish is the first with #181's `fcurTot`, and `tests/test_watch_small_yield.py` (`[repo]`) failed on it for every PR: its frozen copy of main (5d12ef1, before #206) can't draw #181's converted-currency line. The test now runs twice: on the published file the frozen copy's 홈 rows get #181's line (its own `FcurTotLine`) exactly where #181 draws it, right after the hit line of a PBR condition on a converted PBR (31 rows today), and then everything is compared; on a copy with #181's numbers stripped as the old app strips them (`repair.js fcurTotStrip`) nothing is added. The test's sheets are drawn without `load` and its screens hold no US stock, so #181's sheet and screen lines are not compared there (#181's own tests cover them). Category 2 (it accepts a line it used to reject): Jack's yes of 12-07 ("1. Yes."); merged 12-07. **Next:** #180 (dry run 3), #205 무상증자 switch-on, #186 follow-up B, then the 코스피 line (answer 10).
 
 **Korean split problems blank the stock themselves (#211, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
 change, no new wording; live once it merges, from the next publish):** Jack's answer 4 of 12-03 (verbatim): "(a) and (b): the check
