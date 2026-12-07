@@ -142,16 +142,25 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
       the mark (row 공시로 확인하지 못한 분할의 숫자 비움); the pipeline never marks a must-have stock.
       **Must-have stocks keep the 11-28 rule** (Jack 12-07, answer 4: "Yes for built-in stocks that aren't must-haves.
       Must-haves keep the 11-28 rule: an unconfirmed split on 삼성전자, NAVER or 카카오 stops the publish."). The must-haves
-      are the gate's own list, read from `validate_data.KR_SPLIT_MUST` (Jack's three plus the gate's `MUST`: 005930, 035420,
-      035720, 000660, 005380, 015760, 105560, 012450 today, all old-app built-ins), never typed out. Before the scenes, on
-      fixed and real data alike, the check line `[필수 종목] 공시로 확인하지 못한 분할 표시(spNo)가 붙은 필수 종목이 없어요 …`
-      fails if any of them carries `spNo` (`check_must_split`: `!! 필수 종목 분할 …` in the log and a GitHub error naming the
-      stock and its mark date), so the publish stops. `pick_plain` never swaps a must-have away for `spNo` alone: 삼성전자's
-      scenes keep 삼성전자 and fail as before. Only `pxBad` swaps it (Jack 11-27, answer 7); with both marks the swap happens and
-      the must-have line still fails. Since the pipeline never marks a must-have (the gate's row 필수 종목의 공시로 확인하지 못한
-      분할 stops the publish instead), a failure here means something marked one anyway: find out what before anything else.
-      If the split is real, confirm the filing and add it to `KR_SPLIT_OVERRIDES` with its evidence, or fix the filing reader
-      (see "Korean stock splits" below).
+      are the 11-28 rule's own list, `validate_data.KR_SPLIT_MUST`, which the check imports (never typed out): Jack's three
+      plus the gate's `MUST`, eight stocks today, all old-app built-ins: 005930 삼성전자, 035420 NAVER, 035720 카카오,
+      000660 SK하이닉스, 005380 현대차, 015760 한국전력, 105560 KB금융, 012450 한화에어로스페이스. It is the list of the gate row
+      필수 종목의 공시로 확인하지 못한 분할 and of the pipeline's `mark_split_nofile` and `kr_split_hide_guard`, which never mark
+      those stocks. Before the scenes, on fixed and real data alike, the check line `[필수 종목] 공시로 확인하지 못한 분할
+      표시(spNo)가 붙은 필수 종목이 없어요 …` fails if any of them carries `spNo` (`check_must_split`: `!! 필수 종목 분할 …` in
+      the log and a GitHub error naming the stock and its mark date), so the publish stops. The gate's stopping rows read
+      other records: 필수 종목의 공시로 확인하지 못한 분할 reads `splitsKr.nofile`, 분할 검사로 비운 종목 reads `splitBlank`; neither
+      reads `spNo` (the warning-only row 공시로 확인하지 못한 분할의 숫자 비움 does, and names it "필수 종목인데 spNo", but only
+      warns). So one shape is stopped only by this line: a must-have carrying `spNo`, its numbers kept, with no
+      `splitsKr.nofile` row: no gate row stops it, and main's check can pass it (#208 review: 카카오 marked that way, main
+      171 / 171, this check 171 / 172 on this line alone). The pipeline cannot make it, since it never marks a
+      must-have, so this is a second guard behind the gate. `pick_plain` never swaps a must-have away for `spNo` alone:
+      삼성전자's ordinary-stock scenes keep 삼성전자 and fail as on main. Only `pxBad` swaps it (Jack 11-27, answer 7); with both
+      marks the swap happens and the must-have line still fails. B안 (`pick_ready`, #200) still swaps a must-have carrying `spNo`
+      out of its four stocks (all four are must-haves), loudly; that day fails on the must-have line anyway. A failure here means something
+      marked a must-have even though the pipeline never does: find out what before anything else. If the split is real,
+      confirm the filing and add it to `KR_SPLIT_OVERRIDES` with its evidence, or fix the filing reader (see "Korean stock
+      splits" below).
     - `!! 확인 못 함` and `!! 알림` lines are on a green run, where nobody looks by default. The 09:13 morning check
       must report them to Jack: its instructions are extended for the warnings titled "발행 전 화면 검사 …" as an
       after-merge step of #106 (until that is done, nothing reads them).

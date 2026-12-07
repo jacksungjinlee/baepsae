@@ -8,7 +8,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 ## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
 
 **Screen check: a `pxBad` mark on 삼성전자, and a `spNo` mark on a built-in that is not a must-have (#208, branch `claude/smoke-005930`,
-2026-11-28; tests only):** the follow-up #200 named, under the same yes (Jack 11-27, answer 7: "Yes, under the standing rule"; 삼성전자 is a built-in). Scenes of `tests/smoke_app.py
+2026-11-28; tests only; live once it merges):** the follow-up #200 named, under the same yes (Jack 11-27, answer 7: "Yes, under the standing rule"; 삼성전자 is a built-in). Scenes of `tests/smoke_app.py
 --data` that hold 005930 as their ordinary stock and read its beta and volatility, or a number the app blanks for a marked
 stock, failed on a copy of the 11-28 publish (pxDate 11-27) with 005930 marked the way the pipeline marks: main 134 / 171 (37 checks in 12
 scenes; with a mark inside the last 252 trading days, 133 / 171: 다시 읽은 뒤 too). Now `pick_plain` keeps 005930 whenever `risk_ready` (the scene is then exactly as on main) and otherwise takes the next old-app built-in
@@ -32,9 +32,15 @@ copy with 042700 한미반도체 marked by `fetch_data.mark_split_nofile` (2024-
 `mergeStocks` and `corp.jsx`); the limit of 3 still counts such a stock; the swap and limit notes name the mark. Branch on that copy:
 171 / 171, with one loud note naming 042700 and its mark (no scene holds it, so nothing swaps). **Must-haves keep the 11-28 rule**
 (Jack 12-07, answer 4: "Yes for built-in stocks that aren't must-haves. Must-haves keep the 11-28 rule: an unconfirmed split on
-삼성전자, NAVER or 카카오 stops the publish."): the check reads the gate's own list (`validate_data.KR_SPLIT_MUST`, eight stocks, all
-old-app built-ins); a new line before the scenes (`check_must_split`, fixed and real data) fails when any of them carries `spNo`,
-naming the stock and its mark; `pick_plain` never swaps a must-have away for `spNo` alone (only `pxBad` swaps 삼성전자). Open for Jack:
+삼성전자, NAVER or 카카오 stops the publish."): the check imports the 11-28 rule's own list (`validate_data.KR_SPLIT_MUST`, also used
+by the gate row 필수 종목의 공시로 확인하지 못한 분할 and the pipeline's `mark_split_nofile` · `kr_split_hide_guard`): eight stocks,
+all old-app built-ins (삼성전자, NAVER, 카카오, SK하이닉스, 현대차, 한국전력, KB금융, 한화에어로스페이스). A new line before the scenes
+(`check_must_split`, fixed and real data) fails when any of them carries `spNo`, naming the stock and its mark; `pick_plain` never
+swaps a must-have away for `spNo` alone (only `pxBad` swaps 삼성전자); B안 still swaps such a stock out, loudly. The gate's stopping
+rows read `splitsKr.nofile` and `splitBlank`, not `spNo`, so a must-have carrying `spNo` with no split record (which the pipeline
+cannot produce) is stopped only by this line: a second guard. The results above predate this line, which adds one result: on the
+12-05 publish (pxDate 12-04) the check gives 172 / 172, the fixed data 177 / 177; planted copies: 삼성전자 `spNo` 134 / 172 (main
+133 / 171), 카카오 `spNo` 171 / 172, only the new line (main 164 / 171), 한미반도체 `spNo` 172 / 172 with its note. Open for Jack:
 B안's 1/N check doesn't list "-0.0%p" as a zero value. RUNBOOK "screen check".
 
 **코스피 line under the money-weighted comparisons (branch `claude/kospi-flow-line`, 2026-12-04; 2.0 screens only, Jack's line; #214; review no blocker; merged 12-07):** Jack's answer 10 of 12-03 (verbatim): "add \"코스피 수익률은 내 돈이 들어가고 나간 날짜에 맞춰 계산했어요.\" under the comparison, here and in 내 수익." Two copy keys with that one line: `weekly.kospiFlow` (이번 주 정리, right under the tiles, `data-ui-v2="weekly-kospi-flow"`, only when the 내 포트폴리오 tile shows 코스피 and weekly.js kospiWeek counted it with the week's buys and sales: `flows` above 0) and `deck.vsFlow` (포트폴리오, right under the 내 포트폴리오 / 코스피 boxes, before `deck.vsSold` / `deck.vsNoDiv`, `data-ui-v2="vs-flow"`, only when the boxes show and track.indexSince `flows` is above 0: every sale, plus every 샀어요 record of a stock still in the portfolio dated after the first purchase of a stock still in it (a stock taken out without a sale counts for neither); lots.kospiMirror counts them only when asked, `withFlows`, so its numbers and default result are unchanged). Tests: `tests/test_kospi_flow_line.py` (against a frozen copy of main's four files, `tests/fixtures/kospi_flow_before_a01740d/`) and the smoke_v2 scene `scene_kospi_flow` (390, 320, dark). No number changes; the old app is unchanged. **Next:** NIT 6, "판 금액까지 넣어서 비교했어요" when the only sale is a missing stock's (a later PR).
