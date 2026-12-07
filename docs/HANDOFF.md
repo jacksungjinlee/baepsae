@@ -5,19 +5,37 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-03 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-04 KST — read this first)
+
+**CI fix for #181's line (#212, branch `claude/watch-test-fcur`, 2026-12-04; tests only; merged 12-07):** the 12-04 publish is the first with #181's `fcurTot`, and `tests/test_watch_small_yield.py` (`[repo]`) failed on it for every PR: its frozen copy of main (5d12ef1, before #206) can't draw #181's converted-currency line. The test now runs twice: on the published file the frozen copy's 홈 rows get #181's line (its own `FcurTotLine`) exactly where #181 draws it, right after the hit line of a PBR condition on a converted PBR (31 rows today), and then everything is compared; on a copy with #181's numbers stripped as the old app strips them (`repair.js fcurTotStrip`) nothing is added. The test's sheets are drawn without `load` and its screens hold no US stock, so #181's sheet and screen lines are not compared there (#181's own tests cover them). Category 2 (it accepts a line it used to reject): Jack's yes of 12-07 ("1. Yes."); merged 12-07. **Next:** #180 (dry run 3), #205 무상증자 switch-on, #186 follow-up B, then the 코스피 line (answer 10).
+
+**Korean split problems blank the stock themselves (#211, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
+change, no new wording; live once it merges, from the next publish):** Jack's answer 4 of 12-03 (verbatim): "(a) and (b): the check
+blanks that stock itself and warns. Stop the publish only for a must-have stock or more than 5 in one run. (c) warns." Before
+data.json is written, the run now re-checks (a) today's new Korean split rows against the gate's three checks (`kr_split_rc_pass`:
+a failing row is not published, its event goes to `nofile` with code `rc`, so the stock's numbers are blanked) and (b) every stock
+the gate's blanking row would call a leftover (`kr_split_hide_guard`: marked and blanked in place). Both go into a new record
+`splitBlank` and a loud log line `!! 분할 검사로 비운 종목: n — …`. New gate row **분할 검사로 비운 종목** warns from one stock and
+stops the publish only for Jack's two: a must-have stock, or more than 5 stocks in this run (the site check only warns). A number
+left behind (the blanking row, unchanged), a bad new row left in the file, an `rc` row missing from `nofile`, a malformed record, a
+stopped step (`err`) or a row that stops reading only warn; whether they should stop the publish is waiting for Jack's decision.
+Files without `splitBlank` (the site's file until the first publish after merge) pass the new row, so the deploy and watchdog
+checks are unchanged. (c) still only warns;
+answer 5 (the DART reader row) stays a warning. 한화's 12-03 rule (a share change without a price jump is never a split) was already
+how the code works; a new test pins it end to end. 한화 itself did jump on 8/25 (last close before the halt 83,800원, base
+100,600원; a company split with 감자), so its numbers stay blank (RUNBOOK § Korean stock splits). Today's published data (12-02) would blank nothing new. **Next:** 무상증자, as below.
 
 **Usage rules (#209, Jack 2026-12-03; CLAUDE.md rule 7):** Opus 5.5 Extra high for building and every review; no Fable for anything until Jack says so (he runs one Fable check near the end). One reviewer per PR; a second round only on the fixes, only after a blocker. At most 2 helpers at once, no polling, scheduled check-ins only around the daily publish, one update to Jack a day. Jack says when to stop for the week. This replaces the older usage limits further down in § 0 (helpers, updates a day, Fable). Resumed 12-03 after the 11-28 pause; the 12-01, 12-02 and 12-03 publishes all passed the gate on their own.
 
-**소액주주 yield switched on (#210, branch `claude/small-yield-on`, 2026-12-03; app only):** Jack 12-03, answer 7 (verbatim): "label
+**소액주주 yield switched on (#210, branch `claude/small-yield-on`, 2026-12-03; app only; merged 12-07):** Jack 12-03, answer 7 (verbatim): "label
 "소액주주 기준"; line "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요."" (his edit: "1주 배당" →
 "1주당 배당금"). `src/v2/smallcfg.js` `SMALL_YIELD.on` is true and `C.co.div.smallBasis` · `smallLine` carry the two lines (approved rows in
 `docs/tasks/v18.3-approved-in-chat.md`). From the deploy, a 차등배당 company whose all-holder yield is hidden (TPC로보틱스, 048770, on the
 12-03 publish) shows its 소액주주 yield labelled "소액주주 기준" with the line: the company page's 배당 tile and 배당 tab, 두 종목 비교, and
 관심 종목's 배당수익률 condition (#206). 예전 뱁새, 종목 순위, 내 기준으로 찾기 and plans are unchanged. Four checks that pinned the
 switch off (three #183 tests and #206's smoke_v2 `scene_watch_small`) now pin it on with the approved words and one sets it off itself; `tests/test_v196c_watch.py`'s real-data leak check excepts
-exactly the labelled value as the chip shows it (planned in #206; a loosening, so it waits for Jack's yes, asked 12-03; listed under 안전 규칙 변경). **Not merged until Jack says yes.** Open with Jack too: TPC's 요약 now shows its 소액주주 yield in the 배당 tile, but 내 기준과 맞는 정도 below
-still ranks 배당 by the all-holder yield and shows "배당 –" with no line (#210 review S2; a line there is new wording). smoke_v2 `scene_watch_small` now checks the shipped build (on) and a throwaway build with the
+exactly the labelled value as the chip shows it, for any stock the data marks as a 차등배당 payer (`dytSmall`; no stock named), planned in #206; a loosening, listed under 안전 규칙 변경: Jack 12-07, answer 7 (verbatim): "No name-based exception. Accept the labelled 소액주주 yield for any company the data marks as a differential-dividend payer, so a second such company can never hold the publish." TPC's 요약 now shows its 소액주주 yield in the 배당 tile, but 내 기준과 맞는 정도 below
+still ranks 배당 by the all-holder yield and shows "배당 –" with no line (#210 review S2). Jack 12-07, answer 8: "Yes, ship now. Use "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이 달라서 순위에 넣지 않았어요." in the follow-up." **Next:** that follow-up PR (the line under TPC's 내 기준과 맞는 정도, plus a test that a second marked company passes the leak check). smoke_v2 `scene_watch_small` now checks the shipped build (on) and a throwaway build with the
 switch off.
 
 **Docs wording (#207, 2026-11-28):** the docs call the session that runs the builds, reviews and merges "the build session" (approval notes: "relayed by the build session"). A few source comments and test docstrings still use the older word; they change with the next code PR that touches them.
@@ -84,8 +102,10 @@ Warning rows: `splitsKr`, the blanking check, this run's count, records carried,
 lookups did not confirm a split" (8+ lookups, 80%+, with a loud log line and a GitHub warning; a broken document reader is not
 stopped by the 16 row — whether this row should stop the publish is Jack's call).
 **Open (asked Jack 11-28):** a holding bought before an unconfirmed split still shows its value at the old count — blanking it needs
-a new totals line (draft in the PR). One question to Jack: should a failed receipt check, a stock not blanked and a vanished `nofile`
-record fail the publish? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
+a new totals line (draft in the PR). Answered 12-03 (answer 4): a failed receipt check on a new row and a stock not blanked are
+blanked by the run itself and warn (the publish stops for a must-have stock or more than 5 in a run); a vanished `nofile` record
+warns (#211, top of this section). Waiting for Jack: should a number left behind, a bad row left in the file, a broken record or
+a check that stops reading stop the publish (they warn today)? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
 it plugs in.
 
 **Screen check and `pxBad` built-ins (#200, branch `claude/smoke-pxbad`, 2026-11-28; tests only):** Track 2 audit 5.1, Jack's

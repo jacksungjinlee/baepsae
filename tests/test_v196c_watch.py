@@ -683,7 +683,7 @@ def test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline
         // numbers the pipeline blanked never come back as a value
         const cut = (s.fgnCut && typeof s.fgnCut === 'object') ? s.fgnCut : {{}};
         if ((s.fcur && s.fcur !== 'USD') || s.pbrZero === true || cut.pbr || s.unitChk) {{ if (Wt.watchValue(s, 'pbrBelow') != null && s.pbr == null) out2.leak.push(s.t); }}
-        // 소액주주 yield switch-on (answer 7; this exception waits for Jack's yes): the one exception is the labelled 소액주주 yield
+        // 소액주주 yield switch-on (answer 7; this exception: Jack 12-07, answer 7, any company the data marks): the labelled 소액주주 yield
         // (watchSmall), only where data.json has dytSmall, and only that exact value as the chip rounds it (#210 review N1)
         const dv = Wt.watchValue(s, 'dyAtLeast');
         const shownSmall = Number.isFinite(s.dytSmall) && s.dytSmall > 0
