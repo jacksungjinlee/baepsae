@@ -43,7 +43,7 @@ import { todayD1, isPreferred } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SmallFitNote } from "./fixnote.jsx";
+  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -609,6 +609,8 @@ function Fit({ load, s, store, wide }) {
 // v19.3e (Part I, board CoSummary2): with one portfolio holding the stock, "내 포트폴리오의 {x}%" with its weight bar and
 // value; with two or more, each keeps its name ("{name}의 {pct}") so they can be told apart. A portfolio made with 가진 종목
 // 넣기 counts too (imported: its weight and value from pf.pfRows, no per-stock chips: it has no per-stock rules).
+// #186 follow-up (Jack, 2026-12-03, answer 9): a holding bought before a split no filing confirms (pf.pfRows spl, rules.js x.spl) has no
+// value or weight; its row says why with his line (SpHeldNote).
 export function importedHeld(decks, ev, ctx, t) {
   if (!ev || !ev.ok) return [];
   const out = [];
@@ -616,7 +618,7 @@ export function importedHeld(decks, ev, ctx, t) {
     if (!isImported(d)) continue;
     const v = pfRows(d, ctx);
     const r = v.rows.find((x) => x.t === t && !x.absent);
-    if (r) out.push({ deckId: d.id, name: d.name, x: { t, w: v.ok ? r.w : null, value: r.value }, imported: true, deck: d });
+    if (r) out.push({ deckId: d.id, name: d.name, x: { t, w: v.ok ? r.w : null, value: r.value, ...(r.spl ? { spl: true } : {}) }, imported: true, deck: d });
   }
   return out;
 }
@@ -661,7 +663,10 @@ function Holdings({ held, single, action = null, onRemove = null }) {
                 )}
               </div>
               {x.value != null && x.value > 0 && <span data-ui-v2="co-held-value" style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink, { whiteSpace: "nowrap" })}><Amount text={wonText(x.value)} /></span>}
+              {/* #213 review: bought before a split no filing confirms: "–" in the value's place, Jack's line under it */}
+              {x.spl && !(x.value > 0) && <SpDash t={x.t} style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink, { whiteSpace: "nowrap" })} />}
             </div>
+            <SpHeldNote show={!!x.spl} t={x.t} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />
             {(chips || k > 0) && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE(1), marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }}>
                 {chips || <span style={tx(SIZE.xs, WEIGHT.semi, COLOR.ok)}>{fill(C.why.keptTitle, { n: k })}</span>}
