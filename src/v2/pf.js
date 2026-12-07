@@ -24,6 +24,7 @@ import { ledger } from "./lots.js";
 import { dayState } from "./rules.js";
 import { warnings } from "./warn.js";
 import { icrOffShown, stmtCurFor, unitHeldFor, stmtNotWonFor } from "./fix.js";
+import { spHeld } from "./spheld.js";
 
 export const LIMITS = { stock: 30, ind: 35 };          // Part G defaults (%), editable per portfolio (store.js limits)
 export const LOOSE_TOP = 50;                            // 넉넉하게 has no cut: the grouping and the 내 기준 rule use 50%
@@ -83,11 +84,14 @@ export function avgOf(deck, t) {
 
 // ---------------- values and weights ----------------
 // One row per held stock (held.js) plus one per stock added by name only.
-// -> { rows: [{ key, t, nk, cls, s, qty, px, value, w, absent, frozen, date, byAmount, ccy }], total, ok, missing, absent }
+// -> { rows: [{ key, t, nk, cls, s, qty, px, value, w, absent, spl, frozen, date, byAmount, ccy }], total, ok, missing, absent, spl }
+//   (spl, on a row and in the result, only when there is one: otherwise main's shape, key for key)
 //   ok: every row has a value today (else no weights: the rules that need them are unknown). missing: in the data but no
 //   price today. absent: not in today's data at all.
+//   spl (#186 follow-up; Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (spheld.js): the records count
+//   the old number of shares, so the row has no value (the screens blank it with Jack's line) and the weights wait, as for a missing price.
 export function pfRows(deck, ctx) {
-  const rows = [], missing = [], absent = [];
+  const rows = [], missing = [], absent = [], spl = [];
   const byT = (ctx && ctx.byT) || new Map();
   const names = new Map(((deck && deck.holdings) || []).map((h) => [h.t, h]));
   for (const [t, qty] of heldQty(deck || {})) {
@@ -95,9 +99,10 @@ export function pfRows(deck, ctx) {
     const s = byT.get(t) || null;
     const px = s ? wonPrice(s, ctx && ctx.fx) : null;
     const imp = ((deck && deck.imported) || []).find((r) => r && r.t === t) || null;
+    const sp = !!s && spHeld(deck, t, s, ctx && ctx.coByT ? ctx.coByT.get(t) || null : null);
     const row = { key: t, t, nk: (s && s.nk) || h.nk || t, cls: (s && s.cls) || h.cls || null, usd: s ? usdOf(s) : !!imp && imp.ccy === "USD", s, qty, px: px > 0 ? px : null,
-      value: px > 0 ? qty * px : null, w: null, absent: !s, frozen: false, date: null, byAmount: byAmount(imp), ccy: imp ? imp.ccy : null };
-    if (!s) absent.push(t); else if (!(px > 0)) missing.push(t);
+      value: px > 0 && !sp ? qty * px : null, w: null, absent: !s, ...(sp ? { spl: true } : {}), frozen: false, date: null, byAmount: byAmount(imp), ccy: imp ? imp.ccy : null };
+    if (!s) absent.push(t); else if (sp) spl.push(t); else if (!(px > 0)) missing.push(t);
     rows.push(row);
   }
   ((deck && deck.imported) || []).forEach((r, i) => {
@@ -108,7 +113,7 @@ export function pfRows(deck, ctx) {
   const ok = rows.length > 0 && rows.every((r) => r.value != null && r.value > 0);
   const total = ok ? rows.reduce((a, r) => a + r.value, 0) : null;
   if (ok) for (const r of rows) r.w = r.value / total;
-  return { rows, total, ok, missing, absent };
+  return { rows, total, ok, missing, absent, ...(spl.length ? { spl } : {}) };
 }
 
 // ---------------- 기준 ranks (Part G 1-3) ----------------
