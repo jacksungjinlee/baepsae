@@ -35,6 +35,10 @@ export function DeckSummary({ deck, de, m, load }) {
   // the note under them (Jack, 2026-11-13): after a sale deck.vsSold ("판 금액까지 넣어서 비교했어요. 배당은 넣지 않았어요."),
   // with dividends only deck.vsNoDiv ("배당은 빼고 비교했어요.")
   const vsNote = both && hasSales ? C.deck.vsSold : both && hasDivs ? C.deck.vsNoDiv : null;
+  // Jack 12-03 (answer 10): when money went in or out after the comparison's start (a sale, or a purchase dated after the first
+  // purchase: k.flows, track.indexSince), the KOSPI figure follows those dates instead of KOSPI's plain change since the start:
+  // deck.vsFlow says so, right under the two boxes and before the note above. A portfolio bought on one date with no sale has none.
+  const flowNote = both && k.flows > 0 ? C.deck.vsFlow : null;
   useEffect(() => {
     if (m.noFx.length) warnOnce(`[v2] ${deck.id}: US purchases without an exchange rate (${m.noFx.join(", ")}): money put in and return left out`);
     if (m.cost != null && !k.ok) warnOnce(`[v2] ${deck.id}: KOSPI comparison left out (${k.why})`);
@@ -60,6 +64,7 @@ export function DeckSummary({ deck, de, m, load }) {
           </div>
         </div>
       )}
+      {C.deck.vsMine && flowNote && <Note data-ui-v2="vs-flow" data-flows={k.flows}>{flowNote}</Note>}
       {C.deck.vsMine && vsNote && <Note data-ui-v2="vs-note" data-why={hasSales ? "sold" : "divs"}>{vsNote}</Note>}
     </div>
   );

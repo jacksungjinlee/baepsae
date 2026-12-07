@@ -51,7 +51,8 @@
 //   record sells the same fraction of that stock's 코스피 units as of its shares, at the last close before its date. 코스피's
 //   gain is divided by the portfolio's own denominator (value at the start + buys this week), so both percentages answer the
 //   same question. A week with no buy or sale is the plain change, close of wkFrom to close of pxDate (both rows must be there).
-//   Dividends stay out of both, as in the portfolio's gain. The tile's words are unchanged ("코스피 {pct}").
+//   Dividends stay out of both, as in the portfolio's gain. The tile's words are unchanged ("코스피 {pct}"); with flows, weekly.jsx
+//   adds C.weekly.kospiFlow right under the tiles (Jack 12-03, answer 10).
 // 받은 배당 (weekDivs): dividend records of the week, the stocks taken out included, in won (USD at the record's own rate; one
 //   without a rate is counted in noFx, the approved tax.divNoFx line names the count).
 // 공시 (weekFilings): v19.6b's own cards (look.js issueCards · insiderCards · npsCards, the same rules: held stocks, 1억원, the
