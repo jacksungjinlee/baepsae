@@ -118,10 +118,49 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
       failure: market volatility is the day's data). The scene also needs three of them to
       have a dividend yield; the gate lets one must-have stock without dividend data through with a warning (Jack,
       11-05), so the scene fills a blank one in its own copy and says so in the log.
-    - **Not yet covered: 005930 itself.** About a dozen other scenes hold 삼성전자 as their ordinary stock and need its
-      beta and volatility (위험값 없음, 빠진 종목, 베타→수익률, 자동 설정, 한국 날짜, 주가기록 and others). If the gate ever
-      marks 005930 `pxBad` (one marked must-have only warns), those scenes fail and the publish is held (a 11-27 copy
-      with the mark: 127 / 166). Don't skip the check: tell Jack, and fix those scenes the way B안 picks its stocks.
+    - **005930 too (since #208, the same yes).** Other scenes hold 삼성전자 as their ordinary stock and read its beta and
+      volatility, or another number the app blanks for a marked stock (위험값 없음, 빠진 종목, 빠진 종목 전부, 베타→수익률, 없는 종목,
+      자동 설정, 미국 자기 날짜, 한국 날짜, 파일 불러오기's first stock, 국내 마지막 확인 종가's portfolio, 주가기록's unmarked comparison
+      stock, 고치는 중 안내's 주가 분해 check, 다시 읽은 뒤's comparison company). Each uses 005930 whenever `risk_ready` says the app uses its price,
+      beta and volatility (then the scene is exactly as before), else the next old-app built-in Korean common stock by market
+      cap that is `risk_ready` and also has the numbers that scene reads (`smoke_app.pick_plain`; the 주가 분해 picks also need
+      `decomp_numbers`, checked against `src/corp.jsx` by node), and says so the same three ways as B안 (`!! 알림 [scene] …
+      바꿔 담아 …`, a warning, the step summary). GitHub shows at most 10 warnings per step, so on a day 005930 itself is marked
+      (about 16 warnings) some swaps appear only in the step summary and the log, which always list every one (#208 review S2).
+      The checks themselves are unchanged. Scenes that look at 삼성전자 for
+      another reason (search, its name, its company page and card, the being-fixed lines, file and saved-portfolio round
+      trips) stay on it. A marked 005930 still counts toward the limit of 3. On a day with that note, read the reason it gives: a `pxBad` mark means the gate's mark
+      rows apply (a second marked must-have fails the gate); a blank beta or volatility on 005930 without a mark is the
+      pipeline, not the market.
+    - **An unconfirmed-split mark (`spNo`, #186) on a built-in that is not a must-have (since #208; Jack 12-07, answer 4:
+      "Yes for built-in stocks that aren't must-haves").** The old app treats it like
+      `pxBad`: no built-in values, beta and volatility left out, no 예시 가격 notice (`src/data.js` `mergeStocks`). The check
+      follows it: `example_price_stocks` expects no notice for such a stock while its price is today's, `risk_ready` never
+      picks it (so B안 and `pick_plain` swap it out, the note saying "공시로 확인하지 못한 분할 표시(spNo)"), and
+      `decomp_numbers` skips such a company as `src/corp.jsx` does. The limit of 3 counts it like a `pxBad` built-in, and the
+      run's note names each mark (warning title "발행 전 화면 검사 · 공시로 확인하지 못한 분할 내장 종목"). The gate only warns on
+      the mark (row 공시로 확인하지 못한 분할의 숫자 비움); the pipeline never marks a must-have stock.
+      **Must-have stocks keep the 11-28 rule** (Jack 12-07, answer 4: "Yes for built-in stocks that aren't must-haves.
+      Must-haves keep the 11-28 rule: an unconfirmed split on 삼성전자, NAVER or 카카오 stops the publish."). The must-haves
+      are the 11-28 rule's own list, `validate_data.KR_SPLIT_MUST`, which the check imports (never typed out): Jack's three
+      plus the gate's `MUST`, eight stocks today, all old-app built-ins: 005930 삼성전자, 035420 NAVER, 035720 카카오,
+      000660 SK하이닉스, 005380 현대차, 015760 한국전력, 105560 KB금융, 012450 한화에어로스페이스. It is the list of the gate row
+      필수 종목의 공시로 확인하지 못한 분할 and of the pipeline's `mark_split_nofile` and `kr_split_hide_guard`, which never mark
+      those stocks. Before the scenes, on fixed and real data alike, the check line `[필수 종목] 공시로 확인하지 못한 분할
+      표시(spNo)가 붙은 필수 종목이 없어요 …` fails if any of them carries `spNo` (`check_must_split`: `!! 필수 종목 분할 …` in
+      the log and a GitHub error naming the stock and its mark date), so the publish stops. The gate's stopping rows read
+      other records: 필수 종목의 공시로 확인하지 못한 분할 reads `splitsKr.nofile`, 분할 검사로 비운 종목 reads `splitBlank`; neither
+      reads `spNo` (the warning-only row 공시로 확인하지 못한 분할의 숫자 비움 does, and names it "필수 종목인데 spNo", but only
+      warns). So one shape is stopped only by this line: a must-have carrying `spNo`, its numbers kept, with no
+      `splitsKr.nofile` row: no gate row stops it, and main's check can pass it (#208 review: 카카오 marked that way, main
+      171 / 171, this check 171 / 172 on this line alone). The pipeline cannot make it, since it never marks a
+      must-have, so this is a second guard behind the gate. `pick_plain` never swaps a must-have away for `spNo` alone:
+      삼성전자's ordinary-stock scenes keep 삼성전자 and fail as on main. Only `pxBad` swaps it (Jack 11-27, answer 7); with both
+      marks the swap happens and the must-have line still fails. B안 (`pick_ready`, #200) still swaps a must-have carrying `spNo`
+      out of its four stocks (all four are must-haves), loudly; that day fails on the must-have line anyway. A failure here means something
+      marked a must-have even though the pipeline never does: find out what before anything else. If the split is real,
+      confirm the filing and add it to `KR_SPLIT_OVERRIDES` with its evidence, or fix the filing reader (see "Korean stock
+      splits" below).
     - `!! 확인 못 함` and `!! 알림` lines are on a green run, where nobody looks by default. The 09:13 morning check
       must report them to Jack: its instructions are extended for the warnings titled "발행 전 화면 검사 …" as an
       after-merge step of #106 (until that is done, nothing reads them).
