@@ -11094,6 +11094,63 @@ def scene_v196a_split_price(R, files, width=390):
     srv.shutdown()
 
 
+def scene_kr_bonus_line(R, files, width=390):
+    """#205 (Jack, 2026-12-03, answer 8): a Korean 무상증자 row of data.json splits ([code, 권리락 day, r], here 현대차 ×1.3 on
+    10-15, a test row) told by its receipt in splitsKr.rows (kind "bonus") shows rec.bonus above the stock's records, word for
+    word ("{date} 무상증자로 1주당 0.3주를 …"), never the split line (no "나뉘었어요"); a real split in the same file (삼성전자 2:1
+    on 10-20 with a split receipt, and SK하이닉스 ×1.3 on 10-20 whose receipt is a split one) keeps rec.split. 5 shares bought
+    before the 권리락 day read as 6.5 (same won); no page errors, no sideways scroll, no 12px text."""
+    S = f"kr bonus line {width}"
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splits"] = [["005380", "2026-10-15", 1.3], ["005930", "2026-10-20", 2], ["000660", "2026-10-20", 1.3]]
+    bonus = {"rule": "bonus", "dx": "2026-10-15", "dl": "2026-10-28", "dr": "2026-10-16", "x": 0.3, "m": 1.299, "tau": 0.003333, "px": 1.299, "shr": 1.299}
+    split = lambda t, r: [t, "2026-10-20", r, "split", "20261001000001", "doc", {"dl": "2026-10-20", "shr": r, "px": r, "rule": "split"}]
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [["005380", "2026-10-15", 1.3, "bonus", "20260925000001", "fric", bonus],
+                                                           split("005930", 2.0), split("000660", 1.3)]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]
+    krw = lambda i, t, q, px: {"id": i, "t": t, "qty": q, "price": px, "date": "2026-10-01", "ccy": "KRW"}
+    deck = {"id": "dbonus", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 1 / 3, "rules": band(1 / 3)}
+                         for t, nk in (("005380", "현대차"), ("005930", "삼성전자"), ("000660", "SK하이닉스"))],
+            "purchases": [krw("p1aaaaaa", "005380", 5, 260000), krw("p2aaaaaa", "005930", 10, 200000), krw("p3aaaaaa", "000660", 10, 1300000)]}
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    R_ = C["rec"]
+    assert R_["bonus"] == "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.", R_["bonus"]
+
+    def line(t):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sp = page.locator('[data-ui-v2="rec-split"]')
+        got = [sp.nth(i).inner_text() for i in range(sp.count())]
+        floor_ok(page, f"기록 시트 {t}")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-bonus-{t}-{width}.png"), full_page=True)
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        return got
+
+    def check():
+        page.locator('[data-holding="005380"]').wait_for(state="visible")
+        hy = page.locator('[data-holding="005380"]').inner_text()
+        assert "6.5주" in hy, hy                                                   # 5주 × 1.3 (넣은 돈 130만원 그대로)
+        got = line("005380")
+        assert got == [fillp(R_["bonus"], date=mdtext("2026-10-15"), x="0.3")], got
+        assert "나뉘었어요" not in got[0] and "합쳐졌어요" not in got[0]
+        assert line("005930") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="2")]
+        assert line("000660") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="1.3")]   # 분할 영수증 · 같은 배율이어도 분할 줄
+    R.check(page, S, "무상증자 줄 (영수증 bonus) 은 rec.bonus 그대로 · 분할 줄은 rec.split 그대로 · 5주 → 6.5주", check)
+    ctx.close()
+    srv.shutdown()
+
+
 def scene_split_round(R, files, width=390, app=None):
     """Track 2 audit 1.1 (2026-11-24) and #184 review round 1: a split whose ratio leaves a fraction of a 1/10,000 share
     (data.json's 듀폰 DD 1:3 · 유니레버 UL 8:9; here AMZN · MSFT · NVDA · AAPL 1:3 on 10-20, test rows) with records saved
@@ -17927,6 +17984,7 @@ def main():
                    lambda: scene_v196a_sold_out(R, files, 1280),                                            # 같은 장면, PC (Jack 11-13: 다 판 종목 줄)
                    lambda: scene_v196a_split_price(R, files, 390),                                          # v19.6a 리뷰 3차: 분할 사이의 빈 가격
                    lambda: scene_split_round(R, files, 390),                                                # audit 1.1: 1/10,000 주로 안 나뉘는 분할
+                   lambda: scene_kr_bonus_line(R, files, 390),                                              # #205 무상증자 기록 줄 (Jack 12-03 답 8)
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기
