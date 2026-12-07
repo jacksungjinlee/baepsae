@@ -5,7 +5,9 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-03 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
+
+**Approved test edits merge without asking (branch `claude/approved-test-edits`, 2026-12-07; CLAUDE.md only):** Jack's yes of 12-07 added to CLAUDE.md § GitHub process › Tests and checks, verbatim: "A test edit that only makes a test accept text or behaviour Jack has already approved, exactly where it was approved, is not loosening. List it under 안전 규칙 변경 and merge without asking." Why: #212 (a test made to accept #181's approved line exactly where #181 draws it) waited four days for a yes and held every pull request's CI. Anything a test edit would accept beyond the approved text or behaviour, or in another place, is still loosening (category 2). **Next:** review and merge.
 
 **Korean split problems blank the stock themselves (#211, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
 change, no new wording; live once it merges, from the next publish):** Jack's answer 4 of 12-03 (verbatim): "(a) and (b): the check

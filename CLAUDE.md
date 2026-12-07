@@ -135,6 +135,8 @@ Tests and checks:
 - Any other edit to an existing test or a `validate_data.py` threshold (what it expects, counts or compares, or its
   fixture) is listed by name under **안전 규칙 변경**. If it would now accept anything it used to reject, it is loosening
   (category 2). The emergency rule's repairs to tests that fail only because of the date still go ahead as that rule says.
+- Approved behaviour (Jack, 2026-12-07): "A test edit that only makes a test accept text or behaviour Jack has already
+  approved, exactly where it was approved, is not loosening. List it under 안전 규칙 변경 and merge without asking."
 - A change to this file that removes or relaxes a rule is category 2 too.
 - When unsure, ask.
 
