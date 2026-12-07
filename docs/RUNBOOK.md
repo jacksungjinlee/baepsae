@@ -3911,7 +3911,9 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     rest of the stock, `missing.spNo` keeps naming it on the card while the two boxes show (name only, one line with the held ones:
     `tracking.jsx` `spLine`), and the notes under the boxes count only the records compared (#214's `deck.vsFlow` too: such a sale is no flow). Next (not built): typing the shares
     held now ("지금 갖고 있는 주식 수", Jack 12-07) to bring the stock back. A holding bought only on or after that
-    day, or sold out before it, counts as before. 내 수익 and 이번 주 정리 leave a stock out whole: when any set of its records
+    day, or sold out before it, counts as before. Rare case (review 12-07): a stock sold after the day, taken out with 빼기, then bought
+    again after the day: the card's totals count the new position, while the comparison and 내 수익 still leave the stock out and the
+    `missing.spNo` line names it (it reads as if the totals left it out too). 내 수익 and 이번 주 정리 leave a stock out whole: when any set of its records
     held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
     out (#213 review). 팔았어요's result card keeps its 산 가격보다 row with "–" for a sale dated on or after the day, the line under it.
     The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
