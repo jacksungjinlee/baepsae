@@ -1654,7 +1654,12 @@ def http_px_alt(data, px, fetch=_yahoo_day_close, sleep=time.sleep, workers=4, s
             keep(code, "dis", dv, yv)
     try:
         with ThreadPoolExecutor(max_workers=workers) as ex:     # with: 묻는 중인 요청이 끝날 때까지 기다려요 (남는 스레드 없음)
-            list(ex.map(one, order))
+            # 2026-12-07: 일하는 함수(one)가 한 종목에서 멈춰도 나머지 종목은 모두 물어요 — 늘 같게. ex.map 은 그 순간 아직 시작하지 않은 종목을
+            # 취소했는데, 몇 종목이 남는지가 스레드 순서에 달려 있었어요 (test_review3 …worker_crashed 가 가끔 실패). 멈춘 종목은 기록이
+            # 없어서 예전처럼 확인하지 못한 것으로 세요. 멈춘 오류는 종목 순서대로 err 맨 앞에 남겨요 (예전 꼴 그대로 · 다섯 칸에 묻히지 않게).
+            futs = [ex.submit(one, item) for item in order]
+            crashed = [f"{type(e).__name__}: {str(e)[:80]}" for e in (f.exception() for f in futs) if e is not None]
+        errs[:0] = crashed
     except Exception as e:                       # 관문은 네트워크 때문에 멈추지 않아요 — 확인 못 함으로 실패해요
         errs.append(f"{type(e).__name__}: {str(e)[:80]}")
     # 2026-11-21: 거절로 멈췄을 때만 거절 종목을 따로 세요 (no · net 에서 빼요). 멈추지 않았으면 no · net 은 예전 그대로예요.
