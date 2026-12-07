@@ -11,6 +11,8 @@ import { NO_NEW_MONEY } from "./rules.js";
 import { pfRows } from "./pf.js";
 import { ledger, recordSets, kospiMirror } from "./lots.js";
 import { dayShare, dayParts, dayTotal, DAY_WHY } from "./dayshare.js";
+import { spNoDate } from "./fix.js";
+import { spSet, spStocks } from "./spheld.js";
 
 export const GROUP_MIN = 5;           // 같은 업종 점 띠: a real industry group with at least 5 members in the same market
 export const TOGETHER_SHARE = 0.8;    // "같은 업종이 다 같이 빠졌어요": the stock fell and at least 80% of its group fell
@@ -44,6 +46,10 @@ export function purchaseWon(p, planFx) {
 //   v19.0c: a held stock missing from today's data altogether is left out of every total (value, cost, return) and
 //   listed in absent ([{ t, nk, cls, cost }], cost = its remaining money put in, null without a won cost); the screens
 //   say so with the "빼고 계산했어요" line. Every other stock must still have a price.
+//   #186 follow-up (Jack, 2026-12-03, answer 9): a held stock bought before a split no filing confirms (rules.js de.spl, spheld.js) is left
+//   out of every total the same way and listed in spl (only when there is one; [{ t, nk, cls, cost }]: cost as for absent, null when a
+//   sale dated on or after the split took part of it at the old count): the screens say so with Jack's "공시로 확인하지 못한 종목 … 빼고
+//   계산했어요" line (missing.spNo).
 export function deckMoney(deck, de, ctx) {
   if (!de || !de.ok || !ctx) return { ok: false, why: "day" };
   if (de.imported) return importedMoney(deck, ctx);
@@ -52,17 +58,19 @@ export function deckMoney(deck, de, ctx) {
 
 function builtMoney(deck, de, ctx) {
   const gone = new Set(de.absent || []);
+  const sp = new Set(de.spl || []);
   const absentOf = () => de.holdings.filter((x) => gone.has(x.t)).map((x) => ({ t: x.t, nk: x.nk, cls: x.cls, cost: heldCost(deck, x.t) }));
+  const splOf = () => de.holdings.filter((x) => sp.has(x.t)).map((x) => ({ t: x.t, nk: x.nk, cls: x.cls, cost: splCost(deck, x.t, ctx) }));
   // the missing stocks are named even when the totals cannot be made (never silent)
-  const noPrice = () => ({ ok: false, why: "price", ...(gone.size ? { absent: absentOf() } : {}) });
+  const noPrice = () => ({ ok: false, why: "price", ...(gone.size ? { absent: absentOf() } : {}), ...(sp.size ? { spl: splOf() } : {}) });
   if (!de.weights || !(de.weights.ok || de.weights.paused)) return noPrice();
   // a sold-out holding the band rules read with 0 shares (rules.SOLD_OUT_BANDS "spec" · "own") holds no money: not in the totals
   const zero = new Set(de.holdings.filter((x) => x.qty === 0).map((x) => x.t));
-  const held = new Set(de.holdings.filter((x) => !gone.has(x.t) && !zero.has(x.t)).map((x) => x.t));
+  const held = new Set(de.holdings.filter((x) => !gone.has(x.t) && !sp.has(x.t) && !zero.has(x.t)).map((x) => x.t));
   const per = {};
   let value = 0;
   for (const x of de.holdings) {
-    if (gone.has(x.t) || zero.has(x.t)) continue;
+    if (gone.has(x.t) || sp.has(x.t) || zero.has(x.t)) continue;
     const s = ctx.byT.get(x.t);
     const px = s ? priceWon(s, ctx.fx) : null;
     if (!(px > 0) || !(x.qty > 0)) return noPrice();
@@ -88,8 +96,18 @@ function builtMoney(deck, de, ctx) {
   const cost = noFx.length ? null : Object.values(per).reduce((a, r) => a + r.cost, 0);
   const ok = cost != null && cost > 0;
   const absent = absentOf();
-  if (!held.size) return { ok: false, why: "absent", absent };   // every held stock is missing from today's data: no totals
-  return { ok: true, value, cost: ok ? cost : null, gain: ok ? value - cost : null, ret: ok ? value / cost - 1 : null, start, per, noFx, absent };
+  const spl = splOf();
+  // every held stock is missing from today's data (or left out for an unconfirmed split): no totals
+  if (!held.size) return { ok: false, why: !gone.size && sp.size ? "spl" : "absent", absent, ...(spl.length ? { spl } : {}) };
+  return { ok: true, value, cost: ok ? cost : null, gain: ok ? value - cost : null, ret: ok ? value / cost - 1 : null, start, per, noFx, absent, ...(spl.length ? { spl } : {}) };
+}
+// The money put in shown beside a stock left out for a split no filing confirms (the missing line's "이름 금액" shape): its remaining cost,
+// unless a sale dated on or after the split day took a part of it at the old count (then that cost is not known: the name only).
+function splCost(deck, t, ctx) {
+  const s = ctx && ctx.byT ? ctx.byT.get(t) : null;
+  const d = spNoDate(s, ctx && ctx.coByT ? ctx.coByT.get(t) || null : null);
+  if (d == null || (deck.sales || []).some((x) => x && x.t === t && (d === "" || typeof x.date !== "string" || x.date >= d))) return null;
+  return heldCost(deck, t);
 }
 // The remaining won cost of a stock's open lots (lots.js), dollar-only lots at today's rate; null when any is unknown.
 function openCost(L, fx) {
@@ -113,9 +131,11 @@ function openCost(L, fx) {
 function importedMoney(deck, ctx) {
   const v = pfRows(deck, ctx);
   const absent = v.rows.filter((r) => r.absent).map((r) => ({ t: r.t, nk: r.nk, cls: r.cls, cost: null }));
-  const live = v.rows.filter((r) => !r.absent);
-  if (!live.length) return { ok: false, why: "absent", absent };
-  if (live.some((r) => !(r.value > 0))) return { ok: false, why: "price", ...(absent.length ? { absent } : {}) };
+  // #186 follow-up: a row bought before a split no filing confirms (pf.pfRows spl) is left out and listed the same way
+  const spl = v.rows.filter((r) => r.spl).map((r) => ({ t: r.t, nk: r.nk, cls: r.cls, cost: null }));
+  const live = v.rows.filter((r) => !r.absent && !r.spl);
+  if (!live.length) return { ok: false, why: !absent.length && spl.length ? "spl" : "absent", absent, ...(spl.length ? { spl } : {}) };
+  if (live.some((r) => !(r.value > 0))) return { ok: false, why: "price", ...(absent.length ? { absent } : {}), ...(spl.length ? { spl } : {}) };
   const per = {}, noAvg = [];
   let value = 0, cost = 0, usdToday = false;
   for (const r of live) {
@@ -129,7 +149,7 @@ function importedMoney(deck, ctx) {
   }
   const ok = cost != null && cost > 0;
   return { ok: true, imported: true, value, cost: ok ? cost : null, gain: ok ? value - cost : null, ret: ok ? value / cost - 1 : null, start: null, per,
-    noFx: [], noAvg, usdToday, frozen: live.filter((r) => r.frozen).map((r) => ({ nk: r.nk, date: r.date })), absent };
+    noFx: [], noAvg, usdToday, frozen: live.filter((r) => r.frozen).map((r) => ({ nk: r.nk, date: r.date })), absent, ...(spl.length ? { spl } : {}) };
 }
 
 // The remaining money put in for one held stock (won: lots.js), or null when any of its lots has no won cost.
@@ -139,13 +159,34 @@ export function heldCost(deck, t) {
   return openCost(L, null);
 }
 
-// The deck without the held stocks missing from today's data (for the KOSPI comparison over the same money).
-export function withoutAbsent(deck, de) {
-  const gone = new Set((de && de.absent) || []);
+// The deck without the held stocks missing from today's data (for the KOSPI comparison over the same money), nor those left out for a split
+// no filing confirms (#186 follow-up: rules.js de.spl). Those (spWhole: de.spl, and spT, the stocks 내 수익 leaves out whole for that:
+// spOut) leave whole, all or nothing per stock as 내 수익 (#213 review, 2026-12-07): their history entries too, where 포트폴리오에서 빼기
+// or 종목 바꾸기's 빼기 (store.js withoutHolding) kept their sales, counted at the old number of shares. A missing stock's history entry
+// stays, as before. Without any such stock the deck comes back as it was.
+export function withoutAbsent(deck, de, spT = null) {
+  const whole = spWhole(de, spT);
+  const gone = new Set([...((de && de.absent) || []), ...(whole || [])]);
   if (!gone.size || !deck) return deck;
   const not = (r) => !(r && gone.has(r.t));
   return { ...deck, purchases: (deck.purchases || []).filter(not), ...(Array.isArray(deck.sales) ? { sales: deck.sales.filter(not) } : {}),
-    ...(Array.isArray(deck.divs) ? { divs: deck.divs.filter(not) } : {}), holdings: (deck.holdings || []).filter(not) };
+    ...(Array.isArray(deck.divs) ? { divs: deck.divs.filter(not) } : {}), holdings: (deck.holdings || []).filter(not),
+    ...(whole && Array.isArray(deck.history) ? { history: deck.history.filter((e) => !(e && whole.has(e.t))) } : {}) };
+}
+// The stocks the comparison leaves out whole for a split no filing confirms: rules.js de.spl (held now, over the day) and spT. null: none.
+export function spWhole(de, spT = null) {
+  const s = new Set([...((de && de.spl) || []), ...(spT instanceof Set ? spT : [])]);
+  return s.size ? s : null;
+}
+// spT for a portfolio: the stocks 내 수익 leaves out whole for a split no filing confirms (spheld.spStocks of every record set, its history
+// entries included, with the screen's ctx: the one the daily check read).
+export const spOut = (deck, ctx) => spStocks(recordSets(deck), (set) => spSet(set, ctx));
+// 포트폴리오's 내 포트폴리오 · 코스피 (tracking.jsx DeckSummary): indexSince over the money the totals count (withoutAbsent), each held stock's
+// value the daily check's own (m: deckMoney). load: today's files (macro idxHist.KOSPI, data pxDate) · spT: spOut (null: none, as before).
+export function deckVsKospi(deck, de, m, load, spT = null) {
+  const idx = load && load.macro && load.macro.idxHist ? load.macro.idxHist.KOSPI : null;
+  if (!(m && m.cost != null) || !idx) return { ok: false, why: idx ? "cost" : "noIndex" };
+  return indexSince(withoutAbsent(deck, de, spT), idx, load.data.pxDate, (t) => (m.per[t] ? m.per[t].value : null));
 }
 
 // ---------------- KOSPI over the same dates ----------------
@@ -181,7 +222,9 @@ export function validRows(idx) {
 // Dividends stay out of both sides. A stock taken out (history) counts with what was sold before it left.
 //   valueOf(t): today's won value of t's held shares (evaluateDeck's own value; null = unknown). Without it (a deck with no
 //   sale), each held stock's value is not needed only when there is nothing held: callers pass it.
-// -> { ok: true, ret (KOSPI), mine, start, end } | { ok: false, why }
+//   flows (Jack 12-03, answer 10; lots.kospiMirror withFlows): how many times money went in or out after the start (a sale, a later
+//   purchase of a stock still held); above 0, 포트폴리오 says under the two boxes that KOSPI follows those dates (C.deck.vsFlow).
+// -> { ok: true, ret (KOSPI), mine, start, end, flows } | { ok: false, why }
 export function indexSince(deck, idx, pxDate, valueOf = null) {
   const rows = validRows(idx);
   if (!rows) return { ok: false, why: "noIndex" };
@@ -189,9 +232,9 @@ export function indexSince(deck, idx, pxDate, valueOf = null) {
   if (!pxDate || end[0] !== pxDate || idx.asOf !== pxDate) return { ok: false, why: "end" };
   const sets = recordSets(deck).filter((x) => x.history || (deck.holdings || []).some((h) => h && h.t === x.t)
     || ["purchases", "sales"].some((k) => (deck[k] || []).some((r) => r && r.t === x.t)));
-  const k = kospiMirror(sets, rows, end, valueOf || (() => null), closeBefore);
+  const k = kospiMirror(sets, rows, end, valueOf || (() => null), closeBefore, true);
   if (!k.ok) return k;
-  return { ok: true, ret: k.kospi, mine: k.mine, start: k.start, end: k.end };
+  return { ok: true, ret: k.kospi, mine: k.mine, start: k.start, end: k.end, flows: k.flows };
 }
 
 // ---------------- today's move of the whole deck ----------------
@@ -208,7 +251,9 @@ export function indexSince(deck, idx, pxDate, valueOf = null) {
 // -> { pct, amount (won), mixed (some shares were bought on or after the price date) } | null
 export function deckDayMove(de, deck = null, pxDate = de ? de.pxDate : null) {
   if (!de || !de.ok || !de.weights || !(de.weights.ok || de.weights.paused) || !de.holdings.length) return null;
-  const gone = new Set(de.absent || []);           // v19.0c: missing from today's data, left out like every other total
+  // v19.0c: missing from today's data, left out like every other total; #186 follow-up: so is a holding bought before a split no filing
+  // confirms (rules.js de.spl: its count is on the old basis)
+  const gone = new Set([...(de.absent || []), ...(de.spl || [])]);
   // v19.6a (verification nit): a holding sold out and kept (0 shares, rules.SOLD_OUT_BANDS "spec" · "own") holds no money:
   // left out, so its d1 (none, or a US stock's) never blanks the portfolio's 오늘
   const live = de.holdings.filter((x) => !gone.has(x.t) && x.qty !== 0);

@@ -18,6 +18,7 @@
 // No money here is rounded: the screens round once, and the rows they add up (내 수익) are rounded before they are added.
 import { UNIT, importedUnits, splitsOf, splitDateOf, VIEW_SPLITS, okSplit, sameSplit, heldUnits, unitEvents, belowZeroEach } from "./held.js";
 import { deckProblem, problemText } from "./store.js";
+import { spStocks } from "./spheld.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const pos = (x) => isNum(x) && x > 0;
@@ -447,9 +448,15 @@ export function fxSplit(ledgers, pxOf, fx) {
 // Stocks taken out (history entries) count with what was sold before they left: their unsold shares leave with their
 // cost (A.3), so with their KOSPI units.
 // sets: [{ recs, ctx, t, history }] · valueOf(t): today's won value of t's held shares (null: unknown).
-// -> { ok: true, mine (null when a held stock's value is unknown), kospi, start, end, putIn } | { ok: false, why }
-export function kospiMirror(sets, rows, end, valueOf, closeBefore) {
+// withFlows (track.indexSince; Jack 12-03, answer 10): the result also carries flows, how many times money went in or out after
+// the comparison's start: every sale, and every purchase of a stock still in the portfolio dated after the first such purchase (a
+// stock taken out without a sale adds nothing to either side). flows 0: the KOSPI side is exactly KOSPI's plain change from the
+// close before that first purchase. Without withFlows the result is unchanged (no flows key), and no number depends on it.
+// -> { ok: true, mine (null when a held stock's value is unknown), kospi, start, end, putIn[, flows] } | { ok: false, why }
+export function kospiMirror(sets, rows, end, valueOf, closeBefore, withFlows = false) {
   let putIn = 0, now = 0, kNow = 0, kSold = 0, start = null, mineKnown = true;
+  let sold = 0;                                             // sales counted (flows)
+  const buyDates = [];                                      // purchase dates of the stocks still in the portfolio (flows)
   for (const { recs, ctx, t, history } of sets) {
     const L = ledgerWithEvents(recs, t, ctx);
     if (!L) continue;
@@ -468,10 +475,11 @@ export function kospiMirror(sets, rows, end, valueOf, closeBefore) {
         held += e.u;
         put += won;
         if (start == null || e.date < start) start = e.date;
+        if (!history) buyDates.push(e.date);
         continue;
       }
       // a sale the count reads as 0 units after every share was sold (#184 round 2): its money, no KOSPI units
-      if (!(held > EPS_U) && e.u === 0 && e.proceedsWon != null) { soldMoney += e.proceedsWon; continue; }
+      if (!(held > EPS_U) && e.u === 0 && e.proceedsWon != null) { soldMoney += e.proceedsWon; sold += 1; continue; }
       if (!(held > EPS_U)) return { ok: false, why: "sale" };
       if (e.proceedsWon == null) return { ok: false, why: "cost" };
       if (!DATE.test(e.date)) return { ok: false, why: "date" };
@@ -483,6 +491,7 @@ export function kospiMirror(sets, rows, end, valueOf, closeBefore) {
       units -= du;
       held -= e.u;
       soldMoney += e.proceedsWon;
+      sold += 1;
     }
     if (history) {
       // what was not sold left with its cost: only the sold part's money stays in
@@ -499,7 +508,12 @@ export function kospiMirror(sets, rows, end, valueOf, closeBefore) {
     kNow += units * end[1];
   }
   if (!(putIn > 0)) return { ok: false, why: "cost" };
-  return { ok: true, mine: mineKnown ? now / putIn - 1 : null, kospi: (kNow + kSold) / putIn - 1, start, end: end[0], putIn };
+  const out = { ok: true, mine: mineKnown ? now / putIn - 1 : null, kospi: (kNow + kSold) / putIn - 1, start, end: end[0], putIn };
+  if (withFlows) {
+    const first = buyDates.length ? buyDates.reduce((a, d) => (d < a ? d : a)) : null;
+    out.flows = sold + (first == null ? 0 : buyDates.filter((d) => d > first).length);
+  }
+  return out;
 }
 // The ledger with its events in order (purchases with their won cost, sales with their won proceeds) for kospiMirror.
 function ledgerWithEvents(recs, t, ctx) {
@@ -559,6 +573,12 @@ export const RETURNS_EXACT = true;
 //           which also says 원금 and 수익률 were not computed, so cost is null then)
 //   absent  a held stock missing from today's data; noPrice a held stock in the data without a price today: both left out
 //           and named on screen with the approved missing-stock line (round-1 review: never console only)
+//   spl     (#186 follow-up; Jack, 2026-12-03, answer 9; only when there is one: otherwise the result is main's, key for key) a stock
+//           with records that held shares over a split no filing confirms (q.spl(set) -> true for one of its record sets: spheld.js,
+//           given by the screen): from that day on they count the old number of shares, so the whole stock leaves, every set of its
+//           records (all or nothing per stock in either RETURNS_PARTIAL state: its sales after that day are off too, and a position
+//           bought again after the day once the old one was taken out leaves with it, so the line that names it is true: #213 review),
+//           named with his line (missing.spNo)
 // Rows: held (가진 종목, unrealized), sold (판 종목, realized; a stock taken out keeps them, A.3), divs (받은 배당, after tax).
 // cost (산 금액 전체): the won cost of every lot of the counted stocks, shares sold later included; a stock taken out counts
 // with the cost its sales removed (its unsold shares left with their cost, A.3); dollar-only lots at today's rate ([Q11]).
@@ -570,10 +590,15 @@ export function returnsOf(deck, q, opts = {}) {
   const out = { held: 0, sold: 0, divs: 0, cost: 0, n: 0, noAvg: [], noFx: [], absent: [], noPrice: [], soldOut: 0,
     heldAny: false, soldAny: false, divAny: false, usdOnly: false, usdOnlySold: false, partial: false, ledgers: [] };
   const name = (k, t) => { if (!out[k].includes(t)) out[k].push(t); };
-  for (const set of recordSets(deck)) {
+  const sets = recordSets(deck);
+  // the stocks one of whose record sets held shares over a split no filing confirms: every set of them leaves (per stock, not per set;
+  // spheld.spStocks, the rule 포트폴리오's 내 포트폴리오 · 코스피 reads too)
+  const splT = typeof q.spl === "function" ? spStocks(sets, q.spl) : null;
+  for (const set of sets) {
     const L = ledger(set.recs, set.t, set.ctx);
     if (!set.history) out.ledgers.push(L);
     if (!L.lots.length && !L.sales.length && !L.divs.length && !L.putIn.unknown && !(L.putIn.won > 0)) continue;   // planned, never bought
+    if (splT && splT.has(set.t)) { if (!out.spl) out.spl = []; name("spl", set.t); continue; }   // held over an unconfirmed split: left out, named
     const usdRate = L.ccy === "USD" ? (pos(q.fx) ? q.fx : null) : 1;
     for (const s of L.sales) if (s.gain == null) out.soldOut += 1;
     // what is known of this stock, part by part

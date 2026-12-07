@@ -864,7 +864,8 @@ export function withConfirm(data, deckId, item, answer, today, ts = null) {
 
 // 포트폴리오에서 빼기 (v19.0c): the store without one stock of one portfolio — its holding, its purchases, its imported row
 // and its answers to 확인 필요. Pure: the caller saves it, and only when the user tapped the button (the screen offers it
-// only for a stock missing from today's data). The portfolio itself stays, even with no stock left. null = nothing to remove.
+// only for a stock missing from today's data, and since 2026-12-07 (Jack, answer 3 on #213) for a holding bought before a split no
+// filing confirms whose weights wait). The portfolio itself stays, even with no stock left. null = nothing to remove.
 // v19.6 A.3: when the stock has any sale or dividend, its records move into the portfolio's history instead of going
 // away (내 수익 keeps its realized gains and dividends); with none, the old behaviour stays.
 // With today's date the portfolio also keeps a removal mark { t, at, ts } (removed), so another tab's older copy that

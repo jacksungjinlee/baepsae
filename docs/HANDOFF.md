@@ -9,6 +9,36 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 **Approved test edits merge without asking (#215, branch `claude/approved-test-edits`, 2026-12-07; CLAUDE.md only; merged 12-07):** Jack's yes of 12-07 added to CLAUDE.md § GitHub process › Tests and checks, verbatim: "A test edit that only makes a test accept text or behaviour Jack has already approved, exactly where it was approved, is not loosening. List it under 안전 규칙 변경 and merge without asking." Why: #212 (a test made to accept #181's approved line exactly where #181 draws it) waited four days for a yes and held every pull request's CI. Anything a test edit would accept beyond the approved text or behaviour, or in another place, is still loosening (category 2).
 
+**Holdings bought before an unconfirmed Korean split (#213, #186 follow-up B, branch `claude/kr-split-holdings`, 2026-12-04; 2.0 screens
+only, no pipeline or gate change; merged 12-07, live once deployed):** Jack's answer 9 of 12-03 (verbatim): "yes, without the comma: "주식 수가
+크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."
+A Korean stock marked `spNo` (a split no DART filing confirms) has no `splits` row, so 2.0's records keep the old share count: a
+holding whose records held shares over that day (`src/v2/spheld.js`) now has its value and gain blanked: "–" in that number's place
+with `co.spNo` (no comma now) under it (#213 review). It is left out of every total that holds it (내 수익: the whole stock, every set
+of its records), named with the new `missing.spNo` line where the missing-stock line goes (홈,
+오늘, 포트폴리오, 내 수익; 이번 주 정리 with its own left-out line); its weights wait as for a missing stock, and its row on 포트폴리오
+(both kinds) carries the missing row's 포트폴리오에서 빼기 button, the same removal (Jack, 2026-12-07, answer 3: "Keep the pause only if
+the same PR adds the remove button to that row; the screen already promises it."); after that tap (or 종목 바꾸기's 빼기) a sale kept in
+history stays out of 포트폴리오's 내 포트폴리오 · 코스피 as it does on 내 수익 (one rule, `spheld.js` `spStocks`), and the `missing.spNo`
+line keeps naming the stock while the comparison shows (#213 review, 12-07); that sale is not a flow for #214's line either. A holding bought only on or after that day counts
+as before (rare case, RUNBOOK: sold after the day, taken out, bought again: the totals count it, the comparison, 내 수익 and the line don't). Follow-up Jack asked for on 12-07 (a later PR, not built): let the user type the shares held now ("지금 갖고 있는 주식
+수"), which brings the stock back and ends the pause. The old app is unchanged. RUNBOOK § "A split without a filing", **Holdings**. **Next:**
+무상증자 (#205, as below).
+
+**코스피 line under the money-weighted comparisons (branch `claude/kospi-flow-line`, 2026-12-04; 2.0 screens only, Jack's line; #214; review no blocker; merged 12-07):** Jack's answer 10 of 12-03 (verbatim): "add \"코스피 수익률은 내 돈이 들어가고 나간 날짜에 맞춰 계산했어요.\" under the comparison, here and in 내 수익." Two copy keys with that one line: `weekly.kospiFlow` (이번 주 정리, right under the tiles, `data-ui-v2="weekly-kospi-flow"`, only when the 내 포트폴리오 tile shows 코스피 and weekly.js kospiWeek counted it with the week's buys and sales: `flows` above 0) and `deck.vsFlow` (포트폴리오, right under the 내 포트폴리오 / 코스피 boxes, before `deck.vsSold` / `deck.vsNoDiv`, `data-ui-v2="vs-flow"`, only when the boxes show and track.indexSince `flows` is above 0: every sale, plus every 샀어요 record of a stock still in the portfolio dated after the first purchase of a stock still in it (a stock taken out without a sale counts for neither); lots.kospiMirror counts them only when asked, `withFlows`, so its numbers and default result are unchanged). Tests: `tests/test_kospi_flow_line.py` (against a frozen copy of main's four files, `tests/fixtures/kospi_flow_before_a01740d/`) and the smoke_v2 scene `scene_kospi_flow` (390, 320, dark). No number changes; the old app is unchanged. **Next:** NIT 6, "판 금액까지 넣어서 비교했어요" when the only sale is a missing stock's (a later PR).
+**CI fix for #181's line (#212, branch `claude/watch-test-fcur`, 2026-12-04; tests only; merged 12-07):** the 12-04 publish is the first with #181's `fcurTot`, and `tests/test_watch_small_yield.py` (`[repo]`) failed on it for every PR: its frozen copy of main (5d12ef1, before #206) can't draw #181's converted-currency line. The test now runs twice: on the published file the frozen copy's 홈 rows get #181's line (its own `FcurTotLine`) exactly where #181 draws it, right after the hit line of a PBR condition on a converted PBR (31 rows today), and then everything is compared; on a copy with #181's numbers stripped as the old app strips them (`repair.js fcurTotStrip`) nothing is added. The test's sheets are drawn without `load` and its screens hold no US stock, so #181's sheet and screen lines are not compared there (#181's own tests cover them). Category 2 (it accepts a line it used to reject): Jack's yes of 12-07 ("1. Yes."); merged 12-07. **Next:** #180 (dry run 3), #205 무상증자 switch-on, #186 follow-up B, then the 코스피 line (answer 10).
+
+**소액주주 yield switched on (#210, branch `claude/small-yield-on`, 2026-12-03; app only; merged 12-07):** Jack 12-03, answer 7 (verbatim): "label
+"소액주주 기준"; line "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요."" (his edit: "1주 배당" →
+"1주당 배당금"). `src/v2/smallcfg.js` `SMALL_YIELD.on` is true and `C.co.div.smallBasis` · `smallLine` carry the two lines (approved rows in
+`docs/tasks/v18.3-approved-in-chat.md`). From the deploy, a 차등배당 company whose all-holder yield is hidden (TPC로보틱스, 048770, on the
+12-03 publish) shows its 소액주주 yield labelled "소액주주 기준" with the line: the company page's 배당 tile and 배당 tab, 두 종목 비교, and
+관심 종목's 배당수익률 condition (#206). 예전 뱁새, 종목 순위, 내 기준으로 찾기 and plans are unchanged. Four checks that pinned the
+switch off (three #183 tests and #206's smoke_v2 `scene_watch_small`) now pin it on with the approved words and one sets it off itself; `tests/test_v196c_watch.py`'s real-data leak check excepts
+exactly the labelled value as the chip shows it, for any stock the data marks as a 차등배당 payer (`dytSmall`; no stock named), planned in #206; a loosening, listed under 안전 규칙 변경: Jack 12-07, answer 7 (verbatim): "No name-based exception. Accept the labelled 소액주주 yield for any company the data marks as a differential-dividend payer, so a second such company can never hold the publish." TPC's 요약 now shows its 소액주주 yield in the 배당 tile, but 내 기준과 맞는 정도 below
+still ranks 배당 by the all-holder yield and shows "배당 –" with no line (#210 review S2). Jack 12-07, answer 8: "Yes, ship now. Use "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이 달라서 순위에 넣지 않았어요." in the follow-up." **Next:** that follow-up PR (the line under TPC's 내 기준과 맞는 정도, plus a test that a second marked company passes the leak check). smoke_v2 `scene_watch_small` now checks the shipped build (on) and a throwaway build with the
+switch off.
+
 **DART quarter retry (#180, branch `claude/dart-quarter-retry`, 2026-11-24; reviews done, three dry runs green, the last on 12-04; merged 12-07, live from the next publish):** the 11-21 corp.json had every Korean TTM
 on 2026.2Q (2,244 companies, 3Q none) five days after the 3Q deadline: "not filed yet" answers from the deadline days (11-14 was a
 Saturday, legal deadline 11-16; DART's statement API lags filings) waited 7 days, so the top 100 never reached 70%. Now deadlines
@@ -23,8 +53,6 @@ rolled deadline. Round-3 review fixes in. The 11-24 publish moved to 3Q under th
 2026.3Q, 45 still on 2Q, 4 on 1Q), so this is for the next deadlines; 3Q's window stays open to 12-07. **Next:** the first live run after the merge re-asks still-missing statements only inside a deadline's window; the next window opens after the
 4Q/annual deadline. RUNBOOK "DART: asking
 again after a filing deadline".
-
-**CI fix for #181's line (#212, branch `claude/watch-test-fcur`, 2026-12-04; tests only; merged 12-07):** the 12-04 publish is the first with #181's `fcurTot`, and `tests/test_watch_small_yield.py` (`[repo]`) failed on it for every PR: its frozen copy of main (5d12ef1, before #206) can't draw #181's converted-currency line. The test now runs twice: on the published file the frozen copy's 홈 rows get #181's line (its own `FcurTotLine`) exactly where #181 draws it, right after the hit line of a PBR condition on a converted PBR (31 rows today), and then everything is compared; on a copy with #181's numbers stripped as the old app strips them (`repair.js fcurTotStrip`) nothing is added. The test's sheets are drawn without `load` and its screens hold no US stock, so #181's sheet and screen lines are not compared there (#181's own tests cover them). Category 2 (it accepts a line it used to reject): Jack's yes of 12-07 ("1. Yes."); merged 12-07. **Next:** #180 (dry run 3), #205 무상증자 switch-on, #186 follow-up B, then the 코스피 line (answer 10).
 
 **Korean split problems blank the stock themselves (#211, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
 change, no new wording; live once it merges, from the next publish):** Jack's answer 4 of 12-03 (verbatim): "(a) and (b): the check
@@ -64,18 +92,17 @@ other 11-27 answers come next. Also queued: the old app's loads (`baepsae.html`:
 
 **이번 주 정리: 코스피 over the same money (#204, branch `claude/weekly-kospi-flows`, 2026-11-28; app only, no new words; merged and deployed 12-03; its test edits have Jack's yes, 12-03 answer 1):** Track 2 audit 4.1, Jack's 11-27 answer 13 ("Yes, same money flows"). The 내 포트폴리오 tile's "코스피 {pct}" was 코스피's plain week (close of `wkFrom` to close of `pxDate`) next to a portfolio % that counts the week's buys and sales. Now `weekly.js` `weekMoney` keeps, per counted record set, its start value and share units and its counted buys and sales with their won amounts and held.js units (`money.legs`), and `kospiWeek` runs 내 수익's rule (v19.6a A.5 [Q4], `lots.kospiMirror`) on them: the start value is a lot bought at `wkFrom`'s close; a buy's won amount buys 코스피 at `kospiBefore`'s close; a sale sells the same fraction of that stock's 코스피 units as of its shares, so the 코스피 side never goes below zero and a sale never hides 코스피. `kospiBefore` is `track.closeBefore`'s rule (the close strictly before the record's date: a record saved with the price left empty carries that close), never before `wkFrom`'s row nor after `pxDate`'s, and a Korean trading day without its row in between is a missing close (why `flow`, never a neighbour's close). The gain is over the portfolio's own denominator (start + buys); dividends stay out of both; no flows gives exactly the old number. For a portfolio made this week the card and 내 수익 now agree (11-27 data: −3.2% · 코스피 +0.9% on both). `flow`, `sum` and `units` (guards) leave 코스피 out like today's misses, console only. Round 1 (two reviewers) found two blockers, both fixed: the record's own close (on-or-before) put 코스피 a day off the portfolio, and the won-out sale rule hid 코스피 (`over`) when a user sold most of a portfolio after beating it. Test edits with Jack's yes (12-03, answer 1; PR's 안전 규칙 변경): `tests/test_v196e_weekly.py` hand-worked week (WORKED gains 코스피 rows 11-17/18/19 on a copy; 2.0 → 1.584, "코스피 +2.0%" → "+1.6%"), `tests/smoke_v2.py` `scene_v196e` (its data gains the week's daily 코스피 rows on a copy; "코스피 +2.5%" → "+2.7%") and `scene_v196e_states` (the same rows on its 11-09-week copies, so it renders 코스피 as before). New `tests/test_weekly_kospi_flows.py` and scene `scene_v196e_kospi`. **Follow-ups, not in #204:** `flow` hides 코스피 without a screen line and the gate checks only the 코스피 row count (Opus S1: a warn-only gate row or a line for Jack); `tradedays.js` ends 2027-12-31 (after that a holiday reads as a missing close; the RUNBOOK's December update). **After it merges:** the 11-23 week's card is live until Tuesday 12-01's publish; a seeded test portfolio with a mid-week buy should show 코스피 at the same-money value.
 
-**관심 종목 and the 소액주주 yield (#206, branch `claude/watch-small-yield`, 2026-11-28; app only, behind #183's switch, no screen changes today):**
+**관심 종목 and the 소액주주 yield (#206, branch `claude/watch-small-yield`, merged 2026-12-03; app only, behind #183's switch, on with #210):**
 Jack 11-27, answer 14: "Yes, use the 소액주주 yield where it exists (관심 종목 배당수익률 condition), labelled as such." Built behind
-`src/v2/smallcfg.js` `SMALL_YIELD.on` (false) and `C.co.div.smallBasis` · `smallLine` (null; the label "소액주주 기준" and the line are
-still waiting for Jack word for word). Once both are set: `watch.js` `watchValue(s, "dyAtLeast")` reads `dytSmall` for a Korean stock
+`src/v2/smallcfg.js` `SMALL_YIELD.on` and `C.co.div.smallBasis` · `smallLine` (Jack's label and line of 12-03, answer 7, set by #210). With both set: `watch.js` `watchValue(s, "dyAtLeast")` reads `dytSmall` for a Korean stock
 whose all-holder yield (`dytOf`) is blank and whose 소액주주 yield the company page shows (`divSmallView`; `watchSmall`), never beside an
 all-holder yield, rounded as the chip shows it; met / not, the `hitAt` mark and 홈's 관심 종목 조건 row use that value (stale data or an
 earlier close: shown, never judged, like any yield; no exact data: blank). The chip, the condition sheet and 홈's row say
 "{y} · 소액주주 기준" (홈: "… 지금 0.2% · 소액주주 기준이에요.", the label only: a one-line notice whose tap opens the card); the card shows
 the line once where its reason lines go, instead of the dataHidden line, and the sheet once under the 배당수익률 field (#206 review S2);
-the console names those stocks. Off (shipped) or either line null: identical to main for every stock
+the console names those stocks. Off or either line null: identical to main for every stock
 (`tests/test_watch_small_yield.py` against main's watch.js · watch.jsx, fixture `watch_before_small_5d12ef1`; smoke_v2
-`scene_watch_small` 390 · 1280, a throwaway build with the switch on and the proposed lines, and the shipped build). One existing test
+`scene_watch_small` 390 · 1280, a throwaway build with the switch on and the proposed lines, and the shipped build; since #210 the shipped build has it on and the throwaway build has it off). One existing test
 edited in its own commit, **Jack's yes 12-03 (answer 2)**: `tests/test_smallholder_app.py` (#183) expected 관심 종목 to keep the dataHidden line
 with the switch on; it now expects the label and the line (answer 14). **For the switch-on PR, on purpose:**
 `tests/test_v196c_watch.py::test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline_blanks_stay_blank` counts a
@@ -99,7 +126,8 @@ only), NAVER 2018 · 카카오 2021 (numbers from the documents DART served on 1
 the list): must-have stock → FAIL row; 16+ that this run judged itself (`splitsKr.runNew`, never cached verdicts: a run that
 does not publish still saves the DART cache) → FAIL row (threshold from a backfill simulation; RUNBOOK has the way out); any other stock →
 `mark_split_nofile` blanks the numbers computed across it (same fields and windows as `pxBad`) and marks `spNo` · `spNoF`; 2.0 shows
-Jack's line "주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워 두었어요." where the price-history lines go; old app "–".
+Jack's line "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요." (no comma since his answer 9 of 12-03) where the
+price-history lines go, and in place of the value and gain of a holding bought before the day (#186 follow-up B); old app "–".
 **Fractions** (answer 11): merges and 5:2 splits publish; 팔았어요 takes a part of a share in 1/10,000 where a split left one
 (`held.js` `fracHeld`, exact per-record units; a Korean holding's shown count is the exact holding rounded once, so 1+1+1
 through a 1:3 merge shows and sells 1주). A halted merge whose two days fall in two runs stays in `splitsKr.dq`; a carried row's
@@ -406,8 +434,8 @@ read by anyone, so the first run may publish more; before the switch PR, read ea
 warns when a company joins that the previous publish lacked, listing its sentence). Expect in the first publish after it: the log line
 `소액주주 배당(차등배당 · dpsSmall · dytSmall)` with one "근거" line per company published (교보증권 and TPC로보틱스 at least, unless their
 basis check stops them) and that row WARN once, "새로 실은 회사". 예전 뱁새 gets no label (round 1: its yield is the report's own, never
-checked to be the 소액주주 rate). **Waiting for Jack:** the label "소액주주 기준" and the line "이 회사는 소액주주에게 배당을 더 줘요(차등배당).
-소액주주가 받는 1주 배당으로 계산했어요." (`src/v2/smallcfg.js` + `C.co.div.smallBasis` · `smallLine`). Whether 관심 종목 conditions
+checked to be the 소액주주 rate). **Approved and switched on 12-03** (answer 7): the label "소액주주 기준" and the line "이 회사는 소액주주에게
+배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요." (`src/v2/smallcfg.js` + `C.co.div.smallBasis` · `smallLine`). Whether 관심 종목 conditions
 should use the 소액주주 yield: Jack 11-27, answer 14, yes, labelled (built behind the switch, paragraph above). RUNBOOK "소액주주 yield
 for differential dividends".
 **#176 (US details after a stock split; audit 2026-11-23, SNDK 8:1 on 11-20):** after it merges, the daily run's US details step

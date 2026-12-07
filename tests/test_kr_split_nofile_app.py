@@ -24,7 +24,8 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None or not os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "esbuild")), reason="node · esbuild 가 없어요")
 MODS = {"R": "src/repair.js", "FX": "src/v2/fix.js", "FN": "src/v2/fixnote.jsx", "CO": "src/v2/company.jsx", "CT": "src/v2/cotabs.jsx",
         "CP": "src/copy/v2.js", "K": "src/v2/company.js", "CMP": "src/v2/compare.jsx", "OLD": "src/corp.jsx", "OF": "src/fixnote.jsx", "D": "src/data.js"}
-SP = "주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워 두었어요."
+# Jack, 2026-12-03 (answer 9: "Drop the comma in the matching 비워 두었어요 line too"): 쉼표 없이 (위 11-27 인용은 그날의 말 그대로)
+SP = "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요."
 PX = "과거 주가 기록 일부에 오류가 있어서 52주 범위와 출렁임·위험 숫자는 비워 두었어요."
 PX1 = "과거 주가 기록 일부에 오류가 있어서 이 숫자는 비워 두었어요."
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
