@@ -5,7 +5,22 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-04 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
+
+**DART quarter retry (#180, branch `claude/dart-quarter-retry`, 2026-11-24; reviews done, three dry runs green, the last on 12-04; merged 12-07, live from the next publish):** the 11-21 corp.json had every Korean TTM
+on 2026.2Q (2,244 companies, 3Q none) five days after the 3Q deadline: "not filed yet" answers from the deadline days (11-14 was a
+Saturday, legal deadline 11-16; DART's statement API lags filings) waited 7 days, so the top 100 never reached 70%. Now deadlines
+roll to the next KRX trading day, and still-missing statement entries are asked again daily to rolled deadline + 21 days, also
+after the quarter is in use, only the ones a run really asks; the old 7-day rule keeps its own date (`at`; late asks write `lt`).
+At most 300 extra calls a run, plus up to 2,500 (one per company) while the quarter in use is in its window (dry runs: 300 only),
+counted per call, oldest-asked first; off for the run once that KST day's DART calls in the cache pass 10,000; cache runs only (not
+a full-DART run). Offline, no company switches later than on `main`, except one known case
+after rolled deadline + 21 (RUNBOOK). corp.json gets `qPick` (the quarter choice; the app doesn't read it) and a warning-only gate
+row `분기 판단 (corp.json qPick · 경고만)` warns when this year's 1Q–3Q in use is still an older quarter more than 10 days after its
+rolled deadline. Round-3 review fixes in. The 11-24 publish moved to 3Q under the old rule (data branch 11-28: 2,265 companies on
+2026.3Q, 45 still on 2Q, 4 on 1Q), so this is for the next deadlines; 3Q's window stays open to 12-07. **Next:** the first live run after the merge re-asks still-missing statements only inside a deadline's window; the next window opens after the
+4Q/annual deadline. RUNBOOK "DART: asking
+again after a filing deadline".
 
 **CI fix for #181's line (#212, branch `claude/watch-test-fcur`, 2026-12-04; tests only; merged 12-07):** the 12-04 publish is the first with #181's `fcurTot`, and `tests/test_watch_small_yield.py` (`[repo]`) failed on it for every PR: its frozen copy of main (5d12ef1, before #206) can't draw #181's converted-currency line. The test now runs twice: on the published file the frozen copy's 홈 rows get #181's line (its own `FcurTotLine`) exactly where #181 draws it, right after the hit line of a PBR condition on a converted PBR (31 rows today), and then everything is compared; on a copy with #181's numbers stripped as the old app strips them (`repair.js fcurTotStrip`) nothing is added. The test's sheets are drawn without `load` and its screens hold no US stock, so #181's sheet and screen lines are not compared there (#181's own tests cover them). Category 2 (it accepts a line it used to reject): Jack's yes of 12-07 ("1. Yes."); merged 12-07. **Next:** #180 (dry run 3), #205 무상증자 switch-on, #186 follow-up B, then the 코스피 line (answer 10).
 
