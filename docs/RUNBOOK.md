@@ -1969,8 +1969,9 @@ close or with the record, is not a number (text "550" counts as wrong), lacks it
 whose yield shows, on another mark, on a non-Korean or preferred row, when the record is missing or malformed, when a lookup failed, or
 when the stage errored. Look at the run's "소액주주 배당" log lines.
 
-App: 2.0 only, behind `src/v2/smallcfg.js` `SMALL_YIELD.on` (false) and the copy `C.co.div.smallBasis` · `smallLine` (null, waiting for
-Jack): the 요약 배당 tile shows "배당수익률 {y} · {smallBasis}" with `smallLine` in the hidden-yield line's place, the 배당 tab the 소액주주
+App: 2.0 only, behind `src/v2/smallcfg.js` `SMALL_YIELD.on` and the copy `C.co.div.smallBasis` · `smallLine`; **on since the switch-on
+PR of 2026-12-03** (Jack's answer 7: the label "소액주주 기준" and the line "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는
+1주당 배당금으로 계산했어요."): the 요약 배당 tile shows "배당수익률 {y} · {smallBasis}" with `smallLine` in the hidden-yield line's place, the 배당 tab the 소액주주
 dividend per share and yield labelled, 두 종목 비교 the yield labelled with the line (`company.js divSmallView`). Switch off, or on without
 the words, every screen renders exactly as without the fields (test). 종목 순위, 내 기준으로 찾기 and plans keep `dyt`. 예전 뱁새
 shows no label (#183 review: its 배당수익률 is the report's own yield, never checked to be the 소액주주 rate).
@@ -1987,11 +1988,11 @@ blank-value reason lines go (`div-small`), instead of the dataHidden line, and t
 #203's fund line sits under PBR). The console names those stocks once per load ("[v2] watch list: dividend yield on the small-shareholder
 basis (dytSmall, labelled) …"). Switch off, or either line null: identical to main 5d12ef1 for every stock
 (`tests/test_watch_small_yield.py`, against a copy of main's watch.js · watch.jsx in `tests/fixtures/watch_before_small_5d12ef1`;
-`BAEPSAE_WATCH_DATA=DIR` adds a data copy), and smoke_v2 `scene_watch_small` (390 · 1280: a throwaway build with the switch on and the
-proposed lines, and the shipped build). **When the switch-on PR flips it:** `tests/test_v196c_watch.py`
+`BAEPSAE_WATCH_DATA=DIR` adds a data copy), and smoke_v2 `scene_watch_small` (390 · 1280: the shipped build, switch on, and a
+throwaway build with the switch off). `tests/test_v196c_watch.py`
 `test_on_todays_real_data_every_value_is_a_shown_number_or_blank_and_pipeline_blanks_stay_blank` counts a Korean stock with `dyt` blank
-and a dividend value as a leak, so on the real data it will fail for every `divSmall.on` company (TPC로보틱스, 048770, on the 11-28
-publish) until that test learns the labelled 소액주주 value; change it on purpose in that PR (an existing-test edit for Jack).
+and a dividend value as a leak; since the switch-on it excepts exactly the labelled 소액주주 value (`watchSmall` true, `dytSmall` a
+positive number, and the value exactly `dytSmall` rounded as the chip shows it), so any other value behind a blank `dyt` still fails.
 
 ## 오늘 볼 것 data (v19.6b, since #PR): disc.json `issue`, insider `role`, US `ed` · `xd`
 
