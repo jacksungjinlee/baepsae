@@ -181,7 +181,9 @@ export function validRows(idx) {
 // Dividends stay out of both sides. A stock taken out (history) counts with what was sold before it left.
 //   valueOf(t): today's won value of t's held shares (evaluateDeck's own value; null = unknown). Without it (a deck with no
 //   sale), each held stock's value is not needed only when there is nothing held: callers pass it.
-// -> { ok: true, ret (KOSPI), mine, start, end } | { ok: false, why }
+//   flows (Jack 12-03, answer 10; lots.kospiMirror withFlows): how many times money went in or out after the start (a sale, a later
+//   purchase of a stock still held); above 0, 포트폴리오 says under the two boxes that KOSPI follows those dates (C.deck.vsFlow).
+// -> { ok: true, ret (KOSPI), mine, start, end, flows } | { ok: false, why }
 export function indexSince(deck, idx, pxDate, valueOf = null) {
   const rows = validRows(idx);
   if (!rows) return { ok: false, why: "noIndex" };
@@ -189,9 +191,9 @@ export function indexSince(deck, idx, pxDate, valueOf = null) {
   if (!pxDate || end[0] !== pxDate || idx.asOf !== pxDate) return { ok: false, why: "end" };
   const sets = recordSets(deck).filter((x) => x.history || (deck.holdings || []).some((h) => h && h.t === x.t)
     || ["purchases", "sales"].some((k) => (deck[k] || []).some((r) => r && r.t === x.t)));
-  const k = kospiMirror(sets, rows, end, valueOf || (() => null), closeBefore);
+  const k = kospiMirror(sets, rows, end, valueOf || (() => null), closeBefore, true);
   if (!k.ok) return k;
-  return { ok: true, ret: k.kospi, mine: k.mine, start: k.start, end: k.end };
+  return { ok: true, ret: k.kospi, mine: k.mine, start: k.start, end: k.end, flows: k.flows };
 }
 
 // ---------------- today's move of the whole deck ----------------
