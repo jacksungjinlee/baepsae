@@ -75,7 +75,7 @@ export function setNofile(data, { preview = false, quiet = false } = {}) {
     }
     if (r.bad) console.warn(`[v2] data.json splitsKr.nofile: ${r.bad} entr${r.bad === 1 ? "y" : "ies"} with no stock code, skipped (no stock to leave out)`);
     if (r.unread.length) {
-      console.warn(`[v2] data.json splitsKr.nofile: a day that cannot be read for ${r.unread.join(", ")}: every holding of ${r.unread.length === 1 ? "it" : "them"} is left out of the totals`);
+      console.warn(`[v2] data.json splitsKr.nofile: a day that cannot be read for ${r.unread.join(", ")}: any holding of ${r.unread.length === 1 ? "it" : "them"} is left out of the totals`);
     }
   }
   return r;

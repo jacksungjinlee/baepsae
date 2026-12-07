@@ -3964,7 +3964,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
     out (#213 review). 팔았어요's result card keeps its 산 가격보다 row with "–" for a sale dated on or after the day, the line under it.
     The list is the one of the load on screen (`setNofile`, set by `src/v2/load.js` `resolveLoad` and `keepGlobals` like
-    `fix.js` `setEpsBasis`). A file without a readable list (no `splitsKr`, no `nofile`, or not a list, which the gate fails)
+    `fix.js` `setEpsBasis`). A file without a readable list (no `splitsKr` or no `nofile`: an old file, or a day the Korean split step stopped and could not carry the last publish's record either (`kr_splits_step_carry`'s second fallback publishes `splitsKr {v, src: "err", rows}` with no `nofile`, or no `splitsKr`; the gate passes both and warns that day); or a `nofile` that is not a list, which the gate fails)
     falls back to the marks alone, as before this follow-up, said in the console each time such a file is read (`[v2] data.json has no splitsKr …`; `resolveLoad` only, not when `keepGlobals` sets the on-screen load again):
     with no list there is no stock to tie a blank to, and leaving every Korean holding out would put Jack's line on stocks that
     had no such event. An entry with no code is skipped and counted in the console. **Entries that leave by age:** an entry
@@ -3972,8 +3972,9 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     while each run judges it again from the DART cache. A run that does not (the Korean split step stopped and carried, the run
     after a lost DART cache, a `KR_SPLIT_TAG` bump, the stock missing from that day's list) drops it, the gate's 이어짐 row counts
     that as an age reason (no warning), and from that publish the holding counts at the old share count again, with no line,
-    until a later run brings the entry back. The app keeps nothing between loads, so closing this needs a pipeline change (keep
-    such entries regardless of age, or in the carry), which is Jack's call.
+    until a later run brings the entry back. The no-list day above does the same to every unmarked entry at once (warned by the
+    gate that day; review S1). The app keeps nothing between loads, so closing this needs a pipeline change (keep
+    such entries regardless of age, or in the carry and on the no-list day), which is Jack's call.
     The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
     (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the

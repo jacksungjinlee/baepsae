@@ -78,7 +78,7 @@ const USX = { t: 'USX', nk: 'USX Inc.', cls: 'us', ccy: 'USD', price: 100, ind: 
 const STOCKS = [GA, DA, SA, JA, TA, USX];
 const NOFILE = [['099940', '2025-07-22', 0.2, 'cr', '2025-07-25'], ['099990', '2019-05-07', 5.0, 'gone'], ['099960', '2026-10-20', 2.0, 'nodoc'],
   ['099960', '2018-05-04', 5.0, 'gone'], ['099950', '2021-01-15', 0.3333333333333333, 'cr'], ['099950', '2017-01-11', 0.2, 'unread'], ['USX', '2019-01-02', 4.0, 'nodoc']];
-// splitsKr null: a file without it (an old file)
+// splitsKr null: a file without it (an old file, or a day the split step could not even carry the last record)
 const dataOf = (splitsKr = { v: 2, nofile: NOFILE }, stocks = STOCKS) => ({ pxDate: PX, usPxDate: PX, publishedAt: PUB, fx: 1300, stocks,
   ...(splitsKr === null ? {} : { splitsKr }) });
 // the app's own path: resolveLoad reads data.json (src/v2/load.js) and sets the list for every screen (spheld.setNofile)
@@ -100,12 +100,21 @@ const imported = (rows, createdAt = '2026-09-01', more = {}) => ({ id: 'i1', nam
 
 
 def run(body, **data):
-    decl = "".join(f"const {k} = {json.dumps(v, ensure_ascii=False)};\n" for k, v in data.items())
+    # the data goes through a file, not the command line (review N1: the repository's whole data.json can pass the argument limit)
+    fd, dpath = tempfile.mkstemp(prefix="baepsae-spold-data-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False)
+    decl = ("import { readFileSync as __rf } from 'fs';\n"
+            f"const __D = JSON.parse(__rf({json.dumps(dpath)}, 'utf8'));\n"
+            + "".join(f"const {k} = __D[{json.dumps(k)}];\n" for k in data))
     code = ("import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h } from 'react';\n"
             "const ent = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#x27;/g, \"'\").replace(/&amp;/g, '&');\n"
             "const text = (html) => ent(html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, ''));\n"
             + HELP + decl + "let out;\n" + body + "\nprocess.stdout.write(JSON.stringify(out));")
-    r = subprocess.run([NODE, "--input-type=module", "-e", code], cwd=bundle_dir(), capture_output=True, text=True, timeout=180)
+    try:
+        r = subprocess.run([NODE, "--input-type=module", "-e", code], cwd=bundle_dir(), capture_output=True, text=True, timeout=180)
+    finally:
+        os.remove(dpath)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 
@@ -380,7 +389,10 @@ def test_every_entry_of_the_repositorys_data_json():
         if "" in ds:
             cases.append([s["t"], "2000-01-01", s.get("spNo") or "9999-12-31", True, True])
             continue
-        early = (_dt.date.fromisoformat(ds[0]) - _dt.timedelta(days=1)).isoformat()
+        try:
+            early = (_dt.date.fromisoformat(ds[0]) - _dt.timedelta(days=1)).isoformat()
+        except ValueError:                      # a day of the right shape but not a real date (review N1): any earlier day does
+            early = "2000-01-01"
         cases.append([s["t"], early, ds[-1], True, False])
     got = run("""
       LD.resolveLoad({ data: { ok: true, data: DATA }, corp: { ok: true, data: { pxDate: DATA.pxDate, publishedAt: DATA.publishedAt, companies: COMPS } },
