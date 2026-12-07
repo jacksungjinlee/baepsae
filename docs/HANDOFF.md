@@ -7,6 +7,25 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
 
+**Rarer Korean split problems blank or drop the stock too; only the check itself failing stops the publish (#PRN, branch
+`claude/kr-split-rare`, 2026-12-07; #211 follow-up; pipeline + gate, no screen change, no new wording; live once it merges, from the
+next publish):** Jack's answer 5 of 12-07 (verbatim): "Only the check itself failing stops the publish. A number left behind, a bad
+row or a broken record: the check blanks or drops that stock, warns loudly, and stops only above 5 in one run or for a must-have."
+Before data.json is written, a last check (`fetch_data.kr_split_last_rows`, in `main` just before #211's guard) drops a bad new
+Korean row still in the file (no receipt, another ratio or a failing three-way check: its event goes to `nofile` code `rc` and the
+stock is blanked; recorded `row`; a 무상증자 row is also written to `splitsKr.bonus` held `rc`, as #205 does; a row already
+published is never taken out) and blanks the stock of an `rc` row whose event is missing from `nofile` (recorded `link`; left out
+of the record, loudly, when a published row covers the same event). `kr_split_blank_rec` rewrites a malformed record entry as
+`rec`. All of them count toward the same one-run total, and every step logs loudly with counts. Gate row **분할 검사로 비운 종목**
+now counts, together with the record's stocks, every stock with a number left behind (data.json or corp.json), a bad new row in
+the file, an `rc` row missing from `nofile` or a malformed record entry: FAIL for a must-have stock or more than 5, otherwise a loud
+WARN. The check itself failing now stops the publish (the site check only warns): the record's `err` (handing over `_rc`, the last
+check, the guard, or (a)'s re-check erroring on a row; or a record entry with no stock code), the row stopping while it reads, or
+a record it cannot read at all. Unchanged: `splitsKr.src` `err` (the fetch step stopped and yesterday's rows were carried) stays a
+warning; the blanking row, the `splitsKr` row and (c) stay warn-only; a file without `splitBlank` passes as before (its leftovers
+warn in the blanking row only). On the 12-04 data both main's and this branch's gate pass the split rows and the last check
+changes nothing. Rebased on #205. **Next:** the queue below.
+
 **무상증자 (#205, branch `claude/kr-bonus`, 2026-11-28, review rounds 1–2 fixed, round 2 had no blocker; switched on 2026-12-04 with
 Jack's answers 3 and 8 of 12-03, merged with main's #211; Track 1, Jack 11-27 answer 11 "the next PR right after #186"; merged
 12-07, live from the next publish):** a new Korean `splits` kind (`fetch_data.py` `kr_bonus_*`), switch `KR_BONUS_ROWS_ON = True`.
@@ -98,7 +117,9 @@ the gate's blanking row would call a leftover (`kr_split_hide_guard`: marked and
 `splitBlank` and a loud log line `!! 분할 검사로 비운 종목: n — …`. New gate row **분할 검사로 비운 종목** warns from one stock and
 stops the publish only for Jack's two: a must-have stock, or more than 5 stocks in this run (the site check only warns). A number
 left behind (the blanking row, unchanged), a bad new row left in the file, an `rc` row missing from `nofile`, a malformed record, a
-stopped step (`err`) or a row that stops reading only warn; whether they should stop the publish is waiting for Jack's decision.
+stopped step (`err`) or a row that stops reading only warned here; Jack decided on 12-07 (answer 5, top of this section): the
+first four are blanked or dropped and counted with the rest (a record that cannot be read at all counts as the check failing),
+and the last two stop the publish.
 Files without `splitBlank` (the site's file until the first publish after merge) pass the new row, so the deploy and watchdog
 checks are unchanged. (c) still only warns;
 answer 5 (the DART reader row) stays a warning. 한화's 12-03 rule (a share change without a price jump is never a split) was already
@@ -174,8 +195,8 @@ stopped by the 16 row — whether this row should stop the publish is Jack's cal
 **Open (asked Jack 11-28):** a holding bought before an unconfirmed split still shows its value at the old count — blanking it needs
 a new totals line (draft in the PR). Answered 12-03 (answer 4): a failed receipt check on a new row and a stock not blanked are
 blanked by the run itself and warn (the publish stops for a must-have stock or more than 5 in a run); a vanished `nofile` record
-warns (#211, top of this section). Waiting for Jack: should a number left behind, a bad row left in the file, a broken record or
-a check that stops reading stop the publish (they warn today)? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
+warns (#211). Answered 12-07 (answer 5, top of this section): a number left behind, a bad row left in the file or a broken
+record is blanked or dropped and counted toward the same limits; only the check itself failing stops the publish. **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
 it plugs in.
 
 **Screen check and `pxBad` built-ins (#200, branch `claude/smoke-pxbad`, 2026-11-28; tests only):** Track 2 audit 5.1, Jack's

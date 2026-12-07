@@ -3919,7 +3919,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
     (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the
-    file only warns here, with or without the record. Whether it should stop the publish is waiting for Jack's decision.
+    file only warns here, with or without the record. Since 2026-12-07 (Jack's answer 5) the row **분할 검사로 비운 종목** below
+    also counts that stock when the file has the record (FAIL for a must-have stock or more than 5 with the others).
   - **The check blanks the stock itself** (Jack, 2026-12-03, answer 4, verbatim: "(a) and (b): the check blanks that stock
     itself and warns. Stop the publish only for a must-have stock or more than 5 in one run. (c) warns." The question: "(a) a new
     split row that fails its three-way check; (b) a stock that should have been blanked but wasn't; (c) a record of an
@@ -3942,30 +3943,57 @@ Appendix 1 line for it (`split applied` / `merge applied`).
       `mark_split_nofile` would, plus the gate's calendar windows `PX_BAD_WIN_IN`; it may blank a stock whose event is before
       its own series, which `mark_split_nofile` leaves alone), or a marked stock with a value left in its blanked fields (`left`:
       those are blanked, all of `PX_BAD_DATA` when `spNoF` is malformed). `pxBadF` is widened as above.
-    - Both go into data.json **`splitBlank`** `{v: 1, n: distinct stocks, rows: [[code, rc · nf · left, date]], err: true only
-      when the step stopped}` (this run only; `main` takes `_rc` out of `splitsKr` before writing) and one log line, loud when
-      not empty: `!! 분할 검사로 비운 종목: n — 코드 이름 (이유 · 날짜) …` (`· 분할 검사로 비운 종목: 0` on a clean day). If a step
-      stops, the run logs it loudly and records `err`, and the gate warns (a number left behind also warns in the blanking row).
-    - Gate row **분할 검사로 비운 종목 (splitBlank · 필수 종목이거나 6종목 이상이면 실패)**: WARN naming each stock from one.
-      It stops the publish only for Jack's two: a listed stock is in `KR_SPLIT_MUST`, or more than `KR_SPLIT_BLANK_MAX` = 5
-      distinct stocks are listed (counted from this run's record, never from history). The site check (`--live`, deploy and
-      watchdog) only warns for those two, since the file is already out. Everything else only warns, with `!!` and what
-      happened: a new row with a bad receipt (or none) still in the file, an `rc` row whose event is not in `nofile` (its stock
-      may not be blanked), a malformed record (counted from its readable rows), `err` (the blanking step stopped), or the row
-      stopping while it reads. The blanking row above still only warns on a number left behind (data.json or corp.json), the
-      same with or without the record. Whether the leftover, bad-row, malformed-record and stopped-reading cases should stop
-      the publish is waiting for Jack's decision (a gate change, his call); until he decides, they warn. Jack's two are
-      counted first, so a warn-only check that stops reading never turns their FAIL into a WARN (#211 review).
-    - **A file without `splitBlank`** (published before this change: the site's file the deploy and watchdog check right after
-      the merge): the new row passes ("splitBlank 없음 …"), the blanking row warns as before, nothing crashes.
+    - **The rarer cases** (Jack, 2026-12-07, answer 5, verbatim: "Only the check itself failing stops the publish. A number left
+      behind, a bad row or a broken record: the check blanks or drops that stock, warns loudly, and stops only above 5 in one run
+      or for a must-have."). Just before (b), `kr_split_last_rows` looks once more at what is about to be written:
+      - `row`: a new Korean row still in `splits` whose receipt is missing, has another ratio or fails `kr_split_rc_pass` (the
+        gate's `kr_split_new_bad`, same three) is taken out of `splits`, `splitsKr.new` and its receipt out of `splitsKr.rows`
+        (`n`, `out` code `rc` and `outN` follow); its event goes into `nofile` code `rc` (dated like (a): the share-count day,
+        with the base-price day when paired) and the stock is blanked. A ratio that is not a positive number is never written to
+        `nofile` (no ratio is invented): the stock is blanked for this run only. A 무상증자 row is also written to
+        `splitsKr.bonus` (out of `new`, held `rc` with its receipt), as (a) does since #205. A row already in the previous
+        publish is never taken out (the rule above); the gate still counts it.
+      - `link`: an `rc` entry of this run whose event is not in `nofile`. When a published Korean row of the same stock lies
+        within `SPLIT_SAME_EVENT_DAYS` (the app applies that split), there is nothing to blank and the entry leaves the record,
+        logged loudly; otherwise the stock is marked with that date and blanked for this run (no ratio known, so no `nofile`
+        row), and the record says `link` instead of `rc`.
+      - `rec`: `kr_split_blank_rec` checks every record entry (a stock code, a known reason, a real date); an entry it cannot
+        trust is rewritten `[code, rec, today]`, so the stock is still counted. An entry with no stock code cannot be counted:
+        that is the check failing, so `err`.
+      - (a)'s re-check erroring on one row drops the row as before and now also sets `err` (`_rcErr`, taken out by `main`).
+      One log line, loud when anything changed: `!! 분할 검사 — 쓰기 앞 마지막 확인: 세 확인이 맞지 않아 뺀 새 줄 n · nofile 에 없어
+      비운 rc 줄 m — …` (`· … 고칠 것 없음` on a clean day). If `kr_split_last_rows` cannot read `splits` or `nofile`, or crashes,
+      `main` logs it loudly and records `err`.
+    - Both go into data.json **`splitBlank`** `{v: 1, n: distinct stocks, rows: [[code, rc · nf · left · row · link · rec, date]],
+      err: true only when a check stopped}` (this run only; `main` takes `_rc` out of `splitsKr` before writing) and one log line,
+      loud when not empty: `!! 분할 검사로 비운 종목: n — 코드 이름 (이유 · 날짜) …` (`· 분할 검사로 비운 종목: 0` on a clean day).
+      `err` is set when handing over `_rc`, the last check, the guard or (a)'s re-check stopped, or a record entry had no stock code;
+      the run logs it loudly.
+    - Gate row **분할 검사로 비운 종목 (splitBlank · 필수 종목이거나 6종목 이상이거나 검사가 멈추면 실패)**: WARN naming each stock
+      from one. It counts, as distinct stocks, the record's stocks together with every stock the file still shows a problem
+      for: a number left behind (the blanking row's leftovers in data.json or corp.json), a new row with a bad receipt (or none)
+      still in the file, an `rc`/`row` entry whose event is not in `nofile`, and a malformed record entry whose stock code can be
+      read (the record's own `n` is used when it is larger). It FAILs for Jack's two: one of those stocks is in `KR_SPLIT_MUST`,
+      or more than `KR_SPLIT_BLANK_MAX` = 5 distinct stocks (this run's file only, never history). It also FAILs when the check
+      itself failed: `err` in the record, a record it cannot read (not an object, or `rows` not a list), a record entry with no
+      stock code, or the row stopping while it reads. The site check (`--live`, deploy and watchdog) only warns for all of these,
+      since the file is already out. The blanking row above still only warns on a number left behind, the same with or without
+      the record; the `splitsKr` row (including `src` `err`: the fetch step stopped and yesterday's rows were carried), the DART
+      reader row and (c) stay warn-only, also when they stop reading (their leftover and bad-row checks are repeated in this row,
+      which fails if it stops). Jack's two are counted before any part that can stop (#211 review).
+    - **A file without `splitBlank`** (published before #211: the site's file the deploy and watchdog check right after the
+      merge): the new row passes ("splitBlank 없음 …"), the blanking row warns as before, nothing crashes. A leftover in such a
+      file is not counted by this row (the pipeline always writes the record since #211).
     - (c) **공시로 확인하지 못한 분할 기록 이어짐 (경고만)** is unchanged (Jack: "(c) warns"). Answer 5: the DART reader row stays
       a warning.
     - **When it FAILs:** a must-have stock → read the filing as for the must-have row above (the stock is not blanked: fix the
       reading or add a `KR_SPLIT_OVERRIDES` row with its evidence). More than 5 → a check or the DART reading probably broke
       (the log line and the run's `out` rows name them); fix the code. Never raise `KR_SPLIT_BLANK_MAX` or clear the record to
-      get past the row. **When it warns with `!!`** (a number left behind, a bad new row in the file, an unlinked `rc` row, a
-      malformed record, `err`, or a row that stopped reading): the file is published, but the pipeline step is broken or
-      stopped (the run's loud log line says which); fix it in a PR the same day.
+      get past the row. **When it FAILs because the check stopped** (`!! 검사가 멈췄어요: …`): read the run's loud log line (which
+      step stopped and why) and fix the code; never clear `err` or the record to get past it. **When it warns with `!!`** (a
+      number left behind, a bad new row in the file, an unlinked `rc` row, a malformed record): the file is published with those
+      stocks counted, but the pipeline step that should have blanked or dropped them missed them (the log says which); fix it in
+      a PR the same day.
   - **A share-count change without a price jump is never a split** (Jack, 2026-12-03, 한화: "Make #186 treat a share-count
     change as a split only when the price also jumps on that date; a change without a jump is a cancellation."). Every path
     needs the base price to move by the ratio on that date (`kr_split_event`, `kr_split_market_checks`, `kr_split_market_whole`,
