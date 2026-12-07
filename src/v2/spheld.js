@@ -1,6 +1,6 @@
 // ================= A holding bought before a Korean split no filing confirms (#186 follow-up; Jack, 2026-12-03, answer 9) =================
-// Pure functions, no React and no Korean text (the two lines are src/copy/v2.js co.spNo and missing.spNo). Unit tests:
-// tests/test_kr_split_holdings.py (run through Node).
+// Pure functions apart from the one list each load sets (setNofile), no React and no Korean text (the two lines are src/copy/v2.js co.spNo
+// and missing.spNo). Unit tests: tests/test_kr_split_holdings.py and tests/test_kr_split_old_holdings.py (run through Node).
 //
 // #186: a Korean stock whose share count changed by a clean ratio with the matching base-price move, while no DART filing confirms it, is
 // marked spNo (the first day on the new count) in data.json and corp.json, and its own numbers across that day are blanked with Jack's
@@ -15,6 +15,16 @@
 // close and open again after the day is not right. A holding bought entirely on or after the day, or sold out before it, is right and
 // stays. A mark whose date cannot be read counts every holding of the stock (the safe side, said in the console).
 //
+// #213 follow-up: every unconfirmed event, not only the mark. The pipeline marks a stock spNo only for an event inside its price series
+// (fetch_data.py mark_split_nofile: nothing when the event is before the series' first bar), and only with the latest such day, so an older
+// event, or a recent one once the series window has moved past it, has no mark. A holding over it is on the old count all the same. Every
+// such event is listed in data.json splitsKr.nofile ([code, date, ratio, why(, price day)]), so a holding is checked against each day of
+// that list too, and against the mark's day (spDays): records that held shares over ANY of them count, one day at a time (the latest day
+// alone would miss a holding sold out between two events, the earliest one bought between them). An entry's day is the one
+// mark_split_nofile gives the mark: its price day (the fifth field, a two-day event) when that is the later day, else its date. Everything
+// after that (the blanking, the totals, the lines, the pause and the remove button) is #213's, unchanged: the screens only read spHeld,
+// spSet and spSaleOver here. The list is the one of the load on screen, set once per load the way fix.js setEpsBasis is (setNofile).
+//
 // Only the exports held.js has had since 511fd6f are imported here (tests/test_v2_split_round.py bundles today's pf.js and track.js with
 // that held.js).
 import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf, VIEW_SPLITS } from "./held.js";
@@ -22,6 +32,65 @@ import { spNoDate } from "./fix.js";
 
 const warned = new Set();
 const warnOnce = (msg) => { if (!warned.has(msg)) { warned.add(msg); console.warn(msg); } };
+const SP_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// ---------------- data.json splitsKr.nofile (#213 follow-up) ----------------
+// -> { by: Map(code -> [day]) (a day that cannot be read is "": every holding of that stock counts, as for an unreadable mark), why: null |
+//   "none" (no splitsKr) | "noList" (splitsKr without nofile) | "notList" (nofile is not a list), bad: entries with no code (no stock to
+//   tie them to: skipped), unread: [codes with an entry whose day cannot be read] }. Never throws.
+export function readNofile(data) {
+  const by = new Map(), unread = [];
+  const info = data && typeof data === "object" && !Array.isArray(data) ? data.splitsKr : undefined;
+  if (!info || typeof info !== "object" || Array.isArray(info)) return { by, why: "none", bad: 0, unread };
+  if (!("nofile" in info)) return { by, why: "noList", bad: 0, unread };
+  if (!Array.isArray(info.nofile)) return { by, why: "notList", bad: 0, unread };
+  let bad = 0;
+  for (const x of info.nofile) {
+    const t = Array.isArray(x) && typeof x[0] === "string" && x[0].trim() !== "" ? x[0] : null;
+    if (t == null) { bad += 1; continue; }
+    const d = typeof x[1] === "string" && SP_DAY.test(x[1]) ? x[1] : null;
+    const day = d == null ? "" : typeof x[4] === "string" && SP_DAY.test(x[4]) && x[4] > d ? x[4] : d;
+    if (day === "" && !unread.includes(t)) unread.push(t);
+    const list = by.get(t) || [];
+    if (!list.includes(day)) list.push(day);
+    by.set(t, list);
+  }
+  return { by, why: null, bad, unread };
+}
+
+let nofileBy = new Map();
+// The list of the load on screen (load.js resolveLoad and keepGlobals, as fix.js setEpsBasis): data = data.json (null: no load, as before
+// any load). Without a readable list the holdings are checked against the stocks' own marks only (#213), said in the console: no list
+// means no stock to tie a blank to, and leaving every Korean holding out would put Jack's line on stocks that had no such event. Said for
+// each load read (resolveLoad, like its own "fields not live yet" line about the file), so every load of the same file logs the same
+// lines (tests/test_load_limit.py); not when keepGlobals sets the on-screen load's list again (quiet: it was said when that load was
+// read), nor on the example page (preview). -> what readNofile read.
+export function setNofile(data, { preview = false, quiet = false } = {}) {
+  const r = readNofile(data);
+  nofileBy = r.by;
+  if (data && !preview && !quiet) {
+    if (r.why) {
+      console.warn(`[v2] data.json ${r.why === "none" ? "has no splitsKr" : r.why === "noList" ? "has no splitsKr.nofile" : "has a splitsKr.nofile that is not a list"}: `
+        + "holdings are checked only against the stocks' own marks (spNo); one bought before an older split no filing confirms counts at the old number of shares");
+    }
+    if (r.bad) console.warn(`[v2] data.json splitsKr.nofile: ${r.bad} entr${r.bad === 1 ? "y" : "ies"} with no stock code, skipped (no stock to leave out)`);
+    if (r.unread.length) {
+      console.warn(`[v2] data.json splitsKr.nofile: a day that cannot be read for ${r.unread.join(", ")}: every holding of ${r.unread.length === 1 ? "it" : "them"} is left out of the totals`);
+    }
+  }
+  return r;
+}
+
+// Every day a holding of t is checked against: its mark's day (fix.js spNoDate; "" when it cannot be read) and each day of the list.
+// A Korean stock only, as the mark (fix.js spNoFor). s: today's data.json row · co: its corp.json row. -> [day] ([] for none).
+export function spDays(t, s, co) {
+  if (!s || s.cls !== "kr") return [];
+  const out = [];
+  const d = spNoDate(s, co);
+  if (d != null) out.push(d);
+  for (const x of nofileBy.get(t) || []) if (!out.includes(x)) out.push(x);
+  return out;
+}
 
 // Did the records of t hold shares over `date` (YYYY-MM-DD, the first day on the new count)? The records whose split date (held.js
 // splitDateOf: their own date; an undated imported row, the day the portfolio was made) is before that day, each at today's share basis
@@ -43,17 +112,28 @@ export function heldOver(recs, t, date) {
   return Number.isFinite(x) && x >= 0.5;
 }
 
-// Is this holding of t one whose value and gain are blanked (and left out of the totals)? recs: the records (a portfolio, or one history
-// entry with the portfolio's createdAt and splits: lots.js recordSets) · s: today's data.json row · co: its corp.json row.
-export function spHeld(recs, t, s, co) {
-  const d = spNoDate(s, co);
-  if (d == null) return false;
-  if (d === "") {
-    warnOnce(`[v2] ${t}: marked as split without a filing (spNo) with a date that cannot be read (${JSON.stringify((s && s.spNo) || (co && co.spNo))}): every holding of it is left out of the totals`);
-    return true;
+// The days of spDays the records of t held shares over (heldOver, one day at a time): [""] when a day cannot be read (every holding of
+// the stock, said in the console), [] when none. recs: the records (a portfolio, or one history entry with the portfolio's createdAt and
+// splits: lots.js recordSets) · s: today's data.json row · co: its corp.json row.
+export function spHeldDays(recs, t, s, co) {
+  const ds = spDays(t, s, co);
+  if (ds.includes("")) {
+    if (spNoDate(s, co) === "") {
+      warnOnce(`[v2] ${t}: marked as split without a filing (spNo) with a date that cannot be read (${JSON.stringify((s && s.spNo) || (co && co.spNo))}): every holding of it is left out of the totals`);
+    } else {
+      warnOnce(`[v2] ${t}: a split without a filing (data.json splitsKr.nofile) with a day that cannot be read: every holding of it is left out of the totals`);
+    }
+    return [""];
   }
-  return heldOver(recs, t, d);
+  return ds.filter((d) => heldOver(recs, t, d));
 }
+
+// Is this holding of t one whose value and gain are blanked (and left out of the totals)? The records held shares over a day of spDays.
+export const spHeld = (recs, t, s, co) => spHeldDays(recs, t, s, co).length > 0;
+
+// Is a sale of t dated `date` set against the old number of shares (팔았어요's result card: records.jsx)? It is on or after a day the
+// records (before the sale) held shares over, or a day cannot be read.
+export const spSaleOver = (recs, t, s, co, date) => spHeldDays(recs, t, s, co).some((d) => d === "" || !(typeof date === "string" && date < d));
 
 // The records of one lots.js recordSets entry as held.js reads them (a history entry with the portfolio's createdAt and splits).
 export const setRecs = (set) => (set && set.history && set.ctx

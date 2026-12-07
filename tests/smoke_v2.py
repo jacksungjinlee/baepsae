@@ -3269,6 +3269,117 @@ def scene_sp_held(R, files, width):
     srv.shutdown()
 
 
+SP_OLD_DAY = "2019-05-07"          # 시험 데이터의 기아에 시계열보다 옛, 표시(spNo) 없는 '공시로 확인하지 못한 분할' 한 건 (지어낸 날짜 · #213 후속)
+
+
+def sp_old_files(files):
+    """기아(000270)에 spNo 는 달지 않고 data.json splitsKr.nofile 에만 옛 사건 한 줄 (파이프라인이 시계열 앞의 사건에 그렇게 실어요)."""
+    f = clone(files)
+    for x in f["data.json"]["stocks"] + f["corp.json"]["companies"]:
+        if x.get("t") == SP_T:
+            assert "spNo" not in x, x
+    f["data.json"]["splitsKr"] = {"v": 2, "nofile": [[SP_T, SP_OLD_DAY, 5.0, "gone"]], "nofileN": 1, "runNew": []}
+    return f
+
+
+def sp_old_store(files):
+    by = {x["t"]: x for x in files["data.json"]["stocks"]}
+    sam = round(by["005930"]["price"])
+    # 그 사건 전날 산 기아 1주 (10만원): 빠져요 · 그날 산 기아: 그대로 · 넣은 포트폴리오 (날짜 없는 줄 = 만든 날, 그 사건 전): 빠져요
+    old = _deck("dold", "옛 분할 전 포트폴리오", [(*SAMSUNG, 0.5, [], 2, sam), (SP_T, SP_NK, 0.5, [], 1, 100000)])
+    new = _deck("dnew", "옛 분할 뒤 포트폴리오", [(*SAMSUNG, 0.5, [], 1, sam), (SP_T, SP_NK, 0.5, [], 1, 100000)])
+    for d, day in ((old, "2019-05-06"), (new, SP_OLD_DAY)):
+        d["createdAt"] = "2019-05-01"
+        for p in d["purchases"]:
+            if p["t"] == SP_T:
+                p["date"] = day
+    imp = {"id": "doldi", "name": "옛 넣은 포트폴리오", "createdAt": "2019-01-02", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": SP_T, "nk": SP_NK, "cls": "kr"}], "purchases": [],
+           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": SP_T, "nk": SP_NK, "ccy": "KRW", "qty": 3}]}
+    return {"v": 2, "decks": [old, new, imp]}, 2 * by["005930"]["price"]
+
+
+def scene_sp_old(R, files, width):
+    """#213 후속: 표시(spNo)가 없는 옛 '공시로 확인하지 못한 분할' (data.json splitsKr.nofile 에만) 전에 산 보유 종목도 #213 과 똑같이 — 포트폴리오 두
+    종류 · 홈: 그 줄에 "–" 와 그 밑에 Jack 의 줄, 합계에서 빼고 #213 의 새 줄, 비중 멈춤과 그 줄의 포트폴리오에서 빼기. 그날 산 포트폴리오는 그대로.
+    목록이 없는 파일 (시험 데이터 그대로): 같은 저장본이 예전처럼 세어지고 (비울 종목을 몰라요) console 에 한 번 말해요. 새 문구 없음."""
+    S = f"옛 분할 전 보유 {width}"
+    f = sp_old_files(files)
+    store, value = sp_old_store(files)
+    left_built = fillp(SP_LEFT, n=1, names=f"{SP_NK} 10만원")
+    left_imp = fillp(SP_LEFT, n=1, names=SP_NK)
+    init = f"(() => {{ try {{ if (!localStorage.getItem('baepsae2.v1')) localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(store, ensure_ascii=False))}); }} catch (e) {{}} }})();"
+    srv, ctx, page, _ = R.open(build_site(f), width, init=init)
+    logs = []
+    page.on("console", lambda m: logs.append(m.text))
+    page.reload(wait_until="domcontentloaded")
+    deck = lambda i: page.locator(f'[data-deck-id="{i}"]')
+
+    def portfolio():
+        wait_ready(page)
+        tab(page, TABS["portfolio"])
+        d = deck("dold")
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
+        assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_built
+        sp_dash_over_line(d.locator(f'[data-holding="{SP_T}"]'), "만든 포트폴리오 · 수익률 자리 (옛 분할)")
+        assert d.locator('[data-holding="005930"] [data-ui-v2="sp-no-held"], [data-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
+        assert d.locator('[data-ui-v2="deck-value"]').inner_text() == man(value)            # 합계는 기아를 빼고
+        assert d.locator('[data-ui-v2="weights-paused"]').count() == 1 and d.locator('[data-ui-v2="weight"]').count() == 0
+        assert d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
+        assert d.locator('[data-ui-v2="missing-remove"]').count() == 1
+        k = deck("dnew")                                                                     # 그날 산 포트폴리오: 그대로
+        assert k.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"], [data-ui-v2="weights-paused"]').count() == 0
+        assert k.locator('[data-ui-v2="weight"]').count() == 2 and k.locator('[data-ui-v2="missing-remove"]').count() == 0
+        i = deck("doldi")                                                                    # 가진 종목 넣기 (만든 날이 그 사건 전)
+        assert i.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_imp
+        sp_dash_over_line(i.locator(f'[data-pf-holding="{SP_T}"]'), "넣은 포트폴리오 · 비중 자리 (옛 분할)")
+        assert i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "포트폴리오: 표시 없는 옛 분할 전 기아 줄에 \"–\" 와 그 밑에 Jack 의 줄 · 합계는 빼고 #213 의 새 줄 · 비중 멈춤 · 그 줄에 포트폴리오에서 빼기 · 그날 산 포트폴리오는 그대로 · 넣은 포트폴리오도", portfolio)
+
+    def home():
+        tab(page, TABS["home"])
+        at(page, "home")
+        card = page.locator('[data-ui-v2="home-money"][data-deck-id="dold"]')
+        card.wait_for(state="visible")
+        assert card.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_built
+        assert man(value) in card.inner_text(), card.inner_text()
+        assert page.locator('[data-ui-v2="home-money"][data-deck-id="dnew"] [data-ui-v2="sp-no-line"]').count() == 0
+        if C["home"]["held"]:
+            row = page.locator(f'[data-ui-v2="home-held"][data-deck-id="dold"] [data-home-holding="{SP_T}"]')
+            assert row.count() == 1 and row.locator('[data-ui-v2="home-weight"]').count() == 0
+            sp_dash_over_line(row, "홈 가진 종목 · 비중 자리 (옛 분할)")
+        assert page.locator('[data-ui-v2="home-held"][data-deck-id="dnew"] [data-ui-v2="sp-no-held"]').count() == 0
+        assert not [m for m in logs if "splitsKr" in m], [m for m in logs if "splitsKr" in m]     # 목록을 읽었어요 (console 에 문제 없음)
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "홈: 그 포트폴리오 카드에 #213 의 새 줄 · 평가 금액은 빼고 · 가진 종목 비중 자리에 \"–\" 와 그 밑에 Jack 의 줄 · 그날 산 포트폴리오는 줄 없음", home)
+    ctx.close()
+    srv.shutdown()
+
+    # 목록이 없는 파일 (시험 데이터 그대로 · 옛 파일): 같은 저장본이 예전처럼 세어지고 console 에 한 번 말해요 (멈추지 않아요).
+    # 읽을 때마다 한 번이라 (resolveLoad), 처음 연 페이지의 읽기가 끝난 뒤에 듣기 시작해요 (그 줄이 다시 읽은 페이지 몫에 섞이지 않게).
+    srv, ctx, page, _ = R.open(build_site(files), width, init=init)
+    wait_ready(page)
+    logs2 = []
+    page.on("console", lambda m: logs2.append(m.text))
+    page.reload(wait_until="domcontentloaded")
+
+    def no_list():
+        wait_ready(page)
+        tab(page, TABS["portfolio"])
+        d = deck("dold")
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"]').count() == 0
+        said = [m for m in logs2 if "has no splitsKr" in m]
+        assert len(said) == 1 and "spNo" in said[0], logs2
+        R.collect(page)
+    R.check(page, f"옛 분할 목록 없음 {width}", "목록(splitsKr.nofile)이 없는 파일: 표시(spNo)로만 견주고 (줄 없음) console 에 한 번 · 화면은 그대로", no_list)
+    ctx.close()
+    srv.shutdown()
+
+
 def scene_no_holding(R, files, width):
     """저장한 포트폴리오에 산 종목이 하나도 없으면: 홈에 판정 없이(할 일 없음도 아님) 포트폴리오 만들기로 가는 길만 (첫 방문 머리글도 아님)."""
     store = {"v": 1, "decks": [_deck("dnone", "산 것 없는 포트폴리오", [(*SAMSUNG, 1.0, [], 0)])]}
@@ -17919,6 +18030,7 @@ def main():
                       lambda: scene_market(R, files, width), lambda: scene_stocks(R, files, width),
                       lambda: scene_missing(R, files, width), lambda: scene_no_holding(R, files, width),
                       lambda: scene_sp_held(R, files, width),         # #186 후속 (Jack 2026-12-03 답 9): 공시로 확인하지 못한 분할 전에 산 보유 종목
+                      lambda: scene_sp_old(R, files, width),          # #213 후속: 표시 없는 옛 분할 (splitsKr.nofile) 전에 산 보유 종목도
                       lambda: scene_v191b(R, files, width),           # v19.1b: divCheck 가 있는 파일 (분할 확인 배당 · 베타 범위 · 2022년 범위)
                       lambda: scene_own_dates(R, files, width),       # v19.1c: 미국 종목의 자기 가격 날짜 (pxd)
                       lambda: scene_stale_after(R, files, width),     # v19.1c: 늦음 경고 시각 (staleAfter)

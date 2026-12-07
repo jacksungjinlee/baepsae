@@ -3936,9 +3936,13 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     **Holdings** (Jack, 2026-12-03, answer 9 to PR #186 question 2: "yes, without the comma: "주식 수가 크게 바뀌었는데 공시로
     확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."): no `splits`
     row is published for such an event, so 2.0's records stay on the old share count. A Korean holding whose records held shares
-    over the mark's day (`src/v2/spheld.js` `heldOver`: the records dated before `spNo`, an undated 가진 종목 row on the day the
-    portfolio was made, add up to at least half a 1/10,000 share; an unreadable mark counts every holding of the stock, said in
-    the console) has its value and gain blanked: "–" in that number's own place (홈 가진 종목 and a 가진 종목 넣기 portfolio's
+    over the mark's day or over the day of any `splitsKr.nofile` entry of the stock (#213 follow-up, 2026-12-07: the mark exists
+    only for an event inside the price series, and only with the latest such day, so older events had no mark: 13 of the 15
+    entries on the 12-05 publish; `src/v2/spheld.js` `spDays` · `spHeldDays`, each day on its own; an entry's day is the one
+    `mark_split_nofile` gives the mark, its price day when that is later, else its date) (`heldOver`: the records dated before
+    that day, an undated 가진 종목 row on the day the portfolio was made, add up to at least half a 1/10,000 share; an unreadable
+    mark, or an entry with a code and an unreadable day, counts every holding of the stock, said in the console) has its value
+    and gain blanked: "–" in that number's own place (홈 가진 종목 and a 가진 종목 넣기 portfolio's
     rows: the weight; a built portfolio's rows on 포트폴리오: the return; the company page's 내 포트폴리오 row: the value; #213
     review, as `co.pxBadOne`), with `co.spNo` (now without the comma) under it. It is left out of every total that holds it (value, 원금 · 수익, 오늘, the KOSPI comparison, 내 수익 with its sales and dividends, 이번 주 정리) and named
     with `missing.spNo` where the missing-stock line goes (홈 card, 오늘, 포트폴리오, 내 수익; 이번 주 정리 names it with its own
@@ -3959,6 +3963,17 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     `missing.spNo` line names it (it reads as if the totals left it out too). 내 수익 and 이번 주 정리 leave a stock out whole: when any set of its records
     held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
     out (#213 review). 팔았어요's result card keeps its 산 가격보다 row with "–" for a sale dated on or after the day, the line under it.
+    The list is the one of the load on screen (`setNofile`, set by `src/v2/load.js` `resolveLoad` and `keepGlobals` like
+    `fix.js` `setEpsBasis`). A file without a readable list (no `splitsKr`, no `nofile`, or not a list, which the gate fails)
+    falls back to the marks alone, as before this follow-up, said in the console each time such a file is read (`[v2] data.json has no splitsKr …`; `resolveLoad` only, not when `keepGlobals` sets the on-screen load again):
+    with no list there is no stock to tie a blank to, and leaving every Korean holding out would put Jack's line on stocks that
+    had no such event. An entry with no code is skipped and counted in the console. **Entries that leave by age:** an entry
+    older than `KR_SPLIT_NOFILE_KEEP_DAYS` (3 years 40 days, 1,135 days; all 13 unmarked entries of the 12-05 publish) stays only
+    while each run judges it again from the DART cache. A run that does not (the Korean split step stopped and carried, the run
+    after a lost DART cache, a `KR_SPLIT_TAG` bump, the stock missing from that day's list) drops it, the gate's 이어짐 row counts
+    that as an age reason (no warning), and from that publish the holding counts at the old share count again, with no line,
+    until a later run brings the entry back. The app keeps nothing between loads, so closing this needs a pipeline change (keep
+    such entries regardless of age, or in the carry), which is Jack's call.
     The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
     (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the
