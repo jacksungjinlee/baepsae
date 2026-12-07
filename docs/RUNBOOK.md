@@ -1974,7 +1974,7 @@ PR of 2026-12-03** (Jack's answer 7: the label "소액주주 기준" and the lin
 1주당 배당금으로 계산했어요."): the 요약 배당 tile shows "배당수익률 {y} · {smallBasis}" with `smallLine` in the hidden-yield line's place, the 배당 tab the 소액주주
 dividend per share and yield labelled, 두 종목 비교 the yield labelled with the line (`company.js divSmallView`). Switch off, or on without
 the words, every screen renders exactly as without the fields (test). 종목 순위, 내 기준으로 찾기 and plans keep `dyt`. So does the
-요약's 내 기준과 맞는 정도: since the #210 follow-up (#PRN; Jack 12-07, answer 8) a company whose page shows its 소액주주 yield keeps its 배당
+요약's 내 기준과 맞는 정도: since the #210 follow-up (#217; Jack 12-07, answer 8) a company whose page shows its 소액주주 yield keeps its 배당
 row at "–" with Jack's line "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이 달라서 순위에 넣지 않았어요." once
 under the rows, in the card and its 8-card sheet (`company.js smallRowsBlank` · `fixnote.jsx SmallFitNote`; `tests/test_small_fit_line.py`,
 smoke_v2 `scene_small_fit`). 예전 뱁새
