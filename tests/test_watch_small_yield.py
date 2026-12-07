@@ -7,7 +7,11 @@ The label and the line (C.co.div.smallBasis · smallLine) wait for Jack word for
 - switch off, or on with either key null (the shipped build): every value, chip, mark, 홈 row, sheet and console line exactly as
   on main 5d12ef1 (tests/fixtures/watch_before_small_5d12ef1: main's watch.js and watch.jsx, run beside today's), for every
   stock of the repository's data.json (the daily run's file), the v2 fixture and, when set, $BAEPSAE_WATCH_DATA (a folder
-  with data.json and corp.json, e.g. a data-branch copy);
+  with data.json and corp.json, e.g. a data-branch copy). One exception, #181's (merged after 5d12ef1): on a file with fcurTot,
+  홈's row of a PBR condition on a converted PBR carries #181's line, which main cannot draw, so main's rows get exactly that
+  line where #181 draws it before they are compared; a copy with #181's numbers stripped (what the old app does: repair.js
+  fcurTotStrip) is compared with nothing added. The sheets here are drawn without `load` and the screens hold no US stock, so
+  #181's sheet and screen lines are not compared here (#181's own tests cover them);
 - on with both keys (here only, in the test): a Korean stock whose all-holder yield is blank and whose 소액주주 yield the company
   page would show (company.js divSmallView) reads that yield, rounded as the chip shows it, judged and marked like any value,
   labelled "{y} · {smallBasis}" on the chip, in the sheet and on 홈's row, with smallLine once under its card;
@@ -30,7 +34,7 @@ V2 = os.path.join(ROOT, "src", "v2")
 OLD = os.path.join(ROOT, "tests", "fixtures", "watch_before_small_5d12ef1")     # main 5d12ef1: watch.js · watch.jsx before this change
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 MODS = {"Wt": "src/v2/watch.js", "Wx": "src/v2/watch.jsx", "E": "src/v2/engine.js", "K": "src/v2/company.js", "SC": "src/v2/smallcfg.js",
-        "CP": "src/copy/v2.js"}
+        "CP": "src/copy/v2.js", "FN": "src/v2/fixnote.jsx", "CF": "src/v2/cofmt.js", "FC": "src/v2/fcur.js", "RP": "src/repair.js"}
 _B = {}
 IMPORT = re.compile(r'from "(\.\.?/[^"]+)"')
 
@@ -98,7 +102,7 @@ def cleanup():
 HEAD = """
 import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h, Fragment } from 'react';
 import fs from 'fs';
-const { Wt, Wx, Wt0, Wx0, E, K, SC, CP } = B; const C2 = CP.C;
+const { Wt, Wx, Wt0, Wx0, E, K, SC, CP, FN, CF, FC, RP } = B; const C2 = CP.C;
 const logs = []; console.warn = (m) => logs.push(String(m)); console.info = (m) => logs.push(String(m));
 const P = __PROP__;
 const set = (on, basis, line) => { SC.SMALL_YIELD.on = on; C2.co.div.smallBasis = basis; C2.co.div.smallLine = line; };
@@ -147,63 +151,111 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
     TPC and stocks whose yield shows: #206 review S1), screens and console lines for every
     stock in the file (plus a TPC로보틱스-shaped row, so a 소액주주 candidate is always there; the screens hold every Korean stock with a
     blank all-holder yield, a reason mark or a 소액주주 field, and 300 others). Control: on with both lines, the only
-    values that change are the 배당수익률 of the stocks divSmallView gives a 소액주주 yield, and the screen shows it."""
+    values that change are the 배당수익률 of the stocks divSmallView gives a 소액주주 yield, and the screen shows it.
+    #181: on the file as published, main's 홈 rows get #181's line exactly where #181 draws it (and nowhere else); on a copy with
+    #181's numbers stripped (repair.js fcurTotStrip), nothing is added (asked Jack 12-04; listed under 안전 규칙 변경)."""
     dp, cp = os.path.join(folder, "data.json"), os.path.join(folder, "corp.json")
     got = run(f"""
-      const D = JSON.parse(fs.readFileSync({json.dumps(dp)}, 'utf8'));
+      const RAW = fs.readFileSync({json.dumps(dp)}, 'utf8');
       const CO = fs.existsSync({json.dumps(cp)}) ? JSON.parse(fs.readFileSync({json.dumps(cp)}, 'utf8')) : {{ companies: [] }};
-      if (!D.divCheck) D.divCheck = {{ v: 1 }};                     // the fixture predates the split check: read it as an exact file
-      D.stocks = D.stocks.filter((s) => s.t !== '048770').concat([tpc()]);
-      E.setDataShape(D);
-      const fresh = loadOf(D, CO, true), stale = loadOf(D, CO, false);
-      const stocks = D.stocks.filter((s) => s.cls === 'kr' || s.cls === 'us');
-      const watch = Object.fromEntries(stocks.map((s, i) => [s.t, {{ at: '2026-11-01', ts: i + 1,
-        conds: [{{ k: 'pxBelow', v: 1e12 }}, {{ k: 'pbrBelow', v: 1000 }}, {{ k: 'dyAtLeast', v: 0.1 }}] }}]));
-      const someSmall = stocks.filter((s) => s.cls === 'kr' && s.dytSmall != null).map((s) => s.t);
-      // the screens: every Korean stock with a blank all-holder yield, a reason mark or a 소액주주 field, and the first 300 others
-      const odd = (s) => s.cls === 'kr' && (s.dyt == null || s.dvLine != null || s.dytSmall != null || s.dpsSmall != null);
-      const shown = new Set([...stocks.filter(odd), ...stocks.filter((s) => !odd(s)).slice(0, 300)].map((s) => s.t));
-      const onScreen = Object.fromEntries(Object.entries(watch).filter(([t]) => shown.has(t)));
-      // sheets with the 배당수익률 field empty (#206 review S1: its "지금 …" line): TPC, 30 Korean and 10 US stocks whose yield shows
-      const yShown = [...stocks.filter((s) => s.cls === 'kr' && E.dytOf(s) != null).slice(0, 30), ...stocks.filter((s) => s.cls === 'us' && E.okDy(s) != null).slice(0, 10)];
-      const emptyDy = Object.fromEntries(['048770', ...yShown.map((s) => s.t)].map((t, i) => [t, {{ at: '2026-11-01', ts: i + 1, conds: [{{ k: 'pxBelow', v: 1e12 }}] }}]));
-      const snap = (W, X, rowsOf) => {{
-        logs.length = 0;
-        const vals = stocks.map((s) => KINDS.map((k) => W.watchValue(s, k)));
-        const st = [fresh, stale].map((l) => stocks.map((s) => KINDS.map((k) => W.condState(l, s, {{ k, v: k === 'dyAtLeast' ? 0.1 : 1 }}, l === fresh))));
-        const hits = W.watchHits({{ watch }}, fresh);
-        const marks = [...W.watchMarks({{ watch }}, fresh)];
-        const lines = hits.map((x) => W.hitText(x.k, x.v, x.val, x.s.cls === 'us'));
-        W.watchGuardNote({{ watch }}, loadOf(D, CO, true));
-        const html = {{ screen: rowsOf.screen(fresh, onScreen), staleScreen: rowsOf.screen(stale, onScreen), rows: rows(X, hits, fresh),
-          sheets: someSmall.map((t) => sheet(X, fresh, watch, t)), emptySheets: Object.keys(emptyDy).map((t) => sheet(X, fresh, emptyDy, t)),
-          typedSheets: yShown.slice(0, 10).map((s) => sheet(X, fresh, watch, s.t)) }};
-        // the watch list's own console lines (other modules say some things once per run: not this change's)
-        const said = logs.filter((m) => m.startsWith('[v2] watch list'));
-        return JSON.stringify({{ vals, st, hits: hits.map(hitRow), marks, lines, said, html }});
+      // #181 (merged after this test): a 홈 row for a PBR condition on a PBR converted from company totals (data.json fcurTot has 'pbr')
+      // carries #181's line (watch.jsx WatchHitRows: FcurTotLine right after the hit line). The frozen copy of main (5d12ef1) predates
+      // #181 and cannot draw it. So: on the file as published, main's rows get exactly that line, rendered by #181's own FcurTotLine, in
+      // that place of exactly those rows, and then everything (values, states, hits, marks, lines, console lines and every page) must be
+      // the same; on a copy with #181's numbers stripped as the old app strips them (repair.js fcurTotStrip), nothing is added. The sheets
+      // below are drawn without `load`, so #181's sheet line is not in them here, and the screens below hold no US stock (the 300
+      // "others" are Korean), so #181's screen lines are not compared here either (#181's own tests cover both). Asked Jack 12-04;
+      // listed under 안전 규칙 변경.
+      const prep = (D) => {{
+        if (!D.divCheck) D.divCheck = {{ v: 1 }};                     // the fixture predates the split check: read it as an exact file
+        D.stocks = D.stocks.filter((s) => s.t !== '048770').concat([tpc()]);
+        E.setDataShape(D);
+        const fresh = loadOf(D, CO, true), stale = loadOf(D, CO, false);
+        const stocks = D.stocks.filter((s) => s.cls === 'kr' || s.cls === 'us');
+        const watch = Object.fromEntries(stocks.map((s, i) => [s.t, {{ at: '2026-11-01', ts: i + 1,
+          conds: [{{ k: 'pxBelow', v: 1e12 }}, {{ k: 'pbrBelow', v: 1000 }}, {{ k: 'dyAtLeast', v: 0.1 }}] }}]));
+        const someSmall = stocks.filter((s) => s.cls === 'kr' && s.dytSmall != null).map((s) => s.t);
+        // the screens: every Korean stock with a blank all-holder yield, a reason mark or a 소액주주 field, and the first 300 others
+        const odd = (s) => s.cls === 'kr' && (s.dyt == null || s.dvLine != null || s.dytSmall != null || s.dpsSmall != null);
+        const shown = new Set([...stocks.filter(odd), ...stocks.filter((s) => !odd(s)).slice(0, 300)].map((s) => s.t));
+        const onScreen = Object.fromEntries(Object.entries(watch).filter(([t]) => shown.has(t)));
+        // sheets with the 배당수익률 field empty (#206 review S1: its "지금 …" line): TPC, 30 Korean and 10 US stocks whose yield shows
+        const yShown = [...stocks.filter((s) => s.cls === 'kr' && E.dytOf(s) != null).slice(0, 30), ...stocks.filter((s) => s.cls === 'us' && E.okDy(s) != null).slice(0, 10)];
+        const emptyDy = Object.fromEntries(['048770', ...yShown.map((s) => s.t)].map((t, i) => [t, {{ at: '2026-11-01', ts: i + 1, conds: [{{ k: 'pxBelow', v: 1e12 }}] }}]));
+        const snap = (W, X, rowsOf) => {{
+          logs.length = 0;
+          const vals = stocks.map((s) => KINDS.map((k) => W.watchValue(s, k)));
+          const st = [fresh, stale].map((l) => stocks.map((s) => KINDS.map((k) => W.condState(l, s, {{ k, v: k === 'dyAtLeast' ? 0.1 : 1 }}, l === fresh))));
+          const hits = W.watchHits({{ watch }}, fresh);
+          const marks = [...W.watchMarks({{ watch }}, fresh)];
+          const lines = hits.map((x) => W.hitText(x.k, x.v, x.val, x.s.cls === 'us'));
+          W.watchGuardNote({{ watch }}, loadOf(D, CO, true));
+          const html = {{ screen: rowsOf.screen(fresh, onScreen), staleScreen: rowsOf.screen(stale, onScreen), rows: (rowsOf.rows || ((xs, l) => rows(X, xs, l)))(hits, fresh),
+            sheets: someSmall.map((t) => sheet(X, fresh, watch, t)), emptySheets: Object.keys(emptyDy).map((t) => sheet(X, fresh, emptyDy, t)),
+            typedSheets: yShown.slice(0, 10).map((s) => sheet(X, fresh, watch, s.t)) }};
+          // the watch list's own console lines (other modules say some things once per run: not this change's)
+          const said = logs.filter((m) => m.startsWith('[v2] watch list'));
+          return JSON.stringify({{ vals, st, hits: hits.map(hitRow), marks, lines, said, html }});
+        }};
+        const now = () => snap(Wt, Wx, {{ screen }}), main = () => snap(Wt0, Wx0, {{ screen: screen0 }});
+        const main181 = () => snap(Wt0, Wx0, {{ screen: screen0, rows: rows181 }});
+        return {{ now, main, main181, fresh, stocks, watch, someSmall, yShown }};
       }};
-      const now = () => snap(Wt, Wx, {{ screen }}), main = () => snap(Wt0, Wx0, {{ screen: screen0 }});
+      // main's 홈 rows, one hit at a time, with #181's line added right after the hit line of a PBR condition on a converted PBR
+      // (the row's inner block is <span style="flex:1;min-width:0"> + the title span + the hit-line span: both hold text only)
+      let ins = 0, lost = 0;
+      const rows181 = (hits, load) => hits.map((x) => {{
+        const one = rows(Wx0, [x], load);
+        if (!(x.k === 'pbrBelow' && FC.fcurTotOf(x.s).includes('pbr'))) return one;
+        const line = renderToStaticMarkup(h(FN.FcurTotLine, {{ s: x.s, md: CF.priceMd(load, x.s), fields: ['pbr'] }}));
+        const a = one.indexOf('<span style="flex:1;min-width:0">');
+        const b = a < 0 ? -1 : one.indexOf('</span>', one.indexOf('</span>', a) + 7);
+        if (b < 0) {{ lost += 1; return one; }}
+        if (line) ins += 1;
+        return one.slice(0, b + 7) + line + one.slice(b + 7);
+      }}).join('');
       const res = {{}};
+      // control: on with both lines, the only values that change are the 소액주주 yields (run on the file as published, where #181's
+      // converted numbers are, and on the stripped copy; review round 2)
+      const control = ({{ fresh, stocks, watch, someSmall, yShown }}) => {{
+        set(true, P.smallBasis, P.smallLine);
+        const changed = [];
+        for (const s of stocks) for (const k of KINDS) if (Wt.watchValue(s, k) !== Wt0.watchValue(s, k)) changed.push(s.t + '|' + k);
+        const want = stocks.filter((s) => s.cls === 'kr' && E.dytOf(s) == null && K.divSmallView(s) != null).map((s) => s.t + '|dyAtLeast');
+        const on = screen(fresh, {{ '048770': watch['048770'] }});
+        set(false, null, null);
+        return {{ changed, want, label: text(on).includes('지금 0.2% · ' + P.smallBasis), line: text(on).split(P.smallLine).length - 1,
+          n: stocks.length, small: someSmall.length, yShown: yShown.length }};
+      }};
+      {{
+        const A = prep(JSON.parse(RAW));
+        for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
+                              ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
+          ins = 0; lost = 0; set(...a); const x = A.now(); set(false, null, null); const y = A.main181();
+          res['asIs_' + k] = {{ same: x === y, len: x.length, ins, lost }};
+        }}
+        res.controlAsIs = control(A);
+      }}
+      const D = JSON.parse(RAW);
+      res.stripped = RP.fcurTotStrip(D.stocks).length;              // #181's numbers taken out as the old app takes them out
+      res.leftTot = D.stocks.filter((s) => 'fcurTot' in s).length;
+      const {{ now, main, fresh, stocks, watch, someSmall, yShown }} = prep(D);
       for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
                             ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
         set(...a); const x = now(); set(false, null, null); const y = main(); res[k] = {{ same: x === y, len: x.length }};
       }}
-      // control: on with both lines
-      set(true, P.smallBasis, P.smallLine);
-      const changed = [];
-      for (const s of stocks) for (const k of KINDS) if (Wt.watchValue(s, k) !== Wt0.watchValue(s, k)) changed.push(s.t + '|' + k);
-      const want = stocks.filter((s) => s.cls === 'kr' && E.dytOf(s) == null && K.divSmallView(s) != null).map((s) => s.t + '|dyAtLeast');
-      const on = screen(fresh, {{ '048770': watch['048770'] }});
-      set(false, null, null);
-      res.control = {{ changed, want, label: text(on).includes('지금 0.2% · ' + P.smallBasis), line: text(on).split(P.smallLine).length - 1,
-        n: stocks.length, small: someSmall.length, yShown: yShown.length }};
+      res.control = control({{ fresh, stocks, watch, someSmall, yShown }});
       out = res;""")
     for k in ("off", "onNoBasis", "onNoLine", "wordsOff", "onNoWords"):
         assert got[k]["same"] is True and got[k]["len"] > 10000, (name, k, got[k])
-    c = got["control"]
-    assert c["n"] > 100 and c["small"] >= 1 and c["yShown"] >= 10, c
-    assert c["changed"] == c["want"] and "048770|dyAtLeast" in c["want"], c
-    assert c["label"] is True and c["line"] == 1, c
+        a = got["asIs_" + k]
+        # main + #181's line where #181 draws it == today, everything compared (a["ins"]: rows that got the line)
+        assert a["same"] is True and a["len"] > 10000 and a["lost"] == 0, (name, "as published", k, a)
+    assert got["leftTot"] == 0, got
+    for c in (got["control"], got["controlAsIs"]):
+        assert c["n"] > 100 and c["small"] >= 1 and c["yShown"] >= 10, c
+        assert c["changed"] == c["want"] and "048770|dyAtLeast" in c["want"], c
+        assert c["label"] is True and c["line"] == 1, c
 
 
 def test_on_a_tpc_shaped_row_reads_the_small_holder_yield_rounded_judged_and_labelled_like_the_chip():
