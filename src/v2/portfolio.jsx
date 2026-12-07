@@ -20,15 +20,15 @@ import { withRemoval } from "./edit.js";
 import { evaluateAll, todayCtx } from "./rules.js";
 import { lateSay } from "./tradedays.js";
 import { HoldingRow } from "./daily.jsx";
-import { deckMoney } from "./track.js";
-import { DeckSummary, ByStockHead, WeightLine, AddMoney, MissingNote, PausedNote, plainEdges } from "./tracking.jsx";
+import { deckMoney, deckVsKospi, spOut } from "./track.js";
+import { DeckSummary, ByStockHead, WeightLine, AddMoney, MissingNote, SpNote, PausedNote, plainEdges, spLine } from "./tracking.jsx";
 import { shownName } from "./legacy.js";
 import { IosHint } from "./hint.jsx";
 import { isCompany, ownCloses } from "./stocklist.js";
 import { heldQty } from "./held.js";
 import { pfState, isImported, usHeld, avgOf, usdOf } from "./pf.js";
 import { ImportedDeck, qtyText } from "./pfview.jsx";
-import { EpsOwnersNote } from "./fixnote.jsx";
+import { EpsOwnersNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { RecordButton, RecordFlow, startFlow } from "./records.jsx";
 import { hasTempRate } from "./records.js";
 import { Icon } from "../ui/icons.jsx";
@@ -65,7 +65,9 @@ function EditButton({ onClick }) {
   );
 }
 
-// 포트폴리오에서 빼기 (the old app's label): a small secondary button under the missing stock's row.
+// 포트폴리오에서 빼기 (the old app's label): a small secondary button under the missing stock's row, and (Jack, 2026-12-07, answer 3 on
+// #213: "Keep the pause only if the same PR adds the remove button to that row; the screen already promises it.") under the row of a
+// holding bought before a split no filing confirms whose weights wait (rules.js de.spl): the paused line promises "직접 뺄 때까지".
 function RemoveButton({ onClick }) {
   return (
     <div data-ui-v2="missing-remove" style={{ padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
@@ -98,10 +100,12 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
   // listing priced in won, and said its price was the US close)
   const us = ev.ok && (ev.decks.some((de) => de.ok && de.holdings.some((x) => usdOf(load.byT.get(x.t)))) || decks.some((d) => usHeld(d, load)));
   const usDate = us && load.data.usPxDate && load.data.usPxDate !== load.data.pxDate ? mdText(load.data.usPxDate) : null;
-  // 포트폴리오에서 빼기: only the stock missing from today's data, only from this portfolio, only when tapped.
-  const onRemove = (deckId, t) => {
+  // 포트폴리오에서 빼기: only the stock missing from today's data, or (Jack, 2026-12-07, answer 3 on #213) a holding bought before a split no
+  // filing confirms whose weights wait (why "spl"), only from this portfolio, only when tapped. The same removal either way.
+  const onRemove = (deckId, t, why = "absent") => {
     const next = withRemoval(store.data, deckId, t, todayKst(), Date.now());   // with a removal mark (two tabs); v19.7a: logged
-    if (next) { console.warn(`[v2] ${deckId}: ${t} removed from the portfolio (user tapped remove; it was not in today's data)`); setStoreData(next); }
+    const said = why === "spl" ? "it was bought before a split no filing confirms (spNo) and its weights waited" : "it was not in today's data";
+    if (next) { console.warn(`[v2] ${deckId}: ${t} removed from the portfolio (user tapped remove; ${said})`); setStoreData(next); }
     else console.warn("[v2] remove refused: " + JSON.stringify({ deckId, t }));
   };
   const onConfirm = (deckId, item, answer) => {
@@ -163,7 +167,7 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
       {/* #191 (Jack, 2026-11-27): a US record saved at the latest rate (its date's rate not in yet) counts here at that rate: once per screen, above the cards */}
       {load.status === "ok" && decks.some((d) => hasTempRate(d)) && C.rec.rateTemp && <Note data-ui-v2="pf-rate-temp">{C.rec.rateTemp}</Note>}
       {decks.map((d) => {
-        if (isImported(d)) return <ImportedCard key={d.id} deck={d} ev={ev} ctx={ctx} load={load} openStock={openStock} onRemove={(t) => onRemove(d.id, t)} onRules={onRules ? () => onRules(d.id) : null} late={late}
+        if (isImported(d)) return <ImportedCard key={d.id} deck={d} ev={ev} ctx={ctx} load={load} openStock={openStock} onRemove={(t, why) => onRemove(d.id, t, why)} onRules={onRules ? () => onRules(d.id) : null} late={late}
           onRecord={canRecord ? (t, nk) => setFlow(startFlow([d.id], t, nk)) : null} onReturns={onReturns && hasRecords(d) ? () => onReturns(d.id) : null} />;
         const ts = [...heldQty(d).keys()];
         const de = ev.ok ? ev.decks.find((x) => x.id === d.id) : null;
@@ -173,7 +177,13 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
         // them speaks of today's data, so it is not shown on an older close) and no 포트폴리오에서 빼기, as before the late check
         const m = late && m0.absent && m0.absent.length ? { ok: false } : m0;
         if (m !== m0) lateSay(`${d.id}: the value, money put in and return are left out (${m0.absent.map((a) => a.t).join(", ")} missing from the data; the line that says so speaks of today's data)`);
-        const paused = !!(de && de.ok && de.weights && de.weights.paused);    // v19.0c: a held stock is missing from today's data
+        const paused = !!(de && de.ok && de.weights && de.weights.paused);    // v19.0c: a held stock is missing from today's data (or spl)
+        // #213 review (2026-12-07): the stocks 내 수익 leaves out whole for a split no filing confirms (track.spOut: any record set of theirs,
+        // history entries included, held shares over the day) leave 내 포트폴리오 · 코스피 whole too, so the two screens agree after a
+        // 포트폴리오에서 빼기 or 종목 바꾸기's 빼기 moved a sale into history; the line names every stock it leaves out (spLine)
+        const spT = de && de.ok ? spOut(d, ctx) : null;
+        const vs = m.ok ? deckVsKospi(d, de, m, load, spT) : null;
+        const spl = spLine(d, m, spT, vs);
         const start = d.purchases.reduce((a, p) => (p.qty > 0 && (a == null || p.date < a) ? p.date : a), null);
         return (
           <Card key={d.id} data-deck-id={d.id}>
@@ -186,8 +196,12 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               {/* v19.7a: 종목 바꾸기 next to the holdings title (records that can be written, today's data loaded: 담기 reads it) */}
               {onEdit && canRecord && <EditButton onClick={() => onEdit(d.id)} />}
             </div>
-            {m.ok && <DeckSummary deck={d} de={de} m={m} load={load} />}
+            {m.ok && <DeckSummary deck={d} de={de} m={m} load={load} spT={spT} vs={vs} />}
             {m.absent && m.absent.length > 0 && <MissingNote absent={m.absent} deckId={d.id} />}
+            {/* #186 follow-up (Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (track.js spl), left out of
+                the totals; their rows say why their own numbers are blank (SpHeldNote). #213 review: and, while the comparison shows, the
+                others it leaves out whole for that (spLine) */}
+            {spl.length > 0 && <SpNote spl={spl} deckId={d.id} />}
             {/* v19.1c: the totals and rows include a US stock priced at an earlier close (pxd): named here, beside the missing line */}
             {de && de.ok && <OwnCloseNote groups={ownCloses(load, de.holdings.filter((x) => !x.absent).map((x) => ctx.byT.get(x.t)))} data-deck-id={d.id} />}
             {m.ok && <ByStockHead plain={plainEdges(de)} paused={paused} />}
@@ -198,15 +212,21 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               const x = de && de.ok ? de.holdings.find((y) => y.t === t) || null : null;
               const ret = m.ok && m.per[t] && m.per[t].ret != null ? m.per[t].ret * 100 : null;
               const gone = !!(x && x.absent);
+              // Jack, 2026-12-07 (answer 3 on #213): bought before a split no filing confirms, its weights waiting: the missing row's button
+              // (also on an older close: the paused line and Jack's line both show then, and neither speaks of today's data)
+              const spOut = !gone && !!(x && x.spl) && paused;
               const rec = record(d.id, t, h.nk);
               return <HoldingRow key={t} t={t} title={h.nk} sub={a ? fill(C.deck.holding, { qty: qtyText(a.qty), price: money(a.avg, a.ccy) }) : null}
                 onOpen={!gone && openStock && load.status === "ok" && isCompany(load.byT.get(t)) ? () => openStock(t) : undefined}
                 x={x} names={names} onConfirm={(item, answer) => onConfirm(d.id, item, answer)} change={ret}
-                extra={!gone && m.ok && x ? <WeightLine x={x} /> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : null}
-                action={(gone && !late) || rec ? (
+                value={!gone && x && x.spl && ret == null ? <SpDash t={t} style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2)} /> : null}
+                extra={!gone && x && x.spl ? <SpHeldNote t={t} style={{ marginTop: SPACE(1) }} />
+                  : !gone && m.ok && x ? <WeightLine x={x} /> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : null}
+                action={(gone && !late) || spOut || rec ? (
                   <div data-ui-v2="row-actions" style={{ display: "flex", gap: SPACE(2), flexWrap: "wrap", padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
                     {rec && <RecordButton name={h.nk} onClick={rec} />}
                     {gone && !late && <RemoveButton onClick={() => onRemove(d.id, t)} />}
+                    {spOut && <RemoveButton onClick={() => onRemove(d.id, t, "spl")} />}
                   </div>
                 ) : null} />;
             })}

@@ -3889,7 +3889,34 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     2.0 shows Jack's line in the places the price-history lines go, once per section (company page header in the 52주 bar's
     place when the 52주 range is blank; otherwise under each blanked number), the split's line winning on a stock with both
     marks; the old app shows "–" only and never fills the built-in beta or volatility. Per-share dividend history is guarded
-    separately by the dividend basis check (`dvWhy`, `divSt`). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
+    separately by the dividend basis check (`dvWhy`, `divSt`).
+    **Holdings** (Jack, 2026-12-03, answer 9 to PR #186 question 2: "yes, without the comma: "주식 수가 크게 바뀌었는데 공시로
+    확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."): no `splits`
+    row is published for such an event, so 2.0's records stay on the old share count. A Korean holding whose records held shares
+    over the mark's day (`src/v2/spheld.js` `heldOver`: the records dated before `spNo`, an undated 가진 종목 row on the day the
+    portfolio was made, add up to at least half a 1/10,000 share; an unreadable mark counts every holding of the stock, said in
+    the console) has its value and gain blanked: "–" in that number's own place (홈 가진 종목 and a 가진 종목 넣기 portfolio's
+    rows: the weight; a built portfolio's rows on 포트폴리오: the return; the company page's 내 포트폴리오 row: the value; #213
+    review, as `co.pxBadOne`), with `co.spNo` (now without the comma) under it. It is left out of every total that holds it (value, 원금 · 수익, 오늘, the KOSPI comparison, 내 수익 with its sales and dividends, 이번 주 정리) and named
+    with `missing.spNo` where the missing-stock line goes (홈 card, 오늘, 포트폴리오, 내 수익; 이번 주 정리 names it with its own
+    left-out line). Its weights wait as for a missing stock (the `missing.paused` line), and its row on 포트폴리오 (both kinds of
+    portfolio) carries the missing row's 포트폴리오에서 빼기 button (Jack, 2026-12-07, answer 3 on #213: "Keep the pause only if the
+    same PR adds the remove button to that row; the screen already promises it."). It is the same removal (`withRemoval`: the
+    holding, its purchases and its imported row go, its sales and dividends move to the portfolio's history, a removal mark and a
+    "뺌" change-log entry are kept); then the pause and both lines end (`missing.spNo` stays only for a sale kept in history, below)
+    and the totals are the portfolio's without it. 내 수익 keeps the stock left out and named while its history holds records that
+    held shares over the day (all or nothing per stock); with no sale or dividend nothing of it is left there. 포트폴리오's 내
+    포트폴리오 · 코스피 reads the same rule (#213 review, 2026-12-07: `spheld.js` `spSet` · `spStocks`, `track.js` `spOut` ·
+    `withoutAbsent`): after that tap or 종목 바꾸기's 빼기, a history entry held over the day stays out of the comparison with the
+    rest of the stock, `missing.spNo` keeps naming it on the card while the two boxes show (name only, one line with the held ones:
+    `tracking.jsx` `spLine`), and the notes under the boxes count only the records compared (#214's `deck.vsFlow` too: such a sale is no flow). Next (not built): typing the shares
+    held now ("지금 갖고 있는 주식 수", Jack 12-07) to bring the stock back. A holding bought only on or after that
+    day, or sold out before it, counts as before. Rare case (review 12-07): a stock sold after the day, taken out with 빼기, then bought
+    again after the day: the card's totals count the new position, while the comparison and 내 수익 still leave the stock out and the
+    `missing.spNo` line names it (it reads as if the totals left it out too). 내 수익 and 이번 주 정리 leave a stock out whole: when any set of its records
+    held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
+    out (#213 review). 팔았어요's result card keeps its 산 가격보다 row with "–" for a sale dated on or after the day, the line under it.
+    The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
     (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the
     file only warns here, with or without the record. Whether it should stop the publish is waiting for Jack's decision.
@@ -4174,7 +4201,10 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   `splitsKr` is missing or lacks the row's bonus receipt, the 2.0 기록 sheet cannot tell a bonus row from a split and shows the
   split line ("1주가 …주로 나뉘었어요") for it (review N4 — the numbers are right, the words are not).
   KONEX before 2026-11-23 (not in Daum); a Korean record bought before a split that no filing confirms still reads at the old
-  count (its numbers are blanked, the holding is not); events whose checks disagree or whose document DART does not serve
+  count (since 2026-12-03 2.0 blanks such a holding's value and gain and leaves it out of the totals, named: "A split without a
+  filing", Holdings; the records are not moved, and the holding counts again at the old count once the mark is gone: when the
+  event leaves the price series, about 3 years 40 days, unless a filing or an override row confirms it first; the old app is
+  unchanged); events whose checks disagree or whose document DART does not serve
   (named in `out`; a person can add an override row with the evidence).
 - **To add or correct a Korean row:** a hand-checked row whose two sources a person confirmed (for example a decision whose
   document DART does not serve) goes into `KR_SPLIT_OVERRIDES` (add only, with the evidence in its note; receipt

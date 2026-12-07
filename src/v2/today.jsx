@@ -37,7 +37,7 @@ import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, OwnCloseNote, KrA
 import { CoMark } from "./logo.jsx";
 import { isCompany, ownCloses, ownCloseGroups } from "./stocklist.js";
 import { shownName } from "./legacy.js";
-import { MissingNote } from "./tracking.jsx";
+import { MissingNote, SpNote } from "./tracking.jsx";
 import { MarketTiles } from "./market.jsx";
 import { RankCard } from "./rank.jsx";
 import { IosHint } from "./hint.jsx";
@@ -236,6 +236,8 @@ function DeckStrip({ de, deck, ctx, onWhy, go, load, late = false }) {
         </div>
       )}
       {m.absent && m.absent.length > 0 && <MissingNote absent={m.absent} deckId={de.id} />}
+      {/* #186 follow-up (Jack, 2026-12-03, answer 9): bought before a split no filing confirms, left out of the value and return */}
+      {m.spl && m.spl.length > 0 && <SpNote spl={m.spl} deckId={de.id} />}
       {/* v19.1c: a held US stock priced at an earlier close (pxd) is in the value and the list below: named once here */}
       <OwnCloseNote groups={ownCloses(load, de.holdings.filter((x) => !gone.has(x.t)).map((x) => ctx.byT.get(x.t)))} data-deck-id={de.id} />
       <div style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { marginTop: SPACE(4) })}>{fill(C.deck.mine, { n: de.holdings.length })}</div>

@@ -41,6 +41,22 @@ missing (N4). **Open:** Q8c the 2–4 weeks between 권리락 and listing, when 
 with no line, and a holding typed between the two days. **Next:** after merge, check the first publish's new rows and the 기록
 line on the phone; then Q8c.
 
+**Holdings bought before an unconfirmed Korean split (#213, #186 follow-up B, branch `claude/kr-split-holdings`, 2026-12-04; 2.0 screens
+only, no pipeline or gate change; merged 12-07, live once deployed):** Jack's answer 9 of 12-03 (verbatim): "yes, without the comma: "주식 수가
+크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."
+A Korean stock marked `spNo` (a split no DART filing confirms) has no `splits` row, so 2.0's records keep the old share count: a
+holding whose records held shares over that day (`src/v2/spheld.js`) now has its value and gain blanked: "–" in that number's place
+with `co.spNo` (no comma now) under it (#213 review). It is left out of every total that holds it (내 수익: the whole stock, every set
+of its records), named with the new `missing.spNo` line where the missing-stock line goes (홈,
+오늘, 포트폴리오, 내 수익; 이번 주 정리 with its own left-out line); its weights wait as for a missing stock, and its row on 포트폴리오
+(both kinds) carries the missing row's 포트폴리오에서 빼기 button, the same removal (Jack, 2026-12-07, answer 3: "Keep the pause only if
+the same PR adds the remove button to that row; the screen already promises it."); after that tap (or 종목 바꾸기's 빼기) a sale kept in
+history stays out of 포트폴리오's 내 포트폴리오 · 코스피 as it does on 내 수익 (one rule, `spheld.js` `spStocks`), and the `missing.spNo`
+line keeps naming the stock while the comparison shows (#213 review, 12-07); that sale is not a flow for #214's line either. A holding bought only on or after that day counts
+as before (rare case, RUNBOOK: sold after the day, taken out, bought again: the totals count it, the comparison, 내 수익 and the line don't). Follow-up Jack asked for on 12-07 (a later PR, not built): let the user type the shares held now ("지금 갖고 있는 주식
+수"), which brings the stock back and ends the pause. The old app is unchanged. RUNBOOK § "A split without a filing", **Holdings**. **Next:**
+무상증자 (#205, as below).
+
 **코스피 line under the money-weighted comparisons (branch `claude/kospi-flow-line`, 2026-12-04; 2.0 screens only, Jack's line; #214; review no blocker; merged 12-07):** Jack's answer 10 of 12-03 (verbatim): "add \"코스피 수익률은 내 돈이 들어가고 나간 날짜에 맞춰 계산했어요.\" under the comparison, here and in 내 수익." Two copy keys with that one line: `weekly.kospiFlow` (이번 주 정리, right under the tiles, `data-ui-v2="weekly-kospi-flow"`, only when the 내 포트폴리오 tile shows 코스피 and weekly.js kospiWeek counted it with the week's buys and sales: `flows` above 0) and `deck.vsFlow` (포트폴리오, right under the 내 포트폴리오 / 코스피 boxes, before `deck.vsSold` / `deck.vsNoDiv`, `data-ui-v2="vs-flow"`, only when the boxes show and track.indexSince `flows` is above 0: every sale, plus every 샀어요 record of a stock still in the portfolio dated after the first purchase of a stock still in it (a stock taken out without a sale counts for neither); lots.kospiMirror counts them only when asked, `withFlows`, so its numbers and default result are unchanged). Tests: `tests/test_kospi_flow_line.py` (against a frozen copy of main's four files, `tests/fixtures/kospi_flow_before_a01740d/`) and the smoke_v2 scene `scene_kospi_flow` (390, 320, dark). No number changes; the old app is unchanged. **Next:** NIT 6, "판 금액까지 넣어서 비교했어요" when the only sale is a missing stock's (a later PR).
 
 **CI fix for #181's line (#212, branch `claude/watch-test-fcur`, 2026-12-04; tests only; merged 12-07):** the 12-04 publish is the first with #181's `fcurTot`, and `tests/test_watch_small_yield.py` (`[repo]`) failed on it for every PR: its frozen copy of main (5d12ef1, before #206) can't draw #181's converted-currency line. The test now runs twice: on the published file the frozen copy's 홈 rows get #181's line (its own `FcurTotLine`) exactly where #181 draws it, right after the hit line of a PBR condition on a converted PBR (31 rows today), and then everything is compared; on a copy with #181's numbers stripped as the old app strips them (`repair.js fcurTotStrip`) nothing is added. The test's sheets are drawn without `load` and its screens hold no US stock, so #181's sheet and screen lines are not compared there (#181's own tests cover them). Category 2 (it accepts a line it used to reject): Jack's yes of 12-07 ("1. Yes."); merged 12-07. **Next:** #180 (dry run 3), #205 무상증자 switch-on, #186 follow-up B, then the 코스피 line (answer 10).
@@ -143,7 +159,8 @@ only), NAVER 2018 · 카카오 2021 (numbers from the documents DART served on 1
 the list): must-have stock → FAIL row; 16+ that this run judged itself (`splitsKr.runNew`, never cached verdicts: a run that
 does not publish still saves the DART cache) → FAIL row (threshold from a backfill simulation; RUNBOOK has the way out); any other stock →
 `mark_split_nofile` blanks the numbers computed across it (same fields and windows as `pxBad`) and marks `spNo` · `spNoF`; 2.0 shows
-Jack's line "주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워 두었어요." where the price-history lines go; old app "–".
+Jack's line "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요." (no comma since his answer 9 of 12-03) where the
+price-history lines go, and in place of the value and gain of a holding bought before the day (#186 follow-up B); old app "–".
 **Fractions** (answer 11): merges and 5:2 splits publish; 팔았어요 takes a part of a share in 1/10,000 where a split left one
 (`held.js` `fracHeld`, exact per-record units; a Korean holding's shown count is the exact holding rounded once, so 1+1+1
 through a 1:3 merge shows and sells 1주). A halted merge whose two days fall in two runs stays in `splitsKr.dq`; a carried row's
