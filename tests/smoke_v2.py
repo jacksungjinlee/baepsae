@@ -17292,9 +17292,9 @@ def small_proposals():
     return found
 
 
-def small_on_app():
-    """app.html with SMALL_YIELD.on true and the two lines set to the proposals (word for word; the approved values once there are
-    any), built in a temporary folder (not committed; the folder is removed at once)."""
+def small_off_app():
+    """app.html with SMALL_YIELD.on false (Jack 2026-12-03, answer 7: the shipped switch is on with his two lines, so the off state is
+    the one built here; it was the on state while the lines waited), built in a temporary folder (not committed; removed at once)."""
     if "html" not in _SMALL:
         tmp = tmpdirs.make("baepsae-smallon-")
         try:
@@ -17306,24 +17306,16 @@ def small_on_app():
             p = os.path.join(tmp, "src", "v2", "smallcfg.js")
             with open(p, encoding="utf-8") as fh:
                 src = fh.read()
-            old = "export const SMALL_YIELD = { on: false };"
+            old = "export const SMALL_YIELD = { on: true };"
             assert src.count(old) == 1, old
             with open(p, "w", encoding="utf-8") as fh:
-                fh.write(src.replace(old, "export const SMALL_YIELD = { on: true };"))
-            p = os.path.join(tmp, "src", "copy", "v2.js")
-            with open(p, encoding="utf-8") as fh:
-                src = fh.read()
-            src, n = SMALL_PENDING.subn(lambda m: f'{m.group(1)}{m.group(2)}: {json.dumps(json.loads(m.group(3)) or m.group(5), ensure_ascii=False)},{m.group(4)}', src)
-            assert n == 2, n
-            with open(p, "w", encoding="utf-8") as fh:
-                fh.write(src)
+                fh.write(src.replace(old, "export const SMALL_YIELD = { on: false };"))
             out = os.path.join(tmp, "out")
             r = subprocess.run(["bash", "build-app.sh", out], cwd=tmp, capture_output=True, text=True, encoding="utf-8")
             assert r.returncode == 0, r.stdout + r.stderr
             with open(os.path.join(out, "app.html"), encoding="utf-8") as a, open(os.path.join(ROOT, "app.html"), encoding="utf-8") as b:
                 html = a.read()
-                assert html != b.read(), "스위치를 켜고 빌드했는데 app.html 이 같아요"
-            assert all(w in html for w in small_proposals().values()), "켠 빌드에 두 줄이 없어요"
+                assert html != b.read(), "스위치를 끄고 빌드했는데 app.html 이 같아요"
             _SMALL["html"] = html
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -17346,11 +17338,11 @@ def watch_small_files(files):
 
 def scene_watch_small(R, files, width):
     """관심 종목의 배당수익률 조건과 소액주주 배당수익률 (Jack 2026-11-27, answer 14: "Yes, use the 소액주주 yield where it exists (관심 종목
-    배당수익률 condition), labelled as such."). 켠 빌드 (스위치와 두 줄의 제안을 넣은 임시 빌드, 커밋하지 않아요): 배당수익률이 비고
+    배당수익률 condition), labelled as such." · 2026-12-03 answer 7: the two lines, so the committed build is on). 커밋한 빌드 (켜짐): 배당수익률이 비고
     소액주주 배당수익률이 있는 SK하이닉스의 칩은 '배당수익률 1% 이상 · 지금 {y} · 소액주주 기준' (맞음 · data-small) · 카드 밑에 그 줄 한 번 ·
     '회사가 공시한 … 비워 두었어요' 줄 없음 · 조건 시트의 칩도 같은 이름표, 배당수익률 칸 밑에 그 줄 한 번 · 홈의 관심 종목 조건 줄은 '… 지금 {y} · 소액주주 기준이에요.'
-    (이름표만, 줄 없음) · 배당수익률이 보이는 KB금융은 소액주주 숫자가 있어도 2.8% 만 · 현대차는 그대로 그 이유 줄. 켠 빌드의 화면은 승인 전
-    제안이라 '보이는 한국어' 출처 검사에 모으지 않아요. 커밋한 빌드: 같은 데이터에서 SK하이닉스는 오늘처럼 '정보 없음' 과 dataHidden 줄 ·
+    (이름표만, 줄 없음) · 배당수익률이 보이는 KB금융은 소액주주 숫자가 있어도 2.8% 만 · 현대차는 그대로 그 이유 줄. 두 빌드의 화면을 모두
+    '보이는 한국어' 출처 검사에 모아요 (두 줄은 승인된 문구). 끈 빌드 (임시 빌드, 커밋하지 않아요): 같은 데이터에서 SK하이닉스는 '정보 없음' 과 dataHidden 줄 ·
     이름표 · 그 줄 · data-small 없음 · 홈에 SK하이닉스 줄 없음. 12px · 가로 스크롤 없음 · 뱁이 없음."""
     S = f"관심 종목 소액주주 배당수익률 {width}"
     wide = width >= 1024
@@ -17384,9 +17376,9 @@ def scene_watch_small(R, files, width):
             "(rs) => rs.map((r) => [r.dataset.t, r.dataset.k, r.dataset.small || '', r.innerText.split('\\n')])")
 
     for on in (True, False):
-        srv, ctx, page, base = R.open(build_site(data, app=small_on_app() if on else None), width, init=v196c_seed(store),
+        srv, ctx, page, base = R.open(build_site(data, app=None if on else small_off_app()), width, init=v196c_seed(store),
                                       path="/app.html?dev=1#stocks/watch", device=screen)
-        tag = "켠 빌드" if on else "커밋한 빌드"
+        tag = "커밋한 빌드 (켜짐)" if on else "끈 빌드"
 
         def watch_screen():
             page.locator('[data-ui-v2="watch"]').wait_for(state="visible")
@@ -17412,7 +17404,7 @@ def scene_watch_small(R, files, width):
             assert ch["105560"] == [["dyAtLeast", "met", f"배당수익률 1% 이상· {fillp(W_['now'], now='2.8%')}"]], ch["105560"]
             assert kb.locator("[data-small]").count() == 0 and P["smallBasis"] not in kb.inner_text()
             assert ch["005380"][0][:2] == ["dyAtLeast", "blank"] and hd.locator('[data-ui-v2="div-rights-hidden"]').count() == 1
-            common(page, f"관심 종목 · {tag}", collect=not on)
+            common(page, f"관심 종목 · {tag}", collect=True)
             if R.shots:
                 os.makedirs(R.shots, exist_ok=True)
                 page.screenshot(path=os.path.join(R.shots, f"watchsmall-{'on' if on else 'off'}-{width}.png"), full_page=True)
@@ -17434,7 +17426,7 @@ def scene_watch_small(R, files, width):
             else:
                 assert prev == "배당수익률 1% 이상· " + W_["blank"] and P["smallBasis"] not in sh.inner_text(), prev
                 assert sh.locator('[data-ui-v2="div-small"]').count() == 0
-            common(page, f"조건 시트 · {tag}", collect=not on)
+            common(page, f"조건 시트 · {tag}", collect=True)
             page.keyboard.press("Escape")
             sh.wait_for(state="detached")
         R.check(page, S, f"{tag}: 조건 시트의 칩" + (" · 배당수익률 칸 밑의 그 줄" if on else ""), sheet)
@@ -17453,7 +17445,7 @@ def scene_watch_small(R, files, width):
             else:
                 assert ts == ["105560"] and P["smallBasis"] not in page.locator('[data-ui-v2="home-look"]').inner_text(), got
             assert got[-1][2] == "" and got[-1][3][1] == fillp(W_["hitYe"], condition="배당수익률 1% 이상", now="2.8%"), got[-1]   # KB금융: no label
-            common(page, f"홈 · {tag}", collect=not on)
+            common(page, f"홈 · {tag}", collect=True)
             assert not R.errors, R.errors[:2]
         R.check(page, S, f"{tag}: 홈의 관심 종목 조건 줄 — " + ("같은 이름표, 줄 없음" if on else "SK하이닉스 줄 없음"), home)
         ctx.close()
