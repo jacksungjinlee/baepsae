@@ -17,8 +17,7 @@ import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
 import { splitsFor } from "./lots.js";
 import { bonusRows, splitLine } from "./splitline.js";
-import { spHeld } from "./spheld.js";
-import { spNoDate } from "./fix.js";
+import { spSaleOver } from "./spheld.js";
 import { SpDash } from "./fixnote.jsx";
 import {
   stockState, checkSale, checkPurchase, checkDiv, withRecord, withoutRecord, recordsOf, salePreview, soldOutNow, rateEnv, typed, decksFor, recordCcy,
@@ -207,10 +206,9 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
   // the result card (팔았어요): live from what is typed, before anything is saved
   const prev = kind === "sell" && check.ok ? salePreview(deck, check.rec) : null;
   // #186 follow-up (Jack, 2026-12-03, answer 9): a sale dated on or after a split no filing confirms, of records that held shares over it
-  // (spheld.js), is set against the old number of shares: its gain is blanked with his line (the proceeds are what was typed: kept)
-  const spDay = prev && s ? spNoDate(s, load.coByT ? load.coByT.get(t) || null : null) : null;
-  const spSale = spDay != null && (spDay === "" || !(typeof check.rec.date === "string" && check.rec.date < spDay))
-    && spHeld(deck, t, s, load.coByT ? load.coByT.get(t) || null : null);
+  // (spheld.js), is set against the old number of shares: its gain is blanked with his line (the proceeds are what was typed: kept).
+  // #213 follow-up: any such split, the stock's mark or an older one of data.json splitsKr.nofile (spheld.spSaleOver: one day at a time)
+  const spSale = !!prev && !!s && spSaleOver(deck, t, s, load.coByT ? load.coByT.get(t) || null : null, check.rec.date);
   const md = s ? mdText(priceDate(load, s)) : null;
   const submit = () => {
     setTried(true);
