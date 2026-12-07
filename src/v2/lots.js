@@ -447,9 +447,15 @@ export function fxSplit(ledgers, pxOf, fx) {
 // Stocks taken out (history entries) count with what was sold before they left: their unsold shares leave with their
 // cost (A.3), so with their KOSPI units.
 // sets: [{ recs, ctx, t, history }] · valueOf(t): today's won value of t's held shares (null: unknown).
-// -> { ok: true, mine (null when a held stock's value is unknown), kospi, start, end, putIn } | { ok: false, why }
-export function kospiMirror(sets, rows, end, valueOf, closeBefore) {
+// withFlows (track.indexSince; Jack 12-03, answer 10): the result also carries flows, how many times money went in or out after
+// the comparison's start: every sale, and every purchase of a stock still in the portfolio dated after the first such purchase (a
+// stock taken out without a sale adds nothing to either side). flows 0: the KOSPI side is exactly KOSPI's plain change from the
+// close before that first purchase. Without withFlows the result is unchanged (no flows key), and no number depends on it.
+// -> { ok: true, mine (null when a held stock's value is unknown), kospi, start, end, putIn[, flows] } | { ok: false, why }
+export function kospiMirror(sets, rows, end, valueOf, closeBefore, withFlows = false) {
   let putIn = 0, now = 0, kNow = 0, kSold = 0, start = null, mineKnown = true;
+  let sold = 0;                                             // sales counted (flows)
+  const buyDates = [];                                      // purchase dates of the stocks still in the portfolio (flows)
   for (const { recs, ctx, t, history } of sets) {
     const L = ledgerWithEvents(recs, t, ctx);
     if (!L) continue;
@@ -468,10 +474,11 @@ export function kospiMirror(sets, rows, end, valueOf, closeBefore) {
         held += e.u;
         put += won;
         if (start == null || e.date < start) start = e.date;
+        if (!history) buyDates.push(e.date);
         continue;
       }
       // a sale the count reads as 0 units after every share was sold (#184 round 2): its money, no KOSPI units
-      if (!(held > EPS_U) && e.u === 0 && e.proceedsWon != null) { soldMoney += e.proceedsWon; continue; }
+      if (!(held > EPS_U) && e.u === 0 && e.proceedsWon != null) { soldMoney += e.proceedsWon; sold += 1; continue; }
       if (!(held > EPS_U)) return { ok: false, why: "sale" };
       if (e.proceedsWon == null) return { ok: false, why: "cost" };
       if (!DATE.test(e.date)) return { ok: false, why: "date" };
@@ -483,6 +490,7 @@ export function kospiMirror(sets, rows, end, valueOf, closeBefore) {
       units -= du;
       held -= e.u;
       soldMoney += e.proceedsWon;
+      sold += 1;
     }
     if (history) {
       // what was not sold left with its cost: only the sold part's money stays in
@@ -499,7 +507,12 @@ export function kospiMirror(sets, rows, end, valueOf, closeBefore) {
     kNow += units * end[1];
   }
   if (!(putIn > 0)) return { ok: false, why: "cost" };
-  return { ok: true, mine: mineKnown ? now / putIn - 1 : null, kospi: (kNow + kSold) / putIn - 1, start, end: end[0], putIn };
+  const out = { ok: true, mine: mineKnown ? now / putIn - 1 : null, kospi: (kNow + kSold) / putIn - 1, start, end: end[0], putIn };
+  if (withFlows) {
+    const first = buyDates.length ? buyDates.reduce((a, d) => (d < a ? d : a)) : null;
+    out.flows = sold + (first == null ? 0 : buyDates.filter((d) => d > first).length);
+  }
+  return out;
 }
 // The ledger with its events in order (purchases with their won cost, sales with their won proceeds) for kospiMirror.
 function ledgerWithEvents(recs, t, ctx) {
