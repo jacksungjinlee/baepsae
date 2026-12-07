@@ -129,6 +129,16 @@ def test_a_file_collected_differently_on_one_machine_moves_no_other_file(tmp_pat
     assert len(marks) == 1
 
 
+def test_a_test_from_a_file_outside_the_split_stops_the_run(tmp_path):
+    """#221 2차 리뷰 S1: pytest 가 모으는데 나눔 목록 (part_files) 에 없는 파일의 시험 (여기서는 pytest 가 기본으로 모으는 test*.txt doctest) 은 어느 몫에도
+    들지 않을 수 있어요 → 몫마다 UsageError (4) 로 멈춰요 (조용히 빠지지 않아요)."""
+    d = _folder(tmp_path)
+    (d / "test_doc.txt").write_text(">>> 1 + 1\n2\n")
+    for n in (1, 2):
+        r, _ = _ids(tmp_path, d, "--part", f"{n}/2")
+        assert r.returncode == 4 and "나눔 목록에 없는" in (r.stdout + r.stderr), r.stdout + r.stderr
+
+
 def test_a_part_with_no_tests_fails_loudly(tmp_path):
     """몫에 시험이 하나도 없으면 pytest 가 '시험 없음' (5) 으로 끝나요 → 그 단계가 실패해요 (조용히 통과하지 않아요)."""
     d = tmp_path / "tests"
