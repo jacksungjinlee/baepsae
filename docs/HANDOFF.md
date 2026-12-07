@@ -7,7 +7,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
 
-**CI: pytest on two machines (branch `claude/ci-pytest-split`, 2026-12-07; #NNN; CI only, no site, pipeline or test change):** on 12-07 the one
+**CI: pytest on two machines (branch `claude/ci-pytest-split`, 2026-12-07; #221; CI only, no site, pipeline or test change):** on 12-07 the one
 `빌드 · pytest · 글자 점검` job took 12–19 minutes for the whole suite depending on the machine, and #218's run was cut off by the 20-minute limit
 at 94% with no failure (rerun green). `tests/test_workflows.py` keeps every CI job at 20 minutes or less, so instead of raising the limit
 (a test edit that would accept more), the job is a two-part matrix like `smoke_app` (Jack 11-11: "검사를 여러 기계(job)로 나눠 동시에 돌려요.
