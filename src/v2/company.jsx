@@ -43,7 +43,7 @@ import { todayD1, isPreferred } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -567,6 +567,9 @@ function Fit({ load, s, store, wide }) {
       {/* say-why 23 (Jack, design chat 2026-11-08): a 우선주 is never ranked (engine.universe), so every row reads "–": that is the
           reason, once under the rows; the other rows' reasons (a broken price history, BYC우) are not why here and are left out */}
       {pref && <PrefFitNote s={s} />}
+      {/* #210 follow-up (Jack 2026-12-07, answer 8): a 배당 row with no rank because the company pays its small shareholders more
+          (차등배당: the page shows its 소액주주 yield, company.js smallRowsBlank): the reason once, under the rows */}
+      <SmallFitNote s={s} co={co} rows={mine.ids.map((id) => m.get(id))} />
       {/* a 가치 or 배당 row with no rank because its number was not computed (data.json fcur): the reason once, under the rows */}
       {fcurRowsBlank(s, mine.ids.map((id) => m.get(id))) && <FcurNote s={s} />}
       {/* #181 switch-on: the 가치 row ranked by a PBR converted from whole-company totals: that line once, under the rows */}
@@ -587,6 +590,7 @@ function Fit({ load, s, store, wide }) {
           {indOk && <Segmented label={F.sheet} value={scope} onChange={setScope} options={[{ value: "market", label: F.market }, { value: "ind", label: F.ind }]} />}
           <div style={{ marginTop: SPACE(2) }}>{RANK_CARDS.map((id) => <RankRow key={id} id={id} r={cm.get(id)} mine={mine.picked && mine.ids.includes(id)} basis />)}</div>
           {pref && <PrefFitNote s={s} />}
+          <SmallFitNote s={s} co={co} rows={cur.rows} />
           {fcurRowsBlank(s, cur.rows) && <FcurNote s={s} />}
           {fcurTotRowsShown(s, cur.rows) && <FcurTotNote s={s} md={priceMd(load, s)} fields={["pbr"]} />}
           {pbrZeroRowsBlank(s, cur.rows) && <PbrZeroNote s={s} />}
