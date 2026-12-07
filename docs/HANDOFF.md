@@ -5,7 +5,43 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-03 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
+
+**무상증자 (#205, branch `claude/kr-bonus`, 2026-11-28, review rounds 1–2 fixed, round 2 had no blocker; switched on 2026-12-04 with
+Jack's answers 3 and 8 of 12-03, merged with main's #211; Track 1, Jack 11-27 answer 11 "the next PR right after #186"; merged
+12-07, live from the next publish):** a new Korean `splits` kind (`fetch_data.py` `kr_bonus_*`), switch `KR_BONUS_ROWS_ON = True`.
+A bonus issue is two market days — the 권리락 day A (base = close ÷ m, shares flat) and the listing day B weeks later (shares × m) — paired
+from the KRX lists, the Daum rows and the seed `data/kr_bonus_seed.csv` (144 events since 2023-10-19); unpaired resets and share jumps
+are logged with counts (a near miss loudly). An event is confirmed only when DART's 무상증자결정 (`fricDecsn`, or the bonus part of a
+유무상증자 `pifricDecsn`) agrees three ways (answer 4): the listing date is B and the 기준일 makes A its 권리락 day; A's base ratio = m ± 1%;
+B's share ratio = m ± 1%. The checks confirm m (1 + new ÷ before, treasury shares included); the row's r = 1 + x is trusted from the
+filing only when the implied treasury share is between 0 and 5% (else held `tau` for a person: 대한제강 24.4%, or a negative one). Row `[code, A, r]`, which can
+only appear after B. All 15 real filings read pass the checks (19 DART calls); offline on the 11-28 data, 14 become rows (13 clean
+ratios + 폰드그룹 ×1.780175) and 대한제강 stays `tau`. The split loop is exactly #186's (no reserve: run-1 `runNew` 26 as on main, pinned in a
+test); bonus lookups take what it leaves. No filing → no row, logged loudly, never in `nofile` · `runNew` · the must-have row.
+**Switch-on (Jack 12-03):** answer 8 approved the 기록 line `C.rec.bonus` "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은
+늘어난 주식 수에 맞춰 계산했어요." ({x} = r − 1); 2.0's 기록 sheet picks it by the row's receipt in `splitsKr.rows` (kind `bonus`,
+`src/v2/splitline.js`) and keeps `rec.split` / `rec.merge` for splits. The old app never reads `splits` (no line, no adjustment, as for
+every split). Answer 3 ("yes", category 2): the FAIL row **주식 분할 목록 (splits)** accepts a non-clean ratio only for a Korean row
+whose one `splitsKr.rows` receipt is a bonus receipt passing `kr_bonus_receipt_ok` (τ ≤ 5%) with the same ratio
+(`validate_data.kr_bonus_exact`); everything else fails as before. With #211 (Jack's yes of 12-07, answer 2: "2. Yes."): a bonus receipt is read by the bonus rule in the gate
+(`kr_split_receipt_ok` → `kr_bonus_receipt_ok`) and in the pipeline's re-check (`kr_split_rc_pass` → `kr_bonus_rc_pass`) — before
+that fix the merged branch refused every bonus row as `rc` and blanked the stock. First publish after merge: "새 줄 정수 아닌 배율"
+on **주식 분할 목록 변화** is yellow (expected). To turn off: `KR_BONUS_ROWS_ON = False` (published rows stay; daily warning; RUNBOOK).
+**Fresh-eyes review (12-04, no blocker) fixes:** the bonus loop now checks the rounded receipt it will publish with the gate's
+line (`kr_bonus_rc_pass`) before an event becomes a row — a misfit is held `rc` (no row, not blanked, loud; non-seed candidates
+stay queued), so nothing becomes a row the gate would refuse (N1); if #211's final re-check still refuses a bonus row (a guard
+now), it is blanked as before and also written to `bonus.held` `rc`, dropped from `bonus.new` and re-queued in `bonus.pend` (S1);
+a split row on the same code and day keeps its own receipt and the bonus event is held `dup` (N3); if the Korean step and its
+carry both stop, `splitsKr` still carries the previous publish's receipts of today's rows (`src` err) so the 폰드그룹 row does not
+stop the publish (N2; residual risk when the receipts cannot be read at all, RUNBOOK). No path yet to publish 대한제강 after a
+person checks it (needs code + a category-2 gate change, RUNBOOK N6). Known limits recorded in the RUNBOOK: `cap` about 1/m low
+between A and B, the weekly view's fake drop across A, bonus issues ≤ 10%, and the split line on a bonus row when `splitsKr` is
+missing (N4). **Open:** Q8c the 2–4 weeks between 권리락 and listing, when a pre-권리락 holding reads the old count × the new price
+with no line, and a holding typed between the two days. **Next:** after merge, check the first publish's new rows and the 기록
+line on the phone; then Q8c.
+
+**CI fix for #181's line (#212, branch `claude/watch-test-fcur`, 2026-12-04; tests only; merged 12-07):** the 12-04 publish is the first with #181's `fcurTot`, and `tests/test_watch_small_yield.py` (`[repo]`) failed on it for every PR: its frozen copy of main (5d12ef1, before #206) can't draw #181's converted-currency line. The test now runs twice: on the published file the frozen copy's 홈 rows get #181's line (its own `FcurTotLine`) exactly where #181 draws it, right after the hit line of a PBR condition on a converted PBR (31 rows today), and then everything is compared; on a copy with #181's numbers stripped as the old app strips them (`repair.js fcurTotStrip`) nothing is added. The test's sheets are drawn without `load` and its screens hold no US stock, so #181's sheet and screen lines are not compared there (#181's own tests cover them). Category 2 (it accepts a line it used to reject): Jack's yes of 12-07 ("1. Yes."); merged 12-07. **Next:** #180 (dry run 3), #205 무상증자 switch-on, #186 follow-up B, then the 코스피 line (answer 10).
 
 **Korean split problems blank the stock themselves (#211, branch `claude/kr-split-blank`, 2026-12-03; pipeline + gate, no screen
 change, no new wording; live once it merges, from the next publish):** Jack's answer 4 of 12-03 (verbatim): "(a) and (b): the check
@@ -95,40 +131,6 @@ blanked by the run itself and warn (the publish stops for a must-have stock or m
 warns (#211, top of this section). Waiting for Jack: should a number left behind, a bad row left in the file, a broken record or
 a check that stops reading stop the publish (they warn today)? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
 it plugs in.
-
-**무상증자 (#205, branch `claude/kr-bonus`, 2026-11-28, review rounds 1–2 fixed, round 2 had no blocker; switched on 2026-12-04 with
-Jack's answers 3 and 8 of 12-03, merged with main's #211; Track 1, Jack 11-27 answer 11 "the next PR right after #186"; live once it
-merges, from the next publish):** a new Korean `splits` kind (`fetch_data.py` `kr_bonus_*`), switch `KR_BONUS_ROWS_ON = True`.
-A bonus issue is two market days — the 권리락 day A (base = close ÷ m, shares flat) and the listing day B weeks later (shares × m) — paired
-from the KRX lists, the Daum rows and the seed `data/kr_bonus_seed.csv` (144 events since 2023-10-19); unpaired resets and share jumps
-are logged with counts (a near miss loudly). An event is confirmed only when DART's 무상증자결정 (`fricDecsn`, or the bonus part of a
-유무상증자 `pifricDecsn`) agrees three ways (answer 4): the listing date is B and the 기준일 makes A its 권리락 day; A's base ratio = m ± 1%;
-B's share ratio = m ± 1%. The checks confirm m (1 + new ÷ before, treasury shares included); the row's r = 1 + x is trusted from the
-filing only when the implied treasury share is between 0 and 5% (else held `tau` for a person: 대한제강 24.4%, or a negative one). Row `[code, A, r]`, which can
-only appear after B. All 15 real filings read pass the checks (19 DART calls); offline on the 11-28 data, 14 become rows (13 clean
-ratios + 폰드그룹 ×1.780175) and 대한제강 stays `tau`. The split loop is exactly #186's (no reserve: run-1 `runNew` 26 as on main, pinned in a
-test); bonus lookups take what it leaves. No filing → no row, logged loudly, never in `nofile` · `runNew` · the must-have row.
-**Switch-on (Jack 12-03):** answer 8 approved the 기록 line `C.rec.bonus` "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은
-늘어난 주식 수에 맞춰 계산했어요." ({x} = r − 1); 2.0's 기록 sheet picks it by the row's receipt in `splitsKr.rows` (kind `bonus`,
-`src/v2/splitline.js`) and keeps `rec.split` / `rec.merge` for splits. The old app never reads `splits` (no line, no adjustment, as for
-every split). Answer 3 ("yes", category 2): the FAIL row **주식 분할 목록 (splits)** accepts a non-clean ratio only for a Korean row
-whose one `splitsKr.rows` receipt is a bonus receipt passing `kr_bonus_receipt_ok` (τ ≤ 5%) with the same ratio
-(`validate_data.kr_bonus_exact`); everything else fails as before. With #211: a bonus receipt is read by the bonus rule in the gate
-(`kr_split_receipt_ok` → `kr_bonus_receipt_ok`) and in the pipeline's re-check (`kr_split_rc_pass` → `kr_bonus_rc_pass`) — before
-that fix the merged branch refused every bonus row as `rc` and blanked the stock. First publish after merge: "새 줄 정수 아닌 배율"
-on **주식 분할 목록 변화** is yellow (expected). To turn off: `KR_BONUS_ROWS_ON = False` (published rows stay; daily warning; RUNBOOK).
-**Fresh-eyes review (12-04, no blocker) fixes:** the bonus loop now checks the rounded receipt it will publish with the gate's
-line (`kr_bonus_rc_pass`) before an event becomes a row — a misfit is held `rc` (no row, not blanked, loud; non-seed candidates
-stay queued), so nothing becomes a row the gate would refuse (N1); if #211's final re-check still refuses a bonus row (a guard
-now), it is blanked as before and also written to `bonus.held` `rc`, dropped from `bonus.new` and re-queued in `bonus.pend` (S1);
-a split row on the same code and day keeps its own receipt and the bonus event is held `dup` (N3); if the Korean step and its
-carry both stop, `splitsKr` still carries the previous publish's receipts of today's rows (`src` err) so the 폰드그룹 row does not
-stop the publish (N2; residual risk when the receipts cannot be read at all, RUNBOOK). No path yet to publish 대한제강 after a
-person checks it (needs code + a category-2 gate change, RUNBOOK N6). Known limits recorded in the RUNBOOK: `cap` about 1/m low
-between A and B, the weekly view's fake drop across A, bonus issues ≤ 10%, and the split line on a bonus row when `splitsKr` is
-missing (N4). **Open:** Q8c the 2–4 weeks between 권리락 and listing, when a pre-권리락 holding reads the old count × the new price
-with no line, and a holding typed between the two days. **Next:** after merge, check the first publish's new rows and the 기록
-line on the phone; then Q8c.
 
 **Screen check and `pxBad` built-ins (#200, branch `claude/smoke-pxbad`, 2026-11-28; tests only):** Track 2 audit 5.1, Jack's
 11-27 answer 7 ("Yes, under the standing rule"). `tests/smoke_app.py --data` (the third pre-publish screen check) counted a
