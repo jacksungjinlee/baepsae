@@ -16,7 +16,9 @@ with `co.spNo` (no comma now) under it (#213 review). It is left out of every to
 of its records), named with the new `missing.spNo` line where the missing-stock line goes (홈,
 오늘, 포트폴리오, 내 수익; 이번 주 정리 with its own left-out line); its weights wait as for a missing stock, and its row on 포트폴리오
 (both kinds) carries the missing row's 포트폴리오에서 빼기 button, the same removal (Jack, 2026-12-07, answer 3: "Keep the pause only if
-the same PR adds the remove button to that row; the screen already promises it."); a holding bought only on or after that day counts
+the same PR adds the remove button to that row; the screen already promises it."); after that tap (or 종목 바꾸기's 빼기) a sale kept in
+history stays out of 포트폴리오's 내 포트폴리오 · 코스피 as it does on 내 수익 (one rule, `spheld.js` `spStocks`), and the `missing.spNo`
+line keeps naming the stock while the comparison shows (#213 review, 12-07). A holding bought only on or after that day counts
 as before. Follow-up Jack asked for on 12-07 (a later PR, not built): let the user type the shares held now ("지금 갖고 있는 주식
 수"), which brings the stock back and ends the pause. The old app is unchanged. RUNBOOK § "A split without a filing", **Holdings**. **Next:**
 무상증자 (#205, as below).

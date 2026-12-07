@@ -18,6 +18,7 @@
 // No money here is rounded: the screens round once, and the rows they add up (내 수익) are rounded before they are added.
 import { UNIT, importedUnits, splitsOf, splitDateOf, VIEW_SPLITS, okSplit, sameSplit, heldUnits, unitEvents, belowZeroEach } from "./held.js";
 import { deckProblem, problemText } from "./store.js";
+import { spStocks } from "./spheld.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const pos = (x) => isNum(x) && x > 0;
@@ -577,8 +578,9 @@ export function returnsOf(deck, q, opts = {}) {
     heldAny: false, soldAny: false, divAny: false, usdOnly: false, usdOnlySold: false, partial: false, ledgers: [] };
   const name = (k, t) => { if (!out[k].includes(t)) out[k].push(t); };
   const sets = recordSets(deck);
-  // the stocks one of whose record sets held shares over a split no filing confirms: every set of them leaves (per stock, not per set)
-  const splT = typeof q.spl === "function" ? new Set(sets.filter((set) => q.spl(set)).map((set) => set.t)) : null;
+  // the stocks one of whose record sets held shares over a split no filing confirms: every set of them leaves (per stock, not per set;
+  // spheld.spStocks, the rule 포트폴리오's 내 포트폴리오 · 코스피 reads too)
+  const splT = typeof q.spl === "function" ? spStocks(sets, q.spl) : null;
   for (const set of sets) {
     const L = ledger(set.recs, set.t, set.ctx);
     if (!set.history) out.ledgers.push(L);

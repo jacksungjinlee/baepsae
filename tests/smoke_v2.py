@@ -3091,7 +3091,10 @@ def sp_held_store(files):
     imp = {"id": "dspi", "name": "넣은 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": SP_T, "nk": SP_NK, "cls": "kr"}], "purchases": [],
            "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": SP_T, "nk": SP_NK, "ccy": "KRW", "qty": 3}]}
-    return {"v": 2, "decks": [crossed, after, imp]}, 2 * by["005930"]["price"]
+    # #213 리뷰 (2026-12-07): 분할 전 포트폴리오와 같은 삼성전자 2주에, 그날 전에 산 기아 2주 중 1주를 그날 뒤에 판 기록 (빼면 판 기록은 history 로)
+    sold = _deck("dsps", "판 기록 포트폴리오", [(*SAMSUNG, 0.5, [], 2, sam), (SP_T, SP_NK, 0.5, [], 2, 100000)])
+    sold["sales"] = [{"t": SP_T, "date": "2026-10-26", "qty": 1, "price": 90000, "ccy": "KRW"}]
+    return {"v": 2, "decks": [crossed, after, imp, sold]}, 2 * by["005930"]["price"]
 
 
 def scene_sp_held(R, files, width):
@@ -3234,6 +3237,34 @@ def scene_sp_held(R, files, width):
         no_hscroll(page, width)
         R.collect(page)
     R.check(page, S, "포트폴리오에서 빼기: 그 종목만 빠지고 비중 멈춤과 두 줄이 사라져요 · 합계는 그대로 (두 종류 모두)", remove)
+
+    def remove_sold():
+        # #213 리뷰 (2026-12-07): 그날 뒤에 판 기록이 있는 기아를 빼면 판 기록은 history 로 가요. 내 수익처럼 코스피 비교도 기아를 통째로
+        # 빼고 (그 판 기록은 옛 주식 수로 센 것), 새 줄은 남아요 (이름만). 두 칸은 기아가 없는 포트폴리오 (빼기 뒤의 dsp: 같은 삼성전자 2주) 와 같고,
+        # 판 기록이 기아 것뿐이라 '판 금액까지 넣어서 비교했어요' 줄은 없어요 (빼기 전에도). 내 수익도 같은 줄로 기아를 빼요.
+        tab(page, TABS["portfolio"])
+        d = deck("dsps")
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
+        left = fillp(SP_LEFT, n=1, names=SP_NK)                                              # 그날 뒤의 판매: 남은 산 금액은 몰라요 (이름만)
+        assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left
+        assert d.locator('[data-ui-v2="vs-note"]').count() == 0
+        d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').click()
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="detached")
+        stored = page.evaluate("JSON.parse(localStorage.getItem('baepsae2.v1'))")
+        a = next(x for x in stored["decks"] if x["id"] == "dsps")
+        assert [h["t"] for h in a["holdings"]] == ["005930"] and [(e["t"], len(e["sales"])) for e in a.get("history", [])] == [(SP_T, 1)], a
+        assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left                  # 빼기 뒤에도 비교가 기아를 빼니 줄이 남아요
+        assert d.locator('[data-ui-v2="weights-paused"], [data-ui-v2="missing-remove"], [data-ui-v2="vs-note"], [data-ui-v2="sp-no-held"]').count() == 0
+        vs = lambda i: [deck(i).locator(f'[data-ui-v2="{k}"]').inner_text() for k in ("vs-mine", "vs-index")]
+        assert vs("dsps") == vs("dsp"), (vs("dsps"), vs("dsp"))                              # 기아가 없는 포트폴리오와 같은 두 칸
+        no_hscroll(page, width)
+        R.collect(page)
+        page.evaluate("location.hash = '#portfolio/returns/dsps'")
+        at(page, "portfolio/returns/dsps")
+        page.locator('[data-ui-v2="ret-total"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="ret-sp-no"]').inner_text() == left                 # 내 수익도 같은 종목을 빼요
+        R.collect(page)
+    R.check(page, S, "판 기록이 있는 분할 전 종목을 빼면: 코스피 비교도 내 수익처럼 그 종목을 빼고 새 줄은 남아요 · 두 칸은 그 종목이 없는 포트폴리오와 같아요", remove_sold)
     ctx.close()
     srv.shutdown()
 

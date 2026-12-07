@@ -3805,10 +3805,14 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     portfolio) carries the missing row's 포트폴리오에서 빼기 button (Jack, 2026-12-07, answer 3 on #213: "Keep the pause only if the
     same PR adds the remove button to that row; the screen already promises it."). It is the same removal (`withRemoval`: the
     holding, its purchases and its imported row go, its sales and dividends move to the portfolio's history, a removal mark and a
-    "뺌" change-log entry are kept); then the pause and both lines end and the totals are the portfolio's without it. 내 수익 keeps the
-    stock left out and named while its history holds records that held shares over the day (all or nothing per stock); with no sale
-    or dividend nothing of it is left there. Next (not built): typing the shares held now ("지금 갖고 있는 주식 수", Jack 12-07) to bring
-    the stock back. A holding bought only on or after that
+    "뺌" change-log entry are kept); then the pause and both lines end (`missing.spNo` stays only for a sale kept in history, below)
+    and the totals are the portfolio's without it. 내 수익 keeps the stock left out and named while its history holds records that
+    held shares over the day (all or nothing per stock); with no sale or dividend nothing of it is left there. 포트폴리오's 내
+    포트폴리오 · 코스피 reads the same rule (#213 review, 2026-12-07: `spheld.js` `spSet` · `spStocks`, `track.js` `spOut` ·
+    `withoutAbsent`): after that tap or 종목 바꾸기's 빼기, a history entry held over the day stays out of the comparison with the
+    rest of the stock, `missing.spNo` keeps naming it on the card while the two boxes show (name only, one line with the held ones:
+    `tracking.jsx` `spLine`), and the notes under the boxes count only the records compared. Next (not built): typing the shares
+    held now ("지금 갖고 있는 주식 수", Jack 12-07) to bring the stock back. A holding bought only on or after that
     day, or sold out before it, counts as before. 내 수익 and 이번 주 정리 leave a stock out whole: when any set of its records
     held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
     out (#213 review). 팔았어요's result card keeps its 산 가격보다 row with "–" for a sale dated on or after the day, the line under it.

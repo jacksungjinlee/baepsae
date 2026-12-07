@@ -16,7 +16,7 @@ import { todayCtx } from "./rules.js";
 import { signedPct } from "./deckcalc.js";
 import { returnsOf, roundRows, fxSplit, returnsPct } from "./lots.js";
 import { missingNames } from "./tracking.jsx";
-import { spHeld, setRecs } from "./spheld.js";
+import { spSet } from "./spheld.js";
 import { recordsCsv, csvName, downloadCsv } from "./csv.js";
 import { hasTempRate } from "./records.js";
 import { TaxLink } from "./tax.jsx";
@@ -134,8 +134,9 @@ export function Returns({ deck, load, store, pad, onBack, onTax }) {
     const pxOf = (t) => { const s = ctx.byT.get(t); return s && s.price > 0 ? s.price : null; };
     const absent = new Set();
     for (const h of deck.holdings || []) if (h && !ctx.byT.has(h.t)) absent.add(h.t);
-    // #186 follow-up (Jack, 2026-12-03, answer 9): records that held shares over a split no filing confirms (spheld.js) leave, named
-    const spl = (set) => { const s = ctx.byT.get(set.t); return !!s && spHeld(setRecs(set), set.t, s, ctx.coByT ? ctx.coByT.get(set.t) || null : null); };
+    // #186 follow-up (Jack, 2026-12-03, answer 9): records that held shares over a split no filing confirms (spheld.js) leave, named; the
+    // whole stock with them (lots.js returnsOf: spheld.spStocks, the rule 포트폴리오's 내 포트폴리오 · 코스피 reads too, track.spOut)
+    const spl = (set) => spSet(set, ctx);
     return { pxOf, fx: ctx.fx, absent, spl };
   }, [live, ctx, deck]);
   const r = useMemo(() => (q ? returnsOf(deck, q) : null), [deck, q]);

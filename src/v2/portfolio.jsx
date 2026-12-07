@@ -20,8 +20,8 @@ import { withRemoval } from "./edit.js";
 import { evaluateAll, todayCtx } from "./rules.js";
 import { lateSay } from "./tradedays.js";
 import { HoldingRow } from "./daily.jsx";
-import { deckMoney } from "./track.js";
-import { DeckSummary, ByStockHead, WeightLine, AddMoney, MissingNote, SpNote, PausedNote, plainEdges } from "./tracking.jsx";
+import { deckMoney, deckVsKospi, spOut } from "./track.js";
+import { DeckSummary, ByStockHead, WeightLine, AddMoney, MissingNote, SpNote, PausedNote, plainEdges, spLine } from "./tracking.jsx";
 import { shownName } from "./legacy.js";
 import { IosHint } from "./hint.jsx";
 import { isCompany, ownCloses } from "./stocklist.js";
@@ -178,6 +178,12 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
         const m = late && m0.absent && m0.absent.length ? { ok: false } : m0;
         if (m !== m0) lateSay(`${d.id}: the value, money put in and return are left out (${m0.absent.map((a) => a.t).join(", ")} missing from the data; the line that says so speaks of today's data)`);
         const paused = !!(de && de.ok && de.weights && de.weights.paused);    // v19.0c: a held stock is missing from today's data (or spl)
+        // #213 review (2026-12-07): the stocks 내 수익 leaves out whole for a split no filing confirms (track.spOut: any record set of theirs,
+        // history entries included, held shares over the day) leave 내 포트폴리오 · 코스피 whole too, so the two screens agree after a
+        // 포트폴리오에서 빼기 or 종목 바꾸기's 빼기 moved a sale into history; the line names every stock it leaves out (spLine)
+        const spT = de && de.ok ? spOut(d, ctx) : null;
+        const vs = m.ok ? deckVsKospi(d, de, m, load, spT) : null;
+        const spl = spLine(d, m, spT, vs);
         const start = d.purchases.reduce((a, p) => (p.qty > 0 && (a == null || p.date < a) ? p.date : a), null);
         return (
           <Card key={d.id} data-deck-id={d.id}>
@@ -190,11 +196,12 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               {/* v19.7a: 종목 바꾸기 next to the holdings title (records that can be written, today's data loaded: 담기 reads it) */}
               {onEdit && canRecord && <EditButton onClick={() => onEdit(d.id)} />}
             </div>
-            {m.ok && <DeckSummary deck={d} de={de} m={m} load={load} />}
+            {m.ok && <DeckSummary deck={d} de={de} m={m} load={load} spT={spT} vs={vs} />}
             {m.absent && m.absent.length > 0 && <MissingNote absent={m.absent} deckId={d.id} />}
             {/* #186 follow-up (Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (track.js spl), left out of
-                the totals; their rows say why their own numbers are blank (SpHeldNote) */}
-            {m.spl && m.spl.length > 0 && <SpNote spl={m.spl} deckId={d.id} />}
+                the totals; their rows say why their own numbers are blank (SpHeldNote). #213 review: and, while the comparison shows, the
+                others it leaves out whole for that (spLine) */}
+            {spl.length > 0 && <SpNote spl={spl} deckId={d.id} />}
             {/* v19.1c: the totals and rows include a US stock priced at an earlier close (pxd): named here, beside the missing line */}
             {de && de.ok && <OwnCloseNote groups={ownCloses(load, de.holdings.filter((x) => !x.absent).map((x) => ctx.byT.get(x.t)))} data-deck-id={d.id} />}
             {m.ok && <ByStockHead plain={plainEdges(de)} paused={paused} />}

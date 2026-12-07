@@ -12,6 +12,7 @@ import { pfRows } from "./pf.js";
 import { ledger, recordSets, kospiMirror } from "./lots.js";
 import { dayShare, dayParts, dayTotal, DAY_WHY } from "./dayshare.js";
 import { spNoDate } from "./fix.js";
+import { spSet, spStocks } from "./spheld.js";
 
 export const GROUP_MIN = 5;           // 같은 업종 점 띠: a real industry group with at least 5 members in the same market
 export const TOGETHER_SHARE = 0.8;    // "같은 업종이 다 같이 빠졌어요": the stock fell and at least 80% of its group fell
@@ -159,13 +160,33 @@ export function heldCost(deck, t) {
 }
 
 // The deck without the held stocks missing from today's data (for the KOSPI comparison over the same money), nor those left out for a split
-// no filing confirms (#186 follow-up: rules.js de.spl).
-export function withoutAbsent(deck, de) {
-  const gone = new Set([...((de && de.absent) || []), ...((de && de.spl) || [])]);
+// no filing confirms (#186 follow-up: rules.js de.spl). Those (spWhole: de.spl, and spT, the stocks 내 수익 leaves out whole for that:
+// spOut) leave whole, all or nothing per stock as 내 수익 (#213 review, 2026-12-07): their history entries too, where 포트폴리오에서 빼기
+// or 종목 바꾸기's 빼기 (store.js withoutHolding) kept their sales, counted at the old number of shares. A missing stock's history entry
+// stays, as before. Without any such stock the deck comes back as it was.
+export function withoutAbsent(deck, de, spT = null) {
+  const whole = spWhole(de, spT);
+  const gone = new Set([...((de && de.absent) || []), ...(whole || [])]);
   if (!gone.size || !deck) return deck;
   const not = (r) => !(r && gone.has(r.t));
   return { ...deck, purchases: (deck.purchases || []).filter(not), ...(Array.isArray(deck.sales) ? { sales: deck.sales.filter(not) } : {}),
-    ...(Array.isArray(deck.divs) ? { divs: deck.divs.filter(not) } : {}), holdings: (deck.holdings || []).filter(not) };
+    ...(Array.isArray(deck.divs) ? { divs: deck.divs.filter(not) } : {}), holdings: (deck.holdings || []).filter(not),
+    ...(whole && Array.isArray(deck.history) ? { history: deck.history.filter((e) => !(e && whole.has(e.t))) } : {}) };
+}
+// The stocks the comparison leaves out whole for a split no filing confirms: rules.js de.spl (held now, over the day) and spT. null: none.
+export function spWhole(de, spT = null) {
+  const s = new Set([...((de && de.spl) || []), ...(spT instanceof Set ? spT : [])]);
+  return s.size ? s : null;
+}
+// spT for a portfolio: the stocks 내 수익 leaves out whole for a split no filing confirms (spheld.spStocks of every record set, its history
+// entries included, with the screen's ctx: the one the daily check read).
+export const spOut = (deck, ctx) => spStocks(recordSets(deck), (set) => spSet(set, ctx));
+// 포트폴리오's 내 포트폴리오 · 코스피 (tracking.jsx DeckSummary): indexSince over the money the totals count (withoutAbsent), each held stock's
+// value the daily check's own (m: deckMoney). load: today's files (macro idxHist.KOSPI, data pxDate) · spT: spOut (null: none, as before).
+export function deckVsKospi(deck, de, m, load, spT = null) {
+  const idx = load && load.macro && load.macro.idxHist ? load.macro.idxHist.KOSPI : null;
+  if (!(m && m.cost != null) || !idx) return { ok: false, why: idx ? "cost" : "noIndex" };
+  return indexSince(withoutAbsent(deck, de, spT), idx, load.data.pxDate, (t) => (m.per[t] ? m.per[t].value : null));
 }
 
 // ---------------- KOSPI over the same dates ----------------

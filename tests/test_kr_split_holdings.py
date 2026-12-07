@@ -374,3 +374,136 @@ def test_every_screen_that_shows_a_total_places_the_new_line_beside_the_missing_
     for f in ("home2.jsx", "portfolio.jsx", "pfview.jsx", "company.jsx"):
         assert "<SpHeldNote" in src[f], f
     assert "sp={spSale}" in src["records.jsx"]
+
+
+# ---- #213 review (2026-12-07): after 포트폴리오에서 빼기 or 종목 바꾸기's 빼기, 내 포트폴리오 · 코스피 and 내 수익 agree on whether the stock is in ----
+# The removal (store.js withoutHolding) moves a stock's sales into the portfolio's history. 내 수익 (lots.js returnsOf) leaves a stock out
+# whole when any set of its records held shares over the day (spheld.spStocks); 포트폴리오's comparison (track.withoutAbsent) left out only
+# the held stocks (rules.js de.spl), so after the tap the history entry came back at the old number of shares, with no line. Now both read
+# spheld.spSet + spStocks (track.spOut), and the line (SpNote) names every stock the comparison leaves out while it shows (tracking.spLine).
+# 코스피: 09-30 100 · 10-09 102 · 10-24 105 · 10-30 108 (+8.0% from before 10-01 to the price date).
+VS = r"""
+const ctx = ctxOf();
+const IDX = { asOf: '2026-10-30', rows: [['2026-09-30', 100], ['2026-10-09', 102], ['2026-10-24', 105], ['2026-10-30', 108]] };
+const load = { status: 'ok', macro: { idxHist: { KOSPI: IDX } }, data: { pxDate: '2026-10-30' } };
+const r4 = (x) => (x == null ? null : Math.round(x * 1e4) / 1e4);
+const grab = (html, id) => { const m = html.match(new RegExp('data-ui-v2="' + id + '"[^>]*>([^<]*)<')); return m ? ent(m[1]) : null; };
+// the card as portfolio.jsx builds it: the daily check, deckMoney, spOut, deckVsKospi, spLine, DeckSummary and the one SpNote
+const card = (deck, c = ctx) => { const de = R.evaluateDeck(deck, c); const m = T.deckMoney(deck, de, c); const spT = T.spOut(deck, c);
+  const vs = m.ok ? T.deckVsKospi(deck, de, m, load, spT) : null; const spl = TR.spLine(deck, m, spT, vs);
+  const html = m.ok ? renderToStaticMarkup(h(TR.DeckSummary, { deck, de, m, load, spT, vs })) : '';
+  const note = html.match(/data-ui-v2="vs-note"[^>]*data-why="(\w+)"/);
+  return { mine: vs && vs.mine != null ? r4(vs.mine) : null, kospi: vs && vs.ok ? r4(vs.ret) : null,
+    boxes: [grab(html, 'vs-mine'), grab(html, 'vs-index')], note: note ? note[1] : null,
+    // PR #214 (Jack 12-03, answer 10) adds indexSince flows and the vs-flow line: a record set left out never counts as a flow there
+    flows: vs && vs.ok ? vs.flows ?? null : null, flowLine: /data-ui-v2="vs-flow"/.test(html),
+    line: spl.length ? text(renderToStaticMarkup(h(TR.SpNote, { spl, deckId: deck.id }))) : null }; };
+// 내 수익 as returns.jsx asks it (q.spl: spheld.spSet with the same ctx)
+const mine = (deck, c = ctx) => { const r = L.returnsOf(deck, { pxOf: (t) => (c.byT.get(t) || {}).price || null, fx: 1300, absent: new Set(), spl: (set) => S.spSet(set, c) });
+  return { spl: r.spl ?? null, n: r.n, held: r.held, sold: r.sold, cost: r.cost }; };
+const tap = (deck, t = GA.t) => ED.withRemoval({ v: 2, decks: [deck] }, deck.id, t, '2026-10-30', 1).decks[0];
+// the reviewer's portfolio: 다라화학 1주 9만원 · 가나전자 10주 6,000원 (10-01) · 가나전자 4주 5,000원에 판 기록 (saleDate)
+const reviewer = (saleDate) => built([DA, GA], [buy(DA.t, 1, 90000, '2026-10-01'), buy(GA.t, 10, 6000, '2026-10-01')], [sell(GA.t, 4, 5000, saleDate)]);
+const control = () => built([DA], [buy(DA.t, 1, 90000, '2026-10-01')]);      // the same portfolio without 가나전자 at all
+"""
+LINE_GA = "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 종목 1개(가나전자)는 빼고 계산했어요."
+
+
+def test_after_the_tap_with_a_sale_after_the_day_the_comparison_still_leaves_the_stock_out_and_says_so():
+    """The reviewer's case (#213 fresh-eyes review): before the tap 내 포트폴리오 / 코스피 = +11.1% / +8.0% with 가나전자 left out. main's rule
+    after the tap read the history entry: the sale of 4 (at the new count) against 10 bought at the old count, 40% of the position, so
+    +5.3% / +7.4% here, no line, and 'sold' under the boxes, while 내 수익 still left it out. Now the numbers stay those of the portfolio without
+    가나전자, Jack's line names it, and the note under the boxes speaks only of the records counted (no sale of them: no note)."""
+    got = run(VS + """
+      const before = reviewer('2026-10-25'), after = tap(reviewer('2026-10-25'));
+      out = { before: card(before), after: card(after), control: card(control()), ret: mine(after), retBefore: mine(before),
+        hist: (after.history || []).map((e) => [e.t, e.sales.length]), held: after.holdings.map((x) => x.t),
+        logged: warns.filter((w) => w.includes('099990') && w.includes('left out of the KOSPI comparison whole')).length };""")
+    c = got["control"]
+    assert c["mine"] == 0.1111 and c["kospi"] == 0.08 and c["boxes"] == ["내 포트폴리오 +11.1%", "코스피 +8.0%"] and c["line"] is None, c
+    assert got["hist"] == [["099990", 1]] and got["held"] == ["099980"]                    # the tap moved the sale into history
+    assert got["logged"] == 1                                                              # said once in the console too (never silent)
+    for k in ("before", "after"):
+        x = got[k]
+        assert [x["mine"], x["kospi"], x["boxes"]] == [c["mine"], c["kospi"], c["boxes"]], (k, x)   # the portfolio without 가나전자
+        assert x["note"] is None, (k, x)                       # the only sale is 가나전자's, not in the comparison: no 'sold' note
+        assert x["line"] == LINE_GA, (k, x)                    # Jack's line names it, before and after the tap (name only: sold after the day)
+        assert x["flows"] in (None, 0) and x["flowLine"] is False, (k, x)   # with #214: its sale is no flow (main's rule read 1 after the tap)
+    assert got["retBefore"]["spl"] == ["099990"] and got["ret"] == {"spl": ["099990"], "n": 1, "held": 10000, "sold": 0, "cost": 90000}   # 내 수익 agrees
+
+
+def test_after_the_tap_with_a_sale_before_the_day_the_stock_still_leaves_both_screens_whole():
+    """A sale on 10-10 (before the day) is at the old count, so main's numbers after the tap were sums of right parts, but 내 수익 left the
+    stock out (all or nothing per stock: 6 shares were still held over the day) while 포트폴리오 counted it (+5.3% / +6.7% here). Now both
+    leave it out and the line says so."""
+    got = run(VS + """
+      const after = tap(reviewer('2026-10-10'));
+      out = { after: card(after), control: card(control()), ret: mine(after), set: S.spSet(L.recordSets(after).find((s) => s.history), ctx) };""")
+    a, c = got["after"], got["control"]
+    assert got["set"] is True                                                             # 10 − 4 = 6 shares held over 10-20
+    assert [a["mine"], a["kospi"], a["boxes"]] == [c["mine"], c["kospi"], c["boxes"]] and a["note"] is None and a["line"] == LINE_GA, a
+    assert got["ret"]["spl"] == ["099990"] and got["ret"]["sold"] == 0 and got["ret"]["n"] == 1
+
+
+def test_the_edit_screens_take_out_reads_the_same_rule():
+    """종목 바꾸기's 빼기 (edit.js applyEdit -> takeOut -> store.withoutHolding, with its reason) leaves the same history entry: the same rule
+    leaves it out of the comparison, names it, and 내 수익 agrees."""
+    got = run(VS + """
+      const ld = { status: 'ok', data: { fx: 1300, pxDate: '2026-10-30' }, byT: ctx.byT, coByT: ctx.coByT };
+      const draft = { ...ED.emptyDraft(), removed: [{ t: GA.t, reason: 'other' }], over: { [DA.t]: 100 } };
+      const r = ED.applyEdit({ v: 2, decks: [reviewer('2026-10-25')] }, 'b1', draft, { load: ld, today: '2026-10-30', ts: 1 });
+      const after = r.data.decks[0];
+      out = { ok: r.ok, hist: (after.history || []).map((e) => [e.t, e.reason, e.sales.length]), after: card(after), control: card(control()), ret: mine(after) };""")
+    a, c = got["after"], got["control"]
+    assert got["ok"] is True and got["hist"] == [["099990", "other", 1]]
+    assert [a["mine"], a["kospi"], a["boxes"]] == [c["mine"], c["kospi"], c["boxes"]] and a["note"] is None and a["line"] == LINE_GA, a
+    assert got["ret"]["spl"] == ["099990"] and got["ret"]["sold"] == 0
+
+
+def test_a_history_entry_not_held_over_the_day_still_counts_as_before():
+    """Only stocks with a record set held over the day leave. 가나전자 bought and sold out before the day, then taken out: its history entry
+    is right and counts exactly as before (track.indexSince on the records as main read them), sale note included; 하나소재 (marked too, 4
+    of 10 sold after the day, taken out) leaves whole, alone in the line. With no marked stock the deck comes back untouched."""
+    got = run(VS + """
+      const HA = kr('099960', '하나소재', 8000, { spNo: SP, ind: 'chem' });
+      const c2 = ctxOf([...STOCKS, HA]);
+      const gaOut = { t: GA.t, nk: GA.nk, cls: 'kr', out: '2026-10-12', purchases: [buy(GA.t, 10, 6000, '2026-10-01')], sales: [sell(GA.t, 10, 6500, '2026-10-10')], divs: [] };
+      const haOut = { t: HA.t, nk: HA.nk, cls: 'kr', out: '2026-10-26', purchases: [buy(HA.t, 10, 8000, '2026-10-01')], sales: [sell(HA.t, 4, 7000, '2026-10-25')], divs: [] };
+      const both = { ...control(), sales: [], history: [gaOut, haOut] };
+      const gaOnly = { ...control(), sales: [], history: [gaOut] };
+      // as main read it: no stock left out (de.spl empty), every history entry in
+      const plain = (deck) => { const de = R.evaluateDeck(deck, c2); const m = T.deckMoney(deck, de, c2);
+        const k = T.indexSince(T.withoutAbsent(deck, de), IDX, '2026-10-30', (t) => (m.per[t] ? m.per[t].value : null)); return [r4(k.mine), r4(k.ret)]; };
+      const de = R.evaluateDeck(control(), c2);
+      out = { both: card(both, c2), gaOnly: card(gaOnly, c2), plainGa: plain(gaOnly), spT: [...T.spOut(both, c2)], ret: mine(both, c2),
+        same: [T.withoutAbsent(control(), de, new Set()) === null, T.spOut(gaOnly, c2).size],
+        untouched: (() => { const d = control(); return T.withoutAbsent(d, de, T.spOut(d, c2)) === d && T.withoutAbsent(d, de) === d; })() };""")
+    b, g = got["both"], got["gaOnly"]
+    assert got["spT"] == ["099960"] and got["same"] == [False, 0] and got["untouched"] is True
+    assert [g["mine"], g["kospi"]] == got["plainGa"] and g["line"] is None and g["note"] == "sold"   # 가나전자: as before
+    assert [b["mine"], b["kospi"], b["boxes"], b["note"]] == [g["mine"], g["kospi"], g["boxes"], "sold"], (b, g)   # 하나소재 leaves whole
+    assert g["mine"] != 0.1111                                                             # 가나전자's sale really counts (+5,000원)
+    assert b["line"] == "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 종목 1개(하나소재)는 빼고 계산했어요."
+    assert got["ret"]["spl"] == ["099960"] and got["ret"]["sold"] == 10 * (6500 - 6000)   # 내 수익: 가나전자 counted, 하나소재 left out
+
+
+def test_the_line_names_them_once_and_only_while_the_comparison_shows():
+    """tracking.spLine: the held ones deckMoney names (m.spl, with their amount) first, then the others the comparison leaves out, name only,
+    in one line; when the comparison does not show (no 코스피 rows today) only the held ones, as before. portfolio.jsx draws that one line."""
+    got = run(VS + """
+      // 가나전자 held over the day (its sale before it: 6 shares left, 36,000원, shown as 4만원) and 하나소재 taken out after a sale after the day
+      const HA = kr('099960', '하나소재', 8000, { spNo: SP, ind: 'chem' });
+      const c2 = ctxOf([...STOCKS, HA]);
+      const haOut = { t: HA.t, nk: HA.nk, cls: 'kr', out: '2026-10-26', purchases: [buy(HA.t, 10, 8000, '2026-10-01')], sales: [sell(HA.t, 4, 7000, '2026-10-25')], divs: [] };
+      const deck = { ...reviewer('2026-10-10'), history: [haOut] };
+      const de = R.evaluateDeck(deck, c2), m = T.deckMoney(deck, de, c2), spT = T.spOut(deck, c2);
+      const noIdx = T.deckVsKospi(deck, de, m, { macro: {}, data: { pxDate: '2026-10-30' } }, spT);
+      out = { card: card(deck, c2), noIdx: [noIdx.ok, noIdx.why], quiet: TR.spLine(deck, m, spT, noIdx).map((a) => a.t), none: TR.spLine(deck, m, null, null) === (m.spl || []) };""")
+    assert got["card"]["line"] == "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 종목 2개(가나전자 4만원, 하나소재)는 빼고 계산했어요.", got["card"]
+    assert got["card"]["boxes"] == ["내 포트폴리오 +11.1%", "코스피 +8.0%"] and got["card"]["note"] is None
+    assert got["noIdx"] == [False, "noIndex"] and got["quiet"] == ["099990"] and got["none"] is True
+    pfs = open(os.path.join(ROOT, "src", "v2", "portfolio.jsx"), encoding="utf-8").read()
+    assert "const spl = spLine(d, m, spT, vs);" in pfs and "{spl.length > 0 && <SpNote spl={spl} deckId={d.id} />}" in pfs
+    assert "<DeckSummary deck={d} de={de} m={m} load={load} spT={spT} vs={vs} />" in pfs
+    ret = open(os.path.join(ROOT, "src", "v2", "returns.jsx"), encoding="utf-8").read()
+    assert "const spl = (set) => spSet(set, ctx);" in ret                                 # 내 수익 asks the same spSet

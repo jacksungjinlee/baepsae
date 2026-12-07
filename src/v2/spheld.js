@@ -58,3 +58,16 @@ export function spHeld(recs, t, s, co) {
 // The records of one lots.js recordSets entry as held.js reads them (a history entry with the portfolio's createdAt and splits).
 export const setRecs = (set) => (set && set.history && set.ctx
   ? { ...set.recs, splits: set.ctx.splits, createdAt: set.ctx.createdAt, ...(set.ctx.view ? { [VIEW_SPLITS]: set.ctx.view } : {}) } : set ? set.recs : null);
+
+// Did this record set (one lots.js recordSets entry: the portfolio's own records of a stock, or one history entry) hold shares over a split
+// no filing confirms? ctx: the screen's todayCtx (byT: today's data.json rows · coByT: corp.json rows). A stock not in today's data is
+// never one (it is the missing stock's case).
+export function spSet(set, ctx) {
+  const s = set && ctx && ctx.byT ? ctx.byT.get(set.t) : null;
+  return !!s && spHeld(setRecs(set), set.t, s, ctx.coByT ? ctx.coByT.get(set.t) || null : null);
+}
+// The stocks left out whole for that, all or nothing per stock (#213 review): every stock one of whose record sets did (isSp: spSet with
+// the screen's ctx). 내 수익 (lots.js returnsOf q.spl) and 포트폴리오's 내 포트폴리오 · 코스피 (track.js spOut · withoutAbsent) read this one
+// rule, so the two screens agree on whether a stock is in, also once 포트폴리오에서 빼기 or 종목 바꾸기's 빼기 (store.js withoutHolding) has
+// moved its sales into the portfolio's history. sets: lots.js recordSets(deck).
+export const spStocks = (sets, isSp) => new Set((sets || []).filter((set) => isSp(set)).map((set) => set.t));

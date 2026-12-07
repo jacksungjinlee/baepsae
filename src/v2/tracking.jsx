@@ -9,7 +9,7 @@ import { C, fill, p1, wonText } from "./format.js";
 import { Note, OwnCloseNote, tx } from "./ui.jsx";
 import { ownCloseGroups } from "./stocklist.js";
 import { signedPct } from "./deckcalc.js";
-import { deckMoney, indexSince, addMoney, addMessage, bandOf, plainEdges, withoutAbsent } from "./track.js";
+import { deckMoney, deckVsKospi, spWhole, addMoney, addMessage, bandOf, plainEdges } from "./track.js";
 
 // "+" only when the amount shown is above 0 (2026-11-24, PR #177: a fraction of a won reads "0원", never "+0원", as on 홈)
 const signedWon = (v) => (Math.round(v) > 0 ? "+" : "") + wonText(v);
@@ -21,14 +21,18 @@ const BAND = ["low", "high", "trim"];
 // Value, 원금 · 수익, and 포트폴리오 vs 코스피 since the deck's first purchase. m: deckMoney(deck, de).
 // v19.0c: a held stock missing from today's data is left out of the comparison too (the same money as the totals).
 // The two comparison boxes wait for the approved name of the first one (deck.vsMine).
-export function DeckSummary({ deck, de, m, load }) {
-  const idx = load.macro && load.macro.idxHist ? load.macro.idxHist.KOSPI : null;
+// spT (#213 review, 2026-12-07; track.spOut): the stocks 내 수익 leaves out whole for a split no filing confirms, its history entries
+// included; they leave the comparison and the notes under it whole too (portfolio.jsx names them with SpNote: spLine). vs: the comparison
+// the screen already made with the same inputs (track.deckVsKospi), else it is made here. Without either, as before.
+export function DeckSummary({ deck, de, m, load, spT = null, vs = null }) {
   // v19.6a [Q4]: with sales, 내 포트폴리오 = (value now + sale money) / all money put in − 1 (lots.kospiMirror), the same money
   // KOSPI is measured on; with no sale it equals the return above. Each held stock's value is the daily check's own.
-  const k = useMemo(() => (m.cost != null && idx ? indexSince(withoutAbsent(deck, de), idx, load.data.pxDate, (t) => (m.per[t] ? m.per[t].value : null))
-    : { ok: false, why: idx ? "cost" : "noIndex" }), [deck, de, idx, load, m.cost, m.per]);
-  const hasDivs = (deck.divs || []).length > 0 || (deck.history || []).some((e) => e && (e.divs || []).length > 0);
-  const hasSales = (deck.sales || []).length > 0 || (deck.history || []).some((e) => e && (e.sales || []).length > 0);
+  const k = useMemo(() => vs || deckVsKospi(deck, de, m, load, spT), [vs, deck, de, load, m.cost, m.per, spT]);
+  // the notes under the boxes speak of the records the comparison counts: a stock it leaves out whole (spWhole) is not in them
+  const whole = spWhole(de, spT);
+  const kept = (r) => !(whole && r && whole.has(r.t));
+  const hasDivs = (deck.divs || []).some(kept) || (deck.history || []).some((e) => e && kept(e) && (e.divs || []).length > 0);
+  const hasSales = (deck.sales || []).some(kept) || (deck.history || []).some((e) => e && kept(e) && (e.sales || []).length > 0);
   // the two boxes only on the same basis (round-1 review): without 내 포트폴리오 on the KOSPI basis (a held stock's value
   // unknown, k.mine null) neither box shows; the return above (원금 basis) is never put beside 코스피.
   const both = k.ok && k.mine != null;
@@ -90,6 +94,22 @@ export function SpNote({ spl, deckId }) {
     warnOnce(`[v2] ${deckId}: ${spl.length} held stock(s) bought before a split no filing confirms (spNo), left out of the totals and the weights: ${spl.map((a) => a.t).join(", ")}`);
   });
   return C.missing.spNo ? <Note tone="watch" data-ui-v2="sp-no-line">{fill(C.missing.spNo, { n: spl.length, names })}</Note> : null;
+}
+// The stocks SpNote names on a built portfolio's card: deckMoney's (m.spl: held over the day, left out of the totals), then (#213 review,
+// 2026-12-07), while 내 포트폴리오 · 코스피 shows (vs: track.deckVsKospi with spT; DeckSummary's both, with its approved name), every other
+// stock that comparison leaves out whole for the same split (spT: one taken out with its sales kept in history, a sold-out one kept, or
+// one bought again after the day), by the name its records keep and without an amount (what is left of its money at the old count is
+// not known). One line for all of them.
+export function spLine(deck, m, spT, vs) {
+  const held = (m && m.spl) || [];
+  if (!(spT instanceof Set) || !spT.size || !(vs && vs.ok && vs.mine != null) || !C.deck.vsMine) return held;
+  const named = new Set(held.map((a) => a.t));
+  const more = [...spT].filter((t) => !named.has(t)).map((t) => {
+    const h = ((deck && deck.holdings) || []).find((x) => x && x.t === t) || ((deck && deck.history) || []).filter((e) => e && e.t === t).pop() || {};
+    return { t, nk: h.nk || t, cls: h.cls || null, cost: null };
+  });
+  if (more.length) warnOnce(`[v2] ${deck && deck.id}: ${more.map((a) => a.t).join(", ")}: records held over a split no filing confirms (spNo), the stock not blanked as a holding (taken out, sold out, or bought again after the day): left out of the KOSPI comparison whole, as on the returns screen`);
+  return more.length ? [...held, ...more] : held;
 }
 // The weight bars, the bands and 추가로 넣을 돈 wait while a held stock is missing from today's data (rules.js paused).
 export function PausedNote() {
