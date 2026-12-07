@@ -3801,7 +3801,14 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     rows: the weight; a built portfolio's rows on 포트폴리오: the return; the company page's 내 포트폴리오 row: the value; #213
     review, as `co.pxBadOne`), with `co.spNo` (now without the comma) under it. It is left out of every total that holds it (value, 원금 · 수익, 오늘, the KOSPI comparison, 내 수익 with its sales and dividends, 이번 주 정리) and named
     with `missing.spNo` where the missing-stock line goes (홈 card, 오늘, 포트폴리오, 내 수익; 이번 주 정리 names it with its own
-    left-out line). Its weights wait as for a missing stock (the `missing.paused` line). A holding bought only on or after that
+    left-out line). Its weights wait as for a missing stock (the `missing.paused` line), and its row on 포트폴리오 (both kinds of
+    portfolio) carries the missing row's 포트폴리오에서 빼기 button (Jack, 2026-12-07, answer 3 on #213: "Keep the pause only if the
+    same PR adds the remove button to that row; the screen already promises it."). It is the same removal (`withRemoval`: the
+    holding, its purchases and its imported row go, its sales and dividends move to the portfolio's history, a removal mark and a
+    "뺌" change-log entry are kept); then the pause and both lines end and the totals are the portfolio's without it. 내 수익 keeps the
+    stock left out and named while its history holds records that held shares over the day (all or nothing per stock); with no sale
+    or dividend nothing of it is left there. Next (not built): typing the shares held now ("지금 갖고 있는 주식 수", Jack 12-07) to bring
+    the stock back. A holding bought only on or after that
     day, or sold out before it, counts as before. 내 수익 and 이번 주 정리 leave a stock out whole: when any set of its records
     held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
     out (#213 review). 팔았어요's result card keeps its 산 가격보다 row with "–" for a sale dated on or after the day, the line under it.

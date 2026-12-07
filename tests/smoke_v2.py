@@ -3120,18 +3120,22 @@ def scene_sp_held(R, files, width):
         assert d.locator('[data-ui-v2="deck-value"]').inner_text() == man(value)            # 합계는 기아를 빼고
         assert d.locator('[data-ui-v2="missing-line"]').count() == 0
         assert d.locator('[data-ui-v2="weights-paused"]').count() == 1 and d.locator('[data-ui-v2="weight"]').count() == 0   # 비중은 기다려요
-        assert d.locator('[data-ui-v2="missing-remove"]').count() == 0                     # 포트폴리오에서 빼기는 빠진 종목만
+        # Jack, 2026-12-07 (#213 답 3): 비중이 기다리는 그 줄에는 빠진 종목 줄과 같은 '포트폴리오에서 빼기' (다른 줄에는 없어요)
+        assert d.locator('[data-ui-v2="missing-remove"]').count() == 1
+        assert d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
         k = deck("dsafe")                                                                    # 그날 뒤에만 산 포트폴리오: 그대로
         assert k.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"], [data-ui-v2="weights-paused"]').count() == 0
-        assert k.locator('[data-ui-v2="weight"]').count() == 2
+        assert k.locator('[data-ui-v2="weight"]').count() == 2 and k.locator('[data-ui-v2="missing-remove"]').count() == 0
         i = deck("dspi")                                                                     # 가진 종목 넣기
         assert i.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_imp
         assert i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="sp-no-held"]').inner_text() == SP_HELD
         sp_dash_over_line(i.locator(f'[data-pf-holding="{SP_T}"]'), "넣은 포트폴리오 · 비중 자리")
         assert i.locator('[data-pf-holding="005930"] [data-ui-v2="sp-no-held"], [data-pf-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
+        assert i.locator('[data-ui-v2="missing-remove"]').count() == 1                     # 넣은 포트폴리오도 그 줄에만
+        assert i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "포트폴리오: 분할 전 기아 줄에 \"–\" 와 그 밑에 Jack 의 줄 · 합계는 빼고 새 줄(이름 금액) · 비중 멈춤 · 그날 뒤에 산 포트폴리오는 그대로 · 넣은 포트폴리오도", portfolio)
+    R.check(page, S, "포트폴리오: 분할 전 기아 줄에 \"–\" 와 그 밑에 Jack 의 줄 · 그 줄에만 포트폴리오에서 빼기 · 합계는 빼고 새 줄(이름 금액) · 비중 멈춤 · 그날 뒤에 산 포트폴리오는 그대로 · 넣은 포트폴리오도", portfolio)
 
     def sale():
         d = deck("dsp")
@@ -3205,6 +3209,31 @@ def scene_sp_held(R, files, width):
         no_hscroll(page, width)
         R.collect(page)
     R.check(page, S, "회사 페이지: 내 포트폴리오 줄마다 분할 전 보유는 금액 자리에 \"–\" 와 그 밑에 Jack 의 줄 · 그날 뒤에 산 포트폴리오는 금액", company)
+
+    def remove():
+        tab(page, TABS["portfolio"])
+        d = deck("dsp")
+        d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').click()
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="detached")
+        stored = page.evaluate("JSON.parse(localStorage.getItem('baepsae2.v1'))")
+        a = next(x for x in stored["decks"] if x["id"] == "dsp")
+        assert [h["t"] for h in a["holdings"]] == ["005930"] and [p["t"] for p in a["purchases"]] == ["005930"], a
+        assert [r["t"] for r in a.get("removed", [])] == [SP_T] and not a.get("history"), a              # 판 · 배당 기록이 없으니 history 도 없어요
+        assert [x for x in stored["decks"] if x["id"] != "dsp"] == [x for x in store["decks"] if x["id"] != "dsp"], "다른 포트폴리오가 바뀌었어요"
+        # 비중 멈춤과 두 줄이 사라지고, 합계는 그 종목이 없는 포트폴리오처럼
+        assert d.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"], [data-ui-v2="weights-paused"], [data-ui-v2="missing-remove"]').count() == 0
+        assert d.locator('[data-ui-v2="weight"]').count() == 1 and d.locator('[data-ui-v2="deck-value"]').inner_text() == man(value)
+        i = deck("dspi")                                                                     # 넣은 포트폴리오에서도 같은 빼기
+        i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').click()
+        i.locator(f'[data-pf-holding="{SP_T}"]').wait_for(state="detached")
+        stored = page.evaluate("JSON.parse(localStorage.getItem('baepsae2.v1'))")
+        b = next(x for x in stored["decks"] if x["id"] == "dspi")
+        assert [r["t"] for r in b["imported"]] == ["005930"] and [h["t"] for h in b["holdings"]] == ["005930"], b
+        assert i.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="missing-remove"]').count() == 0
+        assert i.locator('[data-pf-holding="005930"]').get_attribute("data-weight") == "100"     # 비중 규칙이 다시 돌아요
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "포트폴리오에서 빼기: 그 종목만 빠지고 비중 멈춤과 두 줄이 사라져요 · 합계는 그대로 (두 종류 모두)", remove)
     ctx.close()
     srv.shutdown()
 

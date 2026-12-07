@@ -65,7 +65,9 @@ function EditButton({ onClick }) {
   );
 }
 
-// 포트폴리오에서 빼기 (the old app's label): a small secondary button under the missing stock's row.
+// 포트폴리오에서 빼기 (the old app's label): a small secondary button under the missing stock's row, and (Jack, 2026-12-07, answer 3 on
+// #213: "Keep the pause only if the same PR adds the remove button to that row; the screen already promises it.") under the row of a
+// holding bought before a split no filing confirms whose weights wait (rules.js de.spl): the paused line promises "직접 뺄 때까지".
 function RemoveButton({ onClick }) {
   return (
     <div data-ui-v2="missing-remove" style={{ padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
@@ -98,10 +100,12 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
   // listing priced in won, and said its price was the US close)
   const us = ev.ok && (ev.decks.some((de) => de.ok && de.holdings.some((x) => usdOf(load.byT.get(x.t)))) || decks.some((d) => usHeld(d, load)));
   const usDate = us && load.data.usPxDate && load.data.usPxDate !== load.data.pxDate ? mdText(load.data.usPxDate) : null;
-  // 포트폴리오에서 빼기: only the stock missing from today's data, only from this portfolio, only when tapped.
-  const onRemove = (deckId, t) => {
+  // 포트폴리오에서 빼기: only the stock missing from today's data, or (Jack, 2026-12-07, answer 3 on #213) a holding bought before a split no
+  // filing confirms whose weights wait (why "spl"), only from this portfolio, only when tapped. The same removal either way.
+  const onRemove = (deckId, t, why = "absent") => {
     const next = withRemoval(store.data, deckId, t, todayKst(), Date.now());   // with a removal mark (two tabs); v19.7a: logged
-    if (next) { console.warn(`[v2] ${deckId}: ${t} removed from the portfolio (user tapped remove; it was not in today's data)`); setStoreData(next); }
+    const said = why === "spl" ? "it was bought before a split no filing confirms (spNo) and its weights waited" : "it was not in today's data";
+    if (next) { console.warn(`[v2] ${deckId}: ${t} removed from the portfolio (user tapped remove; ${said})`); setStoreData(next); }
     else console.warn("[v2] remove refused: " + JSON.stringify({ deckId, t }));
   };
   const onConfirm = (deckId, item, answer) => {
@@ -163,7 +167,7 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
       {/* #191 (Jack, 2026-11-27): a US record saved at the latest rate (its date's rate not in yet) counts here at that rate: once per screen, above the cards */}
       {load.status === "ok" && decks.some((d) => hasTempRate(d)) && C.rec.rateTemp && <Note data-ui-v2="pf-rate-temp">{C.rec.rateTemp}</Note>}
       {decks.map((d) => {
-        if (isImported(d)) return <ImportedCard key={d.id} deck={d} ev={ev} ctx={ctx} load={load} openStock={openStock} onRemove={(t) => onRemove(d.id, t)} onRules={onRules ? () => onRules(d.id) : null} late={late}
+        if (isImported(d)) return <ImportedCard key={d.id} deck={d} ev={ev} ctx={ctx} load={load} openStock={openStock} onRemove={(t, why) => onRemove(d.id, t, why)} onRules={onRules ? () => onRules(d.id) : null} late={late}
           onRecord={canRecord ? (t, nk) => setFlow(startFlow([d.id], t, nk)) : null} onReturns={onReturns && hasRecords(d) ? () => onReturns(d.id) : null} />;
         const ts = [...heldQty(d).keys()];
         const de = ev.ok ? ev.decks.find((x) => x.id === d.id) : null;
@@ -201,6 +205,9 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               const x = de && de.ok ? de.holdings.find((y) => y.t === t) || null : null;
               const ret = m.ok && m.per[t] && m.per[t].ret != null ? m.per[t].ret * 100 : null;
               const gone = !!(x && x.absent);
+              // Jack, 2026-12-07 (answer 3 on #213): bought before a split no filing confirms, its weights waiting: the missing row's button
+              // (also on an older close: the paused line and Jack's line both show then, and neither speaks of today's data)
+              const spOut = !gone && !!(x && x.spl) && paused;
               const rec = record(d.id, t, h.nk);
               return <HoldingRow key={t} t={t} title={h.nk} sub={a ? fill(C.deck.holding, { qty: qtyText(a.qty), price: money(a.avg, a.ccy) }) : null}
                 onOpen={!gone && openStock && load.status === "ok" && isCompany(load.byT.get(t)) ? () => openStock(t) : undefined}
@@ -208,10 +215,11 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
                 value={!gone && x && x.spl && ret == null ? <SpDash t={t} style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2)} /> : null}
                 extra={!gone && x && x.spl ? <SpHeldNote t={t} style={{ marginTop: SPACE(1) }} />
                   : !gone && m.ok && x ? <WeightLine x={x} /> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : null}
-                action={(gone && !late) || rec ? (
+                action={(gone && !late) || spOut || rec ? (
                   <div data-ui-v2="row-actions" style={{ display: "flex", gap: SPACE(2), flexWrap: "wrap", padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
                     {rec && <RecordButton name={h.nk} onClick={rec} />}
                     {gone && !late && <RemoveButton onClick={() => onRemove(d.id, t)} />}
+                    {spOut && <RemoveButton onClick={() => onRemove(d.id, t, "spl")} />}
                   </div>
                 ) : null} />;
             })}

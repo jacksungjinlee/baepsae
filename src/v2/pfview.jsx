@@ -202,12 +202,15 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
             {/* 2026-11-20 (Jack, a): left out past the age limit of its last confirmed close: his line under the row */}
             {r.absent && <KrAgedLine aged={aged} t={r.t} style={{ marginTop: SPACE(1) }} />}
             <SpHeldNote show={!!r.spl} t={r.t} style={{ marginTop: SPACE(1) }} />
-            {((r.absent && onRemove && !late) || (onRecord && r.t)) && (
+            {/* Jack, 2026-12-07 (answer 3 on #213): a row bought before a split no filing confirms (pf.js spl: its weight rules cannot be
+                checked) gets the missing row's 포트폴리오에서 빼기 too, the same removal (also on an older close: its line does not speak of
+                today's data) */}
+            {((r.absent && onRemove && !late) || (r.spl && onRemove) || (onRecord && r.t)) && (
               <div data-ui-v2="row-actions" style={{ display: "flex", gap: SPACE(2), flexWrap: "wrap", padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
                 {onRecord && r.t && <RecordButton name={r.nk} onClick={() => onRecord(r.t, r.nk)} />}
-                {r.absent && onRemove && !late && (
+                {((r.absent && !late) || r.spl) && onRemove && (
                   <div data-ui-v2="missing-remove">
-                    <Button kind="secondary" onClick={() => onRemove(r.t)} style={{ width: "auto", padding: `0 ${SPACE(4)}px` }}>{C.missing.remove}</Button>
+                    <Button kind="secondary" onClick={() => onRemove(r.t, r.absent ? "absent" : "spl")} style={{ width: "auto", padding: `0 ${SPACE(4)}px` }}>{C.missing.remove}</Button>
                   </div>
                 )}
               </div>

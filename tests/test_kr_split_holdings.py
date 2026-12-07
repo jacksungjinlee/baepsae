@@ -26,7 +26,7 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None or not os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "esbuild")), reason="node · esbuild 가 없어요")
 MODS = {"S": "src/v2/spheld.js", "R": "src/v2/rules.js", "T": "src/v2/track.js", "P": "src/v2/pf.js", "H": "src/v2/home.js", "L": "src/v2/lots.js",
         "W": "src/v2/weekly.js", "WV": "src/v2/weekly.jsx", "FX": "src/v2/fix.js", "TR": "src/v2/tracking.jsx", "FN": "src/v2/fixnote.jsx",
-        "E": "src/v2/engine.js", "CP": "src/copy/v2.js"}
+        "E": "src/v2/engine.js", "CP": "src/copy/v2.js", "ED": "src/v2/edit.js"}
 # Jack, 2026-12-03 (답 9): 두 줄 모두 쉼표 없이
 HELD = "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요."
 LEFT = "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({names})는 빼고 계산했어요."
@@ -60,7 +60,7 @@ def _cleanup():
 # 시험 종목: 가나전자(099990, 2026-10-20 부터 새 주식 수 · spNo) · 다라화학(099980, 표시 없음) · 마바테크(099970, 표시 날짜를 읽을 수 없음) ·
 # 미국 USX (spNo 가 달려도 한국 종목이 아니라서 해당 없음). 가격 날짜 2026-10-30.
 HELP = r"""
-const { S, R, T, P, H, L, W, WV, FX, TR, FN, E, CP } = B; const C = CP.C;
+const { S, R, T, P, H, L, W, WV, FX, TR, FN, E, CP, ED } = B; const C = CP.C;
 const warns = []; console.warn = (m) => warns.push(String(m)); console.info = () => {};
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {}, get length() { return 0; }, key: () => null };
 const SP = '2026-10-20';
@@ -316,6 +316,49 @@ def test_the_blank_dash_stands_in_the_numbers_place_with_the_line_under_it():
     assert src["company.jsx"].index("<SpDash") < src["company.jsx"].index("<SpHeldNote")
     rec = src["records.jsx"]
     assert rec.index("<SpDash") < rec.index('data-ui-v2="sp-no-held"')
+
+
+def test_the_missing_rows_remove_button_takes_it_out_and_ends_the_pause():
+    """Jack, 2026-12-07 (answer 3 on #213, verbatim): "Keep the pause only if the same PR adds the remove button to that row; the screen
+    already promises it." The row of a holding bought before the day (its weights waiting) gets the missing row's 포트폴리오에서 빼기, the
+    same removal (edit.js withRemoval -> store.js withoutHolding): the holding and its purchases go, sales and dividends move to history
+    (내 수익 keeps them; a set held over the day is still left out there, named: all or nothing per stock), a removal mark is kept. Then
+    the pause ends, no line is left, and the totals are those of the portfolio without it."""
+    got = run("""
+      const ctx = ctxOf();
+      const view = (deck) => { const de = R.evaluateDeck(deck, ctx); const m = T.deckMoney(deck, de, ctx);
+        return { spl: de.spl ?? null, paused: !!de.weights.paused, ok: de.weights.ok, m: { ok: m.ok, value: m.value ?? null, cost: m.cost ?? null, spl: m.spl ?? null } }; };
+      const q = (deck) => ({ pxOf: (t) => (ctx.byT.get(t) || {}).price || null, fx: 1300, absent: new Set(),
+        spl: (set) => { const s = ctx.byT.get(set.t); return !!s && S.spHeld(S.setRecs(set), set.t, s, null); } });
+      const deck = built([DA, GA], [buy(DA.t, 1, 90000, '2026-10-01'), buy(GA.t, 10, 6000, '2026-10-01')]);
+      const after = ED.withRemoval({ v: 2, decks: [deck] }, 'b1', GA.t, '2026-10-30', 1).decks[0];
+      // with a dividend recorded: it moves to history, and 내 수익 still leaves the stock out (its records held over the day)
+      const withDiv = built([DA, GA], [buy(DA.t, 1, 90000, '2026-10-01'), buy(GA.t, 10, 6000, '2026-10-01')], [], { divs: [{ t: GA.t, date: '2026-10-15', won: 1000, ccy: 'KRW' }] });
+      const afterDiv = ED.withRemoval({ v: 2, decks: [withDiv] }, 'b1', GA.t, '2026-10-30', 1).decks[0];
+      const r = L.returnsOf(afterDiv, q(afterDiv));
+      const imp = imported([{ t: DA.t, nk: DA.nk, qty: 1, avg: 90000 }, { t: GA.t, nk: GA.nk, qty: 10, avg: 6000 }]);
+      const impAfter = ED.withRemoval({ v: 2, decks: [imp] }, 'i1', GA.t, '2026-10-30', 1).decks[0];
+      const pv = (d) => { const v = P.pfRows(d, ctx); return { ok: v.ok, spl: v.spl ?? null, rows: v.rows.map((x) => [x.t, x.w]) }; };
+      out = { before: view(deck), after: view(after), kept: { holdings: after.holdings.map((h) => h.t), purchases: after.purchases.map((p) => p.t),
+          removed: (after.removed || []).map((x) => x.t), history: after.history || null, log: (after.changes || []).map((c) => c.kind + ':' + c.t) },
+        hist: (afterDiv.history || []).map((e) => [e.t, e.purchases.length, e.divs.length]), ret: { spl: r.spl ?? null, divs: r.divs, n: r.n },
+        imp: pv(imp), impAfter: pv(impAfter) };""")
+    b, a = got["before"], got["after"]
+    assert b["spl"] == ["099990"] and b["paused"] is True and b["m"]["spl"] == [{"t": "099990", "nk": "가나전자", "cls": "kr", "cost": 60000}]
+    assert a == {"spl": None, "paused": False, "ok": True, "m": {"ok": True, "value": 100000, "cost": 90000, "spl": None}}, a   # 멈춤 끝 · 줄 없음
+    assert a["m"]["value"] == b["m"]["value"]                                          # 합계는 그 종목이 없는 포트폴리오와 같아요
+    k = got["kept"]
+    assert k["holdings"] == ["099980"] and k["purchases"] == ["099980"] and k["removed"] == ["099990"] and k["history"] is None
+    assert k["log"] == ["remove:099990"]                                                # 바뀐 기록에 '뺌'
+    assert got["hist"] == [["099990", 1, 1]]                                            # 판 · 배당 기록이 있으면 history 로 옮겨요
+    assert got["ret"] == {"spl": ["099990"], "divs": 0, "n": 1}                         # 내 수익: 그날을 넘겨 가진 기록이라 여전히 빼고 이름
+    assert got["imp"]["ok"] is False and got["imp"]["spl"] == ["099990"]
+    assert got["impAfter"] == {"ok": True, "spl": None, "rows": [["099980", 1.0]]}       # 넣은 포트폴리오도 비중 규칙이 다시 돌아요
+    # the screens: the button on that row only (the missing row's own button, its approved label), the same removal
+    pfs = open(os.path.join(ROOT, "src", "v2", "portfolio.jsx"), encoding="utf-8").read()
+    pv = open(os.path.join(ROOT, "src", "v2", "pfview.jsx"), encoding="utf-8").read()
+    assert 'const spOut = !gone && !!(x && x.spl) && paused;' in pfs and '{spOut && <RemoveButton onClick={() => onRemove(d.id, t, "spl")} />}' in pfs
+    assert "{((r.absent && !late) || r.spl) && onRemove && (" in pv and pv.count("{C.missing.remove}") == 1
 
 
 def test_every_screen_that_shows_a_total_places_the_new_line_beside_the_missing_one():
