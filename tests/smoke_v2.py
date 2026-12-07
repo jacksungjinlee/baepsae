@@ -3247,14 +3247,14 @@ def scene_sp_held(R, files, width):
         d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
         left = fillp(SP_LEFT, n=1, names=SP_NK)                                              # 그날 뒤의 판매: 남은 산 금액은 몰라요 (이름만)
         assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left
-        assert d.locator('[data-ui-v2="vs-note"]').count() == 0
+        assert d.locator('[data-ui-v2="vs-note"], [data-ui-v2="vs-flow"]').count() == 0     # #214 줄도 없어요 (기아의 판 기록은 비교 밖)
         d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').click()
         d.locator(f'[data-holding="{SP_T}"]').wait_for(state="detached")
         stored = page.evaluate("JSON.parse(localStorage.getItem('baepsae2.v1'))")
         a = next(x for x in stored["decks"] if x["id"] == "dsps")
         assert [h["t"] for h in a["holdings"]] == ["005930"] and [(e["t"], len(e["sales"])) for e in a.get("history", [])] == [(SP_T, 1)], a
         assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left                  # 빼기 뒤에도 비교가 기아를 빼니 줄이 남아요
-        assert d.locator('[data-ui-v2="weights-paused"], [data-ui-v2="missing-remove"], [data-ui-v2="vs-note"], [data-ui-v2="sp-no-held"]').count() == 0
+        assert d.locator('[data-ui-v2="weights-paused"], [data-ui-v2="missing-remove"], [data-ui-v2="vs-note"], [data-ui-v2="vs-flow"], [data-ui-v2="sp-no-held"]').count() == 0
         vs = lambda i: [deck(i).locator(f'[data-ui-v2="{k}"]').inner_text() for k in ("vs-mine", "vs-index")]
         assert vs("dsps") == vs("dsp"), (vs("dsps"), vs("dsp"))                              # 기아가 없는 포트폴리오와 같은 두 칸
         no_hscroll(page, width)

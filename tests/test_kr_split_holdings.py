@@ -421,6 +421,7 @@ def test_after_the_tap_with_a_sale_after_the_day_the_comparison_still_leaves_the
         logged: warns.filter((w) => w.includes('099990') && w.includes('left out of the KOSPI comparison whole')).length };""")
     c = got["control"]
     assert c["mine"] == 0.1111 and c["kospi"] == 0.08 and c["boxes"] == ["내 포트폴리오 +11.1%", "코스피 +8.0%"] and c["line"] is None, c
+    assert c["flows"] == 0 and c["flowLine"] is False, c                                  # one date, no sale: no #214 line
     assert got["hist"] == [["099990", 1]] and got["held"] == ["099980"]                    # the tap moved the sale into history
     assert got["logged"] == 1                                                              # said once in the console too (never silent)
     for k in ("before", "after"):
@@ -428,7 +429,7 @@ def test_after_the_tap_with_a_sale_after_the_day_the_comparison_still_leaves_the
         assert [x["mine"], x["kospi"], x["boxes"]] == [c["mine"], c["kospi"], c["boxes"]], (k, x)   # the portfolio without 가나전자
         assert x["note"] is None, (k, x)                       # the only sale is 가나전자's, not in the comparison: no 'sold' note
         assert x["line"] == LINE_GA, (k, x)                    # Jack's line names it, before and after the tap (name only: sold after the day)
-        assert x["flows"] in (None, 0) and x["flowLine"] is False, (k, x)   # with #214: its sale is no flow (main's rule read 1 after the tap)
+        assert x["flows"] == 0 and x["flowLine"] is False, (k, x)   # #214: its sale is no flow (main's rule read 1 after the tap: the line)
     assert got["retBefore"]["spl"] == ["099990"] and got["ret"] == {"spl": ["099990"], "n": 1, "held": 10000, "sold": 0, "cost": 90000}   # 내 수익 agrees
 
 
@@ -483,6 +484,8 @@ def test_a_history_entry_not_held_over_the_day_still_counts_as_before():
     assert [g["mine"], g["kospi"]] == got["plainGa"] and g["line"] is None and g["note"] == "sold"   # 가나전자: as before
     assert [b["mine"], b["kospi"], b["boxes"], b["note"]] == [g["mine"], g["kospi"], g["boxes"], "sold"], (b, g)   # 하나소재 leaves whole
     assert g["mine"] != 0.1111                                                             # 가나전자's sale really counts (+5,000원)
+    # #214's line: 가나전자's sale (kept) is one flow and shows it; 하나소재's (left out whole) is none, so both portfolios count 1, not 2
+    assert [g["flows"], g["flowLine"], b["flows"], b["flowLine"]] == [1, True, 1, True], (b, g)
     assert b["line"] == "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 종목 1개(하나소재)는 빼고 계산했어요."
     assert got["ret"]["spl"] == ["099960"] and got["ret"]["sold"] == 10 * (6500 - 6000)   # 내 수익: 가나전자 counted, 하나소재 left out
 

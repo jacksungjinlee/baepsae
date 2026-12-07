@@ -3909,7 +3909,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     포트폴리오 · 코스피 reads the same rule (#213 review, 2026-12-07: `spheld.js` `spSet` · `spStocks`, `track.js` `spOut` ·
     `withoutAbsent`): after that tap or 종목 바꾸기's 빼기, a history entry held over the day stays out of the comparison with the
     rest of the stock, `missing.spNo` keeps naming it on the card while the two boxes show (name only, one line with the held ones:
-    `tracking.jsx` `spLine`), and the notes under the boxes count only the records compared. Next (not built): typing the shares
+    `tracking.jsx` `spLine`), and the notes under the boxes count only the records compared (#214's `deck.vsFlow` too: such a sale is no flow). Next (not built): typing the shares
     held now ("지금 갖고 있는 주식 수", Jack 12-07) to bring the stock back. A holding bought only on or after that
     day, or sold out before it, counts as before. 내 수익 and 이번 주 정리 leave a stock out whole: when any set of its records
     held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
