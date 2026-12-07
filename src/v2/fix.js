@@ -81,6 +81,11 @@ const spRow = (s, co) => (spNo(s) ? s : co);
 export const spNoFor = (s, co) => !!s && s.cls === "kr" && (spNo(s) || spNo(co));
 export const spNoFullFor = (s, co) => spNoFor(s, co) && spNoFull(spRow(s, co));
 export const spNoHidesFor = (s, co, k) => spNoFor(s, co) && spNoHides(spRow(s, co), k);
+// The mark's date (#186 follow-up; Jack, 2026-12-03, answer 9: a holding bought before it): the first day on the new count, "YYYY-MM-DD";
+// "" when the stock is marked but the date cannot be read (spheld.js then counts every holding of it as bought before: the safe side);
+// null when it is not marked.
+const SP_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export const spNoDate = (s, co) => (spNoFor(s, co) ? (SP_DAY.test(spRow(s, co).spNo) ? spRow(s, co).spNo : "") : null);
 // 내 기준과 맞는 정도: a 낮은 변동성 (lz) or 추세 (mz) row left blank by the mark, on a stock whose 52주 range shows (the short line under the
 // rows). rows: company.cardRanks(...).rows.
 export const PX_CARD_FIELD = { lowVol: "lz", trend: "mz" };

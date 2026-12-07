@@ -69,14 +69,16 @@ export function gainOf(per, usdToday = false) {
 }
 
 // The money card of one portfolio. deck: stored · de: evaluateDeck for it · ctx: rules.todayCtx.
-// -> { ok: false, why, absent } | { ok: true, value, day: { pct, amount } | null, gain: gainOf | null, absent }
+// -> { ok: false, why, absent, spl } | { ok: true, value, day: { pct, amount } | null, gain: gainOf | null, absent, spl }
+//   spl (#186 follow-up; Jack, 2026-12-03, answer 9; only when there is one): held stocks bought before a split no filing confirms, left
+//   out of every number here (track.js deckMoney), named under the card with his line.
 export function homeMoney(deck, de, ctx) {
   const m = deckMoney(deck, de, ctx);
-  if (!m || !m.ok) return { ok: false, why: (m && m.why) || null, absent: (m && m.absent) || [] };
+  if (!m || !m.ok) return { ok: false, why: (m && m.why) || null, absent: (m && m.absent) || [], ...(m && m.spl && m.spl.length ? { spl: m.spl } : {}) };
   let day = null;
   if (isImported(deck)) {
     const v = pfRows(deck, ctx);
-    const live = v.rows.filter((r) => !r.absent);
+    const live = v.rows.filter((r) => !r.absent && !r.spl);
     // 2026-11-14: a stock with no trade today counts at its reference price's change (engine.valueD1, data.json ntD1), so a
     // halted holding never takes the portfolio's 오늘 away; its own row says why it shows no change (fixnote.jsx DayNote)
     day = dayMove(live.map((r) => ({ value: r.value, d1: r.s ? valueD1(r.s) : null, usd: r.usd, frozen: r.frozen, ...dayStart(deck, r, ctx) })));
@@ -90,7 +92,7 @@ export function homeMoney(deck, de, ctx) {
     }
   }
   const gain = gainOf(m.per, isImported(deck) && m.usdToday && usdCounted(deck, m.per, ctx));
-  return { ok: true, value: m.value, day, gain, absent: m.absent || [] };
+  return { ok: true, value: m.value, day, gain, absent: m.absent || [], ...(m.spl && m.spl.length ? { spl: m.spl } : {}) };
 }
 
 // A 가진 종목 portfolio's row split by its records (dayMove's day: dayshare.dayShare · dayParts): {} when the row is left to dayMove's
@@ -123,7 +125,7 @@ function usdCounted(deck, per, ctx) {
   return false;
 }
 
-// The 가진 종목 rows of one portfolio: [{ key, t, nk, w, d1, absent, frozen, usd, status, bigMove }], largest weight first
+// The 가진 종목 rows of one portfolio: [{ key, t, nk, w, d1, absent, spl (only when true), frozen, usd, status, bigMove }], largest weight first
 // (rows without a weight keep their order after them). status · bigMove: the built portfolio's own daily check
 // (de.holdings), so its chips stay as they were.
 // w: a 가진 종목 portfolio's share of everything held, only when every holding has a value today (pf.pfRows). A built
@@ -139,7 +141,7 @@ export function holdingRows(deck, de, ctx) {
   const rows = v.rows.map((r, i) => {
     const x = r.t ? ev.get(r.t) : null;
     const w = own ? x.w : v.ok ? r.w : null;
-    return { key: r.key, t: r.t, nk: r.nk, w, d1: !r.absent && r.s ? todayD1(r.s) : null, absent: r.absent, frozen: r.frozen,
+    return { key: r.key, t: r.t, nk: r.nk, w, d1: !r.absent && r.s ? todayD1(r.s) : null, absent: r.absent, ...(r.spl ? { spl: true } : {}), frozen: r.frozen,
       usd: r.usd, i, x: x || null };
   });
   rows.sort((a, b) => (b.w ?? -1) - (a.w ?? -1) || a.i - b.i);
@@ -244,7 +246,7 @@ export function quietBlock(block) {
     const p = st.stats.per && st.stats.per.get(r.key);
     if (!p || Object.values(p.cells).some((c) => c.st === "blank")) return false;
   }
-  return !!(m && m.ok && !(m.absent && m.absent.length));
+  return !!(m && m.ok && !(m.absent && m.absent.length) && !(m.spl && m.spl.length));
 }
 
 // The weight bar's length: the share of the portfolio against a full bar. A portfolio made with 가진 종목 넣기: the 한 종목

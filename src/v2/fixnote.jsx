@@ -64,7 +64,8 @@ export function UnitChkNote({ s, co, show = true, style }) {
 // (ui.jsx Note, 13 px). Shown on the example page too: it is about the data, not a fix.
 // -> the line for this stock, or null (not marked, only some numbers blanked, a US stock, or the words not there).
 // 2026-11-27 (Jack, answer 11): a stock whose 52주 range was blanked for a split no DART filing confirms (fix.js spNoFullFor) gets Jack's line
-// for that, "주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워 두었어요.", in the same place (data-ui-v2 sp-no).
+// for that, "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요." (no comma since Jack, 2026-12-03, answer 9), in the same
+// place (data-ui-v2 sp-no).
 export const pxBadText = (s, co) => (spNoFullFor(s, co) ? C.co.spNo || null : pxBadFullFor(s, co) && C.co.pxBad ? C.co.pxBad : null);
 export function PxBadNote({ s, co, style }) {
   const text = pxBadText(s, co);
@@ -80,6 +81,24 @@ export const pxBadOneText = (s, co, field) => (spOne(s, co, field) ? C.co.spNo |
 export function PxBadOneNote({ s, co, field, show = true, style }) {
   const text = show ? pxBadOneText(s, co, field) : null;
   return text ? <Note data-ui-v2={spOne(s, co, field) ? "sp-no-one" : "px-bad-one"} style={style}>{text}</Note> : null;
+}
+
+// #186 follow-up (Jack, 2026-12-03, answer 9): a holding bought before a split no DART filing confirms (spheld.js: its records count the old
+// number of shares) has its value and gain blanked with the same line, C.co.spNo, once in their place (data-ui-v2 sp-no-held; the totals
+// leave it out and say so with tracking.jsx SpNote). show: this holding is one (rules.js de.spl · pf.js row spl · lots.js spl) · t: its
+// code · block: false inside phrasing content (a span), as DayNote. The same quiet 13 px line as the others.
+// #213 review (SHOULD 1): the line always sits under a visible "–" in the blanked number's own place (the weight, value, return or gain
+// that place shows), as co.pxBadOne does (pxBad review round 2), never beside a number that is not blank. SpDash is that "–" (a blank
+// number, as everywhere in 2.0: never 0); it takes the look of the slot it stands in (style).
+export const SP_DASH = "–";
+export function SpDash({ t = null, style }) {
+  return <span data-ui-v2="sp-no-dash" data-t={t || undefined} style={style}>{SP_DASH}</span>;
+}
+export function SpHeldNote({ show = true, t = null, block = true, style }) {
+  const text = show && C.co.spNo ? C.co.spNo : null;
+  if (!text) return null;
+  if (block) return <Note data-ui-v2="sp-no-held" data-t={t || undefined} style={style}>{text}</Note>;
+  return <span data-ui-v2="sp-no-held" data-t={t || undefined} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>;
 }
 
 // The unit-check line inside a rule tile (phrasing content): the reason 재무 경고 0개 could not be checked for a holding the
