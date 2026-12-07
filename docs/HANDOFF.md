@@ -5,7 +5,33 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-04 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
+
+**소액주주 yield switched on (#210, branch `claude/small-yield-on`, 2026-12-03; app only; merged 12-07):** Jack 12-03, answer 7 (verbatim): "label
+"소액주주 기준"; line "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요."" (his edit: "1주 배당" →
+"1주당 배당금"). `src/v2/smallcfg.js` `SMALL_YIELD.on` is true and `C.co.div.smallBasis` · `smallLine` carry the two lines (approved rows in
+`docs/tasks/v18.3-approved-in-chat.md`). From the deploy, a 차등배당 company whose all-holder yield is hidden (TPC로보틱스, 048770, on the
+12-03 publish) shows its 소액주주 yield labelled "소액주주 기준" with the line: the company page's 배당 tile and 배당 tab, 두 종목 비교, and
+관심 종목's 배당수익률 condition (#206). 예전 뱁새, 종목 순위, 내 기준으로 찾기 and plans are unchanged. Four checks that pinned the
+switch off (three #183 tests and #206's smoke_v2 `scene_watch_small`) now pin it on with the approved words and one sets it off itself; `tests/test_v196c_watch.py`'s real-data leak check excepts
+exactly the labelled value as the chip shows it, for any stock the data marks as a 차등배당 payer (`dytSmall`; no stock named), planned in #206; a loosening, listed under 안전 규칙 변경: Jack 12-07, answer 7 (verbatim): "No name-based exception. Accept the labelled 소액주주 yield for any company the data marks as a differential-dividend payer, so a second such company can never hold the publish." TPC's 요약 now shows its 소액주주 yield in the 배당 tile, but 내 기준과 맞는 정도 below
+still ranks 배당 by the all-holder yield and shows "배당 –" with no line (#210 review S2). Jack 12-07, answer 8: "Yes, ship now. Use "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이 달라서 순위에 넣지 않았어요." in the follow-up." **Next:** that follow-up PR (the line under TPC's 내 기준과 맞는 정도, plus a test that a second marked company passes the leak check). smoke_v2 `scene_watch_small` now checks the shipped build (on) and a throwaway build with the
+switch off.
+
+**DART quarter retry (#180, branch `claude/dart-quarter-retry`, 2026-11-24; reviews done, three dry runs green, the last on 12-04; merged 12-07, live from the next publish):** the 11-21 corp.json had every Korean TTM
+on 2026.2Q (2,244 companies, 3Q none) five days after the 3Q deadline: "not filed yet" answers from the deadline days (11-14 was a
+Saturday, legal deadline 11-16; DART's statement API lags filings) waited 7 days, so the top 100 never reached 70%. Now deadlines
+roll to the next KRX trading day, and still-missing statement entries are asked again daily to rolled deadline + 21 days, also
+after the quarter is in use, only the ones a run really asks; the old 7-day rule keeps its own date (`at`; late asks write `lt`).
+At most 300 extra calls a run, plus up to 2,500 (one per company) while the quarter in use is in its window (dry runs: 300 only),
+counted per call, oldest-asked first; off for the run once that KST day's DART calls in the cache pass 10,000; cache runs only (not
+a full-DART run). Offline, no company switches later than on `main`, except one known case
+after rolled deadline + 21 (RUNBOOK). corp.json gets `qPick` (the quarter choice; the app doesn't read it) and a warning-only gate
+row `분기 판단 (corp.json qPick · 경고만)` warns when this year's 1Q–3Q in use is still an older quarter more than 10 days after its
+rolled deadline. Round-3 review fixes in. The 11-24 publish moved to 3Q under the old rule (data branch 11-28: 2,265 companies on
+2026.3Q, 45 still on 2Q, 4 on 1Q), so this is for the next deadlines; 3Q's window stays open to 12-07. **Next:** the first live run after the merge re-asks still-missing statements only inside a deadline's window; the next window opens after the
+4Q/annual deadline. RUNBOOK "DART: asking
+again after a filing deadline".
 
 **CI fix for #181's line (#212, branch `claude/watch-test-fcur`, 2026-12-04; tests only; merged 12-07):** the 12-04 publish is the first with #181's `fcurTot`, and `tests/test_watch_small_yield.py` (`[repo]`) failed on it for every PR: its frozen copy of main (5d12ef1, before #206) can't draw #181's converted-currency line. The test now runs twice: on the published file the frozen copy's 홈 rows get #181's line (its own `FcurTotLine`) exactly where #181 draws it, right after the hit line of a PBR condition on a converted PBR (31 rows today), and then everything is compared; on a copy with #181's numbers stripped as the old app strips them (`repair.js fcurTotStrip`) nothing is added. The test's sheets are drawn without `load` and its screens hold no US stock, so #181's sheet and screen lines are not compared there (#181's own tests cover them). Category 2 (it accepts a line it used to reject): Jack's yes of 12-07 ("1. Yes."); merged 12-07. **Next:** #180 (dry run 3), #205 무상증자 switch-on, #186 follow-up B, then the 코스피 line (answer 10).
 
@@ -26,17 +52,6 @@ how the code works; a new test pins it end to end. 한화 itself did jump on 8/2
 100,600원; a company split with 감자), so its numbers stay blank (RUNBOOK § Korean stock splits). Today's published data (12-02) would blank nothing new. **Next:** 무상증자, as below.
 
 **Usage rules (#209, Jack 2026-12-03; CLAUDE.md rule 7):** Opus 5.5 Extra high for building and every review; no Fable for anything until Jack says so (he runs one Fable check near the end). One reviewer per PR; a second round only on the fixes, only after a blocker. At most 2 helpers at once, no polling, scheduled check-ins only around the daily publish, one update to Jack a day. Jack says when to stop for the week. This replaces the older usage limits further down in § 0 (helpers, updates a day, Fable). Resumed 12-03 after the 11-28 pause; the 12-01, 12-02 and 12-03 publishes all passed the gate on their own.
-
-**소액주주 yield switched on (#210, branch `claude/small-yield-on`, 2026-12-03; app only; merged 12-07):** Jack 12-03, answer 7 (verbatim): "label
-"소액주주 기준"; line "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요."" (his edit: "1주 배당" →
-"1주당 배당금"). `src/v2/smallcfg.js` `SMALL_YIELD.on` is true and `C.co.div.smallBasis` · `smallLine` carry the two lines (approved rows in
-`docs/tasks/v18.3-approved-in-chat.md`). From the deploy, a 차등배당 company whose all-holder yield is hidden (TPC로보틱스, 048770, on the
-12-03 publish) shows its 소액주주 yield labelled "소액주주 기준" with the line: the company page's 배당 tile and 배당 tab, 두 종목 비교, and
-관심 종목's 배당수익률 condition (#206). 예전 뱁새, 종목 순위, 내 기준으로 찾기 and plans are unchanged. Four checks that pinned the
-switch off (three #183 tests and #206's smoke_v2 `scene_watch_small`) now pin it on with the approved words and one sets it off itself; `tests/test_v196c_watch.py`'s real-data leak check excepts
-exactly the labelled value as the chip shows it, for any stock the data marks as a 차등배당 payer (`dytSmall`; no stock named), planned in #206; a loosening, listed under 안전 규칙 변경: Jack 12-07, answer 7 (verbatim): "No name-based exception. Accept the labelled 소액주주 yield for any company the data marks as a differential-dividend payer, so a second such company can never hold the publish." TPC's 요약 now shows its 소액주주 yield in the 배당 tile, but 내 기준과 맞는 정도 below
-still ranks 배당 by the all-holder yield and shows "배당 –" with no line (#210 review S2). Jack 12-07, answer 8: "Yes, ship now. Use "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이 달라서 순위에 넣지 않았어요." in the follow-up." **Next:** that follow-up PR (the line under TPC's 내 기준과 맞는 정도, plus a test that a second marked company passes the leak check). smoke_v2 `scene_watch_small` now checks the shipped build (on) and a throwaway build with the
-switch off.
 
 **Docs wording (#207, 2026-11-28):** the docs call the session that runs the builds, reviews and merges "the build session" (approval notes: "relayed by the build session"). A few source comments and test docstrings still use the older word; they change with the next code PR that touches them.
 
