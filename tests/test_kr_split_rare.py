@@ -496,7 +496,7 @@ def test_a_failed_download_step_still_only_warns_through_mains_order(monkeypatch
     out = F.kr_splits_step_carry(sp, prev["data"], dt.date(2026, 10, 31))
     assert out["splitsKr"]["src"] == "err" and ("nofile" in out["splitsKr"]) is not salvage
     rec = main_order(out, cur["data"]["stocks"], cur["data"]["pxDate"], prev["data"])
-    assert rec == {"v": 1, "n": 0, "rows": []}, rec                                     # err 없음 (main: salvage 날 err → 발행하지 않았어요)
+    assert rec == {"v": 1, "n": 0, "rows": []}, rec                                     # err 없음 (round 1 의 이 PR: salvage 날 err → 발행하지 않았어요 · main 은 경고만)
     cur["data"].update(splits=out["splits"], splitsKr=out["splitsKr"])
     cur["data"][V.KR_SPLIT_BLANK_REC] = rec
     for mode, pv in (("publish", prev), ("live", None)):
