@@ -17537,7 +17537,10 @@ KR_SPLIT_RC_PAIR_SPAN = 14
 # 주식 수가 '깨끗한' 배율 p/q 로 바뀌었는지 볼 때 p · q 의 상한 (1:n · n:1 은 늘 · 그 밖은 2:5 · 5:2 · 5:6 처럼 둘 다 10 이하 — 리뷰 #186 1차 Fable:
 # 그런 사건도 공시로 확인하지 못하면 nofile · 23:5 같은 배율은 아니에요)
 KR_SPLIT_SHARE_DEN = 10
-# 공시로 확인하지 못한 분할을 이어 두는 날수: 시계열이 닿는 만큼 (fetch_korea 의 시작 = 오늘 − 3년 − 40일 · 그보다 오래된 사건은 오늘 숫자의 계산 창에 없어요)
+# 오늘 목록에 없는 종목의 시세 후보 (pend · away) · DART 코드가 없는 후보 · 무상증자 후보를 이어 두는 날수: 시계열이 닿는 만큼 (fetch_korea 의 시작 =
+# 오늘 − 3년 − 40일). 공시로 확인하지 못한 분할 (splitsKr.nofile) 은 이 날수와 상관없이 이어요 (2026-12-07 · #219 리뷰): 확인되거나 (실린 줄 · 고정 표) 오늘
+# 다시 판정해 다른 답이 나올 때만 빠져요 — 판정하지 못한 날 (단계가 멈춘 날 · DART 보관본을 잃은 날 · KR_SPLIT_TAG 를 바꾼 날 · 오늘 목록에 없는 종목) 에
+# 오래된 줄이 빠지면 2.0 이 그 분할 전에 산 보유 종목을 예전 주식 수로 다시 세요 (src/v2/spheld.js). 비우기 (mark_split_nofile) 는 그대로 시계열 안의 사건만
 KR_SPLIT_NOFILE_KEEP_DAYS = int(365.25 * YEARS) + 40
 KR_SPLIT_KIND_KO = {"split": "액면분할", "merge": "주식병합", "reduce": "감자(주식병합)", "bonus": "무상증자"}
 # 한국 고정 줄 (#186 리뷰 · 조정자의 결정 2026-11-24): 원문을 DART 가 주지 않는 결정은 자동으로 싣지 않아요 — 사람이 공시(DART 목록)와 시세를 확인한
@@ -19083,16 +19086,16 @@ def kr_splits_fields(prev, kr, cands, client, today, seed=None, per_run=None, cm
 
 def kr_splits_carry(prev, today, per_run=None, dq_now=None, bcands=()):
     """한국 분할 단계가 멈춘 날: 지난 발행본의 splitsKr 을 그대로 이어요 (1차 리뷰 Fable S2 · 조정자 6) → (한국 줄, splitsKr). 줄 · 영수증 ·
-    공시로 확인하지 못한 분할 (nofile: 시계열이 닿는 날까지 · 오늘 목록에 없는 종목도) · 이어 둔 후보 (pend) · 다음 대기 (dq) 를 모양이 맞는 것만
-    다시 싣고, 무엇을 몇 개 이었는지 크게 남겨요. 이 함수 안의 어느 부분이 멈춰도 그 부분만 비고 크게 남겨요 (src err · 관문이 경고해요)."""
+    공시로 확인하지 못한 분할 (nofile: 나이와 상관없이 모두 · 오늘 목록에 없는 종목도 — 2026-12-07) · 이어 둔 후보 (pend) · 다음 대기 (dq) 를 모양이
+    맞는 것만 다시 싣고, 무엇을 몇 개 이었는지 크게 남겨요. 이 함수 안의 어느 부분이 멈춰도 그 부분만 비고 크게 남겨요 (src err · 관문이 경고해요)."""
     prev_rows, prev_rec, nf, pend, dq = [], {}, [], [], []
     try:
         prev_rows, prev_rec = kr_prev_splits(prev)
     except Exception as e:
         log(f"  !! 한국 주식 분할: 지난 발행본의 한국 줄을 읽지 못했어요 ({type(e).__name__}) — 미국 단계가 이은 줄만 남아요")
     try:                                        # 공시로 확인하지 못한 분할도 지난 발행본 그대로 (숫자가 다시 보이지 않게)
-        keep_from = (today - dt.timedelta(days=KR_SPLIT_NOFILE_KEEP_DAYS)).isoformat()
-        nf = [x for x in kr_prev_nofile(prev) if x[1] >= keep_from]
+        # 2026-12-07 (#219 리뷰): 오래된 줄도 모두 (KR_SPLIT_NOFILE_KEEP_DAYS 로 자르지 않아요 — 2.0 이 그 분할 전에 산 보유 종목을 빼고 계산해요)
+        nf = kr_prev_nofile(prev)
     except Exception as e:
         log(f"  !! 한국 주식 분할: 지난 발행본의 '공시로 확인하지 못한 분할'을 잇지 못했어요 ({type(e).__name__}: {str(e)[:120]}) — 그 종목들의 숫자가 "
             "오늘은 비지 않을 수 있어요 (관문 '공시로 확인하지 못한 분할 기록 이어짐'이 경고해요)")
@@ -19147,7 +19150,8 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
             continue                                            # 이미 실은 사건
         if c["t"] not in cap_of:
             # 1차 리뷰 B1: 오늘 목록에 없는 종목의 이어 둔 후보는 그대로 이어요 (다시 들어오면 그때 물어요) — 시드 후보는 시드에 늘 있어요 · 시계열이
-            # 닿는 날(KR_SPLIT_NOFILE_KEEP_DAYS)보다 오래된 것만 버려요
+            # 닿는 날(KR_SPLIT_NOFILE_KEEP_DAYS)보다 오래된 것만 버려요 (판정이 없는 후보만이에요: 그 종목의 공시로 확인하지 못한 분할 줄은 아래에서
+            # 나이와 상관없이 따로 이어요 · 2026-12-07)
             if c.get("src") != "seed" and c["d"] >= keep_from:
                 away.append(c)
             continue
@@ -19426,15 +19430,16 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
             + ", ".join(f"{x[0]} {nm.get(x[0], '')} {x[1]} {split_ratio_text(x[2])}".replace("  ", " ") for x in rc_out[:KR_SPLIT_SHOW])
             + ("…" if len(rc_out) > KR_SPLIT_SHOW else ""))
     rows = sorted(keep.values())
-    # 공시로 확인하지 못한 분할: 오늘 판정한 것 + 지난 발행본의 것 중 오늘 판정하지 못한 것 (기다림 · 조회 실패 · 가격 날짜 뒤 · 후보 창 밖 — 판정이
-    # 없다고 숫자를 다시 보이지 않게) · 오늘 발행하는 종목만 · 실은 줄 · 고정 표의 사건은 빼요 · 시계열이 닿는 날까지만 (KR_SPLIT_NOFILE_KEEP_DAYS)
+    # 공시로 확인하지 못한 분할: 오늘 판정한 것 + 지난 발행본의 것 중 오늘 판정하지 못한 것 (기다림 · 조회 실패 · 가격 날짜 뒤 · 후보 창 밖 · DART
+    # 보관본을 잃은 날 · KR_SPLIT_TAG 를 바꾼 날 — 판정이 없다고 숫자를 다시 보이지 않게) · 실은 줄 · 고정 표의 사건은 빼요. 나이와 상관없이 이어요
+    # (2026-12-07 · #219 리뷰: 시계열보다 오래된 줄이 판정하지 못한 날 빠지면 2.0 이 그 분할 전에 산 보유 종목을 예전 주식 수로 다시 세요 — 비우기는
+    # mark_split_nofile 이 그대로 시계열 안의 사건만 해요)
     judged = {(x[0], x[1]) for x in out} | {(x[0], x[1]) for x in new + held}
-    keep_from = (today - dt.timedelta(days=KR_SPLIT_NOFILE_KEEP_DAYS)).isoformat()
     for x in kr_prev_nofile(prev):
         k = (x[0], x[1])
-        # 1차 리뷰 B1: 오늘 목록에 없는 종목의 줄도 그대로 이어요 (그 종목은 오늘 비울 숫자가 없어요 · 다시 들어오면 그대로 비워요) — 시계열이
-        # 닿는 날보다 오래되거나 (KR_SPLIT_NOFILE_KEEP_DAYS) 확인됐을 때만 빠져요
-        if k in nofile or k in judged or x[1] < keep_from:
+        # 1차 리뷰 B1: 오늘 목록에 없는 종목의 줄도 그대로 이어요 (그 종목은 오늘 비울 숫자가 없어요 · 다시 들어오면 그대로 비워요) — 오늘 다시 판정했거나
+        # (judged: 같은 답이면 위에서 다시 넣었고, 다른 답이면 빠져요) 아래에서 확인된 (실은 줄 · 고정 표) 것만 빠져요
+        if k in nofile or k in judged:
             continue
         nofile[k] = x
     for k in list(nofile):
@@ -19606,10 +19611,12 @@ def kr_splits_salvage(prev, splits):
 def kr_splits_step_carry(sp_fields, prev, today):
     """main: kr_splits_step 이 오류로 멈춘 날 (1차 리뷰 Fable S2 · 조정자 6) — 지난 발행본의 splitsKr (영수증 · nofile · pend · dq) 을 그대로 이어 싣고
     (kr_splits_carry · 크게), splits 의 한국 줄은 미국 단계가 이은 것에 지난 발행본의 한국 줄을 더해요 (빠지지 않게). splits 칸이 없는 날은 그대로.
-    그것도 멈추면 (#205 리뷰 N2): 오늘 splits 에 남은 한국 줄의 지난 발행본 영수증만 splitsKr {v, src err, rows} 로 실어요 (kr_splits_salvage · 없으면
-    예전처럼 splitsKr 없이). nofile 칸이 없어 main 은 지난 발행본의 nofile 로 숫자를 비우고 (splitsKr 이 없는 날과 같아요) · 관문의 nofile 두 줄은
-    '확인할 목록이 없어요' 로 지나요 (splitsKr 이 없는 날과 같아요) · '한국 주식 분할' 줄이 '오류로 멈춤' 을 경고해요. 후보 (pend · dq · bonus) 는 잇지
-    않아요 (예전과 같아요 · 다음 실행이 목록 파일 · 시드로 다시 찾아요)."""
+    그것도 멈추면 (#205 리뷰 N2): 오늘 splits 에 남은 한국 줄의 지난 발행본 영수증만 splitsKr {v, src err, rows} 로 실어요 (kr_splits_salvage) ·
+    2026-12-07 (#219 리뷰 S1): 지난 발행본에 nofile 목록이 있었으면 그 목록도 모양이 맞는 줄을 모두 (나이와 상관없이 · kr_splits_nofile_salvage) nofile ·
+    nofileN · runNew [] (이 실행은 새로 판정하지 않았어요) · read 0 으로 실어요 — 2.0 이 그 분할 전에 산 보유 종목을 계속 빼고 계산하게 (목록이 없는
+    파일은 표시만 보고 옛 줄의 보유 종목을 예전 주식 수로 세요). main 은 그 목록으로 숫자를 비워요 (예전에도 지난 발행본의 같은 목록이었어요) · 관문의
+    nofile 줄은 보통 날처럼 그 목록을 봐요. 영수증도 목록도 없으면 예전처럼 splitsKr 없이 · 목록을 읽지 못하면 예전처럼 nofile 칸 없이 (크게). '한국
+    주식 분할' 줄이 '오류로 멈춤' 을 경고해요. 후보 (pend · dq · bonus) 는 잇지 않아요 (예전과 같아요 · 다음 실행이 목록 파일 · 시드로 다시 찾아요)."""
     try:
         if not isinstance((sp_fields or {}).get("splits"), list):
             return sp_fields
@@ -19620,13 +19627,37 @@ def kr_splits_step_carry(sp_fields, prev, today):
     except Exception as e:
         ok = isinstance(sp_fields, dict) and isinstance(sp_fields.get("splits"), list)
         keep = kr_splits_salvage(prev, sp_fields["splits"]) if ok else []
+        nf = kr_splits_nofile_salvage(prev) if ok else None
         log(f"  !! 한국 주식 분할: 지난 발행본의 splitsKr 을 잇지도 못했어요 ({type(e).__name__}: {str(e)[:120]}) — "
-            + (f"오늘 splitsKr 에는 오늘 splits 에 남은 한국 줄의 지난 발행본 영수증 {len(keep):,}건만 실어요 (출처 err · nofile 칸 없음: 숫자 비우기는 지난 "
-               "발행본의 목록으로 · 후보는 잇지 않아요 · 관문 '한국 주식 분할' 이 경고해요 · RUNBOOK '무상증자')" if keep else
+            + (f"오늘 splitsKr 에는 오늘 splits 에 남은 한국 줄의 지난 발행본 영수증 {len(keep):,}건만 실어요 (출처 err · "
+               + (f"nofile 은 지난 발행본의 목록 {len(nf):,}건 그대로: 나이와 상관없이 · 숫자 비우기도 그 목록으로" if nf is not None else
+                  "nofile 칸 없음: 숫자 비우기는 지난 발행본의 목록으로")
+               + " · 후보는 잇지 않아요 · 관문 '한국 주식 분할' 이 경고해요 · RUNBOOK '무상증자')" if keep or nf else
                "오늘 파일에 splitsKr 이 없어요 (관문 '공시로 확인하지 못한 분할 기록 이어짐'이 경고해요)"))
-        if not keep:
+        if not keep and not nf:
             return sp_fields
-        return {**sp_fields, "splitsKr": {"v": 2, "src": "err", "rows": keep}}
+        info = {"v": 2, "src": "err", "rows": keep}
+        if nf is not None:
+            info.update({"nofile": nf, "nofileN": len(nf), "runNew": [], "read": {"n": 0, "no": 0, "doc": 0}})
+        return {**sp_fields, "splitsKr": info}
+
+
+def kr_splits_nofile_salvage(prev):
+    """kr_splits_step_carry 의 마지막 길 (2026-12-07 · #219 리뷰 S1): 지난 발행본 splitsKr.nofile 이 목록이면 모양이 맞는 줄 모두 (kr_prev_nofile · 나이와
+    상관없이 · 모양이 틀린 줄은 버리고 세어 크게) → 목록, 지난 발행본에 목록이 없으면 None (실을 것이 없어요 · 예전처럼). 멈추지 않아요: 읽다 멈추면
+    None 과 크게 (그날 파일에는 nofile 칸이 없어요 — 관문 '공시로 확인하지 못한 분할 기록 이어짐' 이 경고해요)."""
+    try:
+        info = prev.get("splitsKr") if isinstance(prev, dict) else None
+        if not isinstance(info, dict) or not isinstance(info.get("nofile"), list):
+            return None
+        nf = kr_prev_nofile(prev)
+        log(f"  !! 한국 주식 분할: 지난 발행본의 '공시로 확인하지 못한 분할' {len(nf):,}건을 그대로 이어요 (목록의 {len(info['nofile']):,}줄 중 모양이 맞는 것 · "
+            "나이와 상관없이 · 오늘은 새로 판정하지 않았어요)")
+        return nf
+    except Exception as e:
+        log(f"  !! 한국 주식 분할: 지난 발행본의 '공시로 확인하지 못한 분할'도 읽지 못했어요 ({type(e).__name__}: {str(e)[:120]}) — 오늘 파일에는 그 목록이 "
+            "없어요 (2.0 은 표시만 보고 옛 분할 전에 산 보유 종목을 예전 주식 수로 세요 · 관문 '공시로 확인하지 못한 분할 기록 이어짐'이 경고해요)")
+        return None
 
 
 # ────────────────────────────────────────────────────────────
@@ -21529,7 +21560,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                       "시드 후보 수 · cand 오늘 찾은 후보 수 · fixed 사람이 두 출처를 확인한 한국 고정 줄 [코드, 날짜, 배율] (근거는 fetch_data.KR_SPLIT_OVERRIDES) · "
                       "seedErr 시드를 읽지 못함 · nofile 공시로 확인하지 못한 분할 [코드, 날짜, 배율, 부호(, 기준가의 날)] (Jack 2026-11-27 답 11: 주식 수가 깨끗한 배율 "
                       "(n:1 · 1:n · 2:5 · 5:2 …) 로 바뀌고 기준가도 그 배율로 움직였는데 확인해 주는 공시가 없는 사건 · 모두 · 오늘 판정하지 못한 것 · 오늘 목록에 없는 "
-                      "종목의 것은 지난 발행본에서 3년 40일까지 이어요 · 필수 종목이거나 이 실행이 새로 판정한 것이 많으면 관문이 발행을 막고, 그 밖의 종목은 spNo · spNoF 로 "
+                      "종목의 것도 지난 발행본에서 나이와 상관없이 이어요 (확인되거나 다시 판정해 다른 답일 때만 빠져요 · 2026-12-07) · 필수 종목이거나 이 실행이 새로 판정한 것이 많으면 관문이 발행을 막고, 그 밖의 종목은 spNo · spNoF 로 "
                       "숫자를 비워요) · nofileN 그 수 · runNew 이 실행이 스스로 판정해 처음 생긴 nofile 줄 [코드, 날짜] (DART 에 새로 물은 판정 · 오늘 DART 코드 없음 · "
                       "보관본의 판정과 직전 발행본에 있던 줄은 빼요 · 이은 날은 빈 목록 — 관문 '한 실행' 실패 줄이 세요 · 2차 리뷰 B1 · 3차 리뷰: 판정이 없던 사건만 · nocorp 는 처음 본 실행만) · "
                       "read {n 이 실행에 새로 물은 판정, no 그중 분할을 확인하지 못한 것, doc 그중 원문 문제 (unread · gone · pages)} (3차 리뷰 S1 · 관문 경고 줄)"),
@@ -21885,7 +21916,8 @@ def main():
     # 한국 단계가 멈춰 splitsKr 이 없으면 지난 발행본의 목록으로 (숫자가 다시 보이지 않게)
     try:
         kinfo = sp_fields.get("splitsKr") if isinstance(sp_fields, dict) else None
-        # #205 리뷰 N2: 영수증만 이은 splitsKr (kr_splits_step_carry 의 마지막 길 · nofile 칸 없음) 도 splitsKr 이 없는 날처럼 지난 발행본의 목록으로
+        # #205 리뷰 N2: 영수증만 이은 splitsKr (kr_splits_step_carry 의 마지막 길에서 지난 발행본의 목록을 읽지 못한 날 · nofile 칸 없음) 도 splitsKr 이
+        # 없는 날처럼 지난 발행본의 목록으로 (2026-12-07: 그 길도 목록을 읽으면 nofile 로 실어요 — 같은 목록이에요)
         nf = kinfo.get("nofile") if isinstance(kinfo, dict) and "nofile" in kinfo else kr_prev_nofile(prev)
         mark_split_nofile(kr, nf, kmeta.get("_winAll") or {})
     except Exception as e:                # 관문이 표시 · 빈 칸을 nofile 과 맞춰 봐요 (경고)

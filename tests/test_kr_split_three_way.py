@@ -202,20 +202,23 @@ def test_the_list_is_carried_while_the_event_is_not_judged_and_leaves_when_it_is
     prev = {"splits": [], "splitsKr": {"nofile": [["000010", "2026-11-02", 5.0, "nodoc"], ["000020", "2016-03-02", 5.0, "nodoc"],
                                                   ["000099", "2026-11-02", 5.0, "nodoc"], ["000030", "2026-11-03", 5.0, "bad code"], "x"]}}
     kr = K.kr_rows("000010", "000020", "000030")
-    # DART 꺼짐 (판정을 읽지 못함): 지난 발행본의 줄을 그대로 — 오늘 목록에 없는 종목의 줄도 (1차 리뷰 B1) · 시계열보다 오래된 사건 · 모양이 틀린 줄은 빼요
+    # DART 꺼짐 (판정을 읽지 못함): 지난 발행본의 줄을 그대로 — 오늘 목록에 없는 종목의 줄도 (1차 리뷰 B1) · 시계열보다 오래된 사건도 (2026-12-07 ·
+    # #219 리뷰: 나이와 상관없이) · 모양이 틀린 줄은 빼요
     _rows, info = F.kr_splits_fields(prev, kr, [], None, TODAY, seed=[seed_split("000010", "2026-11-02")])
-    assert info["nofile"] == [["000099", "2026-11-02", 5.0, "nodoc"], ["000010", "2026-11-02", 5.0, "nodoc"]]
+    assert info["nofile"] == [["000099", "2026-11-02", 5.0, "nodoc"], ["000010", "2026-11-02", 5.0, "nodoc"], ["000020", "2016-03-02", 5.0, "nodoc"]]
     # 단계 전체가 멈춰도 (src err) 그대로
     monkeypatch.setattr(F, "_kr_splits_fields", lambda *a: 1 / 0)
     _rows, info = F.kr_splits_fields(prev, kr, [], None, TODAY, seed=[])
-    assert info["src"] == "err" and info["nofile"] == [["000010", "2026-11-02", 5.0, "nodoc"], ["000099", "2026-11-02", 5.0, "nodoc"]]
+    assert info["src"] == "err" and info["nofile"] == [["000010", "2026-11-02", 5.0, "nodoc"], ["000020", "2016-03-02", 5.0, "nodoc"],
+                                                       ["000099", "2026-11-02", 5.0, "nodoc"]]
     monkeypatch.undo()
     K.Log(monkeypatch)
     # 정정 공시로 확인되면 빠져요 (오늘 판정: ok)
     c = K.FakeDart()
     c.entries["C1|krsplit|v2|2026-11-02"] = K.ok_verdict(5.0, "20261001000001", "split", "2026-11-02")
     rows, info = F.kr_splits_fields(prev, kr, [], c, TODAY, seed=[seed_split("000010", "2026-11-02")], cmap={"000010": "C1"})
-    assert rows == [["000010", "2026-11-02", 5.0]] and info["nofile"] == [["000099", "2026-11-02", 5.0, "nodoc"]]   # 오늘 목록에 없는 종목의 줄은 그대로
+    assert rows == [["000010", "2026-11-02", 5.0]] and info["nofile"] == [["000099", "2026-11-02", 5.0, "nodoc"],    # 오늘 목록에 없는 종목의 줄은 그대로
+                                                                           ["000020", "2016-03-02", 5.0, "nodoc"]]    # 판정하지 않은 오래된 줄도 (2026-12-07)
 
 
 def test_mark_split_nofile_blanks_the_numbers_of_the_windows_that_hold_the_event(monkeypatch):

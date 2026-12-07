@@ -3869,10 +3869,16 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   large stock can show blanks after its lookup; several are likely 무상증자, which the next PR handles) with the
   matching price check (`kr_split_market_whole`) and no decision that confirms it (any `out` code, `nocorp` included) is
   listed in `splitsKr.nofile` `[code, date, ratio, code(, price day)]` (all of them, newest first). An entry not judged today
-  (DART off, waiting, a failed lookup, the step stopped, or the stock missing from today's list: review round 1, B1) keeps
-  yesterday's entry until it is 3 years 40 days old (the price series' span) or the event is confirmed; a candidate carried in
-  `pend` for a stock missing today is kept the same way. If `kr_splits_step` itself stops, `main` carries the previous
-  publish's `splitsKr` (rows, receipts, `nofile`, `pend`, `dq`) with a loud count line (`kr_splits_step_carry`).
+  (DART off, waiting, a failed lookup, the step stopped, a lost DART cache, a `KR_SPLIT_TAG` bump, or the stock missing from
+  today's list: review round 1, B1) keeps yesterday's entry whatever its age (2026-12-07, #NNN; before that, an entry older
+  than 3 years 40 days dropped out on such a run, below). An entry leaves only when the event is confirmed (a published row
+  for it), the override table settles it, or a run judges it again with another answer. A candidate carried in `pend` for a
+  stock missing today (a market candidate with no verdict yet, never itself in the list) is kept until it is 3 years 40 days
+  old (`KR_SPLIT_NOFILE_KEEP_DAYS`, the price series' span). If `kr_splits_step` itself stops, `main` carries the previous
+  publish's `splitsKr` (rows, receipts, `nofile`, `pend`, `dq`) with a loud count line (`kr_splits_step_carry`). If even that
+  stops, it publishes `splitsKr {v, src: "err", rows}` with today's Korean rows' receipts and, since #NNN, the previous
+  publish's `nofile` (`kr_splits_nofile_salvage`: shape-checked, every entry, `runNew: []`, `read` 0, a loud count line); only
+  when it cannot read that list either does the file go out without one (loud log; the 이어짐 row below warns).
   - **Must-have stocks** (`validate_data.KR_SPLIT_MUST`: Jack's 삼성전자 · NAVER · 카카오 plus the gate's must-have list, which
     has SK하이닉스 · 현대차 · 한국전력 · KB금융 · 한화에어로스페이스 and not 카카오; blanking those five would stop the publish
     anyway through `필수 종목 추세 · 저변동 순위`): any date → gate row **필수 종목의 공시로 확인하지 못한 분할 (splitsKr.nofile)**
@@ -3921,8 +3927,10 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     Warning-only row **공시로 확인하지 못한 분할 · 이번 실행 (경고만)** shows this run's own count, the entries new since the
     previous publish (verdicts of runs that did not publish land here) and the number of blanked stocks; yellow when there
     are new ones since the previous publish. Warning-only row **공시로 확인하지 못한 분할 기록 이어짐 (경고만)** names
-    previous-publish entries that disappeared without an age or confirmation reason, including a day whose file has no
-    `splitsKr`.
+    previous-publish entries that disappeared without being confirmed (a Korean `splits` row on the event's day, its price day
+    or within 10 days), whatever their age (2026-12-07, #NNN: age is no longer a reason, since the run now keeps old entries;
+    until then an old entry could vanish here with no warning), including a day whose file has no `splitsKr` or no `nofile`.
+    It stays warning-only (Jack, 2026-12-03, answer 4: "(c) warns").
   - **Any other stock:** `mark_split_nofile` (in `main`, right after the Korean split step, before the scores and corp.json)
     blanks the numbers whose calculation window holds the event, with the same fields and windows as the price-history hide
     (`pxBad`, #128: the whole-series fields always, 52주 · 1년 · 추세 when the event is in the last 252 bars, 3개월 in 64, 1개월
@@ -3964,17 +3972,21 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
     out (#213 review). 팔았어요's result card keeps its 산 가격보다 row with "–" for a sale dated on or after the day, the line under it.
     The list is the one of the load on screen (`setNofile`, set by `src/v2/load.js` `resolveLoad` and `keepGlobals` like
-    `fix.js` `setEpsBasis`). A file without a readable list (no `splitsKr` or no `nofile`: an old file, or a day the Korean split step stopped and could not carry the last publish's record either (`kr_splits_step_carry`'s second fallback publishes `splitsKr {v, src: "err", rows}` with no `nofile`, or no `splitsKr`; the gate passes both and warns that day); or a `nofile` that is not a list, which the gate fails)
+    `fix.js` `setEpsBasis`). A file without a readable list (no `splitsKr` or no `nofile`: an old file, or a day the Korean split step stopped, could not carry the last publish's record, and could not read its list either (since #NNN `kr_splits_step_carry`'s second fallback carries the last publish's list whenever it can read it; otherwise it publishes `splitsKr {v, src: "err", rows}` with no `nofile`, or no `splitsKr`; the gate passes both and warns that day); or a `nofile` that is not a list, which the gate fails)
     falls back to the marks alone, as before this follow-up, said in the console each time such a file is read (`[v2] data.json has no splitsKr …`; `resolveLoad` only, not when `keepGlobals` sets the on-screen load again):
     with no list there is no stock to tie a blank to, and leaving every Korean holding out would put Jack's line on stocks that
-    had no such event. An entry with no code is skipped and counted in the console. **Entries that leave by age:** an entry
-    older than `KR_SPLIT_NOFILE_KEEP_DAYS` (3 years 40 days, 1,135 days; all 13 unmarked entries of the 12-05 publish) stays only
-    while each run judges it again from the DART cache. A run that does not (the Korean split step stopped and carried, the run
-    after a lost DART cache, a `KR_SPLIT_TAG` bump, the stock missing from that day's list) drops it, the gate's 이어짐 row counts
-    that as an age reason (no warning), and from that publish the holding counts at the old share count again, with no line,
-    until a later run brings the entry back. The no-list day above does the same to every unmarked entry at once (warned by the
-    gate that day; review S1). The app keeps nothing between loads, so closing this needs a pipeline change (keep
-    such entries regardless of age, or in the carry and on the no-list day), which is Jack's call.
+    had no such event. An entry with no code is skipped and counted in the console. **Entries no longer leave by age**
+    (2026-12-07, #NNN, closing the gap #219's review found): until then an entry older than `KR_SPLIT_NOFILE_KEEP_DAYS` (3 years
+    40 days, 1,135 days; all 13 unmarked entries of the 12-05 publish) stayed only while each run judged it again from the DART
+    cache. A run that did not (the Korean split step stopped and carried, the run after a lost DART cache, a `KR_SPLIT_TAG` bump,
+    the stock missing from that day's list) dropped it, the gate's 이어짐 row counted that as an age reason (no warning), and from
+    that publish the holding counted at the old share count again, with no line, until a later run brought the entry back; the
+    second fallback dropped every unmarked entry at once. Now every run keeps such entries (`kr_splits_carry`, a run that judges
+    nothing, the second fallback, stocks missing from the day's list), and the 이어짐 row warns if one vanishes without being
+    confirmed. Blanking is unchanged: `mark_split_nofile` still marks and blanks only events inside the price series (an old
+    entry blanks nothing, except on a stock with no window, blanked whole as on any day the run judges the entry again), and
+    `kr_split_hide_guard` only events within 3×365 days. Only a file with no readable list at all (the second fallback could
+    not read the last publish's list either) still falls back to the marks, loudly.
     The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
     (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the
@@ -4261,8 +4273,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   split line ("1주가 …주로 나뉘었어요") for it (review N4 — the numbers are right, the words are not).
   KONEX before 2026-11-23 (not in Daum); a Korean record bought before a split that no filing confirms still reads at the old
   count (since 2026-12-03 2.0 blanks such a holding's value and gain and leaves it out of the totals, named: "A split without a
-  filing", Holdings; the records are not moved, and the holding counts again at the old count once the mark is gone: when the
-  event leaves the price series, about 3 years 40 days, unless a filing or an override row confirms it first; the old app is
+  filing", Holdings; the records are not moved; since #219 every entry of `splitsKr.nofile` counts, not only the mark, and since
+  #NNN an entry stays in that list whatever its age until a filing or an override row confirms it; the old app is
   unchanged); events whose checks disagree or whose document DART does not serve
   (named in `out`; a person can add an override row with the evidence).
 - **To add or correct a Korean row:** a hand-checked row whose two sources a person confirmed (for example a decision whose
