@@ -19,6 +19,7 @@ section's 배당 row is blank for this reason (company.js smallRowsBlank · fixn
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -226,6 +227,17 @@ def test_only_the_company_page_summary_shows_it():
     assert reads == {"src/v2/fixnote.jsx": 2}, reads
     assert uses == {"src/v2/fixnote.jsx": 1, "src/v2/company.jsx": 2}, uses
 
+
+def test_the_card_and_its_sheet_each_judge_their_own_rows():
+    """Review NIT 3: the sheet (every card) must judge its own rows, not the card's chosen ones. With the default cards both
+    include 배당, so the rendered scenes can't tell them apart; this pins the two calls in company.jsx."""
+    with open(os.path.join(ROOT, "src", "v2", "company.jsx"), encoding="utf-8") as fh:
+        src = fh.read()
+    calls = re.findall(r"<SmallFitNote s=\{s\} co=\{co\} rows=\{(.*?)\} />", src)
+    assert calls == ["mine.ids.map((id) => m.get(id))", "cur.rows"], calls
+    # the sheet's rows are the section's own rows (every card), and its note sits in the sheet's section loop
+    sheet = src[src.index("rows={mine.ids.map((id) => m.get(id))}"):]
+    assert "rows={cur.rows}" in sheet
 
 def test_on_the_repository_data_every_marked_company_and_no_other():
     """The daily run's file (data.json · corp.json at the repository root): each company the page shows a 소액주주 yield for gets the line
