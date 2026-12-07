@@ -3877,8 +3877,11 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   kept until it is 3 years 40 days old (`KR_SPLIT_NOFILE_KEEP_DAYS`, the price series' span). Because entries no longer leave by
   age, an entry no run will judge again (a seed line removed or its date corrected, a delisted stock, a list-file event past its
   `pend` window) stays for good: editing the seed no longer removes an entry; to drop a wrong one, add an override row
-  (`SPLIT_OVERRIDES` `(code, date): (None, why)` or a `KR_SPLIT_OVERRIDES` row). The error runs the safe way: holdings left out,
-  never counted at a wrong share count (review N5). If `kr_splits_step` itself stops, `main` carries the previous
+  (`SPLIT_OVERRIDES` `(code, date): (None, why)` or a `KR_SPLIT_OVERRIDES` row), except an `rc` entry (a row that failed its
+  three checks), which an override does not remove: it leaves only once a row for it is published (a `KR_SPLIT_OVERRIDES` row
+  with a ratio whose `KR_SPLIT_OVERRIDE_EVIDENCE` passes the three checks). An entry dropped by a `(None, …)` row has no
+  `splits` row, so the 이어짐 row warns once on that run, as expected. The error runs the safe way: holdings left out, never
+  counted at a wrong share count (review N5; round 2 S1). If `kr_splits_step` itself stops, `main` carries the previous
   publish's `splitsKr` (rows, receipts, `nofile`, `pend`, `dq`) with a loud count line (`kr_splits_step_carry`). If even that
   stops, it publishes `splitsKr {v, src: "err", rows}` with today's Korean rows' receipts and, since #220, the previous
   publish's `nofile` (`kr_splits_nofile_salvage`: shape-checked, every entry, `runNew: []`, `read` 0, a loud count line); only
