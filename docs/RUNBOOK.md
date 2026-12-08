@@ -683,10 +683,23 @@ price date they were computed on), so the record, the marks and the numbers stay
 병합 보정 사건 n건 (krSeries.adj · pxd)", loudly when a carried mark has no entry in the previous record. A previous publish with
 the switch off contributes nothing. Entries of stocks no longer published are dropped.
 
-**Rollback — never in one go (#182 review, Fable S2; #224 review S1).** Once ON, the repaired stocks are out of `krSeries.jump`.
-Anything that puts them all back at once — reverting #224 as one PR, turning `KR_PX_REPAIR_ON` off, or a bug that makes the repair
-raise for every table stock — puts 10 stocks (the 12-08 publish; up to 12) back into `krSeries.jump` in one run, and the FAIL row
-"새로 생긴 과거 주가 기록 오류 종목 수 (10종목 이상이면 실패)" (`PX_BAD_NEW_FAIL`) stops the publish. **Do not revert #224 as one PR.**
+**Rollback — never in one go once a switched-on publish exists (#182 review, Fable S2; #224 review S1 and round 2).** Once a
+switched-on run has published, the repaired stocks are out of `krSeries.jump` in the last successful publish. Anything that then puts
+them all back at once — reverting #224 as one PR, turning `KR_PX_REPAIR_ON` off, or a bug that makes the repair raise for every table
+stock — puts 10 stocks (the 12-08 publish; up to 12) back into `krSeries.jump` in one run, and the FAIL row "새로 생긴 과거 주가 기록
+오류 종목 수 (10종목 이상이면 실패)" (`PX_BAD_NEW_FAIL`) stops the publish.
+
+**Revert or fix forward? (#224 review round 2; CLAUDE.md "After every merge", step 3, says revert right away when something is
+wrong.)** (a) **Before the first switched-on publish lands** (the first daily run after the merge that publishes; until then
+data.json on the `data` branch carries no `pxAdj` mark), a one-PR revert of #224 is safe and is the normal CLAUDE.md revert: the
+last successful publish still has these stocks in `krSeries.jump`, so nothing re-enters it, and `main`'s app reads that data as it
+does today. (b) **After it, fix forward, never a full revert:** remove at most 5 table stocks per Korea day, then switch off (the
+staged plan below). A full revert trips `PX_BAD_NEW_FAIL` on its first run and on every later run (below), and while the publish is
+stopped the site keeps serving the switched-on files, which the reverted app (`main`'s code knows nothing of `pxAdj`) shows with
+their repaired numbers on every screen and no line. (c) **An app-only revert** (`src/` and the built pages back to `main`'s, the
+pipeline left on) has the same problem from the next page load: repaired numbers on every screen with no line. That breaks a locked
+product rule (every adjusted number says why), so it is Jack's call, never an automatic step.
+
 The staged plan, without changing any gate threshold:
 1. Remove entries from `KR_PX_REPAIRS` in a PR, **at most 5 stocks per Korea day**, with one successful publish in between. 5 leaves
    room for the 0–2 stocks a normal day adds to `krSeries.jump`. Each removed stock goes back to Naver's series, back into
@@ -697,7 +710,8 @@ The staged plan, without changing any gate threshold:
 - Never touch `PX_BAD_NEW_FAIL`, the pxBad FAIL row or the must-have rows for this.
 - **If a run stops on that row anyway, every later run stops too, and the site stays stale.** The row compares today with the last
   *successful* publish, which still has the stocks repaired, so the same 10 count as new on every run. Nothing fixes itself: this is
-  an emergency (CLAUDE.md). Put the entries back, or stage the removal by hand as above (at most 5 out), in a PR, then run again.
+  an emergency (CLAUDE.md). Fix the code (when a bug makes the repair raise for every table stock, editing the table changes
+  nothing), put the entries back, or stage the removal by hand as above (at most 5 out), in a PR, then run again.
 Checked on the 12-08 data with a simulation (switch-on copy vs real publish, `check_px_bad`): switch-on day "새로 0종목" PASS;
 5 removed "새로 5종목" PASS; the other 5 the next day "새로 5종목" PASS; switch off with the table empty "새로 0종목" PASS; all 10 at
 once "새로 10종목" FAIL, and FAIL again on the next run against the same last publish.

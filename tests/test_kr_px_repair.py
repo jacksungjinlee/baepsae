@@ -115,6 +115,16 @@ def test_table_entries_are_well_formed():
     assert F.KR_PX_ADJ_KIND is V.KR_PX_ADJ_KIND and F.KR_PX_ADJ_SKIP is V.KR_PX_ADJ_SKIP and set(V.KR_PX_ADJ_QUIET) <= set(V.KR_PX_ADJ_SKIP)
 
 
+def test_no_must_have_stock_is_in_the_table():
+    """#224 리뷰 2차: 표에 관문의 필수 종목 (validate_data.MUST · fetch_data.MUST_KR · DIV_RANK_MUST) 이 없어요. 두 앱은 고친 종목을 추세 · 저변동
+    목록에서 빼는데 (src/repair.js pxAdjHold: 줄을 말하지 않는 화면은 pxBad 였을 때처럼 읽어요), 관문의 '필수 종목 추세 · 저변동 순위 (mz · lz)'
+    줄은 data.json 의 mz · lz 를 읽어서 그 빠짐을 보지 못해요. 필수 종목을 고쳐야 하는 날이 오면 표에 넣기 전에 Jack 에게 물어요 (화면과 관문을 함께)."""
+    codes = {c for c, _ in F.KR_PX_REPAIRS}
+    must = set(V.MUST) | set(F.MUST_KR) | set(F.DIV_RANK_MUST)
+    assert len(must) >= 7 and set(V.MUST) <= must
+    assert not codes & must, sorted(codes & must)
+
+
 def test_exact_double_after_a_halt_is_not_enough_on_its_own():
     """121890 에스디시스템 (2023-10-23): 기준가 1,478 = 전날 739 × 2 정확히, 고친 뒤 첫날 +30% (제한폭 안) — 그래도 주식 수는 그대로이고 야후에도
     분할 기록이 없어요. 거래 재개 시초가의 상한 (200%) 이 정확한 비율처럼 보인 것이라, 배율 하나만으로는 받아들이지 않아요 (표에 없어요)."""

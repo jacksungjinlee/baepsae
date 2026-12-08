@@ -27,7 +27,7 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node 가 없어요")
 MODS = {"R": "src/repair.js", "FX": "src/v2/fix.js", "FN": "src/v2/fixnote.jsx", "CO": "src/v2/company.jsx", "CP": "src/copy/v2.js",
         "Cm": "src/v2/compare.jsx", "OF": "src/fixnote.jsx", "OLD": "src/corp.jsx", "D": "src/data.js", "E": "src/v2/engine.js",
-        "LD": "src/v2/load.js", "RK": "src/v2/ranks.js", "CJ": "src/v2/company.js", "DT": "src/detail.jsx"}
+        "LD": "src/v2/load.js", "RK": "src/v2/ranks.js", "CJ": "src/v2/company.js", "DT": "src/detail.jsx", "SH": "src/shell.jsx"}
 SHARE = "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시 계산했어요."
 BONUS = "{date}에 무상증자로 주가 기준이 바뀌어서 그 전 주가는 지금 기준으로 다시 계산했어요."
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
@@ -93,7 +93,7 @@ def run(body, **data):
     decl = "".join(f"const {k} = {json.dumps(v, ensure_ascii=False)};\n" for k, v in data.items())
     code = ("import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h } from 'react';\n"
             "import fs from 'fs';\n"
-            "const { R, FX, FN, CO, CP, Cm, OF, OLD, D, E, LD, RK, CJ, DT } = B; const C2 = CP.C;\n"
+            "const { R, FX, FN, CO, CP, Cm, OF, OLD, D, E, LD, RK, CJ, DT, SH } = B; const C2 = CP.C;\n"
             "const warns = []; console.warn = (m) => warns.push(String(m)); console.info = () => {};\n"
             "const ent = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#x27;/g, \"'\").replace(/&amp;/g, '&');\n"
             "const text = (html) => ent(html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '\\n'));\n"
@@ -322,7 +322,8 @@ def test_2_0_lists_read_a_repaired_stock_as_before_its_line_screens_keep_it():
       const after = { low: RK.critList(L.data.stocks, 'kr', 'lowVol').map((r) => r.s.t), trend: RK.critList(L.data.stocks, 'kr', 'trend').map((r) => r.s.t) };
       const card = (id) => E.CARDS.find((x) => x.id === id);
       const full = CJ.findCompany(L, TWO_T);
-      out = { list: nums(s), old: nums(o), kept: Object.keys(s.pxAdjV || {}).sort(), corp: nums(co).length,
+      const rawTwo = raw.stocks.find((x) => x.t === TWO_T);
+      out = { list: nums(s), old: nums(o), kept: Object.keys(s.pxAdjV || {}).sort(), want: KEYS.filter((k) => rawTwo[k] != null).sort(), corp: nums(co).length,
         before: [before.low.includes(TWO_T), before.trend.includes(TWO_T)], after: [after.low.includes(TWO_T), after.trend.includes(TWO_T)],
         others: after.low.filter((t) => t !== TWO_T).length === before.low.filter((t) => ![TWO_T, MIX_T, OLD_T, BOTH_T, GONE_T].includes(t)).length,
         raw: [E.cardRaw(s, card('lowVol')), E.cardRaw(s, card('trend'))],
@@ -330,7 +331,8 @@ def test_2_0_lists_read_a_repaired_stock_as_before_its_line_screens_keep_it():
         sam: CJ.findCompany(L, '005930') === L.byT.get('005930'),
         warn: warns.filter((w) => w.includes('repaired')).length };""", TWO_T=TWO_T, MIX_T=MIX_T, OLD_T=OLD_T, BOTH_T=BOTH_T, GONE_T=GONE_T)
     assert got["list"] == [] and got["old"] == ["hi", "lo", "r1", "r3", "mom", "mz"]   # 목록이 읽는 줄: 고친 칸은 없어요 (오래된 분할: 52주 쪽은 그대로)
-    assert got["kept"] == sorted(ALL) or set(got["kept"]) <= set(ALL)               # 줄을 말할 화면이 다시 읽을 값
+    # 줄을 말할 화면이 다시 읽을 값: 시험 데이터의 그 종목에 있던 고친 칸 모두 (하나도 없으면 실패 · #224 리뷰 2차)
+    assert len(got["want"]) >= 8 and set(got["want"]) <= set(ALL) and got["kept"] == got["want"], (got["kept"], got["want"])
     assert got["corp"] > 0                                                           # corp.json 은 회사 페이지만 읽어요 (그대로)
     assert got["before"] == [True, True] and got["after"] == [False, False]          # 낮은 변동성 · 추세 목록에서 빠져요 (pxBad 였을 때처럼)
     assert got["others"]                                                             # 다른 종목은 그대로
@@ -422,3 +424,103 @@ def test_old_app_lists_read_it_blank_and_the_line_places_keep_it():
     assert got["screen"] == [True, False] and got["held"]                            # 조건 검색 (저변동 팩터): 빠져요
     assert got_nums == []                                                            # 시장 지도 · 기업 찾기 · 첫 화면 카드가 읽는 줄
     assert got["view"] == 1 and got["viewVol"] and got["cmp"] == 2                   # 기업분석 · 기업 비교는 숫자와 그 줄 (다시 넣어 읽어요)
+
+
+# ── #224 리뷰 2차 (2026-12-08) ──
+def test_old_app_both_corp_json_loads_set_the_repaired_numbers_aside():
+    """예전 뱁새가 corp.json 을 받는 두 길이 모두 고친 칸을 빼 두어요 (data.js corpPxAdjHold): 기업분석 (corp.jsx loadCorpView → 조건 검색 표) 과
+    첫 화면 성적표 · 포트폴리오 (data.js loadCorpOnce → shell.jsx ScoreCard 의 '3개월'). 받은 그대로 그리면 숫자가 보여요 (대조). 진짜 받는 길로
+    (fetch 만 바꿔서) 받아 그려요: 두 부름 중 하나를 지우면 이 시험이 실패해요."""
+    got = run(RESOLVE + """
+      const calls = [];
+      globalThis.fetch = async (p) => { calls.push(String(p)); return { ok: true, status: 200, text: async () => JSON.stringify(CORP) }; };
+      const rawRow = CORP.companies.find((x) => x.t === TWO_T), nk = rawRow.nk;
+      const screener = (data) => renderToStaticMarkup(h(OLD.ScreenerView, { data, onOpen() {}, setExplain() {} }));
+      const cells = (html) => { const tr = html.split('<tr').find((x) => x.includes('>' + nk + '<span'));
+        return tr ? [...tr.matchAll(/<td[^>]*>([^<]*)<\\/td>/g)].map((m) => m[1]) : null; };
+      const card = (c, corp) => text(renderToStaticMarkup(h(SH.ScoreCard, { c, sectors: corp.sectors, onOpenCorp() {}, onQuickDiag() {}, lang: 'ko', asOf: null, corp })));
+      const r = await OLD.loadCorpView();
+      const once = await D.loadCorpOnce();
+      const vRow = r.data.companies.find((x) => x.t === TWO_T), oRow = once.companies.find((x) => x.t === TWO_T);
+      const page = renderToStaticMarkup(h(OLD.CompanyView, { data: r.data, t: TWO_T, heldInfo: null, onBack() {}, onOpen() {}, onCompare() {}, setExplain() {} }));
+      out = { calls, ok: r.ok, r3: rawRow.r3, raw: cells(screener(CORP)), view: cells(screener(r.data)), viewNums: nums(vRow), viewPrice: vRow.price === rawRow.price,
+        page: count(page, '다시 계산했어요'),
+        cardRaw: /3개월/.test(card(rawRow, CORP)), cardOnce: /3개월/.test(card(oRow, once)), onceNums: nums(oRow), oncePrice: oRow.price === rawRow.price,
+        sam: nums(once.companies.find((x) => x.t === '005930')).join() === nums(CORP.companies.find((x) => x.t === '005930')).join(),
+        warn: ['기업분석', '포트폴리오 · 첫 화면'].map((w) => warns.filter((x) => x.includes('corp.json pxAdj · ' + w)).length) };""", TWO_T=TWO_T)
+    assert got["calls"] == ["./corp.json", "./corp.json"] and got["ok"]
+    # 조건 검색 표 (기업분석 탭의 받는 길): 받은 그대로면 3개월 칸에 숫자, loadCorpView 로 받으면 '–' (pxBad 였을 때처럼)
+    assert got["raw"] is not None and got["raw"][-1] == f"{got['r3']:.1f}", got["raw"]
+    assert got["view"] is not None and got["view"][-1] == "–" and got["view"][:-1] == got["raw"][:-1], got["view"]
+    assert got["viewNums"] == [] and got["viewPrice"]                              # 고친 칸만 비워요 (가격은 그대로)
+    assert got["page"] == 1                                                         # 기업분석 회사 화면은 다시 넣어 읽어요 (숫자와 그 줄)
+    # 첫 화면 성적표 (loadCorpOnce): 받은 그대로면 '3개월 +7.4%', 그 길로 받으면 없어요
+    assert got["cardRaw"] is True and got["cardOnce"] is False
+    assert got["onceNums"] == [] and got["oncePrice"] and got["sam"]
+    assert got["warn"] == [1, 1]                                                    # 받는 길마다 콘솔에 한 줄
+
+
+def test_old_app_reads_corp_json_only_through_the_two_holding_loads():
+    """위 시험이 그려 보는 두 길 말고 corp.json 을 받는 곳이 예전 뱁새에 생기면 실패해요 (새 길은 고친 칸을 빼 두지 않을 수 있어요).
+    기업분석 탭 (CorpApp) 은 loadCorpView 로 받아요."""
+    import re
+    found = []
+    for dirpath, _dirs, names in os.walk(os.path.join(ROOT, "src")):
+        if os.path.relpath(dirpath, ROOT).replace(os.sep, "/").startswith("src/v2"):
+            continue                                                                # 2.0 은 load.js resolveLoad 가 빼 두어요 (위 시험들)
+        for n in names:
+            if n.endswith((".js", ".jsx")):
+                src = open(os.path.join(dirpath, n), encoding="utf-8").read()
+                found += [(n, m.start()) for m in re.finditer(r'corp\.json["\']', src)
+                          if not src[src.rfind("\n", 0, m.start()) + 1:m.start()].lstrip().startswith("//")]
+    srcs = {n: open(os.path.join(ROOT, "src", n), encoding="utf-8").read() for n in ("corp.jsx", "data.js")}
+    where = sorted((n, srcs[n][:p].rfind("function ")) for n, p in found)
+    names = sorted(re.match(r"function (\w+)", srcs[n][i:]).group(1) for n, i in where)
+    assert names == ["loadCorpOnce", "loadCorpView"], found
+    app = srcs["corp.jsx"][srcs["corp.jsx"].index("export default function CorpApp("):]
+    assert "await loadCorpView()" in app and "loadJson(" not in app.split("loadDisc")[0].split("store.get")[0], app[:200]
+
+
+def test_old_app_data_edit_keeps_what_the_user_typed_on_an_opened_row():
+    """예전 뱁새 종목 고르기의 '데이터 수정' 칸 (detail.jsx updateStock 이 그 줄에 값을 써요): 펼친 한국어 줄은 고친 값을 비어 있는 칸에만 다시 넣어요
+    (data.js pxAdjRowFull) — 사용자가 넣은 베타 · 0 · 52주는 그대로."""
+    got = run("""
+      const L1 = { t: 'Z1', nk: '가', cls: 'kr', price: 1000, beta: 1.1, vol: 30, lo: 800, hi: 1200, pxAdj: [['2025-03-06', 'merge']], pxAdjF: ['vol', 'beta', 'lo', 'hi'] };
+      const a = D.mergeStocks([], [L1])[0];
+      const upd = (row, k, v) => ({ ...row, [k]: v });                               // detail.jsx updateStock 과 같은 모양
+      const typed = D.pxAdjRowFull(upd(a, 'beta', 0.8)), zero = D.pxAdjRowFull(upd(a, 'vol', 0));
+      const lo = D.pxAdjRowFull({ ...a, x: { ...a.x, lo: 5 } }), full = D.pxAdjRowFull(a);
+      out = { held: [a.beta, a.vol, a.x.lo, a.x.hi], full: [full.beta, full.vol, full.x.lo, full.x.hi], typed: [typed.beta, typed.vol],
+        zero: [zero.beta, zero.vol], lo: [lo.x.lo, lo.x.hi] };""")
+    assert got["held"] == [None, None, None, None]
+    assert got["full"] == [1.1, 30, 800, 1200]                                     # 아무것도 넣지 않았으면 고친 값 모두
+    assert got["typed"] == [0.8, 30] and got["zero"] == [1.1, 0] and got["lo"] == [5, 1200]
+
+
+def test_a_field_list_with_unknown_names_never_takes_a_price_out():
+    """pxAdjF 에 고친 칸이 아닌 이름 (예: price) 이 있으면 읽을 수 없는 표시예요: 고칠 수 있는 칸 (PX_BAD_ALL) 만 모두 빼 두고 어디에도 다시 넣지 않아요.
+    가격 같은 다른 칸은 그대로 (#224 리뷰 2차)."""
+    got = run(RESOLVE + """
+      const M = { pxAdj: [['2025-03-06', 'merge']] };
+      const rows = [{ t: 'A', price: 1000, per: 9, vol: 30, beta: 1.1, ...M, pxAdjF: ['price', 'vol'] }, { t: 'B', price: 900, vol: 20, beta: 1, ...M, pxAdjF: ['vol'] }];
+      const h1 = R.pxAdjHold(rows, (row, m) => R.pxAdjReadable(m));                 // 두 앱이 넘기는 keep 과 같아요
+      const { d, c } = fresh();
+      for (const row of [d.stocks.find((x) => x.t === TWO_T), c.companies.find((x) => x.t === TWO_T)]) row.pxAdjF = ['price', 'per', 'vol'];
+      const L2 = resolve(d, c);
+      const s2 = L2.byT.get(TWO_T), raw = DATA.stocks.find((x) => x.t === TWO_T);
+      const old = D.mergeStocks([], [{ t: 'Z1', nk: '가', cls: 'kr', price: 1000, per: 9, beta: 1.1, vol: 30, ...M, pxAdjF: ['price', 'per'] }])[0];
+      const oc = { companies: [{ t: 'Z2', cls: 'kr', price: 500, per: 7, r3: 4, ...M, pxAdjF: ['price'] }] }; D.corpPxAdjHold(oc, 'test');
+      out = { held: [R.pxAdjHeld({ pxAdjF: ['price', 'vol'] }).join(), R.pxAdjHeld({ pxAdjF: ['vol', 'hi'] }).join()], all: KEYS.join(),
+        readable: [R.pxAdjReadable({ ...M, pxAdjF: ['price', 'vol'] }), R.pxAdjReadable({ ...M, pxAdjF: ['vol'] }), R.pxAdjReadable({ ...M, pxAdjF: ['vol', 7] })],
+        hold: h1, a: [rows[0].price, rows[0].per, rows[0].vol, rows[0].beta, 'pxAdjV' in rows[0]], b: [rows[1].price, rows[1].vol, rows[1].beta, rows[1].pxAdjV],
+        v2: [s2.price === raw.price, s2.per === raw.per, nums(s2), 'pxAdjV' in s2, nums(CJ.findCompany(L2, TWO_T))],
+        old: [old.price, old.per, old.beta, old.vol, 'pxAdjV' in old], corp: [oc.companies[0].price, oc.companies[0].per, oc.companies[0].r3, 'pxAdjV' in oc.companies[0]] };""",
+        TWO_T=TWO_T)
+    assert got["held"] == [got["all"], "vol,hi"]                                   # 모르는 이름이 있으면 고칠 수 있는 칸 모두 (price 없이)
+    assert got["readable"] == [False, True, False]
+    assert got["hold"] == {"held": ["A", "B"], "kept": ["B"]}
+    assert got["a"] == [1000, 9, None, None, False]                                # 가격 · PER 그대로 · 고칠 수 있는 칸은 빼고 다시 넣지 않아요
+    assert got["b"] == [900, None, 1, {"vol": 20}]                                  # 읽을 수 있는 표시는 그대로 (vol 만)
+    assert got["v2"] == [True, True, [], False, []]                                # 2.0: 가격 · PER 그대로 · 고친 칸은 어디에도 없어요
+    assert got["old"] == [1000, 9, None, None, False]                              # 예전 뱁새 합친 줄
+    assert got["corp"] == [500, 7, None, False]                                    # 예전 뱁새 corp.json

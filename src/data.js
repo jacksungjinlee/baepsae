@@ -335,13 +335,16 @@ function pxAdjOf(L) {
   return { held, v: Object.keys(v).length ? v : null };
 }
 // 종목 고르기에서 펼친 한국어 화면의 종목: 고친 값을 다시 넣은 줄 (같은 줄에는 늘 같은 것). 값이 없으면 그 줄 그대로.
+// #224 리뷰 2차: 비어 있는 칸에만 다시 넣어요 — '데이터 수정' 칸에 사용자가 넣은 값 (detail.jsx updateStock 이 그 줄에 써요) 을 덮지 않아요.
 const pxAdjRowMemo = new WeakMap();
 export function pxAdjRowFull(s) {
   if (!s || typeof s !== "object" || !s.pxAdjV || typeof s.pxAdjV !== "object") return s;
   let f = pxAdjRowMemo.get(s);
   if (!f) {
     const { lo, hi, ...top } = s.pxAdjV;
-    f = { ...s, ...top, x: { ...(s.x || {}), ...(lo != null ? { lo } : {}), ...(hi != null ? { hi } : {}) } };
+    const x = s.x || {};
+    const back = Object.fromEntries(Object.entries(top).filter(([k, v]) => v != null && s[k] == null));
+    f = { ...s, ...back, x: { ...x, ...(lo != null && x.lo == null ? { lo } : {}), ...(hi != null && x.hi == null ? { hi } : {}) } };
     pxAdjRowMemo.set(s, f);
   }
   return f;

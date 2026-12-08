@@ -30,11 +30,14 @@ like a pxBad stock (review B1; `src/repair.js` `pxAdjHold` at load, `pxAdjFull` 
 `tests/test_v2_app.py::test_every_copy_string_comes_from_an_approved_source`. If Jack changes a word: change `src/copy/v2.js`, the old
 app's `FIX_PX_ADJ_*` in `src/fixnote.jsx` and the pending doc, add the approved rows, rebuild both pages. **Gate:** the warn-only row
 "국내 과거 주가 병합 보정 (krSeries.adj · 경고만)" now also checks the marks against the record and corp.json against data.json
-(`px_adj_mark_problems`) and the `pxd` shape; no FAIL row changed. **Rollback (RUNBOOK "Repairing the broken histories"):** never in one
-go — do not revert #224 as one PR and do not flip the switch off while stocks are repaired: all 10 would re-enter `krSeries.jump` and
-`PX_BAD_NEW_FAIL` (10) stops the publish, and every later run stops too (the row compares with the last successful publish), so the
-site stays stale until the removal is staged by hand (an emergency). Instead remove at most 5 table stocks per Korea day, then switch
-off once the table is empty; no threshold changes (simulated on the 12-08 data: 5 out "새로 5종목" PASS, all 10 "새로 10종목" FAIL). Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
+(`px_adj_mark_problems`) and the `pxd` shape; no FAIL row changed. **Rollback (RUNBOOK "Repairing the broken histories" § Revert or
+fix forward):** until the first switched-on publish lands (the first daily run after the merge that publishes; data.json on `data`
+has no `pxAdj` mark before it), a one-PR revert is safe and is the normal CLAUDE.md revert. After it, never in one go: do not revert
+#224 as one PR and do not flip the switch off while stocks are repaired. All 10 would re-enter `krSeries.jump` and `PX_BAD_NEW_FAIL`
+(10) stops the publish, every later run stops too (the row compares with the last successful publish), and meanwhile the reverted app
+(`main`'s code) shows the switched-on files' repaired numbers on every screen with no line. Instead fix forward: remove at most 5 table
+stocks per Korea day, then switch off once the table is empty; no threshold changes (simulated on the 12-08 data: 5 out "새로 5종목"
+PASS, all 10 "새로 10종목" FAIL). An app-only revert also shows the repaired numbers everywhere with no line, so it is Jack's call. Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
 `tests/test_kr_px_repair_app.py` (new, both apps) and smoke_app `scene_px_adj` ("고친주가": a planted mark when the day's data has none,
 no stock named). **Not covered (no approved wording), so the repaired numbers read "–" there:** 2.0 홈, 내 기준으로 찾기, 종목 순위, 포트폴리오 risk,
 만들기 pick cards, the 추세 · 저변동 기준, 매수 계획; old-app 시장 지도, screener, collapsed 종목 고르기 rows, 내 포트폴리오 진단 σ · β; the

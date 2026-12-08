@@ -340,19 +340,23 @@ export function pxAdjLines(row) {
 // out of the 추세 · 저변동 lists, the ranks and the risk sums, with that screen's own behaviour for a blank and no new line. So each app
 // takes the repaired values out of its rows once, where it loads them (pxAdjHold), and keeps them on the row (pxAdjV) only when a screen
 // can say the line for it; a screen that says the line reads the row back with them (pxAdjFull). A mark that cannot be read (an event
-// without a readable date and kind, a field list that is not a list of names) keeps nothing aside: those numbers show nowhere, because
-// no line could be said beside them.
+// without a readable date and kind, a field list that is not a list of known field names) keeps nothing aside: those numbers show
+// nowhere, because no line could be said beside them.
 export const pxAdjMarked = (row) => !!row && typeof row === "object" && row.pxAdj != null && !(Array.isArray(row.pxAdj) && row.pxAdj.length === 0);
-// the fields to take out of a marked row: its pxAdjF when that is a list of names, else every field (never assume a number is not repaired)
+// a field list the app can read: a non-empty list of names, every one of them a field the repair can touch (PX_BAD_ALL, the gate's
+// PX_BAD_DATA). #224 review round 2: a list with any other name (["price", …]) is a malformed mark, so it never takes a price or any
+// other field out of a row.
+const pxAdjFieldsOk = (f) => Array.isArray(f) && f.length > 0 && f.every((k) => typeof k === "string" && PX_BAD_ALL.includes(k));
+// the fields to take out of a marked row: its pxAdjF when the app can read it, else every repairable field (never assume a number is
+// not repaired). Always a part of PX_BAD_ALL.
 export function pxAdjHeld(row) {
   const f = row && typeof row === "object" ? row.pxAdjF : null;
-  return Array.isArray(f) && f.length > 0 && f.every((k) => typeof k === "string") ? f : PX_BAD_ALL;
+  return pxAdjFieldsOk(f) ? f : PX_BAD_ALL;
 }
-// true when a line can be said from this mark: every event readable and a readable, non-empty field list
+// true when a line can be said from this mark: every event readable and a field list the app can read (pxAdjFieldsOk)
 export function pxAdjReadable(row) {
   if (!pxAdjMarked(row) || !Array.isArray(row.pxAdj)) return false;
-  const f = row.pxAdjF;
-  return pxAdjEvents(row).length === row.pxAdj.length && Array.isArray(f) && f.length > 0 && f.every((k) => typeof k === "string");
+  return pxAdjEvents(row).length === row.pxAdj.length && pxAdjFieldsOk(row.pxAdjF);
 }
 // rows: data.json stocks or corp.json companies (changed in place: the held fields are deleted, as the pipeline leaves a pxBad field out).
 // keep(row, mark): true when a screen can say the line for it (its values then wait in row.pxAdjV for pxAdjFull). markOf(row): the row

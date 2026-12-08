@@ -1813,6 +1813,15 @@ async function loadDisc() {
   return DISC_CACHE;
 }
 
+// 기업분석이 corp.json 을 받는 길 (CorpApp). #224 리뷰 B1 (2026-12-08): 고친 과거 주가로 만든 숫자는 그 줄을 말하는 기업분석 · 기업 비교에서만
+// (CompanyView · CompareView 가 pxAdjFull 로 다시 읽어요) — 시장 지도 · 조건 검색 · 기업 찾기는 그 회사를 pxBad 였을 때처럼 읽어요 (고친 칸 '–' ·
+// 순위와 업종 평균에서 빠져요). export: tests/test_kr_px_repair_app.py 가 이 길로 받아 그려 봐요 (#224 리뷰 2차).
+export async function loadCorpView() {
+  const r = await loadJson("./corp.json", (d) => d && Array.isArray(d.companies) && d.companies.length > 0);
+  if (r.ok) corpPxAdjHold(r.data, "기업분석");
+  return r;
+}
+
 // first: 2.0 의 종목 탭에서 연 회사 (shell.jsx 의 #corp=코드, v19.0c). 첫 화면이라 기록을 쌓지 않아요 — 뒤로 가면 2.0 으로 돌아가요.
 export default function CorpApp({ jump, onJumpDone, lang, first, onFirstDone }) {
   const [state, setState] = useState({ st: "loading" });
@@ -1832,10 +1841,7 @@ export default function CorpApp({ jump, onJumpDone, lang, first, onFirstDone }) 
   useEffect(() => { (async () => {
     setState({ st: "loading" });
     setPub(null);
-    const r = await loadJson("./corp.json", (d) => d && Array.isArray(d.companies) && d.companies.length > 0);
-    // #224 리뷰 B1 (2026-12-08): 고친 과거 주가로 만든 숫자는 그 줄을 말하는 기업분석 · 기업 비교에서만 (CompanyView · CompareView 가 pxAdjFull 로
-    // 다시 읽어요) — 시장 지도 · 조건 검색 · 기업 찾기는 그 회사를 pxBad 였을 때처럼 읽어요 (고친 칸 '–' · 순위와 업종 평균에서 빠져요)
-    if (r.ok) corpPxAdjHold(r.data, "기업분석");
+    const r = await loadCorpView();       // #224 리뷰 B1: 받은 뒤 고친 과거 주가의 칸을 빼 두어요 (위)
     setState(r.ok ? { st: "ready", data: r.data } : { st: "missing" });
     // v19.1c: 날짜 표시의 늦음 시각은 data.json 의 것 (같은 발행일 때만). 받는 동안은 4일 규칙, 받으면 다시 그려요.
     if (r.ok) setPub(await loadDataPublishFor(r.data.publishedAt));
