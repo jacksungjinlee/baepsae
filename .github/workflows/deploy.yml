@@ -4,7 +4,8 @@ name: Deploy
 #
 # 언제:
 # - main 에 코드가 들어오면 (PR 머지 = push)
-# - 시세 데이터 갱신이 실제로 발행했을 때 ('data 브랜치에 올리기' 단계 성공). 건너뛴 · 시험 · 실패한 실행 뒤에는 배포하지 않아요
+# - 시세 데이터 갱신이 실제로 발행했을 때 ('data 브랜치에 올리기' 단계 성공). 건너뛴 · 시험 · 실패한 실행 뒤에는 배포하지 않아요,
+#   다만 사이트가 data 브랜치보다 뒤처졌으면 따라잡는 배포를 해요 (#226 · 화면 검사를 늘 돌려요)
 # - 손으로 (Actions → Deploy → Run workflow, main 만)
 # 자동 배포는 Pages 의 배포 방식(Settings → Pages → Source)이 'GitHub Actions' 일 때만 해요. 아직 'Deploy from a branch' 이면
 # 지금처럼 GitHub 이 main 브랜치를 그대로 보여 주고, 이 workflow 는 알림만 남기고 끝나요 (두 배포가 서로 덮어쓰지 않게).
@@ -40,6 +41,7 @@ jobs:
       pages: read            # Pages 배포 방식 (legacy = 브랜치 · workflow = GitHub Actions)
     outputs:
       go: ${{ steps.when.outputs.go }}
+      catchup: ${{ steps.when.outputs.catchup }}
     steps:
       - name: 배포할지 정하기
         id: when
@@ -61,33 +63,45 @@ jobs:
             exit 0
           fi
           if [ "$EVENT" = "workflow_run" ]; then
-            # 2026-12-09 (#225 리뷰): 배포는 하나씩이고 기다리는 배포는 하나만 남아서 (concurrency: pages, 새로 오면 이전 대기분이 취소),
-            # data 브랜치에 올린 게 없는 데이터 실행 뒤의 배포가 발행한 실행 뒤의 기다리던 배포를 취소할 수 있어요 (2026-12-03 에 있었어요:
-            # 그날은 돌고 있던 배포가 새 데이터를 이미 가져가서 괜찮았어요). 그래서 이번 실행이 올리지 않았어도, 사이트의 data.json 이
-            # data 브랜치 끝의 것과 다르면 크게 알리고 배포해요 (data 브랜치에는 발행 관문과 화면 검사를 통과한 데이터만 있고, 배포도 다시
-            # 검사해요). 비교하지 못하면 예전처럼 배포하지 않고 크게 적어요 (감시가 '사이트 data.json = 발행본' 을 따로 봐요).
+            # 2026-12-09 (#225 리뷰 · #226): 배포는 하나씩이고 기다리는 배포는 하나만 남아서 (concurrency: pages, 새로 오면 이전 대기분이
+            # 취소), data 브랜치에 올린 게 없는 데이터 실행 뒤의 배포가 발행한 실행 뒤의 기다리던 배포를 취소할 수 있어요 (2026-12-03 에 있었어요:
+            # 그날은 돌고 있던 배포가 새 데이터를 이미 가져가서 괜찮았어요). 그래서 이번 실행이 올리지 않았어도, 마지막으로 성공한 배포가
+            # data 브랜치 끝의 커밋이 생기기 전에 데이터를 받았으면 (사이트가 뒤처졌으면) 크게 알리고 따라잡는 배포를 해요 (catchup=true →
+            # 배포 전 화면 검사를 늘 돌려요). 사이트의 data.json 은 CDN 이 캐시해서 (?t= 같은 질문 글자도 소용없어요) 비교에 쓰지 않아요:
+            # data 브랜치 끝 커밋의 시각과, 성공한 배포의 'data 브랜치의 데이터 받기' 단계가 시작한 시각을 견줘요 (커밋에서 올리기까지의
+            # 몇 초를 생각해 DEPLOY_CATCHUP_MARGIN 초 안이면 뒤처졌다고 봐요). 알 수 없으면 예전처럼 배포하지 않고 경고를 남겨요
+            # (감시가 '사이트 data.json = 발행본' 을 따로 봐요).
             no_new_data() {
-              local tip="" url="" live="" f
-              tip=$(gh api "repos/$GITHUB_REPOSITORY/contents/data.json?ref=data" --jq .sha) || tip=""
-              if [ -n "$tip" ]; then
-                url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url) || url=""
-              fi
-              if [ -n "$url" ]; then
-                f=$(mktemp)
-                if curl -sfL --retry 3 --max-time 120 -o "$f" "${url%/}/data.json?t=$(date +%s)"; then
-                  live=$(git hash-object "$f") || live=""
+              local d runs="" run="" fetch_at="" fetch_t="" tip="" tip_t="" margin="${DEPLOY_CATCHUP_MARGIN:-30}"
+              runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=success&per_page=100" \
+                --jq '.workflow_runs[].id') || runs=""
+              for run in $runs; do
+                if [ "$run" = "$GITHUB_RUN_ID" ]; then continue; fi
+                fetch_at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" \
+                  --jq '[.jobs[] | select(.name == "build" and .conclusion == "success") | .steps[] | select(.name == "data 브랜치의 데이터 받기" and .conclusion == "success") | .started_at] | first // ""') || fetch_at=""
+                if [ -n "$fetch_at" ]; then break; fi
+              done
+              if [ -n "$fetch_at" ]; then
+                fetch_t=$(date -u -d "$fetch_at" +%s) || fetch_t=""
+                d=$(mktemp -d)
+                if git -C "$d" init -q && GIT_TERMINAL_PROMPT=0 timeout 90 git -C "$d" fetch -q --depth=1 --filter=blob:none \
+                    "${DEPLOY_DATA_URL:-https://github.com/$GITHUB_REPOSITORY}" refs/heads/data; then
+                  tip=$(git -C "$d" rev-parse FETCH_HEAD) || tip=""
+                  tip_t=$(git -C "$d" log -1 --format=%ct FETCH_HEAD) || tip_t=""
                 fi
-                rm -f "$f"
+                rm -rf "$d"
               fi
-              if ! [[ "$tip" =~ ^[0-9a-f]{40}$ && "$live" =~ ^[0-9a-f]{40}$ ]]; then
-                echo "!! 사이트의 data.json 과 data 브랜치 끝을 비교하지 못했어요 (data 브랜치 '${tip:0:12}' · 사이트 '${live:0:12}') → 배포하지 않아요 (감시가 따로 봐요)"
+              if ! [[ "$fetch_t" =~ ^[0-9]+$ && "$tip" =~ ^[0-9a-f]{40}$ && "$tip_t" =~ ^[0-9]+$ && "$margin" =~ ^[0-9]+$ ]]; then
+                echo "!! 사이트가 data 브랜치를 따라잡았는지 알지 못했어요 (마지막 성공한 배포의 데이터 받기 '${fetch_at:-없음}' · data 브랜치 끝 '${tip:0:7}' ${tip_t:-?}) → 배포하지 않아요 (감시가 따로 봐요)"
+                echo "::warning title=배포 판단 · 따라잡기 확인 못 함::마지막으로 성공한 배포가 data 브랜치 끝의 데이터를 올렸는지 알지 못해 배포하지 않았어요. 사이트의 데이터 날짜를 확인해 주세요."
                 echo "go=false" >> "$GITHUB_OUTPUT"
-              elif [ "$tip" != "$live" ]; then
-                echo "!! 사이트의 data.json (${live:0:12}) 이 data 브랜치 끝의 것 (${tip:0:12}) 과 달라요 → 배포해요 (앞선 배포가 취소됐거나 실패했을 수 있어요)"
-                echo "::warning title=배포 · 사이트가 data 브랜치보다 뒤처짐::사이트의 data.json 이 data 브랜치 끝의 것과 달라서 배포했어요. 앞선 배포가 취소됐거나 실패했는지 확인해 주세요."
+              elif [ "$fetch_t" -le "$((tip_t + margin))" ]; then
+                echo "!! 마지막으로 성공한 배포(실행 $run)는 $fetch_at 에 데이터를 받았고, data 브랜치 끝 ${tip:0:7} 은 $(date -u -d "@$tip_t" +%Y-%m-%dT%H:%M:%SZ) 에 만들어졌어요 → 사이트가 뒤처졌어요: 따라잡는 배포를 해요 (배포 전 화면 검사를 돌려요)"
+                echo "::warning title=배포 · 사이트가 data 브랜치보다 뒤처짐::마지막으로 성공한 배포가 data 브랜치 끝의 데이터보다 먼저 데이터를 받아서 따라잡는 배포를 했어요. 앞선 배포가 취소됐거나 실패했는지 확인해 주세요."
+                echo "catchup=true" >> "$GITHUB_OUTPUT"
                 echo "go=true" >> "$GITHUB_OUTPUT"
               else
-                echo "· 사이트의 data.json 이 data 브랜치 끝의 것과 같아요 (${tip:0:12}) → 배포할 새 데이터가 없어요"
+                echo "· 마지막으로 성공한 배포(실행 $run)가 data 브랜치 끝 ${tip:0:7} 이 생긴 뒤($fetch_at)에 데이터를 받았어요 → 배포할 새 데이터가 없어요"
                 echo "go=false" >> "$GITHUB_OUTPUT"
               fi
             }
@@ -148,8 +162,11 @@ jobs:
     # 2026-11-20: 파이썬 출력을 바로바로 로그에 남겨요. 이날 발행 관문(--live)이 19분 동안 한 줄도 남기지 않고 멈춰 있어서
     # 어느 단계에서 기다리는지 알 수 없었어요 (매일 실행은 데이터 수집 단계가 #151 부터, 발행 관문 단계가 2026-11-20 부터 이렇게 해요).
     # 검사 내용은 그대로예요.
+    # DEPLOY_CATCHUP (#226): 사이트가 data 브랜치보다 뒤처져서 하는 따라잡는 배포면 1. 그 데이터를 검사하고 올린 실행이 이 배포의 계기가
+    # 아니라서, 배포 전 화면 검사를 건너뛰지 않아요 (tools/deploy_check.py need).
     env:
       PYTHONUNBUFFERED: "1"
+      DEPLOY_CATCHUP: "${{ needs.decide.outputs.catchup == 'true' && '1' || '0' }}"
     steps:
       # 늘 지금의 main 을 받아요 (기다리던 배포가 오래된 커밋을 올리지 않게).
       # 토큰은 작업 폴더(.git/config)에 남기지 않아요: 이 job 은 npm · pip 패키지와 브라우저를 돌리고, 토큰은 이슈를 쓸 수 있어요.

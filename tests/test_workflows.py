@@ -436,77 +436,113 @@ def test_deploy_reads_the_real_jobs_answer_shapes(tmp_path):
     assert (rc, go, n) == (0, "go=true", 3) and warn in out and out.count("묻지 못했어요") == 3
 
 
-def _decide_behind(tmp_path, tip, live, conclusion="success", pushed="skipped"):
-    """'배포할지 정하기' 를 돌리되, 데이터 실행이 data 브랜치에 올리지 않았을 때 사이트의 data.json 과 data 브랜치 끝을 비교하는 부분까지.
-    tip: data 브랜치 끝의 data.json 내용 (None = GitHub API 실패) · live: 사이트가 주는 data.json 내용 (None = 받기 실패).
-    blob 해시는 진짜 git hash-object 로 계산해요 (배포 단계와 같은 방법)."""
+def _data_repo(tmp_path, commit_t):
+    """data 브랜치 하나를 가진 작은 저장소 (끝 커밋의 시각 = commit_t, 유닉스 초). file:// 로 받아요 (얕게 · blob 없이)."""
+    repo = tmp_path / "datarepo"
+    repo.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "GIT_AUTHOR_NAME": "baepsae-bot", "GIT_AUTHOR_EMAIL": "actions@github.com",
+           "GIT_COMMITTER_NAME": "baepsae-bot", "GIT_COMMITTER_EMAIL": "actions@github.com",
+           "GIT_AUTHOR_DATE": f"@{commit_t} +0000", "GIT_COMMITTER_DATE": f"@{commit_t} +0000"}
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], env=env, check=True, capture_output=True, text=True).stdout.strip()
+    git("init", "-q")
+    git("config", "uploadpack.allowFilter", "true")
+    (repo / "data.json").write_text('{"pxDate": "2026-12-08"}')
+    blob = git("hash-object", "-w", "data.json")
+    tree = subprocess.run(["git", "-C", str(repo), "mktree"], input=f"100644 blob {blob}\tdata.json\n", env=env, check=True,
+                          capture_output=True, text=True).stdout.strip()
+    commit = git("commit-tree", tree, "-m", "데이터 갱신")
+    git("update-ref", "refs/heads/data", commit)
+    return f"file://{repo}", commit
+
+
+def _decide_behind(tmp_path, fetch_at, commit_t, conclusion="success", pushed="skipped", runs="ok", data="ok",
+                   older="2020-01-01T00:00:00Z"):
+    """'배포할지 정하기' 를 돌리되, 데이터 실행이 data 브랜치에 올리지 않았을 때 사이트가 data 브랜치를 따라잡았는지 보는 부분까지.
+    fetch_at: 마지막으로 성공한 배포(실행 902)의 'data 브랜치의 데이터 받기' 시작 시각 (그보다 새 성공한 실행 901 은 데이터를 받지
+    않은 배포예요 · 더 오래된 실행 903 은 older 에 받았어요) · commit_t: data 브랜치 끝 커밋의 시각 (유닉스 초) · runs="fail": 배포 실행 목록 API 실패 · data="fail": data 브랜치를
+    받지 못함. 진짜 git 으로 file:// 저장소에서 받아요 (네트워크 없음)."""
     step = steps(load("deploy.yml"), "decide")[0]
     bin_ = tmp_path / "bin"
     bin_.mkdir(parents=True, exist_ok=True)
-    tip_sha = ""
-    if tip is not None:
-        (tmp_path / "tip.json").write_bytes(tip)
-        tip_sha = subprocess.run(["git", "hash-object", str(tmp_path / "tip.json")], capture_output=True, text=True,
-                                 check=True).stdout.strip()
-    if live is not None:
-        (tmp_path / "live.json").write_bytes(live)
+    url, commit = _data_repo(tmp_path, commit_t)
+    if data == "fail":
+        url = f"file://{tmp_path}/no-such-repo"
+    asked = tmp_path / "asked.txt"
     gh = bin_ / "gh"
     gh.write_text("#!/bin/bash\n"
+                  f'echo "$2" >> "{asked}"\n'
                   'case "$*" in\n'
                   '  *"/pages --jq .build_type"*) echo "workflow" ;;\n'
-                  '  *"/pages --jq .html_url"*) echo "https://example.invalid/site/" ;;\n'
-                  f'  *"/jobs --jq"*) echo "{pushed}" ;;\n'
-                  + (f'  *"/contents/data.json?ref=data --jq .sha"*) echo "{tip_sha}" ;;\n' if tip is not None else
-                     '  *"/contents/data.json?ref=data --jq .sha"*) echo "gh: HTTP 502" >&2; exit 1 ;;\n') +
+                  f'  *"/actions/runs/5/jobs --jq"*) echo "{pushed}" ;;\n'
+                  + ('  *"/actions/workflows/deploy.yml/runs?status=success&per_page=100 --jq"*) printf "901\\n902\\n903\\n" ;;\n'
+                     if runs == "ok" else
+                     '  *"/actions/workflows/deploy.yml/runs?status=success&per_page=100 --jq"*) echo "gh: HTTP 502" >&2; exit 1 ;;\n') +
+                  '  *"/actions/runs/901/jobs --jq"*) echo "" ;;\n'
+                  f'  *"/actions/runs/902/jobs --jq"*) echo "{fetch_at}" ;;\n'
+                  f'  *"/actions/runs/903/jobs --jq"*) echo "{older}" ;;\n'
                   '  *) echo "unexpected gh $*" >&2; exit 9 ;;\n'
                   "esac\n")
     gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
-    urls = tmp_path / "curl_urls.txt"
-    curl = bin_ / "curl"
-    curl.write_text("#!/bin/bash\n"
-                    f'echo "${{@: -1}}" >> "{urls}"\n'
-                    'out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\n'
-                    + (f'cp "{tmp_path}/live.json" "$out"\n' if live is not None else 'exit 22\n'))
-    curl.chmod(curl.stat().st_mode | stat.S_IEXEC)
     out = tmp_path / "out.txt"
     out.write_text("")
     env = {"PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_REF": "refs/heads/main", "GITHUB_REF_NAME": "main",
            "GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(out), "EVENT": "workflow_run", "RUN_ID": "5",
-           "RUN_CONCLUSION": conclusion, "DEPLOY_STEP_WAIT": "0", "DEPLOY_STEP_TRIES": "2"}
+           "GITHUB_RUN_ID": "999", "RUN_CONCLUSION": conclusion, "DEPLOY_STEP_WAIT": "0", "DEPLOY_STEP_TRIES": "2",
+           "DEPLOY_DATA_URL": url, "HOME": str(tmp_path)}
     r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
     lines = out.read_text().split()
-    asked = urls.read_text().split() if urls.exists() else []
-    return r.returncode, lines, r.stdout, asked
+    return r.returncode, lines, r.stdout, asked.read_text().split() if asked.exists() else []
 
 
 def test_deploy_catches_up_when_the_site_is_behind_the_data_branch(tmp_path):
-    # 2026-12-09 (#225 리뷰): 올린 게 없는 실행 뒤의 배포가 발행한 실행 뒤의 기다리던 배포를 취소할 수 있어요 (concurrency: pages).
-    # 그래서 이번 실행이 올리지 않았어도 사이트의 data.json 이 data 브랜치 끝과 다르면 배포해요.
-    new, old = b'{"pxDate": "2026-12-08"}', b'{"pxDate": "2026-12-07"}'
+    # 2026-12-09 (#225 리뷰 · #226): 올린 게 없는 실행 뒤의 배포가 발행한 실행 뒤의 기다리던 배포를 취소할 수 있어요 (concurrency: pages).
+    # 그래서 마지막으로 성공한 배포가 data 브랜치 끝 커밋보다 먼저 데이터를 받았으면 따라잡는 배포를 해요 (화면 검사를 늘 돌려요).
+    tip = 1796746863                                                  # 2026-12-08T16:21:03Z (data 46bc7ffc 의 커밋 시각)
+    after, before = "2026-12-08T16:23:10Z", "2026-12-08T16:20:00Z"
     warn = "::warning title=배포 · 사이트가 data 브랜치보다 뒤처짐::"
+    unknown = "::warning title=배포 판단 · 따라잡기 확인 못 함::"
     for pushed in ("skipped", "none"):
-        rc, go, out, asked = _decide_behind(tmp_path / f"same_{pushed}", new, new, pushed=pushed)
-        assert (rc, go) == (0, ["go=false"]) and warn not in out, pushed            # 같으면 배포하지 않아요 (예전 그대로)
-        assert len(asked) == 1 and asked[0].startswith("https://example.invalid/site/data.json?t="), asked
-        rc, go, out, asked = _decide_behind(tmp_path / f"behind_{pushed}", new, old, pushed=pushed)
-        assert (rc, go) == (0, ["go=true"]) and warn in out and "!! " in out, pushed  # 다르면 크게 알리고 배포해요
+        rc, go, out, asked = _decide_behind(tmp_path / f"same_{pushed}", after, tip, pushed=pushed)
+        assert (rc, go) == (0, ["go=false"]) and warn not in out and unknown not in out, pushed   # 따라잡았으면 배포하지 않아요
+        assert "repos/o/r/actions/runs/902/jobs" in asked and "repos/o/r/actions/runs/903/jobs" not in asked   # 처음 찾은 것에서 멈춰요
+        rc, go, out, _ = _decide_behind(tmp_path / f"behind_{pushed}", before, tip, pushed=pushed)
+        assert (rc, go) == (0, ["catchup=true", "go=true"]) and warn in out and "!! " in out, pushed
+    # 커밋 뒤 DEPLOY_CATCHUP_MARGIN(30초) 안에 받았으면 아직 못 받았을 수도 있어서 뒤처졌다고 봐요 · 31초 뒤면 따라잡았어요
+    rc, go, out, _ = _decide_behind(tmp_path / "edge30", "2026-12-08T16:21:33Z", tip)
+    assert go == ["catchup=true", "go=true"]
+    rc, go, out, _ = _decide_behind(tmp_path / "edge31", "2026-12-08T16:21:34Z", tip)
+    assert go == ["go=false"]
     # 실패하거나 취소된 데이터 실행 뒤에도 같은 비교를 해요
     for conclusion in ("failure", "cancelled"):
-        rc, go, out, _ = _decide_behind(tmp_path / f"c_same_{conclusion}", new, new, conclusion=conclusion)
+        rc, go, out, _ = _decide_behind(tmp_path / f"c_same_{conclusion}", after, tip, conclusion=conclusion)
         assert (rc, go) == (0, ["go=false"]), conclusion
-        rc, go, out, _ = _decide_behind(tmp_path / f"c_behind_{conclusion}", new, old, conclusion=conclusion)
-        assert (rc, go) == (0, ["go=true"]) and warn in out, conclusion
-    # 비교하지 못하면 예전처럼 배포하지 않고 크게 적어요: GitHub API 실패 · 사이트 받기 실패
-    rc, go, out, asked = _decide_behind(tmp_path / "api_fail", None, old)
-    assert (rc, go) == (0, ["go=false"]) and "비교하지 못했어요" in out and asked == []
-    rc, go, out, asked = _decide_behind(tmp_path / "curl_fail", new, None)
-    assert (rc, go) == (0, ["go=false"]) and "비교하지 못했어요" in out and len(asked) == 1
-    # 받은 파일이 비어 있으면 data 브랜치 끝과 달라서 배포해요 (배포가 올릴 파일을 다시 검사해요)
-    rc, go, out, _ = _decide_behind(tmp_path / "empty", new, b"")
-    assert (rc, go) == (0, ["go=true"]) and warn in out
-    # 발행한 실행 뒤에는 비교 없이 배포해요 (예전 그대로)
-    rc, go, out, asked = _decide_behind(tmp_path / "published", new, new, pushed="success")
-    assert (rc, go) == (0, ["go=true"]) and asked == []
+        rc, go, out, _ = _decide_behind(tmp_path / f"c_behind_{conclusion}", before, tip, conclusion=conclusion)
+        assert (rc, go) == (0, ["catchup=true", "go=true"]) and warn in out, conclusion
+    # 알 수 없으면 예전처럼 배포하지 않고 경고해요: 배포 실행 목록 API 실패 · 데이터를 받은 성공한 배포가 없음 · data 브랜치를 받지 못함
+    rc, go, out, asked = _decide_behind(tmp_path / "runs_fail", after, tip, runs="fail")
+    assert (rc, go) == (0, ["go=false"]) and unknown in out and "알지 못했어요" in out
+    assert not any("/runs/90" in a for a in asked)
+    rc, go, out, _ = _decide_behind(tmp_path / "no_fetch", "", tip, older="")
+    assert (rc, go) == (0, ["go=false"]) and unknown in out
+    # 가장 새 성공한 실행이 데이터를 받지 않았으면 그보다 오래된 실행을 봐요 (903 이 2020 년에 받았으면 뒤처졌어요)
+    rc, go, out, asked = _decide_behind(tmp_path / "older", "", tip)
+    assert go == ["catchup=true", "go=true"] and "repos/o/r/actions/runs/903/jobs" in asked and "실행 903" in out
+    rc, go, out, _ = _decide_behind(tmp_path / "data_fail", after, tip, data="fail")
+    assert (rc, go) == (0, ["go=false"]) and unknown in out
+    # 발행한 실행 뒤에는 비교 없이 배포해요 (예전 그대로 · 따라잡는 배포가 아니에요)
+    rc, go, out, asked = _decide_behind(tmp_path / "published", before, tip, pushed="success")
+    assert (rc, go) == (0, ["go=true"]) and not any("deploy.yml/runs" in a for a in asked)
+
+
+def test_a_catchup_deploy_always_runs_the_screen_checks():
+    # 따라잡는 배포의 데이터는 그 배포의 계기(올린 게 없는 실행)가 검사한 것이 아니에요: 배포 판단의 catchup 이 build job 의
+    # DEPLOY_CATCHUP 으로 가고, tools/deploy_check.py need 가 그때는 늘 검사해요 (tests/test_deploy_check.py).
+    wf = load("deploy.yml")
+    assert wf["jobs"]["decide"]["outputs"]["catchup"] == "${{ steps.when.outputs.catchup }}"
+    assert wf["jobs"]["build"]["env"]["DEPLOY_CATCHUP"] == "${{ needs.decide.outputs.catchup == 'true' && '1' || '0' }}"
+    run = steps(wf, "decide")[0]["run"]
+    assert run.count('echo "catchup=true" >> "$GITHUB_OUTPUT"') == 1
+    assert run.index('echo "catchup=true"') < run.index('echo "go=true"', run.index('echo "catchup=true"'))
 
 
 def test_deploy_reads_the_step_that_really_wrote_the_data_branch():
