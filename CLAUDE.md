@@ -175,6 +175,8 @@ after it merges and what comes next.
 ## Testing — before every PR
 
 - `bash build.sh` succeeds.
+- In a fresh checkout, before `pytest tests/`, fetch the published data the way CI does: `bash tools/prev_data.sh <tmpfile>`
+  (the `data` tip's four files into the checkout). Without them one test fails and the real-data tests skip.
 - `pytest tests/` and `python tests/smoke_app.py` pass. The smoke test runs headless Chromium on the locally served site:
   - search finds 삼성전자 and 현대차;
   - every tab opens;

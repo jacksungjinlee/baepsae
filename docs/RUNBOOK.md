@@ -1059,7 +1059,9 @@ trading day has no final file:
 - **`d1`** (before #163: blank for every stock, so "필수 종목 d1" failed and nothing published). Now (`fetch_data.kr_d1_base_day`): a
   stock gets `d1` = today's official close ÷ the last publish's close − 1 only when KRX's own base price in today's final file
   (Close − Changes, the relation the "KRX 기준가 연결" check uses) equals, to the won, the close in the last publish (the data.json
-  the run starts from, the same file the gate reads with `git show HEAD:data.json`). Two independent sources: KRX's base price and
+  the run starts from: since v17.6 3b the `data` branch commit that 직전 발행본 받기 (`tools/prev_data.sh`) recorded in
+  `prev-data.sha`, the same file the gate reads with `git show <that commit>:data.json` through `--prev-ref`; before 3b,
+  `HEAD:data.json`). Two independent sources: KRX's base price and
   a close we already confirmed from two sources. The last publish counts only when its pxDate is the previous KOSPI trading day and
   its price source is the volunteer list or Daum × Yahoo; a row counts only when it is a confirmed close of that day (a row with its
   own price date `pxd`, a carried close, or a no-trade row does not). The ±30% and no-trade rules are unchanged. Every other stock
@@ -1495,8 +1497,8 @@ What the other pieces see:
   later run closes at the next healthy run** ("정상화됐어요"). Runs from before this marker count as neutral.
 - **Deploy:** deploys only after "data 브랜치에 올리기" succeeded, so a run that did not publish deploys nothing.
 - **09:13 check:** since v17.6 3b the only publishing step is "data 브랜치에 올리기" ("커밋 & 푸시" is gone); the check finds
-  publishes by that step (its prompt is updated by the build session when 3b merges). It reports the floor, dates-back and
-  lost-stock warnings; the same-day and quiet notices are normal.
+  publishes by that step and reads data.json from the live site (its prompt already did both when checked on 2026-12-08, so 3b
+  needs no change to it). It reports the floor, dates-back and lost-stock warnings; the same-day and quiet notices are normal.
 - **Gate:** the rows that compare with the last publish pass a same-day republish unchanged (pxDate is not earlier; the KR count change
   is small; same-date prices don't move; `tests/test_publish_hold.py`, also with a re-use record and KONEX rows). No gate row changed.
 
@@ -3380,6 +3382,11 @@ replays (`fake get`) cover the rest.
   데이터로 되돌려 줘." A daily run that was already running compared today's files with the bad tip, so its publish step
   refuses the reverted tip ("data 브랜치 끝이 이 실행이 비교한 직전 발행본과 달라요", red run, nothing written); the next run
   compares with the reverted tip and publishes normally. That one red run is expected.
+  **Rule: roll back bad data only with a revert commit on `data`, never a force push or a reset**, above all while a run may
+  be active. After a revert, a run that started before it refuses to upload, ends red, and the next run starts from the
+  reverted state. After a force reset to an older commit, that run's upload would be a fast-forward on top of it, which git
+  accepts: the publish step looks at the tip twice (at the start and right before pushing) and refuses, but nothing covers the
+  last seconds before the push.
 
 ## Where to look
 
@@ -3692,9 +3699,10 @@ replays (`fake get`) cover the rest.
   the older files; running Deploy once more published them.
 - A new paid logo run needs Jack's yes: after this run he moves logo.dev back to the free plan. Never delete the
   logo.dev account, because its terms cover the logos we host.
-- GitHub switches off scheduled workflows in public repositories after 60 days without repository activity. The daily
-  data commits count as activity; on the 1st of every month the watchdog also switches both scheduled workflows back on
-  through GitHub's API. If GitHub Actions stops completely, healthchecks.io is the alarm.
+- GitHub switches off scheduled workflows in public repositories after 60 days without repository activity. Since v17.6 3b
+  the daily data commits land only on the `data` branch, so don't count on them as activity; on the 1st of every month the
+  watchdog switches both scheduled workflows back on through GitHub's API, which keeps them running. If GitHub Actions stops
+  completely, healthchecks.io is the alarm.
 
 ## Known limits: 종목 바꾸기 in two tabs (v19.7a)
 

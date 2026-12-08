@@ -12,6 +12,9 @@
 # - data 브랜치의 커밋에는 이 네 파일만 들어 있어요 (코드 없음). 그 부모 위에 커밋 하나를 더하고, 부모가 없으면(bootstrap · 첫 발행)
 #   네 파일만 담은 첫 커밋으로 새로 만들어요. 바뀐 것이 없으면 커밋하지 않아요.
 # - 강제 푸시는 하지 않아요. 확인한 뒤 푸시하기 전에 누가 먼저 올렸으면 푸시가 거절되고 실행이 빨갛게 끝나요 (사이트는 그대로예요).
+#   끝은 처음에 한 번, 그리고 푸시 바로 전에 한 번 더 봐요 (#222 리뷰): 그사이 누가 data 브랜치를 더 오래된 커밋으로 되돌렸거나 지웠으면
+#   오늘 커밋은 빨리 감기(지웠으면 새로 만들기)라 거절되지 않으니까요. 두 번 다 비교한 끝이어야 올려요. 두 번째 확인과 푸시 사이의 아주
+#   짧은 틈까지는 막지 못해요 — 그래서 data 브랜치는 강제 푸시 · reset 이 아니라 되돌리는 커밋으로만 되돌려요 (docs/RUNBOOK.md 'Roll back').
 # - 작업 폴더·현재 브랜치는 건드리지 않아요 (git 의 저수준 명령으로 커밋을 직접 만들어요).
 set -euo pipefail
 
@@ -35,12 +38,38 @@ if ! sha256sum --quiet --strict -c "$RECEIPT"; then
   exit 1
 fi
 
-# 정확히 refs/heads/data 만 봐요 (ls-remote 의 이름 맞추기는 끝부분이라 refs/heads/누구/data 도 걸려요)
-if ! refs=$(git ls-remote "$REMOTE" "refs/heads/$BRANCH"); then
-  echo "!! 원격 저장소에서 data 브랜치를 확인하지 못했어요 (git ls-remote 실패) → 올리지 않아요"
-  exit 1
-fi
-remote_tip=$(printf '%s\n' "$refs" | awk -v r="refs/heads/$BRANCH" '$2 == r { print $1 }')
+# 지금 원격 data 브랜치 끝 → remote_tip (없으면 빈 값). 확인하지 못하면 아무것도 올리지 않고 멈춰요.
+read_remote_tip() {
+  local refs
+  # 정확히 refs/heads/data 만 봐요 (ls-remote 의 이름 맞추기는 끝부분이라 refs/heads/누구/data 도 걸려요)
+  if ! refs=$(git ls-remote "$REMOTE" "refs/heads/$BRANCH"); then
+    echo "!! 원격 저장소에서 data 브랜치를 확인하지 못했어요 (git ls-remote 실패) → 올리지 않아요"
+    exit 1
+  fi
+  remote_tip=$(printf '%s\n' "$refs" | awk -v r="refs/heads/$BRANCH" '$2 == r { print $1 }')
+}
+
+# remote_tip 이 이 실행이 비교한 직전 발행본(expect)이 아니면 아무것도 올리지 않고 멈춰요 ('none' 이면 data 브랜치가 없어야 해요).
+# $1 (있으면): 멈출 때 먼저 남기는 줄 (언제 본 끝인지)
+stop_if_tip_moved() {
+  local when="${1:-}"
+  if [ "$expect" = "none" ]; then
+    if [ -n "$remote_tip" ]; then
+      if [ -n "$when" ]; then echo "!! $when"; fi
+      echo "!! 이 실행은 직전 발행본 없이 돌았는데 (bootstrap) 그사이 data 브랜치가 생겼어요 (${remote_tip:0:7}) → 올리지 않아요 (그 발행본과 비교한 적이 없어요)"
+      echo "::error title=data 브랜치에 올리지 않음::직전 발행본 없이 돈 실행인데 그사이 data 브랜치가 생겼어요 (${remote_tip:0:7}). 다음 실행이 그 끝과 비교해 다시 해요."
+      exit 1
+    fi
+  elif [ "$remote_tip" != "$expect" ]; then
+    if [ -n "$when" ]; then echo "!! $when"; fi
+    echo "!! data 브랜치 끝이 이 실행이 비교한 직전 발행본과 달라요 (비교한 것 ${expect:0:7} · 지금 ${remote_tip:-없음}) → 올리지 않아요"
+    echo "   그사이 누가 data 브랜치에 올렸거나 되돌렸어요. 오늘 파일은 지금의 끝과 비교한 적이 없어요. 다음 실행이 지금의 끝과 비교해서 다시 해요."
+    echo "::error title=data 브랜치에 올리지 않음::data 브랜치 끝이 이 실행이 비교한 직전 발행본(${expect:0:7})과 달라요 (지금 ${remote_tip:0:7}). 다음 실행이 지금의 끝과 비교해 다시 해요."
+    exit 1
+  fi
+}
+
+read_remote_tip
 # v17.6 Part 3b: 이 실행이 비교한 직전 발행본 위에만 올려요 (그사이 끝이 바뀌었으면 멈춰요)
 if [ ! -s "$PARENT_FILE" ]; then
   echo "!! 이 실행이 받은 직전 발행본의 기록이 없어요 ($PARENT_FILE) → data 브랜치에 올리지 않아요"
@@ -52,21 +81,11 @@ if [ "$(wc -l < "$PARENT_FILE")" != "1" ] || ! [[ "$expect" =~ ^([0-9a-f]{40}|no
   exit 1
 fi
 parent=""
+stop_if_tip_moved
 if [ "$expect" = "none" ]; then
-  if [ -n "$remote_tip" ]; then
-    echo "!! 이 실행은 직전 발행본 없이 돌았는데 (bootstrap) 그사이 data 브랜치가 생겼어요 (${remote_tip:0:7}) → 올리지 않아요 (그 발행본과 비교한 적이 없어요)"
-    echo "::error title=data 브랜치에 올리지 않음::직전 발행본 없이 돈 실행인데 그사이 data 브랜치가 생겼어요 (${remote_tip:0:7}). 다음 실행이 그 끝과 비교해 다시 해요."
-    exit 1
-  fi
   echo "!! data 브랜치가 아직 없어요 → 이 실행이 처음 만들어요 (관문을 통과한 네 파일만 담아요)"
   echo "::notice title=data 브랜치 처음 만듦::관문을 통과한 네 파일로 data 브랜치를 처음 만들어요 (v17.6). 사이트 배포가 여기서 데이터를 가져가요."
 else
-  if [ "$remote_tip" != "$expect" ]; then
-    echo "!! data 브랜치 끝이 이 실행이 비교한 직전 발행본과 달라요 (비교한 것 ${expect:0:7} · 지금 ${remote_tip:-없음}) → 올리지 않아요"
-    echo "   그사이 누가 data 브랜치에 올렸거나 되돌렸어요. 오늘 파일은 지금의 끝과 비교한 적이 없어요. 다음 실행이 지금의 끝과 비교해서 다시 해요."
-    echo "::error title=data 브랜치에 올리지 않음::data 브랜치 끝이 이 실행이 비교한 직전 발행본(${expect:0:7})과 달라요 (지금 ${remote_tip:0:7}). 다음 실행이 지금의 끝과 비교해 다시 해요."
-    exit 1
-  fi
   git fetch -q --depth=1 "$REMOTE" "+refs/heads/$BRANCH:refs/remotes/$REMOTE/$BRANCH"
   parent=$(git rev-parse "refs/remotes/$REMOTE/$BRANCH^{commit}")
   if [ "$parent" != "$expect" ]; then
@@ -96,5 +115,9 @@ if [ -n "$parent" ]; then
 else
   commit=$(git commit-tree "$tree" -m "$msg")
 fi
+# 푸시 바로 전에 끝을 한 번 더 봐요 (#222 리뷰): 처음 확인한 뒤 누가 data 브랜치를 더 오래된 커밋으로 되돌렸거나 지웠으면, 오늘 커밋은
+# 빨리 감기(지웠으면 새로 만들기)라 git 이 받아들여요 — 되돌린 데이터 대신, 되돌리기 전 끝과 비교한 파일이 올라가요. 첫 확인과 똑같이 멈춰요.
+read_remote_tip
+stop_if_tip_moved "올리기 바로 전에 data 브랜치 끝을 다시 봤더니 처음 확인한 것과 달라요"
 git push "$REMOTE" "$commit:refs/heads/$BRANCH"
 echo "· data 브랜치에 올렸어요: ${commit:0:7} ($msg, 네 파일)"

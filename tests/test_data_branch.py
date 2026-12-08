@@ -2,7 +2,7 @@
 """v17.6 Part 3a: 데이터는 data 브랜치로, 사이트는 배포 workflow 가 만들어요. Part 3b: 데이터는 data 브랜치에만 (main 에는 없어요).
 
 - tools/push_data_branch.sh: 관문 영수증이 맞을 때만, 네 JSON 만 담은 커밋을 data 브랜치에 (처음이면 새로, 강제 푸시 없음).
-  3b: 이 실행이 처음에 받은 직전 발행본(prev-data.sha) 위에만 — 그사이 끝이 바뀌었으면 올리지 않아요
+  3b: 이 실행이 처음에 받은 직전 발행본(prev-data.sha) 위에만 — 그사이 끝이 바뀌었으면 올리지 않아요 (끝은 처음에 한 번, 푸시 바로 전에 한 번 더 봐요)
 - tools/prev_data.sh (3b): 실행 처음에 data 브랜치 끝을 받아 네 파일을 작업 폴더에 놓고 그 커밋을 적어요 (없으면 bootstrap 이 아닌 한 멈춰요)
 - tools/assemble_site.py: main 의 파일(점 파일 빼고) + data 브랜치의 네 JSON (main 의 JSON 은 절대 안 써요)
 - tools/build_tag.py: 배포할 때만 <head> 에 빌드 표시 (BAEPSAE_BUILD 가 없으면 아무것도 안 바뀌어요)
@@ -11,6 +11,7 @@
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -198,6 +199,79 @@ def test_a_run_without_a_previous_publish_never_writes_over_a_data_branch(repo):
     receipt(work, rec)
     r = push(work, rec, parent="none")
     assert r.returncode != 0 and "그사이 data 브랜치가 생겼어요" in r.stdout and data_tip(origin) == tip
+
+
+@pytest.mark.parametrize("history", ["shallow", "full"])
+@pytest.mark.parametrize("how", ["older", "deleted", "created"])
+def test_push_checks_the_tip_again_right_before_pushing(repo, tmp_path, how, history):
+    """#222 리뷰: 끝은 처음에 한 번 보고, 커밋을 만든 뒤 푸시 바로 전에 한 번 더 봐요. 그 몇 초 사이에 누가 data 브랜치를 더 오래된 커밋으로
+    되돌렸거나 (강제 · older) 지웠으면 (deleted) 오늘 커밋은 빨리 감기 · 새로 만들기예요. 'none' (bootstrap) 실행인데 그사이 data 브랜치가
+    생겼으면 (created) 같은 말로 멈춰요. 가짜 git 이 첫 확인을 지나 커밋을 만드는 순간 원격의 data 브랜치를 바꿔요.
+    history: shallow = 스크립트 그대로 (--depth=1 로 받아요 · 매일 실행처럼 얕은 저장소), full = 전체 기록이 있는 저장소 (가짜 git 이
+    --depth=1 을 빼요) — 그러면 git 은 older · deleted 를 그대로 받아들여요 (이 확인이 없으면 되돌린 데이터 대신 오늘 파일이 올라가요).
+    어느 쪽이든 스크립트가 크게 멈추고 아무것도 올라가지 않아야 해요 (끝은 바뀐 그대로 · 만든 커밋은 원격에 없음)."""
+    work, origin, rec = repo
+    real = shutil.which("git")
+    armed, made = tmp_path / "armed", tmp_path / "made.txt"
+    shim_dir = tmp_path / "shim"
+    shim_dir.mkdir()
+    shim = shim_dir / "git"
+    shim.write_text(f"""#!/bin/bash
+args=()
+for a in "$@"; do
+  if [ "{history}" = full ] && [ "$a" = "--depth=1" ]; then continue; fi
+  args+=("$a")
+done
+if [ "$1" = "commit-tree" ] && [ -e "{armed}" ]; then
+  out=$("{real}" "${{args[@]}}") || exit $?
+  echo "$out" > "{made}"
+  bash "{armed}"                         # 그사이 누가 원격의 data 브랜치를 바꿔요
+  echo "$out"
+  exit 0
+fi
+exec "{real}" "${{args[@]}}"
+""")
+    shim.chmod(0o755)
+    env = {**ENV, "PATH": f"{shim_dir}:{os.environ['PATH']}"}
+    pf = rec.parent / "prev-data.sha"
+
+    def run(parent):
+        pf.write_text(parent + "\n")
+        return subprocess.run(["bash", PUSH, str(rec), str(pf)], cwd=work, capture_output=True, text=True, env=env)
+
+    if how == "created":
+        parent, moved_to = "none", git(work, "rev-parse", "main")
+    else:
+        write_data(work, 1)
+        receipt(work, rec)
+        assert run("none").returncode == 0
+        first = data_tip(origin)
+        write_data(work, 2)
+        receipt(work, rec)
+        assert run(first).returncode == 0
+        parent, moved_to = data_tip(origin), (first if how == "older" else "")
+        assert git(origin, "rev-parse", f"{parent}^") == first                   # older: first 위로는 오늘 커밋이 빨리 감기예요
+    shallow = git(work, "rev-parse", "--is-shallow-repository")
+    assert shallow == ("true" if history == "shallow" and how != "created" else "false")
+    write_data(work, 3)
+    receipt(work, rec)
+    armed.write_text(f'"{real}" --git-dir="{origin}" update-ref refs/heads/data {moved_to}' if moved_to
+                     else f'"{real}" --git-dir="{origin}" update-ref -d refs/heads/data')
+    r = run(parent)
+    assert made.exists(), r.stdout + r.stderr                                    # 첫 확인을 지나 커밋까지 만들었어요
+    if how == "created":
+        assert "처음 만들어요" in r.stdout
+    else:
+        assert f"· data 브랜치 끝: {parent[:7]} (이 실행이 비교한 직전 발행본 그대로)" in r.stdout
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "올리기 바로 전에 data 브랜치 끝을 다시 봤더니 처음 확인한 것과 달라요" in r.stdout
+    assert ("그사이 data 브랜치가 생겼어요" if how == "created" else "data 브랜치 끝이 이 실행이 비교한 직전 발행본과 달라요") in r.stdout
+    assert "::error title=data 브랜치에 올리지 않음::" in r.stdout and "data 브랜치에 올렸어요" not in r.stdout
+    assert data_tip(origin) == moved_to                                          # 바뀐 그대로 (되돌린 것 위에 아무것도 안 올라가요)
+    mine = made.read_text().strip()
+    assert len(mine) == 40 and subprocess.run(["git", "cat-file", "-e", mine], cwd=origin, env=ENV).returncode != 0
+    if how == "older":
+        assert json.loads(git(origin, "show", f"{moved_to}:data.json"))["tag"] == 1
 
 
 @pytest.mark.parametrize("bad", ["", "\n", "abc\n", ("a" * 39) + "\n", ("A" * 40) + "\n", ("a" * 40) + "\n" + ("b" * 40) + "\n",
