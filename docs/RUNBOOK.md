@@ -3395,7 +3395,14 @@ replays (`fake get`) cover the rest.
 - **Deploy** builds the pages from `main`, takes the four files from `data`, runs the gate's `--live` check on exactly the
   folder it is about to publish (and, when the code changes, the three real-data checks: "The deploy check" above), and
   only then publishes. It runs after every merge to `main` and after every daily run
-  that published new data. Settings → Pages → Source has been **GitHub Actions** since 2026-11-06. Never switch it back
+  that published new data. To know whether a daily run published, it reads that run's step "data 브랜치에 올리기"
+  (success → deploy; skipped, failure or no such step → no deploy). Since 2026-12-09 it waits for that answer: GitHub
+  can report the run finished a few seconds before the step's result is readable (on 12-09 the deploy asked 8 seconds
+  after the run ended, read nothing, skipped, and the site kept the day before's data until the deploy was rerun by hand).
+  While the `update` job is missing, unfinished, has no steps yet, or the step has no result, it asks again every 10
+  seconds, 12 times (about 2 minutes). If it still can't read it, it deploys with a loud warning ("배포 판단 · 단계 결과
+  못 읽음"): `data` only ever holds files that passed the gate and the screen check, and the deploy checks them again.
+  If a published run is ever not deployed anyway, rerun that Deploy run (Actions → Deploy → Re-run all jobs). Settings → Pages → Source has been **GitHub Actions** since 2026-11-06. Never switch it back
   to "Deploy from a branch": GitHub would then serve `main` as it is, without the publication gate and with the `docs/`
   folder, whose licensed pictures must not be offered as downloads. Deploy leaves `docs/` out of the site.
   Since 2026-11-12 Deploy also leaves out the development folders and files the site never reads (`tests/`, `tools/`,

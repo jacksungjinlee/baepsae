@@ -7,6 +7,8 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
 
+**Deploy waits for the daily run's upload result (branch `claude/deploy-step-wait`, 2026-12-09, #PR; `deploy.yml` and its tests, RUNBOOK; live once it merges):** the 12-09 publish (run 48098518203, pxDate 2026-12-08) reached the `data` branch, but its Deploy asked 8 seconds after the run ended, read no result for the step "data 브랜치에 올리기" (`first // "none"` turns a missing result into `none`), and skipped; the site kept the 12-07 data until the Deploy was rerun by hand at 01:32 KST. Now "배포할지 정하기" reads `pending` while the `update` job is missing, unfinished, has no steps, or the step's result is null, and asks again every 10 seconds, 12 times; a final `pending` deploys with a loud warning (the `data` branch only holds checked files, and the deploy checks them again). success / skipped / none / failure are read exactly as before (`test_deploy_decides_safely` unchanged). **Next:** the queue below.
+
 **Rarer Korean split problems blank or drop the stock too; only the check itself failing stops the publish (#218, branch
 `claude/kr-split-rare`, 2026-12-07, adjusted to Jack's answer 2 of 12-08; #211 follow-up; pipeline + gate, no screen change, no new
 wording; merged 2026-12-09, live from the next publish):** Jack's answer 5 of 12-07 (verbatim): "Only the check itself failing stops the publish. A number left behind, a bad

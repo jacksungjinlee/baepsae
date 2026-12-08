@@ -310,6 +310,59 @@ def test_deploy_decides_safely(tmp_path):
     assert rc == 1 and go is None
 
 
+def _decide_seq(tmp_path, answers, tries="12"):
+    """'배포할지 정하기' 를 가짜 gh 로 돌리되, jobs 질문에 answers 를 차례로 답해요 (끝나면 마지막 답을 되풀이).
+    기다림은 0초로 해요 (DEPLOY_STEP_WAIT). 2026-12-09: 데이터 실행이 끝난 지 8초 만에 물어 'none' 을 받고 배포하지 않은 일."""
+    step = steps(load("deploy.yml"), "decide")[0]
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(parents=True, exist_ok=True)
+    seq = tmp_path / "answers.txt"
+    seq.write_text("\n".join(answers) + "\n")
+    cnt = tmp_path / "count.txt"
+    cnt.write_text("0")
+    gh = bin_ / "gh"
+    gh.write_text("#!/bin/bash\n"
+                  'case "$*" in\n'
+                  '  *"/pages --jq .build_type"*) echo "workflow" ;;\n'
+                  f'  *"/jobs --jq"*) n=$(cat "{cnt}"); n=$((n+1)); echo "$n" > "{cnt}"; '
+                  f'a=$(sed -n "${{n}}p" "{seq}"); [ -z "$a" ] && a=$(tail -n 1 "{seq}"); echo "$a" ;;\n'
+                  '  *) echo "unexpected gh $*" >&2; exit 9 ;;\n'
+                  "esac\n")
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    out = tmp_path / "out.txt"
+    out.write_text("")
+    env = {"PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_REF": "refs/heads/main", "GITHUB_REF_NAME": "main",
+           "GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(out), "EVENT": "workflow_run", "RUN_ID": "5",
+           "RUN_CONCLUSION": "success", "DEPLOY_STEP_WAIT": "0", "DEPLOY_STEP_TRIES": tries}
+    r = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", step["run"]], env=env, capture_output=True, text=True)
+    lines = out.read_text().split()
+    return r.returncode, (lines[-1] if lines else None), r.stdout, int(cnt.read_text())
+
+
+def test_deploy_waits_for_the_data_step_result_instead_of_skipping(tmp_path):
+    # 결과가 아직 없으면(pending) 다시 물어요: 몇 번 뒤 success → 배포, skipped → 배포 안 함
+    rc, go, out, n = _decide_seq(tmp_path, ["pending", "pending", "success"])
+    assert (rc, go, n) == (0, "go=true", 3) and "다시 물어요" in out
+    rc, go, out, n = _decide_seq(tmp_path / "b", ["pending", "skipped"])
+    assert (rc, go, n) == (0, "go=false", 2)
+    # 답이 처음부터 있으면 한 번만 물어요 (예전 그대로)
+    for ans, want in (("success", "go=true"), ("skipped", "go=false"), ("none", "go=false"), ("failure", "go=false")):
+        rc, go, out, n = _decide_seq(tmp_path / ans, [ans])
+        assert (rc, go, n) == (0, want, 1), ans
+    # 끝까지 결과를 못 읽으면 크게 알리고 배포해요 (data 브랜치에는 검사를 통과한 데이터만 있어요)
+    rc, go, out, n = _decide_seq(tmp_path / "never", ["pending"], tries="4")
+    assert (rc, go, n) == (0, "go=true", 4)
+    assert "::warning title=배포 판단 · 단계 결과 못 읽음::" in out and "!! " in out
+
+
+def test_deploy_reads_pending_until_the_update_job_and_step_are_final():
+    jq = steps(load("deploy.yml"), "decide")[0]["run"]
+    # update job 이 안 보이거나 · 끝나지 않았거나 · 단계 목록이 비었거나 · 그 단계 결과가 null 이면 pending
+    for part in ('if length == 0 then "pending"', '.status != "completed"', '((.steps // []) | length) == 0',
+                 '(.conclusion // "pending")', 'first // "none"'):
+        assert part in jq, part
+
+
 def test_deploy_reads_the_step_that_really_wrote_the_data_branch():
     step = steps(load("deploy.yml"), "decide")[0]["run"]
     upd = load("update-data.yml")
