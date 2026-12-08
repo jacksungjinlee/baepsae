@@ -4196,8 +4196,8 @@ def kr_d1_split(cur_df, sessions, ok_prev, d1, no_trade, base_ok=None):
 # 사고 (시험 실행 44783218618 · 11-21 02:33 KST): 11-17 ~ 19 는 2차 출처(다음 × 야후)로 발행했고 (11-20 06:40 발행 · pxDate 11-19), 캐시에
 # 11-20 최종본(23:23 KST 커밋)이 생겨 11-20 은 1차 출처 날이 됐어요. 그런데 11-17 ~ 19 파일의 마지막 커밋은 모두 장 마감 전 (11-19 14:52 ·
 # 수능일 마감 16:30) 이라 직전 거래일 파일을 쓸 수 없어 → d1 0.0% · 필수 종목 d1 실패 → 발행이 멈췄어요 (다음 날 06:40 발행도 같았을 거예요).
-# 이제: 오늘 최종본의 KRX 기준가 (Close − Changes · kr_ref_links 와 같은 관계) 가 지난 발행본(data.json · 관문이 git show HEAD 로 읽는 것과
-# 같은 파일)의 그날 종가와 원 단위까지 같은 종목만 d1 = 오늘 공식 종가 ÷ 그 종가 − 1 (Jack 규칙 3: 두 독립 출처 — KRX 의 기준가와 우리가
+# 이제: 오늘 최종본의 KRX 기준가 (Close − Changes · kr_ref_links 와 같은 관계) 가 지난 발행본(data.json · v17.6 3b 부터 data 브랜치 끝 ·
+# 관문이 --prev-ref 로 읽는 것과 같은 파일)의 그날 종가와 원 단위까지 같은 종목만 d1 = 오늘 공식 종가 ÷ 그 종가 − 1 (Jack 규칙 3: 두 독립 출처 — KRX 의 기준가와 우리가
 # 두 출처로 확인해 발행한 종가). 지난 발행본의 pxDate 가 직전 거래일(KOSPI)일 때만 · 그 종목의 값이 그날 확인된 종가일 때만 (자기 가격 날짜
 # pxd 가 있는 행 · 거래 없음 행은 아니에요). 다르면 (KRX 가 기준가를 새로 정한 날 · 잘못) · 지난 발행본에 없으면 · 오늘 파일에 기준가가 없으면
 # d1 은 빈 칸 (d1Why prev — 직전 거래일 파일을 쓸 수 없음) 이고 까닭(D1_BASE_WHY)은 로그와 data.json d1Base 에 수와 예로 남아요. 추측하지 않아요.
@@ -19979,6 +19979,32 @@ def popular_list(kr, us, n_kr=100, n_us=20):
     return top([x for x in kr if x.get("pxd") is None], n_kr) + top(us, n_us)
 
 
+# v17.6 3b: 직전 발행본은 data 브랜치에만 있어요 (main 에는 데이터 파일이 없어요). 매일 실행(시세 데이터 갱신)은 '직전 발행본 받기' 단계
+# (tools/prev_data.sh) 가 data 브랜치 끝의 네 파일을 작업 폴더에 놓은 뒤 이 스크립트를 불러요. 그 실행에서 하나라도 없으면 직전 발행본 없이 모으게
+# 돼요 (어제의 공시 · 거시 지표 · 목록을 잃고 지난 값과 맞춰 보지 못해요) → 아무것도 받기 전에 멈춰요 (빨간 실행 · 사이트는 그대로).
+# bootstrap=true 일 때만 크게 남기고 없이 가요. 손으로 돌리는 실행과 시험(pytest · ci)은 이 검사를 받지 않아요 (GITHUB_WORKFLOW 가 달라요).
+# 예: 병합 전에 만들어진 정해진 시각 실행이 예전 워크플로로 새 main 을 받으면 (직전 발행본 받기 단계가 없어요) 여기서 멈춰요.
+DAILY_WORKFLOW = "시세 데이터 갱신"
+PREV_FILES = (OUT, OUT_CORP, OUT_DISC, OUT_MACRO)
+
+
+def prev_files_guard(env=None, exists=os.path.exists):
+    """매일 실행에서 직전 발행본 네 파일이 작업 폴더에 있는지 (v17.6 3b). 다 있거나 매일 실행이 아니면 [] · bootstrap 이면 없는 파일 목록
+    (크게 남겨요) · 아니면 RuntimeError (데이터를 받기 전에 멈춰요)."""
+    env = os.environ if env is None else env
+    if env.get("GITHUB_WORKFLOW") != DAILY_WORKFLOW:
+        return []
+    missing = [f for f in PREV_FILES if not exists(f)]
+    if not missing:
+        log(f"· 직전 발행본 네 파일이 작업 폴더에 있어요 (data 브랜치 끝 · {', '.join(PREV_FILES)})")
+        return []
+    if (env.get("BOOTSTRAP") or "").strip().lower() == "true":
+        log(f"  !! bootstrap: 직전 발행본 파일 {len(missing)}개 없이 모아요 ({', '.join(missing)}) — 지난 값과 맞춰 보지 못해요 · 첫 실행 한 번만")
+        return missing
+    raise RuntimeError(f"!! 직전 발행본 파일이 작업 폴더에 없어요 ({', '.join(missing)}) — data 브랜치 끝을 받지 못한 실행이에요 "
+                       "('직전 발행본 받기' 단계). 데이터를 받지 않고 멈춰요 (사이트는 그대로 · 첫 실행이면 bootstrap=true)")
+
+
 def read_prev_data(path=OUT):
     try:
         with open(path, encoding="utf-8") as f:
@@ -21684,6 +21710,7 @@ def main():
     if sample:
         log(f"  !! 표본 실행: 국내 종목을 필수 종목 + 시가총액 상위 {sample}개로 줄여요 (DART 호출 아끼기 · 이 결과는 발행하지 않아요 · "
             "관문의 종목 수 검사는 실패하는 게 정상이에요)")
+    prev_files_guard()                    # v17.6 3b: 매일 실행에 직전 발행본(data 브랜치 끝)이 없으면 아무것도 받기 전에 멈춰요
     ph = Phases()
     prev = read_prev_data()
     # 2026-11-21 (#161 리뷰): 같은 날 다시 돌았는데 더 얻은 것이 없으면 3시간 안의 정해진 시각 · 바깥 타이머 실행은 데이터를 모으지 않아요

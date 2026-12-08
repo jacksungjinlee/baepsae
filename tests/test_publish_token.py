@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
-"""2026-11-12 (Jack): 매일 실행의 쓰기 토큰을 git 은 발행하는 두 단계에서만 알아요.
+"""2026-11-12 (Jack): 매일 실행의 쓰기 토큰을 git 은 발행하는 단계에서만 알아요 (v17.6 3b 부터 'data 브랜치에 올리기' 하나 · 그 전에는 둘).
 
 예전에는 actions/checkout 이 토큰을 작업 폴더(.git/config)에 남겨, 그 뒤의 모든 단계가 파일로 읽을 수 있었어요 — 화면 검사
 도구(npm · pip 패키지), 브라우저까지. 변조된 도구 하나가 그 토큰으로 관문을 거치지 않고 main · data 에 푸시할 수 있었어요.
 줄인 것이지 막은 것은 아니에요: 데이터 수집 · 관문 단계는 GitHub API 를 읽으려고 아직 환경으로 토큰을 받아요 (다음 일: 읽기 전용
 작업과 발행 작업 나누기).
 - 두 checkout 모두 persist-credentials: false
-- 토큰은 '커밋 & 푸시' · 'data 브랜치에 올리기' 두 단계의 환경에만 (API 를 읽는 데이터 수집 · 관문 단계는 예전 그대로 자기 환경으로)
-- 두 단계는 영수증 확인 뒤, git 으로 무엇을 쓰기 전에 tools/git_token_auth.sh 를 불러요 (토큰을 찍지 않고, 안 되면 멈춰요)
+- 토큰은 'data 브랜치에 올리기' 단계의 환경에만 (API 를 읽는 데이터 수집 · 관문 단계는 예전 그대로 자기 환경으로). 3b 전에는 main 에
+  커밋하던 '커밋 & 푸시' 도 받았어요 — 그 단계는 없어졌어요. 직전 발행본을 받는 단계(tools/prev_data.sh)는 토큰 없이 읽어요 (공개 저장소).
+- 그 단계는 영수증 확인 뒤, git 으로 무엇을 쓰기 전에 tools/git_token_auth.sh 를 불러요 (토큰을 찍지 않고, 안 되면 멈춰요)
 """
 import base64
 import json
@@ -22,7 +23,7 @@ import yaml
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WF = os.path.join(ROOT, ".github", "workflows", "update-data.yml")
 SCRIPT = os.path.join(ROOT, "tools", "git_token_auth.sh")
-PUBLISH = ("커밋 & 푸시", "data 브랜치에 올리기")
+PUBLISH = ("data 브랜치에 올리기",)                # v17.6 3b: '커밋 & 푸시' 는 없어요 (main 에 데이터를 커밋하지 않아요)
 TOKEN = "ghs_TESTtokenNOTreal0123456789"
 
 
@@ -45,11 +46,12 @@ def test_checkout_never_leaves_the_token_in_the_checkout():
     assert seen == 2                                                          # check · update 두 job
 
 
-def test_only_the_two_publishing_steps_hand_the_token_to_git():
+def test_only_the_publishing_step_hands_the_token_to_git():
     st = jobs()["update"]["steps"]
     names = [name_of(s) for s in st]
-    i_main, i_data = names.index(PUBLISH[0]), names.index(PUBLISH[1])
-    assert i_data == i_main + 1 == len(st) - 1          # 둘은 붙어 있고 마지막 — 그 사이에 토큰이 git 설정에 있는 채로 도는 단계가 없어요
+    assert "커밋 & 푸시" not in names
+    i_data = names.index(PUBLISH[0])
+    assert i_data == len(st) - 1                        # 마지막 단계 — 그 뒤에 토큰이 git 설정에 있는 채로 도는 단계가 없어요
     for s in st:
         run, env = s.get("run") or "", s.get("env") or {}
         if name_of(s) in PUBLISH:
@@ -63,7 +65,7 @@ def test_only_the_two_publishing_steps_hand_the_token_to_git():
         else:
             assert "git_token_auth" not in run and "extraheader" not in run and "x-access-token" not in run, name_of(s)
             assert "git push" not in run and "git commit" not in run, name_of(s)
-    # 토큰을 환경으로 받는 단계: 발행 둘 + GitHub API 를 읽는 둘 (데이터 수집 · 관문) — 그 사이의 화면 검사 단계들은 없음
+    # 토큰을 환경으로 받는 단계: 발행 하나 + GitHub API 를 읽는 둘 (데이터 수집 · 관문) — 그 사이의 화면 검사 단계들 · 직전 발행본 받기는 없음
     with_token = [name_of(s) for s in st if "GITHUB_TOKEN" in (s.get("env") or {})]
     assert with_token == ["데이터 수집", "발행 관문 (validate_data.py)", *PUBLISH]
     # 그 넷 밖의 어떤 단계도 어떤 이름으로든 토큰을 받지 않아요 (env 이름을 바꾸거나 run 안에 바로 써도 걸려요)

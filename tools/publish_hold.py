@@ -17,10 +17,12 @@ are confirmed. Hold only if confirmed coverage is below a floor; set it from las
    국내 종목은 d1 그대로), 그리고 미국 기준일이 같으면 그 날짜 종가 국내 종목이 지난 발행본보다 많을 때 (validate_data.kr_px_count) · 미국 기준일이
    새로우면 그것만으로 발행해요. 아니면 발행하지 않아요 (같은 보류 길). 같은 날 다시 하는 실행은 국내 종가만 채워요 — 미국 마지막 확인 종가(pxc)는
    다시 돌 까닭이 아니고 (already_published.open_closes 의 미국 칸은 늘 0) 다음 새 미국 기준일 발행에서 채워져요 (#161 리뷰 S4).
-'지난 발행본' 은 사이트가 보여 주는 발행본 = data 브랜치의 data.json 이에요 (#161 리뷰 3차 B-M1 · already_published.read_published 와 같은 길 · 그
-브랜치가 아직 없으면 main). main 의 HEAD 가 그보다 새 발행이면 (publishedAt · 지난 발행의 'data 브랜치에 올리기' 가 실패했어요) '같은 날 · 더 낫지 않음' 으로 보류하지 않고
-발행해 data 브랜치를 고쳐요 (잃는 것이 있으면 그대로 보류).
-보류하면: 발행 두 단계 ('커밋 & 푸시' · 'data 브랜치에 올리기') 가 건너뛰어요 (if: steps.hold.outputs.hold != 'true') → main · data 브랜치 · 사이트
+'지난 발행본' 은 사이트가 보여 주는 발행본 = data 브랜치의 data.json 이에요. v17.6 3b 부터 매일 실행은 처음에 받은 data 브랜치 끝의 커밋
+(tools/prev_data.sh · 관문과 같은 커밋) 을 --prev-ref 로 넘겨요 (main 에는 데이터가 없어요). --prev-ref 없이 부르면 (손으로) 예전처럼 data 브랜치를
+읽어요 (#161 리뷰 3차 B-M1 · already_published.read_published 와 같은 길 · 그 브랜치가 없거나 못 읽으면 None). 그 길에서만 main 의 HEAD 도 봐요:
+HEAD 가 그보다 새 발행이면 (publishedAt · 3a 때 지난 발행의 'data 브랜치에 올리기' 가 실패했어요) '같은 날 · 더 낫지 않음' 으로 보류하지 않고
+발행해 data 브랜치를 고쳐요 (잃는 것이 있으면 그대로 보류) — 3b 부터 main 의 HEAD 에는 data.json 이 없어서 이 경우는 생기지 않아요.
+보류하면: 발행 단계 ('data 브랜치에 올리기' · 3b 전에는 '커밋 & 푸시' 도) 가 건너뛰어요 (if: steps.hold.outputs.hold != 'true') → data 브랜치 · 사이트
 그대로. 실행은 실패가 아니라 초록으로 끝나요. 감시에는 중립이에요 (watchdog.is_held_run). 관문 · 화면 검사는 보류해도 그대로 돌아요.
 비교할 수 없으면: 오늘 기록을 못 읽으면 보류하지 않아요 (크게 · 경고 알림 · 관문이 그 파일을 봐요). 오늘 확인 비율을 셀 수 없으면 바닥은 보지 않고
 같은 날 규칙은 그대로 봐요 (크게). bootstrap · 비교 커밋을 받지 못한 시험 실행은 바닥만 봐요 (크게).
@@ -297,8 +299,9 @@ def read_prev(ref="HEAD", run=subprocess.run):
 
 
 def read_live(run=None):
-    """사이트가 보여 주는 발행본 = data 브랜치의 data.json (#161 리뷰 3차 B-M1) — already_published.read_published 와 같은 길 (그 브랜치가 아직 없으면
-    main · 못 읽으면 크게 남기고 None). 반환: (dict 또는 None, 설명)."""
+    """사이트가 보여 주는 발행본 = data 브랜치의 data.json (#161 리뷰 3차 B-M1) — already_published.read_published 와 같은 길 (그 브랜치가 없거나
+    못 읽으면 크게 남기고 None · v17.6 3b 부터 main 에는 데이터가 없어요). 반환: (dict 또는 None, 설명). 매일 실행은 --prev-ref 로 받은 커밋을 써서
+    이 길을 타지 않아요 (손으로 부를 때만)."""
     import already_published as A
     d = A.read_published(run) if run else A.read_published()
     if isinstance(d, dict):
@@ -397,7 +400,7 @@ def summary_md(d, lines, dry, sample=False):
     if sample:
         out.append("- 표본 실행(sample)이에요: 국내 종목을 줄인 실행이라 이 결정은 뜻이 없어요 (실제 실행의 확인 수와 같지 않을 수 있어요).")
     if d.hold:
-        out.append("- '커밋 & 푸시' · 'data 브랜치에 올리기' 는 건너뛰어요 (main · data 브랜치 · 사이트 그대로 · 감시에는 중립). "
+        out.append("- 'data 브랜치에 올리기' 는 건너뛰어요 (data 브랜치 · 사이트 그대로 · 감시에는 중립). "
                    + ("already_published.py 가 발행 안 됨으로 봐서 다음 실행이 다시 해요." if d.kind == "floor"
                       else "확인 못 한 종가가 남아 있으면 다음 실행이 또 해 봐요."))
     return "\n".join(out) + "\n\n"

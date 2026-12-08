@@ -385,7 +385,9 @@ def test_workflow_never_hides_failures():
     assert "continue-on-error" not in text
     steps = wf["jobs"]["update"]["steps"]
     names = [s.get("name") or s.get("uses") for s in steps]
-    order = ["라이브러리 설치", "DART 캐시 불러오기", "데이터 수집", "DART 캐시 저장", "발행 관문 (validate_data.py)", "커밋 & 푸시"]
+    # v17.6 3b: 발행 단계는 'data 브랜치에 올리기' 하나 (main 에 커밋하던 '커밋 & 푸시' 는 없어요 · 그 자리를 이어받아요)
+    order = ["라이브러리 설치", "DART 캐시 불러오기", "데이터 수집", "DART 캐시 저장", "발행 관문 (validate_data.py)", "data 브랜치에 올리기"]
+    assert "커밋 & 푸시" not in names
     idx = [names.index(n) for n in order]
     assert idx == sorted(idx), names                     # 스펙 H 순서
     by = dict(zip(names, steps))
@@ -394,8 +396,8 @@ def test_workflow_never_hides_failures():
         if "always()" in str(st.get("if", "")):
             assert n == "DART 캐시 저장", n
     assert "if" not in by["발행 관문 (validate_data.py)"]          # 관문은 조건 없이 늘 실행
-    assert by["커밋 & 푸시"]["if"].replace(" ", "") == "${{!inputs.dry_run&&steps.hold.outputs.hold!='true'}}"
-    assert 'if [ "$GITHUB_REF" != "refs/heads/main" ]' in by["커밋 & 푸시"]["run"]
+    assert by["data 브랜치에 올리기"]["if"].replace(" ", "") == "${{!inputs.dry_run&&steps.hold.outputs.hold!='true'}}"
+    assert 'if [ "$GITHUB_REF" != "refs/heads/main" ]' in by["data 브랜치에 올리기"]["run"]
     assert "validate_data.py" in by["발행 관문 (validate_data.py)"]["run"]
     # 시험용 입력은 main 에서 거부
     guard = by["입력 확인"]["run"]
