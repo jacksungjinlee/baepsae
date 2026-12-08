@@ -3919,8 +3919,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     2026-11-23 (kept in `tests/fixtures/kr_splits`: 1주당 가액 500 → 100, 신주권상장예정일 2018-10-12 / 2021-04-15) and the
     seed's market lines; receipt `doc: "copy"`. Any Korean row with a ratio in either table (`SPLIT_OVERRIDES` too, review
     N3) needs evidence that passes the three checks (`kr_split_override_checks`), or it is neither added nor changed.
-    **19 more fixed rows (2026-12-09, `tests/test_kr_split_hand_checked.py`)**, by the standing procedure (Jack 2026-11-27,
-    answer 4: "confirm the filing and add it to `KR_SPLIT_OVERRIDES` with its evidence"): 에스앤디 260970 2021-02-01 ×10,
+    **19 more fixed rows (2026-12-09, `tests/test_kr_split_hand_checked.py`)**, by the standing procedure ("confirm the filing and add it to
+    `KR_SPLIT_OVERRIDES` with its evidence", the must-have section above; Jack 2026-11-27, answer 4: "yes, as long as the filing text is cross-checked against the change in share count and the price jump on the effective date"): 에스앤디 260970 2021-02-01 ×10,
     아시아나항공 020560 2021-01-15 ×1/3, 이지바이오 353810 2021-01-07 ×5, 쿠쿠홈시스 284740 2019-05-07 ×5, 풀무원 017810 2019-05-07
     ×10, 버킷스튜디오 066410 2019-01-10 ×1/5, 메가스터디교육 215200 2018-08-29 ×5, 모트렉스 118990 2018-08-22 ×5, 경동제약 011040
     2018-05-15 ×2, 미스토홀딩스 081660 2018-05-09 ×5, HL만도 204320 2018-05-08 ×5, 한국철강 104700 2018-05-04 ×5, KISCO홀딩스
@@ -3928,16 +3928,17 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     024840 2017-01-11 ×1/5, HMM 011200 2016-05-09 ×1/7 and 한온시스템 018880 2016-02-16 ×5. They sat in `splitsKr.nofile` only
     because the reader could not confirm them: 14 decisions DART no longer serves (`gone`, 014), 에스앤디 (KONEX: the split is in
     its 임시주주총회결과, no 주식분할결정: `nodoc`), KBI메탈 (`unread`), and three 감자 the reader took as unequal (`cr`: 아시아나항공,
-    버킷스튜디오, HMM; the filings show the same ratio for every holder, and 감자완료 shows 대주주 80% = 소액주주 80%). On 2026-12-08 a
+    버킷스튜디오, HMM; the filings show the same ratio for every holder: 아시아나항공 대주주 3:1 무상균등감자, HMM 보통주 · 우선주 7:1, and 버킷스튜디오's 감자완료 shows 대주주 80% = 소액주주 80%). On 2026-12-08 a
     person read each decision (OpenDART, or DART's web viewer `dart.fss.or.kr/dsaf001/main.do?rcpNo=…` for the 014 ones) and
     matched its ratio, share counts and listing date (the corrected value of a [기재정정]) against Daum's unadjusted daily
     prices (the seed's own lines) and Yahoo's split record. Each row's note names its receipt numbers; evidence `doc: "copy"`
     with `r` = the filing's ratio; the market numbers equal the seed's lines; the previous close is the last close before the
     trading halt. One date is the market's, not the filing's: HMM's filing says 신주상장예정일 2016-05-06, a temporary public
     holiday (no market that day; Daum has no 05-05 or 05-06 line), so the new share count first traded on 2016-05-09 (the
-    row's date and `dl`). Left in `nofile` on purpose: 한화 000880 2026-08-25 (인적분할), 엔케이젠바이오텍코리아 182400 2025-07-22
+    row's date and `dl`; for this row `dl` is the market's first day on the new count, not the filing's printed 신주상장예정일). Left in `nofile` on purpose: 한화 000880 2026-08-25 (인적분할), 엔케이젠바이오텍코리아 182400 2025-07-22
     (회생 감자 4.75:1 together with new shares to creditors, so the list's 5/6 is not the holders' ratio) and 에브리봇 270660
-    2021-07-28 (a KONEX→KOSDAQ move with an IPO: holders' counts did not change). On the 12-08 publish rebuilt offline, the
+    2021-07-28 (a KONEX→KOSDAQ move with an IPO: holders' counts did not change). Unlike NAVER and 카카오, the 19 filings' text is not committed: each row's note carries
+    the filing's numbers and receipt numbers, so anyone can reopen them on DART. On the 12-09 publish (pxDate 12-08) rebuilt offline, the
     19 rows publish, `nofile` goes 27 → 8, `splitsKr.hold` is unchanged (an override's event is never on it), 2.0 converts a
     holding bought before each event (one bought on the day is unchanged), and the gate adds one warning (**주식 분할 목록 변화**: new non-integer ratio
     042700 ×2.5, which a person has now checked).

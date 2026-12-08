@@ -4,7 +4,7 @@
 공시로 확인하지 못한 분할 (data.json splitsKr.nofile) 중 19건은 DART 가 결정 원문을 주지 않거나 (014 · gone) 자동 판정이 공시를 찾지 못했거나
 (nodoc · unread) 감자를 '차등'으로 잘못 읽은 (cr) 사건이에요. 2026-12-08 에 사람이 결정 원문 (OpenDART · DART 웹 뷰어) 과 다음(Daum) 일별 시세
 (수정하지 않은 값) · 야후의 분할 기록을 맞춰 봤어요: 모두 주주마다 같은 배율로 주식 수가 바뀐 사건이에요. RUNBOOK 의 정해 둔 절차 그대로
-(Jack 2026-11-27 답 4: "confirm the filing and add it to KR_SPLIT_OVERRIDES with its evidence") fetch_data.KR_SPLIT_OVERRIDES 와
+("confirm the filing and add it to KR_SPLIT_OVERRIDES with its evidence" · 근거는 Jack 2026-11-27 답 4: "yes, as long as the filing text is cross-checked against the change in share count and the price jump on the effective date") fetch_data.KR_SPLIT_OVERRIDES 와
 KR_SPLIT_OVERRIDE_EVIDENCE 에 넣었어요. 이 파일이 보는 것:
 - 19줄 모두 표에 있고, 근거의 접수번호가 손으로 확인한 표의 그 번호예요 (근거 글에도 적혀 있어요).
 - 근거의 시세 숫자가 시드 data/kr_splits_seed.csv 의 그 줄과 같고, 실을 때마다 보는 세 확인 (kr_split_override_checks) 과 관문의 영수증
@@ -124,5 +124,8 @@ def test_a_stock_missing_from_todays_list_gets_no_new_row_until_it_is_back(monke
     prev = {"splits": [], "splitsKr": {"v": 2, "rows": [], "nofile": [[t, d, 1 / 7, "cr"]]}}
     rows, info = F.kr_splits_fields(prev, K.kr_rows("005380"), [], None, TODAY, seed=[])
     assert rows == [] and info["new"] == []
+    # 그날은 nofile 에도 없어요 (고정 표의 사건은 목록에 남기지 않아요 · 리뷰 #227 NIT 5): 오늘 목록에 없는 종목은 2.0 이 이미 데이터 없는
+    # 종목으로 빼고 계산하니 줄 없이 옛 주식 수로 세는 일은 없어요. 다시 목록에 들면 아래처럼 그날 줄이 실려요.
+    assert info["nofile"] == []
     rows, info = F.kr_splits_fields(prev, K.kr_rows(t), [], None, TODAY, seed=[])
     assert rows == [[t, d, 1 / 7]] and info["nofile"] == []

@@ -17830,7 +17830,7 @@ KR_SPLIT_OVERRIDES = {
     ("035720", "2021-04-15"): (5.0, "카카오 5:1 액면분할: 주식분할결정 접수 20210225800978 (2026-11-23 DART 원문 · tests/fixtures/kr_splits) 1주당 가액 "
                                     "500원 → 100원 · 신주의 효력발생일 2021-04-14 · 신주권상장예정일 2021-04-15 · 시세: 4월 14일 종가 558,000원 → 기준가 "
                                     "112,000원 (÷ 4.982) · 상장주식수 88,761,861 → 443,809,305 = ×5.000"),
-    # 2026-12-09 (RUNBOOK 의 정해 둔 절차 "confirm the filing and add it to KR_SPLIT_OVERRIDES with its evidence" · Jack 2026-11-27 답 4): 공시로 확인하지
+    # 2026-12-09 (RUNBOOK 의 정해 둔 절차 "confirm the filing and add it to KR_SPLIT_OVERRIDES with its evidence" · 근거는 Jack 2026-11-27 답 4 "yes, as long as the filing text is cross-checked against the change in share count and the price jump on the effective date"): 공시로 확인하지
     # 못한 분할 (splitsKr.nofile) 중 19건 — DART 가 원문을 주지 않거나 (014 · gone) 자동 판정이 공시를 찾지 못했거나 (nodoc · unread) 감자를 '차등'으로
     # 잘못 읽은 (cr) 사건. 2026-12-08 에 사람이 결정 원문 (OpenDART 원문 · DART 웹 뷰어 dart.fss.or.kr/dsaf001/main.do?rcpNo=접수번호) 과 다음 일별 시세
     # (수정하지 않은 값 · 시드의 그 줄과 같아요) · 야후의 분할 기록을 맞춰 봤어요: 모두 주주마다 같은 배율로 주식 수가 바뀐 사건 (액면분할 · 주주 모두 같은
