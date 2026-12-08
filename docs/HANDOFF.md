@@ -8,8 +8,9 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 ## 0. Current state and next steps (updated 2026-12-08 KST — read this first)
 
 **#182 switch-on: repaired Korean price histories, with a line on screen (branch `claude/kr-px-repair-on`, 2026-12-08, PR #223;
-HELD for Jack's yes on the two lines, word for word):** `fetch_data.py` `KR_PX_REPAIR_ON = True`. The 12 stocks the table repairs
-(13 events, list in the #182 paragraph below) leave `krSeries.jump`, so their beta, volatility, 52주 and the other series numbers come
+HELD for Jack's yes on the two lines, word for word):** `fetch_data.py` `KR_PX_REPAIR_ON = True`. The stocks the table repairs
+(on the 12-08 publish 10 stocks, 11 events: 110790's event has left the three-year window, and 009310 was carried on an earlier
+close that day, so it is repaired when its own close comes back; list in the #182 paragraph below) leave `krSeries.jump`, so their beta, volatility, 52주 and the other series numbers come
 back, built on the corrected history. Every repaired stock now carries a screen mark: data.json and corp.json `pxAdj` = [[first bar on
 the new basis, kind]…] and `pxAdjF` = the fields whose window holds a repaired bar (`kr_px_adj_marks` · `mark_px_adj`, right after the
 record, only for a series really repaired today). Backup days (`kr_own_close_step`): a carried or reused stock keeps its marks, and its
@@ -27,7 +28,7 @@ actually on that screen (`src/repair.js` `pxAdjShows`); Korean screens only. **H
 app's `FIX_PX_ADJ_*` in `src/fixnote.jsx` and the pending doc, add the approved rows, rebuild both pages. **Gate:** the warn-only row
 "국내 과거 주가 병합 보정 (krSeries.adj · 경고만)" now also checks the marks against the record and corp.json against data.json
 (`px_adj_mark_problems`) and the `pxd` shape; no FAIL row changed. **Rollback (RUNBOOK "Repairing the broken histories"):** never flip
-the switch off in one go (all 12 would re-enter `krSeries.jump` and `PX_BAD_NEW_FAIL` (10) stops the publish); remove at most 9 table
+the switch off in one go (all of them, 10 today, would re-enter `krSeries.jump` and `PX_BAD_NEW_FAIL` (10) stops the publish); remove at most 9 table
 stocks per KST day instead; no threshold changes. Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
 `tests/test_kr_px_repair_app.py` (new, both apps) and smoke_app `scene_px_adj` ("고친주가": a planted mark when the day's data has none,
 no stock named). **Not covered (no approved wording):** lists (2.0 홈, 내 기준으로 찾기, 포트폴리오 risk; old-app 시장 지도, screener,

@@ -3897,7 +3897,7 @@ KR_PX_REPAIR_ON = True      # 켜면 고친 시계열로 숫자를 만들어요.
 #                            만든 숫자는 화면이 그 까닭을 한 줄로 말해야 해요). 켜는 PR: 고친 종목에 표시 pxAdj 를 달고 (mark_px_adj · data.json
 #                            과 corp.json) 두 앱이 그 숫자 곁에 Jack 이 승인한 줄을 보여요 (src/copy/v2.js co.pxAdj · src/fixnote.jsx FIX_PX_ADJ).
 #                            tests/test_kr_px_repair.py 가 켜진 것과 승인된 두 줄을 같이 지켜요.
-#                            되돌리기: 이 스위치를 한 번에 끄지 않아요 — 고친 종목(12)이 한꺼번에 krSeries.jump 로 돌아와 관문의 PX_BAD_NEW_FAIL
+#                            되돌리기: 이 스위치를 한 번에 끄지 않아요 — 고친 종목(12-08 발행본으로 10)이 한꺼번에 krSeries.jump 로 돌아와 관문의 PX_BAD_NEW_FAIL
 #                            (10) 이 발행을 막아요. 표(KR_PX_REPAIRS)에서 하루에 9종목 이하씩 빼요 (docs/RUNBOOK.md "과거 주가 병합 보정").
 KR_PX_REPAIRS = {
     ("001465", "2024-04-17"): (0.1, None, "split", "KRX 기준가 19,890 = 전날 종가 198,900 × 0.1 (다음 · 네이버 전일 대비) · 상장주식수 215,385 → "

@@ -643,13 +643,13 @@ text in `src/copy/v2.js` and the old app's `src/fixnote.jsx`).
 
 **What users see.** One line per kind of event, under the numbers that rest on a repaired history, on the screens that showed the
 pxBad line before:
-- share event (병합 · 감자 · 분할, `k` merge · reduce · split): "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시
+- share event (병합 · 감자 · 분할, `k` merge · split): "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시
   계산했어요."
 - 무상증자 권리락 (`k` bonus): "{date}에 무상증자로 주가 기준이 바뀌어서 그 전 주가는 지금 기준으로 다시 계산했어요."
 - `{date}` is the event's first bar on the new basis, written like every other past date in the app ("8월 28일" this year, "2025년
   3월 6일" before). Two events of one kind on one stock (012170: 2025-03-06 and 2026-08-28) give one line with the later date; a
   share event and a 무상증자 on one stock give two lines, oldest first.
-- 2.0: the company page header, under the 52주 bar (all tabs); 비교하기 under 연 변동성 (or under the beta band when volatility is
+- 2.0: the company page header, under the 52주 bar (all tabs); 두 종목 비교 under 연 변동성 (or under the beta band when volatility is
   not shown). 예전 뱁새: 기업분석 under the β line, 기업 비교 (card and table), and the 종목 고르기 row's open detail under the 52주
   block. Korean screens only; English screens and the lists (홈, 내 기준으로 찾기, 포트폴리오 risk, 시장 지도, the screener) have no line
   (no approved wording yet).
@@ -670,7 +670,7 @@ the switch off contributes nothing. Entries of stocks no longer published are dr
 
 **Rollback — never switch off in one go (#182 review, Fable S2; plan in the switch-on PR).** Once ON, the repaired stocks are out
 of `krSeries.jump`. Turning `KR_PX_REPAIR_ON` off again (or a bug that makes the repair raise for every table stock in one run) puts
-all of them (12 today) back into `krSeries.jump` at once, and the FAIL row "새로 생긴 과거 주가 기록 오류 종목 수 (10종목 이상이면
+all of them (10 on the 12-08 publish, up to 12) back into `krSeries.jump` at once, and the FAIL row "새로 생긴 과거 주가 기록 오류 종목 수 (10종목 이상이면
 실패)" (`PX_BAD_NEW_FAIL`) then stops the publish: the site keeps the previous day's data. The plan, without changing any gate
 threshold:
 - To undo the repair, remove entries from `KR_PX_REPAIRS` in a PR, **at most 9 stocks per KST day** (one publish in between), until
