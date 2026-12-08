@@ -9,6 +9,9 @@
 3. DART 가 멈추면 (상태 020 하루 한도 · 011 키 · 연결 끊김) 무상증자 루프도 분할 루프처럼 그 뒤로 묻지 않아요 (진짜 DartClient · HTTP 만 가짜).
 4. 무상증자 루프는 예전처럼 DART 를 켠 보관본 실행에서만 (DART 꺼짐 · dart=full · 빈 보관본으로 시작 · 같은 날 다시 도는 실행은 0회).
 5. 무상증자의 '없음' · '맞지 않음' 판정은 몇 건이든 nofile · runNew ('한 실행에 새로 생긴 … 16건 이상이면 실패' 줄) 에 들지 않아요.
+6. (#228 1차 리뷰 M1) 오늘 이 보관본의 DART 호출이 DART_LATE_DAY_STOP (10,000) 을 넘었으면 무상증자는 예전 몫만 (분할이 남긴 호출) · 수를 읽지 못해도
+   그 쪽으로 · 크게. 같거나 아래면 자기 100. 분할 루프는 그대로.
+7. (#228 1차 리뷰 M4) 무상증자 루프는 시작부터 KR_BONUS_DART_MAX_SEC (600초) 가 지나면 그 뒤 후보를 묻지 않고 기다림으로 (가짜 시계 · 기다리지 않아요).
 """
 import json
 import os
@@ -276,3 +279,123 @@ def test_bonus_no_verdicts_never_reach_nofile_or_runnew_with_the_bigger_budget(m
         rep = B.Rep()
         V.check_kr_split_nofile(rep, {"splits": [], "splitsKr": info, "stocks": kr}, [], TODAY, None)
         assert {x[0]: x for x in rep.rows}[V.KR_NOFILE_RUN_ROW][1] is True                 # 15건: 통과 (무상증자 49건이 더해지지 않아요)
+
+
+# ── 6. 오늘 DART 호출이 많은 날: 무상증자는 예전 몫만 (#228 1차 리뷰 M1) ───────────────────────────────────────────────────────────
+BUSY = "!! 한국 무상증자: 오늘 DART 호출이 많아 무상증자는 분할이 남긴 만큼만 물어요"
+
+
+@pytest.mark.parametrize("n, cap", [(F.DART_LATE_DAY_STOP + 1, 10), (F.DART_LATE_DAY_STOP, 100), (0, 100), (None, 100)])
+def test_a_busy_dart_day_gives_the_bonus_loop_exactly_mains_leftover(monkeypatch, n, cap):
+    """보관본 meta.dartDay 에 적힌 오늘의 DART 호출 (늘어난 창이 쉬는 것과 같은 수) 이 10,001 이면: 분할은 그대로 40 / 50 · 무상증자는 main 처럼 분할이
+    남긴 10 에서 (후보 하나에 4 가 남아야 물어요) 4건 · 8회 · 56건 기다림 · splitsKr.bonus.cap 10 · 로그가 크게 (수와 함께). 10,000 · 0 · 적힌 것 없음은
+    자기 100 (49건 · 98회 · 그 줄 없음)."""
+    log = B.Log(monkeypatch)
+    sp, bs = split_seed(50), bonus_seed(60)
+    kr = B.kr_rows(*[x["t"] for x in sp], *[c["t"] for c in bs])
+
+    def run(day_n):
+        fake = two_calls()
+        monkeypatch.setattr(F, "kr_bonus_dart", fake)
+        cl = client(50, 60)
+        if day_n is not None:
+            cl.meta["dartDay"] = {"d": TODAY.isoformat(), "n": day_n}
+        return cl, F.kr_splits_fields(None, kr, [], cl, TODAY, seed=sp, px_date=PX, bseed=bs)[1], fake
+    cl0, info0, _f0 = run(None)
+    log.lines.clear()
+    cl, info, fake = run(n)
+    b = info["bonus"]
+    assert cl.calls[:40] == cl0.calls[:40] and not any(is_bonus_call(x) for x in cl.calls[:40])     # 분할 루프는 그대로
+    assert {k: info[k] for k in SPLIT_KEYS} == {k: info0[k] for k in SPLIT_KEYS} and info["calls"] == 40 and info["cap"] == 50
+    assert b["cap"] == cap
+    if cap == 10:
+        # main (#205 리뷰 B1): used 40 부터 한도 50 → 40 · 42 · 44 · 46 에서 묻고 48 에서 멈춰요 = 0 부터 한도 10 과 같은 4건 · 8회
+        assert b["calls"] == 8 and fake.seen == [f"2{i:05d}" for i in range(4)] and b["read"] == {"n": 4, "no": 4} and b["wait"] == 56
+        assert log.has(BUSY, f"DART 호출 {n:,}회", f"기준 {F.DART_LATE_DAY_STOP:,}", "분할 40 / 한도 50회 → 무상증자 한도 10회 (평소 100)")
+        assert log.has("한국 분할 · 무상증자 DART 새 호출 (두 한도는 따로 세요): 분할 40 / 한도 50회 · 무상증자 8 / 한도 10회 · 합 48 / 60회")
+    else:
+        assert b["calls"] == 98 and len(fake.seen) == 49 and b["wait"] == 11 and not log.has("오늘 DART 호출")
+
+
+@pytest.mark.parametrize("stored, cap, calls", [(F.DART_LATE_DAY_STOP - 5, 100, 98), (F.DART_LATE_DAY_STOP - 4, 45, 42)])
+def test_the_day_count_is_the_real_clients_day_calls_including_this_runs_calls(monkeypatch, tmp_path, stored, cap, calls):
+    """진짜 DartClient (HTTP 만 가짜): 오늘의 수 = 보관본에 적힌 수 + 이 실행이 이미 부른 수 (분할 5회) — DART_LATE_DAY_STOP 이 보는 day_calls() 그대로.
+    9,995 + 5 = 10,000 이면 자기 100 (49건 · 98회) · 9,996 + 5 = 10,001 이면 분할이 남긴 45 (21건 · 42회)."""
+    log = B.Log(monkeypatch)
+    cl, _sent = real_client(tmp_path, monkeypatch, 10 ** 9, "020", n_split=5)
+    cl.meta["corpMap"].update({f"2{i:05d}": f"7{i:07d}" for i in range(60)})
+    cl.meta["dartDay"] = {"d": TODAY.isoformat(), "n": stored}
+    fake = two_calls()
+    monkeypatch.setattr(F, "kr_bonus_dart", fake)
+    sp, bs = split_seed(5), bonus_seed(60)
+    _rows, info = F.kr_splits_fields(None, B.kr_rows(*[x["t"] for x in sp], *[c["t"] for c in bs]), [], cl, TODAY, seed=sp, px_date=PX, bseed=bs)
+    assert info["calls"] == 5 and info["bonus"]["cap"] == cap and info["bonus"]["calls"] == calls and len(fake.seen) == calls // 2
+    assert log.has(BUSY, f"DART 호출 {F.DART_LATE_DAY_STOP + 1:,}회") == (cap == 45)
+    assert cl.day_calls()["n"] == stored + 5 + calls and not cl.fatal
+
+
+@pytest.mark.parametrize("bad", ["text", "raises"])
+def test_an_unreadable_day_count_takes_the_safe_side(monkeypatch, bad):
+    """오늘의 수를 읽지 못하면 (이상한 값 · day_calls 가 오류) 안전한 쪽: 예전 몫 (분할이 남긴 10 → 8회) · 크게. 무상증자 단계가 오류로 멈춘 날의
+    splitsKr.bonus.cap 도 그 실행의 한도 (10). DART 를 묻지 않는 실행 (같은 날 다시) 은 수를 보지 않고 한도 그대로 (0회)."""
+    log = B.Log(monkeypatch)
+    monkeypatch.setattr(F, "kr_bonus_dart", two_calls())
+    sp, bs = split_seed(50), bonus_seed(60)
+    kr = B.kr_rows(*[x["t"] for x in sp], *[c["t"] for c in bs])
+
+    def busy():
+        cl = client(50, 60)
+        if bad == "text":
+            cl.meta["dartDay"] = {"d": TODAY.isoformat(), "n": "많이"}
+        else:
+            cl.day_calls = lambda: 1 / 0
+        return cl
+    info = F.kr_splits_fields(None, kr, [], busy(), TODAY, seed=sp, px_date=PX, bseed=bs)[1]
+    assert info["calls"] == 40 and info["bonus"]["cap"] == 10 and info["bonus"]["calls"] == 8
+    assert log.has("!! 한국 무상증자: 오늘 DART 호출 수를 읽지 못해 (" + ("ValueError" if bad == "text" else "ZeroDivisionError"),
+                   "분할 40 / 한도 50회 → 무상증자 한도 10회 (평소 100)")
+    monkeypatch.setattr(F, "_kr_bonus_fields", lambda *a, **k: 1 / 0)
+    info = F.kr_splits_fields(None, kr, [], busy(), TODAY, seed=sp, px_date=PX, bseed=bs)[1]
+    assert info["bonus"]["src"] == "err" and info["bonus"]["cap"] == 10
+    log.lines.clear()
+    same = busy()
+    same.no_call = "같은 날 다시"
+    info = F.kr_splits_fields(None, kr, [], same, TODAY, seed=sp, px_date=PX, bseed=bs)[1]
+    assert info["bonus"]["cap"] == 100 and same.calls == [] and not log.has("오늘 DART 호출")
+
+
+# ── 7. 무상증자 루프의 시간 상한 (#228 1차 리뷰 M4) ─────────────────────────────────────────────────────────────────────────────
+def slow_lookups(step):
+    """(가짜 시계, kr_bonus_dart 대신) — 후보 하나를 물을 때마다 시계가 step 초 가요 (DART 2회 · '없음')."""
+    now = [0.0]
+    inner = two_calls()
+
+    def slow(cl, corp, c, today, pref=False):
+        now[0] += step
+        return inner(cl, corp, c, today, pref)
+    slow.seen = inner.seen
+    return (lambda: now[0]), slow
+
+
+@pytest.mark.parametrize("step", [30, 10])
+def test_the_bonus_loop_stops_asking_after_its_time_limit(monkeypatch, step):
+    """후보 하나에 30초면: 0 · 30 · … · 600초에 물은 21건 (42회) 뒤 630초 > 600 이라 그 뒤 39건은 묻지 않고 기다림 (한도 100 이 남아도 · 판정이 아니에요) ·
+    로그가 크게 (지난 시간 · 센 수). 10초면 490초에 한도가 먼저 (49건 · 98회 · 그 줄 없음). 분할은 그대로 40 / 50 (시간 상한이 없어요)."""
+    log = B.Log(monkeypatch)
+    assert F.KR_BONUS_DART_MAX_SEC == 600
+    clk, slow = slow_lookups(step)
+    monkeypatch.setattr(F, "kr_bonus_dart", slow)
+    sp, bs = split_seed(50), bonus_seed(60)
+    cl = client(50, 60)
+    _rows, info = F.kr_splits_fields(None, B.kr_rows(*[x["t"] for x in sp], *[c["t"] for c in bs]), [], cl, TODAY, seed=sp, px_date=PX, bseed=bs,
+                                     bonus_clock=clk)
+    b = info["bonus"]
+    assert info["calls"] == 40 and info["wait"] == 10 and b["cap"] == 100
+    if step == 30:
+        assert slow.seen == [f"2{i:05d}" for i in range(21)] and b["calls"] == 42 and b["read"] == {"n": 21, "no": 21} and b["wait"] == 39
+        assert sorted(x[0] for x in info["hold"] if x[2] == "bwait") == [f"2{i:05d}" for i in range(21, 60)]   # 보유 종목 빼기 목록에 그대로
+        assert log.has("!! 한국 무상증자 — DART 확인이 시간 상한 600초를 넘어 (630초)", "새로 물은 판정 21", "DART 새 호출 42 / 한도 100회",
+                       "묻지 못한 후보 39개는 기다림으로 다음 실행에")
+        assert log.has("분할 40 / 한도 50회 · 무상증자 42 / 한도 100회")
+    else:
+        assert len(slow.seen) == 49 and b["calls"] == 98 and b["wait"] == 11 and not log.has("시간 상한")

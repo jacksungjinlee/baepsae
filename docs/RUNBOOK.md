@@ -4289,7 +4289,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   carried.
 - **DART calls.** Only in DART-on runs that are not full-DART (`dart=cache`, a cache that was not empty at start, and not a
   rerun for the same price date that skips DART, `no_call`), at most `KR_SPLIT_DART_PER_RUN` = 50 new calls a run (무상증자 lookups
-  have their own 100 since #TBD, see 무상증자 → DART calls). Order:
+  have their own 100 since #228, see 무상증자 → DART calls). Order:
   today's candidates (KRX lists, Daum), candidates carried from earlier runs (`splitsKr.pend`, so a new event is never lost
   after the KRX list window or the one Daum look: candidates with no verdict yet, held fraction rows so they publish when the
   switch is turned on, and "no" verdicts under 120 days old so the 14-day re-ask still happens; at most 500, loud line if
@@ -4320,7 +4320,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   Holdings above; `holdErr` only on a day part of it was carried),
   and since #205 `bonus` (무상증자: `v` 1, `on`, `src`, `new` (only rows actually published in `splits` today), `held`/`heldN` `[code, A, r, off | tau | frac | rc | dup]`
   (`odd` until 2026-12-03; `rc` and `dup` since 2026-12-04), `rec` (their receipts),
-  `out`/`outN` `[code, A, reason, B]`, `fail`/`failN`, `wait`, `late`, `calls` (the bonus loop's), `cap` (the bonus loop's own budget, 100; since #TBD),
+  `out`/`outN` `[code, A, reason, B]`, `fail`/`failN`, `wait`, `late`, `calls` (the bonus loop's), `cap` (the bonus loop's budget that run: 100, or what the split loop left of its 50 on a busy DART day; since #228),
   `read {n, no}`, `pend` `[code, A, close, base, B, shares before, after, next
   trading day, the one after]`, `seed`, `cand`). Stocks: `spNo` · `spNoF` (data.json and corp.json). Top level since 2026-12-03:
   `splitBlank` (above).
@@ -4410,7 +4410,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     file, but not its cache entry, which does not keep the listing date or the share counts. **The split loop is exactly #186's** (review
     round 1, B1: a reserve for bonus lookups cut the split verdicts a run sees and so weakened the FAIL row "한 실행에 새로 생긴 …
     (16건 이상이면 실패)"): it may use all 50, with the same calls in the same order and the same stopping point whether or not there
-    are bonus candidates. **Since #TBD (2026-12-09, Jack's Q1) the bonus loop has its own budget**, `KR_BONUS_DART_PER_RUN` = 100 new
+    are bonus candidates. **Since #228 (2026-12-09, Jack's Q1) the bonus loop has its own budget**, `KR_BONUS_DART_PER_RUN` = 100 new
     calls a run, counted from 0 after the split loop has finished (`splitsKr.calls` and `cap` are the split loop's, as before;
     `bonus.calls` and `bonus.cap` the bonus loop's; a lookup is asked only while `KR_BONUS_ONE_MAX` = 4 calls are left; a `late`
     candidate holds nothing). Until then it used only what the split loop left: 6–8 calls (3–4 lookups) a run, so the 132 bonus
@@ -4425,10 +4425,31 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     `· 한국 분할 · 무상증자 DART 새 호출 (두 한도는 따로 세요): 분할 40 / 한도 50회 · 무상증자 98 / 한도 100회 · 합 138 / 150회`
     (`!!` and the reason when DART stopped during the step). At most 150 new calls a run from the two loops, about 300 a day on two
     DART-on runs, against OpenDART's 20,000 a day (`DART_DAY_LIMIT`). The gate's text row is unchanged (it shows the split loop's
-    calls/cap). History: #205's numbers on the 11-28 data with every DART answer "없음" (the reviewer's simulation): `runNew` and
-    `nofile` identical to main's run by run (run 1: 26 on both), the split backfill the same 24 runs, the bonus lookups 6–7 calls a run.
-    Re-asks follow #186's rules (a "no" after 14 days while the listing is under 120 days old; `unread` · `pages` every 30 days, and
-    only behind every candidate never asked).
+    calls/cap).
+    - **Busy DART day (#228 review round 1, M1):** a full-DART day uses about 16,000 calls before any cache run, and the bonus
+      lookups run before the disclosure step, so the extra calls of later cache runs could reach the daily limit (status 020 →
+      `raise_if_fatal` → nothing publishes that KST day). So when today's DART count for this cache (`client.day_calls()`, the
+      same count the late-filing window checks against `DART_LATE_DAY_STOP` = 10,000) is above 10,000 when the split loop has
+      finished, the bonus loop gets only main's share: what the split loop left of its 50 (`kr_bonus_day_cap`; never more than
+      its own 100). The log says so loudly (`!! 한국 무상증자: 오늘 DART 호출이 많아 무상증자는 분할이 남긴 만큼만 물어요 — …` with the
+      day's count, the split calls and the budget used), `bonus.cap` shows that budget, and the rest waits for the next run (not
+      a verdict). If the count cannot be read, the same safe side, with its own loud line. At or below 10,000: the full 100. The
+      split loop is not touched either way.
+    - **Time limit (#228 review round 1, M4):** the bonus loop stops asking after `KR_BONUS_DART_MAX_SEC` = 600 seconds from its
+      start (normally 100 calls take 1–2 minutes; one DART request may take up to 25 seconds). The candidates not yet asked wait
+      for the next run, as when the budget runs out (not a verdict), with a loud line `!! 한국 무상증자 — DART 확인이 시간 상한
+      600초를 넘어 (…초) 그 뒤로는 묻지 않았어요: …` giving the elapsed time, the lookups and calls made, and how many wait.
+    - **What the bigger budget does not do:** a candidate that is checked leaves `splitsKr.hold` only if it becomes a row.
+      Confirmed events held for a person (`bheld`, e.g. τ above 5%: on 12-09, 3 of the 6 confirmed) and events the filings do not
+      confirm (`bout`, kept by `KR_HOLD_KEEP`) stay on the hold list, so the list falls only by the new bonus rows, the
+      held-for-a-person count grows, and those hand checks pile up (the τ check above; there is no path yet to publish one after
+      a person checks it, see "Publishing a held `tau` event" below). Users see no change from those: such holdings are still
+      left out with #213's line.
+    - History: #205's numbers on the 11-28 data with every DART answer "없음" (the reviewer's simulation): `runNew` and
+      `nofile` identical to main's run by run (run 1: 26 on both), the split backfill the same 24 runs, the bonus lookups 6–7 calls
+      a run.
+    - Re-asks follow #186's rules (a "no" after 14 days while the listing is under 120 days old; `unread` · `pages` every 30 days,
+      and only behind every candidate never asked).
   - **Errors stay inside the bonus step**: if it stops on an error of ours, the split step goes on as usual, today's KRX and Daum
     bonus candidates and the previous publish's are carried in `bonus.pend` (`bonus.src` err, loud log line), and the calls it made
     before stopping are counted in `bonus.calls`.

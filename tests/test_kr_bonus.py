@@ -365,10 +365,9 @@ def _both(codes=("183300", "084010", "196170")):
     return cl
 
 
-def test_budget_split_loop_is_exactly_186_and_bonus_has_its_own_budget(monkeypatch):
-    """1차 리뷰 B1 (둘 다): 무상증자는 분할의 한도를 떼어 두지 않아요 — 분할 루프는 #186 과 똑같이 50 까지 (호출 · 판정 · nofile · runNew 가 무상증자 후보가
-    없을 때와 같아요) · 물을 수 없는 (late) 후보도 한도를 잡지 않아요. 2026-12-09 (Jack 의 Q1): 무상증자는 분할이 남긴 호출이 아니라 자기 한도
-    (KR_BONUS_DART_PER_RUN 100) 를 써요 — 예전 줄 '합은 50 을 넘지 않아요' 는 분할 50 · 무상증자 100 따로예요 (tests/test_kr_bonus_budget.py)."""
+def test_budget_split_loop_is_exactly_186_and_bonus_takes_the_leftover(monkeypatch):
+    """1차 리뷰 B1 (둘 다): 무상증자는 한도를 떼어 두지 않아요 — 분할 루프는 #186 과 똑같이 50 까지 (호출 · 판정 · nofile · runNew 가 무상증자 후보가 없을 때와
+    같아요) · 무상증자는 분할이 남긴 호출만 · 합은 50 을 넘지 않아요 · 물을 수 없는 (late) 후보도 한도를 잡지 않아요."""
     Log(monkeypatch)
     sp, kr = _split_seed(), kr_rows(*[f"1{i:05d}" for i in range(40)], "183300", "084010", "196170")
 
@@ -381,7 +380,7 @@ def test_budget_split_loop_is_exactly_186_and_bonus_has_its_own_budget(monkeypat
     # 2026-12-03 (스위치 켬): 무상증자 줄 둘이 더해질 뿐 분할의 줄 · 호출 · 판정 · nofile · runNew 는 그대로예요
     assert b["new"] == [["183300", "2026-05-26", 2.0], ["196170", "2026-08-05", 1.3]]
     assert with_b == without and [x for x in rows_b if x not in b["new"]] == rows_0 and len(rows_b) == len(rows_0) + 2 and b0["calls"] == 0
-    assert with_b["calls"] <= 50 and 0 < b["calls"] <= 100
+    assert with_b["calls"] + b["calls"] <= 50 and 0 < b["calls"] <= 50 - with_b["calls"]
     late, bl, _ = run([{**seed_of("183300", "2026-05-26"), "dl": "2026-12-01"} | {}])     # 상장일이 가격 날짜 뒤 (다음 발행)
     assert late == without and bl["calls"] == 0
 
