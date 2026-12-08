@@ -405,7 +405,7 @@ def test_run_one_runnew_pin_against_main(monkeypatch):
     main_like, branch = run(None), run(SEED)
     assert branch["runNew"] == main_like["runNew"] and branch["calls"] == main_like["calls"] and branch["nofile"] == main_like["nofile"]
     assert len(branch["runNew"]) >= V.KR_SPLIT_NOFILE_RUN_FAIL                   # 이 모의에서 실패 줄이 그대로 막아요
-    assert branch["bonus"]["calls"] + branch["calls"] <= 50 and branch["bonus"]["out"] and branch["nofile"] == main_like["nofile"]
+    assert branch["calls"] <= 50 and branch["bonus"]["calls"] <= 100 and branch["bonus"]["out"] and branch["nofile"] == main_like["nofile"]
     row = {}
     rep = Rep()
     V.check_kr_split_nofile(rep, {"splits": [], "splitsKr": branch, "stocks": kr}, [], TODAY, None)
@@ -780,12 +780,12 @@ def test_unread_rereads_wait_behind_never_asked_candidates(monkeypatch):
     fresh = {**seed_of("196170", "2026-08-05")}
     cl = real_dart("183300", "196170")
     cl.entries[f"{CORP['183300']}|{F.KR_BONUS_TAG}|2026-05-26"] = {"st": "000", "at": "2026-10-01", "d": {"v": "no", "code": "unread", "note": ""}}
-    rows, info = F.kr_splits_fields(None, kr_rows("183300", "196170"), [], cl, TODAY, seed=[], px_date="2026-11-27", per_run=4, bseed=[old, fresh])
+    rows, info = F.kr_splits_fields(None, kr_rows("183300", "196170"), [], cl, TODAY, seed=[], px_date="2026-11-27", bonus_per_run=4, bseed=[old, fresh])
     asked = {p["corp_code"] for ep, p in cl.calls}
     assert asked == {CORP["196170"]} and info["bonus"]["wait"] == 0                # 한도 4: 처음 묻는 후보만 · unread 는 보관본 판정 그대로
     cl2 = real_dart("183300", "196170")
     cl2.entries = dict(cl.entries)
-    F.kr_splits_fields(None, kr_rows("183300", "196170"), [], cl2, TODAY, seed=[], px_date="2026-11-27", per_run=4, bseed=[old, fresh])
+    F.kr_splits_fields(None, kr_rows("183300", "196170"), [], cl2, TODAY, seed=[], px_date="2026-11-27", bonus_per_run=4, bseed=[old, fresh])
     assert {p["corp_code"] for ep, p in cl2.calls} == {CORP["183300"]}            # 다음 실행: 남은 한도로 다시 읽어요
 
 
