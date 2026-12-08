@@ -18613,6 +18613,11 @@ KR_BONUS_LIST_BACK = 200        # 권리락 날 앞 이 날수부터 공시를 �
 KR_BONUS_LIST_AFTER = 30        # 상장일 뒤 정정 공시까지
 KR_BONUS_LIST_PAGES = 2         # 주요사항보고서(B001) 목록 100건짜리 쪽 수 상한 (넘으면 'pages')
 KR_BONUS_ONE_MAX = KR_BONUS_LIST_PAGES + 2   # 후보 하나의 호출 수 상한 (목록 + fricDecsn + pifricDecsn)
+# 무상증자 확인의 실행당 새 DART 호출 상한 (2026-12-09 · Jack 의 Q1): 분할의 KR_SPLIT_DART_PER_RUN (50) 과 따로 세요 — 예전에는 분할이 남긴 호출만 써서
+# (#205 리뷰 B1) 한 실행에 6 ~ 8회 (판정 3 ~ 4건) 였어요. 분할 루프는 그대로 먼저 돌고 (같은 호출 · 같은 차례 · 같은 멈춤), 무상증자는 그 뒤 이 한도로
+# 0 부터 세요. 같은 실행 조건 (can_call: dart=cache · 빈 보관본으로 시작하지 않음 · no_call 아님) · 하루 한도 (상태 020 등 DART_FATAL · 연결 끊김) 에서
+# 멈추는 것도 분할과 같아요. 무상증자 판정은 nofile · runNew ('한 실행에 16건' 실패 줄) 에 들지 않아요 (_kr_bonus_fields)
+KR_BONUS_DART_PER_RUN = 100
 KR_BONUS_PEND_MAX = 200         # 이어 둘 무상증자 후보 상한
 KR_BONUS_ROWS_ON = True         # 확인한 무상증자를 splits 에 싣는지 — Jack 2026-12-03 답 8 로 기록 시트의 무상증자 줄을 승인해 켰어요 (위 · 끄는 법 RUNBOOK)
 KR_BONUS_HELD_WHY = {"off": "KR_BONUS_ROWS_ON 이 꺼져 있어 싣지 않아요",
@@ -18973,10 +18978,11 @@ def kr_prev_bonus(prev):
     return out
 
 
-def kr_bonus_carry(prev, today_cands=()):
+def kr_bonus_carry(prev, today_cands=(), cap=None):
     """무상증자 확인이 멈춘 날 (분할 단계째 멈췄거나 무상증자 쪽만 멈췄거나): 오늘 찾은 후보 (목록 파일 · 다음 · 1차 리뷰 Opus S6: 다음 날에는 주식 수가
     지난 발행본과 같아 다음을 다시 읽지 않아요) 와 지난 발행본 splitsKr.bonus 의 이어 둔 후보를 모양이 맞는 것만 pend 에 이어요 (잃지 않게). 싣지 않은
-    확인 (held · rec) 은 잇지 않아요 — 시드의 것은 다음 실행이 보관본의 판정으로 다시 만들고, 오늘 찾은 것은 pend 에 있어요."""
+    확인 (held · rec) 은 잇지 않아요 — 시드의 것은 다음 실행이 보관본의 판정으로 다시 만들고, 오늘 찾은 것은 pend 에 있어요.
+    cap: 그 실행의 무상증자 한도 (None = KR_BONUS_DART_PER_RUN · splitsKr.bonus.cap · 분할의 splitsKr.cap 과 따로)."""
     try:
         seen, pend = set(), []
         for c in [c for c in today_cands or () if isinstance(c, dict) and c.get("k") == "bonus"] + kr_prev_bonus(prev):
@@ -18988,7 +18994,7 @@ def kr_bonus_carry(prev, today_cands=()):
         log(f"  !! 한국 무상증자: 지난 발행본의 이어 둔 후보를 잇지 못했어요 ({type(e).__name__}) — 다음 실행에 목록 파일 · 다음 · 시드로 다시 찾아요")
         pend = []
     return {"v": 1, "on": KR_BONUS_ROWS_ON, "src": "err", "new": [], "held": [], "heldN": 0, "rec": [], "out": [], "outN": 0, "fail": [], "failN": 0,
-            "wait": 0, "calls": 0, "read": {"n": 0, "no": 0}, "pend": pend, "seed": 0, "cand": 0}
+            "wait": 0, "calls": 0, "cap": KR_BONUS_DART_PER_RUN if cap is None else cap, "read": {"n": 0, "no": 0}, "pend": pend, "seed": 0, "cand": 0}
 
 
 def _kr_bonus_todo(bcands, bpend0, bseed, prev_rows, cap_of, keep_from, today):
@@ -19048,7 +19054,8 @@ def _kr_people_first(xs, held):
 
 
 def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, upto, show, keep_from):
-    """무상증자 후보를 DART 로 확인 (_kr_splits_fields 안에서 분할 다음에 · 분할이 남긴 호출만 써요: used = 분할이 쓴 호출 · 합은 per_run 안) →
+    """무상증자 후보를 DART 로 확인 (_kr_splits_fields 안에서 분할 다음에 · 2026-12-09 Jack 의 Q1: 자기 한도 per_run = KR_BONUS_DART_PER_RUN 을 써요 —
+    분할의 한도와 따로 · used = 이 루프 전에 이 한도에서 쓴 호출 (부르는 쪽은 0) · 예전에는 분할이 남긴 호출만 (used = 분할이 쓴 호출)) →
     (used, 새 줄 [[코드, 권리락 날, r]], 영수증 [[코드, 날짜, r, "bonus", 접수번호, fric|pifric, 세 확인]], splitsKr.bonus, 새 줄의 후보 {(코드, 날짜): 후보}).
     줄은 KR_BONUS_ROWS_ON 일 때만 (2026-12-03 Jack 답 8 로 켬) · 깨끗하지 않은 배율도 (Jack 답 3: 관문이 그 영수증으로 받아요). 판정이 '없음' · 맞지
     않음이어도 nofile · runNew 에는 넣지 않아요 (공시로 확인하지 못한 권리락은 줄 없이 크게 남겨요).
@@ -19209,7 +19216,7 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
     info = {"v": 1, "on": KR_BONUS_ROWS_ON, "src": "off" if client is None else ("dart" if can_call else "cache"),
             "new": sorted(new), "held": _kr_people_first(held, held), "heldN": len(held), "rec": _kr_people_first(held_rec, held),
             "out": _kr_recent(out), "outN": len(out), "fail": _kr_recent(fail), "failN": len(fail), "wait": len(wait),
-            "calls": used - calls0, "read": {"n": asked, "no": asked_no}, "pend": [kr_bonus_row_of(c) for c in allp][:KR_BONUS_PEND_MAX],
+            "calls": used - calls0, "cap": per_run, "read": {"n": asked, "no": asked_no}, "pend": [kr_bonus_row_of(c) for c in allp][:KR_BONUS_PEND_MAX],
             "seed": sum(1 for c in btodo if c.get("src") == "seed"), "cand": sum(1 for c in btodo if c.get("src") not in ("seed", "pend"))}
     # 2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold) 의 무상증자 몫 — 모든 줄 (data.json 의 wait 는 수 · held · out 은 30줄뿐이에요) [[출처, 코드, 권리락 날]].
     # 부르는 쪽 (_kr_splits_fields) 이 꺼내요 (splitsKr.bonus 에는 싣지 않아요)
@@ -19224,7 +19231,7 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
     loud = bool(fail or nofil or taus or rcs or (wait and not can_call))
     log(f"{'  !! ' if loud else '· '}한국 무상증자: 확인 {len(new) + len(held):,} (새 줄 {len(new):,} · 싣지 않음 {len(held):,}"
         + (": " + " · ".join(f"{KR_BONUS_HELD_WHY[k]} {n:,}" for k, n in by_held.most_common()) if held else "") + ")"
-        + f" · 후보 {len(btodo):,} · 판정 보관본 {cached:,} · DART 새 호출 {used - calls0:,}회 (분할과 함께 한도 {per_run:,})"
+        + f" · 후보 {len(btodo):,} · 판정 보관본 {cached:,} · DART 새 호출 {used - calls0:,}회 (무상증자 한도 {per_run:,} · 분할 한도와 따로)"
         + (f" · 확인 기다림 {len(wait):,}" if wait else "") + (f" · 가격 날짜 뒤라 다음 발행에 {len(late):,}" if late else "")
         + (" · 새 줄: " + ", ".join(f"{show(x)} ×{x[2]:g}" for x in new[:KR_SPLIT_SHOW]) if new else "")
         + (" · 확인했지만 싣지 않음: " + ", ".join(f"{show(x)} ×{x[2]:g} ({x[3]})" for x in _kr_recent(held)[:KR_SPLIT_SHOW]) if held else ""))
@@ -19257,6 +19264,26 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
         log("  !! 한국 무상증자 — " + msg)
         gh_warning("한국 무상증자: 새 DART 판정 대부분이 확인되지 않음", msg)
     return used, new, recs, info, cand_new
+
+
+def kr_dart_budget_log(client, can_call, split_used, split_cap, bonus_used, bonus_cap):
+    """한국 분할 · 무상증자 단계의 DART 새 호출을 한 줄로 (2026-12-09 Jack 의 Q1: 두 한도는 따로 세요 — 분할 KR_SPLIT_DART_PER_RUN · 무상증자
+    KR_BONUS_DART_PER_RUN). DART 가 이 실행 중 멈췄으면 (DART_FATAL: 상태 020 하루 한도 · 키 오류 · 연결 끊김) 크게 (!!) — 두 루프 모두 그 뒤로는 묻지
+    않고 남은 후보를 기다림으로 둬요 (판정이 아니에요). 멈추지 않아요 (글만)."""
+    try:
+        fatal = getattr(client, "fatal", None) if client is not None else None
+        down = getattr(client, "down", None) if client is not None else None
+        src = "off" if client is None else ("dart" if can_call else "cache")
+        b = bonus_used if isinstance(bonus_used, int) and not isinstance(bonus_used, bool) else None
+        stop = (f"상태 {fatal[0]} {DART_FATAL.get(fatal[0], '')}".rstrip() if fatal else f"연결 안 됨 {down}") if (fatal or down) else ""
+        log(f"{'  !! ' if stop else '· '}한국 분할 · 무상증자 DART 새 호출 (두 한도는 따로 세요): 분할 {split_used:,} / 한도 {split_cap:,}회 · 무상증자 "
+            + (f"{b:,}" if b is not None else "?") + f" / 한도 {bonus_cap:,}회 · 합 " + (f"{split_used + b:,}" if b is not None else "?")
+            + f" / {split_cap + bonus_cap:,}회"
+            + {"dart": "", "cache": " · 이번 실행은 새로 묻지 않아요 (dart=full · 빈 보관본으로 시작 · 같은 기준일을 다시 돌며 DART 를 쉬는 실행)",
+               "off": " · DART 꺼짐 · 키 없음"}[src]
+            + (f" · DART 가 이 실행 중 멈췄어요 ({stop}) — 그 뒤 후보는 묻지 않고 다음 실행에 (기다림)" if stop else ""))
+    except Exception as e:
+        log(f"  !! 한국 분할 · 무상증자 DART 호출 줄을 쓰지 못했어요 ({type(e).__name__}: {str(e)[:80]}) — 두 단계의 줄 (분할 · 무상증자) 을 보세요")
 
 
 def kr_prev_splits(prev):
@@ -19831,7 +19858,7 @@ def kr_hold_add_resets(sp_fields, resets):
 
 
 def kr_splits_fields(prev, kr, cands, client, today, seed=None, per_run=None, cmap=None, px_date=None, dq=None, bseed=None, resets=None,
-                     dq_hold=None):
+                     dq_hold=None, bonus_per_run=None):
     """한국 주식 분할 → (한국 줄 [[코드, 날짜, 배율]], data.json splitsKr). 멈추지 않아요: 무엇이 실패해도 지난 발행본의 한국 줄은 그대로 남고
     (새 줄만 없음) 크게 남겨요. kr: 오늘 발행하는 국내 종목 · cands: 오늘 목록 파일 · 다음 일별 시세의 후보 · seed: load_kr_split_seed() 결과
     (None = 읽어요) · cmap: 종목 코드 → DART 기업코드 (None = client.meta corpMap) · px_date: 오늘 발행의 국내 기준일 (그 뒤 날짜의 사건은 싣지
@@ -19839,17 +19866,20 @@ def kr_splits_fields(prev, kr, cands, client, today, seed=None, per_run=None, cm
     bseed: 무상증자 시드 (load_kr_bonus_seed · None 이면 없음 — main 의 kr_splits_step(bonus=True) 이 읽어 줘요) · cands 의 k "bonus" 후보는 무상증자로 봐요.
     data.json 에는 숫자 · 날짜 · 정해진 부호만 실어요 (리뷰 #186 B1). resets: 오늘 찾은 상장을 기다리는 권리락 [[코드, 날짜]] (보유 종목 빼기 목록 · 2026-12-08).
     dq_hold: dq 중 주식 수가 실제로 바뀐 것 (보유 종목 빼기 목록의 dq · 1차 리뷰 B1 · kr_splits_step 이 골라요) — None 이면 dq 모두 (어디서 왔는지 모르면
-    안전한 쪽)."""
+    안전한 쪽). per_run: 분할의 실행당 새 DART 호출 상한 (None = KR_SPLIT_DART_PER_RUN · splitsKr.cap) · bonus_per_run: 무상증자의 상한 (None =
+    KR_BONUS_DART_PER_RUN · splitsKr.bonus.cap · 2026-12-09 Jack 의 Q1: 둘은 따로 세요)."""
     prev_rows, prev_rec = [], {}
     try:
         prev_rows, prev_rec = kr_prev_splits(prev)
-        return _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed, per_run, cmap, px_date, dq, bseed, resets, dq_hold)
+        return _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed, per_run, cmap, px_date, dq, bseed, resets, dq_hold,
+                                 bonus_per_run)
     except Exception as e:
         log(f"  !! 한국 주식 분할: 확인하다 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) → 지난 발행본의 한국 줄 {len(prev_rows):,}건을 그대로 둬요 (새 줄 없음 · 관문이 경고해요)")
-        return kr_splits_carry(prev, today, per_run, dq_now=dq, bcands=[c for c in cands or [] if isinstance(c, dict) and c.get("k") == "bonus"])
+        return kr_splits_carry(prev, today, per_run, dq_now=dq, bcands=[c for c in cands or [] if isinstance(c, dict) and c.get("k") == "bonus"],
+                               bonus_per_run=bonus_per_run)
 
 
-def kr_splits_carry(prev, today, per_run=None, dq_now=None, bcands=()):
+def kr_splits_carry(prev, today, per_run=None, dq_now=None, bcands=(), bonus_per_run=None):
     """한국 분할 단계가 멈춘 날: 지난 발행본의 splitsKr 을 그대로 이어요 (1차 리뷰 Fable S2 · 조정자 6) → (한국 줄, splitsKr). 줄 · 영수증 ·
     공시로 확인하지 못한 분할 (nofile: 나이와 상관없이 모두 · 오늘 목록에 없는 종목도 — 2026-12-07) · 이어 둔 후보 (pend) · 다음 대기 (dq) 를 모양이
     맞는 것만 다시 싣고, 무엇을 몇 개 이었는지 크게 남겨요. 이 함수 안의 어느 부분이 멈춰도 그 부분만 비고 크게 남겨요 (src err · 관문이 경고해요)."""
@@ -19877,7 +19907,7 @@ def kr_splits_carry(prev, today, per_run=None, dq_now=None, bcands=()):
             "wait": 0, "waitT": [], "out": [], "outN": 0, "fail": [], "failN": 0, "held": [], "heldN": 0, "diffNew": [],
             "calls": 0, "cap": KR_SPLIT_DART_PER_RUN if per_run is None else per_run, "nofile": nf, "nofileN": len(nf), "pend": pend, "dq": dq,
             "runNew": [], "read": {"n": 0, "no": 0, "doc": 0},   # 2차 리뷰 B1: 이 실행은 새로 판정하지 않았어요 (관문의 '한 실행' 줄이 읽어요)
-            "bonus": kr_bonus_carry(prev, today_cands=bcands),     # 무상증자: 오늘 찾은 · 이어 둔 후보를 잃지 않게
+            "bonus": kr_bonus_carry(prev, today_cands=bcands, cap=bonus_per_run),     # 무상증자: 오늘 찾은 · 이어 둔 후보를 잃지 않게
             # 2026-12-08: 보유 종목 빼기 목록도 지난 발행본 그대로 (오늘 만들지 못했어요 · holdErr · 관문이 경고해요 · kr_hold_carry 는 멈추지 않아요)
             "hold": kr_hold_carry(prev, prev_rows, nf, "한국 분할 단계가 멈췄어요"), "holdErr": True}
     log(f"  !! 한국 주식 분할: 지난 발행본에서 그대로 이었어요 — 한국 줄 {len(prev_rows):,} · 영수증 {len(prev_rec):,} · 공시로 확인하지 못한 분할 "
@@ -19885,8 +19915,10 @@ def kr_splits_carry(prev, today, per_run=None, dq_now=None, bcands=()):
     return [list(x) for x in prev_rows], info
 
 
-def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed, per_run, cmap, px_date, dq, bseed=None, resets=None, dq_hold=None):
+def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed, per_run, cmap, px_date, dq, bseed=None, resets=None, dq_hold=None,
+                      bonus_per_run=None):
     per_run = KR_SPLIT_DART_PER_RUN if per_run is None else per_run
+    bonus_per_run = KR_BONUS_DART_PER_RUN if bonus_per_run is None else bonus_per_run     # 2026-12-09 Jack 의 Q1: 분할의 per_run 과 따로
     cap_of = {s["t"]: _fin(s.get("cap")) or 0.0 for s in kr or [] if s.get("cls") == "kr" and isinstance(s.get("t"), str)}
     # 그 종목의 가격 날짜: 자기 날짜(pxd · 마지막 확인 종가)가 있으면 그날, 아니면 오늘 기준일 — 그 뒤의 사건은 다음 발행에 (late)
     upto = {s["t"]: str(s.get("pxd") or px_date or today.isoformat()) for s in kr or [] if isinstance(s, dict) and s.get("t") in cap_of}
@@ -19928,8 +19960,9 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     todo.sort(key=lambda c: (0 if c.get("src") != "seed" or c["d"] >= soon else 1, -cap_of.get(c["t"], 0.0), c["d"]))
     can_call = (client is not None and getattr(client, "mode", None) == "cache" and not getattr(client, "started_empty", True)
                 and not getattr(client, "no_call", None))
-    # 무상증자 (Jack 2026-11-27 답 11): 같은 실행 한도를 써요 — 분할은 #186 그대로 (한도를 떼어 두지 않아요: 1차 리뷰 B1 · '한 실행에 16건' 실패 줄이
-    # 보는 분할 판정 수가 줄면 안 돼요) · 무상증자는 분할이 남긴 호출만 (아래 _kr_bonus_fields)
+    # 무상증자 (Jack 2026-11-27 답 11): 분할은 #186 그대로 (분할의 한도에서 떼어 두지 않아요: 1차 리뷰 B1 · '한 실행에 16건' 실패 줄이 보는 분할 판정
+    # 수가 줄면 안 돼요). 2026-12-09 (Jack 의 Q1): 무상증자는 분할 루프가 끝난 뒤 자기 한도 bonus_per_run 으로 0 부터 세요 (예전에는 분할이 남긴 호출만 ·
+    # 아래 _kr_bonus_fields) — 분할 루프는 한 글자도 바뀌지 않았어요
     try:
         btodo, baway = _kr_bonus_todo(bcands, kr_prev_bonus(prev), bseed, prev_rows, cap_of, keep_from, today)
         b_err = None
@@ -20102,14 +20135,15 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     try:
         if b_err:
             raise RuntimeError(b_err)
-        used, b_new, b_recs, b_info, b_cand = _kr_bonus_fields(btodo, baway, client, cmap, today, can_call, per_run, used, upto,
-                                                               lambda x: f"{x[0]} {name0.get(x[0], '')} {x[1]}".replace("  ", " "), keep_from)
+        # 2026-12-09 (Jack 의 Q1): 무상증자는 자기 한도 bonus_per_run 을 0 부터 세요 (분할이 쓴 split_used 와 따로 · 예전에는 per_run 에서 split_used 다음부터)
+        _b_used, b_new, b_recs, b_info, b_cand = _kr_bonus_fields(btodo, baway, client, cmap, today, can_call, bonus_per_run, 0, upto,
+                                                                  lambda x: f"{x[0]} {name0.get(x[0], '')} {x[1]}".replace("  ", " "), keep_from)
     except Exception as e:                  # 무상증자 확인이 멈춘 날: 새 줄 없이 지난 발행본의 후보와 오늘 찾은 후보를 이어요 (분할 · 지난 줄은 그대로 · 관문이 경고해요)
         log(f"  !! 한국 무상증자: 확인하다 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 오늘은 새 무상증자 줄이 없고 지난 발행본의 후보와 오늘 "
             f"찾은 후보 {len(bcands):,}개를 그대로 이어요 (분할은 그대로 · 관문 '한국 주식 분할' 이 경고해요)")
-        b_new, b_recs, b_info, b_cand = [], [], kr_bonus_carry(prev, today_cands=bcands), {}
+        b_new, b_recs, b_info, b_cand = [], [], kr_bonus_carry(prev, today_cands=bcands, cap=bonus_per_run), {}
         b_info["calls"] = max(0, (sum(client.status.values()) if client is not None else 0) - b_n0)     # 멈추기 전에 쓴 호출도 세요
-        used = split_used + b_info["calls"]
+    kr_dart_budget_log(client, can_call, split_used, per_run, b_info.get("calls") if isinstance(b_info, dict) else None, bonus_per_run)
     # #205 리뷰 N3: 같은 종목 · 같은 날의 분할 줄이 이미 있으면 무상증자 줄은 더하지 않아요 — 그 영수증도 (예전에는 b_new 로 걸러 분할 줄의 영수증을
     # 무상증자 영수증이 덮었어요 → 다시 보기가 맞는 분할 줄을 거절할 수 있었어요). 더한 줄의 영수증만 더하고, 뺀 줄은 splitsKr.bonus 에 'dup' 으로 크게
     b_added = [x for x in b_new if not any(x[0] == y[0] and x[1] == y[1] for y in new)]
@@ -22768,7 +22802,8 @@ def main():
     except Exception as e:
         log(f"  !! 마지막 확인 종가의 분할 다시 보기가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 관문이 그런 행을 막아요")
     # 2026-11-23 (Jack, Track 1 "Korean stock splits"): 한국 주식 분할 · 병합 — 시세(KRX 기준가 · 상장주식수)와 DART 결정 공시가 같은 사건을 말할
-    # 때만 더해요 (kr_splits_step · 미국 줄은 그대로 · 지난 발행본의 한국 줄은 무엇이 실패해도 이어요). 새 DART 호출은 실행당 KR_SPLIT_DART_PER_RUN 회
+    # 때만 더해요 (kr_splits_step · 미국 줄은 그대로 · 지난 발행본의 한국 줄은 무엇이 실패해도 이어요). 새 DART 호출은 실행당 분할 KR_SPLIT_DART_PER_RUN 회 ·
+    # 무상증자 KR_BONUS_DART_PER_RUN 회 (2026-12-09 Jack 의 Q1: 따로 세요)
     try:
         sp_fields = kr_splits_step(sp_fields, prev, kr, client, today, kmeta.get("_krSplitCand"), px_date=kmeta.get("pxDate"), bonus=True)
     except Exception as e:                # 미국 단계가 이어 온 한국 줄은 sp_fields 에 그대로 남아요 (빠지지 않아요)

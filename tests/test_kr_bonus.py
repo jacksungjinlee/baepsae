@@ -365,9 +365,10 @@ def _both(codes=("183300", "084010", "196170")):
     return cl
 
 
-def test_budget_split_loop_is_exactly_186_and_bonus_takes_the_leftover(monkeypatch):
-    """1차 리뷰 B1 (둘 다): 무상증자는 한도를 떼어 두지 않아요 — 분할 루프는 #186 과 똑같이 50 까지 (호출 · 판정 · nofile · runNew 가 무상증자 후보가 없을 때와
-    같아요) · 무상증자는 분할이 남긴 호출만 · 합은 50 을 넘지 않아요 · 물을 수 없는 (late) 후보도 한도를 잡지 않아요."""
+def test_budget_split_loop_is_exactly_186_and_bonus_has_its_own_budget(monkeypatch):
+    """1차 리뷰 B1 (둘 다): 무상증자는 분할의 한도를 떼어 두지 않아요 — 분할 루프는 #186 과 똑같이 50 까지 (호출 · 판정 · nofile · runNew 가 무상증자 후보가
+    없을 때와 같아요) · 물을 수 없는 (late) 후보도 한도를 잡지 않아요. 2026-12-09 (Jack 의 Q1): 무상증자는 분할이 남긴 호출이 아니라 자기 한도
+    (KR_BONUS_DART_PER_RUN 100) 를 써요 — 예전 줄 '합은 50 을 넘지 않아요' 는 분할 50 · 무상증자 100 따로예요 (tests/test_kr_bonus_budget.py)."""
     Log(monkeypatch)
     sp, kr = _split_seed(), kr_rows(*[f"1{i:05d}" for i in range(40)], "183300", "084010", "196170")
 
@@ -380,7 +381,7 @@ def test_budget_split_loop_is_exactly_186_and_bonus_takes_the_leftover(monkeypat
     # 2026-12-03 (스위치 켬): 무상증자 줄 둘이 더해질 뿐 분할의 줄 · 호출 · 판정 · nofile · runNew 는 그대로예요
     assert b["new"] == [["183300", "2026-05-26", 2.0], ["196170", "2026-08-05", 1.3]]
     assert with_b == without and [x for x in rows_b if x not in b["new"]] == rows_0 and len(rows_b) == len(rows_0) + 2 and b0["calls"] == 0
-    assert with_b["calls"] + b["calls"] <= 50 and 0 < b["calls"] <= 50 - with_b["calls"]
+    assert with_b["calls"] <= 50 and 0 < b["calls"] <= 100
     late, bl, _ = run([{**seed_of("183300", "2026-05-26"), "dl": "2026-12-01"} | {}])     # 상장일이 가격 날짜 뒤 (다음 발행)
     assert late == without and bl["calls"] == 0
 
@@ -405,7 +406,7 @@ def test_run_one_runnew_pin_against_main(monkeypatch):
     main_like, branch = run(None), run(SEED)
     assert branch["runNew"] == main_like["runNew"] and branch["calls"] == main_like["calls"] and branch["nofile"] == main_like["nofile"]
     assert len(branch["runNew"]) >= V.KR_SPLIT_NOFILE_RUN_FAIL                   # 이 모의에서 실패 줄이 그대로 막아요
-    assert branch["bonus"]["calls"] + branch["calls"] <= 50 and branch["bonus"]["out"] and branch["nofile"] == main_like["nofile"]
+    assert branch["calls"] <= 50 and branch["bonus"]["calls"] <= 100 and branch["bonus"]["out"] and branch["nofile"] == main_like["nofile"]
     row = {}
     rep = Rep()
     V.check_kr_split_nofile(rep, {"splits": [], "splitsKr": branch, "stocks": kr}, [], TODAY, None)
@@ -780,12 +781,12 @@ def test_unread_rereads_wait_behind_never_asked_candidates(monkeypatch):
     fresh = {**seed_of("196170", "2026-08-05")}
     cl = real_dart("183300", "196170")
     cl.entries[f"{CORP['183300']}|{F.KR_BONUS_TAG}|2026-05-26"] = {"st": "000", "at": "2026-10-01", "d": {"v": "no", "code": "unread", "note": ""}}
-    rows, info = F.kr_splits_fields(None, kr_rows("183300", "196170"), [], cl, TODAY, seed=[], px_date="2026-11-27", per_run=4, bseed=[old, fresh])
+    rows, info = F.kr_splits_fields(None, kr_rows("183300", "196170"), [], cl, TODAY, seed=[], px_date="2026-11-27", bonus_per_run=4, bseed=[old, fresh])
     asked = {p["corp_code"] for ep, p in cl.calls}
     assert asked == {CORP["196170"]} and info["bonus"]["wait"] == 0                # 한도 4: 처음 묻는 후보만 · unread 는 보관본 판정 그대로
     cl2 = real_dart("183300", "196170")
     cl2.entries = dict(cl.entries)
-    F.kr_splits_fields(None, kr_rows("183300", "196170"), [], cl2, TODAY, seed=[], px_date="2026-11-27", per_run=4, bseed=[old, fresh])
+    F.kr_splits_fields(None, kr_rows("183300", "196170"), [], cl2, TODAY, seed=[], px_date="2026-11-27", bonus_per_run=4, bseed=[old, fresh])
     assert {p["corp_code"] for ep, p in cl2.calls} == {CORP["183300"]}            # 다음 실행: 남은 한도로 다시 읽어요
 
 
