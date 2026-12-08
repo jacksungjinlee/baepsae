@@ -3423,8 +3423,9 @@ replays (`fake get`) cover the rest.
   (`tools/push_data_branch.sh`: if the tip changed during the run, it writes nothing and the run ends red with
   "data 브랜치에 올리지 않음"; the next run compares with the new tip). What stops a run, before any download:
   - **No `data` branch, or its tip lacks one of the four files or has an empty one:** "직전 발행본 없음" (red). Do not start a
-    bootstrap run to make it green: first find out why the branch or file is gone (a revert, a deleted branch). Restore the
-    branch from its last good commit (Claude Code can push that commit back to `data`) and rerun. **bootstrap=true** (manual
+    bootstrap run to make it green: first find out why the branch or file is gone (a revert, a deleted branch). If the branch is
+    gone, push its last good commit back as a new `data` branch; if the branch is there with a bad or empty file, add a revert
+    commit on top (never a force push or reset, see "Roll back"). Then rerun. **bootstrap=true** (manual
     run only, never on a timer) is only for a repository that never had a `data` branch: it goes on without the previous
     files (warning "직전 발행본 없이 실행 (bootstrap)"), and the gate skips its comparison rows. One time only.
   - **The remote can't be read three times** (network or GitHub outage): red; the next scheduled run tries again.
