@@ -4158,6 +4158,12 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     leaves today's list without the carried entries; the whole build or the Korean split step stopping carries the previous `hold`
     (plus the manual table); each with a loud `!! 보유 종목 빼기 목록` line and `splitsKr.holdErr: true`. A malformed entry in the
     previous list (for example a source that is not a string) is dropped and counted, never the whole list.
+    A split seed `data/kr_splits_seed.csv` that cannot be read (`seedErr`; one bad line rejects the whole file) carries the previous
+    publish's split-side entries (`KR_HOLD_SEED`: `wait`, `late`, `fail`, `held`, `out`) for stocks in today's list, one at a time
+    (`kr_hold_seed_carry`, since 2026-12-09: an event that became a row, a `nofile` entry or an override within ±10 days leaves, an
+    entry on today's list on the same day keeps today's source, other days are not merged), with `holdErr` and a loud `이어 둠 N건`
+    line; before, those entries were dropped silently (a rebuild of the 12-08 publish with a broken seed: 151 entries instead of
+    518; with the carry the same 518 (code, date) as with the seed).
     `kr_splits_step_carry`'s last fallback writes `{v, src: "err", rows, hold, holdErr}` when the previous publish had a list,
     alongside #220's `nofile` carry (the carried entries are matched against that `nofile`; if it cannot be read, they are not
     matched, said loudly). #218's last check before writing (`kr_split_last_rows`) runs after the list is built and does not touch
