@@ -1,7 +1,8 @@
 name: ci
 # v17.6 Part 2: PR 마다 (그리고 main 에 들어올 때마다) 빌드 · 테스트 · 휴대폰 크기 스모크 테스트를 돌려요.
 # 2026-11-11 (Jack): 한 기계에서 16분 걸려 20분 한도에 자주 걸렸어요 → 검사를 여러 기계(job)로 나눠 동시에 돌려요. 검사 내용은 그대로예요.
-# 마지막 job 'ci' 가 main 보호 규칙(v17.6 Part 3c)에서 '통과해야 머지되는 검사'예요 — 이름을 바꾸지 마세요. 그 job 은 다른 모든 job 이
+# 마지막 job 'ci' 가 main 보호 규칙(v17.6 Part 3c)에서 '통과해야 머지되는 검사'가 될 이름이에요 — 이름을 바꾸지 마세요 (2026-12-07 확인: 보호 규칙은
+# 아직 없어요 · 3c 는 매일 실행이 main 에 데이터를 커밋하지 않게 되는 3b 뒤 · 그때까지는 빨간 검사로 머지하지 않는 것은 빌드 세션의 규칙뿐이에요). 그 job 은 다른 모든 job 이
 # 성공으로 끝났을 때만 초록이에요 (실패 · 취소 · 건너뜀은 모두 빨강).
 # 데이터 커밋 · 배포 · 비밀 값(DART · ECOS)은 쓰지 않아요 (읽기 권한만).
 
@@ -20,10 +21,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # pytest 는 시험 파일을 몫으로 나눠 기계마다 한 몫씩 (tests/conftest.py --part N/M · 파일은 통째로 · 모든 파일이 정확히 한 몫에 · 나눔은 체크아웃한
+  # 파일의 크기로 정해 두 기계가 늘 같아요 — test_pytest_parts.py). 2026-12-07: 한 기계에서 12 ~ 19분이라 20분 한도에 걸렸어요 (#218 의 검사가 94% 에서
+  # 멈춤). 설치 · 빌드 · 글자 점검 · PR 규칙은 몫마다 따로 돌려요 (기계 시간은 몇 분 더 · 동시에 돌아서 기다림은 그대로).
   checks:
-    name: 빌드 · pytest · 글자 점검
+    name: 빌드 · pytest · 글자 점검 (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/2", "2/2"]
     steps:
       # PR 규칙(맨 아래 단계)이 merge 커밋(HEAD)과 그 첫 부모(base = main 의 끝)를 비교해요 → 2 단계까지 받아요
       - uses: actions/checkout@v7
@@ -68,7 +76,7 @@ jobs:
           git diff --exit-code --stat -- baepsae.html app.html app-preview.html styleguide.html
 
       - name: pytest
-        run: python -m pytest tests/ -q -p no:cacheprovider
+        run: python -m pytest tests/ -q -p no:cacheprovider --part ${{ matrix.part }}
 
       - name: 글자 점검 (이모지 · 금지어 · JSON 의 NaN)
         run: python tests/check_text.py
@@ -216,7 +224,7 @@ jobs:
             exit 1
           fi
 
-  # 보호 규칙이 찾는 검사 'ci': 위의 모든 job 이 끝난 뒤 (always: 하나가 실패하거나 취소돼도 이 job 은 돌아서 빨갛게 보고해요 —
+  # 보호 규칙이 찾게 될 검사 'ci' (규칙은 아직 없어요 · 맨 위 주석): 위의 모든 job 이 끝난 뒤 (always: 하나가 실패하거나 취소돼도 이 job 은 돌아서 빨갛게 보고해요 —
   # 돌지 않고 '건너뜀'으로 남으면 보호 규칙이 통과로 볼 수 있어요). 모든 job 의 결과가 success 일 때만 초록이에요.
   # 이 job 은 결과를 읽기만 해요: 체크아웃 · 설치 · 발행 · 커밋 없음.
   ci:

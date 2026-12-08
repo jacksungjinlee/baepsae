@@ -66,8 +66,31 @@ jobs:
               echo "go=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            pushed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" \
-              --jq '[.jobs[] | select(.name == "update") | .steps[] | select(.name == "data 브랜치에 올리기") | .conclusion] | first // "none"')
+            # 2026-12-09: 데이터 실행이 끝난 지 몇 초 만에 물었더니 단계 결과가 아직 비어 있어서('none') 발행한 데이터를 배포하지
+            # 않았어요 (사이트가 하루 전 데이터로 남음 · 손으로 다시 돌려 고침 · 40초 뒤에 물은 감시도 아직 못 읽었어요).
+            # 그래서 update job 이 아직 안 보이거나, 끝나지 않았거나, (job 을 통째로 건너뛰지 않았는데) 단계 목록이 비었거나,
+            # 그 단계가 목록에 없거나 결과가 아직 없으면 'pending' 으로 읽고 10초씩 기다리며 다시 물어요 (최대 약 2분).
+            # update job 을 통째로 건너뛴 실행(오늘 데이터가 이미 발행돼 check 에서 멈춘 실행 · 단계 목록이 비어요)은 'none' 이에요.
+            # 그래도 모르면 크게 알리고 배포해요: data 브랜치에는 발행 관문과 화면 검사를 통과한 데이터만 올라가고, 배포도 그 파일을 올려요.
+            tries=${DEPLOY_STEP_TRIES:-12}
+            wait_s=${DEPLOY_STEP_WAIT:-10}
+            pushed=pending
+            for i in $(seq 1 "$tries"); do
+              pushed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" \
+                --jq '[.jobs[] | select(.name == "update")] | if length == 0 then "pending" else (.[0] | if .status != "completed" then "pending" elif .conclusion == "skipped" then "none" elif ((.steps // []) | length) == 0 then "pending" else ([.steps[] | select(.name == "data 브랜치에 올리기") | (.conclusion // "pending")] | first // "pending") end) end') \
+                || { echo "!! 데이터 실행 $RUN_ID 의 단계 결과를 묻지 못했어요 (GitHub API 실패 · $i / $tries)"; pushed=pending; }
+              [ "$pushed" != "pending" ] && break
+              if [ "$i" -lt "$tries" ]; then
+                echo "· 데이터 실행 $RUN_ID 의 'data 브랜치에 올리기' 결과가 아직 없어요 ($i / $tries) → ${wait_s}초 뒤 다시 물어요"
+                sleep "$wait_s"
+              fi
+            done
+            if [ "$pushed" = "pending" ]; then
+              echo "!! 데이터 실행 $RUN_ID 의 'data 브랜치에 올리기' 결과를 $tries 번 물어도 읽지 못했어요 → 배포해요 (data 브랜치에는 검사를 통과한 데이터만 있어요)"
+              echo "::warning title=배포 판단 · 단계 결과 못 읽음::데이터 실행 $RUN_ID 의 'data 브랜치에 올리기' 결과를 읽지 못해 그대로 배포했어요. 실행 요약을 확인해 주세요."
+              echo "go=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             if [ "$pushed" != "success" ]; then
               echo "· 이번 데이터 실행은 data 브랜치에 올리지 않았어요 ($pushed: 건너뜀 · 시험 실행) → 배포할 새 데이터가 없어요"
               echo "go=false" >> "$GITHUB_OUTPUT"
