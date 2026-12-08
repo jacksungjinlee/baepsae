@@ -3403,8 +3403,12 @@ replays (`fake get`) cover the rest.
   not read it either). While the `update` job is missing or unfinished, has no steps yet though it was not skipped, lacks
   the step, or the step has no result, or when the API call fails, it asks again every 10 seconds, 12 times (about 2
   minutes). If it still can't read it, it deploys with a loud warning ("배포 판단 · 단계 결과 못 읽음"): `data` only ever
-  holds files that passed the gate and the screen check, and the deploy checks them again. If a published run is ever
-  not deployed anyway, rerun that Deploy run (Actions → Deploy → Re-run all jobs).
+  holds files that passed the gate and the screen check, and the deploy checks them again. Since #226 (2026-12-09), when
+  a daily run uploaded nothing it still compares the site's data.json with the `data` branch tip's (git blob hash) and
+  deploys, with the warning "배포 · 사이트가 data 브랜치보다 뒤처짐", if they differ: Deploy runs share one queue that
+  keeps only one waiting run, so a "nothing new" Deploy can cancel a publish's waiting Deploy (seen 12-03), and the next
+  one then catches up. If it can't compare, it doesn't deploy and logs "!!" (the watchdog checks the same thing). If a
+  published run is ever not deployed anyway, rerun that Deploy run (Actions → Deploy → Re-run all jobs).
   Settings → Pages → Source has been **GitHub Actions** since 2026-11-06. Never switch it back
   to "Deploy from a branch": GitHub would then serve `main` as it is, without the publication gate and with the `docs/`
   folder, whose licensed pictures must not be offered as downloads. Deploy leaves `docs/` out of the site.
