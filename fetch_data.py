@@ -10188,8 +10188,8 @@ def kr_split_blank_rec(rc_rows, hide_rows, err=False):
     mark_split_nofile 이 비워요) + (b) kr_split_hide_guard 가 비운 [[코드, nf · left, 날짜]] · 쓰기 앞 마지막 확인 kr_split_last_rows 의 [[코드, row · link,
     날짜]] → {"v": 1, "n": 서로 다른 종목 수, "rows": [[코드, 까닭, 날짜]] (모두 · 코드 순) (, "err": True — 비우는 단계가 오류로 멈춤)}. 관문 '분할 검사로
     비운 종목' 줄이 세요 (지난 발행본이 아니라 이 기록으로). 2026-12-07 (Jack 답 5): 관문의 모양 규칙 (validate_data._blank_rec · 코드는 따로) 에 맞지
-    않는 줄은 쓰지 않아요 — 종목 코드 (글자) 를 읽을 수 있으면 [코드, rec, 오늘 (KST)] 로 다시 적어 그 종목을 세게 하고, 읽을 수 없으면 어느 종목인지
-    몰라 검사가 멈춘 것으로 err (관문이 발행을 막아요). 둘 다 크게 남겨요."""
+    않는 줄은 쓰지 않아요 — 종목 코드 (글자) 를 읽을 수 있으면 [코드, rec, 오늘 (KST)] 로 다시 적어 그 종목을 세게 해요. 2026-12-08 (Jack 답 2):
+    종목 코드가 없는 줄은 빼고 크게 남겨요 — 몇 줄을 뺐는지 drop 에 적어 관문이 한 줄을 1종목으로 세요 (늘 하던 대로: 5종목을 넘으면 발행을 막아요)."""
     raw = [(x, "rc", 1) for x in rc_rows or []] + [(x, None, 2) for x in hide_rows or []]
     rows, fixed, unnamed = [], [], 0
     for x, why, i in raw:
@@ -10208,8 +10208,10 @@ def kr_split_blank_rec(rc_rows, hide_rows, err=False):
     if fixed or unnamed:
         log(f"  !! 분할 검사로 비운 종목: 기록 줄 {len(fixed) + unnamed} 의 모양이 관문의 규칙에 맞지 않아요"
             + (f" — 종목 코드를 읽을 수 있는 {len(fixed)} 은 다시 적었어요 (rec · 날짜는 오늘): {', '.join(fixed[:KR_SPLIT_SHOW])}" if fixed else "")
-            + (f" · 종목을 알 수 없는 {unnamed} 은 적지 못했어요 — 검사가 멈춘 것으로 err (관문이 발행을 막아요 · Jack 2026-12-07 답 5)" if unnamed else ""))
-    if err or unnamed:
+            + (f" · 종목 코드가 없는 {unnamed} 은 빼고 적었어요 — 한 줄을 1종목으로 세요 (drop · 관문이 5종목을 넘으면 막아요 · Jack 2026-12-08 답 2)" if unnamed else ""))
+    if unnamed:
+        rec["drop"] = unnamed
+    if err:
         rec["err"] = True
     return rec
 
@@ -21670,7 +21672,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                         "새 줄이 남아 빼고 그 사건을 nofile 에 부호 rc 로 (날짜는 그 사건의 날) · link 이 실행의 rc 줄의 사건이 nofile 에 없어 그 날짜로 비움 · rec 관문의 "
                         "모양에 맞지 않는 기록 줄을 다시 적음 (날짜는 오늘) · 관문 '분할 검사로 비운 종목' 줄: 이 기록의 종목에 파일에 남은 분할 숫자 · 실린 나쁜 새 줄 · "
                         "nofile 에 없는 rc 줄의 종목을 더해 세어 1종목부터 경고 · 필수 종목이거나 6종목 이상이면 발행하지 않아요 · err (검사 자체가 멈춤) · 읽을 수 "
-                        "없는 기록 · 종목 코드가 없는 줄도 발행하지 않아요 (사이트 점검은 경고) · 이 칸이 없는 예전 파일은 그 줄이 통과해요 (확인할 기록이 없어요)")}
+                        "없는 기록도 발행하지 않아요 (사이트 점검은 경고) · 종목 코드가 없는 기록 줄은 빼고 크게 경고하며 한 줄을 1종목으로 세요 (drop · 2026-12-08 Jack 답 2) · 이 칸이 없는 예전 파일은 그 줄이 통과해요 (확인할 기록이 없어요)")}
 IDX_YEARS = 3
 
 

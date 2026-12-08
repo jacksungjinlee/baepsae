@@ -21,8 +21,9 @@ do, like the guard, so a failed download still only warns (review B1). `kr_split
 now counts, together with the record's stocks, every stock with a number left behind (data.json or corp.json), a bad new row in
 the file, an `rc` row missing from `nofile` or a malformed record entry: FAIL for a must-have stock or more than 5, otherwise a loud
 WARN. The check itself failing now stops the publish (the site check only warns): the record's `err` (handing over `_rc`, the last
-check, the guard, or (a)'s re-check erroring on a row; or a record entry with no stock code), the row stopping while it reads, or
-a record it cannot read at all. Unchanged: `splitsKr.src` `err` (the fetch step stopped and yesterday's rows were carried) stays a
+check, the guard, or (a)'s re-check erroring on a row), the row stopping while it reads, or a record it cannot read at all
+(Jack, 2026-12-08, answer 2). A single record row with no stock code is dropped with a loud warning and counted as one stock
+toward the more-than-5 total (the record's `drop`). Unchanged: `splitsKr.src` `err` (the fetch step stopped and yesterday's rows were carried) stays a
 warning; the blanking row, the `splitsKr` row and (c) stay warn-only; a file without `splitBlank` passes as before (its leftovers
 warn in the blanking row only). On the 12-04 data both main's and this branch's gate pass the split rows and the last check
 changes nothing. Rebased on #205. **Next:** the queue below.

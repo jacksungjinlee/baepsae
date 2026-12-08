@@ -4361,8 +4361,8 @@ KR_NOFILE_KEEP_DAYS = int(365.25 * 3) + 40   # 파이프라인의 KR_SPLIT_NOFIL
 # 비우고 (link) · 읽을 수 없는 기록 줄을 다시 적어요 (rec). 관문 (이 줄): 이 실행에 걸린 종목 = 기록의 종목 (모양이 틀린 줄도 종목 코드를 읽을 수 있으면) ·
 # 파일에 남은 분할 숫자 (아래 '비움' 줄의 남은 것 · data.json · corp.json) · 실린 나쁜 새 줄 · nofile 에 없는 rc · row 줄의 종목 — 서로 다른 종목으로
 # (기록의 n 이 더 크면 n) 세어 필수 종목이거나 KR_SPLIT_BLANK_MAX 를 넘으면 실패, 그 밖은 이름과 경고. 검사 자체가 멈추면 실패: 기록의 err (파이프라인의
-# 비우는 검사가 멈춤) · 이 줄이 읽다 멈춤 · 기록을 읽을 수 없음 (객체가 아님 · rows 가 목록이 아님) · 종목 코드가 없는 기록 줄 (필수 종목인지 · 몇
-# 종목인지 셀 수 없어요). 사이트 점검 (--live) 은 모두 경고 (이미 발행한 파일). '비움' 줄 · 한국 주식 분할 줄 · '이어짐' 줄 · DART 판정 줄은 그대로
+# 비우는 검사가 멈춤) · 이 줄이 읽다 멈춤 · 기록을 읽을 수 없음 (객체가 아님 · rows 가 목록이 아님). 종목 코드가 없는 기록 줄은 2026-12-08 (Jack 답 2)
+# 부터 멈추지 않아요: 파이프라인이 빼고 (drop 에 수) 관문이 크게 경고하며 한 줄을 1종목으로 세요 (5종목을 넘으면 실패). 사이트 점검 (--live) 은 모두 경고 (이미 발행한 파일). '비움' 줄 · 한국 주식 분할 줄 · '이어짐' 줄 · DART 판정 줄은 그대로
 # 경고만 (그 줄의 남은 숫자 · 새 줄은 이 줄이 함께 세요). splitsKr.src err (한국 분할 단계가 멈춰 지난 발행본의 줄을 이은 날) 는 검사가 아니라 자료를
 # 받는 단계라 그대로 경고예요.
 KR_SPLIT_BLANK_REC = "splitBlank"
@@ -4796,7 +4796,7 @@ def _check_kr_split_hide(rep, data, comps, rows):
 
 def _blank_rec(data):
     """data.json splitBlank → (기록 dict 또는 None (칸 없음), 모양 문제 글 [ ]) (순수 함수). 모양: {v 1, n 정수 ≥ 0 = rows 의 서로 다른 코드 수, rows
-    [[코드, 까닭 (KR_SPLIT_BLANK_WHY), 날짜 YYYY-MM-DD]] (+ err 참)}."""
+    [[코드, 까닭 (KR_SPLIT_BLANK_WHY), 날짜 YYYY-MM-DD]] (+ err 참) (+ drop 정수 ≥ 1: 파이프라인이 종목 코드가 없어 뺀 줄 수 · 2026-12-08 Jack 답 2)}."""
     if not isinstance(data, dict) or KR_SPLIT_BLANK_REC not in data:
         return None, []
     r = data[KR_SPLIT_BLANK_REC]
@@ -4815,8 +4815,10 @@ def _blank_rec(data):
         bad.append(f"n {n!r} ≠ rows 의 종목 수 {len({x[0] for x in ok_rows})}")
     if "err" in r and r.get("err") is not True:
         bad.append("err 모양이 잘못됐어요")
-    if set(r) - {"v", "n", "rows", "err"}:
-        bad.append("모르는 칸 " + "·".join(sorted(str(k) for k in set(r) - {"v", "n", "rows", "err"})))
+    if "drop" in r and not (isinstance(r.get("drop"), int) and not isinstance(r.get("drop"), bool) and r["drop"] >= 1):
+        bad.append("drop 모양이 잘못됐어요")
+    if set(r) - {"v", "n", "rows", "err", "drop"}:
+        bad.append("모르는 칸 " + "·".join(sorted(str(k) for k in set(r) - {"v", "n", "rows", "err", "drop"})))
     return {**r, "rows": ok_rows}, bad
 
 
@@ -4851,6 +4853,8 @@ def kr_split_blank_codes(data):
             codes.append(x[0])
         else:
             unnamed += 1
+    d = r.get("drop")                             # 2026-12-08 (Jack 답 2): 파이프라인이 코드가 없어 뺀 줄 — 한 줄을 1종목으로 세요
+    unnamed += d if isinstance(d, int) and not isinstance(d, bool) and d > 0 else 0
     n = r.get("n")
     return list(dict.fromkeys(codes)), unnamed, (n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else None), True
 
@@ -4860,15 +4864,16 @@ def check_kr_split_blank(rep, data, mode, comps=None):
     쓰기 앞 마지막 확인으로 걸러 비운 종목). 이 실행에 걸린 종목 = 기록의 종목 (모양이 틀린 줄도 코드를 읽을 수 있으면) + 파일에 남은 분할 숫자의 종목
     ('비움' 줄의 남은 것 · data.json · corp.json comps) + 실린 나쁜 새 줄의 종목 + nofile 에 없는 rc · row 줄의 종목 (서로 다른 종목 · 기록의 n 이 더
     크면 n). 실패 (발행 때 · 사이트 점검 live 는 경고 — 이미 발행한 파일): 그 종목에 필수 종목 · KR_SPLIT_BLANK_MAX 를 넘음 (Jack 의 둘) · 검사 자체가
-    멈춤 (기록의 err · 이 줄이 읽다 멈춤 · 기록을 읽을 수 없음 · 종목 코드가 없는 기록 줄 — Jack 답 5: "Only the check itself failing stops the
-    publish"). 경고: 1 ~ KR_SPLIT_BLANK_MAX 종목 (남은 숫자 · 나쁜 새 줄 · 이어지지 않은 줄 · 기록 모양은 '!!' 로 크게). 기록이 없는 파일 (#211 전):
+    멈춤 (기록의 err · 이 줄이 읽다 멈춤 · 기록을 읽을 수 없음 — Jack 답 5: "Only the check itself failing stops the
+    publish"). 종목 코드가 없는 기록 줄은 멈추지 않아요: 빼고 크게 경고 · 한 줄을 1종목으로 세요 (2026-12-08 Jack 답 2). 경고: 1 ~ KR_SPLIT_BLANK_MAX 종목 (남은 숫자 · 나쁜 새 줄 · 이어지지 않은 줄 · 기록 모양은 '!!' 로 크게). 기록이 없는 파일 (#211 전):
     통과 (확인할 기록이 없어요 · 남은 숫자는 '비움' 줄이 예전처럼 경고)."""
     rule = (f"걸린 종목이 필수 종목 ({'·'.join(KR_SPLIT_MUST)}) 이 아니고 {KR_SPLIT_BLANK_MAX}종목 이하 · 검사가 멈추지 않음 (Jack 2026-12-03 답 4: "
             "\"(a) and (b): the check blanks that stock itself and warns. Stop the publish only for a must-have stock or more than 5 in one run.\" · "
             "2026-12-07 답 5: \"Only the check itself failing stops the publish. A number left behind, a bad row or a broken record: the check blanks or "
             "drops that stock, warns loudly, and stops only above 5 in one run or for a must-have.\" · 이 실행의 기록 + 파일에 남은 분할 숫자 · 실린 나쁜 "
             "새 줄 · nofile 에 없는 rc 줄의 종목으로 세요 · 1종목부터 경고 · 검사가 멈춤 = 기록의 err · 이 줄이 읽다 멈춤 · 기록을 읽을 수 없음 · 종목 "
-            "코드가 없는 기록 줄 · 사이트 점검은 모두 경고)")
+            "코드가 없는 기록 줄은 빼고 한 줄을 1종목으로 (2026-12-08 답 2: \"A single row naming a stock with no code is dropped with a loud warning, "
+            "under the standing rule.\") · 사이트 점검은 모두 경고)")
     try:
         _check_kr_split_blank(rep, data, mode, rule, comps)
     except Exception as e:                   # 2026-12-07 (Jack 답 5): 검사 자체가 멈추면 발행하지 않아요 (사이트 점검은 경고 — 이미 발행한 파일)
@@ -4889,8 +4894,8 @@ def _check_kr_split_blank(rep, data, mode, rule, comps):
     codes, unnamed, n_said, readable = kr_split_blank_codes(data)
     if not readable:
         stops.append("기록을 읽을 수 없어요 (" + " · ".join(shape or ["모양"]) + ") — 이 실행에 비운 종목을 셀 수 없어요")
-    elif unnamed:
-        stops.append(f"종목 코드가 없는 기록 줄 {unnamed} — 필수 종목인지 · 몇 종목인지 셀 수 없어요")
+    elif unnamed:                                   # 2026-12-08 (Jack 답 2): 멈추지 않고 그 줄을 빼고 크게 경고 · 한 줄을 1종목으로 세요 (5종목을 넘으면 실패)
+        warns.append(f"!! 종목 코드가 없는 기록 줄 {unnamed} — 그 줄은 빼고, 한 줄을 1종목으로 셌어요 (Jack 2026-12-08: 늘 하던 대로 {KR_SPLIT_BLANK_MAX}종목을 넘으면 실패)")
     try:
         by = {s.get("t"): s for s in data.get("stocks", []) if isinstance(s, dict)}
     except Exception:                               # 종목 이름만 못 붙여요 (실패 · 경고 판단은 코드로 해요)

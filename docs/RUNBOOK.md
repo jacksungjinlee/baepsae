@@ -4018,8 +4018,9 @@ Appendix 1 line for it (`split applied` / `merge applied`).
         check cannot tell whether it is the same event (#218 review S2), so the stock is counted as `main`'s record would count
         it. (The `_rc` hand-over itself only passes events that are in `nofile`, as in #211, so this path is a guard.)
       - `rec`: `kr_split_blank_rec` checks every record entry (a stock code, a known reason, a real date); an entry it cannot
-        trust is rewritten `[code, rec, today]`, so the stock is still counted. An entry with no stock code cannot be counted:
-        that is the check failing, so `err`.
+        trust is rewritten `[code, rec, today]`, so the stock is still counted. An entry with no stock code is dropped with a loud
+        log line and counted in the record's `drop` (Jack, 2026-12-08, answer 2: a single row naming a stock with no code is
+        dropped with a loud warning, under the standing rule); each dropped row counts as one stock toward the same total.
       - (a)'s re-check erroring on one row drops the row as before and now also sets `err` (`_rcErr`, taken out by `main`).
       One log line, loud when anything changed: `!! 분할 검사 — 쓰기 앞 마지막 확인: 세 확인이 맞지 않아 뺀 새 줄 n · nofile 에 없어
       비운 rc 줄 m — …` (`· … 고칠 것 없음` on a clean day). When `splitsKr` has no `nofile` field (the Korean step and its carry
@@ -4030,7 +4031,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     - Both go into data.json **`splitBlank`** `{v: 1, n: distinct stocks, rows: [[code, rc · nf · left · row · link · rec, date]],
       err: true only when a check stopped}` (this run only; `main` takes `_rc` out of `splitsKr` before writing) and one log line,
       loud when not empty: `!! 분할 검사로 비운 종목: n — 코드 이름 (이유 · 날짜) …` (`· 분할 검사로 비운 종목: 0` on a clean day).
-      `err` is set when handing over `_rc`, the last check, the guard or (a)'s re-check stopped, or a record entry had no stock code;
+      `err` is set when handing over `_rc`, the last check, the guard or (a)'s re-check stopped; `drop: n` (n ≥ 1) when n record
+      entries had no stock code and were dropped;
       the run logs it loudly.
     - Gate row **분할 검사로 비운 종목 (splitBlank · 필수 종목이거나 6종목 이상이거나 검사가 멈추면 실패)**: WARN naming each stock
       from one. It counts, as distinct stocks, the record's stocks together with every stock the file still shows a problem
@@ -4038,8 +4040,10 @@ Appendix 1 line for it (`split applied` / `merge applied`).
       still in the file, an `rc`/`row` entry whose event is not in `nofile`, and a malformed record entry whose stock code can be
       read (the record's own `n` is used when it is larger). It FAILs for Jack's two: one of those stocks is in `KR_SPLIT_MUST`,
       or more than `KR_SPLIT_BLANK_MAX` = 5 distinct stocks (this run's file only, never history). It also FAILs when the check
-      itself failed: `err` in the record, a record it cannot read (not an object, or `rows` not a list), a record entry with no
-      stock code, or the row stopping while it reads. The site check (`--live`, deploy and watchdog) only warns for all of these,
+      itself failed: `err` in the record, a record it cannot read (not an object, or `rows` not a list), or the row stopping
+      while it reads. A record row with no stock code (or the record's `drop` count) does not stop the publish by itself: it is
+      dropped with a loud `!! 종목 코드가 없는 기록 줄 n` warning and each such row counts as one stock toward the more-than-5 total
+      (Jack, 2026-12-08, answer 2). A `drop` that is not a whole number of 1 or more is a shape warning, not a count. The site check (`--live`, deploy and watchdog) only warns for all of these,
       since the file is already out. The blanking row above still only warns on a number left behind, the same with or without
       the record; the `splitsKr` row (including `src` `err`: the fetch step stopped and yesterday's rows were carried), the DART
       reader row and (c) stay warn-only, also when they stop reading (their leftover and bad-row checks are repeated in this row,
