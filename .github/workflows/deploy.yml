@@ -69,22 +69,30 @@ jobs:
             # data 브랜치 끝의 커밋이 생기기 전에 데이터를 받았으면 (사이트가 뒤처졌으면) 크게 알리고 따라잡는 배포를 해요 (catchup=true →
             # 배포 전 화면 검사를 늘 돌려요). 사이트의 data.json 은 CDN 이 캐시해서 (?t= 같은 질문 글자도 소용없어요) 비교에 쓰지 않아요:
             # data 브랜치 끝 커밋의 시각과, 성공한 배포의 'data 브랜치의 데이터 받기' 단계가 시작한 시각을 견줘요 (커밋에서 올리기까지의
-            # 몇 초를 생각해 DEPLOY_CATCHUP_MARGIN 초 안이면 뒤처졌다고 봐요). 알 수 없으면 예전처럼 배포하지 않고 경고를 남겨요
+            # 몇 초를 생각해 DEPLOY_CATCHUP_MARGIN 초 안이면 뒤처졌다고 봐요 · 데이터 실행은 data 커밋을 만든 바로 뒤에 올려요: 그 사이에 다시 시도나
+            # 기다림을 넣으면 이 여유도 늘려야 해요). 알 수 없으면 예전처럼 배포하지 않고 경고를 남겨요
             # (감시가 '사이트 data.json = 발행본' 을 따로 봐요).
             no_new_data() {
-              local d runs="" run="" fetch_at="" fetch_t="" tip="" tip_t="" margin="${DEPLOY_CATCHUP_MARGIN:-30}"
-              runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=success&per_page=100" \
+              local d runs="" run="" fetch_at="" fetch_t="" tip="" tip_t="" margin="${DEPLOY_CATCHUP_MARGIN:-30}" t0=$SECONDS
+              # 시간 한도 (#226 2차 리뷰): 묻기마다 20초 · 거슬러 찾기 60초 · data 브랜치 받기 60초 — 단계 결과 묻기 (최대 약 2분) 와 합쳐도
+              # 이 job 의 5분 안이에요. 넘으면 '알 수 없음' (배포하지 않고 경고).
+              runs=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=success&per_page=100" \
                 --jq '.workflow_runs[].id') || runs=""
               for run in $runs; do
                 if [ "$run" = "$GITHUB_RUN_ID" ]; then continue; fi
-                fetch_at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" \
-                  --jq '[.jobs[] | select(.name == "build" and .conclusion == "success") | .steps[] | select(.name == "data 브랜치의 데이터 받기" and .conclusion == "success") | .started_at] | first // ""') || fetch_at=""
+                if [ $((SECONDS - t0)) -ge 60 ]; then
+                  echo "!! 데이터를 받은 성공한 배포를 60초 동안 찾지 못했어요 (실행 $run 에서 멈춰요)"
+                  fetch_at=""
+                  break
+                fi
+                fetch_at=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" \
+                  --jq '[.jobs[] | select(.name == "build" and .conclusion == "success") | (.steps // [])[] | select(.name == "data 브랜치의 데이터 받기" and .conclusion == "success") | .started_at] | first // ""') || fetch_at=""
                 if [ -n "$fetch_at" ]; then break; fi
               done
               if [ -n "$fetch_at" ]; then
                 fetch_t=$(date -u -d "$fetch_at" +%s) || fetch_t=""
                 d=$(mktemp -d)
-                if git -C "$d" init -q && GIT_TERMINAL_PROMPT=0 timeout 90 git -C "$d" fetch -q --depth=1 --filter=blob:none \
+                if git -C "$d" init -q && GIT_TERMINAL_PROMPT=0 timeout 60 git -C "$d" fetch -q --depth=1 --filter=blob:none \
                     "${DEPLOY_DATA_URL:-https://github.com/$GITHUB_REPOSITORY}" refs/heads/data; then
                   tip=$(git -C "$d" rev-parse FETCH_HEAD) || tip=""
                   tip_t=$(git -C "$d" log -1 --format=%ct FETCH_HEAD) || tip_t=""
@@ -106,7 +114,7 @@ jobs:
               fi
             }
             if [ "$RUN_CONCLUSION" != "success" ]; then
-              echo "· 데이터 실행이 성공하지 않았어요 ($RUN_CONCLUSION) → 이번 실행이 올린 새 데이터는 없어요 (감시가 따로 알려요)"
+              echo "· 데이터 실행이 성공하지 않았어요 ($RUN_CONCLUSION) → 이 실행만 보고는 배포하지 않아요: 사이트가 data 브랜치를 따라잡았는지 봐요 (감시가 따로 알려요)"
               no_new_data
               exit 0
             fi
@@ -136,8 +144,10 @@ jobs:
               fi
             done
             if [ "$pushed" = "pending" ]; then
-              echo "!! 데이터 실행 $RUN_ID 의 'data 브랜치에 올리기' 결과를 $tries 번 물어도 읽지 못했어요 → 배포해요 (data 브랜치에는 검사를 통과한 데이터만 있어요)"
+              echo "!! 데이터 실행 $RUN_ID 의 'data 브랜치에 올리기' 결과를 $tries 번 물어도 읽지 못했어요 → 배포해요 (data 브랜치에는 검사를 통과한 데이터만 있어요 · 배포 전 화면 검사를 돌려요)"
               echo "::warning title=배포 판단 · 단계 결과 못 읽음::데이터 실행 $RUN_ID 의 'data 브랜치에 올리기' 결과를 읽지 못해 그대로 배포했어요. 실행 요약을 확인해 주세요."
+              # #226 2차 리뷰: 그 실행이 올렸는지 모르니 그 데이터를 그 실행이 검사했다고 볼 수 없어요 → 따라잡는 배포처럼 화면 검사를 늘 돌려요
+              echo "catchup=true" >> "$GITHUB_OUTPUT"
               echo "go=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi

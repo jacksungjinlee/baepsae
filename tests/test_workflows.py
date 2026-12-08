@@ -541,8 +541,58 @@ def test_a_catchup_deploy_always_runs_the_screen_checks():
     assert wf["jobs"]["decide"]["outputs"]["catchup"] == "${{ steps.when.outputs.catchup }}"
     assert wf["jobs"]["build"]["env"]["DEPLOY_CATCHUP"] == "${{ needs.decide.outputs.catchup == 'true' && '1' || '0' }}"
     run = steps(wf, "decide")[0]["run"]
-    assert run.count('echo "catchup=true" >> "$GITHUB_OUTPUT"') == 1
-    assert run.index('echo "catchup=true"') < run.index('echo "go=true"', run.index('echo "catchup=true"'))
+    # 두 길: 사이트가 뒤처진 따라잡는 배포 · 데이터 실행이 올렸는지 끝내 읽지 못하고 하는 배포 (#226 2차 리뷰) — 둘 다 go=true 바로 앞에
+    marks = [m.start() for m in re.finditer(re.escape('echo "catchup=true" >> "$GITHUB_OUTPUT"'), run)]
+    assert len(marks) == 2
+    for i in marks:
+        assert run[i:].split("\n", 2)[1].strip() == 'echo "go=true" >> "$GITHUB_OUTPUT"'
+
+
+def test_an_unreadable_upload_result_deploys_with_the_screen_checks(tmp_path):
+    # #226 2차 리뷰: 'data 브랜치에 올리기' 결과를 끝내 읽지 못해 배포할 때도 (#225) 그 데이터를 계기가 된 실행이 검사했다고 볼 수 없어요
+    # (data_bound 가 바로 앞에 발행한 실행의 커밋을 이 실행 것으로 볼 수 있어요) → catchup=true 로 화면 검사를 늘 돌려요
+    rc, go, out, n = _decide_jq(tmp_path, ["FAIL"], tries="2")
+    assert (rc, go, n) == (0, "go=true", 2)
+    assert (tmp_path / "out.txt").read_text().split() == ["catchup=true", "go=true"]
+    assert "배포 전 화면 검사를 돌려요" in out
+
+
+def _fetch_jq():
+    """'배포할지 정하기' 가 성공한 배포의 jobs 응답에서 'data 브랜치의 데이터 받기' 가 시작한 시각을 읽는 --jq 필터 (deploy.yml 그대로)."""
+    run = steps(load("deploy.yml"), "decide")[0]["run"]
+    m = re.search(r'actions/runs/\$run/jobs" \\\n\s*--jq \'([^\']*)\'', run)
+    assert m, "jobs 필터를 찾지 못했어요"
+    return m.group(1)
+
+
+def test_deploy_reads_when_the_last_good_deploy_fetched_its_data_with_real_jq(tmp_path):
+    # #226 2차 리뷰: 필터를 진짜 jq 로 (실제 jobs 응답 모양: 48118132938 · 48115274977 을 줄인 것), 그리고 필터가 build job 과 그 단계의
+    # 실제 이름을 읽는지 — 이름을 바꾸고 필터를 그대로 두면 모든 판단이 '알 수 없음' 이 돼요
+    assert subprocess.run(["jq", "--version"], capture_output=True).returncode == 0
+    jq = _fetch_jq()
+    wf = load("deploy.yml")
+    assert wf["jobs"]["build"].get("name", "build") == "build" and 'select(.name == "build"' in jq
+    assert "data 브랜치의 데이터 받기" in names(steps(wf, "build")) and 'select(.name == "data 브랜치의 데이터 받기"' in jq
+    fetch = {"name": "data 브랜치의 데이터 받기", "status": "completed", "conclusion": "success", "started_at": "2026-12-08T17:26:31Z"}
+    setup = {"name": "Set up job", "status": "completed", "conclusion": "success", "started_at": "2026-12-08T17:26:20Z"}
+    decide = {"name": "decide", "status": "completed", "conclusion": "success", "steps": [setup]}
+
+    def build(conclusion, stps):
+        return {"name": "build", "status": "completed", "conclusion": conclusion, "steps": stps}
+    deploy = {"name": "deploy", "status": "completed", "conclusion": "success", "steps": [setup]}
+    cases = {
+        "deployed": ([decide, build("success", [setup, fetch]), deploy], "2026-12-08T17:26:31Z"),
+        "noop": ([decide, build("skipped", []), {**deploy, "conclusion": "skipped", "steps": []}], ""),
+        "noop_null_steps": ([decide, {"name": "build", "status": "completed", "conclusion": "skipped", "steps": None}], ""),
+        "build_failed_after_fetch": ([decide, build("failure", [setup, fetch])], ""),
+        "fetch_skipped": ([decide, build("success", [setup, {**fetch, "conclusion": "skipped"}])], ""),
+        "success_no_steps": ([decide, {"name": "build", "status": "completed", "conclusion": "success", "steps": None}], ""),
+    }
+    for name, (jobs, want) in cases.items():
+        f = tmp_path / f"{name}.json"
+        f.write_text(json.dumps({"total_count": len(jobs), "jobs": jobs}, ensure_ascii=False), encoding="utf-8")
+        r = subprocess.run(["jq", "-r", jq, str(f)], capture_output=True, text=True)
+        assert (r.returncode, r.stdout.strip()) == (0, want), (name, r.stderr)
 
 
 def test_deploy_reads_the_step_that_really_wrote_the_data_branch():
