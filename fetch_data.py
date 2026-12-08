@@ -19719,23 +19719,34 @@ def kr_hold_line(hold, drop, err=None):
 
 
 def kr_hold_seed_carry(prev, hold, listed, rows, nofile):
-    """분할 시드를 읽지 못한 날 (2026-12-09) → (보유 종목 빼기 목록, 지난 발행본의 KR_HOLD_SEED 줄 수, 그중 오늘 목록의 종목 줄 수, 더한 줄 수). 시드의 후보가
-    오늘 차례에 없어 그 사건의 줄 (wait · late · fail · held · out) 이 오늘 목록에 없어요 — 예전에는 조용히 빠져 그 사건 전에 산 보유 종목이 옛 주식 수로 줄도
-    없이 세어졌어요. hold: 오늘 만든 줄 (그대로 남아요) · listed: 오늘 발행하는 국내 종목 (시드 후보도 그 종목만 봐요) · rows · nofile: 오늘 싣는 한국 줄 ·
-    nofile. 지난 발행본의 그 출처 줄을 하나씩 kr_hold_rows 로 봐요 (near: 실린 줄 · nofile · 고정 표의 사건 ± KR_HOLD_NEAR_DAYS · 주식 수가 바뀌지 않은
-    사건 — 오늘 확인된 것은 빠져요 · 이은 줄의 날은 그 사건의 늦은 날이라 다른 날을 몰라요) · 오늘 줄과 같은 (코드, 날짜) 는 오늘 줄 그대로예요. 오늘 줄의
-    다른 날 줄과는 견주지 않아요 — 시드를 읽은 날처럼 둘 다 남아요 (모두 한 번에 near 로 맞추면 같은 종목 ± 10일 안의 다른 사건 줄에 빠져요: 12-08 발행본의
-    210120 분할 쪽 2025-01-24 · 무상증자 쪽 2025-01-31). 지난 목록의 모양이 틀린 줄은 kr_hold_build 가 이미 크게 남겼어요 (조용히 읽어요). 멈추면 부르는
-    쪽이 크게 남겨요."""
+    """분할 시드를 읽지 못한 날 (2026-12-09 · #230) → (보유 종목 빼기 목록, 지난 발행본의 KR_HOLD_SEED 줄 수, 그중 오늘 목록의 종목 줄 수, 더한 줄 수,
+    뺀 수 {까닭: 수}, 뺀 줄 ['코드 날짜']). 시드의 후보가 오늘 차례에 없어 그 사건의 줄 (wait · late · fail · held · out) 이 오늘 목록에 없어요 — 예전에는
+    조용히 빠져 그 사건 전에 산 보유 종목이 옛 주식 수로 줄도 없이 세어졌어요. hold: 오늘 만든 줄 (그대로 남아요) · listed: 오늘 발행하는 국내 종목 (시드
+    후보도 그 종목만 봐요) · rows · nofile: 오늘 싣는 한국 줄 · nofile. 지난 발행본의 그 출처 줄을 하나씩 kr_hold_rows 로 봐요 — 그 날 그대로만 견줘요
+    (near 아님 · 1차 리뷰 S1): 실린 줄 · nofile (기준가의 날 포함) · 고정 표 · 주식 수가 바뀌지 않은 사건이 같은 날이면 빠지고, ± 며칠 떨어진 줄 (다른
+    사건일 수 있어요: 12-08 발행본의 210120 분할 쪽 2025-01-24 · 무상증자 쪽 2025-01-31) 로는 빠지지 않아요 (안전한 쪽: 오늘 다른 날로 확인된 같은 사건이면
+    그 보유 종목을 하루 더 빼요). 오늘 줄과 같은 (코드, 날짜) 는 오늘 줄 그대로 · 오늘 줄의 다른 날 줄과는 견주지 않아요 (시드를 읽은 날처럼 둘 다 남아요).
+    지난 목록의 모양이 틀린 줄은 kr_hold_build 가 이미 크게 남겼어요 (조용히 읽어요). 멈추면 부르는 쪽이 크게 남기고 kr_hold_seed_add 로 이어요."""
     old = [x for x in _kr_hold_prev_rows(prev)[0] if x[2] in KR_HOLD_SEED]
     mine = [x for x in old if x[0] in listed]
-    have, add = {(x[0], x[1]) for x in hold}, []
+    have, add, drop, gone = {(x[0], x[1]) for x in hold}, [], collections.Counter(), []
     for x in mine:
         if (x[0], x[1]) not in have:
-            got, _drop = kr_hold_rows([kr_hold_part(x[2], x[0], x[1], near=True)], rows, nofile)
+            got, d = kr_hold_rows([kr_hold_part(x[2], x[0], x[1])], rows, nofile)
             add += got
+            drop.update(d)
+            if not got:
+                gone.append(f"{x[0]} {x[1]}")
             have |= {(y[0], y[1]) for y in got}
-    return sorted([list(x) for x in hold] + add), len(old), len(mine), len(add)
+    return sorted([list(x) for x in hold] + add), len(old), len(mine), len(add), dict(drop), gone
+
+
+def kr_hold_seed_add(prev, hold, listed):
+    """kr_hold_seed_carry 가 멈춘 날의 마지막 길 (#230 1차 리뷰 N4 · 안전한 쪽): 지난 발행본의 KR_HOLD_SEED 줄 중 오늘 목록의 종목 · 오늘 줄에 없는 (코드, 날짜)
+    를 견주지 않고 그대로 더해요 → (목록, 더한 줄 수). 이것도 멈추면 부르는 쪽이 오늘 줄만 실어요 (크게)."""
+    have = {(x[0], x[1]) for x in hold}
+    add = [[x[0], x[1], x[2]] for x in _kr_hold_prev_rows(prev)[0] if x[2] in KR_HOLD_SEED and x[0] in listed and (x[0], x[1]) not in have]
+    return sorted([list(x) for x in hold] + add), len(add)
 
 
 def kr_hold_carry(prev, rows, nofile, why):
@@ -20295,13 +20306,20 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
         # 2026-12-09: 시드를 읽지 못한 날 — 시드의 후보가 만든 보유 종목 빼기 줄이 오늘 목록에 없어요. 지난 발행본의 그 줄을 이어요 (오늘 목록의 종목만 ·
         # 오늘 확인된 사건은 빼요 · kr_hold_seed_carry) · holdErr (관문이 경고해요 · 무상증자 시드를 읽지 못한 날 #229 와 같은 길)
         try:
-            info["hold"], n_old, n_mine, n_c = kr_hold_seed_carry(prev, info["hold"], cap_of, rows, nofile_rows)
+            info["hold"], n_old, n_mine, n_c, c_drop, c_gone = kr_hold_seed_carry(prev, info["hold"], cap_of, rows, nofile_rows)
             log(f"  !! 보유 종목 빼기 목록: 분할 시드를 읽지 못해 지난 발행본의 분할 쪽 줄 ({' · '.join(KR_HOLD_SEED)}) {n_old:,} 중 오늘 목록의 종목 "
-                f"{n_mine:,} → 오늘 줄에 없는 것을 이어 둠 {n_c:,}건 (오늘 줄과 같은 날 · 실린 줄 · nofile · 고정 표의 사건은 빼요 · splitsKr.holdErr · 관문이 경고해요) — "
-                + kr_hold_line(info["hold"], {}).lstrip("·! "))
+                f"{n_mine:,} → 오늘 줄에 없는 것을 이어 둠 {n_c:,}건 (같은 날의 오늘 줄 · 실린 줄 · nofile · 고정 표의 사건은 빼요 · splitsKr.holdErr · 관문이 경고해요)"
+                + (f" · 오늘 확인돼 이어 두지 않은 줄 {len(c_gone):,}: " + ", ".join(c_gone[:KR_SPLIT_SHOW]) + (" …" if len(c_gone) > KR_SPLIT_SHOW else "") if c_gone else "")
+                + " — " + kr_hold_line(info["hold"], c_drop).lstrip("·! "))
         except Exception as e:
-            log(f"  !! 보유 종목 빼기 목록: 분할 시드를 읽지 못한 날 지난 발행본의 분할 쪽 줄을 잇다 멈췄어요 ({type(e).__name__}: {str(e)[:120]}) — 그 몫 "
-                f"없이 오늘 줄 {len(info['hold']):,}만 실어요 (그 사건 전에 산 보유 종목은 옛 주식 수로 세어져요 · splitsKr.holdErr · 관문이 경고해요)")
+            why = f"{type(e).__name__}: {str(e)[:120]}"
+            try:
+                info["hold"], n_c = kr_hold_seed_add(prev, info["hold"], cap_of)
+                log(f"  !! 보유 종목 빼기 목록: 분할 시드를 읽지 못한 날 지난 발행본의 분할 쪽 줄을 견주다 멈췄어요 ({why}) — 오늘 목록의 종목 줄 {n_c:,}건을 "
+                    f"견주지 않고 그대로 더했어요 (오늘 확인된 사건도 남을 수 있어요 · 안전한 쪽 · 모두 {len(info['hold']):,} · splitsKr.holdErr · 관문이 경고해요)")
+            except Exception as e2:
+                log(f"  !! 보유 종목 빼기 목록: 분할 시드를 읽지 못한 날 지난 발행본의 분할 쪽 줄을 잇다 멈췄어요 ({why} · {type(e2).__name__}: {str(e2)[:120]}) — 그 몫 "
+                    f"없이 오늘 줄 {len(info['hold']):,}만 실어요 (그 사건 전에 산 보유 종목은 옛 주식 수로 세어져요 · splitsKr.holdErr · 관문이 경고해요)")
         info["holdErr"] = True
     loud = bool(fail or seed_err or src == "off" or (wait and (src != "dart" or not cmap)))
     name = {s["t"]: s.get("nk") or "" for s in kr or [] if isinstance(s, dict)}

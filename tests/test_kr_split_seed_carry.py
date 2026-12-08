@@ -146,8 +146,7 @@ def test_a_readable_seed_changes_nothing(log, monkeypatch):
 # ── 3. 오늘 확인된 사건 · 오늘 줄과 같은 사건은 잇지 않아요 ────────────────────────────────────────────────────────────
 
 def test_an_event_settled_today_is_not_carried(log, broken_seed):
-    """시드를 읽지 못한 날에도: 오늘 실린 줄 (284740 2019-05-07 · 고정 표 KR_SPLIT_OVERRIDES 가 오늘 실어요 · 이은 줄의 날이 그 사건의 다른 날이어도 ±
-    10일 안이면) · 오늘 nofile (목록 파일의 후보 100010 · 보관본의 '공시 없음' 판정 · 깨끗한 ×5 분할) 이 된 사건은 이어지지 않아요. 오늘 목록 파일의 후보가
+    """시드를 읽지 못한 날에도: 오늘 실린 줄 (284740 2019-05-07 · 고정 표 KR_SPLIT_OVERRIDES 가 오늘 실어요 · 같은 날) · 오늘 nofile (목록 파일의 후보 100010 · 보관본의 '공시 없음' 판정 · 깨끗한 ×5 분할) 이 된 사건은 이어지지 않아요. 오늘 목록 파일의 후보가
     같은 날을 다른 출처로 실으면 (100020 · 가격 날짜 뒤 late) 오늘 줄 하나만. 오늘 줄의 다른 날 줄 (100030: 지난 fail 2026-11-25 · 오늘 권리락 11-28)
     은 시드를 읽은 날처럼 둘 다 · 오늘 목록의 다른 줄 (000440) 은 이어요."""
     fixed = ("284740", "2019-05-07")
@@ -158,7 +157,7 @@ def test_an_event_settled_today_is_not_carried(log, broken_seed):
     dart = K.FakeDart()
     dart.entries["C100010|krsplit|v2|2024-03-04"] = {"st": "000", "at": "2026-11-20", "d": {"v": "no", "code": "nodoc", "note": "x"}}
     d440 = seed_rows(("000440",))[0][1]
-    prev = {"splits": [], "splitsKr": {"hold": [["284740", "2019-05-09", "wait"], ["100010", "2024-03-04", "wait"], ["100020", "2026-12-08", "wait"], ["100030", "2026-11-25", "fail"],
+    prev = {"splits": [], "splitsKr": {"hold": [["284740", "2019-05-07", "wait"], ["100010", "2024-03-04", "wait"], ["100020", "2026-12-08", "wait"], ["100030", "2026-11-25", "fail"],
                                                 ["000440", d440, "wait"]]}}
     kr = kr_of("284740", "100010", "100020", "100030", "000440")
     kr[2]["pxd"] = "2026-12-05"
@@ -168,7 +167,8 @@ def test_an_event_settled_today_is_not_carried(log, broken_seed):
     assert without_manual(info["hold"]) == [["000440", d440, "wait"], ["100020", "2026-12-08", "late"], ["100030", "2026-11-25", "fail"],
                                             ["100030", "2026-11-28", "reset"]], info["hold"]
     assert info["holdErr"] is True and info["seedErr"] is True
-    assert log.has("!! 보유 종목 빼기 목록: 분할 시드를 읽지 못해", "5 중 오늘 목록의 종목 5", "이어 둠 2건")
+    assert log.has("!! 보유 종목 빼기 목록: 분할 시드를 읽지 못해", "5 중 오늘 목록의 종목 5", "이어 둠 2건", "오늘 확인돼 이어 두지 않은 줄 2: 284740 2019-05-07, 100010 2024-03-04",
+                   "뺀 것: nofile 1 · row 1")
 
 
 # ── 4. 오늘 목록에 없는 종목은 잇지 않아요 (시드를 읽은 날도 그 종목의 시드 후보는 보지 않아요) ─────────────────────────────
@@ -190,24 +190,40 @@ def test_only_the_seed_sources_are_carried_and_todays_entries_stay():
     """kr_hold_seed_carry: KR_HOLD_SEED (wait · late · fail · held · out) 만 · 무상증자 쪽 · dq · reset · pend · manual 은 잇지 않아요 (시드와 상관없어요 —
     그것들은 kr_hold_build 가 정해요) · 오늘 줄은 하나도 빠지거나 바뀌지 않아요 · 실린 줄 · nofile 의 사건 ± 10일 안의 줄은 빼요 · 오늘 줄의 다른 날 줄과는
     견주지 않아요 (12-08 발행본의 210120: 분할 쪽 2025-01-24 · 무상증자 쪽 2025-01-31 — 시드를 읽은 날처럼 둘 다) · 모양이 틀린 지난 줄은 버려요 (조용히 ·
-    kr_hold_build 가 이미 크게)."""
+    kr_hold_build 가 이미 크게). 실린 줄 · nofile 과는 같은 날로만 견줘요 (1차 리뷰 S1 · 아래 다음 시험)."""
     assert F.KR_HOLD_SEED == ("wait", "late", "fail", "held", "out") and set(F.KR_HOLD_SEED) <= set(F.KR_HOLD_SRC)
     assert not set(F.KR_HOLD_SEED) & set(F.KR_HOLD_BONUS)
     srcs = list(F.KR_HOLD_SRC)
     prev = {"splitsKr": {"hold": [[f"1{i:04d}0", "2025-01-02", s] for i, s in enumerate(srcs)] + [["bad"], ["100000", "2025-01-02", ["wait"]]]}}
     listed = {f"1{i:04d}0" for i in range(len(srcs))}
     today = [["100000", "2025-01-09", "bwait"], ["199990", "2026-01-05", "wait"], ["100010", "2025-01-02", "dq"]]
-    rows, nofile = [["100020", "2025-01-04", 2.0]], [["100030", "2024-12-30", 5.0, "nodoc"]]       # fail (100020) · held (100030) 의 사건이 오늘 확인됐어요
-    hold, n_old, n_mine, added = F.kr_hold_seed_carry(prev, today, listed, rows, nofile)
+    # fail (100020) · held (100030) 의 사건이 오늘 확인됐어요 — 같은 날의 줄 · nofile 의 기준가의 날 (다섯째 칸)
+    rows, nofile = [["100020", "2025-01-02", 2.0]], [["100030", "2024-12-30", 5.0, "nodoc", "2025-01-02"]]
+    hold, n_old, n_mine, added, drop, gone = F.kr_hold_seed_carry(prev, today, listed, rows, nofile)
     assert hold == sorted(today + [["100000", "2025-01-02", "wait"], ["100040", "2025-01-02", "out"]]), hold     # 100010 late 는 오늘 dq 와 같은 날
-    assert (n_old, n_mine, added) == (5, 5, 2)
-    assert F.kr_hold_seed_carry(prev, today, {"100000"}, rows, nofile)[1:] == (5, 1, 1)
+    assert (n_old, n_mine, added) == (5, 5, 2) and drop == {"row": 1, "nofile": 1} and gone == ["100020 2025-01-02", "100030 2025-01-02"]
+    assert F.kr_hold_seed_carry(prev, today, {"100000"}, rows, nofile)[1:4] == (5, 1, 1)
 
 
-def test_a_stopped_carry_keeps_todays_list_and_is_loud(log, broken_seed, monkeypatch):
-    """이어 쓰기가 멈춰도: 오늘 만든 줄은 그대로 · holdErr · 크게 (그 몫 없이 실었다고 · 몇 줄인지)."""
+def test_a_nearby_row_of_another_event_does_not_drop_a_carried_entry():
+    """1차 리뷰 S1: 이은 줄은 실린 줄 · nofile 과 같은 날로만 견줘요. 210120 (12-08 발행본): 분할 쪽 wait 2025-01-24 · 그 뒤 무상증자 2025-01-31 이 오늘 줄이
+    돼도 wait 는 남아요 (± 10일로 견주면 빠져 01-24 전에 산 보유 종목이 무상증자로만 바뀌고 줄도 없었어요). 다른 날로 확인된 같은 사건이면 하루 더 빼요
+    (안전한 쪽)."""
+    prev = {"splitsKr": {"hold": [["210120", "2025-01-24", "wait"], ["100010", "2024-03-06", "fail"]]}}
+    rows = [["210120", "2025-01-31", 1.5], ["100010", "2024-03-04", 5.0]]
+    hold, _o, _m, added, drop, gone = F.kr_hold_seed_carry(prev, [], {"210120", "100010"}, rows, [["100010", "2024-03-01", 5.0, "nodoc"]])
+    assert hold == [["100010", "2024-03-06", "fail"], ["210120", "2025-01-24", "wait"]] and added == 2 and drop == {} and gone == [], hold
+
+
+def test_a_stopped_carry_adds_the_old_entries_unchecked_and_is_loud(log, broken_seed, monkeypatch):
+    """견주기가 멈춰도 (1차 리뷰 N4): 지난 발행본의 분할 쪽 줄 (오늘 목록의 종목 · 오늘 줄에 없는 날) 을 견주지 않고 그대로 더해요 (안전한 쪽) · holdErr ·
+    크게. 그것도 멈추면 오늘 만든 줄은 그대로 · 크게 (그 몫 없이 실었다고 · 몇 줄인지)."""
     monkeypatch.setattr(F, "kr_hold_seed_carry", lambda *a: 1 / 0)
-    prev = {"splits": [], "splitsKr": {"hold": [["000180", "2016-05-11", "wait"]]}}
+    prev = {"splits": [], "splitsKr": {"hold": [["000180", "2016-05-11", "wait"], ["100090", "2020-01-02", "fail"]]}}
+    _rows, info = F.kr_splits_fields(prev, kr_of("000180"), [], None, TODAY, px_date=PX, bseed=[])
+    assert info["hold"] == sorted(MANUAL + [["000180", "2016-05-11", "wait"]]) and info["holdErr"] is True and info["seedErr"] is True
+    assert log.has("!! 보유 종목 빼기 목록: 분할 시드를 읽지 못한 날 지난 발행본의 분할 쪽 줄을 견주다 멈췄어요 (ZeroDivisionError", "1건을 견주지 않고 그대로 더했어요")
+    monkeypatch.setattr(F, "kr_hold_seed_add", lambda *a: 1 / 0)
     _rows, info = F.kr_splits_fields(prev, kr_of("000180"), [], None, TODAY, px_date=PX, bseed=[])
     assert info["hold"] == MANUAL and info["holdErr"] is True and info["seedErr"] is True
     assert log.has("!! 보유 종목 빼기 목록: 분할 시드를 읽지 못한 날 지난 발행본의 분할 쪽 줄을 잇다 멈췄어요 (ZeroDivisionError",
