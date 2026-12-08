@@ -19457,26 +19457,36 @@ def kr_hold_rows(parts, rows, nofile):
 def kr_hold_prev(prev):
     """지난 발행본 splitsKr.hold 의 모양이 맞는 줄 [[코드, 날짜, 출처]] (순수 함수 · 모양이 틀린 줄은 버리고 세어 크게 · 목록이 없으면 []). 1차 리뷰 S4:
     출처 칸이 글자가 아닌 줄 (목록 · 사전 — 해시할 수 없어 'in' 이 멈춰요) 도 모양이 틀린 줄로 세요 (줄 하나 때문에 목록 전체를 잃지 않게)."""
+    out, n = _kr_hold_prev_rows(prev)
+    if len(out) != n:
+        log(f"  !! 보유 종목 빼기 목록: 지난 발행본의 줄 {n:,} 중 모양이 틀린 {n - len(out)}줄은 버렸어요 (나머지 {len(out):,}줄을 읽어요)")
+    return out
+
+
+def _kr_hold_prev_rows(prev):
+    """kr_hold_prev 의 조용한 몸통 → (모양이 맞는 줄, 지난 목록의 줄 수). 2차 리뷰 (#223): kr_hold_prev_dq 가 같은 '!!' 줄을 두 번 남기지 않게 따로 읽어요."""
     info = prev.get("splitsKr") if isinstance(prev, dict) and isinstance(prev.get("splitsKr"), dict) else {}
     xs = info.get("hold")
     if not isinstance(xs, list):
-        return []
+        return [], 0
     out = [list(x) for x in xs if isinstance(x, list) and len(x) == 3 and kr_split_code(x[0]) and _kr_day(x[1]) and isinstance(x[2], str)
            and x[2] in KR_HOLD_SRC]
-    if len(out) != len(xs):
-        log(f"  !! 보유 종목 빼기 목록: 지난 발행본의 줄 {len(xs):,} 중 모양이 틀린 {len(xs) - len(out)}줄은 버렸어요 (나머지 {len(out):,}줄을 읽어요)")
-    return out
+    return out, len(xs)
 
 
 def kr_hold_prev_dq(prev):
     """지난 발행본의 다음 대기 (dq) 중 주식 수가 바뀐 것으로 hold 에 실린 종목 (집합 · 1차 리뷰 B1: 이어 둔 대기가 어디서 왔는지 아는 기록) · 그 기록이
-    없으면 None — 지난 발행본에 hold 가 없거나 목록이 아니거나 holdErr (그날 목록의 일부를 이었어요) 이면 이어 둔 대기를 모두 주식 수가 바뀐 것으로 봐요
-    (안전한 쪽 · 부르는 쪽이 수를 남겨요). 멈추지 않아요 (멈추면 None)."""
+    없으면 None — 지난 발행본에 hold 가 없거나 목록이 아니거나 holdErr (그날 목록의 일부를 이었어요) 이거나 모양이 틀려 버린 줄이 있으면 (2차 리뷰: 버린 줄이
+    dq 였을 수 있어요) 이어 둔 대기를 모두 주식 수가 바뀐 것으로 봐요 (안전한 쪽 · 부르는 쪽이 수를 남겨요 · 버린 줄의 '!!' 는 kr_hold_build 가 한 번만
+    남겨요). 멈추지 않아요 (멈추면 None)."""
     try:
         info = prev.get("splitsKr") if isinstance(prev, dict) and isinstance(prev.get("splitsKr"), dict) else {}
         if not isinstance(info.get("hold"), list) or info.get("holdErr"):
             return None
-        return {x[0] for x in kr_hold_prev(prev) if x[2] == "dq"}
+        good, n = _kr_hold_prev_rows(prev)
+        if len(good) != n:
+            return None
+        return {x[0] for x in good if x[2] == "dq"}
     except Exception as e:
         log(f"  !! 보유 종목 빼기 목록: 지난 발행본의 다음 대기 기록을 읽지 못했어요 ({type(e).__name__}: {str(e)[:80]}) — 이어 둔 대기는 모두 주식 수가 바뀐 "
             "것으로 봐요")
@@ -20150,7 +20160,7 @@ def kr_splits_step(sp_fields, prev, kr, client, today, cands, px_date=None, daum
                 todo.append((t, since))
                 origin[t] = "carried" if prev_moved is None or t in prev_moved else "carriedBack"
         if prev_moved is None and any(v == "carried" for v in origin.values()):
-            log(f"· 보유 종목 빼기 목록: 지난 발행본에 다음 대기 기록 (splitsKr.hold 의 dq) 이 없어요 (그 목록이 없는 파일 · holdErr) — 이어 둔 대기 "
+            log(f"· 보유 종목 빼기 목록: 지난 발행본에 다음 대기 기록 (splitsKr.hold 의 dq) 이 없어요 (그 목록이 없는 파일 · holdErr · 모양이 틀린 줄) — 이어 둔 대기 "
                 f"{sum(1 for v in origin.values() if v == 'carried'):,}종목은 모두 주식 수가 바뀐 것으로 봐요 (안전한 쪽)")
         if back:
             log(f"· 한국 주식 분할: 지난 발행본에 없다가 돌아온 국내 종목 {len(back):,} — 그동안의 분할 · 병합을 다음 일별 시세로 봐요 (실행당 "
@@ -20173,9 +20183,13 @@ def kr_splits_step(sp_fields, prev, kr, client, today, cands, px_date=None, daum
         log(f"  !! 한국 주식 분할: 다음 일별 시세로 사건 날 찾기가 멈췄어요 ({type(e).__name__}: {str(e)[:120]}) — 목록 파일 · 이어 둔 · 시드의 후보만 봐요")
         # 보유 종목 빼기 목록 (1차 리뷰 B1): 다음을 읽기 전에 멈추면 다음 대기는 예전 그대로 비지만, 주식 수가 바뀐 종목은 오늘 목록의 dq 에 실어요
         # (안전한 쪽 · 그 종목들을 다음으로 보지 못했어요)
+        # 2차 리뷰 (#223): 다음 대기 (splitsKr.dq) 도 그 종목들로 이어요 — 비워 두면 다음 실행은 그 종목들을 주식 수가 바뀐 것으로 보지 못하고 (지난
+        # 발행본과 같은 주식 수) 이어 둔 대기도 없어, 이틀째부터 그 보유 종목이 줄 없이 옛 주식 수로 세어졌어요 (예전부터의 일)
         if dq_src is None and todo:
             dq_src = [list(x) for x in todo]
-            log(f"  !! 보유 종목 빼기 목록: 다음 일별 시세를 보기 전에 멈춰, 다음 대기 {len(todo):,}종목 중 주식 수가 바뀐 것을 오늘 dq 로 실어요 (안전한 쪽)")
+            dq_next = [list(x) for x in todo]
+            log(f"  !! 보유 종목 빼기 목록: 다음 일별 시세를 보기 전에 멈춰, 다음 대기 {len(todo):,}종목 중 주식 수가 바뀐 것을 오늘 dq 로 실어요 (안전한 쪽) "
+                "· 다음 대기도 그대로 이어요")
     try:
         dq_hold = kr_hold_dq_moved(dq_next if dq_src is None else dq_src, origin, opened)
     except Exception as e:
@@ -20254,7 +20268,8 @@ def kr_splits_step_carry(sp_fields, prev, today):
                + (f"nofile 은 지난 발행본의 목록 {len(nf):,}건 그대로: 나이와 상관없이 · 숫자 비우기도 그 목록으로" if nf is not None else
                   "nofile 칸 없음: 숫자 비우기는 지난 발행본의 목록으로")
                + " · 후보는 잇지 않아요 · 관문 '한국 주식 분할' 이 경고해요 · RUNBOOK '무상증자')" if keep or nf else
-               "오늘 splitsKr 에는 지난 발행본의 보유 종목 빼기 목록만 실어요 (영수증 · nofile 없음 · 관문이 경고해요)" if held_prev else
+               f"오늘 splitsKr 에는 지난 발행본의 보유 종목 빼기 목록만 실어요 (영수증 없음 · {'nofile 0건' if nf is not None else 'nofile 없음'} · 관문이 경고해요)"
+               if held_prev else
                "오늘 파일에 splitsKr 이 없어요 (관문 '공시로 확인하지 못한 분할 기록 이어짐'이 경고해요)"))
         hold = None
         if held_prev:

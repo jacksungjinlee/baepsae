@@ -265,6 +265,35 @@ def test_a_carried_queue_entry_keeps_where_it_came_from(log):
         assert log.has("지난 발행본에 다음 대기 기록 (splitsKr.hold 의 dq) 이 없어요", "이어 둔 대기 2종목은 모두 주식 수가 바뀐 것으로 봐요")
 
 
+def test_a_dropped_last_line_or_a_stopped_daum_step_takes_the_safe_side(log, monkeypatch):
+    """2차 리뷰 (#223): 지난 발행본 hold 에서 모양이 틀려 버린 줄이 있으면 (dq 였을 수 있어요) 이어 둔 대기를 모두 주식 수가 바뀐 것으로 봐요 · 그 '!!'
+    줄은 한 실행에 한 번만 남겨요 · 다음 일별 시세 단계가 멈추면 다음 대기 (splitsKr.dq) 도 그 종목들로 이어요 (비워 두면 이튿날부터 그 보유 종목이
+    줄 없이 옛 주식 수로 세어졌어요)."""
+    stocks = [{"t": t, "cls": "kr", "shr": 1000} for t in ("100010", "100020")]
+    kr = [{"t": t, "cls": "kr", "cap": 1.0, "shr": 1000} for t in ("100010", "100020")]
+    q = [["100010", "2026-12-01"], ["100020", "2026-12-01"]]
+    prev = {"pxDate": "2026-12-04", "splits": [], "stocks": stocks,
+            "splitsKr": {"dq": q, "hold": [["100010", "2026-12-04", "dq"], ["100020", "2026-12-04", ["dq"]]]}}
+    assert F.kr_hold_prev_dq(prev) is None
+    assert F.kr_hold_prev_dq({**prev, "splitsKr": {"dq": q, "hold": [["100010", "2026-12-04", "dq"]]}}) == {"100010"}
+    sk = step(prev, kr)
+    assert dq_rows(sk) == [["100010", PX, "dq"], ["100020", PX, "dq"]]
+    assert sum("모양이 틀린 1줄은 버렸어요" in ln for ln in log.lines) == 1, log.lines
+    # 다음 일별 시세 단계가 멈춘 날: 주식 수가 바뀐 100020 은 오늘 dq 로 실리고 다음 대기에도 남아요
+    log.lines.clear()
+    prev2 = {"pxDate": "2026-12-04", "splits": [], "splitsKr": {"hold": []}, "stocks": [{"t": "100020", "cls": "kr", "shr": 1000}]}
+    kr2 = [{"t": "100020", "cls": "kr", "cap": 1.0, "shr": 5000}]
+    with monkeypatch.context() as m:
+        m.setattr(F, "kr_split_daum_cands", lambda *a, **k: 1 / 0)
+        sk2 = step(prev2, kr2)
+    assert sk2["dq"] == [["100020", "2026-12-04"]] and dq_rows(sk2) == [["100020", PX, "dq"]]
+    assert log.has("!! 보유 종목 빼기 목록: 다음 일별 시세를 보기 전에 멈춰", "다음 대기도 그대로 이어요")
+    # 이튿날: 주식 수는 어제와 같지만 이어 둔 대기라 오늘도 dq 로 실려요 (예전에는 대기가 비어 줄 없이 옛 주식 수로 세어졌어요)
+    prev3 = {"pxDate": PX, "splits": [], "splitsKr": sk2, "stocks": [{"t": "100020", "cls": "kr", "shr": 5000}]}
+    sk3 = step(prev3, kr2, today=dt.date(2026, 12, 9), px="2026-12-08")
+    assert [x[0] for x in sk3["dq"]] == ["100020"] and dq_rows(sk3) == [["100020", "2026-12-08", "dq"]]
+
+
 def test_a_halted_merge_is_on_the_list_even_for_a_stock_back_in_the_list(log):
     """돌아온 종목이어도 다음 일별 시세에 주식 수만 깨끗한 배율로 바뀌고 기준가는 아직인 날 (거래정지 중인 병합) 이 있으면 주식 수가 바뀐 종목이라 실어요."""
     rows = [["2026-12-01", 1000.0, 1000.0, 0.0, 1000000], ["2026-12-02", 1000.0, 1000.0, 0.0, 200000], ["2026-12-03", 1000.0, 1000.0, 0.0, 200000]]
@@ -363,6 +392,13 @@ def test_the_last_fallback_never_stops_on_the_last_nofile(log, monkeypatch):
     out = F.kr_splits_step_carry(sp, prev, TODAY)["splitsKr"]
     assert out["holdErr"] is True and without_manual(out["hold"]) == PREV["splitsKr"]["hold"] and "nofile" not in out
     assert log.has("!! 보유 종목 빼기 목록: 지난 발행본의 nofile 도 읽지 못했어요")
+    # 2차 리뷰 (#223): 지난 nofile 이 빈 목록이면 'nofile 0건' 이라고 남겨요 ('없음' 이 아니라 · 빈 nofile 을 실어요)
+    monkeypatch.undo()
+    log = K.Log(monkeypatch)
+    monkeypatch.setattr(F, "kr_splits_carry", lambda *a, **k: 1 / 0)
+    out = F.kr_splits_step_carry({"splits": [], "splitsFrom": "2016-01-01"}, {"splitsKr": {"hold": PREV["splitsKr"]["hold"], "nofile": []}}, TODAY)
+    assert out["splitsKr"].get("nofile") == [] and out["splitsKr"]["holdErr"] is True
+    assert log.has("보유 종목 빼기 목록만 실어요 (영수증 없음 · nofile 0건") and not log.has("nofile 없음")
 
 
 # ── 4. 상장을 기다리는 권리락 (다음 일별 시세 · 목록 파일) ─────────────────────────────────────────────────────────────────
