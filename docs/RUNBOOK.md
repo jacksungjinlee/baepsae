@@ -3975,6 +3975,38 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     until a later run brings the entry back. The no-list day above does the same to every unmarked entry at once (warned by the
     gate that day; review S1). The app keeps nothing between loads, so closing this needs a pipeline change (keep
     such entries regardless of age, or in the carry and on the no-list day), which is Jack's call.
+    **The hold list** (`splitsKr.hold`, since 2026-12-08, the follow-up to #219 after the 12-08 audit of every unresolved Korean share
+    event): until then only `splits` rows and `nofile` reached 2.0, so a holding bought before any other event the pipeline knows
+    about but has not confirmed counted at the old share count with no line (on the 12-08 publish: 414 split candidates waiting for
+    their DART turn, 136 무상증자 candidates waiting, 12 left-out events whose share ratio is not clean, 2 무상증자 held for review, 5
+    stocks whose share count moved and were not read yet). The pipeline now publishes every such event as `[code, date, source]`
+    (`fetch_data.kr_hold_build`, built every run from the pipeline's **full** lists, not the published samples: `waitT` shows 10 of
+    `wait`, `out` the latest 30 of `outN`, `bonus.wait` only a count), sorted and once per (code, date). Sources (`KR_HOLD_SRC`):
+    split side `wait`, `late`, `fail`, `held`, `out` (only those not in `nofile`: a non-clean ratio such as 036630 세종텔레콤 2022-05-25
+    ×0.46617 or a spin-off such as 207940 2025-11-24), `pend` (stocks not in today's list); 무상증자 side `bwait`, `blate`, `bfail`,
+    `bheld`, `bout`, `bpend`; `dq` (the day is the stock's own price day); `reset` (a base reset with no listing yet, from Daum inside
+    the step and from the KRX lists added right after it by `kr_hold_add_resets`; carried for `KR_HOLD_RESET_DAYS` = 120 days, so a
+    rights issue's 권리락 over 10% also leaves holdings out for up to 120 days, the safe side); `manual` (`KR_HOLD_MANUAL`: events no
+    list ever had, each checked by hand on Daum's unadjusted rows with its evidence in the code and checked again every run by
+    `kr_hold_manual_ok`: 017670 SK텔레콤 2021-11-29 5:1 split plus SK스퀘어 spin-off, 001230 동국홀딩스 2023-06-16 and 031980
+    피에스케이홀딩스 2019-05-10 spin-offs, 223310 2017-05-10 ×10 shares ÷5 base). `out` and `bout` entries are also carried from the
+    previous publish's `hold` (a non-seed candidate leaves `out` 120 days after its event; its holdings are still on the old count).
+    An event that becomes a `splits` row, a `nofile` entry or an override leaves the list (`kr_hold_rows`; a carried or reset entry
+    within ±10 days of one counts as the same event). The day is the first day on the new count (a halted pair's later day, as
+    `mark_split_nofile` gives the mark). 2.0 reads the list exactly as `nofile` (`spheld.js` `readHold`, joined in `setNofile`): the
+    same `co.spNo` · `missing.spNo` lines, the same 포트폴리오에서 빼기 button, imported portfolios by their made-on day; a holding bought
+    on or after the day counts. **Holdings only:** the stock's own numbers are not blanked (`mark_split_nofile` and the guard read
+    `nofile` alone; prices come adjusted from Daum and Naver). A file without `hold` (published before this) reads as before, quietly;
+    a `hold` that is not a list is said in the console. **When the build fails** it never stops the run: the bonus side stopping
+    carries the previous publish's bonus-side entries, the whole build or the Korean split step stopping carries the previous `hold`
+    (plus the manual table), each with a loud `!! 보유 종목 빼기 목록` line and `splitsKr.holdErr: true`; `kr_splits_step_carry`'s last
+    fallback writes `{v, src: "err", rows, hold, holdErr}` when the previous publish had a list. The run log has one line with counts
+    by source (`· 보유 종목 빼기 목록 (splitsKr.hold …): 573 (wait 414 · out 12 · bwait 136 · bheld 2 · dq 5 · manual 4) · 종목 436 · 뺀
+    것: nofile 18` on a rebuild of the 12-08 publish). Gate row **보유 종목 빼기 목록 (splitsKr.hold · 경고만)** shows the counts by
+    source and warns on a list that is not a list, bad or duplicate entries, an entry that equals a published Korean `splits` row, a
+    must-have stock on the list, or `holdErr`; it never fails (a FAIL row would be category 2, Jack's call). Not covered yet: 무상증자
+    before the bonus seed's first day (2023-10-19, e.g. 270660 2022-09-06), 무상증자 and 주식배당 under 10%, spin-offs that no list
+    or the manual table has, KONEX and pre-2016 events.
     The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
     (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the
@@ -4075,7 +4107,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   ratio, kind split/merge/reduce/fixed, rcept_no, read from doc/cr/fixed, the three checks `{dl, shr, px, rule}` — six fields
   for a `SPLIT_OVERRIDES` correction), `wait`/`waitT`, `out`/`outN`, `fail`/`failN`, `held`/`heldN`, `diffNew`, `late`, `pend`,
   `dq`, `fixed` (the Korean override rows), `calls` (the split loop's own, as before #205), `cap`, `seed`, `cand`, `seedErr`, `nofile`/`nofileN`
-  (`out` and `nofile` code `rc` since 2026-12-03),
+  (`out` and `nofile` code `rc` since 2026-12-03), `hold` `[code, date, source]` and `holdErr` (since 2026-12-08: the hold list,
+  Holdings above; `holdErr` only on a day part of it was carried),
   and since #205 `bonus` (무상증자: `v` 1, `on`, `src`, `new` (only rows actually published in `splits` today), `held`/`heldN` `[code, A, r, off | tau | frac | rc | dup]`
   (`odd` until 2026-12-03; `rc` and `dup` since 2026-12-04), `rec` (their receipts),
   `out`/`outN` `[code, A, reason, B]`, `fail`/`failN`, `wait`, `late`, `calls` (the bonus loop's), `read {n, no}`, `pend` `[code, A, close, base, B, shares before, after, next
