@@ -436,6 +436,79 @@ def test_deploy_reads_the_real_jobs_answer_shapes(tmp_path):
     assert (rc, go, n) == (0, "go=true", 3) and warn in out and out.count("묻지 못했어요") == 3
 
 
+def _decide_behind(tmp_path, tip, live, conclusion="success", pushed="skipped"):
+    """'배포할지 정하기' 를 돌리되, 데이터 실행이 data 브랜치에 올리지 않았을 때 사이트의 data.json 과 data 브랜치 끝을 비교하는 부분까지.
+    tip: data 브랜치 끝의 data.json 내용 (None = GitHub API 실패) · live: 사이트가 주는 data.json 내용 (None = 받기 실패).
+    blob 해시는 진짜 git hash-object 로 계산해요 (배포 단계와 같은 방법)."""
+    step = steps(load("deploy.yml"), "decide")[0]
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(parents=True, exist_ok=True)
+    tip_sha = ""
+    if tip is not None:
+        (tmp_path / "tip.json").write_bytes(tip)
+        tip_sha = subprocess.run(["git", "hash-object", str(tmp_path / "tip.json")], capture_output=True, text=True,
+                                 check=True).stdout.strip()
+    if live is not None:
+        (tmp_path / "live.json").write_bytes(live)
+    gh = bin_ / "gh"
+    gh.write_text("#!/bin/bash\n"
+                  'case "$*" in\n'
+                  '  *"/pages --jq .build_type"*) echo "workflow" ;;\n'
+                  '  *"/pages --jq .html_url"*) echo "https://example.invalid/site/" ;;\n'
+                  f'  *"/jobs --jq"*) echo "{pushed}" ;;\n'
+                  + (f'  *"/contents/data.json?ref=data --jq .sha"*) echo "{tip_sha}" ;;\n' if tip is not None else
+                     '  *"/contents/data.json?ref=data --jq .sha"*) echo "gh: HTTP 502" >&2; exit 1 ;;\n') +
+                  '  *) echo "unexpected gh $*" >&2; exit 9 ;;\n'
+                  "esac\n")
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    urls = tmp_path / "curl_urls.txt"
+    curl = bin_ / "curl"
+    curl.write_text("#!/bin/bash\n"
+                    f'echo "${{@: -1}}" >> "{urls}"\n'
+                    'out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\n'
+                    + (f'cp "{tmp_path}/live.json" "$out"\n' if live is not None else 'exit 22\n'))
+    curl.chmod(curl.stat().st_mode | stat.S_IEXEC)
+    out = tmp_path / "out.txt"
+    out.write_text("")
+    env = {"PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_REF": "refs/heads/main", "GITHUB_REF_NAME": "main",
+           "GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(out), "EVENT": "workflow_run", "RUN_ID": "5",
+           "RUN_CONCLUSION": conclusion, "DEPLOY_STEP_WAIT": "0", "DEPLOY_STEP_TRIES": "2"}
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
+    lines = out.read_text().split()
+    asked = urls.read_text().split() if urls.exists() else []
+    return r.returncode, lines, r.stdout, asked
+
+
+def test_deploy_catches_up_when_the_site_is_behind_the_data_branch(tmp_path):
+    # 2026-12-09 (#225 리뷰): 올린 게 없는 실행 뒤의 배포가 발행한 실행 뒤의 기다리던 배포를 취소할 수 있어요 (concurrency: pages).
+    # 그래서 이번 실행이 올리지 않았어도 사이트의 data.json 이 data 브랜치 끝과 다르면 배포해요.
+    new, old = b'{"pxDate": "2026-12-08"}', b'{"pxDate": "2026-12-07"}'
+    warn = "::warning title=배포 · 사이트가 data 브랜치보다 뒤처짐::"
+    for pushed in ("skipped", "none"):
+        rc, go, out, asked = _decide_behind(tmp_path / f"same_{pushed}", new, new, pushed=pushed)
+        assert (rc, go) == (0, ["go=false"]) and warn not in out, pushed            # 같으면 배포하지 않아요 (예전 그대로)
+        assert len(asked) == 1 and asked[0].startswith("https://example.invalid/site/data.json?t="), asked
+        rc, go, out, asked = _decide_behind(tmp_path / f"behind_{pushed}", new, old, pushed=pushed)
+        assert (rc, go) == (0, ["go=true"]) and warn in out and "!! " in out, pushed  # 다르면 크게 알리고 배포해요
+    # 실패하거나 취소된 데이터 실행 뒤에도 같은 비교를 해요
+    for conclusion in ("failure", "cancelled"):
+        rc, go, out, _ = _decide_behind(tmp_path / f"c_same_{conclusion}", new, new, conclusion=conclusion)
+        assert (rc, go) == (0, ["go=false"]), conclusion
+        rc, go, out, _ = _decide_behind(tmp_path / f"c_behind_{conclusion}", new, old, conclusion=conclusion)
+        assert (rc, go) == (0, ["go=true"]) and warn in out, conclusion
+    # 비교하지 못하면 예전처럼 배포하지 않고 크게 적어요: GitHub API 실패 · 사이트 받기 실패
+    rc, go, out, asked = _decide_behind(tmp_path / "api_fail", None, old)
+    assert (rc, go) == (0, ["go=false"]) and "비교하지 못했어요" in out and asked == []
+    rc, go, out, asked = _decide_behind(tmp_path / "curl_fail", new, None)
+    assert (rc, go) == (0, ["go=false"]) and "비교하지 못했어요" in out and len(asked) == 1
+    # 받은 파일이 비어 있으면 data 브랜치 끝과 달라서 배포해요 (배포가 올릴 파일을 다시 검사해요)
+    rc, go, out, _ = _decide_behind(tmp_path / "empty", new, b"")
+    assert (rc, go) == (0, ["go=true"]) and warn in out
+    # 발행한 실행 뒤에는 비교 없이 배포해요 (예전 그대로)
+    rc, go, out, asked = _decide_behind(tmp_path / "published", new, new, pushed="success")
+    assert (rc, go) == (0, ["go=true"]) and asked == []
+
+
 def test_deploy_reads_the_step_that_really_wrote_the_data_branch():
     step = steps(load("deploy.yml"), "decide")[0]["run"]
     upd = load("update-data.yml")

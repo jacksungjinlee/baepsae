@@ -61,9 +61,39 @@ jobs:
             exit 0
           fi
           if [ "$EVENT" = "workflow_run" ]; then
+            # 2026-12-09 (#225 리뷰): 배포는 하나씩이고 기다리는 배포는 하나만 남아서 (concurrency: pages, 새로 오면 이전 대기분이 취소),
+            # data 브랜치에 올린 게 없는 데이터 실행 뒤의 배포가 발행한 실행 뒤의 기다리던 배포를 취소할 수 있어요 (2026-12-03 에 있었어요:
+            # 그날은 돌고 있던 배포가 새 데이터를 이미 가져가서 괜찮았어요). 그래서 이번 실행이 올리지 않았어도, 사이트의 data.json 이
+            # data 브랜치 끝의 것과 다르면 크게 알리고 배포해요 (data 브랜치에는 발행 관문과 화면 검사를 통과한 데이터만 있고, 배포도 다시
+            # 검사해요). 비교하지 못하면 예전처럼 배포하지 않고 크게 적어요 (감시가 '사이트 data.json = 발행본' 을 따로 봐요).
+            no_new_data() {
+              local tip="" url="" live="" f
+              tip=$(gh api "repos/$GITHUB_REPOSITORY/contents/data.json?ref=data" --jq .sha) || tip=""
+              if [ -n "$tip" ]; then
+                url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url) || url=""
+              fi
+              if [ -n "$url" ]; then
+                f=$(mktemp)
+                if curl -sfL --retry 3 --max-time 120 -o "$f" "${url%/}/data.json?t=$(date +%s)"; then
+                  live=$(git hash-object "$f") || live=""
+                fi
+                rm -f "$f"
+              fi
+              if ! [[ "$tip" =~ ^[0-9a-f]{40}$ && "$live" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "!! 사이트의 data.json 과 data 브랜치 끝을 비교하지 못했어요 (data 브랜치 '${tip:0:12}' · 사이트 '${live:0:12}') → 배포하지 않아요 (감시가 따로 봐요)"
+                echo "go=false" >> "$GITHUB_OUTPUT"
+              elif [ "$tip" != "$live" ]; then
+                echo "!! 사이트의 data.json (${live:0:12}) 이 data 브랜치 끝의 것 (${tip:0:12}) 과 달라요 → 배포해요 (앞선 배포가 취소됐거나 실패했을 수 있어요)"
+                echo "::warning title=배포 · 사이트가 data 브랜치보다 뒤처짐::사이트의 data.json 이 data 브랜치 끝의 것과 달라서 배포했어요. 앞선 배포가 취소됐거나 실패했는지 확인해 주세요."
+                echo "go=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "· 사이트의 data.json 이 data 브랜치 끝의 것과 같아요 (${tip:0:12}) → 배포할 새 데이터가 없어요"
+                echo "go=false" >> "$GITHUB_OUTPUT"
+              fi
+            }
             if [ "$RUN_CONCLUSION" != "success" ]; then
-              echo "· 데이터 실행이 성공하지 않았어요 ($RUN_CONCLUSION) → 새 데이터가 없어 배포하지 않아요 (감시가 따로 알려요)"
-              echo "go=false" >> "$GITHUB_OUTPUT"
+              echo "· 데이터 실행이 성공하지 않았어요 ($RUN_CONCLUSION) → 이번 실행이 올린 새 데이터는 없어요 (감시가 따로 알려요)"
+              no_new_data
               exit 0
             fi
             # 2026-12-09: 데이터 실행이 끝난 지 몇 초 만에 물었더니 단계 결과가 아직 비어 있어서('none') 발행한 데이터를 배포하지
@@ -92,8 +122,8 @@ jobs:
               exit 0
             fi
             if [ "$pushed" != "success" ]; then
-              echo "· 이번 데이터 실행은 data 브랜치에 올리지 않았어요 ($pushed: 건너뜀 · 시험 실행) → 배포할 새 데이터가 없어요"
-              echo "go=false" >> "$GITHUB_OUTPUT"
+              echo "· 이번 데이터 실행은 data 브랜치에 올리지 않았어요 ($pushed: 건너뜀 · 시험 실행)"
+              no_new_data
               exit 0
             fi
             echo "· 데이터 실행 $RUN_ID 이 data 브랜치에 올렸어요 → 배포해요"
