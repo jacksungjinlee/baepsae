@@ -5,7 +5,28 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-08 KST — read this first)
+
+**Rarer Korean split problems blank or drop the stock too; only the check itself failing stops the publish (#218, branch
+`claude/kr-split-rare`, 2026-12-07, adjusted to Jack's answer 2 of 12-08; #211 follow-up; pipeline + gate, no screen change, no new
+wording; live once it merges, from the next publish):** Jack's answer 5 of 12-07 (verbatim): "Only the check itself failing stops the publish. A number left behind, a bad
+row or a broken record: the check blanks or drops that stock, warns loudly, and stops only above 5 in one run or for a must-have."
+Before data.json is written, a last check (`fetch_data.kr_split_last_rows`, in `main` just before #211's guard) drops a bad new
+Korean row still in the file (no receipt, another ratio or a failing three-way check: its event goes to `nofile` code `rc` and the
+stock is blanked; recorded `row`; a 무상증자 row is also written to `splitsKr.bonus` held `rc`, as #205 does; a row already
+published is never taken out) and blanks the stock of an `rc` row whose event is missing from `nofile` (recorded `link`; always
+kept in the record, review S2). A `splitsKr` without `nofile` (the salvage day of #205 review N2) gives the last check nothing to
+do, like the guard, so a failed download still only warns (review B1). `kr_split_blank_rec` rewrites a malformed record entry as
+`rec`. All of them count toward the same one-run total, and every step logs loudly with counts. Gate row **분할 검사로 비운 종목**
+now counts, together with the record's stocks, every stock with a number left behind (data.json or corp.json), a bad new row in
+the file, an `rc` row missing from `nofile` or a malformed record entry: FAIL for a must-have stock or more than 5, otherwise a loud
+WARN. The check itself failing now stops the publish (the site check only warns): the record's `err` (handing over `_rc`, the last
+check, the guard, or (a)'s re-check erroring on a row), the row stopping while it reads, or a record it cannot read at all
+(Jack, 2026-12-08, answer 2). A single record row with no stock code is dropped with a loud warning and counted as one stock
+toward the more-than-5 total (the record's `drop`). Unchanged: `splitsKr.src` `err` (the fetch step stopped and yesterday's rows were carried) stays a
+warning; the blanking row, the `splitsKr` row and (c) stay warn-only; a file without `splitBlank` passes as before (its leftovers
+warn in the blanking row only). On the 12-04 data both main's and this branch's gate pass the split rows and the last check
+changes nothing. Rebased on #205. **Next:** the queue below.
 
 **Holdings bought before ANY unconfirmed Korean split, not only a marked one (#213 follow-up, branch `claude/kr-split-old-holdings`, 2026-12-07; 2.0 screens only, no pipeline or gate change, no new wording; #219):** the fix reported to Jack on 12-07 as "the next PR after #213". #213 picked the holdings by the stock's `spNo` mark, but the pipeline (`fetch_data.py` `mark_split_nofile`) marks a stock only for an event inside its price series and only with the latest such day; every unconfirmed event is in data.json `splitsKr.nofile` `[code, date, ratio, why(, price day)]`. On the 12-05 publish (pxDate 12-04) 13 of its 15 entries had no mark (020560 2021-01-15 back to 018880 2016-02-16: HMM, 풀무원, 한온시스템, 한미반도체 2017 …), so a 2.0 record dated before one still counted at the old share count with no line (HMM bought in 2015: 7 times the shares). Now `src/v2/spheld.js` checks a holding against every day of that list as well as the mark's day (`spDays`), one day at a time (`spHeldDays`: records that held shares over ANY of them count; the latest day alone misses a holding sold out between two events, the earliest one bought between them); an entry's day is the one `mark_split_nofile` gives the mark (the price day of a two-day event when later, else the date). Everything after that is #213's code, unchanged: the screens read `spHeld` · `spSet` as before, and 팔았어요's result card (`records.jsx`) and the money shown beside the name (`track.js` `splCost`) read the same days (`spSaleOver`, `spHeldDays`). The list is set once per load like `fix.js` `setEpsBasis` (`load.js` `resolveLoad` and `keepGlobals`: `setNofile`). A file without a readable list (no `splitsKr` or no `nofile`: an old file, or a day the Korean split step stopped and could not carry the last publish's record either (`kr_splits_step_carry`'s second fallback publishes `splitsKr {v, src: "err", rows}` with no `nofile`, or no `splitsKr`; the gate passes both and warns that day); or a `nofile` that is not a list, which the gate fails) falls back to the marks (#213 exactly), said in the console each time such a file is read (like `resolveLoad`'s own "fields not live yet" line; not again when `keepGlobals` puts the on-screen load back): with no list there is no stock to tie a blank to, and leaving every Korean holding out would put Jack's line on stocks that had no such event. An entry with a code but a day that cannot be read counts every holding of that stock, said in the console (#213's unreadable-mark rule); one with no code is skipped and counted in the console. **Known gap (pipeline, not this PR):** an entry older than 3 years 40 days (`KR_SPLIT_NOFILE_KEEP_DAYS`, 1,135 days) stays in the list only while each run judges it again from the DART cache; on a run that does not (the Korean split step stopped and carried, the run after a lost DART cache, a `KR_SPLIT_TAG` bump, the stock missing from that day's list) it drops out, the gate's 이어짐 row counts that as an age reason (no warning), and the holding counts at the old share count again, with no line, until a later run brings the entry back. All 13 unmarked entries today are that old. The no-list day above does the same to every unmarked entry at once (warned by the gate that day, but the holdings still count at the old share count until the next good run; review S1). Tests: `tests/test_kr_split_old_holdings.py` (13, made-up companies plus every entry of the repository's data.json; on main 10 fail on their assertions, 3 on the new helpers) and smoke_v2 `scene_sp_old` (320 · 390: 포트폴리오 both kinds and 홈, plus a file without the list; main 0 / 6). The old app is unchanged (byte-identical `baepsae.html`). RUNBOOK § "A split without a filing", **Holdings**. **Next:** unchanged (the queue below); the gaps above need a pipeline decision (keep old entries regardless of age, or carry them, also on the no-list day) if Jack wants them closed.
 
@@ -138,7 +159,9 @@ the gate's blanking row would call a leftover (`kr_split_hide_guard`: marked and
 `splitBlank` and a loud log line `!! 분할 검사로 비운 종목: n — …`. New gate row **분할 검사로 비운 종목** warns from one stock and
 stops the publish only for Jack's two: a must-have stock, or more than 5 stocks in this run (the site check only warns). A number
 left behind (the blanking row, unchanged), a bad new row left in the file, an `rc` row missing from `nofile`, a malformed record, a
-stopped step (`err`) or a row that stops reading only warn; whether they should stop the publish is waiting for Jack's decision.
+stopped step (`err`) or a row that stops reading only warned here; Jack decided on 12-07 (answer 5, top of this section): the
+first four are blanked or dropped and counted with the rest (a record that cannot be read at all counts as the check failing),
+and the last two stop the publish.
 Files without `splitBlank` (the site's file until the first publish after merge) pass the new row, so the deploy and watchdog
 checks are unchanged. (c) still only warns;
 answer 5 (the DART reader row) stays a warning. 한화's 12-03 rule (a share change without a price jump is never a split) was already
@@ -214,8 +237,8 @@ stopped by the 16 row — whether this row should stop the publish is Jack's cal
 **Open (asked Jack 11-28):** a holding bought before an unconfirmed split still shows its value at the old count — blanking it needs
 a new totals line (draft in the PR). Answered 12-03 (answer 4): a failed receipt check on a new row and a stock not blanked are
 blanked by the run itself and warn (the publish stops for a must-have stock or more than 5 in a run); a vanished `nofile` record
-warns (#211, top of this section). Waiting for Jack: should a number left behind, a bad row left in the file, a broken record or
-a check that stops reading stop the publish (they warn today)? **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
+warns (#211). Answered 12-07 (answer 5, top of this section): a number left behind, a bad row left in the file or a broken
+record is blanked or dropped and counted toward the same limits; only the check itself failing stops the publish. **Next: 무상증자 (Jack, 11-27: "the next PR right after #186")**; RUNBOOK § Korean stock splits says where
 it plugs in.
 
 **Screen check and `pxBad` built-ins (#200, branch `claude/smoke-pxbad`, 2026-11-28; tests only):** Track 2 audit 5.1, Jack's

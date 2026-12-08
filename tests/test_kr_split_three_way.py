@@ -343,7 +343,8 @@ def test_gate_passes_a_blanked_non_must_have_stock_and_warns_when_a_number_is_le
     assert not rep.failed, rep.table()
     assert T196.row(rep, V.KR_NOFILE_HIDE_ROW)[3] == "PASS" and T196.row(rep, V.KR_NOFILE_MUST_ROW)[3] == "PASS"
     assert T196.row(rep, V.KR_NOFILE_RUN_ROW)[3] == "PASS"
-    # 비우지 않았거나 · 한 칸이 남았거나 · 표시만 있으면: 경고 (실패 줄로 할지는 Jack 이 정해요)
+    # 비우지 않았거나 · 한 칸이 남았거나 · 표시만 있으면: 이 줄은 경고 (Jack 2026-12-07 답 5: splitBlank 기록이 있는 파일에서는 '분할 검사로 비운 종목' 줄이
+    # 남은 숫자의 종목을 함께 세어 필수 종목이거나 6종목 이상이면 실패 · test_kr_split_rare)
     for nofile, mark, said in (([[t, "2026-10-27", 5.0, "nodoc"]], None, "비우지 않음"),
                                ([[t, "2026-10-27", 5.0, "nodoc"]], [(t, "2026-10-27", [k for k in fl if k != "vol"])], "spNoF 에 시계열 전체 칸이 빠짐"),
                                ([], [(t, "2026-10-27", fl)], "nofile 의 날짜가 아니에요")):
