@@ -1694,7 +1694,8 @@ Unchanged: the deploy's gate (its own 600 s limit that skips with a warning, pre
   - a stock the first try had only Daum's close for (the limit hit while asking Yahoo): confirmed only if the retry confirms that same
     close; a retry where the two sources differ keeps that difference; anything else counts as a different close;
   - a stock the first try never finished: the retry's result;
-  - if any try's per-stock record is missing a stock (the worker itself crashed on it, which today's sources can't cause), nothing is
+  - if any try's per-stock record is missing a stock (the worker itself crashed on it, which today's sources can't cause; since #216 the
+    crash is also counted on the row "가격 확인 중 멈춘 종목", see the next section), nothing is
     merged and the check is not used: "!! 관문의 두 출처 확인: 종목별 기록을 합칠 수 없어요 (종목별 기록 1번째 206 · 2번째 207 / 대상 207) — 이
     확인은 쓰지 않아요 …", and the date row FAILs with "… 다시 물었지만 종목별 기록을 합칠 수 없어 이 확인은 쓰지 않았어요 (…)". A stock the first
     try crashed on is never read as "not asked" (review round 3 of #198: that would have let the retry confirm a stock `main` could not).
@@ -1740,6 +1741,49 @@ published: the site keeps the last publish, labelled with its own date.
 
 **Known limit:** a request stuck outside its own time limits (a DNS lookup that never returns, or a server sending a byte every few
 seconds forever) is still waited for, as in the deploy's gate; never seen. The job's 300-minute limit is the backstop.
+
+## A price worker that crashes (가격 확인 중 멈춘 종목, since #216)
+
+Jack, 2026-12-08, verbatim: "#216: (a), with limits. A crash on one stock counts as that stock unconfirmed: it carries with its date and
+line, and the crash is logged loudly. The publish stops if more than 5 stocks crash in one run or a must-have stock crashes; the 97% floor
+still applies. Also fix the root cause of the random crash."
+
+**What a crash is:** the per-stock worker itself ends with an error, which means a bug in our code. A source or network error is not a
+crash: it stays "no close" / "못 받음" exactly as before.
+
+**Before:** every per-stock price phase ran its workers with Python's `ex.map`. When one worker crashed, `ex.map` cancelled every stock
+not yet started, and how many were left depended on thread timing. In the gate's two-source check (`validate_data.http_px_alt`) that made
+`tests/test_gate_time_limit.py::test_review3_…worker_crashed…` fail at random in CI (and in production the gate usually failed, by
+chance). In the pipeline the crash stopped the whole phase.
+
+**Now** every stock is handed out and every result awaited (`http_px_alt`; `fetch_data.fb_run_all` for the Daum, Yahoo close, Yahoo
+re-read and KONEX Naver phases). A crash on one stock never cancels the others. The crashed stock counts as not received in that phase:
+- the gate's two-source check: unconfirmed exactly like a stock no source confirmed (removed from the confirmed count, the closes and
+  every other count; `crash`, `crashMust`, `crashT`, `crashEx` on the check's record; its error goes first in `err` as "코드: 오류").
+  The must-have rule and the 90% sample bar are unchanged. On a retried check (first try over the time limit) the per-stock record rule
+  above still applies: a crashed stock has no record, so the check is not used;
+- a backup day in the pipeline: not confirmed, so it is published at its last confirmed close with its date (`pxd`) and Jack's line
+  ("오늘 종가를 확인하지 못해서 {date} 종가를 보여 드려요."), or left out if it can't be carried, like any unconfirmed stock. It counts in
+  `pxSrc.fb` as `noDaum` / `noYahoo`, so the 97% coverage floor (`tools/publish_hold.py`) counts it as unconfirmed;
+- a KRX-final day's Yahoo check and KONEX Naver check: the stock counts as "no value" in that check (warn only, as before; the close
+  comes from the KRX file).
+
+**Logs:** one line per crashed stock, "!! 관문의 두 출처 확인: {코드} 종목을 확인하던 일하는 함수가 멈췄어요 ({오류}) — 이 종목은 확인하지
+못한 것으로 세요 …" in the gate and "!! {단계}: {코드} 종목을 묻던 일하는 함수가 멈췄어요 ({오류}) — 이 종목은 받지 못한 종목이에요 …" in the
+pipeline, then "!! {단계}: 일하는 함수가 멈춘 종목 n / 대상 m". The pipeline ends its price steps with "가격 단계에서 일하는 함수가 멈춘 종목 n"
+(loud when n > 0) and writes data.json `pxSrc.crash` {v, n, t (codes), must (must-haves among them), ex (up to 10 "코드 단계 오류 이름")}.
+
+**Gate row "가격 확인 중 멈춘 종목"** (right after the pxSrc rows): counts the stocks that crashed in this run, once each: the pipeline's
+`pxSrc.crash` plus the gate's own two-source check (both tries). FAIL when a must-have is among them or more than 5 (`PX_CRASH_MAX`)
+crashed; WARN for 1 to 5 (a GitHub warning the 09:13 check reads); PASS with none. An unreadable `pxSrc.crash` FAILs (the count is
+unknown). The deploy's and the watchdog's site check (`--live`) counts only its own check: the pipeline record was judged by the publish
+gate of the run that made the data. SKIP when there is neither a record (a file from before #216) nor a gate check.
+
+**What to do:**
+1. Any WARN or FAIL on this row is a bug in our code. Find the "!!" lines (stock and error) and fix the code in a PR. Do not raise
+   `PX_CRASH_MAX`, skip the row or catch the error inside the worker to make it pass (that loosens a safety check; Jack decides).
+2. A FAIL means that run did not publish; the next scheduled start tries again, but a code bug usually repeats. If the data becomes more
+   than one trading day late, it is an emergency (CLAUDE.md): fix the code first.
 
 ## Korean dividend proof (배당 기준 증명, since #PR — Jack 2026-11-14, item 5)
 

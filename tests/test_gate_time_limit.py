@@ -1190,7 +1190,7 @@ def test_a_worker_crash_never_cancels_the_other_stocks_whatever_the_thread_timin
     """2026-12-07: 일하는 함수(one)가 한 종목에서 멈춰도 나머지 종목은 늘 모두 물어요. ex.map 을 쓸 때는 아직 시작하지 않은 종목을
     취소했는데, 몇 종목이 남는지가 스레드 순서에 달려 있었어요 (CI 에서 test_review3 …worker_crashed[0] 이 KeyError: 'tries' 로 가끔 실패).
     스레드를 아주 자주 바꿔 (sys.setswitchinterval) 그 순서를 흔들어도 결과가 같아야 해요: 멈춘 005930 하나만 확인하지 못하고, 그 오류가
-    err 맨 앞에 남아요. 관문 (px_alt_publish_gate) 도 늘 같은 기록으로 (206 · 207) 이 확인을 쓰지 않아요."""
+    err 맨 앞에 '코드: 오류' 로 남고 crash 칸에 세요 (2026-12-08). 관문 (px_alt_publish_gate) 도 늘 같은 기록으로 (206 · 207) 이 확인을 쓰지 않아요."""
     cur, prev, old = fb_files()
     px = prices(cur)
 
@@ -1205,7 +1205,8 @@ def test_a_worker_crash_never_cancels_the_other_stocks_whatever_the_thread_timin
             r = V.http_px_alt(cur["data"], PX, fetch=lambda sym, d, close_time=None: (px[sym.split(".")[0]], "bar"), fetch_daum=fd,
                               workers=workers, clock=Clock(), sleep=lambda s: None, say=lambda s: None)
             assert r["got"] == r["asked"] - 1 and r["mustMissing"] == ["005930"] and r["cut"] == 0, (r["got"], r["asked"])
-            assert r["err"] and r["err"][0].startswith("ValueError"), r["err"]
+            assert r["err"] and r["err"][0].startswith("005930: ValueError"), r["err"]
+            assert r["crash"] == 1 and r["crashT"] == ["005930"] and r["crashMust"] == ["005930"] and r["crashEx"] == ["005930 ValueError"]
         if workers == 1:
             for crash_try in (0, 1):
                 for _ in range(10):

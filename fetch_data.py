@@ -52,6 +52,8 @@ DART 결과는 .dart-cache/ 에 보관해 실행 사이에 다시 씁니다 (하
 
 import bisect
 import collections
+import contextlib
+import contextvars
 import copy
 import csv
 import decimal
@@ -103,6 +105,8 @@ from validate_data import PIN_PX_TOL, PIN_SHR_TOL, PIN_REF_TOL, KR_DAY_LIMIT, KO
 from validate_data import KR_PX_ADJ_KIND, KR_PX_ADJ_SKIP, KR_PX_ADJ_QUIET
 # 2026-11-14: 빈 d1 의 이유 목록도 관문 파일에 있어요 (관문이 같은 목록으로 noTrade · d1Why 를 봐요)
 from validate_data import D1_WHY, MUST as GATE_MUST
+# 2026-12-08 (Jack, #216): 가격 단계에서 일하는 함수가 멈춘 종목 — 관문 줄 이름 · 멈추는 수 · 보기 수 (관문 파일에 있어요 · 따로 바뀌지 않게)
+from validate_data import PX_CRASH_MAX, PX_CRASH_ROW, PX_CRASH_SHOW
 # 2026-11-19 (Jack 규칙 3): 공식 종가의 두 출처 — 출처 이름 · 야후 접미어 · 1차 출처 표본 (관문 파일에 있어요 · 따로 바뀌지 않게)
 from validate_data import PX_SRC_LISTING, PX_SRC_FB, PX_YAHOO_SUFFIX, PX_CHECK_SAMPLE, px_check_sample
 # 2026-11-20 (Jack, 2026-11-19 답 5): 코넥스만 야후 .KQ × 네이버 — 출처 이름 · 시장 · 야후 접미어도 관문 파일에서
@@ -1395,6 +1399,72 @@ def fb_cut_record(cut=None, budget_s=None):
     return {"s": int(round(fb_budget(c.get("s", budget_s)))), **{k: int(c.get(k) or 0) for k in ("daum", "yahoo", "fill")}}
 
 
+# 2026-12-08 (Jack, #216 답 그대로): "#216: (a), with limits. A crash on one stock counts as that stock unconfirmed: it carries with its date
+# and line, and the crash is logged loudly. The publish stops if more than 5 stocks crash in one run or a must-have stock crashes; the 97%
+# floor still applies. Also fix the root cause of the random crash."
+# 종목마다 묻는 단계 (다음 일별 시세 · 야후 일봉 종가 · 야후 차트 다시 읽기 · 코넥스 네이버 일봉 — 2차 출처 날의 확인과 1차 출처 날의 야후 ·
+# 네이버 확인) 는 모든 종목을 맡기고 모두 기다려요 (fb_run_all). 예전 ex.map 은 한 종목의 일하는 함수가 멈추면 (우리 코드의 오류 — 출처 ·
+# 네트워크 오류는 그 함수 안에서 '못 받음' 으로 세요) 아직 시작하지 않은 종목을 모두 취소하고 그 오류를 올려서, 단계 전체가 멈췄어요.
+# 이제 멈춘 종목만 그 단계에서 받지 못한 종목이에요: 2차 출처 날에는 확인 못 한 종목이라 마지막 확인 종가 · 그 날짜 · Jack 의 줄로 실려요
+# (kr_unconfirmed → kr_own_close_step · 97% 바닥 tools/publish_hold.py 는 그대로 세요). 종목마다 !! 줄을 남기고, 그 실행에서 멈춘 종목을
+# data.json pxSrc.crash 에 적어요 (fetch_korea · fb_crash_record) — 관문 줄 '가격 확인 중 멈춘 종목' 이 필수 종목이거나 5종목을 넘으면 멈춰요.
+_FB_CRASH = contextvars.ContextVar("fb_crash", default=None)
+
+
+@contextlib.contextmanager
+def fb_crash_watch(sink=None):
+    """이 안에서 fb_run_all 이 멈춘 종목을 적을 목록 [(코드, 단계, 오류 이름)] 을 줘요 (fetch_korea 가 가격 단계를 감싸요 · 시험도 써요).
+    sink 를 주면 그 목록에 이어 적어요 (한 실행의 여러 단계를 한 목록에)."""
+    sink = [] if sink is None else sink
+    tok = _FB_CRASH.set(sink)
+    try:
+        yield sink
+    finally:
+        _FB_CRASH.reset(tok)
+
+
+def fb_run_all(one, codes, workers, say=log, label="종목별 단계"):
+    """종목마다 one(코드) 를 workers 개 스레드로 — 모두 맡기고 모두 기다려요 (2026-12-08 · #216). 한 종목에서 one 이 멈춰도 (예외) 다른 종목은
+    모두 끝까지 해요. 반환: {코드: '오류 이름: 글'} 멈춘 종목 (codes 의 차례). 멈춘 종목마다 크게 한 줄 남기고, fb_crash_watch 안이면 그 목록에
+    (코드, 단계, 오류 이름) 을 더해요. 부르는 쪽은 멈춘 종목을 받지 못한 종목으로 세요 (그 종목의 반쯤 쓴 값은 지워요).
+    Exception 이 아닌 것 (SystemExit · KeyboardInterrupt) 은 모두 끝난 뒤 예전 (ex.map) 처럼 그대로 올려요."""
+    crashed, fatal = {}, None
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = [(c, ex.submit(one, c)) for c in codes]
+    for c, f in futs:
+        e = f.exception()
+        if e is None:
+            continue
+        if not isinstance(e, Exception):
+            fatal = fatal or e
+            continue
+        crashed[c] = f"{type(e).__name__}: {str(e)[:80]}"
+    if fatal is not None:
+        raise fatal
+    sink = _FB_CRASH.get()
+    for c, why in crashed.items():
+        say(f"  !! {label}: {c} 종목을 묻던 일하는 함수가 멈췄어요 ({why}) — 이 종목은 받지 못한 종목이에요 (다른 종목은 모두 끝까지 물었어요 · "
+            f"Jack 2026-12-08: 필수 종목이거나 한 실행에 {PX_CRASH_MAX}종목을 넘으면 관문이 발행을 멈춰요 — '{PX_CRASH_ROW}' 줄)")
+        if sink is not None:
+            sink.append((c, label, why.split(":", 1)[0]))
+    if crashed:
+        say(f"  !! {label}: 일하는 함수가 멈춘 종목 {len(crashed):,} / 대상 {len(futs):,} — 받지 못한 종목으로 세요")
+    return crashed
+
+
+def fb_crash_record(entries):
+    """data.json pxSrc.crash (2026-12-08 · #216 · 순수 함수): 한 실행의 가격 단계에서 일하는 함수가 멈춘 종목 — entries [(코드, 단계, 오류 이름)]
+    (fb_crash_watch). {v 1 · n 종목 수 (한 종목이 여러 단계에서 멈춰도 하나) · t 코드 모두 (코드 순) · must 그중 필수 종목 (관문 MUST 순) ·
+    ex 보기 PX_CRASH_SHOW 개 '코드 단계 오류 이름' (오류 글은 로그에만 — 그 안의 낱말이 관문의 글자 검사에 걸리지 않게)}. 관문이 읽어요 (px_crash_pipe)."""
+    t, ex = [], []
+    for c, label, kind in entries:
+        c = str(c)
+        if c not in t:
+            t.append(c)
+            ex.append(f"{c} {label} {kind}")
+    return {"v": 1, "n": len(t), "t": sorted(t), "must": [c for c in GATE_MUST if c in t], "ex": ex[:PX_CRASH_SHOW]}
+
+
 def fetch_daum_all(codes, n, fetch=_fetch_daum_days, workers=KR_FB_WORKERS, budget_s=None, clock=time.monotonic, say=log):
     """({코드: {날짜: 다음 행}}, 받지 못한 코드 목록, 시간 한도로 묻지 못한 코드 목록). 필수 종목 먼저 (fb_order).
     2026-11-20: 단계 시간 한도(budget_s · 기본 KR_FB_PHASE_BUDGET_S)가 지나면 새 종목을 묻지 않아요 (묻는 중인 것은 끝까지) — 크게 남겨요."""
@@ -1418,8 +1488,14 @@ def fetch_daum_all(codes, n, fetch=_fetch_daum_days, workers=KR_FB_WORKERS, budg
             return
         with lock:
             out[c] = rows
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        list(ex.map(one, fb_order(codes)))
+    # 2026-12-08 (#216): 모두 맡기고 모두 기다려요 — 한 종목에서 멈춰도 다른 종목은 끝까지 · 멈춘 종목은 받지 못한 종목 (fb_run_all)
+    crashed = fb_run_all(one, fb_order(codes), workers, say, "다음 일별 시세")
+    for c in crashed:
+        out.pop(c, None)
+        if c in cut:
+            cut.remove(c)
+        if c not in failed:
+            failed.append(c)
     return out, sorted(failed), sorted(cut)
 
 
@@ -1568,8 +1644,11 @@ def fetch_yahoo_kr_closes(code_market, start, end, fetch=_fetch_yahoo_chart, wor
             with lock:
                 out.empty.add(c)                    # 잘 된 답인데 그 기간 종가가 없어요
     if order:
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            list(ex.map(one, order))
+        # 2026-12-08 (#216): 모두 맡기고 모두 기다려요 — 멈춘 종목은 받지 못한 종목 (fail · 반쯤 쓴 값은 지워요 · fb_run_all)
+        for c in fb_run_all(one, order, workers, say, label):
+            out.pop(c, None)
+            out.empty.discard(c)
+            cnt["fail"] += 1
     return out, cnt["fail"], cnt["cut"]
 
 
@@ -1607,8 +1686,12 @@ def yahoo_fill_day(yahoo, code_market, d, close_time, fetch=_fetch_yahoo_chart, 
             if how == "meta":
                 out["metaCodes"].add(c)
     if need:
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            list(ex.map(one, need))
+        # 2026-12-08 (#216): 모두 맡기고 모두 기다려요 — 멈춘 종목은 받지 못한 종목 (fail · 그날 채운 값은 지워요 — 묻기 전에는 그날 값이 없던
+        # 종목만 물어요 · fb_run_all)
+        for c in fb_run_all(one, need, workers, say, label):
+            (yahoo.get(c) or {}).pop(d, None)
+            out["metaCodes"].discard(c)
+            out["fail"] += 1
     return out
 
 
@@ -1710,8 +1793,13 @@ def fetch_naver_all(codes, start, end, fetch=_fetch_naver_days, workers=KR_KNX_W
         with lock:
             out[c] = rows
     if order:
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            list(ex.map(one, order))
+        # 2026-12-08 (#216): 모두 맡기고 모두 기다려요 — 한 종목에서 멈춰도 다른 종목은 끝까지 · 멈춘 종목은 받지 못한 종목 (fb_run_all)
+        for c in fb_run_all(one, order, workers, say, label):
+            out.pop(c, None)
+            if c in cut:
+                cut.remove(c)
+            if c not in failed:
+                failed.append(c)
     return out, sorted(failed), sorted(cut)
 
 
@@ -9165,10 +9253,12 @@ def fetch_korea(start, today, rf, prev=None):
     if ended:
         fb_cached, why = kr_fb_cache_pick(kr_fb_cache_load(), prev, max(ended))
         log(f"{'  !! ' if fb_cached else '· '}2차 출처 보관본: {why}")
-    px_date, listing, fb_known, px_src, fb_logs, (full_list, daum_shr) = kr_second_source(
-        px_date, listing, ended, dt.datetime.now(KST), special,
-        lambda d: kr_fb_universe(d, _fetch_listing_csv, fallback=listing), names=names0,
-        fallback=lambda *a: kr_fallback_days(*a, caps=caps0, knx=kr_knx_fetchers(), anchor=knx0, cached=fb_cached, keep=fb_keep))   # 2026-11-20: 코넥스는 야후 .KQ × 네이버 (Jack, 11-19 답 5)
+    # 2026-12-08 (Jack, #216): 가격 단계에서 일하는 함수가 멈춘 종목을 모아요 (fb_run_all) — 아래에서 pxSrc.crash 로 (관문 줄 '가격 확인 중 멈춘 종목')
+    with fb_crash_watch() as crash_log:
+        px_date, listing, fb_known, px_src, fb_logs, (full_list, daum_shr) = kr_second_source(
+            px_date, listing, ended, dt.datetime.now(KST), special,
+            lambda d: kr_fb_universe(d, _fetch_listing_csv, fallback=listing), names=names0,
+            fallback=lambda *a: kr_fallback_days(*a, caps=caps0, knx=kr_knx_fetchers(), anchor=knx0, cached=fb_cached, keep=fb_keep))   # 2026-11-20: 코넥스는 야후 .KQ × 네이버 (Jack, 11-19 답 5)
     if px_src["px"] == PX_SRC_FB and fb_keep.get("kk"):
         kr_fb_cache_save(fb_keep)
     if ended:
@@ -9285,8 +9375,9 @@ def fetch_korea(start, today, rf, prev=None):
             cm = {str(c).strip(): m for c, m in zip(listing["Code"], listing["Market"])}
             pick = [c for c in GATE_MUST if c in cm] + px_check_sample([c for c, m in cm.items() if yahoo_kr_symbol(c, m)])
             pcm = {c: cm[c] for c in dict.fromkeys(pick)}
-            ych, _, ycut = fetch_yahoo_kr_closes(pcm, px_date - dt.timedelta(days=7), px_date + dt.timedelta(days=1))
-            yfill = yahoo_fill_day(ych, pcm, px_date, krx_close(px_date, special))     # 그날 일봉 종가가 아직 빈 종목 (마감 뒤 regularMarketPrice)
+            with fb_crash_watch(crash_log):              # 2026-12-08 (#216): 이 확인에서 멈춘 종목도 한 실행의 수에 넣어요 (아래 pxSrc.crash)
+                ych, _, ycut = fetch_yahoo_kr_closes(pcm, px_date - dt.timedelta(days=7), px_date + dt.timedelta(days=1))
+                yfill = yahoo_fill_day(ych, pcm, px_date, krx_close(px_date, special))     # 그날 일봉 종가가 아직 빈 종목 (마감 뒤 regularMarketPrice)
             px_src["chk"] = kr_primary_check(listing, px_date, ych)
             px_src["chk"]["yMeta"] = yfill["meta"]
             px_src["chk"]["cut"] = fb_cut_record({"yahoo": ycut, "fill": yfill.get("cut")})   # 2026-11-20: 시간 한도로 묻지 못한 종목 (경고만)
@@ -9304,11 +9395,20 @@ def fetch_korea(start, today, rf, prev=None):
     knx_codes = sorted({c for c, m in zip(listing["Code"].astype(str).str.strip(), listing["Market"]) if yahoo_knx_symbol(c, m)})
     px_src.setdefault("knx", {"px": None, "t": [], "n": {}, "chk": None})["t"] = knx_codes
     if px_date is not None and px_src["px"] == PX_SRC_LISTING:
-        px_src["knx"]["chk"] = kr_knx_daily_check(listing, px_date, knx_codes)
+        with fb_crash_watch(crash_log):                  # 2026-12-08 (#216): 이 확인에서 멈춘 종목도 한 실행의 수에 넣어요
+            px_src["knx"]["chk"] = kr_knx_daily_check(listing, px_date, knx_codes)
         loud, txt = kr_knx_check_note(px_src["knx"]["chk"], len(knx_codes))
         log(f"  !! {txt}" if loud else f"· {txt}")
     elif px_src["px"] == PX_SRC_FB:
         log(f"· 처리하는 코넥스 {len(knx_codes):,}종목 — 그날 종가는 모두 야후 .KQ × 네이버로 확인한 값이에요 (2차 출처 날 · 위 '코넥스 2차 출처' 줄)")
+    # 2026-12-08 (Jack, #216): 이 실행의 가격 단계 (2차 출처 날의 확인 · 1차 출처 날의 야후 · 네이버 확인) 에서 일하는 함수가 멈춘 종목 — 관문이 세요
+    px_src["crash"] = fb_crash_record(crash_log)
+    cr = px_src["crash"]
+    log(f"{'  !! ' if cr['n'] else '· '}가격 단계에서 일하는 함수가 멈춘 종목 {cr['n']:,}"
+        + (f" (필수 종목 {', '.join(cr['must'])})" if cr["must"] else "")
+        + (f": {'; '.join(cr['ex'])}" + (f" 외 {cr['n'] - len(cr['ex'])}" if cr["n"] > len(cr["ex"]) else "")
+           + f" — 받지 못한 종목으로 셌어요 · 관문 '{PX_CRASH_ROW}' 줄: 필수 종목이거나 {PX_CRASH_MAX}종목을 넘으면 발행하지 않아요 (Jack 2026-12-08)"
+           if cr["n"] else " (pxSrc.crash)"))
 
     last = px_date or (today - dt.timedelta(days=1))
     # 기준일과 오늘 사이에 끝난 거래일이 있으면 가격이 하루 이상 낡았어요 (그날 최종 목록 파일이 없거나 아직 최종본 아님).
@@ -21308,7 +21408,10 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                    "{refill 오늘 다시 채움 (indSrc.dartT · prefT 에 적혀요) · krx 오늘 KRX-DESC 글자로 · unread 설명을 읽지 못해 비움} · err 이 단계가 오류로 "
                    "멈춘 까닭 (실은 종목 0) · aged (2026-11-20) 마지막 확인 종가가 나이 상한을 넘어 잠시 뺀 종목 [{t · nk · pxd 그 종가 날짜}] — 오늘도 "
                    "확인 못 한 동안 실행마다 이어 적고, 다시 확인되거나 목록에서 사라지면 빼요 (앱은 그 종목 자리에 '며칠째 종가를 확인하지 못해서 이 "
-                   "종목은 잠시 빼 두었어요.')}"),
+                   "종목은 잠시 빼 두었어요.')} · "
+                   "crash (2026-12-08 · Jack #216) 이 실행의 가격 단계 (2차 출처 날의 다음 · 야후 · 네이버 확인 · 1차 출처 날의 야후 · 네이버 확인) 에서 "
+                   "일하는 함수가 멈춘 종목 (우리 코드의 오류 · 그 단계에서 받지 못한 종목으로 셌어요) {v · n 종목 수 · t 코드 · must 그중 필수 종목 · "
+                   "ex 보기 '코드 단계 오류 이름'} — 관문 '가격 확인 중 멈춘 종목' 줄이 관문의 확인과 합쳐 세요 (필수 종목이거나 5종목을 넘으면 실패)"),
          "indSrc": ("한국 업종 글자의 출처 (2026-11-19): desc KRX-DESC 에서 업종을 받은 종목 · carried 받지 못해 지난 발행본에서 이어 쓴 종목 · "
                     "asOf 이어 쓴 글자의 날짜 · none 업종 없음 · newNone 그중 지난 발행본에도 없던 새 상장 · "
                     "dart none 중 DART 기업개황 업종 코드의 11차 소분류가 우리 업종 표(data/ksic_map_kr.csv)에 깔끔히 맞아 채운 보통주 수 · "
