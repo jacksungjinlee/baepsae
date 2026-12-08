@@ -156,6 +156,67 @@ def test_a_non_exception_in_a_worker_is_raised_after_every_stock_was_asked():
     assert sorted(asked) == sorted(V.px_alt_pick(cur["data"]))
 
 
+@pytest.mark.parametrize("workers", [1, 4])
+def test_a_crash_right_after_the_two_sources_disagreed_keeps_the_difference_and_the_price_row_fails(workers):
+    """리뷰 #216 SHOULD 1: 일하는 함수가 두 출처가 다르다고 적은 바로 뒤에 멈춰도 (발행 관문의 종목별 기록에 'dis' 를 쓰다가) 본 다름은 그대로
+    남아요 — disagree · 종가 (다음 값 + 0.5) 그대로, 가격 줄 '한국 가격 = 공식 종가' 가 그 종목을 다른 종가로 세요 (멈추지 않은 다름과 똑같이).
+    세 종목이면 204 / 207 = 98.6% 로 실패해요 (다름을 지우면 204 / 204 = 100% 로 통과했어요) · 멈춤도 세요 (3종목 → 경고)."""
+    cur, prev, old = G.fb_files()
+    victims = plain_codes(cur, 3)
+    px, said = G.prices(cur), []
+
+    class Sink(dict):
+        def __setitem__(self, k, v):
+            if k in victims and v[0] == "dis":
+                raise RuntimeError("시험: 다름을 적은 뒤 기록에 쓰다 멈춤")
+            super().__setitem__(k, v)
+    sink = Sink()
+    tok, tok2 = V._PX_ALT_GATE_S.set(600.0), V._PX_ALT_GATE_SINK.set(sink)
+    try:
+        alt = V.http_px_alt(cur["data"], G.PX, fetch=lambda sym, d, close_time=None: (px[sym.split(".")[0]] + (5 if sym.split(".")[0] in victims
+                                                                                                                  else 0), "bar"),
+                            fetch_daum=lambda code, d: (px[code], "daum"), workers=workers, clock=G.Clock(), sleep=lambda s: None,
+                            say=said.append)
+    finally:
+        V._PX_ALT_GATE_SINK.reset(tok2)
+        V._PX_ALT_GATE_S.reset(tok)
+    assert alt["crash"] == 3 and alt["crashT"] == sorted(victims) and alt["crashMust"] == []             # 멈춤으로 세요
+    assert alt["got"] == 204 and alt["mustMissing"] == [] and alt["cut"] == 0
+    assert alt["disagree"] == sorted(f"{c} 다음 {px[c]:,.0f} · 야후 {px[c] + 5:,.2f}" for c in victims)  # 본 다름은 그대로
+    assert all(alt["closes"][c] == px[c] + 0.5 for c in victims) and len(alt["closes"]) == 207
+    assert all(c not in sink for c in victims) and len(sink) == 204                                     # 종목별 기록에는 없어요 (예전 그대로)
+    loud = [s for s in said if s.startswith("!! 관문의 두 출처 확인: ") and "멈추기 전에 두 출처가 다르다고 적었어요" in s]
+    assert len(loud) == 3 and all(any(f": {c} 종목을 확인하던" in s for s in loud) for c in victims)
+    rep = G.check(cur, alt, final=old, prev=prev)
+    assert "한국 가격 = 공식 종가" in G.failed(rep) and G.rows(rep)["한국 가격 = 공식 종가"][1] == "98.6%"
+    assert row(rep)[3] == "WARN" and row(rep)[1].startswith("3종목 (파이프라인 기록 없음 · 관문 3)")
+
+
+@pytest.mark.parametrize("workers", [1, 4])
+@pytest.mark.parametrize("where", ["before", "after"])
+def test_the_gate_logs_an_ordinary_crash_before_it_raises_a_non_exception(workers, where):
+    """리뷰 #216 NIT 1 (관문): 한 종목 (005930) 의 일하는 함수는 SystemExit 으로, 다른 종목은 보통 오류로 멈추면 — 보통 멈춤의 !! 줄을 남긴 뒤에
+    올려요 (예전에는 먼저 올려서 그 멈춤이 로그에 남지 않았어요). 보통 멈춤이 묻는 차례 (코드 순) 에서 005930 앞이든 뒤든 같아요."""
+    cur, _, _ = G.fb_files()
+    px, said = G.prices(cur), []
+    plain = [c for c in sorted(V.px_alt_pick(cur["data"])) if c not in V.MUST]
+    victim = plain[0] if where == "before" else plain[-1]
+    assert (victim < "005930") == (where == "before")
+
+    def fd(code, d):
+        if code == "005930":
+            raise SystemExit(3)
+        if code == victim:
+            return px[code], "daum", "extra"
+        return px[code], "daum"
+    with pytest.raises(SystemExit):
+        V.http_px_alt(cur["data"], G.PX, fetch=lambda sym, d, close_time=None: (px[sym.split(".")[0]], "bar"), fetch_daum=fd,
+                      workers=workers, clock=G.Clock(), sleep=lambda s: None, say=said.append)
+    loud = [s for s in said if s.startswith(f"!! 관문의 두 출처 확인: {victim} 종목을 확인하던 일하는 함수가 멈췄어요 (ValueError")]
+    assert len(loud) == 1 and f"'{ROW}' 줄" in loud[0]
+    assert not any("005930 종목을 확인하던" in s for s in said)                                       # SystemExit 은 멈춤으로 세지 않고 올려요
+
+
 # ── 2. 관문 줄: 파이프라인 기록과 합쳐 한 실행으로 세요 ─────────────────────────────────────────────
 def crash_rec(codes, ex=None):
     return {"v": 1, "n": len(codes), "t": sorted(codes), "must": [c for c in V.MUST if c in codes],
@@ -209,6 +270,40 @@ def test_the_row_runs_in_run_checks_right_after_the_price_source_rows():
     assert V.PX_CRASH_MAX == 5 and V.MUST == ("005930", "000660", "005380", "015760", "105560", "035420", "012450")
 
 
+
+@pytest.mark.parametrize("mode", ["publish", "bootstrap"])
+def test_a_missing_pipeline_record_warns_loudly_when_the_gate_checked(mode, capsys):
+    """리뷰 #216 NIT 3: 발행 · bootstrap 에서 관문은 두 출처 확인을 했는데 pxSrc.crash 가 없으면 (#216 뒤에는 같은 실행의 파이프라인이 늘 적어요 —
+    없으면 코드 오류) 통과가 아니라 경고예요 · !! 줄로 '관문의 확인만 셌어요' (실패는 아니에요 — 발행을 멈추는 새 규칙은 Jack 이 정해요).
+    관문 확인 없는 옛 파일 (SKIP) · 기록이 있는 파일 · 사이트 점검 (파이프라인 기록을 읽지 않아요) 은 예전 그대로예요."""
+    loud = "!! 가격 확인 중 멈춘 종목: 파이프라인의 멈춘 종목 기록 (data.json pxSrc.crash) 이 없어요"
+    alt = {"date": "2026-10-30", "asked": 207, "crashT": [], "crashEx": []}
+    r = report({"pxSrc": {"v": 1, "px": V.PX_SRC_FB}}, alt, mode=mode)
+    assert r[3] == "WARN" and r[1].startswith("없음 (파이프라인 기록 없음 · 관문 0) — ") and "pxSrc.crash" in r[1] and "관문의 확인만 셌어요" in r[1]
+    out = capsys.readouterr().out
+    assert out.count(loud) == 1 and "관문의 두 출처 확인에서 멈춘 종목만 셌어요" in out
+    one = report({"pxSrc": {"v": 1}}, dict(alt, crashT=["000020"], crashEx=["000020 ValueError"]), mode=mode)
+    assert one[3] == "WARN" and one[1].startswith("1종목 (파이프라인 기록 없음 · 관문 1): 000020 ValueError (관문) — ")
+    six = [f"00{i}0{i}0" for i in range(1, 7)]
+    assert report({"pxSrc": {"v": 1}}, dict(alt, crashT=six, crashEx=[]), mode=mode)[3] == "FAIL"      # 실패 규칙은 그대로
+    assert report({"pxSrc": {"v": 1}}, dict(alt, crashT=["005930"], crashEx=[]), mode=mode)[3] == "FAIL"
+    capsys.readouterr()
+    ok = report({"pxSrc": {"v": 1, "crash": crash_rec([])}}, alt, mode=mode)                           # 기록이 있으면 예전 그대로 통과 · 조용히
+    assert ok[3] == "PASS" and ok[1] == "없음 (파이프라인 0 · 관문 0)" and loud not in capsys.readouterr().out
+    assert report({"pxSrc": {"v": 1}}, mode=mode)[3] == "SKIP" and loud not in capsys.readouterr().out   # 관문 확인 없음 (예전 그대로)
+    live = report({"pxSrc": {"v": 1}}, dict(alt, mode="live"), mode="live")                            # 사이트 점검: 그대로
+    assert live[3] == "PASS" and live[1] == "없음 (사이트 점검: 관문만 · 관문 0)" and loud not in capsys.readouterr().out
+
+
+def test_a_missing_pipeline_record_on_a_gate_checked_day_warns_but_does_not_stop_the_publish():
+    cur, prev, old = G.fb_files()
+    assert "crash" not in cur["data"]["pxSrc"]
+    rep = G.check(cur, gate_once(cur, set()), final=old, prev=prev)
+    assert not rep.failed and row(rep)[3] == "WARN" and "관문의 확인만 셌어요" in row(rep)[1]
+    cur["data"]["pxSrc"]["crash"] = crash_rec([])
+    rep = G.check(cur, gate_once(cur, set()), final=old, prev=prev)
+    assert not rep.failed and row(rep)[3] == "PASS"
+
 # ── 3. 파이프라인: 멈춘 종목만 받지 못함 · 크게 · pxSrc.crash ─────────────────────────────────────────
 def crash_clock(victims):
     """가짜 시계: 일하는 함수(one)가 victims 의 종목을 시작할 때 부르면 멈춰요 (그 함수 안의 오류 — 출처 오류가 아니에요).
@@ -245,6 +340,27 @@ def test_fb_run_all_asks_everyone_logs_each_crash_and_records_it():
     with pytest.raises(SystemExit):
         F.fb_run_all(boom, ["A", "B", "C"], 1, said.append)
     assert done == ["B", "C"]                                                                # 그래도 모두 끝난 뒤에 올려요
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+@pytest.mark.parametrize("codes", [["A", "B", "C"], ["B", "A", "C"]])
+def test_fb_run_all_logs_and_records_an_ordinary_crash_before_it_raises_a_non_exception(workers, codes):
+    """리뷰 #216 NIT 1 (파이프라인): 한 종목은 SystemExit, 다른 종목은 보통 오류 — 보통 멈춤의 !! 줄과 기록 (fb_crash_watch) 을 남긴 뒤에 올려요
+    (예전에는 먼저 올려서 그 멈춤이 로그에도 기록에도 남지 않았어요). 차례 · 스레드 수와 상관없이 같아요."""
+    done, said = [], []
+
+    def one(c):
+        if c == "A":
+            raise SystemExit(2)
+        if c == "B":
+            raise KeyError(c)
+        done.append(c)
+    with F.fb_crash_watch() as sink:
+        with pytest.raises(SystemExit):
+            F.fb_run_all(one, codes, workers, said.append, "시험 단계")
+    assert done == ["C"] and sink == [("B", "시험 단계", "KeyError")]
+    assert len(said) == 2 and said[0].startswith("  !! 시험 단계: B 종목을 묻던 일하는 함수가 멈췄어요 (KeyError: 'B') — 이 종목은 받지 못한 종목이에요")
+    assert said[1] == "  !! 시험 단계: 일하는 함수가 멈춘 종목 1 / 대상 3 — 받지 못한 종목으로 세요"
 
 
 @pytest.mark.parametrize("workers", [1, 4])

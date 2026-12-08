@@ -1761,12 +1761,15 @@ re-read and KONEX Naver phases). A crash on one stock never cancels the others. 
 - the gate's two-source check: unconfirmed exactly like a stock no source confirmed (removed from the confirmed count, the closes and
   every other count; `crash`, `crashMust`, `crashT`, `crashEx` on the check's record; its error goes first in `err` as "코드: 오류").
   The must-have rule and the 90% sample bar are unchanged. On a retried check (first try over the time limit) the per-stock record rule
-  above still applies: a crashed stock has no record, so the check is not used;
+  above still applies: a crashed stock has no record, so the check is not used. One exception (#216 review): a stock the worker had
+  already seen the two sources disagree on keeps that difference ("두 출처가 다름" and an unmatched close), so the price row
+  "한국 가격 = 공식 종가" counts it as a different close, exactly as without the crash; the crash still counts on the row below;
 - a backup day in the pipeline: not confirmed, so it is published at its last confirmed close with its date (`pxd`) and Jack's line
   ("오늘 종가를 확인하지 못해서 {date} 종가를 보여 드려요."), or left out if it can't be carried, like any unconfirmed stock. It counts in
   `pxSrc.fb` as `noDaum` / `noYahoo`, so the 97% coverage floor (`tools/publish_hold.py`) counts it as unconfirmed;
-- a KRX-final day's Yahoo check and KONEX Naver check: the stock counts as "no value" in that check (warn only, as before; the close
-  comes from the KRX file).
+- a KRX-final day's Yahoo check and KONEX Naver check: the stock counts as "no value" in that check, which still only warns (the close
+  comes from the KRX file). The crash itself counts on the row below like any other ("in one run"), so a must-have crash or more than 5
+  crashes there stops the publish.
 
 **Logs:** one line per crashed stock, "!! 관문의 두 출처 확인: {코드} 종목을 확인하던 일하는 함수가 멈췄어요 ({오류}) — 이 종목은 확인하지
 못한 것으로 세요 …" in the gate and "!! {단계}: {코드} 종목을 묻던 일하는 함수가 멈췄어요 ({오류}) — 이 종목은 받지 못한 종목이에요 …" in the
@@ -1777,7 +1780,10 @@ pipeline, then "!! {단계}: 일하는 함수가 멈춘 종목 n / 대상 m". Th
 `pxSrc.crash` plus the gate's own two-source check (both tries). FAIL when a must-have is among them or more than 5 (`PX_CRASH_MAX`)
 crashed; WARN for 1 to 5 (a GitHub warning the 09:13 check reads); PASS with none. An unreadable `pxSrc.crash` FAILs (the count is
 unknown). The deploy's and the watchdog's site check (`--live`) counts only its own check: the pipeline record was judged by the publish
-gate of the run that made the data. SKIP when there is neither a record (a file from before #216) nor a gate check.
+gate of the run that made the data. SKIP when there is neither a record (a file from before #216) nor a gate check. In the publish
+and bootstrap gate, a day the gate ran its two-source check but data.json has no `pxSrc.crash` WARNs with a loud "!! 가격 확인 중 멈춘
+종목: 파이프라인의 멈춘 종목 기록 (data.json pxSrc.crash) 이 없어요 …" line: the pipeline writes the record in every run since #216, so a
+missing one is a bug, and that day only the gate's own check was counted (#216 review; a WARN, not a FAIL: a new stop rule is Jack's call).
 
 **What to do:**
 1. Any WARN or FAIL on this row is a bug in our code. Find the "!!" lines (stock and error) and fix the code in a PR. Do not raise

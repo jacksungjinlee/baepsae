@@ -1507,9 +1507,12 @@ def http_px_alt(data, px, fetch=_yahoo_day_close, sleep=time.sleep, workers=4, s
     2026-12-08 (Jack, #216 "(a), with limits"): 일하는 함수(one)가 한 종목에서 멈추면 (우리 코드의 오류) 그 종목만 확인 못 한 종목이에요 —
     다른 종목은 모두 끝까지 물어요 (모두 맡기고 모두 기다려요 · 예전 ex.map 은 스레드 순서에 따라 남은 종목을 취소했어요). 멈춘 종목은 다른 칸
     (got · closes · cut · no · net · ref · rskip · 발행 관문의 종목별 기록) 에서 지우고 따로 세요: crash (수) · crashMust (그중 필수 종목) ·
-    crashT (코드 모두) · crashEx (보기 · 코드와 오류 이름). 종목마다 !! 줄을 남기고, 오류는 err 맨 앞에 '코드: 오류' 로. 관문 줄 PX_CRASH_ROW 가
+    crashT (코드 모두) · crashEx (보기 · 코드와 오류 이름). 다만 멈추기 전에 두 출처가 다르다고 이미 적은 종목 (disagree) 은 그 다름과 종가
+    (다음 값 + 0.5) 를 그대로 둬요 — 가격 줄 '한국 가격 = 공식 종가' 가 그 종목을 다른 종가로 세요, 멈추지 않은 다름과 똑같이 (본 다름을
+    지우지 않아요 · 리뷰 #216 SHOULD 1) · 멈춤으로도 세요. 종목마다 !! 줄을 남기고, 오류는 err 맨 앞에 '코드: 오류' 로. 관문 줄 PX_CRASH_ROW 가
     한 실행에서 멈춘 종목을 세요 (필수 종목 · PX_CRASH_MAX 넘음 → 실패 · 1 ~ PX_CRASH_MAX → 경고).
-    예외를 내지 않아요 — 못 받은 종목은 확인 못 함 (Exception 이 아닌 것 — SystemExit · KeyboardInterrupt — 은 모두 끝난 뒤 그대로 올려요)."""
+    예외를 내지 않아요 — 못 받은 종목은 확인 못 함 (Exception 이 아닌 것 — SystemExit · KeyboardInterrupt — 은 모두 끝난 뒤, 다른 종목의
+    보통 멈춤을 남긴 뒤에 그대로 올려요 · 리뷰 #216 NIT 1)."""
     from concurrent.futures import ThreadPoolExecutor
     say = say or (lambda line: print(line, flush=True))
     pick = px_alt_pick(data)
@@ -1683,14 +1686,17 @@ def http_px_alt(data, px, fetch=_yahoo_day_close, sleep=time.sleep, workers=4, s
             crashed[code] = f"{type(e).__name__}: {str(e)[:80]}"
     except Exception as e:                       # 관문은 네트워크 때문에 멈추지 않아요 — 확인 못 함으로 실패해요
         errs.append(f"{type(e).__name__}: {str(e)[:80]}")
-    if fatal is not None:
-        raise fatal
     if crashed:
-        # 멈춘 종목은 확인하지 못한 종목과 똑같아요: 멈추기 전에 어디에 적혔든 (확인 · 다름 · 받지 못함 · 시간 한도 …) 지우고 따로 세요 (종목마다
+        # 멈춘 종목은 확인하지 못한 종목과 똑같아요: 멈추기 전에 어디에 적혔든 (확인 · 받지 못함 · 시간 한도 …) 지우고 따로 세요 (종목마다
         # 한 곳에만). 발행 관문의 종목별 기록(sink)에도 남기지 않아요 — 다시 물은 확인이 있으면 기록이 모자라 그 확인을 쓰지 않아요 (리뷰 #198 3차).
+        # 리뷰 #216 SHOULD 1: 두 출처가 다르다고 이미 적은 종목 (dis) 은 그 다름과 종가 (다음 값 + 0.5 — 어느 발행 가격과도 같지 않아요) 를 그대로
+        # 둬요 — 가격 줄 '한국 가격 = 공식 종가' 가 그 종목을 다른 종가로 세요 (멈추지 않은 다름과 똑같이). 지우면 본 다름이 사라져 그 줄이 그
+        # 종목을 비교하지 않았어요 (다름이 여럿이면 실패할 날이 통과해요). 멈춤으로도 세요 (아래 crash 칸).
         with lock:
+            seen_dis = {d.split(" ", 1)[0] for d in dis}
             for code in crashed:
-                closes.pop(code, None)
+                if code not in seen_dis:
+                    closes.pop(code, None)
                 ok.discard(code)
                 no.pop(code, None)
                 net.discard(code)
@@ -1699,13 +1705,14 @@ def http_px_alt(data, px, fetch=_yahoo_day_close, sleep=time.sleep, workers=4, s
                 rskip.discard(code)
                 if sink is not None:
                     sink.pop(code, None)
-            meta[:] = [c for c in meta if c not in crashed]
-            dis[:] = [d for d in dis if d.split(" ", 1)[0] not in crashed]
+            meta[:] = [c for c in meta if c not in crashed]      # dis 는 그대로 (리뷰 #216 SHOULD 1 · 위)
         errs[:0] = [f"{c}: {w}" for c, w in crashed.items()]     # 오류 칸 맨 앞에 (종목 순서 · 다섯 칸에 묻히지 않게 · 어느 종목인지 적어요)
         for c, w in crashed.items():
             say(f"!! 관문의 두 출처 확인: {c} 종목을 확인하던 일하는 함수가 멈췄어요 ({w}) — 이 종목은 확인하지 못한 것으로 세요 "
                 f"(다른 종목은 모두 끝까지 물었어요 · Jack 2026-12-08: 필수 종목이거나 한 실행에 {PX_CRASH_MAX}종목을 넘으면 발행하지 않아요 — "
-                f"'{PX_CRASH_ROW}' 줄)")
+                f"'{PX_CRASH_ROW}' 줄)" + (" · 멈추기 전에 두 출처가 다르다고 적었어요 — 그 다름은 그대로 세요" if c in seen_dis else ""))
+    if fatal is not None:                        # 리뷰 #216 NIT 1: 다른 종목의 보통 멈춤을 크게 남긴 뒤에 올려요
+        raise fatal
     # 2026-11-21: 거절로 멈췄을 때만 거절 종목을 따로 세요 (no · net 에서 빼요). 멈추지 않았으면 no · net 은 예전 그대로예요.
     rf = dict(ref) if rstate["stop"] else {}
     no = {c: w for c, w in no.items() if c not in rf}
@@ -2235,7 +2242,10 @@ def check_px_crash(rep, data, alt=None, mode="publish"):
     - 발행 · bootstrap: 파이프라인의 기록 (data.json pxSrc.crash — 같은 실행) 과 관문의 두 출처 확인 (alt.crashT — 다시 물은 확인까지) 의 합집합;
     - 사이트 점검 (live): 관문의 확인만 (파이프라인 기록은 그 데이터를 만든 실행의 발행 관문이 이미 봤어요 — 다른 실행이에요).
     필수 종목(MUST)이 하나라도 있거나 PX_CRASH_MAX 종목을 넘으면 실패 · 1 ~ PX_CRASH_MAX 종목은 경고 (GitHub 경고 알림) · 없으면 통과.
-    파이프라인 기록의 모양이 이상하면 실패 (멈춘 종목 수를 몰라요). 기록도 관문 확인도 없으면 건너뛰어요 (이 기록 전 발행본 · 1차 출처 날의 사이트 점검)."""
+    파이프라인 기록의 모양이 이상하면 실패 (멈춘 종목 수를 몰라요). 기록도 관문 확인도 없으면 건너뛰어요 (이 기록 전 발행본 · 1차 출처 날의 사이트 점검).
+    리뷰 #216 NIT 3: 발행 · bootstrap 에서 관문은 두 출처 확인을 했는데 파이프라인 기록 (pxSrc.crash) 이 없으면 경고해요 (!! 줄도) — #216 뒤에는
+    같은 실행의 파이프라인이 늘 적으니 없으면 코드 오류예요. 그 실행에서는 관문의 확인에서 멈춘 종목만 셌어요. (실패가 아니라 경고 — 발행을 멈추는
+    새 규칙은 Jack 이 정해요.) 사이트 점검 (live) 은 파이프라인 기록을 읽지 않으니 그대로예요."""
     src = data.get("pxSrc")
     pipe = px_crash_pipe(src) if mode != "live" else None
     want = (f"필수 종목 0 · 한 실행에 {PX_CRASH_MAX}종목 이하 (1~{PX_CRASH_MAX}종목 경고 · 필수 종목이거나 넘으면 실패 · Jack 2026-12-08)")
@@ -2256,7 +2266,12 @@ def check_px_crash(rep, data, alt=None, mode="publish"):
             ([f"관문 {len(gate)}"] if asked else ["관문 확인 안 함"])
     val = (f"{len(run)}종목" if run else "없음") + f" ({' · '.join(parts)})" + (f" · 필수 종목 {', '.join(must)}" if must else "") + \
         (": " + "; ".join(ex[:PX_CRASH_SHOW]) + (f" 외 {len(ex) - PX_CRASH_SHOW}" if len(ex) > PX_CRASH_SHOW else "") if run else "")
-    rep.add(PX_CRASH_ROW, not must and len(run) <= PX_CRASH_MAX, val, want, warn=bool(run))
+    no_rec = pipe is None and mode != "live"     # 리뷰 #216 NIT 3: 관문은 확인했는데 같은 실행의 파이프라인 기록이 없어요 (여기서는 늘 asked)
+    if no_rec:
+        val += " — 파이프라인의 기록 (pxSrc.crash) 이 없어 관문의 확인만 셌어요 (코드 오류 · 경고)"
+        print(f"!! {PX_CRASH_ROW}: 파이프라인의 멈춘 종목 기록 (data.json pxSrc.crash) 이 없어요 — #216 뒤에는 같은 실행의 파이프라인이 늘 "
+              "적으니 코드 오류예요. 이 줄은 관문의 두 출처 확인에서 멈춘 종목만 셌어요 (경고 · RUNBOOK 'A price worker that crashes')", flush=True)
+    rep.add(PX_CRASH_ROW, not must and len(run) <= PX_CRASH_MAX, val, want, warn=bool(run) or no_rec)
 
 
 def check_px_src(rep, data, today, mode="publish", own=None):

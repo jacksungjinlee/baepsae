@@ -1427,7 +1427,8 @@ def fb_run_all(one, codes, workers, say=log, label="종목별 단계"):
     """종목마다 one(코드) 를 workers 개 스레드로 — 모두 맡기고 모두 기다려요 (2026-12-08 · #216). 한 종목에서 one 이 멈춰도 (예외) 다른 종목은
     모두 끝까지 해요. 반환: {코드: '오류 이름: 글'} 멈춘 종목 (codes 의 차례). 멈춘 종목마다 크게 한 줄 남기고, fb_crash_watch 안이면 그 목록에
     (코드, 단계, 오류 이름) 을 더해요. 부르는 쪽은 멈춘 종목을 받지 못한 종목으로 세요 (그 종목의 반쯤 쓴 값은 지워요).
-    Exception 이 아닌 것 (SystemExit · KeyboardInterrupt) 은 모두 끝난 뒤 예전 (ex.map) 처럼 그대로 올려요."""
+    Exception 이 아닌 것 (SystemExit · KeyboardInterrupt) 은 모두 끝난 뒤 예전 (ex.map) 처럼 그대로 올려요 — 다른 종목의 보통 멈춤을 먼저
+    남기고 적은 뒤에 (리뷰 #216 NIT 1: 먼저 올리면 그 멈춤이 로그에도 기록에도 남지 않았어요)."""
     crashed, fatal = {}, None
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = [(c, ex.submit(one, c)) for c in codes]
@@ -1439,8 +1440,6 @@ def fb_run_all(one, codes, workers, say=log, label="종목별 단계"):
             fatal = fatal or e
             continue
         crashed[c] = f"{type(e).__name__}: {str(e)[:80]}"
-    if fatal is not None:
-        raise fatal
     sink = _FB_CRASH.get()
     for c, why in crashed.items():
         say(f"  !! {label}: {c} 종목을 묻던 일하는 함수가 멈췄어요 ({why}) — 이 종목은 받지 못한 종목이에요 (다른 종목은 모두 끝까지 물었어요 · "
@@ -1449,6 +1448,8 @@ def fb_run_all(one, codes, workers, say=log, label="종목별 단계"):
             sink.append((c, label, why.split(":", 1)[0]))
     if crashed:
         say(f"  !! {label}: 일하는 함수가 멈춘 종목 {len(crashed):,} / 대상 {len(futs):,} — 받지 못한 종목으로 세요")
+    if fatal is not None:                        # 리뷰 #216 NIT 1: 보통 멈춤을 남기고 적은 뒤에 올려요
+        raise fatal
     return crashed
 
 
