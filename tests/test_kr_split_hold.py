@@ -10,6 +10,7 @@ hold 는 종목 자체의 숫자를 비우지 않아요 (표시 spNo 는 nofile 
 import datetime as dt
 import inspect
 import os
+import re
 import sys
 
 import pytest
@@ -64,7 +65,7 @@ def test_every_waiting_candidate_is_on_the_list_not_only_the_ten_published(log):
     assert without_manual(hold) == sorted([[c["t"], c["d"], "wait"] for c in seed] + [["328130", "2026-05-04", "bwait"]]), hold
     assert [x for x in hold if x[2] == "manual"] == MANUAL and "holdErr" not in info
     assert "_hold" not in info["bonus"] and "hold" not in info["bonus"]
-    assert log.has("· 보유 종목 빼기 목록 (splitsKr.hold", "18 (wait 13 · bwait 1 · manual 4)", "종목 18")
+    assert log.has("· 보유 종목 빼기 목록 (splitsKr.hold", "24 (wait 13 · bwait 1 · manual 10)", "종목 23")
 
 
 def test_out_entries_outside_nofile_are_on_the_list_and_nofile_ones_are_not(log):
@@ -136,6 +137,16 @@ def test_events_already_on_a_row_in_nofile_or_in_a_fixed_table_are_not_listed(lo
     assert log.has("뺀 것:", "dup 2", "fixed 1", "nofile 2", "row 2")
 
 
+def test_a_malformed_part_makes_the_count_line_loud():
+    """1차 리뷰 N6: 모양이 틀려 버린 줄 (뺀 것의 bad) 이 있으면 줄 수를 세는 한 줄이 '!!' 로 시작해요 · 다른 까닭으로만 뺐으면 '·'."""
+    hold, drop = F.kr_hold_rows([F.kr_hold_part("wait", "000100", "2026-01-05"), {"src": "wait", "t": "000200"}], [], [])
+    assert hold == [["000100", "2026-01-05", "wait"]] and drop == {"bad": 1}
+    line = F.kr_hold_line(hold, drop)
+    assert line.startswith("  !! 보유 종목 빼기 목록") and "뺀 것: bad 1" in line, line
+    assert F.kr_hold_line(hold, {"nofile": 2}).startswith("· 보유 종목 빼기 목록")
+    assert F.kr_hold_line(hold, {}, "까닭").startswith("  !! 보유 종목 빼기 목록")
+
+
 def test_out_and_reset_entries_are_carried_from_the_last_publish(log):
     """시드가 아닌 out 후보는 사건 뒤 120일이 지나면 out 에서 빠져요 — 그 전에 산 보유 종목은 계속 옛 주식 수라 지난 발행본의 hold 에서 이어요 (실린 줄 ·
     nofile 이 되면 빠져요). 권리락은 KR_HOLD_RESET_DAYS (120일) 까지 이어요. 다른 출처는 오늘의 목록이 정해요 (지난 wait 가 오늘 확인되면 빠져요)."""
@@ -145,21 +156,139 @@ def test_out_and_reset_entries_are_carried_from_the_last_publish(log):
     hold, err = build(prev=prev, rows=[["000600", "2025-06-01", 2.0]], nofile=[["000700", "2025-07-03", 5.0, "nodoc"]])
     assert err is False
     assert without_manual(hold) == [["000100", "2024-01-02", "out"], ["000200", "2024-02-02", "bout"], ["000300", "2026-10-01", "reset"]], hold
-    assert log.has("!! 보유 종목 빼기 목록: 지난 발행본의 줄 중 모양이 틀린 2줄은 버렸어요")
+    assert log.has("!! 보유 종목 빼기 목록: 지난 발행본의 줄 9 중 모양이 틀린 2줄은 버렸어요 (나머지 7줄을 읽어요)")
 
 
-def test_the_manual_table_is_real_evidence_and_is_checked_every_run(log, monkeypatch):
-    """KR_HOLD_MANUAL: 017670 2021-11-29 (SK텔레콤 5:1 액면분할 + 인적분할 · 다음 일별 시세로 확인) 이 있어요 · 숫자마다 주식 수와 기준가가 실제로 움직였어요
-    (kr_hold_manual_ok) · 근거 글이 있어요. 맞지 않는 줄도 싣고 크게 남겨요 (빼는 쪽이 안전해요)."""
+def test_the_manual_table_holds_real_evidence_and_its_constants_show_a_share_move(log, monkeypatch):
+    """KR_HOLD_MANUAL: 017670 2021-11-29 (SK텔레콤 5:1 액면분할 + 인적분할 · 다음 일별 시세로 확인) 이 있어요 · 숫자마다 주식 수가 실제로 움직였어요
+    (kr_hold_manual_ok · 기준가를 읽을 수 있으면 기준가도 · 없으면 깨끗한 배율) · 근거 글이 있어요. kr_hold_manual_ok 는 사람이 옮겨 적은 상수끼리만 봐요
+    (다음 시세를 다시 읽지 않아요 · 1차 리뷰 N3). 맞지 않는 줄도 싣고 크게 남겨요 (빼는 쪽이 안전해요)."""
     assert ("017670", "2021-11-29") in F.KR_HOLD_MANUAL
     for (t, d), (c, b, sa, sb, why) in F.KR_HOLD_MANUAL.items():
         assert F.kr_split_code(t) and F._kr_day(d) and F.kr_hold_manual_ok(c, b, sa, sb) and len(why) > 40 and "다음 일별 시세" in why, (t, d)
     c, b, sa, sb, _w = F.KR_HOLD_MANUAL[("017670", "2021-11-29")]
     assert (c, b, sa, sb) == (309500.0, 53400.0, 72060143.0, 218833144.0) and 72060143 * 5 == 218833144 + 141467571
     assert not F.kr_hold_manual_ok(10000, 10000, 100, 500) and not F.kr_hold_manual_ok(10000, 2000, 100, 100) and not F.kr_hold_manual_ok(None, 1, 1, 2)
+    assert F.kr_hold_manual_ok(1600, None, 45000000, 9000000) and not F.kr_hold_manual_ok(1000, None, 1000000, 1234567)   # 기준가 칸 없음: 깨끗한 배율만
     monkeypatch.setattr(F, "KR_HOLD_MANUAL", {**F.KR_HOLD_MANUAL, ("000100", "2026-01-05"): (1000.0, 1000.0, 1.0, 1.0, "시험")})
     hold, _ = build()
-    assert ["000100", "2026-01-05", "manual"] in hold and log.has("!! 보유 종목 빼기 목록: KR_HOLD_MANUAL 의 시세 근거가", "000100 2026-01-05")
+    assert ["000100", "2026-01-05", "manual"] in hold and log.has("!! 보유 종목 빼기 목록: KR_HOLD_MANUAL 의 상수가", "000100 2026-01-05")
+
+
+def test_the_seven_events_the_seed_header_names_as_removed_are_all_in_the_manual_table():
+    """1차 리뷰 S3: 시드 머리말 7째 줄이 '빠진 채인 7줄' 로 적은 사건 (2026-11-27 에 시드에서 뺐어요 · 주식 수는 정확히 1:n) 이 모두 KR_HOLD_MANUAL 에
+    있고, 표의 주식 수 비가 그 1:n 과 1% 안이에요 (007700 은 인적분할 ×0.5025 · 036630 두 번은 유상감자 · 101140 · 900260 · 017650 은 병합 — 근거에 DART)."""
+    head = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "kr_splits_seed.csv"), encoding="utf-8").read().splitlines()
+    line = next(x for x in head if "빠진 채인 7줄" in x)
+    named = re.findall(r"(\d{6}) (\d{4}-\d{2}-\d{2}) 1/(\d+)", line.split("빠진 채인 7줄")[1])
+    assert len(named) == 7, named
+    for t, d, n in named:
+        assert (t, d) in F.KR_HOLD_MANUAL, (t, d)
+        _c, _b, sa, sb, why = F.KR_HOLD_MANUAL[(t, d)]
+        assert abs((sb / sa) * int(n) - 1) <= 0.01, (t, d, sb / sa)
+        assert t == "001230" or "DART" in why, (t, d)
+    for t, d in (("007700", "2021-05-21"), ("036630", "2025-04-04"), ("036630", "2025-11-12"), ("017650", "2020-07-08"), ("101140", "2023-10-23"),
+                 ("900260", "2022-12-29")):
+        assert F.kr_split_code(t) and (t, d) in F.KR_HOLD_MANUAL
+
+
+def test_konex_to_kosdaq_moves_with_a_public_offering_are_left_off_the_list(log, monkeypatch):
+    """1차 리뷰 S2: 코넥스 → 코스닥 이전상장 날 공모한 다섯 (+ 에코앤드림) 은 시세 규칙이 후보로 만들었지만 기존 주주의 주식 수는 그대로예요 (새 주식은 새
+    투자자에게 · DART 에 분할 · 병합 · 무상증자 결정 없음 = nodoc). 시드 후보라 out 에서 빠지지 않아 늘 빠지던 것을 KR_HOLD_NO_EFFECT 가 빼요 (오늘의
+    out · 이어 둔 out 모두 · 'noeffect'). 표의 주식 수는 시드의 그 줄과 같아요 · 근거에 DART 유상증자결정과 다음. 상수가 맞지 않는 줄은 쓰지 않고 크게."""
+    want = {("126340", "2020-09-23"), ("211050", "2022-02-16"), ("232680", "2021-06-17"), ("314130", "2020-12-23"), ("228760", "2019-03-27"),
+            ("101360", "2020-07-30")}
+    assert set(F.KR_HOLD_NO_EFFECT) == want
+    seed = {(c["t"], c["d"]): c for c in F.load_kr_split_seed()}
+    for k, (sa, sb, n, why) in F.KR_HOLD_NO_EFFECT.items():
+        assert (seed[k]["sa"], seed[k]["sb"]) == (sa, sb) and F.kr_hold_no_effect_ok(sa, sb, n), k
+        assert "코넥스 → 코스닥 이전상장" in why and "DART 유상증자결정" in why and "다음 일별 시세" in why, k
+    assert F.kr_hold_no_effect() == (want, [])
+    assert not F.kr_hold_no_effect_ok(4253300, 4871300, 10) and not F.kr_hold_no_effect_ok(4253300, 4871300, 700000)
+    assert not F.kr_hold_no_effect_ok(4871300, 4253300, 600000) and not F.kr_hold_no_effect_ok(None, 1, 1)
+    # 파이프라인 그대로: DART 'nodoc' 판정 → out → hold 에는 없어요 (005070 · 확인하지 못한 사건은 남아요)
+    s5 = [seed_of("126340", "2020-09-23"), seed_of("005070", "2018-05-16")]
+    c, cmap = no_dart(s5, {("126340", "2020-09-23"): "nodoc", ("005070", "2018-05-16"): "shr"})
+    _rows, info = F.kr_splits_fields(None, K.kr_rows("126340", "005070"), [], c, TODAY, seed=s5, cmap=cmap, px_date=PX, bseed=[])
+    assert sorted(x[:2] for x in info["out"]) == [["005070", "2018-05-16"], ["126340", "2020-09-23"]]
+    assert without_manual(info["hold"]) == [["005070", "2018-05-16", "out"]]
+    assert log.has("보유 종목 빼기 목록", "noeffect 1")
+    # 지난 발행본에서 이어 둔 out 도 빠져요
+    hold, _ = build(prev={"splitsKr": {"hold": [["228760", "2019-03-27", "out"], ["232680", "2021-06-17", "out"]]}})
+    assert without_manual(hold) == []
+    # 상수가 맞지 않는 줄은 쓰지 않아요 (그 사건은 목록에 남아요 · 크게)
+    monkeypatch.setitem(F.KR_HOLD_NO_EFFECT, ("126340", "2020-09-23"), (4253300.0, 4871300.0, 10.0, "시험"))
+    hold, _ = build(lists=[("out", [["126340", "2020-09-23", "nodoc"]])])
+    assert ["126340", "2020-09-23", "out"] in hold
+    assert log.has("!! 보유 종목 빼기 목록: KR_HOLD_NO_EFFECT 의 상수가 맞지 않는 줄", "126340 2020-09-23")
+
+
+# ── 2b. 다음 대기 (dq): 주식 수가 실제로 바뀐 종목만 (1차 리뷰 B1) ─────────────────────────────────────────────────────────────
+
+def step(prev, kr, daum=lambda c, n: 1 / 0, today=TODAY, px=PX):
+    """kr_splits_step 그대로 (다음은 받지 못함 → 모두 다음 대기 · DART 없음 · 시드는 data/ 의 것 — 시험 종목 0000x0 · 1000x0 은 시드에 없어요)."""
+    sp = {"splits": [], "splitsFrom": V.SPLITS_FROM}
+    return F.kr_splits_step(sp, prev, kr, None, today, [], px_date=px, daum=daum, bseed=[])["splitsKr"]
+
+
+def dq_rows(sk):
+    return [x for x in sk["hold"] if x[2] == "dq"]
+
+
+def test_a_stock_only_back_in_the_list_is_not_on_the_list_but_one_whose_share_count_moved_is(log):
+    """지난 발행본에 없다가 돌아온 종목 (100010) 은 다음 대기에 들지만 (다음으로 그동안을 봐요) 주식 수가 바뀌었는지 몰라요 — 하루 빠졌을 뿐인 종목을
+    '주식 수가 크게 바뀌었는데…' 줄로 빼지 않아요 (그동안의 분할 · 병합은 오늘 목록 파일의 모든 상장 종목 후보가 봐요). 상장주식수가 지난 발행본보다 10%
+    넘게 바뀐 종목 (100020) 은 실어요 (날짜는 그 종목의 가격 날짜). 그대로인 종목 (100030) 은 대기에도 없어요."""
+    prev = {"pxDate": "2026-12-04", "splits": [], "splitsKr": {"hold": []},
+            "stocks": [{"t": "100020", "cls": "kr", "shr": 1000}, {"t": "100030", "cls": "kr", "shr": 1000}]}
+    kr = [{"t": "100010", "cls": "kr", "cap": 1.0, "shr": 1000}, {"t": "100020", "cls": "kr", "cap": 1.0, "shr": 5000},
+          {"t": "100030", "cls": "kr", "cap": 1.0, "shr": 1000}]
+    sk = step(prev, kr)
+    assert sorted(x[0] for x in sk["dq"]) == ["100010", "100020"]                                   # 둘 다 다음 대기 (예전 그대로)
+    assert dq_rows(sk) == [["100020", PX, "dq"]]
+    assert log.has("· 보유 종목 빼기 목록: 다음 대기 2종목 중 주식 수가 바뀐 1종목만 dq 로", "돌아왔을 뿐인 1종목 (100010)")
+
+
+def test_a_carried_queue_entry_keeps_where_it_came_from(log):
+    """이어 둔 대기: 지난 발행본의 hold 에 dq 로 실렸으면 (주식 수가 바뀐 것) 오늘도 실어요 · 실리지 않았으면 (돌아온 종목으로 이어 둔 것) 빼요 · 지난
+    발행본에 hold 가 없거나 holdErr 면 어디서 왔는지 몰라 모두 실어요 (안전한 쪽 · 수를 남겨요)."""
+    stocks = [{"t": t, "cls": "kr", "shr": 1000} for t in ("100010", "100020")]
+    kr = [{"t": t, "cls": "kr", "cap": 1.0, "shr": 1000} for t in ("100010", "100020")]
+    base = {"pxDate": "2026-12-04", "splits": [], "stocks": stocks}
+    q = [["100010", "2026-12-01"], ["100020", "2026-12-01"]]
+    sk = step({**base, "splitsKr": {"dq": q, "hold": [["100010", "2026-12-04", "dq"]]}}, kr)
+    assert [x[0] for x in sk["dq"]] == ["100010", "100020"] and dq_rows(sk) == [["100010", PX, "dq"]]
+    for info in ({"dq": q}, {"dq": q, "hold": "x"}, {"dq": q, "hold": [["100010", "2026-12-04", "dq"]], "holdErr": True}):
+        log.lines.clear()
+        sk = step({**base, "splitsKr": info}, kr)
+        assert dq_rows(sk) == [["100010", PX, "dq"], ["100020", PX, "dq"]], info
+        assert log.has("지난 발행본에 다음 대기 기록 (splitsKr.hold 의 dq) 이 없어요", "이어 둔 대기 2종목은 모두 주식 수가 바뀐 것으로 봐요")
+
+
+def test_a_halted_merge_is_on_the_list_even_for_a_stock_back_in_the_list(log):
+    """돌아온 종목이어도 다음 일별 시세에 주식 수만 깨끗한 배율로 바뀌고 기준가는 아직인 날 (거래정지 중인 병합) 이 있으면 주식 수가 바뀐 종목이라 실어요."""
+    rows = [["2026-12-01", 1000.0, 1000.0, 0.0, 1000000], ["2026-12-02", 1000.0, 1000.0, 0.0, 200000], ["2026-12-03", 1000.0, 1000.0, 0.0, 200000]]
+    opened = []
+    _g, seen, _b, _s = F.kr_split_daum_cands([("100010", "2026-10-19")], "2026-12-03", fetch=B._daum_fetch(rows), opened=opened)
+    assert opened == ["100010"] and seen == []
+    prev = {"pxDate": "2026-12-01", "splits": [], "splitsKr": {"hold": []}, "stocks": [{"t": "100090", "cls": "kr", "shr": 1}]}
+    sk = step(prev, [{"t": "100010", "cls": "kr", "cap": 1.0, "shr": 200000}], daum=B._daum_fetch(rows), px="2026-12-03")
+    assert sk["dq"] == [["100010", "2026-10-19"]] and dq_rows(sk) == [["100010", "2026-12-03", "dq"]]
+
+
+def test_where_a_queue_entry_came_from_decides_alone():
+    """kr_hold_dq_moved (순수): moved · carried · 거래정지 중인 병합은 실어요 · back · carriedBack 은 빼요 · 어디서 왔는지 모르는 종목은 실어요."""
+    dq = [["000010", "a"], ["000020", "b"], ["000030", "c"], ["000040", "d"], ["000050", "e"], ["000060", "f"]]
+    origin = {"000010": "moved", "000020": "carried", "000030": "back", "000040": "carriedBack", "000050": "back"}
+    assert [x[0] for x in F.kr_hold_dq_moved(dq, origin, ["000050"])] == ["000010", "000020", "000050", "000060"]
+
+
+def test_list_file_candidates_cover_every_listed_stock():
+    """B1 의 근거: 목록 파일의 분할 · 병합 · 무상증자 후보는 지난 발행본이 아니라 오늘 목록 파일의 모든 코드로 찾아요 (하루 빠졌다 돌아온 종목도)."""
+    src = inspect.getsource(F.fetch_korea)
+    assert 'kr_ref_links([(px_date, listing)] + sessions, ks_all.index, set(listing["Code"]))' in src
+    assert "kr_split_cands([(px_date, listing)] + sessions, ref_events)" in src
+    assert "kr_bonus_cands([(px_date, listing)] + sessions, ref_events, ks_all.index, miss=bmiss)" in src
 
 
 # ── 3. 멈춘 날: 크게 남기고 지난 발행본을 이어요 (holdErr) ─────────────────────────────────────────────────────────────────
@@ -202,6 +331,34 @@ def test_when_the_build_or_the_whole_step_stops_the_last_list_is_carried(log, mo
     assert F.kr_splits_step_carry(sp, {"splits": []}, TODAY) == sp                                 # 둘 다 없으면 예전처럼 splitsKr 없이
 
 
+def test_one_bad_entry_in_the_last_list_never_costs_todays_list(log, monkeypatch):
+    """1차 리뷰 S4: 지난 발행본 hold 의 출처 칸이 목록 (해시할 수 없어요) 인 줄 하나가 오늘 만든 목록 · 이어 쓰기를 통째로 버리게 하지 않아요 — 그 줄만
+    모양이 틀린 줄로 세고 크게 · 지난 목록을 읽다 멈춰도 오늘 만든 줄은 싣고 holdErr (이어 둘 줄 없이 · 크게)."""
+    prev = {"splitsKr": {"hold": [["000100", "2024-01-02", "out"], ["000200", "2024-02-02", ["out"]], ["000300", "2024-03-03", {"a": 1}]]}}
+    hold, err = build(prev=prev, lists=[("wait", [["000400", "2026-04-04"]])])
+    assert err is False and without_manual(hold) == [["000100", "2024-01-02", "out"], ["000400", "2026-04-04", "wait"]]
+    assert log.has("!! 보유 종목 빼기 목록: 지난 발행본의 줄 3 중 모양이 틀린 2줄은 버렸어요")
+    assert without_manual(F.kr_hold_carry(prev, [], [], "시험")) == [["000100", "2024-01-02", "out"]]
+    monkeypatch.setattr(F, "kr_hold_prev", lambda *a: 1 / 0)
+    hold, err = build(prev=prev, lists=[("wait", [["000400", "2026-04-04"]])])
+    assert err is True and without_manual(hold) == [["000400", "2026-04-04", "wait"]]
+    assert log.has("!! 보유 종목 빼기 목록: 지난 발행본의 목록 (3줄) 을 읽지 못했어요", "오늘 만든 줄은 그대로", "0줄이에요")
+    assert log.has("!! 보유 종목 빼기 목록 (splitsKr.hold", "— 지난 발행본의 목록을 읽지 못해 이어 둘 줄 없이")
+    _rows, info = F.kr_splits_fields(prev, K.kr_rows("000500"), [], None, TODAY, seed=[F._kr_cand("000500", "2024-03-04", 10000, 2000, 1000, 5000, "seed")],
+                                     px_date=PX, bseed=[])
+    assert info["holdErr"] is True and ["000500", "2024-03-04", "wait"] in info["hold"]
+
+
+def test_the_last_fallback_never_stops_on_the_last_nofile(log, monkeypatch):
+    """1차 리뷰 N1: kr_splits_step_carry 의 마지막 길 (except 안) 에서 지난 nofile 을 읽다 멈춰도 지난 목록을 이어요 (nofile 없이 맞춰요 · 크게)."""
+    monkeypatch.setattr(F, "kr_splits_carry", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(F, "kr_prev_nofile", lambda *a: 1 / 0)
+    sp = {"splits": [["005930", "2018-05-04", 50.0]], "splitsFrom": "2016-01-01"}
+    out = F.kr_splits_step_carry(sp, PREV, TODAY)
+    assert out["splitsKr"]["holdErr"] is True and without_manual(out["splitsKr"]["hold"]) == PREV["splitsKr"]["hold"]
+    assert log.has("!! 보유 종목 빼기 목록: 지난 발행본의 nofile 도 읽지 못했어요")
+
+
 # ── 4. 상장을 기다리는 권리락 (다음 일별 시세 · 목록 파일) ─────────────────────────────────────────────────────────────────
 
 def test_an_unpaired_reset_from_daum_is_listed(log):
@@ -220,14 +377,18 @@ def test_an_unpaired_reset_from_daum_is_listed(log):
 
 def test_listing_file_resets_are_added_after_the_step(log, monkeypatch):
     """main: 목록 파일의 짝이 없는 권리락 (fetch_korea 의 _krBonusReset) 을 단계 뒤에 더해요 — 같은 종목의 줄이 ± 10일 안이면 같은 사건 · None (그 확인이
-    멈춘 날) · 목록이 없는 날은 그대로 · 더하다 멈추면 holdErr."""
+    멈춘 날 · holdErr) · 목록이 없는 날은 그대로 · 더하다 멈추면 holdErr."""
     sp = {"splits": [["000100", "2026-01-05", 2.0]], "splitsKr": {"nofile": [], "hold": [["000200", "2026-05-26", "bwait"]]}}
     got = F.kr_hold_add_resets(sp, [["000200", "2026-05-28"], ["000300", "2026-06-01"], ["000100", "2026-01-06"]])
     assert got["splitsKr"]["hold"] == [["000200", "2026-05-26", "bwait"], ["000300", "2026-06-01", "reset"]] and "holdErr" not in got["splitsKr"]
     assert log.has("목록 파일의 짝이 없는 권리락 3 중 1줄을 더했어요", "dup 1", "row 1")
-    for r in (None, []):
-        assert F.kr_hold_add_resets({"splits": [], "splitsKr": {"hold": []}}, r) == {"splits": [], "splitsKr": {"hold": []}}
-    assert F.kr_hold_add_resets({"splits": []}, [["000300", "2026-06-01"]]) == {"splits": []}
+    assert F.kr_hold_add_resets({"splits": [], "splitsKr": {"hold": []}}, []) == {"splits": [], "splitsKr": {"hold": []}}
+    # 1차 리뷰 N2: None = fetch_korea 의 무상증자 후보 읽기가 멈춘 날 — 그 몫 없이 싣고 holdErr · 크게
+    got = F.kr_hold_add_resets({"splits": [], "splitsKr": {"hold": [["000200", "2026-05-26", "bwait"]]}}, None)
+    assert got["splitsKr"] == {"hold": [["000200", "2026-05-26", "bwait"]], "holdErr": True}
+    assert log.has("!! 보유 종목 빼기 목록: 목록 파일의 짝이 없는 권리락을 읽지 못한 날이에요", "그 몫 0줄로 1줄을 실어요")
+    for r in (None, [["000300", "2026-06-01"]]):
+        assert F.kr_hold_add_resets({"splits": []}, r) == {"splits": []}
     monkeypatch.setattr(F, "kr_hold_rows", lambda *a: 1 / 0)
     bad = F.kr_hold_add_resets({"splits": [], "splitsKr": {"hold": [["000200", "2026-05-26", "bwait"]]}}, [["000300", "2026-06-01"]])
     assert bad["splitsKr"]["holdErr"] is True and bad["splitsKr"]["hold"] == [["000200", "2026-05-26", "bwait"]]

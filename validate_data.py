@@ -3704,7 +3704,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_kr_splits(rep, data, today)     # 2026-11-23 (Jack, Track 1): 한국 주식 분할 (splitsKr · 경고만 · 실패 없음)
     check_kr_split_nofile(rep, data, comps, today, pdata)   # 2026-11-27 (Jack 답 11): 공시로 확인하지 못한 분할 (필수 종목 · 한 실행이 새로 판정한 수는 실패 · 비움은 경고)
     check_kr_split_blank(rep, data, mode)   # 2026-12-03 (Jack 답 4): 분할 검사로 비운 종목 (필수 종목이거나 6종목 이상이면 실패 · 그 밖은 경고)
-    check_kr_split_hold(rep, data)          # 2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold · 모양 · 수 · 이어 쓴 날 — 경고만 · 실패 없음 · 멈춰도 경고)
+    check_kr_split_hold(rep, data)          # 2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold · 모양 · 수 · 일부를 만들지 못한 날 — 경고만 · 실패 없음 · 멈춰도 경고)
     try:                                   # 2026-11-24 (감사 3.8): fx = fxHist 의 fxDate 줄인지 · 아니면 출처 (경고만 · 실패하지 않아요)
         check_fx_src(rep, data, macro)
     except Exception as e:                 # 경고만 하는 줄이 관문을 멈추지 않게: 어떤 오류든 그 줄의 경고로
@@ -4877,16 +4877,16 @@ def _check_kr_split_blank(rep, data, mode, rule):
 # ── 2026-12-08: 보유 종목 빼기 목록 (data.json splitsKr.hold [[코드, 날짜, 출처]]) — 경고만. 파이프라인 (fetch_data.kr_hold_build) 이 확인하지 못한 한국 주식
 #    수 사건을 모두 (DART 확인을 기다리는 분할 · 병합 후보, 무상증자 후보 · 보류, 주식 수의 비가 깨끗하지 않은 사건, 상장을 기다리는 권리락, 아직 다음 시세로
 #    보지 못한 종목, 사람이 확인한 표 …) 싣고, 2.0 은 nofile 과 똑같이 그날을 넘겨 가진 보유 종목을 합계에서 빼요 (src/v2/spheld.js). 이 줄은 모양 · 수 ·
-#    출처별 수 · 이어 쓴 날 (holdErr) 을 보여요. 실패 줄은 없어요 (발행을 막는 줄을 더하는 것은 범주 2 — Jack 이 정해요). 목록이 없는 파일 (이 PR 전 ·
-#    머지 직후의 배포 · 감시가 보는 사이트 파일) 은 통과해요. 경고: 목록이 아님 · 모양이 틀린 줄 · 같은 줄 두 번 · 실린 분할 줄과 같은 사건 · 이어 쓴 날 ·
-#    읽다 멈춤. 출처 이름은 fetch_data.KR_HOLD_SRC 와 같아요 (모르는 출처는 이름 그대로 세요 · 경고하지 않아요 — 앱은 출처를 읽지 않아요).
+#    출처별 수 · 일부를 만들지 못한 날 (holdErr) 을 보여요. 실패 줄은 없어요 (발행을 막는 줄을 더하는 것은 범주 2 — Jack 이 정해요). 목록이 없는 파일 (이 PR 전 ·
+#    머지 직후의 배포 · 감시가 보는 사이트 파일) 은 통과해요. 경고: 목록이 아님 · 모양이 틀린 줄 · 같은 줄 두 번 · 실린 분할 줄과 같은 사건 · 필수 종목 ·
+#    일부를 만들지 못한 날 · 읽다 멈춤. 출처 이름은 fetch_data.KR_HOLD_SRC 와 같아요 (모르는 출처는 이름 그대로 세요 · 경고하지 않아요 — 앱은 출처를 읽지 않아요).
 KR_HOLD_ROW = "보유 종목 빼기 목록 (splitsKr.hold · 경고만)"
 KR_HOLD_SRC_KO = {"wait": "분할 확인 기다림", "late": "분할 가격 날짜 뒤", "fail": "분할 조회 실패", "held": "분할 보류", "out": "분할 확인 못함",
                   "pend": "분할 · 오늘 목록에 없음", "bwait": "무상증자 확인 기다림", "blate": "무상증자 가격 날짜 뒤", "bfail": "무상증자 조회 실패",
                   "bheld": "무상증자 보류", "bout": "무상증자 확인 못함", "bpend": "무상증자 · 오늘 목록에 없음", "dq": "주식 수 아직 못 봄",
                   "reset": "상장 기다리는 권리락", "manual": "사람이 확인한 표"}
 KR_HOLD_RULE = ("경고만 (실패 없음 — 발행을 막을지는 Jack 이 정해요 · 범주 2): 목록이 아님 · 모양이 틀린 줄 · 같은 줄 두 번 · 실린 분할 줄과 같은 사건 · "
-                "파이프라인이 지난 발행본의 목록을 이어 쓴 날 (holdErr) 은 노랗게 · 목록이 없는 파일 (이 PR 전) 은 통과 · RUNBOOK '한국 주식 분할' Holdings")
+                "파이프라인이 목록의 일부를 만들지 못한 날 (holdErr) 은 노랗게 · 목록이 없는 파일 (이 PR 전) 은 통과 · RUNBOOK '한국 주식 분할' Holdings")
 
 
 def kr_hold_list(info):
@@ -4944,10 +4944,11 @@ def _check_kr_split_hold(rep, data):
     must = sorted({x[0] for x in rows if x[0] in KR_SPLIT_MUST})
     if must:
         by = {st.get("t"): st for st in data.get("stocks", []) if isinstance(st, dict)}
-        warns.append(f"필수 종목 {len(must)}: " + ", ".join(f"{t} {(by.get(t) or {}).get('nk', '')}".strip() for t in must)
+        warns.append(f"!! 필수 종목 {len(must)}: " + ", ".join(f"{t} {(by.get(t) or {}).get('nk', '')}".strip() for t in must)
                      + " (그날 전에 산 보유를 빼요 — 많은 사람의 합계가 바뀌어요 · 사건을 확인하세요)")
     if info.get("holdErr"):
-        warns.append("!! 파이프라인이 목록을 만들지 못한 출처가 있어 지난 발행본의 줄을 이어 썼어요 (holdErr · 실행 기록의 '보유 종목 빼기 목록' 줄을 보세요)")
+        warns.append("!! 파이프라인이 오늘 목록의 일부를 만들지 못해 지난 발행본의 줄로 잇거나 그 몫 없이 실었어요 (holdErr · 실행 기록의 '보유 종목 빼기 목록' "
+                     "줄을 보세요)")
     by_src = {}
     for x in rows:
         by_src[x[2]] = by_src.get(x[2], 0) + 1
