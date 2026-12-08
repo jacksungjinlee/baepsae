@@ -10,8 +10,9 @@ should have been blanked but wasn't; (c) a record of an unconfirmed split that v
 check_kr_split_blank · '공시로 확인하지 못한 분할의 숫자 비움' 줄) 을 봐요:
 1. (a) 오늘 새 줄의 영수증이 관문의 세 확인과 맞지 않으면 싣지 않고 nofile (부호 rc) 로 그 종목의 숫자를 비워요 → 경고 · 필수 종목이거나 6종목 이상이면 실패.
 2. (b) 비웠어야 할 종목이 남았으면 쓰기 앞에 표시하고 비워요 → 경고 (필수 종목이거나 6종목 이상이면 실패).
-3. 발행을 막는 것은 Jack 의 둘뿐 (필수 종목 · 6종목 이상): 파일에 남은 숫자 · 실린 나쁜 새 줄 · nofile 에 없는 rc 줄 · 기록 모양 · 오류 · 읽다 멈춤은 경고
-   (그것들이 발행을 막을지는 Jack 이 따로 정해요 · 범주 2).
+3. 발행을 막는 것은 Jack 의 둘 (필수 종목 · 6종목 이상) 과 검사 자체가 멈춘 것 (2026-12-07 답 5: "Only the check itself failing stops the publish."):
+   파일에 남은 숫자 · 실린 나쁜 새 줄 · nofile 에 없는 rc 줄 · 모양이 틀린 기록 줄은 그 종목을 함께 세어 경고 · 읽을 수 없는 기록 · 오류 (err) · 이 줄이
+   읽다 멈춤은 발행을 막아요 (사이트 점검은 경고 · 자세히는 test_kr_split_rare).
 4. (c) '이어짐' 줄은 그대로 경고만 · 기록이 없는 예전 파일은 예전 규칙 (실패하지 않아요 · 멈추지 않아요).
 5. 같은 선 · 따로 쓴 코드가 같은 답을 내는지 (무작위로 많이).
 6. 한화: 주식 수만 바뀌고 기준가가 움직이지 않은 날은 어느 길로도 분할이 아니에요 (후보 · nofile · spNo 모두 없음).
@@ -254,7 +255,7 @@ def test_the_gate_counts_stocks_not_rows(n, extra, want):
 @pytest.mark.parametrize("case", ["must", "many"])
 def test_jacks_two_still_stop_the_publish_when_a_warning_check_stops(monkeypatch, case):
     """#211 리뷰 (작은 것 1): Jack 의 둘 (필수 종목 · 6종목 이상) 은 경고만 하는 확인 (새 줄 · nofile) 보다 먼저 세요 — 그 확인이 멈춰도 실패가 경고로
-    바뀌지 않아요 (멈춘 것은 경고로 남아요)."""
+    바뀌지 않아요 (2026-12-07 답 5 부터는 그 확인이 멈춘 것도 실패예요 · test_kr_split_rare)."""
     codes = ["005930"] if case == "must" else kr_codes(6)
 
     def boom(_data):
@@ -268,21 +269,31 @@ def test_jacks_two_still_stop_the_publish_when_a_warning_check_stops(monkeypatch
     assert status(T196.check(cur, None, final, mode="live"), ROW) == "WARN"
 
 
-def test_a_broken_record_and_an_error_warn():
+def test_a_broken_record_warns_and_an_unreadable_record_or_an_error_stops_the_publish():
+    """2026-12-07 (Jack 답 5: "Only the check itself failing stops the publish."): 모양이 틀린 기록은 읽을 수 있는 종목을 세고 경고 (그 수가 Jack 의 둘에
+    걸리면 실패) · 읽을 수 없는 기록 (객체가 아님) 과 비우는 단계의 오류 (err) 는 검사가 멈춘 것이라 발행을 막아요 (사이트 점검은 경고). 예전 (#211): 모두 경고."""
     t = kr_codes(1)[0]
     for bad, said in (({"v": 1, "n": 2, "rows": [[t, "rc", D]]}, "n 2 ≠ rows 의 종목 수 1"),
                       ({"v": 2, "n": 0, "rows": []}, "v 가 1 이 아니에요"),
                       ({"v": 1, "n": 1, "rows": [[t, "why", D]]}, "rows 모양이 잘못됐어요"),
-                      ({"v": 1, "n": 0, "rows": [], "x": 1}, "모르는 칸 x"),
-                      ([], "객체가 아니에요")):
+                      ({"v": 1, "n": 0, "rows": [], "x": 1}, "모르는 칸 x")):
         cur, prev, final, _h = published([[t, D, 5.0, "rc"]], rc=[[t, D]])
         cur["data"]["splitBlank"] = bad
         for rep in (T196.check(cur, prev, final), T196.check(cur, None, final, mode="live")):
             assert not rep.failed and status(rep, ROW) == "WARN", (bad, rep.table())
             assert "기록 모양이 잘못됐어요" in T196.row(rep, ROW)[1] and said in T196.row(rep, ROW)[1], (bad, rep.table())
-    # 비우는 단계가 오류로 멈춘 날: 기록에 err → 경고 (남은 숫자는 '비움' 줄이 경고해요)
+    # 읽을 수 없는 기록: 발행은 실패 · 사이트 점검은 경고
+    cur, prev, final, _h = published([[t, D, 5.0, "rc"]], rc=[[t, D]])
+    cur["data"]["splitBlank"] = []
+    rep = T196.check(cur, prev, final)
+    assert [r[0] for r in rep.failed] == [ROW] and "기록을 읽을 수 없어요 (객체가 아니에요)" in T196.row(rep, ROW)[1], rep.table()
+    rep = T196.check(cur, None, final, mode="live")
+    assert not rep.failed and status(rep, ROW) == "WARN" and "기록을 읽을 수 없어요" in T196.row(rep, ROW)[1], rep.table()
+    # 비우는 단계가 오류로 멈춘 날: 기록에 err → 발행은 실패 · 사이트 점검은 경고 (남은 숫자는 '비움' 줄도 경고해요)
     cur, prev, final, _h = published([], err=True)
     rep = T196.check(cur, prev, final)
+    assert [r[0] for r in rep.failed] == [ROW] and "비우는 단계가 오류로 멈췄어요" in T196.row(rep, ROW)[1], rep.table()
+    rep = T196.check(cur, None, final, mode="live")
     assert not rep.failed and status(rep, ROW) == "WARN" and "비우는 단계가 오류로 멈췄어요" in T196.row(rep, ROW)[1], rep.table()
 
 
@@ -315,7 +326,8 @@ def test_b_a_number_left_after_blanking_is_blanked_before_writing_and_warns():
 
 
 def test_b_a_leftover_in_a_file_warns_the_same_with_or_without_the_record():
-    """파일에 남은 숫자는 기록이 있어도 없어도 '비움' 줄의 경고 (그 줄은 예전과 글자까지 같아요 · 발행을 막을지는 Jack 이 따로 정해요)."""
+    """파일에 남은 숫자는 기록이 있어도 없어도 '비움' 줄의 경고 (그 줄은 예전과 글자까지 같아요). 2026-12-07 (Jack 답 5): 기록이 있는 파일에서는
+    '분할 검사로 비운 종목' 줄이 그 종목을 함께 세어 경고해요 (필수 종목이거나 6종목 이상이면 실패 · test_kr_split_rare) · 기록이 없는 예전 파일은 그대로 통과."""
     t = kr_codes(1)[0]
     seen = {}
     for record in (True, False):
@@ -325,7 +337,10 @@ def test_b_a_leftover_in_a_file_warns_the_same_with_or_without_the_record():
         assert f"{t} {D} 비우지 않음" in T196.row(rep, HIDE)[1]
         assert status(T196.check(cur, None, final, mode="live"), HIDE) == "WARN"          # 사이트 점검도 같은 줄
         seen[record] = T196.row(rep, HIDE)
-        assert status(rep, ROW) == "PASS"                                                  # 이 실행의 기록이 비었거나 (지킴이를 건너뛴 날) 없어요
+        if record:                                                                         # 기록이 있는 파일: 남은 숫자를 함께 세어 경고 (12-07 답 5)
+            assert status(rep, ROW) == "WARN" and f"!! 분할 숫자가 남았어요 1: {t}" in T196.row(rep, ROW)[1], rep.table()
+        else:                                                                              # 기록이 없는 예전 파일: 예전 그대로
+            assert status(rep, ROW) == "PASS" and "splitBlank 없음" in T196.row(rep, ROW)[1], rep.table()
     assert seen[True] == seen[False]
     assert V.KR_NOFILE_HIDE_ROW == "공시로 확인하지 못한 분할의 숫자 비움 (spNo · 경고만)"
     # 한 칸만 남아도 · corp.json 에만 남아도 (기록이 있는 파일): 경고
@@ -349,12 +364,16 @@ def test_b_a_leftover_in_a_file_warns_the_same_with_or_without_the_record():
     assert f"{t} spNo '{D}' 가 nofile 의 날짜가 아니에요" in T196.row(rep, HIDE)[1]
 
 
-def test_b_the_guard_error_is_recorded_and_the_rows_that_stop_reading_warn(monkeypatch):
+def test_b_the_guard_error_is_recorded_and_stops_the_publish_and_the_hide_row_stopping_warns(monkeypatch):
+    """2026-12-07 (Jack 답 5: "Only the check itself failing stops the publish."): 비우는 단계의 오류 (err) 와 이 줄 (splitBlank) 이 읽다 멈춘 것은
+    검사가 멈춘 것이라 발행을 막아요 (사이트 점검은 경고) · '비움' 줄이 읽다 멈추면 그대로 경고 (그 줄의 남은 숫자는 이 줄이 함께 세요). 예전 (#211): 모두 경고."""
     t = kr_codes(1)[0]
     cur, prev, final, _h = published([[t, D, 5.0, "nodoc"]], mark=False, guard=False, err=True)
     rep = T196.check(cur, prev, final)
-    assert not rep.failed and status(rep, ROW) == "WARN" and status(rep, HIDE) == "WARN", rep.table()
+    assert [r[0] for r in rep.failed] == [ROW] and status(rep, HIDE) == "WARN", rep.table()
     assert "비우는 단계가 오류로 멈췄어요" in T196.row(rep, ROW)[1] and f"{t} {D} 비우지 않음" in T196.row(rep, HIDE)[1]
+    rep = T196.check(cur, None, final, mode="live")
+    assert not rep.failed and status(rep, ROW) == "WARN" and status(rep, HIDE) == "WARN", rep.table()
     # '비움' 줄이 읽다 멈추면: 기록이 있어도 없어도 예전처럼 경고
     with monkeypatch.context() as m:
         m.setattr(V, "kr_split_hide_problems", lambda *a: 1 / 0)
@@ -363,12 +382,13 @@ def test_b_the_guard_error_is_recorded_and_the_rows_that_stop_reading_warn(monke
             rep = T196.check(cur, prev, final)
             assert not rep.failed and status(rep, HIDE) == "WARN", rep.table()
             assert "읽다 멈췄어요 (ZeroDivisionError)" in T196.row(rep, HIDE)[1]
-    # 이 줄 (splitBlank) 이 읽다 멈추면: 발행 · 사이트 점검 모두 경고
+    # 이 줄 (splitBlank) 이 읽다 멈추면: 발행은 실패 · 사이트 점검은 경고
     monkeypatch.setattr(V, "_check_kr_split_blank", lambda *a: 1 / 0)
     cur, prev, final, _h = published([[t, D, 5.0, "rc"]], rc=[[t, D]])
-    for rep in (T196.check(cur, prev, final), T196.check(cur, None, final, mode="live")):
-        assert not rep.failed and status(rep, ROW) == "WARN", rep.table()
-        assert "확인하다 멈췄어요 (ZeroDivisionError)" in T196.row(rep, ROW)[1]
+    rep = T196.check(cur, prev, final)
+    assert [r[0] for r in rep.failed] == [ROW] and "확인하다 멈췄어요 (ZeroDivisionError)" in T196.row(rep, ROW)[1], rep.table()
+    rep = T196.check(cur, None, final, mode="live")
+    assert not rep.failed and status(rep, ROW) == "WARN" and "확인하다 멈췄어요 (ZeroDivisionError)" in T196.row(rep, ROW)[1], rep.table()
 
 
 # ── 3. (c) 그대로 · 기록이 없는 파일 ─────────────────────────────────────────────────────────────────────
@@ -572,15 +592,18 @@ def test_main_wiring_and_order():
     i_pop = main.index('split_rc = list(kinfo.pop("_rc", None) or [])')
     i_mark = main.index('mark_split_nofile(kr, nf, kmeta.get("_winAll") or {})')
     i_funds = main.index("funds = ph.run(")
+    i_rcerr = main.index('split_blank_err = bool(kinfo.pop("_rcErr", None)) if isinstance(kinfo, dict) else False')
+    i_last = main.index('split_rc, split_last = kr_split_last_rows(sp_fields, split_rc, kr + us + bonds + funds, kmeta.get("_winAll") or {}, '
+                        'kmeta["pxDate"], prev=prev)')
     i_guard = main.index('split_hide = kr_split_hide_guard(kr + us + bonds + funds, kinfo, kmeta.get("_winAll") or {}, kmeta["pxDate"])')
-    i_rec = main.index("split_blank = kr_split_blank_rec(split_rc, split_hide, err=split_blank_err)")
-    assert i_step < i_pop < i_mark < i_funds < i_guard < i_rec < main.index("add_percentiles(kr)") < main.index("payload = {")
+    i_rec = main.index("split_blank = kr_split_blank_rec(split_rc, split_last + split_hide, err=split_blank_err)")
+    assert i_step < i_pop < i_rcerr < i_mark < i_funds < i_last < i_guard < i_rec < main.index("add_percentiles(kr)") < main.index("payload = {")
     assert main.index("KR_SPLIT_BLANK_REC: split_blank,") < main.index("payload.update(sp_fields)") < main.index("write_json(OUT, payload)") \
         < main.index("corp = build_corp(")
     assert main.index("log(kr_split_blank_line(split_blank, ") > i_rec
-    # 멈춰도 크게 남기고 err 로 적어요 (조용히 넘기지 않아요)
+    # 멈춰도 크게 남기고 err 로 적어요 (조용히 넘기지 않아요 · 12-07: _rc 꺼내기 · 쓰기 앞 마지막 확인 · 지킴이의 셋)
     body = main[i_pop - 300:i_rec]
-    assert body.count("split_blank_err = True") == 2 and "except Exception:\n" not in body
+    assert body.count("split_blank_err = True") == 3 and "except Exception:\n" not in body
     # _rc 는 data.json 에 실리지 않아요 (main 이 꺼내요)
     assert "_rc" not in F.UNITS["splitsKr"]
 
