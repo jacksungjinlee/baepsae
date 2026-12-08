@@ -7,19 +7,19 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
 
-**6 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-2`, 2026-12-09; second batch after #227; pipeline table + its
+**6 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-2`, 2026-12-09, #231; second batch after #227; pipeline table + its
 test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged):** the 12-09 publish (pxDate 12-08) still had 11
 `splitsKr.nofile` entries; the 8 #227 had not checked were read on 12-09 the same way (filing text, Daum's unadjusted lines, Yahoo). Six are
 ordinary splits or equal merges and are now rows in `KR_SPLIT_OVERRIDES` with evidence, each passing the three checks: 오가닉티코스메틱
 900300 2026-06-24 ×1/50 and 2024-12-04 ×1/10 (주식병합 of a Hong Kong no-par company), 차AI헬스케어 025620 2022-12-19 ×1/20 (equal
 무상감자), 한국무브넥스 010100 2018-05-04 ×5, 화승코퍼레이션 013520 2017-05-18 ×10, 엠에스씨 009780 2016-05-18 ×10. Kept in `nofile`, with
-the 3 from #227: 상상인증권 001290 2018-02-20 (강제유상소각 21.15% at 2,300원: holders kept ×0.788493 plus cash, not the list's 4/5) and
+the 3 from #227: 상상인증권 001290 2018-02-20 (강제유상소각 21.15% at 2,300원: holders kept ×0.788492 plus cash, not the list's 4/5) and
 엘앤케이바이오 156100 2016-11-30 (KONEX→KOSDAQ move with an IPO: holders' counts unchanged; like 에브리봇, clearing it waits for Jack).
 **Users see:** a holding bought before any of the six is converted instead of left out; 900300's own numbers (52주, beta, 3년 …), blanked
 since its events sit inside the price series, come back (Naver's adjusted series checked across both merges). Rebuilt offline from the 12-09
-publish: 6 new rows, `nofile` 11 → 5, `hold` unchanged, gate no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 25 rows and
-5 left-out events. **Next:** the 5 left in `nofile` need Jack (에브리봇 and 엘앤케이바이오 could be cleared: holders' counts did not change;
-상상인증권 and 세종텔레콤 2022 are forced buy-backs with cash, which no row can express today); 005070 코스모신소재 off the hold list, as below.
+publish: 6 new rows, `nofile` 11 → 5, `hold` unchanged, gate no new FAIL (one extra warning offline only: 900300's stale blank mark, which the real run clears). `tests/test_kr_split_hand_checked.py` pins 25 rows and
+5 left-out events. **Next:** the 5 left in `nofile` (000880, 182400, 270660, 001290, 156100) need Jack (에브리봇 and 엘앤케이바이오 could be cleared:
+holders' counts did not change; 상상인증권, like 세종텔레콤 2022 on the hold list, is a forced buy-back with cash, which no row can express today); 005070 코스모신소재 off the hold list, as below.
 
 **19 hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm`, 2026-12-09; #227; pipeline table + new test + RUNBOOK, no screen,
 wording or gate change; live from the next publish once merged):** the 12-08 price-and-filing check (the price-jump screen behind Jack's

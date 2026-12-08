@@ -3955,7 +3955,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     the series is Naver's adjusted one and was checked across both events (2024-11-08 34,000 = 68 × 10 × 50; 2026-05-22 4,550 =
     91 × 50), as for every other confirmed row inside the series. Left in `nofile` on purpose: 상상인증권 001290 2018-02-20 (then
     골든브릿지투자증권: a forced paid cancellation, 강제유상소각, of 21.15% of every non-treasury share at 2,300원; each holder kept
-    ×0.788493 of their shares plus cash, so the list's 4/5 is not the holders' ratio; 감자결정 20170627000260, last [기재정정]
+    ×0.788492 of their shares plus cash, so the list's 4/5 is not the holders' ratio; 감자결정 20170627000260, last [기재정정]
     20180131000086; Yahoo 0.7885:1) and 엘앤케이바이오 156100 2016-11-30 (a KONEX→KOSDAQ move with a public offering of
     1,053,690 new shares at 15,000원; holders' counts did not change; the 기준가 15,750원 = 105% of the offer price only happens
     to fit 9/8; Yahoo records no split), the same kind as 에브리봇. Rebuilt offline from the 12-09 publish: 6 new rows, `nofile`
