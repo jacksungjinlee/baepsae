@@ -9,6 +9,7 @@ import { lateDays } from "./tradedays.js";
 import { detectFeatures, missingForBuild, CUSHION_ASSETS, setDataShape } from "./engine.js";
 import { R2022 } from "./y2022.js";
 import { setEpsBasis } from "./fix.js";
+import { setNofile } from "./spheld.js";
 import { C, mdText } from "./format.js";
 import { fcurTotStrip } from "../repair.js";
 import { fundBookOff } from "./fcur.js";
@@ -296,11 +297,13 @@ async function laterPublish(cur, discNow, now, o) {
 }
 
 // The app-wide readings resolveLoad sets from the files of a load (engine.setDataShape and data.js setOwnCarryWide from
-// data.json; fix.js setEpsBasis from corp.json, #89), set again for the load on screen (a failed load: as before any load).
+// data.json; fix.js setEpsBasis from corp.json, #89; spheld.js setNofile from data.json, #213 follow-up), set again for the load on
+// screen (a failed load: as before any load).
 function keepGlobals(load) {
   setDataShape(load && load.data);
   setEpsBasis(load && load.corp, { preview: !!(load && load.preview) });
   setOwnCarryWide(load && load.data);     // 2026-11-21: the market-wide US line follows the data on screen (data.js US_CARRY_WIDE)
+  setNofile(load && load.data, { quiet: true });   // said in the console when that load was read (resolveLoad)
 }
 // The state refetchNewer returned, as it goes on screen: the app reads the new files their own way from now on (the data
 // shape and the PER/EPS line's basis, as resolveLoad sets them for a first load). -> the state to show.
@@ -412,6 +415,8 @@ export function resolveLoad({ data, corp, macro }, now, opts = {}) {
   const exact = setDataShape(d);
   // 2026-11-08 (Jack): the PER/EPS line shows until corp.json carries epsBasis "owners" (src/repair.js, src/v2/fix.js)
   setEpsBasis(c, { now, preview: !!opts.preview });
+  // #213 follow-up: every split no filing confirms (data.json splitsKr.nofile), for the holdings bought before one (src/v2/spheld.js)
+  setNofile(d, { preview: !!opts.preview });
   const features = detectFeatures(d, c, m);
   const missing = missingForBuild(features);
   if (missing.length) console.warn("[v2] fields not live yet, deck builder hidden: " + missing.join(", "));

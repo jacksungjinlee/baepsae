@@ -9,7 +9,100 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 **Gate test that failed at random (#216, branch `claude/gate-crash-race`, 2026-12-07; `validate_data.py` + one added test; not merged, waiting on Jack):** `tests/test_gate_time_limit.py::test_review3_a_stock_where_the_worker_crashed_is_never_read_as_not_asked[0]` failed in CI with `KeyError: 'tries'` three times on 12-07 (twice on #205, once on #215) and passes locally. Cause: `http_px_alt` runs its workers with `ex.map`, which cancels the stocks not yet started when one worker raises; how many are left depends on thread timing. In production (4 workers, real request delays) that cancels almost every stock still queued, so a crash anywhere but the last few stocks fails the gate. The branch's first fix (submit every stock, await every result) makes it deterministic but lets a crash on a non-must-have stock PASS (review C1, 12-07: `main` FAIL → branch PASS for a crash on 000270 or 211890): loosening, category 2. Question to Jack: (a) that, or (b) keep asking every stock but stop the publish whenever any crash happened (fail closed; stricter than `main` only when the crash hits one of the last few stocks; also category 2). Recommendation (b). **Until then:** CI can still fail at random on that test; a failure there alone is re-run once and noted in the PR. Same `ex.map` pattern in `fetch_data.py` (not the gate; noted).
 
+**Holdings bought before ANY unconfirmed Korean split, not only a marked one (#213 follow-up, branch `claude/kr-split-old-holdings`, 2026-12-07; 2.0 screens only, no pipeline or gate change, no new wording; #219):** the fix reported to Jack on 12-07 as "the next PR after #213". #213 picked the holdings by the stock's `spNo` mark, but the pipeline (`fetch_data.py` `mark_split_nofile`) marks a stock only for an event inside its price series and only with the latest such day; every unconfirmed event is in data.json `splitsKr.nofile` `[code, date, ratio, why(, price day)]`. On the 12-05 publish (pxDate 12-04) 13 of its 15 entries had no mark (020560 2021-01-15 back to 018880 2016-02-16: HMM, 풀무원, 한온시스템, 한미반도체 2017 …), so a 2.0 record dated before one still counted at the old share count with no line (HMM bought in 2015: 7 times the shares). Now `src/v2/spheld.js` checks a holding against every day of that list as well as the mark's day (`spDays`), one day at a time (`spHeldDays`: records that held shares over ANY of them count; the latest day alone misses a holding sold out between two events, the earliest one bought between them); an entry's day is the one `mark_split_nofile` gives the mark (the price day of a two-day event when later, else the date). Everything after that is #213's code, unchanged: the screens read `spHeld` · `spSet` as before, and 팔았어요's result card (`records.jsx`) and the money shown beside the name (`track.js` `splCost`) read the same days (`spSaleOver`, `spHeldDays`). The list is set once per load like `fix.js` `setEpsBasis` (`load.js` `resolveLoad` and `keepGlobals`: `setNofile`). A file without a readable list (no `splitsKr` or no `nofile`: an old file, or a day the Korean split step stopped and could not carry the last publish's record either (`kr_splits_step_carry`'s second fallback publishes `splitsKr {v, src: "err", rows}` with no `nofile`, or no `splitsKr`; the gate passes both and warns that day); or a `nofile` that is not a list, which the gate fails) falls back to the marks (#213 exactly), said in the console each time such a file is read (like `resolveLoad`'s own "fields not live yet" line; not again when `keepGlobals` puts the on-screen load back): with no list there is no stock to tie a blank to, and leaving every Korean holding out would put Jack's line on stocks that had no such event. An entry with a code but a day that cannot be read counts every holding of that stock, said in the console (#213's unreadable-mark rule); one with no code is skipped and counted in the console. **Known gap (pipeline, not this PR):** an entry older than 3 years 40 days (`KR_SPLIT_NOFILE_KEEP_DAYS`, 1,135 days) stays in the list only while each run judges it again from the DART cache; on a run that does not (the Korean split step stopped and carried, the run after a lost DART cache, a `KR_SPLIT_TAG` bump, the stock missing from that day's list) it drops out, the gate's 이어짐 row counts that as an age reason (no warning), and the holding counts at the old share count again, with no line, until a later run brings the entry back. All 13 unmarked entries today are that old. The no-list day above does the same to every unmarked entry at once (warned by the gate that day, but the holdings still count at the old share count until the next good run; review S1). Tests: `tests/test_kr_split_old_holdings.py` (13, made-up companies plus every entry of the repository's data.json; on main 10 fail on their assertions, 3 on the new helpers) and smoke_v2 `scene_sp_old` (320 · 390: 포트폴리오 both kinds and 홈, plus a file without the list; main 0 / 6). The old app is unchanged (byte-identical `baepsae.html`). RUNBOOK § "A split without a filing", **Holdings**. **Next:** unchanged (the queue below); the gaps above need a pipeline decision (keep old entries regardless of age, or carry them, also on the no-list day) if Jack wants them closed.
+
+**Screen check: a `pxBad` mark on 삼성전자, and a `spNo` mark on a built-in that is not a must-have (#208, branch `claude/smoke-005930`,
+2026-11-28; tests only; live once it merges):** the follow-up #200 named, under the same yes (Jack 11-27, answer 7: "Yes, under the standing rule"; 삼성전자 is a built-in). Scenes of `tests/smoke_app.py
+--data` that hold 005930 as their ordinary stock and read its beta and volatility, or a number the app blanks for a marked
+stock, failed on a copy of the 11-28 publish (pxDate 11-27) with 005930 marked the way the pipeline marks: main 134 / 171 (37 checks in 12
+scenes; with a mark inside the last 252 trading days, 133 / 171: 다시 읽은 뒤 too). Now `pick_plain` keeps 005930 whenever `risk_ready` (the scene is then exactly as on main) and otherwise takes the next old-app built-in
+Korean common stock by market cap that is `risk_ready`, outside the scene's other stocks and with the numbers the scene reads (the
+주가 분해 checks: `decomp_numbers`, tied to `src/corp.jsx` by node), loudly (`!! 알림 [scene] …`, a warning, the step summary). Changed:
+위험값 없음, 빠진 종목, 빠진 종목 전부, 베타→수익률, 없는 종목, 자동 설정, 미국 자기 날짜 (both runs), 한국 날짜, 파일 불러오기 (its first
+stock: its export needs risk numbers for more than half the money), 주가기록 (its unmarked comparison stock), 국내 마지막 확인 종가 (the portfolio holding only), 고치는 중 안내 (the 주가 분해 check only) and 다시 읽은 뒤 (its
+comparison company, which a 52주까지 mark hides). Every assertion is unchanged. Kept on 005930 (not its risk numbers): search, card and
+company page (정상 · NaN · corp · 바로가기 · 늦음), the other file and saved-portfolio round trips (불러오기 · 데이터 읽기, 못 읽는
+저장본), the being-fixed lines (고치는 중 안내), kr_own_picks' plain for the carry lines, and B안 (#200's own swap). The 3-built-in limit still counts a marked 005930.
+Results (11-28 publish copies): with 005930 marked, 171 / 171 and 15 swap notes (both mark shapes, and with LG에너지솔루션 marked
+too); with SK하이닉스 marked too (a gate-FAIL day), 170 / 171, only B안's 1/N check ("σ -0.0%p" drawn in the zero colour is not in
+its zero list; main fails it the same way; changing it would accept more, so it is Jack's call); four marked: only the limit
+fails; unmarked: 171 / 171 like main, no swap note. Known gap (CI covers it, tests/test_px_bad_app.py): no screen check reads the
+risk numbers of a marked stock itself. **`spNo` (#186's unconfirmed-split mark) on a built-in that is not a must-have** (Jack 12-07, answer 4: "Yes
+for built-in stocks that aren't must-haves", to the question whether the 11-27 yes also covers this mark): the old app treats a `spNo` built-in like a `pxBad` one (`mergeStocks`: no built-in values,
+beta and volatility blank, no 예시 가격 notice), but `example_price_stocks` still expected the notice, so one such stock that is not a
+must-have (the gate only warns on the mark) failed [정상] and [미국 자기 날짜] and held the publish: main 5d12ef1 164 / 171 on an 11-28
+copy with 042700 한미반도체 marked by `fetch_data.mark_split_nofile` (2024-06-24, inside the series). Now `example_price_stocks`,
+`risk_ready` (so `pick_plain` and B안's `pick_ready`) and `decomp_numbers` read `spNo` as the app does (node tests against
+`mergeStocks` and `corp.jsx`); the limit of 3 still counts such a stock; the swap and limit notes name the mark. Branch on that copy:
+171 / 171, with one loud note naming 042700 and its mark (no scene holds it, so nothing swaps). **Must-haves keep the 11-28 rule**
+(Jack 12-07, answer 4: "Yes for built-in stocks that aren't must-haves. Must-haves keep the 11-28 rule: an unconfirmed split on
+삼성전자, NAVER or 카카오 stops the publish."): the check imports the 11-28 rule's own list (`validate_data.KR_SPLIT_MUST`, also used
+by the gate row 필수 종목의 공시로 확인하지 못한 분할 and the pipeline's `mark_split_nofile` · `kr_split_hide_guard`): eight stocks,
+all old-app built-ins (삼성전자, NAVER, 카카오, SK하이닉스, 현대차, 한국전력, KB금융, 한화에어로스페이스). A new line before the scenes
+(`check_must_split`, fixed and real data) fails when any of them carries `spNo`, naming the stock and its mark; `pick_plain` never
+swaps a must-have away for `spNo` alone (only `pxBad` swaps 삼성전자); B안 still swaps such a stock out, loudly. The gate's stopping
+rows read `splitsKr.nofile` and `splitBlank`, not `spNo`, so a must-have carrying `spNo` with no split record (which the pipeline
+cannot produce) is stopped only by this line: a second guard. The results above predate this line, which adds one result: on the
+12-05 publish (pxDate 12-04) the check gives 172 / 172, the fixed data 177 / 177; planted copies: 삼성전자 `spNo` 134 / 172 (main
+133 / 171), 카카오 `spNo` 171 / 172, only the new line (main 164 / 171), 한미반도체 `spNo` 172 / 172 with its note. Open for Jack:
+B안's 1/N check doesn't list "-0.0%p" as a zero value. RUNBOOK "screen check".
+
+**차등배당 line under 내 기준과 맞는 정도 (#210 follow-up, branch `claude/small-yield-rank-line`, 2026-12-07; 2.0 only, Jack's line; #217):** #210 review S2: TPC로보틱스's 요약 shows its 소액주주 yield in the 배당 tile, but 내 기준과 맞는 정도 ranks 배당 by the all-holder yield (`dyt`), which it has none of, so its 배당 row read "–" with no line. Jack 12-07, answer 8 (verbatim): "Yes, ship now. Use "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이 달라서 순위에 넣지 않았어요." in the follow-up." Copy key `co.fit.smallDiv` (approved row in `docs/tasks/v18.3-approved-in-chat.md`), shown once under the rows of that card and of its 기준 카드 8개 모두 보기 sheet (the same places as the fcur and 공시 단위 lines; `data-ui-v2="co-fit-small"`), only when that section's 배당 row is blank because the page shows the company's 소액주주 yield (`company.js smallRowsBlank`: a Korean stock the ranking counts, the row blank, `divSmallView` giving the yield, so the switch, dvLine 3 or none, `dytSmall` · `dpsSmall` that agree; a 우선주, which the ranking does not count, keeps only its own 우선주 line; `fixnote.jsx SmallFitNote` also needs `smallBasis` and `smallLine`, as the tile does). Data-based, no stock named (answer 7); the ranking itself is unchanged. Tests: `tests/test_small_fit_line.py` (TPC's rows as published 12-04 in `tests/fixtures/small_fit_048770.json`, a second made-up marked company, none on unmarked companies, a rank, a 우선주, US, other tabs, switch off; every marked company on the repository's data.json; and `tests/test_v196c_watch.py`'s real-data leak check run unchanged on a copy with a second marked company) and smoke_v2 `scene_small_fit` (390 · 320, light · dark: card, both sheet scopes, other companies). **Next:** unchanged (the queue below).
+
+**무상증자 (#205, branch `claude/kr-bonus`, 2026-11-28, review rounds 1–2 fixed, round 2 had no blocker; switched on 2026-12-04 with
+Jack's answers 3 and 8 of 12-03, merged with main's #211; Track 1, Jack 11-27 answer 11 "the next PR right after #186"; merged
+12-07, live from the next publish):** a new Korean `splits` kind (`fetch_data.py` `kr_bonus_*`), switch `KR_BONUS_ROWS_ON = True`.
+A bonus issue is two market days — the 권리락 day A (base = close ÷ m, shares flat) and the listing day B weeks later (shares × m) — paired
+from the KRX lists, the Daum rows and the seed `data/kr_bonus_seed.csv` (144 events since 2023-10-19); unpaired resets and share jumps
+are logged with counts (a near miss loudly). An event is confirmed only when DART's 무상증자결정 (`fricDecsn`, or the bonus part of a
+유무상증자 `pifricDecsn`) agrees three ways (answer 4): the listing date is B and the 기준일 makes A its 권리락 day; A's base ratio = m ± 1%;
+B's share ratio = m ± 1%. The checks confirm m (1 + new ÷ before, treasury shares included); the row's r = 1 + x is trusted from the
+filing only when the implied treasury share is between 0 and 5% (else held `tau` for a person: 대한제강 24.4%, or a negative one). Row `[code, A, r]`, which can
+only appear after B. All 15 real filings read pass the checks (19 DART calls); offline on the 11-28 data, 14 become rows (13 clean
+ratios + 폰드그룹 ×1.780175) and 대한제강 stays `tau`. The split loop is exactly #186's (no reserve: run-1 `runNew` 26 as on main, pinned in a
+test); bonus lookups take what it leaves. No filing → no row, logged loudly, never in `nofile` · `runNew` · the must-have row.
+**Switch-on (Jack 12-03):** answer 8 approved the 기록 line `C.rec.bonus` "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은
+늘어난 주식 수에 맞춰 계산했어요." ({x} = r − 1); 2.0's 기록 sheet picks it by the row's receipt in `splitsKr.rows` (kind `bonus`,
+`src/v2/splitline.js`) and keeps `rec.split` / `rec.merge` for splits. The old app never reads `splits` (no line, no adjustment, as for
+every split). Answer 3 ("yes", category 2): the FAIL row **주식 분할 목록 (splits)** accepts a non-clean ratio only for a Korean row
+whose one `splitsKr.rows` receipt is a bonus receipt passing `kr_bonus_receipt_ok` (τ ≤ 5%) with the same ratio
+(`validate_data.kr_bonus_exact`); everything else fails as before. With #211 (Jack's yes of 12-07, answer 2: "2. Yes."): a bonus receipt is read by the bonus rule in the gate
+(`kr_split_receipt_ok` → `kr_bonus_receipt_ok`) and in the pipeline's re-check (`kr_split_rc_pass` → `kr_bonus_rc_pass`) — before
+that fix the merged branch refused every bonus row as `rc` and blanked the stock. First publish after merge: "새 줄 정수 아닌 배율"
+on **주식 분할 목록 변화** is yellow (expected). To turn off: `KR_BONUS_ROWS_ON = False` (published rows stay; daily warning; RUNBOOK).
+**Fresh-eyes review (12-04, no blocker) fixes:** the bonus loop now checks the rounded receipt it will publish with the gate's
+line (`kr_bonus_rc_pass`) before an event becomes a row — a misfit is held `rc` (no row, not blanked, loud; non-seed candidates
+stay queued), so nothing becomes a row the gate would refuse (N1); if #211's final re-check still refuses a bonus row (a guard
+now), it is blanked as before and also written to `bonus.held` `rc`, dropped from `bonus.new` and re-queued in `bonus.pend` (S1);
+a split row on the same code and day keeps its own receipt and the bonus event is held `dup` (N3); if the Korean step and its
+carry both stop, `splitsKr` still carries the previous publish's receipts of today's rows (`src` err) so the 폰드그룹 row does not
+stop the publish (N2; residual risk when the receipts cannot be read at all, RUNBOOK). No path yet to publish 대한제강 after a
+person checks it (needs code + a category-2 gate change, RUNBOOK N6). Known limits recorded in the RUNBOOK: `cap` about 1/m low
+between A and B, the weekly view's fake drop across A, bonus issues ≤ 10%, and the split line on a bonus row when `splitsKr` is
+missing (N4). **Open:** Q8c the 2–4 weeks between 권리락 and listing, when a pre-권리락 holding reads the old count × the new price
+with no line, and a holding typed between the two days. **Next:** after merge, check the first publish's new rows and the 기록
+line on the phone; then Q8c.
+
+**Approved test edits merge without asking (#215, branch `claude/approved-test-edits`, 2026-12-07; CLAUDE.md only; merged 12-07):** Jack's yes of 12-07 added to CLAUDE.md § GitHub process › Tests and checks, verbatim: "A test edit that only makes a test accept text or behaviour Jack has already approved, exactly where it was approved, is not loosening. List it under 안전 규칙 변경 and merge without asking." Why: #212 (a test made to accept #181's approved line exactly where #181 draws it) waited four days for a yes and held every pull request's CI. Anything a test edit would accept beyond the approved text or behaviour, or in another place, is still loosening (category 2).
+
+**Holdings bought before an unconfirmed Korean split (#213, #186 follow-up B, branch `claude/kr-split-holdings`, 2026-12-04; 2.0 screens
+only, no pipeline or gate change; merged 12-07, live once deployed):** Jack's answer 9 of 12-03 (verbatim): "yes, without the comma: "주식 수가
+크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."
+A Korean stock marked `spNo` (a split no DART filing confirms) has no `splits` row, so 2.0's records keep the old share count: a
+holding whose records held shares over that day (`src/v2/spheld.js`) now has its value and gain blanked: "–" in that number's place
+with `co.spNo` (no comma now) under it (#213 review). It is left out of every total that holds it (내 수익: the whole stock, every set
+of its records), named with the new `missing.spNo` line where the missing-stock line goes (홈,
+오늘, 포트폴리오, 내 수익; 이번 주 정리 with its own left-out line); its weights wait as for a missing stock, and its row on 포트폴리오
+(both kinds) carries the missing row's 포트폴리오에서 빼기 button, the same removal (Jack, 2026-12-07, answer 3: "Keep the pause only if
+the same PR adds the remove button to that row; the screen already promises it."); after that tap (or 종목 바꾸기's 빼기) a sale kept in
+history stays out of 포트폴리오's 내 포트폴리오 · 코스피 as it does on 내 수익 (one rule, `spheld.js` `spStocks`), and the `missing.spNo`
+line keeps naming the stock while the comparison shows (#213 review, 12-07); that sale is not a flow for #214's line either. A holding bought only on or after that day counts
+as before (rare case, RUNBOOK: sold after the day, taken out, bought again: the totals count it, the comparison, 내 수익 and the line don't). Follow-up Jack asked for on 12-07 (a later PR, not built): let the user type the shares held now ("지금 갖고 있는 주식
+수"), which brings the stock back and ends the pause. The old app is unchanged. RUNBOOK § "A split without a filing", **Holdings**. **Next:**
+무상증자 (#205, as below).
+
 **코스피 line under the money-weighted comparisons (branch `claude/kospi-flow-line`, 2026-12-04; 2.0 screens only, Jack's line; #214; review no blocker; merged 12-07):** Jack's answer 10 of 12-03 (verbatim): "add \"코스피 수익률은 내 돈이 들어가고 나간 날짜에 맞춰 계산했어요.\" under the comparison, here and in 내 수익." Two copy keys with that one line: `weekly.kospiFlow` (이번 주 정리, right under the tiles, `data-ui-v2="weekly-kospi-flow"`, only when the 내 포트폴리오 tile shows 코스피 and weekly.js kospiWeek counted it with the week's buys and sales: `flows` above 0) and `deck.vsFlow` (포트폴리오, right under the 내 포트폴리오 / 코스피 boxes, before `deck.vsSold` / `deck.vsNoDiv`, `data-ui-v2="vs-flow"`, only when the boxes show and track.indexSince `flows` is above 0: every sale, plus every 샀어요 record of a stock still in the portfolio dated after the first purchase of a stock still in it (a stock taken out without a sale counts for neither); lots.kospiMirror counts them only when asked, `withFlows`, so its numbers and default result are unchanged). Tests: `tests/test_kospi_flow_line.py` (against a frozen copy of main's four files, `tests/fixtures/kospi_flow_before_a01740d/`) and the smoke_v2 scene `scene_kospi_flow` (390, 320, dark). No number changes; the old app is unchanged. **Next:** NIT 6, "판 금액까지 넣어서 비교했어요" when the only sale is a missing stock's (a later PR).
+
 **CI fix for #181's line (#212, branch `claude/watch-test-fcur`, 2026-12-04; tests only; merged 12-07):** the 12-04 publish is the first with #181's `fcurTot`, and `tests/test_watch_small_yield.py` (`[repo]`) failed on it for every PR: its frozen copy of main (5d12ef1, before #206) can't draw #181's converted-currency line. The test now runs twice: on the published file the frozen copy's 홈 rows get #181's line (its own `FcurTotLine`) exactly where #181 draws it, right after the hit line of a PBR condition on a converted PBR (31 rows today), and then everything is compared; on a copy with #181's numbers stripped as the old app strips them (`repair.js fcurTotStrip`) nothing is added. The test's sheets are drawn without `load` and its screens hold no US stock, so #181's sheet and screen lines are not compared there (#181's own tests cover them). Category 2 (it accepts a line it used to reject): Jack's yes of 12-07 ("1. Yes."); merged 12-07. **Next:** #180 (dry run 3), #205 무상증자 switch-on, #186 follow-up B, then the 코스피 line (answer 10).
 
 **소액주주 yield switched on (#210, branch `claude/small-yield-on`, 2026-12-03; app only; merged 12-07):** Jack 12-03, answer 7 (verbatim): "label
@@ -110,7 +203,8 @@ only), NAVER 2018 · 카카오 2021 (numbers from the documents DART served on 1
 the list): must-have stock → FAIL row; 16+ that this run judged itself (`splitsKr.runNew`, never cached verdicts: a run that
 does not publish still saves the DART cache) → FAIL row (threshold from a backfill simulation; RUNBOOK has the way out); any other stock →
 `mark_split_nofile` blanks the numbers computed across it (same fields and windows as `pxBad`) and marks `spNo` · `spNoF`; 2.0 shows
-Jack's line "주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워 두었어요." where the price-history lines go; old app "–".
+Jack's line "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요." (no comma since his answer 9 of 12-03) where the
+price-history lines go, and in place of the value and gain of a holding bought before the day (#186 follow-up B); old app "–".
 **Fractions** (answer 11): merges and 5:2 splits publish; 팔았어요 takes a part of a share in 1/10,000 where a split left one
 (`held.js` `fracHeld`, exact per-record units; a Korean holding's shown count is the exact holding rounded once, so 1+1+1
 through a 1:3 merge shows and sells 1주). A halted merge whose two days fall in two runs stays in `splitsKr.dq`; a carried row's
@@ -136,9 +230,7 @@ by node in `tests/test_screen_check.py`); the limit of 3 built-ins with blank va
 marked ones count, so 4 or more at once still stop the publish), and 1–3 marked ones are named in the run (`!! 알림`). The B안 scene
 swaps any of its four stocks the app can't use today (`pick_ready`: never looser than the app's rule, next Korean common stock by
 market cap, 3+ sectors, `!! 알림`) and notes loudly, never failing, when its premise is not met that day (portfolio volatility on
-screen not above the profile's 24% ceiling). **Still open:** a mark on 005930 itself fails about a dozen scenes that hold 삼성전자 as
-their ordinary stock (on an 11-27 copy with the mark: main 127 / 166); fixing those scenes the same way is a follow-up for Jack's
-queue (RUNBOOK, screen check).
+screen not above the profile's 24% ceiling). A mark on 005930 itself: covered by the follow-up below.
 
 **v19.6b switch-on (#196, branch `claude/v19.6b-switch-on`, 2026-11-28; live once it merges and deploys):** the parts #168 shipped off.
 공시 보기 on every 확인 필요 card (`routes.dartFilingUrl`: that one filing in DART's viewer by its exact receipt number, else no button;

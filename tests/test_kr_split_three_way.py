@@ -30,7 +30,8 @@ import test_kr_splits as K  # noqa: E402  (픽스처 · 가짜 DART · 후보 �
 import test_v196a_fxhist_splits as T196  # noqa: E402
 
 TODAY = K.TODAY
-JACK_LINE = "주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워 두었어요."
+# Jack, 2026-12-03 (answer 9: "Drop the comma in the matching 비워 두었어요 line too"): 쉼표 없이 (위 11-27 인용은 그날의 말 그대로)
+JACK_LINE = "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요."
 
 
 @pytest.fixture(autouse=True)

@@ -16,6 +16,9 @@ import { withRemoval, sellAllQty } from "./edit.js";
 import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
 import { splitsFor } from "./lots.js";
+import { bonusRows, splitLine } from "./splitline.js";
+import { spSaleOver } from "./spheld.js";
+import { SpDash } from "./fixnote.jsx";
 import {
   stockState, checkSale, checkPurchase, checkDiv, withRecord, withoutRecord, recordsOf, salePreview, soldOutNow, rateEnv, typed, decksFor, recordCcy,
   closeIsDefault, rateRefusal, fracSaleOk, recordToday, hasTempRate,
@@ -24,8 +27,6 @@ import {
 const usdText = (v) => "$" + nf(v, 2);
 // Shares: whole numbers as they are, a fraction (US, or derived from an amount) with up to 4 decimals (as pfview.qtyText).
 const qtyText = (q) => Number(q).toLocaleString("ko-KR", { maximumFractionDigits: 4 });
-// A split's ratio as the approved line writes it: "2", "1.5" (no trailing zeros), "0.25" -> shown as 1 / r for a 병합.
-const ratioText = (r) => Number(r).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 const ownMoney = (v, ccy) => (ccy === "USD" ? usdText(v) : fill(C.app.won, { n: nf(Math.round(v)) }));
 // "포트폴리오에서도 뺄까요?" and "판 기록과 배당 기록은 내 수익에 남아요." (one approved line: the question titles the sheet)
 const firstSentence = (t) => { const m = /^(.+?\?)\s*(.*)$/.exec(String(t || "")); return m ? [m[1], m[2]] : [t, ""]; };
@@ -83,7 +84,7 @@ function save(store, setStoreData, next) {
 }
 
 // ---------------- the sheet: three actions above the stock's records ----------------
-function RecordList({ flow, setFlow, store, setStoreData, deck, close, shift, sample }) {
+function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shift, sample }) {
   const t = flow.t;
   const today = todayKst();
   const st = stockState(deck, t);
@@ -93,6 +94,9 @@ function RecordList({ flow, setFlow, store, setStoreData, deck, close, shift, sa
   const [fail, setFail] = useState(false);
   const go = (stage) => setFlow({ ...flow, stage, saved: false });
   const splits = splitsFor(deck, t);
+  // #205 (Jack, 2026-12-03, answer 8): a 무상증자 row of data.json splits is told by its receipt (splitsKr.rows, kind "bonus") and
+  // gets its own line (splitline.js); every other split keeps the split or merge line
+  const bonus = useMemo(() => bonusRows(load && load.status === "ok" ? load.data : null), [load]);
   const del = (it) => {
     const r = withoutRecord(store.data, deck.id, it, today);
     if (!r.ok) { setRefused({ key: it.key, why: r.why }); setAsk(null); return; }
@@ -119,8 +123,7 @@ function RecordList({ flow, setFlow, store, setStoreData, deck, close, shift, sa
             stored split out or moved it to the corrected date) */}
         {store.splitFixed && store.splitFixed.has(`${deck.id}|${t}`) && <Note data-ui-v2="rec-split-fixed">{C.rec.splitFixed}</Note>}
         {splits.map((s) => (
-          <Note key={s.date} data-ui-v2="rec-split">{s.r >= 1 ? fill(C.rec.split, { date: recDate(s.date, today), r: ratioText(s.r) })
-            : fill(C.rec.merge, { date: recDate(s.date, today), r: ratioText(1 / s.r) })}</Note>
+          <Note key={s.date} data-ui-v2="rec-split">{splitLine(s, t, bonus, today)}</Note>
         ))}
         {items.length > 0 && (
           <ul data-ui-v2="rec-list" style={{ listStyle: "none", margin: `${SPACE(3)}px 0 0`, padding: 0 }}>
@@ -202,6 +205,10 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
   }, [kind, deck, t, v, qty, s, env.fx, env.fxHist, env.stale, env.usDay]);
   // the result card (팔았어요): live from what is typed, before anything is saved
   const prev = kind === "sell" && check.ok ? salePreview(deck, check.rec) : null;
+  // #186 follow-up (Jack, 2026-12-03, answer 9): a sale dated on or after a split no filing confirms, of records that held shares over it
+  // (spheld.js), is set against the old number of shares: its gain is blanked with his line (the proceeds are what was typed: kept).
+  // #213 follow-up: any such split, the stock's mark or an older one of data.json splitsKr.nofile (spheld.spSaleOver: one day at a time)
+  const spSale = !!prev && !!s && spSaleOver(deck, t, s, load.coByT ? load.coByT.get(t) || null : null, check.rec.date);
   const md = s ? mdText(priceDate(load, s)) : null;
   const submit = () => {
     setTried(true);
@@ -274,7 +281,7 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
           invalid={bad("date") || (!!rateNo && !!rateLine)} />
         {/* a US record's date is the US trading date (#117 RUNBOOK), which can be the day before the Korean date */}
         {usd && <p data-ui-v2="rec-us-date" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{C.rec.usDateHint}</p>}
-        {kind === "sell" && prev && <SaleResult prev={prev} usd={usd} />}
+        {kind === "sell" && prev && <SaleResult prev={prev} usd={usd} sp={spSale} />}
         {/* #191 round 2: 산 가격보다 above counts a purchase already saved at the latest rate (its date's rate not in yet): the line,
             once (that record is saved, so "저장했어요" holds); none while nothing of this stock is temporary */}
         {kind === "sell" && hasTempRate(deck, t) && C.rec.rateTemp && <Note data-ui-v2="rec-rate-temp">{C.rec.rateTemp}</Note>}
@@ -291,9 +298,10 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
 }
 
 // 판 금액 · 산 가격보다 (won first: a US sale shows its dollars small under the won amount), then the note or why the gain
-// could not be computed (the sale is still recorded).
-function SaleResult({ prev, usd }) {
-  const gainText = prev.gain != null ? plus(exactWon(prev.gain), Math.round(prev.gain)) + (prev.pct != null ? ` (${signedPct(prev.pct)})` : "") : null;
+// could not be computed (the sale is still recorded). sp (#186 follow-up; Jack, 2026-12-03, answer 9): the sale is set against the old
+// number of shares of a split no filing confirms: the 산 가격보다 row reads "–" (#213 review), his line (co.spNo) in place of the note.
+function SaleResult({ prev, usd, sp = false }) {
+  const gainText = !sp && prev.gain != null ? plus(exactWon(prev.gain), Math.round(prev.gain)) + (prev.pct != null ? ` (${signedPct(prev.pct)})` : "") : null;
   return (
     <section data-ui-v2="rec-result" style={{ marginTop: SPACE(3), background: COLOR.page, borderRadius: RADIUS.md, padding: `${SPACE(3)}px ${SPACE(4)}px` }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: SPACE(2), flexWrap: "wrap" }}>
@@ -309,10 +317,19 @@ function SaleResult({ prev, usd }) {
           <span data-ui-v2="rec-gain" data-gain={Math.round(prev.gain)} style={tx(SIZE.body, WEIGHT.heavy, priceColor(Math.round(prev.gain), true))}>{gainText}</span>
         </div>
       )}
-      <p data-ui-v2="rec-result-note" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2), wordBreak: "keep-all" })}>
-        {prev.gain == null ? (prev.why === "noRate" ? C.rec.noRate : C.rec.noCost) : C.rec.note}
-      </p>
-      {prev.gain != null && prev.usdOnly && <p data-ui-v2="rec-usd-only" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{C.rec.usdOnly}</p>}
+      {/* #213 review: the gain row stays with "–" in the gain's place, Jack's line under it */}
+      {sp && C.co.spNo && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: SPACE(2), marginTop: SPACE(1), flexWrap: "wrap" }}>
+          <span style={tx(SIZE.sm, WEIGHT.bold, COLOR.text2)}>{C.rec.vsCost}</span>
+          <SpDash style={tx(SIZE.body, WEIGHT.heavy, COLOR.text2)} />
+        </div>
+      )}
+      {sp && C.co.spNo ? <p data-ui-v2="sp-no-held" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2), wordBreak: "keep-all" })}>{C.co.spNo}</p> : (
+        <p data-ui-v2="rec-result-note" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2), wordBreak: "keep-all" })}>
+          {prev.gain == null ? (prev.why === "noRate" ? C.rec.noRate : C.rec.noCost) : C.rec.note}
+        </p>
+      )}
+      {!sp && prev.gain != null && prev.usdOnly && <p data-ui-v2="rec-usd-only" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{C.rec.usdOnly}</p>}
     </section>
   );
 }

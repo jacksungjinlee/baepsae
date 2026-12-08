@@ -56,6 +56,7 @@ import { lateDays, LATE_CHECK_DAYS, tradingDaysAfter, lateSay } from "./tradeday
 import { sameConfirm, planWLimit, planWOk, PLANW_MAX_X } from "./store.js";
 import { heldQty as heldOf, heldUnits } from "./held.js";
 import { unitHeld } from "../repair.js";
+import { spHeld } from "./spheld.js";
 
 export const BIG_MOVE = 5;                                       // |d1| >= 5% -> 크게 움직인 종목 (never a status)
 // 홈's calm line "크게 움직인 종목은 없어요" (today.jsx Hero) speaks for every held stock, so each one's move today must be known and
@@ -215,14 +216,17 @@ export function deckWeights(held, ctx, targets) {
 // Held stocks missing from today's data (v19.0c): no weight is computed (paused), but the value of every held stock that
 // is in the data and has a price is kept (value), so the screens can count the totals without the missing ones.
 // missing names the absent stocks (their own band reads "missing" price); absent says the same for the screens.
-function pausedWeights(held, ctx, absent) {
+// spl (#186 follow-up; Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (spheld.js). Their value is not
+// known either (the records count the old number of shares), so the weights wait the same way; their price is today's, so their own band
+// waits like the others (no "missing" price), and they have no value here (the screens blank it with Jack's line).
+function pausedWeights(held, ctx, absent, spl = []) {
   const value = new Map(), px = new Map();
   for (const [t, q] of held) {
     const s = ctx.byT.get(t);
     const p = s ? priceWon(s, ctx.fx) : null;
-    if (p > 0) { value.set(t, q * p); px.set(t, p); }
+    if (p > 0) { if (!spl.includes(t)) value.set(t, q * p); px.set(t, p); }
   }
-  return { ok: false, paused: true, missing: absent, absent, value, px };
+  return { ok: false, paused: true, missing: absent, absent, ...(spl.length ? { spl } : {}), value, px };
 }
 
 // The plan's own weights among the held stocks with a band (the only source of the gap g = planW - ref):
@@ -559,6 +563,8 @@ const zeroCounts = () => Object.fromEntries(STATUS_ORDER.map((s) => [s, 0]));
 // { ok: true, id, name, holdings, counts, todo, notChecked, notCheckedIds, bigMoves, weights: { ok, missing, paused },
 //   absent, unheld, bandPlanned, bandHeld, rebased }   rebased: some planned stocks were never bought, so targets were rebased
 //   absent: held stocks missing from today's data (v19.0c): their rows stay, the other bands are paused
+//   spl: held stocks bought before a split no filing confirms (spheld.js; #186 follow-up): the same, their holding marked spl (only when
+//   there is one: otherwise main's shape, key for key)
 //   counts: holdings per status · todo: 규칙 깨짐 + 확인 필요 (오늘 확인할 일) · notChecked: 준비 중 rules of the held
 //   stocks (the "아직 자동으로 확인하지 못하는 규칙이 {n}개 있어요" line), notCheckedIds: which kinds of rule
 export function evaluateDeck(deck, ctx) {
@@ -592,9 +598,12 @@ export function evaluateDeck(deck, ctx) {
     return m;
   };
   const absent = [...held.keys()].filter((t) => !ctx.byT.has(t));
-  // With a held stock missing from today's data, the weights wait for all held stocks (with or without a band rule).
+  // #186 follow-up (Jack, 2026-12-03, answer 9): a held Korean stock marked spNo whose records held shares over that day (spheld.js): its
+  // count is on the old basis, so its value is unknown. Left out of the totals like a missing stock (track.js, the approved line names it).
+  const spl = [...held.keys()].filter((t) => ctx.byT.has(t) && spHeld(deck, t, ctx.byT.get(t), ctx.coByT ? ctx.coByT.get(t) || null : null));
+  // With a held stock missing from today's data (or one of spl), the weights wait for all held stocks (with or without a band rule).
   const weightsOf = (set, tg) => {
-    const w = absent.length ? pausedWeights(set, ctx, absent) : deckWeights(set, ctx, tg);
+    const w = absent.length || spl.length ? pausedWeights(set, ctx, absent, spl) : deckWeights(set, ctx, tg);
     if (w.ok) w.planW = planWeights(deck, tg);
     return w;
   };
@@ -629,6 +638,7 @@ export function evaluateDeck(deck, ctx) {
     else if (failOnly.includes(h.t)) { const x = evaluateHolding(h, deck, ctx, { ok: false, missing: [] }, 0); if (x.soldOutFails) holdings.push(x); }
     else if (!soldOut.includes(h.t)) unheld.push(h.t);
   }
+  for (const x of holdings) if (spl.includes(x.t)) x.spl = true;      // its value and weight are blank (the screens say why)
   const counts = zeroCounts();
   let notChecked = 0;
   const ids = new Set();
@@ -638,7 +648,7 @@ export function evaluateDeck(deck, ctx) {
   }
   return { ok: true, id: deck.id, name: deck.name, pxDate: ctx.pxDate, holdings, counts, todo: counts.broken + counts.check,
     notChecked, notCheckedIds: [...ids], bigMoves: holdings.filter((x) => x.bigMove).map((x) => x.t),
-    weights: { ok: weights.ok, missing: weights.ok ? [] : weights.missing, ...(weights.paused ? { paused: true } : {}) }, absent, unheld, soldOut,
+    weights: { ok: weights.ok, missing: weights.ok ? [] : weights.missing, ...(weights.paused ? { paused: true } : {}) }, absent, ...(spl.length ? { spl } : {}), unheld, soldOut,
     // zeroOwn ("own"): the sold-out holdings read on their own, over the whole plan (their target is not a share of what is held)
     ...(zeroOwn.length ? { zeroOwn } : {}),
     bandPlanned, bandHeld: targets.size, rebased: targets.size > 0 && targets.size < bandPlanned };

@@ -3056,6 +3056,330 @@ def scene_missing(R, files, width):
     srv.shutdown()
 
 
+SP_T, SP_NK, SP_DAY = "000270", "기아", "2026-10-20"        # 시험 데이터의 한 종목에 공시로 확인하지 못한 분할 표시를 달아요 (지어낸 날짜)
+SP_HELD = "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요."            # Jack, 2026-12-03 (답 9): 쉼표 없이
+SP_LEFT = "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 종목 {n}개({names})는 빼고 계산했어요."  # Jack, 2026-12-03 (답 9)
+SP_DASH = "–"                                                                              # 2.0 의 빈 숫자 (0 이 아니에요)
+
+
+def sp_dash_over_line(box, what):
+    """#213 리뷰 (SHOULD 1): Jack 의 줄은 늘 비운 숫자 자리의 보이는 "–" 밑에 있어요 (co.pxBadOne 처럼). 비우지 않은 숫자 옆에만 있지 않아요."""
+    dash, line = box.locator('[data-ui-v2="sp-no-dash"]'), box.locator('[data-ui-v2="sp-no-held"]')
+    assert dash.count() == 1 and line.count() == 1, (what, dash.count(), line.count())
+    assert dash.is_visible() and dash.inner_text() == SP_DASH and line.inner_text() == SP_HELD, what
+    d, l = dash.bounding_box(), line.bounding_box()
+    assert d["y"] + d["height"] <= l["y"] + 1, (what, d, l)                                 # 줄은 "–" 밑에
+
+
+def sp_held_files(files):
+    """기아(000270)에 spNo (새 주식 수의 첫날) 를 data.json · corp.json 둘 다에 달아요. 비운 칸은 없어요 (보유 종목의 규칙만 봐요)."""
+    f = clone(files)
+    for x in f["data.json"]["stocks"] + f["corp.json"]["companies"]:
+        if x.get("t") == SP_T:
+            x["spNo"], x["spNoF"] = SP_DAY, []
+    return f
+
+
+def sp_held_store(files):
+    by = {x["t"]: x for x in files["data.json"]["stocks"]}
+    sam = round(by["005930"]["price"])
+    # 그날 전에 산 기아 1주 (10만원): 그 포트폴리오에서 빠져요 · 그날 뒤에만 산 기아: 그대로 · 넣은 포트폴리오(만든 날이 그날 전): 빠져요
+    crossed = _deck("dsp", "분할 전 포트폴리오", [(*SAMSUNG, 0.5, [], 2, sam), (SP_T, SP_NK, 0.5, [], 1, 100000)])
+    after = _deck("dsafe", "분할 뒤 포트폴리오", [(*SAMSUNG, 0.5, [], 1, sam), (SP_T, SP_NK, 0.5, [], 1, 100000)])
+    for p in after["purchases"]:
+        p["date"] = "2026-10-25"
+    imp = {"id": "dspi", "name": "넣은 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": SP_T, "nk": SP_NK, "cls": "kr"}], "purchases": [],
+           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": SP_T, "nk": SP_NK, "ccy": "KRW", "qty": 3}]}
+    # #213 리뷰 (2026-12-07): 분할 전 포트폴리오와 같은 삼성전자 2주에, 그날 전에 산 기아 2주 중 1주를 그날 뒤에 판 기록 (빼면 판 기록은 history 로)
+    sold = _deck("dsps", "판 기록 포트폴리오", [(*SAMSUNG, 0.5, [], 2, sam), (SP_T, SP_NK, 0.5, [], 2, 100000)])
+    sold["sales"] = [{"t": SP_T, "date": "2026-10-26", "qty": 1, "price": 90000, "ccy": "KRW"}]
+    return {"v": 2, "decks": [crossed, after, imp, sold]}, 2 * by["005930"]["price"]
+
+
+def scene_sp_held(R, files, width):
+    """공시로 확인하지 못한 분할 전에 산 보유 종목 (#186 후속 · Jack 2026-12-03 답 9): 그 종목의 평가금액 · 수익 자리에 Jack 의 줄, 합계에서는 빼고
+    '오늘 데이터에 없는 종목' 줄이 가는 자리에 새 줄 (홈 카드 · 포트폴리오 두 종류 · 내 수익 · 회사 페이지의 내 포트폴리오 줄). 그날 뒤에만 산
+    포트폴리오는 그대로 (줄 없음). 쉼표 없는 두 줄."""
+    S = f"분할 전 보유 {width}"
+    f = sp_held_files(files)
+    store, value = sp_held_store(files)
+    left_built = fillp(SP_LEFT, n=1, names=f"{SP_NK} 10만원")                 # 산 금액이 있는 종목은 '이름 금액' (빠진 종목 줄과 같은 모양)
+    left_imp = fillp(SP_LEFT, n=1, names=SP_NK)                                # 가진 종목 넣기는 이름만 (빠진 종목 줄도 그래요)
+    assert C["co"]["spNo"] == SP_HELD and C["missing"]["spNo"] == SP_LEFT and "," not in SP_HELD + SP_LEFT
+    init = f"(() => {{ try {{ if (!localStorage.getItem('baepsae2.v1')) localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(store, ensure_ascii=False))}); }} catch (e) {{}} }})();"
+    srv, ctx, page, _ = R.open(build_site(f), width, init=init)
+    deck = lambda i: page.locator(f'[data-deck-id="{i}"]')
+
+    def portfolio():
+        wait_ready(page)
+        tab(page, TABS["portfolio"])
+        d = deck("dsp")
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
+        assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_built
+        assert d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="sp-no-held"]').inner_text() == SP_HELD
+        sp_dash_over_line(d.locator(f'[data-holding="{SP_T}"]'), "만든 포트폴리오 · 수익률 자리")
+        assert d.locator('[data-holding="005930"] [data-ui-v2="sp-no-held"], [data-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
+        assert d.locator('[data-ui-v2="deck-value"]').inner_text() == man(value)            # 합계는 기아를 빼고
+        assert d.locator('[data-ui-v2="missing-line"]').count() == 0
+        assert d.locator('[data-ui-v2="weights-paused"]').count() == 1 and d.locator('[data-ui-v2="weight"]').count() == 0   # 비중은 기다려요
+        # Jack, 2026-12-07 (#213 답 3): 비중이 기다리는 그 줄에는 빠진 종목 줄과 같은 '포트폴리오에서 빼기' (다른 줄에는 없어요)
+        assert d.locator('[data-ui-v2="missing-remove"]').count() == 1
+        assert d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
+        k = deck("dsafe")                                                                    # 그날 뒤에만 산 포트폴리오: 그대로
+        assert k.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"], [data-ui-v2="weights-paused"]').count() == 0
+        assert k.locator('[data-ui-v2="weight"]').count() == 2 and k.locator('[data-ui-v2="missing-remove"]').count() == 0
+        i = deck("dspi")                                                                     # 가진 종목 넣기
+        assert i.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_imp
+        assert i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="sp-no-held"]').inner_text() == SP_HELD
+        sp_dash_over_line(i.locator(f'[data-pf-holding="{SP_T}"]'), "넣은 포트폴리오 · 비중 자리")
+        assert i.locator('[data-pf-holding="005930"] [data-ui-v2="sp-no-held"], [data-pf-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
+        assert i.locator('[data-ui-v2="missing-remove"]').count() == 1                     # 넣은 포트폴리오도 그 줄에만
+        assert i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "포트폴리오: 분할 전 기아 줄에 \"–\" 와 그 밑에 Jack 의 줄 · 그 줄에만 포트폴리오에서 빼기 · 합계는 빼고 새 줄(이름 금액) · 비중 멈춤 · 그날 뒤에 산 포트폴리오는 그대로 · 넣은 포트폴리오도", portfolio)
+
+    def sale():
+        d = deck("dsp")
+        d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        page.locator('[data-ui-v2="rec-actions"] button', has_text=C["rec"]["sell"]).click()
+        page.locator('[data-ui-v2="rec-form"]').wait_for(state="visible")
+        inputs = page.locator('[data-ui-v2="rec-form"] input')
+        inputs.nth(0).fill("1")
+        inputs.nth(1).fill("90000")
+        inputs.nth(2).fill(now_dt().date().isoformat())                                    # 그날 뒤의 판매: 옛 주식 수에 견줘요
+        res = page.locator('[data-ui-v2="rec-result"]')
+        res.wait_for(state="visible")
+        assert res.locator('[data-ui-v2="sp-no-held"]').inner_text() == SP_HELD
+        sp_dash_over_line(res, "팔았어요 · 산 가격보다 자리")
+        assert C["rec"]["vsCost"] in res.inner_text(), res.inner_text()                      # 산 가격보다 줄은 남고 그 값이 "–"
+        assert res.locator('[data-ui-v2="rec-gain"], [data-ui-v2="rec-result-note"]').count() == 0
+        assert res.locator('[data-ui-v2="rec-proceeds"]').count() == 1                     # 판 금액은 적은 그대로
+        inputs.nth(2).fill("2026-10-10")                                                    # 그날 전의 판매: 예전처럼 수익
+        res.locator('[data-ui-v2="rec-gain"]').wait_for(state="visible")
+        assert res.locator('[data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"]').count() == 0 and res.locator('[data-ui-v2="rec-result-note"]').count() == 1
+        no_hscroll(page, width)
+        R.collect(page)
+        page.keyboard.press("Escape")                                                       # 저장하지 않고 닫아요
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+    R.check(page, S, "팔았어요: 그날이나 그 뒤의 판매는 산 가격보다 \"–\" 와 그 밑에 Jack 의 줄 · 그날 전의 판매는 예전처럼", sale)
+
+    def home():
+        tab(page, TABS["home"])
+        at(page, "home")
+        card = page.locator('[data-ui-v2="home-money"][data-deck-id="dsp"]')
+        card.wait_for(state="visible")
+        assert card.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_built
+        assert man(value) in card.inner_text(), card.inner_text()
+        assert page.locator('[data-ui-v2="home-money"][data-deck-id="dsafe"] [data-ui-v2="sp-no-line"]').count() == 0
+        row = page.locator(f'[data-ui-v2="home-held"][data-deck-id="dsp"] [data-home-holding="{SP_T}"]')
+        if C["home"]["held"]:                                                                 # 가진 종목 카드 (제목이 승인된 동안)
+            assert row.count() == 1 and row.locator('[data-ui-v2="sp-no-held"]').inner_text() == SP_HELD
+            assert row.locator('[data-ui-v2="home-weight"]').count() == 0                    # 비중 숫자는 없고
+            sp_dash_over_line(row, "홈 가진 종목 · 비중 자리")                                    # 그 자리에 "–", 그 밑에 그 줄
+        assert page.locator('[data-ui-v2="home-held"][data-deck-id="dsafe"] [data-ui-v2="sp-no-held"], [data-ui-v2="home-held"] [data-home-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "홈: 그 포트폴리오 카드에 새 줄 · 평가 금액은 빼고 · 가진 종목 비중 자리에 \"–\" 와 그 밑에 Jack 의 줄 · 다른 포트폴리오는 줄 없음", home)
+
+    def returns():
+        page.evaluate("location.hash = '#portfolio/returns/dsp'")
+        at(page, "portfolio/returns/dsp")
+        page.locator('[data-ui-v2="ret-total"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="ret-sp-no"]').inner_text() == left_imp           # 내 수익은 이름만 (빠진 종목 줄과 같아요)
+        assert page.locator('[data-ui-v2="ret-missing"]').count() == 0
+        page.evaluate("location.hash = '#portfolio/returns/dsafe'")
+        at(page, "portfolio/returns/dsafe")
+        page.locator('[data-ui-v2="ret-total"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="ret-sp-no"]').count() == 0
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "내 수익: 분할 전 종목은 빼고 같은 줄 · 그날 뒤에 산 포트폴리오는 줄 없음", returns)
+
+    def company():
+        page.evaluate(f"location.hash = '#stocks/{SP_T}'")
+        co_wait(page)
+        page.locator('[data-ui-v2="co-held-row"]').first.wait_for(state="visible")
+        for i in ("dsp", "dspi"):
+            r = page.locator(f'[data-ui-v2="co-held-row"][data-deck-id="{i}"]')
+            assert r.locator('[data-ui-v2="sp-no-held"]').inner_text() == SP_HELD, i
+            assert r.locator('[data-ui-v2="co-held-value"]').count() == 0, i                # 그 포트폴리오의 평가금액은 비워요
+            sp_dash_over_line(r, f"회사 페이지 {i} · 평가금액 자리")
+        r = page.locator('[data-ui-v2="co-held-row"][data-deck-id="dsafe"]')
+        assert r.locator('[data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"]').count() == 0 and r.locator('[data-ui-v2="co-held-value"]').count() == 1
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "회사 페이지: 내 포트폴리오 줄마다 분할 전 보유는 금액 자리에 \"–\" 와 그 밑에 Jack 의 줄 · 그날 뒤에 산 포트폴리오는 금액", company)
+
+    def remove():
+        tab(page, TABS["portfolio"])
+        d = deck("dsp")
+        d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').click()
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="detached")
+        stored = page.evaluate("JSON.parse(localStorage.getItem('baepsae2.v1'))")
+        a = next(x for x in stored["decks"] if x["id"] == "dsp")
+        assert [h["t"] for h in a["holdings"]] == ["005930"] and [p["t"] for p in a["purchases"]] == ["005930"], a
+        assert [r["t"] for r in a.get("removed", [])] == [SP_T] and not a.get("history"), a              # 판 · 배당 기록이 없으니 history 도 없어요
+        assert [x for x in stored["decks"] if x["id"] != "dsp"] == [x for x in store["decks"] if x["id"] != "dsp"], "다른 포트폴리오가 바뀌었어요"
+        # 비중 멈춤과 두 줄이 사라지고, 합계는 그 종목이 없는 포트폴리오처럼
+        assert d.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"], [data-ui-v2="weights-paused"], [data-ui-v2="missing-remove"]').count() == 0
+        assert d.locator('[data-ui-v2="weight"]').count() == 1 and d.locator('[data-ui-v2="deck-value"]').inner_text() == man(value)
+        i = deck("dspi")                                                                     # 넣은 포트폴리오에서도 같은 빼기
+        i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').click()
+        i.locator(f'[data-pf-holding="{SP_T}"]').wait_for(state="detached")
+        stored = page.evaluate("JSON.parse(localStorage.getItem('baepsae2.v1'))")
+        b = next(x for x in stored["decks"] if x["id"] == "dspi")
+        assert [r["t"] for r in b["imported"]] == ["005930"] and [h["t"] for h in b["holdings"]] == ["005930"], b
+        assert i.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="missing-remove"]').count() == 0
+        assert i.locator('[data-pf-holding="005930"]').get_attribute("data-weight") == "100"     # 비중 규칙이 다시 돌아요
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "포트폴리오에서 빼기: 그 종목만 빠지고 비중 멈춤과 두 줄이 사라져요 · 합계는 그대로 (두 종류 모두)", remove)
+
+    def remove_sold():
+        # #213 리뷰 (2026-12-07): 그날 뒤에 판 기록이 있는 기아를 빼면 판 기록은 history 로 가요. 내 수익처럼 코스피 비교도 기아를 통째로
+        # 빼고 (그 판 기록은 옛 주식 수로 센 것), 새 줄은 남아요 (이름만). 두 칸은 기아가 없는 포트폴리오 (빼기 뒤의 dsp: 같은 삼성전자 2주) 와 같고,
+        # 판 기록이 기아 것뿐이라 '판 금액까지 넣어서 비교했어요' 줄은 없어요 (빼기 전에도). 내 수익도 같은 줄로 기아를 빼요.
+        tab(page, TABS["portfolio"])
+        d = deck("dsps")
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
+        left = fillp(SP_LEFT, n=1, names=SP_NK)                                              # 그날 뒤의 판매: 남은 산 금액은 몰라요 (이름만)
+        assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left
+        assert d.locator('[data-ui-v2="vs-note"], [data-ui-v2="vs-flow"]').count() == 0     # #214 줄도 없어요 (기아의 판 기록은 비교 밖)
+        d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').click()
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="detached")
+        stored = page.evaluate("JSON.parse(localStorage.getItem('baepsae2.v1'))")
+        a = next(x for x in stored["decks"] if x["id"] == "dsps")
+        assert [h["t"] for h in a["holdings"]] == ["005930"] and [(e["t"], len(e["sales"])) for e in a.get("history", [])] == [(SP_T, 1)], a
+        assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left                  # 빼기 뒤에도 비교가 기아를 빼니 줄이 남아요
+        assert d.locator('[data-ui-v2="weights-paused"], [data-ui-v2="missing-remove"], [data-ui-v2="vs-note"], [data-ui-v2="vs-flow"], [data-ui-v2="sp-no-held"]').count() == 0
+        vs = lambda i: [deck(i).locator(f'[data-ui-v2="{k}"]').inner_text() for k in ("vs-mine", "vs-index")]
+        assert vs("dsps") == vs("dsp"), (vs("dsps"), vs("dsp"))                              # 기아가 없는 포트폴리오와 같은 두 칸
+        no_hscroll(page, width)
+        R.collect(page)
+        page.evaluate("location.hash = '#portfolio/returns/dsps'")
+        at(page, "portfolio/returns/dsps")
+        page.locator('[data-ui-v2="ret-total"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="ret-sp-no"]').inner_text() == left                 # 내 수익도 같은 종목을 빼요
+        R.collect(page)
+    R.check(page, S, "판 기록이 있는 분할 전 종목을 빼면: 코스피 비교도 내 수익처럼 그 종목을 빼고 새 줄은 남아요 · 두 칸은 그 종목이 없는 포트폴리오와 같아요", remove_sold)
+    ctx.close()
+    srv.shutdown()
+
+
+SP_OLD_DAY = "2019-05-07"          # 시험 데이터의 기아에 시계열보다 옛, 표시(spNo) 없는 '공시로 확인하지 못한 분할' 한 건 (지어낸 날짜 · #213 후속)
+
+
+def sp_old_files(files):
+    """기아(000270)에 spNo 는 달지 않고 data.json splitsKr.nofile 에만 옛 사건 한 줄 (파이프라인이 시계열 앞의 사건에 그렇게 실어요)."""
+    f = clone(files)
+    for x in f["data.json"]["stocks"] + f["corp.json"]["companies"]:
+        if x.get("t") == SP_T:
+            assert "spNo" not in x, x
+    f["data.json"]["splitsKr"] = {"v": 2, "nofile": [[SP_T, SP_OLD_DAY, 5.0, "gone"]], "nofileN": 1, "runNew": []}
+    return f
+
+
+def sp_old_store(files):
+    by = {x["t"]: x for x in files["data.json"]["stocks"]}
+    sam = round(by["005930"]["price"])
+    # 그 사건 전날 산 기아 1주 (10만원): 빠져요 · 그날 산 기아: 그대로 · 넣은 포트폴리오 (날짜 없는 줄 = 만든 날, 그 사건 전): 빠져요
+    old = _deck("dold", "옛 분할 전 포트폴리오", [(*SAMSUNG, 0.5, [], 2, sam), (SP_T, SP_NK, 0.5, [], 1, 100000)])
+    new = _deck("dnew", "옛 분할 뒤 포트폴리오", [(*SAMSUNG, 0.5, [], 1, sam), (SP_T, SP_NK, 0.5, [], 1, 100000)])
+    for d, day in ((old, "2019-05-06"), (new, SP_OLD_DAY)):
+        d["createdAt"] = "2019-05-01"
+        for p in d["purchases"]:
+            if p["t"] == SP_T:
+                p["date"] = day
+    imp = {"id": "doldi", "name": "옛 넣은 포트폴리오", "createdAt": "2019-01-02", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": SP_T, "nk": SP_NK, "cls": "kr"}], "purchases": [],
+           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": SP_T, "nk": SP_NK, "ccy": "KRW", "qty": 3}]}
+    return {"v": 2, "decks": [old, new, imp]}, 2 * by["005930"]["price"]
+
+
+def scene_sp_old(R, files, width):
+    """#213 후속: 표시(spNo)가 없는 옛 '공시로 확인하지 못한 분할' (data.json splitsKr.nofile 에만) 전에 산 보유 종목도 #213 과 똑같이 — 포트폴리오 두
+    종류 · 홈: 그 줄에 "–" 와 그 밑에 Jack 의 줄, 합계에서 빼고 #213 의 새 줄, 비중 멈춤과 그 줄의 포트폴리오에서 빼기. 그날 산 포트폴리오는 그대로.
+    목록이 없는 파일 (시험 데이터 그대로): 같은 저장본이 예전처럼 세어지고 (비울 종목을 몰라요) console 에 한 번 말해요. 새 문구 없음."""
+    S = f"옛 분할 전 보유 {width}"
+    f = sp_old_files(files)
+    store, value = sp_old_store(files)
+    left_built = fillp(SP_LEFT, n=1, names=f"{SP_NK} 10만원")
+    left_imp = fillp(SP_LEFT, n=1, names=SP_NK)
+    init = f"(() => {{ try {{ if (!localStorage.getItem('baepsae2.v1')) localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(store, ensure_ascii=False))}); }} catch (e) {{}} }})();"
+    srv, ctx, page, _ = R.open(build_site(f), width, init=init)
+    logs = []
+    page.on("console", lambda m: logs.append(m.text))
+    page.reload(wait_until="domcontentloaded")
+    deck = lambda i: page.locator(f'[data-deck-id="{i}"]')
+
+    def portfolio():
+        wait_ready(page)
+        tab(page, TABS["portfolio"])
+        d = deck("dold")
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
+        assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_built
+        sp_dash_over_line(d.locator(f'[data-holding="{SP_T}"]'), "만든 포트폴리오 · 수익률 자리 (옛 분할)")
+        assert d.locator('[data-holding="005930"] [data-ui-v2="sp-no-held"], [data-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
+        assert d.locator('[data-ui-v2="deck-value"]').inner_text() == man(value)            # 합계는 기아를 빼고
+        assert d.locator('[data-ui-v2="weights-paused"]').count() == 1 and d.locator('[data-ui-v2="weight"]').count() == 0
+        assert d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
+        assert d.locator('[data-ui-v2="missing-remove"]').count() == 1
+        k = deck("dnew")                                                                     # 그날 산 포트폴리오: 그대로
+        assert k.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"], [data-ui-v2="weights-paused"]').count() == 0
+        assert k.locator('[data-ui-v2="weight"]').count() == 2 and k.locator('[data-ui-v2="missing-remove"]').count() == 0
+        i = deck("doldi")                                                                    # 가진 종목 넣기 (만든 날이 그 사건 전)
+        assert i.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_imp
+        sp_dash_over_line(i.locator(f'[data-pf-holding="{SP_T}"]'), "넣은 포트폴리오 · 비중 자리 (옛 분할)")
+        assert i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "포트폴리오: 표시 없는 옛 분할 전 기아 줄에 \"–\" 와 그 밑에 Jack 의 줄 · 합계는 빼고 #213 의 새 줄 · 비중 멈춤 · 그 줄에 포트폴리오에서 빼기 · 그날 산 포트폴리오는 그대로 · 넣은 포트폴리오도", portfolio)
+
+    def home():
+        tab(page, TABS["home"])
+        at(page, "home")
+        card = page.locator('[data-ui-v2="home-money"][data-deck-id="dold"]')
+        card.wait_for(state="visible")
+        assert card.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_built
+        assert man(value) in card.inner_text(), card.inner_text()
+        assert page.locator('[data-ui-v2="home-money"][data-deck-id="dnew"] [data-ui-v2="sp-no-line"]').count() == 0
+        if C["home"]["held"]:
+            row = page.locator(f'[data-ui-v2="home-held"][data-deck-id="dold"] [data-home-holding="{SP_T}"]')
+            assert row.count() == 1 and row.locator('[data-ui-v2="home-weight"]').count() == 0
+            sp_dash_over_line(row, "홈 가진 종목 · 비중 자리 (옛 분할)")
+        assert page.locator('[data-ui-v2="home-held"][data-deck-id="dnew"] [data-ui-v2="sp-no-held"]').count() == 0
+        assert not [m for m in logs if "splitsKr" in m], [m for m in logs if "splitsKr" in m]     # 목록을 읽었어요 (console 에 문제 없음)
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "홈: 그 포트폴리오 카드에 #213 의 새 줄 · 평가 금액은 빼고 · 가진 종목 비중 자리에 \"–\" 와 그 밑에 Jack 의 줄 · 그날 산 포트폴리오는 줄 없음", home)
+    ctx.close()
+    srv.shutdown()
+
+    # 목록이 없는 파일 (시험 데이터 그대로 · 옛 파일): 같은 저장본이 예전처럼 세어지고 console 에 한 번 말해요 (멈추지 않아요).
+    # 읽을 때마다 한 번이라 (resolveLoad), 처음 연 페이지의 읽기가 끝난 뒤에 듣기 시작해요 (그 줄이 다시 읽은 페이지 몫에 섞이지 않게).
+    srv, ctx, page, _ = R.open(build_site(files), width, init=init)
+    wait_ready(page)
+    logs2 = []
+    page.on("console", lambda m: logs2.append(m.text))
+    page.reload(wait_until="domcontentloaded")
+
+    def no_list():
+        wait_ready(page)
+        tab(page, TABS["portfolio"])
+        d = deck("dold")
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"]').count() == 0
+        said = [m for m in logs2 if "has no splitsKr" in m]
+        assert len(said) == 1 and "spNo" in said[0], logs2
+        R.collect(page)
+    R.check(page, f"옛 분할 목록 없음 {width}", "목록(splitsKr.nofile)이 없는 파일: 표시(spNo)로만 견주고 (줄 없음) console 에 한 번 · 화면은 그대로", no_list)
+    ctx.close()
+    srv.shutdown()
+
+
 def scene_no_holding(R, files, width):
     """저장한 포트폴리오에 산 종목이 하나도 없으면: 홈에 판정 없이(할 일 없음도 아님) 포트폴리오 만들기로 가는 길만 (첫 방문 머리글도 아님)."""
     store = {"v": 1, "decks": [_deck("dnone", "산 것 없는 포트폴리오", [(*SAMSUNG, 1.0, [], 0)])]}
@@ -10881,6 +11205,63 @@ def scene_v196a_split_price(R, files, width=390):
     srv.shutdown()
 
 
+def scene_kr_bonus_line(R, files, width=390):
+    """#205 (Jack, 2026-12-03, answer 8): a Korean 무상증자 row of data.json splits ([code, 권리락 day, r], here 현대차 ×1.3 on
+    10-15, a test row) told by its receipt in splitsKr.rows (kind "bonus") shows rec.bonus above the stock's records, word for
+    word ("{date} 무상증자로 1주당 0.3주를 …"), never the split line (no "나뉘었어요"); a real split in the same file (삼성전자 2:1
+    on 10-20 with a split receipt, and SK하이닉스 ×1.3 on 10-20 whose receipt is a split one) keeps rec.split. 5 shares bought
+    before the 권리락 day read as 6.5 (same won); no page errors, no sideways scroll, no 12px text."""
+    S = f"kr bonus line {width}"
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splits"] = [["005380", "2026-10-15", 1.3], ["005930", "2026-10-20", 2], ["000660", "2026-10-20", 1.3]]
+    bonus = {"rule": "bonus", "dx": "2026-10-15", "dl": "2026-10-28", "dr": "2026-10-16", "x": 0.3, "m": 1.299, "tau": 0.003333, "px": 1.299, "shr": 1.299}
+    split = lambda t, r: [t, "2026-10-20", r, "split", "20261001000001", "doc", {"dl": "2026-10-20", "shr": r, "px": r, "rule": "split"}]
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [["005380", "2026-10-15", 1.3, "bonus", "20260925000001", "fric", bonus],
+                                                           split("005930", 2.0), split("000660", 1.3)]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]
+    krw = lambda i, t, q, px: {"id": i, "t": t, "qty": q, "price": px, "date": "2026-10-01", "ccy": "KRW"}
+    deck = {"id": "dbonus", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 1 / 3, "rules": band(1 / 3)}
+                         for t, nk in (("005380", "현대차"), ("005930", "삼성전자"), ("000660", "SK하이닉스"))],
+            "purchases": [krw("p1aaaaaa", "005380", 5, 260000), krw("p2aaaaaa", "005930", 10, 200000), krw("p3aaaaaa", "000660", 10, 1300000)]}
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    R_ = C["rec"]
+    assert R_["bonus"] == "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.", R_["bonus"]
+
+    def line(t):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sp = page.locator('[data-ui-v2="rec-split"]')
+        got = [sp.nth(i).inner_text() for i in range(sp.count())]
+        floor_ok(page, f"기록 시트 {t}")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-bonus-{t}-{width}.png"), full_page=True)
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        return got
+
+    def check():
+        page.locator('[data-holding="005380"]').wait_for(state="visible")
+        hy = page.locator('[data-holding="005380"]').inner_text()
+        assert "6.5주" in hy, hy                                                   # 5주 × 1.3 (넣은 돈 130만원 그대로)
+        got = line("005380")
+        assert got == [fillp(R_["bonus"], date=mdtext("2026-10-15"), x="0.3")], got
+        assert "나뉘었어요" not in got[0] and "합쳐졌어요" not in got[0]
+        assert line("005930") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="2")]
+        assert line("000660") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="1.3")]   # 분할 영수증 · 같은 배율이어도 분할 줄
+    R.check(page, S, "무상증자 줄 (영수증 bonus) 은 rec.bonus 그대로 · 분할 줄은 rec.split 그대로 · 5주 → 6.5주", check)
+    ctx.close()
+    srv.shutdown()
+
+
 def scene_split_round(R, files, width=390, app=None):
     """Track 2 audit 1.1 (2026-11-24) and #184 review round 1: a split whose ratio leaves a fraction of a 1/10,000 share
     (data.json's 듀폰 DD 1:3 · 유니레버 UL 8:9; here AMZN · MSFT · NVDA · AAPL 1:3 on 10-20, test rows) with records saved
@@ -17452,6 +17833,99 @@ def scene_watch_small(R, files, width):
         srv.shutdown()
 
 
+# ── #210 follow-up (Jack 2026-12-07, answer 8): 차등배당 회사의 '내 기준과 맞는 정도' 배당 줄 (company.js smallRowsBlank · fixnote.jsx SmallFitNote) ──
+def scene_small_fit(R, files, width, dark=False):
+    """차등배당 회사 (데이터의 표시: dvLine 3 · dpsSmall · dytSmall, 이름이나 코드가 아니라) 의 요약: 배당 칸은 소액주주 배당수익률, 내 기준과 맞는
+    정도의 배당 줄은 '–' 이고 줄들 밑에 Jack 의 줄 한 번 (배당 줄보다 아래) · '기준 카드 8개 모두 보기' 시트에도 한 번 (시장 전체 · 업종 안에서) ·
+    배당 순위가 있는 KB금융 (소액주주 숫자가 있어도), 다른 이유로 배당 줄이 빈 현대차 · 삼성전자, 같은 회사의 배당 탭에는 없음 · 12px 이상 ·
+    화면의 작은 회색 (밝게 · 어둡게, 카드 위에서 읽힘) · 가로 스크롤 없음 · 뱁이 없음. 데이터: watch_small_files (SK하이닉스가 표시된 회사)."""
+    S = f"차등배당 순위 줄 {width}{' 어두운' if dark else ''}"
+    line = C["co"]["fit"]["smallDiv"]
+    assert line == "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이 달라서 순위에 넣지 않았어요."
+    data = watch_small_files(files)
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    sfx = f"{width}{'-dark' if dark else ''}"
+    srv, ctx, page, base = R.open(build_site(data), width, init=theme, path="/app.html?dev=1#stocks/000660")
+    fit_sel, line_sel = '[data-ui-v2="co-fit"]', '[data-ui-v2="co-fit-small"]'
+
+    def look(loc, where):
+        # 13px (Note), the screen's small grey, readable on what it sits on (the first ancestor with a background), inside the page width
+        fg, bg, size = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert size >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, size)
+        assert page.evaluate("() => document.documentElement.dataset.theme || ''") in (("dark",) if dark else ("light", "")), where
+
+    def common(where, name, sel=None):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            (page.locator(sel).first if sel else page).screenshot(path=os.path.join(R.shots, f"small-fit-{name}-{sfx}.png"))
+
+    def card():
+        co_wait(page)
+        fit = page.locator(fit_sel)
+        fit.wait_for(state="visible")
+        tile = page.locator('[data-ui-v2="co-tile"][data-topic="div"]')
+        assert C["co"]["div"]["smallBasis"] in tile.inner_text(), tile.inner_text()               # the tile above shows the 소액주주 yield
+        rows = fit.locator('[data-ui-v2="rank-row"]').evaluate_all("(els) => els.map((e) => [e.dataset.card, e.dataset.side])")
+        assert ["div", "blank"] in rows, rows
+        ln = fit.locator(line_sel)
+        assert ln.count() == 1 and ln.inner_text() == line and page.locator(line_sel).count() == 1, ln.count()
+        assert fit.inner_text().count(line) == 1
+        div_row = fit.locator('[data-ui-v2="rank-row"][data-card="div"]').bounding_box()
+        assert ln.bounding_box()["y"] >= div_row["y"] + div_row["height"] - 0.5, (ln.bounding_box(), div_row)   # under the rows
+        look(ln, "카드")
+        common("요약", "card", fit_sel)
+    R.check(page, S, "SK하이닉스 요약: 배당 줄 '–' 밑에 그 줄 한 번 (카드 안)", card)
+
+    def sheet():
+        page.locator(fit_sel).get_by_role("button", name=C["co"]["fit"]["all"]).click()
+        sh = page.locator('[data-ui-v2="co-fit-sheet"]')
+        sh.wait_for(state="visible")
+        scopes = ["market"]
+        seg = sh.locator('[data-ui="segmented"]')
+        if seg.count():
+            scopes.append("ind")
+        for sc in scopes:
+            if sc == "ind":
+                seg.get_by_role("radio", name=C["co"]["fit"]["ind"]).click()
+                page.wait_for_function("() => document.querySelector('[data-ui-v2=\"co-fit-sheet\"]').dataset.scope === 'ind'")
+            assert sh.get_attribute("data-scope") == sc
+            ln = sh.locator(line_sel)
+            assert sh.locator('[data-ui-v2="rank-row"][data-card="div"]').get_attribute("data-side") == "blank", sc
+            assert ln.count() == 1 and ln.inner_text() == line and sh.inner_text().count(line) == 1, (sc, ln.count())
+            div_row = sh.locator('[data-ui-v2="rank-row"][data-card="div"]').bounding_box()
+            assert ln.bounding_box()["y"] >= div_row["y"] + div_row["height"] - 0.5, sc
+            look(ln, f"시트 {sc}")
+            common(f"시트 {sc}", f"sheet-{sc}", '[data-ui-v2="co-fit-sheet"]')
+        assert len(scopes) == 2, "SK하이닉스의 업종(반도체)에서도 볼 수 있어야 해요"
+        page.keyboard.press("Escape")
+        sh.wait_for(state="detached")
+    R.check(page, S, "기준 카드 8개 모두 보기: 시장 전체 · 업종 안에서 모두 그 줄 한 번", sheet)
+
+    def others():
+        for t, want_side in (("105560", ("top", "bottom")), ("005380", ("blank",)), ("005930", ("blank",))):
+            co_hash(page, f"#stocks/{t}")
+            page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"]'); return !!e && e.dataset.t === t; }", arg=t)
+            fit = page.locator(fit_sel)
+            fit.wait_for(state="visible")
+            side = fit.locator('[data-ui-v2="rank-row"][data-card="div"]').get_attribute("data-side")
+            assert side in want_side, (t, side)
+            assert page.locator(line_sel).count() == 0 and line not in page.locator("main").inner_text(), t
+        co_hash(page, "#stocks/000660/div")
+        page.locator('[data-ui-v2="co-div"]').first.wait_for(state="visible")
+        assert page.locator(line_sel).count() == 0 and line not in page.locator("main").inner_text()
+        common("다른 회사 · 배당 탭", "others")
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "KB금융(순위 있음) · 현대차 · 삼성전자(다른 이유로 빈 줄) · SK하이닉스 배당 탭: 그 줄 없음", others)
+    ctx.close()
+    srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -17555,6 +18029,8 @@ def main():
                       lambda: scene_about(R, files, width), lambda: scene_routes(R, files, width),
                       lambda: scene_market(R, files, width), lambda: scene_stocks(R, files, width),
                       lambda: scene_missing(R, files, width), lambda: scene_no_holding(R, files, width),
+                      lambda: scene_sp_held(R, files, width),         # #186 후속 (Jack 2026-12-03 답 9): 공시로 확인하지 못한 분할 전에 산 보유 종목
+                      lambda: scene_sp_old(R, files, width),          # #213 후속: 표시 없는 옛 분할 (splitsKr.nofile) 전에 산 보유 종목도
                       lambda: scene_v191b(R, files, width),           # v19.1b: divCheck 가 있는 파일 (분할 확인 배당 · 베타 범위 · 2022년 범위)
                       lambda: scene_own_dates(R, files, width),       # v19.1c: 미국 종목의 자기 가격 날짜 (pxd)
                       lambda: scene_stale_after(R, files, width),     # v19.1c: 늦음 경고 시각 (staleAfter)
@@ -17620,6 +18096,7 @@ def main():
                    lambda: scene_v196a_sold_out(R, files, 1280),                                            # 같은 장면, PC (Jack 11-13: 다 판 종목 줄)
                    lambda: scene_v196a_split_price(R, files, 390),                                          # v19.6a 리뷰 3차: 분할 사이의 빈 가격
                    lambda: scene_split_round(R, files, 390),                                                # audit 1.1: 1/10,000 주로 안 나뉘는 분할
+                   lambda: scene_kr_bonus_line(R, files, 390),                                              # #205 무상증자 기록 줄 (Jack 12-03 답 8)
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기
@@ -17669,7 +18146,9 @@ def main():
                    lambda: scene_v196e_kospi(R, files, 1280, dark=True),                                   #   (Jack 2026-11-27 answer 13)
                    lambda: scene_kospi_flow(R, files, 390), lambda: scene_kospi_flow(R, files, 320),       # 코스피 비교 밑의 줄 (Jack 12-03, 10)
                    lambda: scene_kospi_flow(R, files, 390, dark=True),
-                   lambda: scene_watch_small(R, files, 390), lambda: scene_watch_small(R, files, 1280)):   # 관심 종목 소액주주 배당수익률 (Jack 11-27, 14)
+                   lambda: scene_watch_small(R, files, 390), lambda: scene_watch_small(R, files, 1280),     # 관심 종목 소액주주 배당수익률 (Jack 11-27, 14)
+                   lambda: scene_small_fit(R, files, 390), lambda: scene_small_fit(R, files, 320),         # 차등배당 회사의 배당 순위 줄 (Jack 12-07, 8)
+                   lambda: scene_small_fit(R, files, 390, dark=True), lambda: scene_small_fit(R, files, 320, dark=True)):
             try:
                 fn()
             except Exception as e:

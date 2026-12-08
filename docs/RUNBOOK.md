@@ -118,10 +118,49 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
       failure: market volatility is the day's data). The scene also needs three of them to
       have a dividend yield; the gate lets one must-have stock without dividend data through with a warning (Jack,
       11-05), so the scene fills a blank one in its own copy and says so in the log.
-    - **Not yet covered: 005930 itself.** About a dozen other scenes hold 삼성전자 as their ordinary stock and need its
-      beta and volatility (위험값 없음, 빠진 종목, 베타→수익률, 자동 설정, 한국 날짜, 주가기록 and others). If the gate ever
-      marks 005930 `pxBad` (one marked must-have only warns), those scenes fail and the publish is held (a 11-27 copy
-      with the mark: 127 / 166). Don't skip the check: tell Jack, and fix those scenes the way B안 picks its stocks.
+    - **005930 too (since #208, the same yes).** Other scenes hold 삼성전자 as their ordinary stock and read its beta and
+      volatility, or another number the app blanks for a marked stock (위험값 없음, 빠진 종목, 빠진 종목 전부, 베타→수익률, 없는 종목,
+      자동 설정, 미국 자기 날짜, 한국 날짜, 파일 불러오기's first stock, 국내 마지막 확인 종가's portfolio, 주가기록's unmarked comparison
+      stock, 고치는 중 안내's 주가 분해 check, 다시 읽은 뒤's comparison company). Each uses 005930 whenever `risk_ready` says the app uses its price,
+      beta and volatility (then the scene is exactly as before), else the next old-app built-in Korean common stock by market
+      cap that is `risk_ready` and also has the numbers that scene reads (`smoke_app.pick_plain`; the 주가 분해 picks also need
+      `decomp_numbers`, checked against `src/corp.jsx` by node), and says so the same three ways as B안 (`!! 알림 [scene] …
+      바꿔 담아 …`, a warning, the step summary). GitHub shows at most 10 warnings per step, so on a day 005930 itself is marked
+      (about 16 warnings) some swaps appear only in the step summary and the log, which always list every one (#208 review S2).
+      The checks themselves are unchanged. Scenes that look at 삼성전자 for
+      another reason (search, its name, its company page and card, the being-fixed lines, file and saved-portfolio round
+      trips) stay on it. A marked 005930 still counts toward the limit of 3. On a day with that note, read the reason it gives: a `pxBad` mark means the gate's mark
+      rows apply (a second marked must-have fails the gate); a blank beta or volatility on 005930 without a mark is the
+      pipeline, not the market.
+    - **An unconfirmed-split mark (`spNo`, #186) on a built-in that is not a must-have (since #208; Jack 12-07, answer 4:
+      "Yes for built-in stocks that aren't must-haves").** The old app treats it like
+      `pxBad`: no built-in values, beta and volatility left out, no 예시 가격 notice (`src/data.js` `mergeStocks`). The check
+      follows it: `example_price_stocks` expects no notice for such a stock while its price is today's, `risk_ready` never
+      picks it (so B안 and `pick_plain` swap it out, the note saying "공시로 확인하지 못한 분할 표시(spNo)"), and
+      `decomp_numbers` skips such a company as `src/corp.jsx` does. The limit of 3 counts it like a `pxBad` built-in, and the
+      run's note names each mark (warning title "발행 전 화면 검사 · 공시로 확인하지 못한 분할 내장 종목"). The gate only warns on
+      the mark (row 공시로 확인하지 못한 분할의 숫자 비움); the pipeline never marks a must-have stock.
+      **Must-have stocks keep the 11-28 rule** (Jack 12-07, answer 4: "Yes for built-in stocks that aren't must-haves.
+      Must-haves keep the 11-28 rule: an unconfirmed split on 삼성전자, NAVER or 카카오 stops the publish."). The must-haves
+      are the 11-28 rule's own list, `validate_data.KR_SPLIT_MUST`, which the check imports (never typed out): Jack's three
+      plus the gate's `MUST`, eight stocks today, all old-app built-ins: 005930 삼성전자, 035420 NAVER, 035720 카카오,
+      000660 SK하이닉스, 005380 현대차, 015760 한국전력, 105560 KB금융, 012450 한화에어로스페이스. It is the list of the gate row
+      필수 종목의 공시로 확인하지 못한 분할 and of the pipeline's `mark_split_nofile` and `kr_split_hide_guard`, which never mark
+      those stocks. Before the scenes, on fixed and real data alike, the check line `[필수 종목] 공시로 확인하지 못한 분할
+      표시(spNo)가 붙은 필수 종목이 없어요 …` fails if any of them carries `spNo` (`check_must_split`: `!! 필수 종목 분할 …` in
+      the log and a GitHub error naming the stock and its mark date), so the publish stops. The gate's stopping rows read
+      other records: 필수 종목의 공시로 확인하지 못한 분할 reads `splitsKr.nofile`, 분할 검사로 비운 종목 reads `splitBlank`; neither
+      reads `spNo` (the warning-only row 공시로 확인하지 못한 분할의 숫자 비움 does, and names it "필수 종목인데 spNo", but only
+      warns). So one shape is stopped only by this line: a must-have carrying `spNo`, its numbers kept, with no
+      `splitsKr.nofile` row: no gate row stops it, and main's check can pass it (#208 review: 카카오 marked that way, main
+      171 / 171, this check 171 / 172 on this line alone). The pipeline cannot make it, since it never marks a
+      must-have, so this is a second guard behind the gate. `pick_plain` never swaps a must-have away for `spNo` alone:
+      삼성전자's ordinary-stock scenes keep 삼성전자 and fail as on main. Only `pxBad` swaps it (Jack 11-27, answer 7); with both
+      marks the swap happens and the must-have line still fails. B안 (`pick_ready`, #200) still swaps a must-have carrying `spNo`
+      out of its four stocks (all four are must-haves), loudly; that day fails on the must-have line anyway. A failure here means something
+      marked a must-have even though the pipeline never does: find out what before anything else. If the split is real,
+      confirm the filing and add it to `KR_SPLIT_OVERRIDES` with its evidence, or fix the filing reader (see "Korean stock
+      splits" below).
     - `!! 확인 못 함` and `!! 알림` lines are on a green run, where nobody looks by default. The 09:13 morning check
       must report them to Jack: its instructions are extended for the warnings titled "발행 전 화면 검사 …" as an
       after-merge step of #106 (until that is done, nothing reads them).
@@ -1973,7 +2012,11 @@ App: 2.0 only, behind `src/v2/smallcfg.js` `SMALL_YIELD.on` and the copy `C.co.d
 PR of 2026-12-03** (Jack's answer 7: the label "소액주주 기준" and the line "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는
 1주당 배당금으로 계산했어요."): the 요약 배당 tile shows "배당수익률 {y} · {smallBasis}" with `smallLine` in the hidden-yield line's place, the 배당 tab the 소액주주
 dividend per share and yield labelled, 두 종목 비교 the yield labelled with the line (`company.js divSmallView`). Switch off, or on without
-the words, every screen renders exactly as without the fields (test). 종목 순위, 내 기준으로 찾기 and plans keep `dyt`. 예전 뱁새
+the words, every screen renders exactly as without the fields (test). 종목 순위, 내 기준으로 찾기 and plans keep `dyt`. So does the
+요약's 내 기준과 맞는 정도: since the #210 follow-up (#217; Jack 12-07, answer 8) a company the ranking counts whose page shows its 소액주주 yield keeps its 배당
+row at "–" with Jack's line (a 우선주 keeps only its own 우선주 line) "배당 순위는 모든 주주에게 똑같이 주는 배당으로 매겨요. 이 회사는 주주마다 배당금이 달라서 순위에 넣지 않았어요." once
+under the rows, in the card and its 8-card sheet (`company.js smallRowsBlank` · `fixnote.jsx SmallFitNote`; `tests/test_small_fit_line.py`,
+smoke_v2 `scene_small_fit`). 예전 뱁새
 shows no label (#183 review: its 배당수익률 is the report's own yield, never checked to be the 소액주주 rate).
 
 **관심 종목 follows the switch (since #206; Jack 2026-11-27, answer 14: "Yes, use the 소액주주 yield where it exists (관심 종목 배당수익률
@@ -3889,7 +3932,50 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     2.0 shows Jack's line in the places the price-history lines go, once per section (company page header in the 52주 bar's
     place when the 52주 range is blank; otherwise under each blanked number), the split's line winning on a stock with both
     marks; the old app shows "–" only and never fills the built-in beta or volatility. Per-share dividend history is guarded
-    separately by the dividend basis check (`dvWhy`, `divSt`). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
+    separately by the dividend basis check (`dvWhy`, `divSt`).
+    **Holdings** (Jack, 2026-12-03, answer 9 to PR #186 question 2: "yes, without the comma: "주식 수가 크게 바뀌었는데 공시로
+    확인하지 못한 종목 {n}개({종목명})는 빼고 계산했어요." Drop the comma in the matching 비워 두었어요 line too."): no `splits`
+    row is published for such an event, so 2.0's records stay on the old share count. A Korean holding whose records held shares
+    over the mark's day or over the day of any `splitsKr.nofile` entry of the stock (#213 follow-up, 2026-12-07: the mark exists
+    only for an event inside the price series, and only with the latest such day, so older events had no mark: 13 of the 15
+    entries on the 12-05 publish; `src/v2/spheld.js` `spDays` · `spHeldDays`, each day on its own; an entry's day is the one
+    `mark_split_nofile` gives the mark, its price day when that is later, else its date) (`heldOver`: the records dated before
+    that day, an undated 가진 종목 row on the day the portfolio was made, add up to at least half a 1/10,000 share; an unreadable
+    mark, or an entry with a code and an unreadable day, counts every holding of the stock, said in the console) has its value
+    and gain blanked: "–" in that number's own place (홈 가진 종목 and a 가진 종목 넣기 portfolio's
+    rows: the weight; a built portfolio's rows on 포트폴리오: the return; the company page's 내 포트폴리오 row: the value; #213
+    review, as `co.pxBadOne`), with `co.spNo` (now without the comma) under it. It is left out of every total that holds it (value, 원금 · 수익, 오늘, the KOSPI comparison, 내 수익 with its sales and dividends, 이번 주 정리) and named
+    with `missing.spNo` where the missing-stock line goes (홈 card, 오늘, 포트폴리오, 내 수익; 이번 주 정리 names it with its own
+    left-out line). Its weights wait as for a missing stock (the `missing.paused` line), and its row on 포트폴리오 (both kinds of
+    portfolio) carries the missing row's 포트폴리오에서 빼기 button (Jack, 2026-12-07, answer 3 on #213: "Keep the pause only if the
+    same PR adds the remove button to that row; the screen already promises it."). It is the same removal (`withRemoval`: the
+    holding, its purchases and its imported row go, its sales and dividends move to the portfolio's history, a removal mark and a
+    "뺌" change-log entry are kept); then the pause and both lines end (`missing.spNo` stays only for a sale kept in history, below)
+    and the totals are the portfolio's without it. 내 수익 keeps the stock left out and named while its history holds records that
+    held shares over the day (all or nothing per stock); with no sale or dividend nothing of it is left there. 포트폴리오's 내
+    포트폴리오 · 코스피 reads the same rule (#213 review, 2026-12-07: `spheld.js` `spSet` · `spStocks`, `track.js` `spOut` ·
+    `withoutAbsent`): after that tap or 종목 바꾸기's 빼기, a history entry held over the day stays out of the comparison with the
+    rest of the stock, `missing.spNo` keeps naming it on the card while the two boxes show (name only, one line with the held ones:
+    `tracking.jsx` `spLine`), and the notes under the boxes count only the records compared (#214's `deck.vsFlow` too: such a sale is no flow). Next (not built): typing the shares
+    held now ("지금 갖고 있는 주식 수", Jack 12-07) to bring the stock back. A holding bought only on or after that
+    day, or sold out before it, counts as before. Rare case (review 12-07): a stock sold after the day, taken out with 빼기, then bought
+    again after the day: the card's totals count the new position, while the comparison and 내 수익 still leave the stock out and the
+    `missing.spNo` line names it (it reads as if the totals left it out too). 내 수익 and 이번 주 정리 leave a stock out whole: when any set of its records
+    held shares over the day, every set of it leaves, including a position bought again after the day once the old one was taken
+    out (#213 review). 팔았어요's result card keeps its 산 가격보다 row with "–" for a sale dated on or after the day, the line under it.
+    The list is the one of the load on screen (`setNofile`, set by `src/v2/load.js` `resolveLoad` and `keepGlobals` like
+    `fix.js` `setEpsBasis`). A file without a readable list (no `splitsKr` or no `nofile`: an old file, or a day the Korean split step stopped and could not carry the last publish's record either (`kr_splits_step_carry`'s second fallback publishes `splitsKr {v, src: "err", rows}` with no `nofile`, or no `splitsKr`; the gate passes both and warns that day); or a `nofile` that is not a list, which the gate fails)
+    falls back to the marks alone, as before this follow-up, said in the console each time such a file is read (`[v2] data.json has no splitsKr …`; `resolveLoad` only, not when `keepGlobals` sets the on-screen load again):
+    with no list there is no stock to tie a blank to, and leaving every Korean holding out would put Jack's line on stocks that
+    had no such event. An entry with no code is skipped and counted in the console. **Entries that leave by age:** an entry
+    older than `KR_SPLIT_NOFILE_KEEP_DAYS` (3 years 40 days, 1,135 days; all 13 unmarked entries of the 12-05 publish) stays only
+    while each run judges it again from the DART cache. A run that does not (the Korean split step stopped and carried, the run
+    after a lost DART cache, a `KR_SPLIT_TAG` bump, the stock missing from that day's list) drops it, the gate's 이어짐 row counts
+    that as an age reason (no warning), and from that publish the holding counts at the old share count again, with no line,
+    until a later run brings the entry back. The no-list day above does the same to every unmarked entry at once (warned by the
+    gate that day; review S1). The app keeps nothing between loads, so closing this needs a pipeline change (keep
+    such entries regardless of age, or in the carry and on the no-list day), which is Jack's call.
+    The old app is unchanged (its holdings read the old count there as before). Gate row **공시로 확인하지 못한 분할의 숫자 비움 (spNo ·
     경고만)** warns when a mark, a blank or a date does not fit `nofile`, now also checking the windows against `pxDate`
     (review N5). Since 2026-12-03 the run blanks such a stock itself before writing (next bullet); a number still left in the
     file only warns here, with or without the record. Whether it should stop the publish is waiting for Jack's decision.
@@ -3988,15 +4074,196 @@ Appendix 1 line for it (`split applied` / `merge applied`).
 - **`splitsKr`** in data.json: `v` 2, `src` (dart · cache · off · err), `n`, `prev`, `new`, `rows` (receipts: code, date,
   ratio, kind split/merge/reduce/fixed, rcept_no, read from doc/cr/fixed, the three checks `{dl, shr, px, rule}` — six fields
   for a `SPLIT_OVERRIDES` correction), `wait`/`waitT`, `out`/`outN`, `fail`/`failN`, `held`/`heldN`, `diffNew`, `late`, `pend`,
-  `dq`, `fixed` (the Korean override rows), `calls`, `cap`, `seed`, `cand`, `seedErr`, `nofile`/`nofileN` (`out` and `nofile`
-  code `rc` since 2026-12-03). Stocks: `spNo` · `spNoF` (data.json and corp.json). Top level since 2026-12-03: `splitBlank`
-  (above).
-- **Not handled (known limits):** 무상증자 (bonus issues) and 주식배당 change the share count but are not splits, so a record
-  from before one still reads at the old count — 무상증자 is the next PR (Jack, 2026-11-27: "the next PR right after #186"); its
-  listing day does not move the base by the ratio (the 권리락 day does), so `kr_split_event` refuses it today, and the PR adds a
-  kind with the same three checks (권리락 base, listing-day share count, the 무상증자결정 filing) and the same rows and receipts.
+  `dq`, `fixed` (the Korean override rows), `calls` (the split loop's own, as before #205), `cap`, `seed`, `cand`, `seedErr`, `nofile`/`nofileN`
+  (`out` and `nofile` code `rc` since 2026-12-03),
+  and since #205 `bonus` (무상증자: `v` 1, `on`, `src`, `new` (only rows actually published in `splits` today), `held`/`heldN` `[code, A, r, off | tau | frac | rc | dup]`
+  (`odd` until 2026-12-03; `rc` and `dup` since 2026-12-04), `rec` (their receipts),
+  `out`/`outN` `[code, A, reason, B]`, `fail`/`failN`, `wait`, `late`, `calls` (the bonus loop's), `read {n, no}`, `pend` `[code, A, close, base, B, shares before, after, next
+  trading day, the one after]`, `seed`, `cand`). Stocks: `spNo` · `spNoF` (data.json and corp.json). Top level since 2026-12-03:
+  `splitBlank` (above).
+- **무상증자 (bonus issues, since #205 — Jack 2026-11-27, answer 11: "무상증자 is the next PR right after #186, not later"; answer 4's
+  three checks; reworked after review round 1).** A bonus issue moves the market on two days: on the **권리락 day A** (the trading
+  day before the 신주배정기준일; T+2 settlement, so a share bought on A gets no new shares) KRX lowers the base to the previous close ÷ m
+  with the listed share count unchanged, and on the **listing day B** (a few weeks later) the listed shares grow × m with the base
+  unchanged. `kr_split_event` (one day) never takes it. The pipeline pairs the two days (`kr_bonus_pairs`: A's base reset over 10%,
+  shares flat ± 1%; the first share jump over 10% within 60 trading days that fits A's ratio ± 2% — `KR_BONUS_MKT_TOL`; a share change
+  that does not fit, such as a 유무상증자's paid shares listing first, is skipped; a second base reset ends the search) from the KRX
+  lists (`kr_bonus_cands`), from the Daum rows already read for a share change (`kr_split_daum_cands(bonus=True)`; its listing day is
+  not held in `dq` as an open halted merge — the one change to #186's `dq`; a stock with a KRX bonus candidate is still read from Daum
+  for splits, and an error in the bonus pairing is caught per stock with a loud count line, so #186's split candidates and the rest of
+  `dq` are as on main) and from the seed `data/kr_bonus_seed.csv` (144 events with A from 2023-10-19, the price series' first day,
+  to 2026-11-27; Daum's unadjusted rows of all 2,475 Korean stocks, read once on 2026-11-28; the loader re-runs the rule on every line).
+  **Nothing that does not pair is silent** (review round 1, Fable S3): every run logs, with counts, the base resets that have no
+  listing yet (waiting, or a rights issue or 주식배당) and the share jumps that pair with nothing (rights listings, conversions); a jump
+  within 10% of the reset before it but outside the 2% band is logged loudly (`!! 한국 무상증자 (… ): … 짝이 안 된 것 n …`) — it may be a
+  무상증자: open its filing.
+  - **Three checks** (`kr_bonus_checks`, DART 무상증자결정 `fricDecsn` or the bonus part `fric_*` of a 유무상증자 `pifricDecsn`, final
+    corrected version, withdrawn ones dropped): `dl` the filing's 신주상장예정일 is B and its 신주배정기준일 makes A the 권리락 day
+    (A's next trading day ≤ 기준일 < the one after: 티엘비's 기준일 2026-07-20 follows the 07-17 holiday, so its 권리락 is 07-16);
+    `px` previous close ÷ A's base = m ± 1%; `shr` B's listed shares ÷ the day before = m ± 1%. **The three checks confirm m**, the
+    filing's company ratio 1 + new shares ÷ shares before (both from the filing; treasury shares count in "before") — **not** the
+    holder's ratio r = 1 + x (x = 1주당 신주배정 주식수) that the row carries. Treasury shares get no new shares, so KRX divides by m and
+    m ≤ r (대한제강 2026-01: x 0.6616554, r 1.6617, m 1.5000, KRX ÷ 1.4996; 코미코 2026-05: r 2, m 1.9640, ÷ 1.9634). **r is trusted
+    from the filing only within a bound** (review rounds 1 and 2, S1): the treasury share the filing's numbers imply, τ = 1 − (m − 1) ÷ x,
+    must be between 0 (`KR_BONUS_TAU_MIN` −1e-6, arithmetic only) and 5% (`KR_BONUS_TREASURY_MAX`; 14 of the 15 filings read are at
+    4.4% or less) for the event to be confirmed. Outside that it is held as `tau` (with the switch on too), logged loudly with x, the new
+    and the old share counts, m, τ and the filing number (`!! 한국 무상증자 — 세 확인은 맞는데 자기주식 몫이 …`) for a person to check the
+    company's treasury shares in its annual report: 대한제강 (τ 24.4%) is held this way, and so is a negative τ — a holder's ratio is
+    never below m, so a filing that writes x with too few decimals (알테오젠-like: x "0.3" while its counts and both market days say
+    ×1.34) has the wrong r. τ below 0 by more than the filing's own rounding of x (`kr_bonus_tau_floor`: half a unit of the last decimal
+    written) means the counts contradict x: `diff`. Held events (`tau`) are listed first in `bonus.held` and `bonus.rec`, so they never
+    drop out of the 30 kept. Tolerances from the 15
+    real filings read on 2026-11-28 (7 from the dividend proof's fixtures, 8 fetched, 19 DART calls in all): the base ratio ÷ m − 1 from
+    −0.575% (씨케이솔루션 2026-02-27, the KRX base 3,530 against 3,510) to +0.003%, 14 of 15 within 0.15%; the listing-day ratio ÷ m − 1
+    exactly 0 for 14, +0.661% for 씨케이솔루션 (107,725 treasury shares cancelled the day before the listing). A 단주 is paid in cash, so
+    the count can be a little under; none of the 15 was.
+  - **The row** is `[code, A, r]` with r the filing's exact 1 + x (rounded to 7 decimals, as the dividend proof does): a record dated
+    before A reads at quantity × r and price ÷ r (same won) and a record on or after A as it is — right for a share bought on A or
+    between A and B (it gets no new shares); the holder's entitlement is fixed on A even though the new shares list on B. Naver's adjusted
+    series also rescales the bars before A. **The row exists only once B has passed** (the share check needs B) and the next DART-on run
+    has asked: for those 2–4 weeks a holding bought before A reads the old count × the new-basis price (about −33% at ×1.5, −50% at ×2)
+    with no line — a question for Jack (PR #205, Q8c; still open when the switch went on on 2026-12-03). Receipt `[code, A, r, "bonus", rcept_no, fric | pifric,
+    {rule: "bonus", dx: A, dl: B, dr: 기준일, x, m, tau, px, shr}]`. Non-whole r (×1.3 · ×1.5) leaves part shares, which 팔았어요
+    takes in 1/10,000 shares (#186, tested with 99 × 1.3 and 7 × 1.6616554).
+  - **유무상증자**: only the bonus part is an event (`fric_*`); the paid part is a rights issue a holder may or may not take, so
+    whoever subscribed records it as a purchase (disc.json `issue` rights rows, `bonus: true`, are a filing card only and never
+    change a share count, so nothing is counted twice). When the paid part's 권리락 falls on the same day as the bonus one, the base
+    reflects both and `px` does not fit: no row. A subscription recorded on or after A is not scaled, although the paid shares of
+    이노스페이스 2025-11 did receive bonus shares (the bonus 기준일 came before they listed) — record a subscription on its payment day.
+  - **Switch `KR_BONUS_ROWS_ON` (True since 2026-12-03, PR #205; Jack's answer 8 approved the 기록 line).** Every confirmed
+    event becomes a row `[code, A, r]` in `splits`, with its receipt (kind `bonus`) in `splitsKr.rows`. The 2.0 기록 sheet tells a
+    무상증자 row from a split by that receipt (`src/v2/splitline.js`: same code, date and ratio, kind `bonus`) and shows `C.rec.bonus`,
+    Jack's words of 2026-12-03 (answer 8): "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰
+    계산했어요." ({date} = A in `rec.split`'s form, {x} = r − 1 with at most two decimals: 0.3 for ×1.3, 1 for ×2). It never says
+    "1주가 …주로 나뉘었어요" for a bonus row; a split or merge keeps `rec.split` / `rec.merge`. The old app (`baepsae.html`) never
+    reads `splits`, so it shows no line and no adjustment for a 무상증자 (as for every split). **To turn it off:** set
+    `KR_BONUS_ROWS_ON = False` in `fetch_data.py` (a PR). New confirmations are then held in `bonus.held` (`off`) with their
+    receipts in `bonus.rec`, no DART call is lost (verdicts stay cached), but **rows already published stay** (a published split
+    row is never dropped: the FAIL row **주식 분할 목록 변화** fails on a vanished row), and the gate warns every day
+    "!! 스위치가 꺼졌는데 실린 무상증자 줄 n" on **한국 주식 분할 (splitsKr · 경고만)**. To take a published bonus row out, add it
+    to `SPLIT_OVERRIDES` with ratio `None` and the reason (the fixed table; the gate's change row only warns "고정 표가 뺌", and
+    the app takes the stored split out with `rec.splitFixed`). `tests/test_kr_bonus.py` pins it ON (`test_switch_pinned_on_with_jacks_bonus_line`)
+    and tests the off path with a monkeypatch.
+  - **Ratios that are not clean fractions (Jack 2026-12-03, answer 3: "yes" — asked: "may the '주식 분할 목록 (splits)' FAIL row
+    accept an exact 무상증자 ratio that the three checks confirm, e.g. 대한제강 ×1.6616554, 폰드그룹 ×1.780175?")** are rows too
+    (no more `odd`). The FAIL row **주식 분할 목록 (splits)** still refuses a ratio whose reduced fraction has min(p, q) > 20
+    (`simple_ratio`, not changed), with one narrow exception (`validate_data.kr_bonus_exact`): a Korean code whose row has exactly
+    one receipt in `splitsKr.rows` (same code and date), of kind `bonus`, that passes the bonus three checks `kr_bonus_receipt_ok`
+    (automatic τ bound, 5%), with the same ratio (`same_ratio`). A split receipt, no receipt, a receipt only in `bonus.rec`, two
+    receipts, a different ratio or date, a receipt that fails a check, τ over 5%, a US code, or an error while reading the
+    receipts: the row fails as before (`tests/test_kr_bonus_on.py`). On the 11-28 data this lets 폰드그룹 ×1.780175 through;
+    대한제강 ×1.6616554 stays held as `tau` (τ 24.4%) for a person, as before. Listed under 안전 규칙 변경 in PR #205.
+    On the first publish after switch-on, **주식 분할 목록 변화 (직전 발행본과)** warns "새 줄 정수 아닌 배율 n" for the non-whole
+    rows (×1.3, ×1.5, ×1.780175 …): expected, warning-only, it clears the next day.
+  - **No confirming filing** (a rights issue or 주식배당 that looks like a bonus, no decision, or one that does not fit): no row, the
+    numbers are not blanked, and it never enters `nofile`, `runNew` or the must-have row (that would make a publish stop stricter —
+    Jack's call); it is logged loudly with counts by reason (`!! 한국 무상증자 — 공시로 확인하지 못한 권리락 …`) and listed in
+    `bonus.out` as `[code, A, reason, B]`. A DART error, timeout or throttling is never a "no" (`bonus.fail`, nothing cached, kept in
+    `bonus.pend`). A missing field in DART's answer is `unread` (asked again every 30 days), never "no new shares" (review round 1, S5);
+    only a field written "-" means the class gets none.
+  - **DART calls**: list.json B001 (≤ 2 pages) + fricDecsn and/or pifricDecsn, usually 2 a candidate (`KR_BONUS_ONE_MAX` 4), cache
+    entry `{corp}|krbonus|v1|{A}` (a preferred share: `|{code}`, read from the 기타주식 fields). It reuses the dividend proof's filing
+    reader (`dvwhy_filings`, `dvwhy_drop_withdrawn`, the same r = 1 + x reading as `parse_dvwhy_bonus`) and the same client and cache
+    file, but not its cache entry, which does not keep the listing date or the share counts. **The split loop is exactly #186's** (review
+    round 1, B1: a reserve for bonus lookups cut the split verdicts a run sees and so weakened the FAIL row "한 실행에 새로 생긴 …
+    (16건 이상이면 실패)"): it may use all 50, and the bonus loop uses only the calls it leaves (`splitsKr.calls` is the split loop's
+    own, as before; `bonus.calls` the rest; a `late` candidate holds nothing). On the 11-28 data with every DART answer "없음" (the
+    reviewer's simulation), `runNew` and `nofile` are identical to main's run by run (run 1: 26 on both), the split backfill takes the
+    same 24 runs, and the bonus lookups get 6–7 calls a run meanwhile. With 2 calls a split lookup and 2–3 a bonus lookup the split seed
+    is all asked by the 31st DART-on run (as on main) and the bonus seed by the 33rd. Re-asks follow #186's rules (a "no" after 14
+    days while the listing is under 120 days old; `unread` · `pages` every 30 days, and only behind every candidate never asked).
+  - **Errors stay inside the bonus step**: if it stops on an error of ours, the split step goes on as usual, today's KRX and Daum
+    bonus candidates and the previous publish's are carried in `bonus.pend` (`bonus.src` err, loud log line), and the calls it made
+    before stopping are counted in `bonus.calls`.
+  - **If the whole Korean step and then its carry stop** (fresh-eyes review 2026-12-04, N2): main's last fallback,
+    `kr_splits_step_carry`, used to write no `splitsKr` at all. Since #205 that would stop the publish: the FAIL row **주식 분할
+    목록 (splits)** accepts a non-clean bonus ratio (폰드그룹 ×1.780175) only with its receipt in `splitsKr.rows`, and the row stays in
+    `splits` (the US step carries every published row). Now that fallback writes `splitsKr` = `{v: 2, src: "err", rows}` with the
+    previous publish's receipts of the Korean rows still in today's `splits` (same code, date and ratio; `kr_splits_salvage`, the
+    shape `kr_prev_splits` keeps), loudly (`!! 한국 주식 분할: 지난 발행본의 splitsKr 을 잇지도 못했어요 — 오늘 splitsKr 에는 … 영수증 n건만
+    실어요`). The gate is not changed and checks those receipts as usual. With no `nofile` field, everything else is as on a day
+    without `splitsKr`: main blanks numbers from the previous publish's `nofile` list, the two nofile FAIL rows pass ("확인할 목록이
+    없어요"), and candidates (`pend`, `dq`, `bonus.pend`) are not carried that day; **한국 주식 분할 (splitsKr · 경고만)** warns
+    "!! 확인하다 오류로 멈춰 지난 줄만 이었어요" (and "영수증 없는 한국 줄" for any row whose receipt could not be carried), and
+    **공시로 확인하지 못한 분할 기록 이어짐** warns that today's file has no `nofile` list. As after any day without `splitsKr`, the next
+    run starts without this publish's `nofile` list and queues: seed events are judged again from the cached verdicts, others come
+    back only when they are found again.
+    **Residual risk:** if the previous publish's `splitsKr.rows` cannot be read at all (`kr_prev_splits` itself fails), no receipt
+    can be carried and the 폰드그룹 row stops the publish on **주식 분할 목록 (splits)**. On the normal error path that same failure
+    already drops every Korean row and stops the publish on **주식 분할 목록 변화** (a stop that existed before #205). The way out is a
+    code fix in a PR (the reader, or the data that broke it), never a looser gate.
+  - **Publishing a held `tau` event (대한제강 ×1.6616554) after a person checks it** (review N6): there is no table or switch for it
+    today. `SPLIT_OVERRIDES` and `KR_SPLIT_OVERRIDES` add a Korean row only with `KR_SPLIT_OVERRIDE_EVIDENCE` that passes the **split**
+    three checks (`kr_split_override_checks` → `kr_split_checks`: the filing's listing day must be the row's date and the base ratio
+    must be r ± 1%). A bonus row's date is A, not B, and 대한제강's base ratio is m (×1.4996), 10% under r: it fails on either date
+    (`date` on A, `px` on B — checked on its real numbers, 2026-12-04). And the FAIL row **주식 분할 목록 (splits)** accepts the
+    non-clean ×1.6616554 only through a bonus receipt with τ ≤ 5% (answer 3's exception). So once a person has confirmed the treasury
+    shares (사업보고서: about 24.4% of the shares before the issue), publishing it needs a code change (for example a checked-bonus
+    table the bonus loop accepts with the τ the person verified) **and** a gate change to accept its receipt above 5%. That widens
+    what a FAIL row accepts — category 2: ask Jack first. Until then it stays held (loud every run, first in `bonus.held`), and a
+    대한제강 record dated before 2026-01-05 reads at the old count against the new-basis price.
+  - **Gate**: a bonus receipt (kind `bonus`) in `splitsKr.rows` is read only by the bonus three checks (`kr_split_receipt_ok` sends
+    it to `kr_bonus_receipt_ok`, 2026-12-03) — the split rule (dl = the row's date) never fits a bonus row, whose date is A and whose
+    `dl` is B. That is what the warning row, #211's new-row check `kr_split_new_bad` and #211's pipeline re-check
+    `kr_split_rc_pass` (→ `kr_bonus_rc_pass`, its own code, the gate's numbers) all use: without it #211 would have refused every
+    bonus row as `rc` and blanked the stock (the merged branch did exactly that before the fix). Split and merge receipts keep
+    #186's rule exactly. The one FAIL-row change is answer 3's narrow exception (above).
+    **The pipeline judges the receipt it publishes** (fresh-eyes review 2026-12-04, N1): `kr_bonus_checks` compares unrounded m, τ
+    and the two market ratios, but the receipt carries them rounded to 6 decimals, and at an edge the gate can refuse what the loop
+    confirmed (τ exactly 5% with an x of 7 decimals: m 1.475000095 is stored 1.475, the gate's τ 5.00002%; m 1.1000001 stored 1.1;
+    a base ratio 0.99996% from m that is 1.00000…% from the stored m). So `_kr_bonus_fields` builds the receipt first and checks it
+    with `kr_bonus_rc_pass` (the gate's line) before the event becomes a row. A receipt that fails is **held as `rc`**: no row, the
+    numbers are not blanked (like every other hold: the row never existed), it is logged loudly with x, m, τ as the gate computes
+    it, both ratios, the three dates and the filing number (`!! 한국 무상증자 — 세 확인은 맞았는데 싣는 영수증 … 싣지 않은 것 n`), the
+    receipt goes to `bonus.rec` (the warning row then warns on it: it does not fit), and a candidate that is not from the seed stays
+    in `bonus.pend`, so a later run asks again (the seed gives its own events every run). Nothing becomes a row the gate would refuse.
+    **#211's final re-check stays as a guard**: if it still refuses a bonus row (it cannot today — the same function on the same
+    receipt — unless the receipt and the row's ratio differ or the check errors), the row is not published, the event goes to
+    `nofile` (code `rc`, date A), the stock's numbers are blanked and `splitBlank` records it, as for a split (a must-have stock or
+    more than 5 stops the publish); since 2026-12-04 (review S1) it is also written to `bonus.held` as `rc` with its receipt, taken
+    out of `bonus.new`, and a non-seed candidate under 120 days old goes back to `bonus.pend` (the bonus queue: 9 fields, not the
+    split one), so the next run asks it again — before, it stayed in `nofile` with an empty queue and never came back unless the
+    seed had it. **A split row on the same code and day wins** (review N3): the bonus row is not added, only receipts of the bonus
+    rows actually added go into `splitsKr.rows` (before, the bonus receipt replaced the split row's receipt and #211 could refuse a
+    good split row and blank the stock), and the bonus event is written to `bonus.held` as `dup` with a loud line
+    (`!! 한국 무상증자 — 같은 종목 · 같은 날의 분할 줄이 있어 싣지 않은 무상증자 n`) for a person; it is not queued (the published
+    split row keeps `_kr_bonus_todo` from asking it again).
+    **한국 주식 분할 (splitsKr · 경고만)** also reads `splitsKr.bonus` and warns on: a lookup failure; an event no filing confirms whose
+    listing day is in the last 30 days; a malformed record or `src` err; a receipt in `bonus.rec` missing a check or not fitting
+    (`kr_bonus_receipt_ok`, the gate's own copy of the thresholds: record date within 15 days of A, the longest KRX closure being 추석
+    2017 at 11; τ from 0 to 5%, or anything for one held as `tau`); a malformed bonus row (counted, never a crash of the row); and a
+    bonus receipt in `splitsKr.rows` while the switch is off.
+    Held events (`off`, `tau`, `rc`, `dup`; `odd` before 2026-12-03) are a note (an `rc` one also warns, because its receipt does not
+    fit). New warning-only row **이 실행에 새로 물은 무상증자 판정 대부분이 확인되지 않음 (3건 이상 ·
+    80% 이상 · 경고만)** (`splitsKr.bonus.read`, the bonus copy of #186's row; the pipeline also logs it loudly with a GitHub warning).
+    Its minimum is 3, not #186's 8 (review round 2, S3): while the split backfill runs, a run has 6–7 bonus calls, so 3–4 fresh bonus
+    verdicts, and with 8 the row could never fire during the backfill, when nearly every seed event is judged. Bonus pairs are tight, so
+    a run where every fresh verdict is "no" is rare unless the reader broke; all 15 real filings confirm.
+  - **On the 11-28 data, offline** (the fresh data-branch copy, pxDate 11-27; DART answered from the 15 real filings, every other
+    company unreachable, so it waits): run 1 confirms all 15 (32 calls); with the switch OFF none is a row (14 `off`, 1 `tau`);
+    with it ON (since 2026-12-03) 14 become rows (현대글로비스 2024-07-12 ×2, 알테오젠 2026-08-05 ×1.3, 가온전선 2026-06-30 ×1.8,
+    엘앤씨바이오, 티엘비, 코미코, 대동금속, 씨케이솔루션 ×3, 이노스페이스 ×1.5 and ×1.2, 퓨쳐켐 ×1.2, 아이퀘스트, 티이엠씨, and 폰드그룹
+    2026-01-02 ×1.780175 under answer 3), 대한제강 stays `tau`, none is held or refused as `rc`, and run 2 makes no calls.
+  - **#186's 32 non-whole seed events**: none is a 무상증자 this PR confirms — a bonus never moves the base and the share count on
+    the same day, which #186's rule needs. The 2.5 · 0.4 ones are par-value changes (200 ↔ 500원) and 5/6 · 3/4 ones reductions or
+    company splits; the four bonus-like ratios (156100 2016-11-30 ×9/8, 197140 2018-09-07 ×9/8, 007120 2019-05-17 ×5/4 — a trading
+    halt across the 권리락 and the listing — and 270660 2021-07-28 ×7/6) are older than the price series and stay "without a filing".
+- **Not handled (known limits):** 주식배당 (a stock dividend: its 배당락 and listing are months apart and it has no 무상증자 filing),
+  and a 무상증자 of 10% or less (0.1주 a share: inside the pipeline's same-count band, like everywhere else), so a record from before
+  one still reads at the old count; a 무상증자 during a trading halt, whose base and share count move on the same day (#186's split
+  rule takes it, finds no split decision and blanks it with Jack's line); a 무상증자 whose listing comes more than 39 trading days
+  after its 권리락 is found only by the seed (Daum reads 40 rows); between A and B no row exists yet (above, Q8c); a 무상증자 held
+  as `tau` (대한제강) until a person checks it (and no path yet to publish it after the check: above, N6) or as `rc` / `dup`.
+  Recorded after the fresh-eyes review (2026-12-04, not fixed in #205): between A and B, KRX Marcap's `cap` is A's ex price × the
+  old share count, so the market cap reads about 1/m low until B (half for ×2); the weekly view's last-week close across A is not
+  adjusted, so it shows a drop of about 1 − 1/m that is not real; a 무상증자 of 10% or less is never handled (above); and if
+  `splitsKr` is missing or lacks the row's bonus receipt, the 2.0 기록 sheet cannot tell a bonus row from a split and shows the
+  split line ("1주가 …주로 나뉘었어요") for it (review N4 — the numbers are right, the words are not).
   KONEX before 2026-11-23 (not in Daum); a Korean record bought before a split that no filing confirms still reads at the old
-  count (its numbers are blanked, the holding is not); events whose checks disagree or whose document DART does not serve
+  count (since 2026-12-03 2.0 blanks such a holding's value and gain and leaves it out of the totals, named: "A split without a
+  filing", Holdings; the records are not moved, and the holding counts again at the old count once the mark is gone: when the
+  event leaves the price series, about 3 years 40 days, unless a filing or an override row confirms it first; the old app is
+  unchanged); events whose checks disagree or whose document DART does not serve
   (named in `out`; a person can add an override row with the evidence).
 - **To add or correct a Korean row:** a hand-checked row whose two sources a person confirmed (for example a decision whose
   document DART does not serve) goes into `KR_SPLIT_OVERRIDES` (add only, with the evidence in its note; receipt

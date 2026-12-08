@@ -1,0 +1,231 @@
+{
+ "_why": "TPC로보틱스 (048770), the one company the data marks as a 차등배당 payer on the 2026-12-04 publish (data branch 1c211616, data.json divSmall.on): its data.json row and corp.json row exactly as published, frozen for tests/test_small_fit_line.py (the real shape: dyt blank, dps 10, dytSmall 0.25, dvLine 3).",
+ "pxDate": "2026-12-04",
+ "divSmall": {
+  "v": 1,
+  "cand": 16,
+  "on": {
+   "048770": {
+    "nk": "TPC로보틱스",
+    "d": 10,
+    "y": 0.25,
+    "how": "cnt",
+    "rc": "20260319000001",
+    "q": "당기 회사는 총발행주식수 15,697,991주 중 최대주주 및 특수관계자 보유 주식 7,910,787주를 제외한 일반 및 소액주주 보유 주식 7,787,204주에 대하여 차등배당을 진행할 예정입니다."
+   }
+  },
+  "no": {
+   "000480": "nodiff",
+   "000850": "nodiff",
+   "001720": "nf",
+   "002310": "nodiff",
+   "030610": "blk",
+   "067900": "raw",
+   "076340": "nodiff",
+   "101930": "ev",
+   "114840": "nodiff",
+   "119610": "blk",
+   "241690": "nofig",
+   "290650": "ev",
+   "337930": "nodiff",
+   "462520": "shr",
+   "478560": "nodiff"
+  },
+  "fail": {},
+  "read": 0
+ },
+ "data": {
+  "t": "048770",
+  "nk": "TPC로보틱스",
+  "ne": "TPC로보틱스",
+  "cls": "kr",
+  "s": "machine",
+  "price": 3975.0,
+  "vol": 80.1,
+  "beta": 0.72,
+  "al": 11.3,
+  "betaSE": 0.0736,
+  "betaN": 756,
+  "cap": 0.062,
+  "val": 15.6,
+  "lo": 2020.0,
+  "hi": 9370.0,
+  "d1": -6.8,
+  "val20": 12.1,
+  "etf": false,
+  "shr": 15697991,
+  "r1": 32.9,
+  "r3": 24.2,
+  "r36": 24.0,
+  "sh": 0.04,
+  "mdd": -74.1,
+  "hit": 39,
+  "mom": 96.8,
+  "dk": "일반 목적용 기계 제조업 · 주요제품: 구동기기(실린더), 방향제어기(밸브) · KOSDAQ 상장 · 시가총액 624억원",
+  "dps": 10.0,
+  "dps3": [
+   10.0,
+   10.0,
+   25.0
+  ],
+  "dy": 0.4,
+  "fy": 2025,
+  "debt": 185.0,
+  "roe": -7.1,
+  "opm": -2.7,
+  "g3": 0.1,
+  "eps": 79.0,
+  "per": 50.3,
+  "bps": 2325.0,
+  "pbr": 1.71,
+  "dvLine": 3,
+  "dps3a": [
+   null,
+   null,
+   null
+  ],
+  "dpsF": [
+   null,
+   null,
+   null
+  ],
+  "divSt": "nd",
+  "dpsSmall": 10,
+  "dytSmall": 0.25,
+  "ind": "machinery",
+  "indName": "기계",
+  "pz": 67,
+  "vz": 23,
+  "mz": 96,
+  "qz": 23,
+  "lz": 13,
+  "c1w": 4350.0
+ },
+ "corp": {
+  "t": "048770",
+  "nk": "TPC로보틱스",
+  "s": "machine",
+  "price": 3975.0,
+  "cap": 0.062,
+  "per": 50.3,
+  "pbr": 1.71,
+  "eps": 79.0,
+  "bps": 2325.0,
+  "dy": 0.4,
+  "dps": 10.0,
+  "fy": 2025,
+  "roe": -7.1,
+  "opm": -2.7,
+  "g3": 0.1,
+  "debt": 185.0,
+  "beta": 0.72,
+  "vol": 80.1,
+  "lo": 2020.0,
+  "hi": 9370.0,
+  "rev": [
+   863.3,
+   864.4,
+   861.8
+  ],
+  "op": [
+   -23.0,
+   -24.8,
+   -51.6
+  ],
+  "ni": [
+   -25.2,
+   -47.9,
+   -71.3
+  ],
+  "eq": 374.0,
+  "shm": 15.7,
+  "r1": 32.9,
+  "r3": 24.2,
+  "r36": 24.0,
+  "dps3": [
+   10.0,
+   10.0,
+   25.0
+  ],
+  "pz": 67,
+  "vz": 23,
+  "mz": 96,
+  "qz": 23,
+  "lz": 13,
+  "sh": 0.04,
+  "mdd": -74.1,
+  "bq": "2026.3Q",
+  "nio3": [
+   -25.7,
+   -49.0,
+   -71.6
+  ],
+  "flSrc": {
+   "icr": "cf"
+  },
+  "fl": {
+   "icr": 0.8,
+   "l3": 1
+  },
+  "flRan": [
+   "cr",
+   "icr",
+   "l3"
+  ],
+  "dps3a": [
+   null,
+   null,
+   null
+  ],
+  "dpsF": [
+   null,
+   null,
+   null
+  ],
+  "divSt": "nd",
+  "betaSE": 0.0736,
+  "betaN": 756,
+  "cash3": [
+   0.78,
+   1.57,
+   3.92
+  ],
+  "eps3r": [
+   -163.0,
+   -312.0,
+   -456.0
+  ],
+  "epsNi3": [
+   -25.18,
+   -47.93,
+   -71.29
+  ],
+  "epsB": "연결",
+  "dpsSmall": 10,
+  "dytSmall": 0.25,
+  "roeIn": {
+   "ni": -25.7,
+   "eq": 363.8,
+   "b": "o",
+   "p": "fy"
+  },
+  "epsIn": {
+   "ni": 12.4,
+   "b": "o",
+   "p": "ttm",
+   "sh": 15697991,
+   "how": "code"
+  },
+  "epsFy": -164.0,
+  "epsRep": -163.0,
+  "bpsIn": {
+   "eq": 364.9,
+   "b": "o",
+   "sh": 15697991,
+   "how": "code",
+   "p": "ttm"
+  },
+  "evR": 0.62,
+  "dcfReady": true
+ }
+}
