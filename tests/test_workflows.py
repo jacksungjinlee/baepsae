@@ -355,12 +355,85 @@ def test_deploy_waits_for_the_data_step_result_instead_of_skipping(tmp_path):
     assert "::warning title=배포 판단 · 단계 결과 못 읽음::" in out and "!! " in out
 
 
-def test_deploy_reads_pending_until_the_update_job_and_step_are_final():
-    jq = steps(load("deploy.yml"), "decide")[0]["run"]
-    # update job 이 안 보이거나 · 끝나지 않았거나 · 단계 목록이 비었거나 · 그 단계 결과가 null 이면 pending
-    for part in ('if length == 0 then "pending"', '.status != "completed"', '((.steps // []) | length) == 0',
-                 '(.conclusion // "pending")', 'first // "none"'):
-        assert part in jq, part
+def _jobs(update=None, steps=None):
+    """데이터 실행의 jobs 응답 (실제 모양을 줄인 것). update=None 이면 update job 이 아직 안 보여요."""
+    jobs = [{"name": "check", "status": "completed", "conclusion": "success",
+             "steps": [{"name": "Set up job", "status": "completed", "conclusion": "success"}]}]
+    if update is not None:
+        status, conclusion = update
+        jobs.append({"name": "update", "status": status, "conclusion": conclusion, "steps": steps or []})
+    return {"total_count": len(jobs), "jobs": jobs}
+
+
+def _step(conclusion, name="data 브랜치에 올리기"):
+    return [{"name": "Set up job", "status": "completed", "conclusion": "success"},
+            {"name": name, "status": "completed" if conclusion else "in_progress", "conclusion": conclusion}]
+
+
+def _decide_jq(tmp_path, answers, tries="12"):
+    """'배포할지 정하기' 를 가짜 gh 로 돌리되, jobs 질문에는 deploy.yml 의 --jq 필터를 진짜 jq 로 answers 에 차례로 적용해요
+    (끝나면 마지막 것을 되풀이 · "FAIL" 은 gh 가 실패한 것). 필터가 실제 응답 모양을 어떻게 읽는지까지 봐요."""
+    step = steps(load("deploy.yml"), "decide")[0]
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(parents=True, exist_ok=True)
+    for i, a in enumerate(answers, 1):
+        (tmp_path / f"jobs{i}.json").write_text(a if a == "FAIL" else json.dumps(a, ensure_ascii=False), encoding="utf-8")
+    cnt = tmp_path / "count.txt"
+    cnt.write_text("0")
+    gh = bin_ / "gh"
+    gh.write_text("#!/bin/bash\n"
+                  'case "$*" in\n'
+                  '  *"/pages --jq .build_type"*) echo "workflow" ;;\n'
+                  f'  *"/jobs --jq"*) n=$(cat "{cnt}"); n=$((n+1)); echo "$n" > "{cnt}"; '
+                  f'f="{tmp_path}/jobs$n.json"; [ -f "$f" ] || f="{tmp_path}/jobs{len(answers)}.json"; '
+                  '[ "$(cat "$f")" = "FAIL" ] && { echo "gh: HTTP 502" >&2; exit 1; }; '
+                  '[ "$3" = "--jq" ] || exit 8; jq -r "$4" "$f" ;;\n'
+                  '  *) echo "unexpected gh $*" >&2; exit 9 ;;\n'
+                  "esac\n")
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    out = tmp_path / "out.txt"
+    out.write_text("")
+    env = {"PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_REF": "refs/heads/main", "GITHUB_REF_NAME": "main",
+           "GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(out), "EVENT": "workflow_run", "RUN_ID": "5",
+           "RUN_CONCLUSION": "success", "DEPLOY_STEP_WAIT": "0", "DEPLOY_STEP_TRIES": tries}
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
+    lines = out.read_text().split()
+    return r.returncode, (lines[-1] if lines else None), r.stdout, int(cnt.read_text())
+
+
+def test_deploy_reads_the_real_jobs_answer_shapes(tmp_path):
+    assert subprocess.run(["jq", "--version"], capture_output=True).returncode == 0   # GitHub 러너에는 jq 가 있어요
+    publish = _jobs(("completed", "success"), _step("success"))                         # 48098518203 (발행)
+    dry = _jobs(("completed", "success"), _step("skipped"))                             # 48098865533 (시험 실행)
+    skiprun = _jobs(("completed", "skipped"))                                           # 48059305094 (이미 발행 · update 통째로 건너뜀)
+    warn = "::warning title=배포 판단 · 단계 결과 못 읽음::"
+    # 끝난 실행은 한 번 묻고 끝나요: 발행 → 배포 · 시험 실행 → 안 함 · 이미 발행돼 건너뛴 실행 → 안 함 (기다리지도, 경고하지도 않아요)
+    for name, ans, want in (("pub", publish, "go=true"), ("dry", dry, "go=false"), ("skip", skiprun, "go=false")):
+        rc, go, out, n = _decide_jq(tmp_path / name, [ans])
+        assert (rc, go, n) == (0, want, 1), name
+        assert warn not in out and "다시 물어요" not in out, name
+    # 아직 다 안 보이는 모양은 pending: update job 없음 · 진행 중 · (건너뛰지 않았는데) 단계 목록이 빔 ·
+    # 그 단계가 목록에 없음 · 그 단계 결과가 null · gh 실패 → 다시 묻고, 다음 답이 발행이면 배포해요
+    lagging = {
+        "no_update_job": _jobs(None),
+        "in_progress": _jobs(("in_progress", None), _step(None)),
+        "empty_steps": _jobs(("completed", "success")),
+        "step_not_listed": _jobs(("completed", "success"), _step("success", name="발행 관문")),
+        "step_null": _jobs(("completed", "success"), _step(None)),
+        "gh_failed": "FAIL",
+    }
+    for name, ans in lagging.items():
+        rc, go, out, n = _decide_jq(tmp_path / name, [ans, publish])
+        assert (rc, go, n) == (0, "go=true", 2), name
+        assert "다시 물어요" in out and warn not in out, name
+        rc, go, out, n = _decide_jq(tmp_path / (name + "_dry"), [ans, ans, dry])
+        assert (rc, go, n) == (0, "go=false", 3), name
+    # 끝까지 못 읽으면 크게 알리고 배포해요 · 마지막 질문 뒤에는 "다시 물어요" 라고 하지 않아요
+    rc, go, out, n = _decide_jq(tmp_path / "never", [_jobs(("completed", "success"))], tries="3")
+    assert (rc, go, n) == (0, "go=true", 3) and warn in out
+    assert out.count("다시 물어요") == 2
+    rc, go, out, n = _decide_jq(tmp_path / "never_gh", ["FAIL"], tries="3")
+    assert (rc, go, n) == (0, "go=true", 3) and warn in out and out.count("묻지 못했어요") == 3
 
 
 def test_deploy_reads_the_step_that_really_wrote_the_data_branch():
