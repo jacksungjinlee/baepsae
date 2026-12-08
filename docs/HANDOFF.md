@@ -7,8 +7,36 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
 
-**19 hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm`, 2026-12-09; #227; pipeline table + new test + RUNBOOK, no screen,
-wording or gate change; live from the next publish once merged):** the 12-08 price-and-filing check (the price-jump screen behind Jack's
+**Older 무상증자 back to 2016 (branch `claude/kr-bonus-seed-2016`, 2026-12-09, #229; a new seed file, a new tool, a carry fix and a
+queue-order change in `fetch_data.py`, tests, RUNBOOK; no screen change, no gate change, no new wording; waits for Jack's answer to
+question 10 of the 12-09 update and merges right after #228 if he says yes to both; live from the first publish after it merges):**
+#223's end-to-end check found one holding still on the old count, 270660 에브리봇 bought before its 2022-09-06 ×2 무상증자, because the
+bonus seed started on 2023-10-19. `tools/kr_bonus_seed.py` (new) runs the pipeline's own `kr_bonus_pairs` once on Daum's unadjusted
+daily rows of every Korean stock in the publishes it is given (KONEX left out: not in Daum), and leaves out pairs more than 30 trading
+days apart (loudly; 090370 2016-11-01 was one). Run on 2026-12-09 (KST) for the union of the 15 publishes from 11-21 to 12-09 (2,521
+stocks, one request each, at most 2 a second) it found 438 events in 393 stocks with A from 2016-01-01 to 2023-10-18, now
+`data/kr_bonus_seed_2016.csv`, read with the first seed by `load_kr_bonus_seeds` (the first file and its 144-line test are unchanged).
+Checks: DART on 10 old events picked by hand (21 calls): 9 confirmed, 060250 held as `tau` (τ 6.0%); Yahoo's split records have 433
+of the 438 on the same day (390 with the same ratio, 43 with Yahoo's holder ratio 2–10% above the market's, the treasury-share effect).
+**About 40 of the 438 (9%) will be held, not confirmed:** Daum's share ratio against Yahoo's holder ratio implies a treasury share τ
+above 5% (5.4–18.6%; e.g. 181710 NHN 2021-12-29 about 8%, 003690 코리안리 2022-12-12 about 15%, 052460 about 19%), so DART will
+answer `tau` → `bheld`, cached, on the hold list until a person checks it and Jack approves the code and gate change that publishing
+it needs (RUNBOOK N6, category 2); a holding bought before one of them stays left out under the screen's "공시로 확인하지 못한" line,
+which is inaccurate for them. That is question 10. On a rebuild of the 12-09 publish (DART off): the hold list goes from 538 entries in
+410 stocks (bwait 135) on main to 964 in 721 (bwait 561: the 426 new events of stocks in that publish); the gate gives no new FAIL
+or WARN (only the hold row's counts change, PASS on both); through 2.0's own modules a 270660 holding bought 2022-09-05 is left out
+with #213's line, one bought 2022-09-06 is unchanged. **DART order:** the first seed's events now all go before the 2016 seed's
+(positions 0–134 of 561 on the 12-09 data; before, half sat after 243). **Carry fixes:** a 무상증자 seed file that cannot be read
+carries the previous publish's bonus-side hold entries (`holdErr`, a loud line), and every carried bonus-side entry now drops only on
+a row of its own day (on a carry day, 002900's carried 2023-05-31 무상증자 entry was dropped by its 2023-05-22 merge row). **Cost (DART pace):** the bonus loop gets
+6–8 of the 50 calls a run while the split backlog lasts (385 waiting on 12-09), more after; the queue goes from 135 to 561, about 40
+DART-on runs instead of about 18, unless #228's own budget lands. RUNBOOK 'Korean stock splits' → 무상증자 → **The 2016 seed**.
+**Next (not in this PR):** the split seed failing to load still drops its `wait` entries from the hold list (same gap, split side);
+200230 텔콘RF제약 2025-08-22 ×3 for the first seed; widen detection to spin-offs and to 무상증자 · 주식배당 under 10%; KONEX and
+pre-2016 events (need Jack's wording); whether the gate should fail on a missing or broken list (category 2, Jack).
+
+**19 hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm`, 2026-12-09; #227, merged 2026-12-09; pipeline table + new test + RUNBOOK, no screen,
+wording or gate change; live from the next publish):** the 12-08 price-and-filing check (the price-jump screen behind Jack's
 answer 3 of 12-08) found 19 of the 22 data.json `splitsKr.nofile` entries it checked (27 on the 12-09 publish, pxDate 12-08) were ordinary splits or equal 감자 the DART reader could not
 confirm (14 `gone` 014 · 에스앤디 `nodoc` (KONEX, split in its 임시주주총회결과) · KBI메탈 `unread` · 아시아나항공, 버킷스튜디오, HMM `cr`
 misread as unequal). By the RUNBOOK's standing procedure (under Jack's 11-27 answer 4: "yes, as long as the filing text is cross-checked against the change in share count and the price jump on the effective date") they are rows in `fetch_data.KR_SPLIT_OVERRIDES` with
