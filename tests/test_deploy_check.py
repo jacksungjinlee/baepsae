@@ -518,6 +518,31 @@ def test_data_tip_info_reads_the_data_commit_the_deploy_fetched(tmp_path):
     assert info["blobs"]["data.json"] == git_(repo, "rev-parse", f"{sha}:data.json")
 
 
+def test_a_catchup_deploy_always_runs_the_checks(tmp_path, monkeypatch):
+    # #226 리뷰: 따라잡는 배포의 계기는 올린 게 없는 실행이에요. 발행한 실행 뒤에 기다리다 끝난 실행의 시간 창에도 그 데이터 커밋이
+    # 들어서 data_bound 가 '그 실행이 올린 커밋' 이라고 잘못 볼 수 있어요. 그래서 DEPLOY_CATCHUP 이면 늘 검사해요.
+    net = window(("d" * 40, DATA))
+    assert DC.need_checks("workflow_run", RUN, HEAD, net, BOUND)[0] is False                  # 따라잡기가 아니면 예전 그대로
+    for event, head in (("workflow_run", HEAD), ("workflow_run", RUN), ("push", HEAD)):
+        run, why = DC.need_checks(event, RUN, head, window(("d" * 40, DATA)), BOUND, catchup=True)
+        assert run is True and "따라잡는 배포" in why, (event, why)
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    out = tmp_path / "out.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setattr(DC, "head_sha", lambda cwd=None: HEAD)
+    monkeypatch.setattr(DC, "data_tip_info", lambda: {})
+    monkeypatch.setattr(DC, "data_bound", lambda info, site, a, b: (True, "같은 데이터"))
+    monkeypatch.setenv("EVENT", "workflow_run")
+    monkeypatch.setenv("RUN_HEAD", RUN)
+    for flag, want in (("1", "run=yes"), ("0", "run=no"), ("", "run=yes"), (None, "run=no")):
+        if flag is None:
+            monkeypatch.delenv("DEPLOY_CATCHUP", raising=False)
+        else:
+            monkeypatch.setenv("DEPLOY_CATCHUP", flag)
+        assert DC.cmd_need("_site", net=window(("d" * 40, DATA))) == 0
+        assert out.read_text().splitlines()[-1] == want, flag                                # 빈 값도 검사해요 (모르면 검사 쪽)
+
+
 def test_need_file_and_output_drive_the_setup_steps_and_the_check(tmp_path, monkeypatch):
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     out = tmp_path / "out.txt"

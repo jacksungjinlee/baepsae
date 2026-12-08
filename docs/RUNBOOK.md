@@ -3454,15 +3454,27 @@ replays (`fake get`) cover the rest.
   folder it is about to publish (and, when the code changes, the three real-data checks: "The deploy check" above), and
   only then publishes. It runs after every merge to `main` and after every daily run
   that published new data. To know whether a daily run published, it reads that run's step "data 브랜치에 올리기"
-  (success → deploy; skipped or failure → no deploy; the whole `update` job skipped, as on a start that found the data
-  already published → no deploy). Since 2026-12-09 it waits for that answer: GitHub can report the run finished well
+  (success → deploy; skipped or failure → no deploy unless the site is behind, below; the whole `update` job skipped, as on
+  a start that found the data already published → the same). Since 2026-12-09 it waits for that answer: GitHub can report the run finished well
   before the step's result is readable (on 12-09 the deploy asked seconds after the run ended, read nothing, skipped, and
   the site kept the day before's data until the deploy was rerun by hand; the watchdog, asking 40 seconds after, could
   not read it either). While the `update` job is missing or unfinished, has no steps yet though it was not skipped, lacks
   the step, or the step has no result, or when the API call fails, it asks again every 10 seconds, 12 times (about 2
   minutes). If it still can't read it, it deploys with a loud warning ("배포 판단 · 단계 결과 못 읽음"): `data` only ever
-  holds files that passed the gate and the screen check, and the deploy checks them again. If a published run is ever
-  not deployed anyway, rerun that Deploy run (Actions → Deploy → Re-run all jobs).
+  holds files that passed the gate and the screen check, and the deploy checks them again (since #226 that deploy always
+  runs the pre-deploy screen checks, `DEPLOY_CATCHUP=1`: the run it read nothing from may not have made that data). Since #226 (2026-12-09), when
+  a daily run uploaded nothing it still asks whether the site has the `data` branch tip: it compares the tip commit's time
+  with when the newest successful Deploy's step "data 브랜치의 데이터 받기" started (more than 30 seconds later → the
+  site has it). If not, it makes a catch-up deploy with the warning "배포 · 사이트가 data 브랜치보다 뒤처짐", and that
+  deploy always runs the pre-deploy screen checks (`DEPLOY_CATCHUP=1`). Why: Deploy runs share one queue that keeps only
+  one waiting run, so a "nothing new" Deploy can cancel a publish's waiting Deploy (seen 12-03). It does not compare the
+  site's own data.json: the Pages CDN ignores query strings and can hand out the old file for a while after a deploy. If
+  it can't tell, it doesn't deploy and warns ("배포 판단 · 따라잡기 확인 못 함"; the watchdog checks the site itself). Time
+  limits inside the decide job's 5 minutes: 20 s per API call, 60 s to walk back through past Deploys, 60 s for the fetch;
+  past them it counts as can't tell. The 30-second margin assumes the daily run pushes the data commit right after making
+  it; if a retry or wait is ever added between the two, raise `DEPLOY_CATCHUP_MARGIN`. It catches up data only: a push
+  Deploy (a merge) cancelled while waiting still leaves the site on the old code until the next deploy. If a
+  published run is ever not deployed anyway, rerun that Deploy run (Actions → Deploy → Re-run all jobs).
   Settings → Pages → Source has been **GitHub Actions** since 2026-11-06. Never switch it back
   to "Deploy from a branch": GitHub would then serve `main` as it is, without the publication gate and with the `docs/`
   folder, whose licensed pictures must not be offered as downloads. Deploy leaves `docs/` out of the site.

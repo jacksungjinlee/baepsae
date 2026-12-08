@@ -191,8 +191,15 @@ def data_bound(info, site, started, updated):
     return True, f"올릴 데이터 = 그 실행이 올린 data 브랜치 커밋 {info['sha'][:7]}"
 
 
-def need_checks(event, run_head, head, net, bound=None):
-    """(검사할까, 이유). 모르는 것은 모두 '검사해요' 쪽이에요. bound: 데이터가 그 실행의 것인지 → (맞나, 이유)."""
+def need_checks(event, run_head, head, net, bound=None, catchup=False):
+    """(검사할까, 이유). 모르는 것은 모두 '검사해요' 쪽이에요. bound: 데이터가 그 실행의 것인지 → (맞나, 이유).
+    catchup (#226): 사이트가 data 브랜치보다 뒤처져서 하는 따라잡는 배포 (배포 판단이 DEPLOY_CATCHUP=1 로 알려요). 그 데이터를
+    검사하고 올린 실행이 이 배포의 계기가 아니라서 (계기는 올린 게 없는 실행이에요) 늘 검사해요. data_bound 의 시간 창은 그 실행이
+    만든 커밋인지 가리지 못해요: 발행한 실행 뒤에 기다리다 끝난 실행의 창에도 그 커밋이 들어요 (#226 리뷰). 2차 리뷰: 그 실행이 올렸는지
+    끝내 읽지 못하고 배포하는 길도 catchup 으로 와요."""
+    if catchup:
+        return True, ("따라잡는 배포이거나 계기가 된 실행이 데이터를 올렸는지 모르는 배포예요 (그 데이터를 이 배포의 계기가 된 실행이 검사했다고 "
+                      "볼 수 없어요)")
     if event == "push":
         return True, "main 에 코드가 들어왔어요 (머지)"
     if event == "workflow_dispatch":
@@ -240,7 +247,8 @@ def cmd_need(site, net=None):
     net = net or W.Net(os.environ.get("GITHUB_TOKEN"))
     started, updated = os.environ.get("RUN_STARTED", ""), os.environ.get("RUN_UPDATED", "")
     run, why = need_checks(os.environ.get("EVENT", ""), os.environ.get("RUN_HEAD", ""), head, net,
-                           bound=lambda: data_bound(data_tip_info(), os.path.abspath(site), started, updated))
+                           bound=lambda: data_bound(data_tip_info(), os.path.abspath(site), started, updated),
+                           catchup=os.environ.get("DEPLOY_CATCHUP", "0") != "0")
     with open(os.path.join(tmp, NEED_FILE), "w", encoding="utf-8") as f:
         json.dump({"run": run, "why": why, "head": head}, f, ensure_ascii=False)
     out = os.environ.get("GITHUB_OUTPUT")
