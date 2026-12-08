@@ -18,7 +18,7 @@ import { loadJson, freshness, mergeStocks, mdOf, loadCorpOnce, krGrowthBasis, st
 import { SHOW_VERDICTS, SHOW_SCORE, SHOW_ER } from "./flags.js";
 import { ABOUT_URL } from "./links.js";
 // 2026-11-08 (Jack): 한국 PER · ROE 가 보이는 칸마다 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut } from "./fixnote.jsx";
+import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, PxAdjLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut } from "./fixnote.jsx";
 import { pxBadFull, pxBadHides, fcurTotStrip } from "./repair.js";   // 2026-11-14 저녁: 52주는 보이는 종목의 비운 칸
 
 // 오늘 날짜 (YYYY-MM-DD) — 한국 날짜예요. 2026-11-12 (Jack): 예전에는 new Date().toISOString() 의 UTC 날짜를 써서, 한국 시간 00:00~09:00 에는
@@ -2296,6 +2296,8 @@ function StockShelf({ lang, t, mode, interested, stocks, holdings, onAdd, onAddC
   );
 }
 
+// 종목 고르기의 한 줄이 보이는 주가 기록 숫자 (머리의 β · σ · S, 펼친 칸의 3y α · 샤프 · 최대낙폭 · 12개월, 52주 막대) — 고친 과거 주가 줄의 기준
+const PX_ADJ_ROW_KEYS = ["beta", "vol", "sh", "al", "mdd", "mom", "lo", "hi"];
 function StockRow({ s, lang, t, mode, settings, loaded, onAdd, open, onToggle, peers, updateStock }) {
   const [editing, setEditing] = useState(false);
   const x = s.x || {};
@@ -2365,6 +2367,9 @@ function StockRow({ s, lang, t, mode, settings, loaded, onAdd, open, onToggle, p
               </div>
             </div>
           )}
+          {/* 2026-12-08 (#182 켜는 PR): 고친 과거 주가로 만든 숫자(β · σ · 샤프 · 알파 · 낙폭 · 12개월 · 52주)가 보이는 종목은 52주 막대 밑에 그 까닭 한 번
+              (data.json pxAdj · 한국어 화면만) */}
+          <PxAdjLine c={{ ...s, lo: x.lo, hi: x.hi }} keys={PX_ADJ_ROW_KEYS} lang={lang} style={{ marginTop: 9 }} />
           {LENS[s.s] && (
             <div style={{ marginTop: 9, background: C.sandSoft, borderRadius: 12, padding: 11 }}>
               <div style={{ fontSize: 11, fontWeight: 800, color: "#7A5410" }}>{t("lensTitle")} · {lang === "ko" ? SEC(s.s).ko : SEC(s.s).en}</div>

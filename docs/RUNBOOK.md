@@ -596,8 +596,8 @@ yearly swing. On 2026-11-14, 9 of the 18 have their 52주 range blanked (a move 
 How long a mark lasts: while a bad bar is inside the series window (not 252 days). It clears by itself, and the numbers come
 back, when Naver fixes the bar or the bar ages out: 110790 크리스에프앤씨 (2023-10-20) around 11-28 and 121890 에스디시스템
 (2023-10-23) around 12-01, which takes the count from 18 to 16. A stock moves from "52주까지" to "52주는 보임" by itself about a
-year after its last bad day. Repairing the history: "Repairing the broken histories" below (#182; built, switch OFF until Jack approves the
-screen line). Gate rows:
+year after its last bad day. Repairing the history: "Repairing the broken histories" below (#182; switch ON since the switch-on PR, with Jack's screen
+line). Gate rows:
 
 - **FAIL "과거 주가 기록 오류 종목의 숫자 비움 (pxBad)"**: a published stock named in `krSeries.jump` still has one of its
   `pxBadF` numbers (data.json or corp.json), or its 52주 range is missing although not in `pxBadF`; or `pxBadF` breaks the window
@@ -628,7 +628,7 @@ Standing daily warnings until the repair PR: "국내 시계열 하루 가격 제
 beta 채움" and "국내 vol 채움" at 96.8% (floor 95%, warning under 97%; 2,395 of 2,473: volatility and beta are whole-series,
 so every marked stock blanks them). 45 more marked stocks are still a pass; the 46th would fail both rows.
 
-### Repairing the broken histories (과거 주가 병합 보정 · `KR_PX_REPAIRS` · since #182, switch OFF)
+### Repairing the broken histories (과거 주가 병합 보정 · `KR_PX_REPAIRS` · since #182, switch ON)
 
 Jack's Track 1 item 4 (2026-11-24): "repair the broken price history for the 18 stocks (old share consolidations)". Most of the
 named moves are a share event Naver did not rescale. `fetch_data.py` `kr_px_repair` multiplies the bars before such an event by
@@ -636,19 +636,53 @@ the event's factor, right after `naver_clean` and before everything else in `one
 `c1w` Naver pick, `kr_jumps`, every number). A repaired stock simply leaves `krSeries.jump`, so `mark_px_bad` no longer blanks it
 and its numbers come back. No gate rule changed: the pxBad FAIL row, `PX_BAD_NEW_FAIL` and the must-have rows are as before.
 
-**Switch `KR_PX_REPAIR_ON` (False).** A number built on a history 뱁새 itself corrected must say so on screen (CLAUDE.md
-say-why), and no line is approved yet. While OFF the run computes the repair, logs it and records it (`krSeries.adj.on` false),
-but every number is made from Naver's series as before. Switch it on together with the screens PR that shows Jack's line
-(`tests/test_kr_px_repair.py` pins it OFF; that PR flips the pin and lists it under 안전 규칙 변경).
+**Switch `KR_PX_REPAIR_ON` (True since the switch-on PR, with Jack's line).** A number built on a history 뱁새 itself corrected
+says so on screen (CLAUDE.md say-why). `tests/test_kr_px_repair.py::test_switch_is_on_with_jacks_two_lines` pins the switch ON
+together with Jack's two approved lines (`co.pxAdj.share`, `co.pxAdj.bonus` in `docs/tasks/v18.3-approved-in-chat.md`, the same
+text in `src/copy/v2.js` and the old app's `src/fixnote.jsx`).
 
-**Rollback trap — the switch-on PR needs a rollback plan agreed with Jack (#182 review, Fable S2).** Once ON, the repaired stocks
-are out of `krSeries.jump`. Turning the switch OFF again (or a bug that makes the repair raise for every table stock in one run)
-puts all of them (12 today) back into `krSeries.jump` at once, and the FAIL row "새로 생긴 과거 주가 기록 오류 종목 수 (10종목 이상이면
-실패)" (`PX_BAD_NEW_FAIL`) then stops the publish: the site keeps the previous day's data. The gate is not changed for this; the plan
-has to be agreed with Jack before switching on (for example: switch off only together with a one-time, named exception Jack approves,
-or remove table entries in batches of fewer than 10 a day). A failure inside one stock's repair is contained:
-`kr_px_repair_step` catches it, that stock alone keeps Naver's series (hidden as before, skip `err`, loud log line), and every other
-table stock is still repaired (tested).
+**What users see.** One line per kind of event, under the numbers that rest on a repaired history, on the screens that showed the
+pxBad line before:
+- share event (병합 · 감자 · 분할, `k` merge · split): "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시
+  계산했어요."
+- 무상증자 권리락 (`k` bonus): "{date}에 무상증자로 주가 기준이 바뀌어서 그 전 주가는 지금 기준으로 다시 계산했어요."
+- `{date}` is the event's first bar on the new basis, written like every other past date in the app ("8월 28일" this year, "2025년
+  3월 6일" before). Two events of one kind on one stock (012170: 2025-03-06 and 2026-08-28) give one line with the later date; a
+  share event and a 무상증자 on one stock give two lines, oldest first.
+- 2.0: the company page header, under the 52주 bar (all tabs); 두 종목 비교 under 연 변동성 (or under the beta band when volatility is
+  not shown). 예전 뱁새: 기업분석 under the β line, 기업 비교 (card and table), and the 종목 고르기 row's open detail under the 52주
+  block. Korean screens only; English screens and the lists (홈, 내 기준으로 찾기, 포트폴리오 risk, 시장 지도, the screener) have no line
+  (no approved wording yet).
+- The line shows only when the stock is Korean, carries a valid `pxAdj` and at least one number in `pxAdjF` is actually on the
+  screen; a stock that is also marked pxBad shows the pxBad line, and the repair line only where a repaired number is still shown.
+
+**Screen marks** (`mark_px_adj`, right after the record and before `mark_px_bad`): data.json and corp.json rows of repaired stocks
+carry `pxAdj` = [[first new bar, kind]…] (oldest first) and `pxAdjF` = the fields whose calculation window holds a repaired bar
+(the whole-series fields always; a window's fields when an event is after its first bar). Only when the switch is on and the
+stock's series was really repaired today; a stock that left the table, or whose entry was skipped, loses its mark the same run.
+A failure while marking removes every mark, logs `!!` and goes on (the gate then warns).
+
+**Backup days** (`kr_own_close_step`, 당일 확인 종가 · `pxd`): a stock carried or reused from the previous publish keeps its marks
+(`KR_OWN_KEYS` holds `pxAdj` · `pxAdjF`), and its `krSeries.adj.fix` entries are copied from the previous publish with `pxd` (the
+price date they were computed on), so the record, the marks and the numbers stay together. The log says "옮겨 실은 종목의 과거 주가
+병합 보정 사건 n건 (krSeries.adj · pxd)", loudly when a carried mark has no entry in the previous record. A previous publish with
+the switch off contributes nothing. Entries of stocks no longer published are dropped.
+
+**Rollback — never switch off in one go (#182 review, Fable S2; plan in the switch-on PR).** Once ON, the repaired stocks are out
+of `krSeries.jump`. Turning `KR_PX_REPAIR_ON` off again (or a bug that makes the repair raise for every table stock in one run) puts
+all of them (10 on the 12-08 publish, up to 12) back into `krSeries.jump` at once, and the FAIL row "새로 생긴 과거 주가 기록 오류 종목 수 (10종목 이상이면
+실패)" (`PX_BAD_NEW_FAIL`) then stops the publish: the site keeps the previous day's data. The plan, without changing any gate
+threshold:
+- To undo the repair, remove entries from `KR_PX_REPAIRS` in a PR, **at most 9 stocks per KST day** (one publish in between), until
+  the table is empty. Each removed stock goes back to Naver's series, back into `krSeries.jump`, and its numbers are hidden with the
+  pxBad line as before; its repair line goes away the same run.
+- To undo one wrong entry fast, remove just that entry (1 stock).
+- Never flip `KR_PX_REPAIR_ON` to False while the table holds 10 or more stocks that are repaired today, and never touch
+  `PX_BAD_NEW_FAIL`, the pxBad FAIL row or the must-have rows for this.
+- If a run stops on that row anyway, the site keeps yesterday's data (no wrong data shows); fix the code or put the entries back in
+  a PR, then run again.
+A failure inside one stock's repair is contained: `kr_px_repair_step` catches it, that stock alone keeps Naver's series (hidden as
+before, skip `err`, loud log line), and every other table stock is still repaired (tested).
 
 **Which events, which factor.** Only events whose factor two independent sources agree on are in the table `KR_PX_REPAIRS`
 (stock, date of the first bar on the new basis as `krSeries.jump` names it) → (factor, optional first bar, kind, sources). Factor

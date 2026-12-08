@@ -44,6 +44,8 @@
   주가기록    (2026-11-14) 과거 주가 기록 오류 종목(pxBad · pxBadF): 52주까지 비운 회사는 기업분석의 베타 줄 자리 · 기업 비교 표 밑 · 종목 고르기의
               펼친 줄(52주 막대 자리)에 '과거 주가 기록 일부에 오류가 있어서 52주 범위와 출렁임·위험 숫자는 비워 두었어요.' 한 번 · 52주 위치 · 주가 분해
               없음. 52주는 보이는 회사는 비운 숫자마다 '… 이 숫자는 비워 두었어요.' · 영어 화면은 줄 없이
+  고친주가    (2026-12-08 · #182 켜는 PR) 과거 주가 병합 보정 종목(pxAdj · pxAdjF): 기업분석의 베타 줄 밑 · 기업 비교의 그 회사 칸 · 종목 고르기의
+              펼친 줄(52주 막대 밑)에 '{date}에 주식 수가 바뀌어서 …' 한 번 (사건 종류마다 · 12px 이상) · 표시 없는 회사와 영어 화면은 줄 없이
   날짜        (2026-11-12) 예전 뱁새가 적는 오늘 날짜는 한국 날짜: 저장 목록 · 점검 기록 · 공유 카드(줄 · PNG 이름) · 내보내기(JSON · CSV
               파일 이름 · JSON date · 주문 메모 첫 줄). 고정 데이터의 시계는 한국 07:00 (UTC 로는 전날)이라 UTC 날짜면 실패해요
 모든 장면에서 페이지 오류(pageerror) 0건. 인터넷 요청(글꼴·통계)은 막고 localhost 만 허용해요.
@@ -3737,6 +3739,139 @@ def scene_px_bad(R, files):
     ctx.close(); srv.shutdown()
 
 
+# 2026-12-08 (#182 켜는 PR): 과거 주가 병합 보정 종목 (data.json · corp.json pxAdj · pxAdjF — fetch_data.py mark_px_adj). 줄의 글은 src/fixnote.jsx
+# 에서 읽어요 (Jack 이 한 글자라도 바꾸면 그 PR 이 두 앱의 글을 같이 바꿔요 · tests/test_kr_px_repair.py 가 같은지 봐요)
+with open(os.path.join(ROOT, "src", "fixnote.jsx"), encoding="utf-8") as _f:
+    _fx = _f.read()
+PX_ADJ_TPL = {k: json.loads(re.search(rf'^export const FIX_PX_ADJ_{K} = ("[^"\n]+");', _fx, flags=re.M).group(1))
+              for k, K in (("share", "SHARE"), ("bonus", "BONUS"))}
+PX_ADJ_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def px_adj_lines(c, year):
+    """src/repair.js pxAdjLines + src/fixnote.jsx pxAdjDate 와 같은 규칙: 사건 종류마다 (share · bonus) 가장 늦은 날짜로 한 줄, 날짜 순. 올해(year)면
+    "8월 28일", 아니면 "2025년 3월 6일"."""
+    last = {}
+    for e in (c.get("pxAdj") if isinstance(c.get("pxAdj"), list) else []):
+        if isinstance(e, list) and len(e) == 2 and isinstance(e[0], str) and PX_ADJ_DAY.match(e[0]) and e[1] in ("merge", "split", "bonus"):
+            k = "bonus" if e[1] == "bonus" else "share"
+            last[k] = max(last.get(k, e[0]), e[0])
+    out = []
+    for k, d in sorted(last.items(), key=lambda x: x[1]):
+        y, m, dd = d[:4], int(d[5:7]), int(d[8:10])
+        out.append(PX_ADJ_TPL[k].replace("{date}", f"{m}월 {dd}일" if y == str(year) else f"{y}년 {m}월 {dd}일"))
+    return out
+
+
+def px_adj_target(f):
+    """(회사 코드, 데이터가 표시했는지). 오늘 데이터가 표시한 한국 회사(pxAdj · 베타 · 변동성이 보이고 pxBad · spNo 없음)가 있으면 그 회사. 없으면
+    (고정 데이터 · 켜기 전 발행) 시계열 숫자가 다 있는 한국 회사 (내장 종목 · 표시된 회사 빼고, 같은 업종 3곳 이상, 시가총액 순) 하나에 파이프라인처럼
+    표시를 달아요 — 같은 종류 사건 두 번 (늦은 날짜로 한 줄). 특정 종목 · 그날 데이터에 기대지 않아요."""
+    by = {s.get("t"): s for s in f["data.json"]["stocks"]}
+    corp = [c for c in f["corp.json"]["companies"] if (by.get(c.get("t")) or {}).get("cls") == "kr"]
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)   # noqa: E731
+    plain = lambda c: not px_bad(c) and not sp_no(c) and not px_bad(by[c["t"]]) and not sp_no(by[c["t"]])   # noqa: E731
+    shows = lambda c: all(num(c.get(k)) for k in ("beta", "vol")) and all(num(by[c["t"]].get(k)) for k in ("beta", "vol"))   # noqa: E731
+    real = [c for c in corp if isinstance(c.get("pxAdj"), list) and c["pxAdj"] and by[c["t"]].get("pxAdj") == c["pxAdj"] and plain(c) and shows(c)
+            and c["t"] not in BASE_CODES]
+    if real:
+        return real[0]["t"], True
+    c = next(c for c in sorted(corp, key=lambda c: -(c.get("cap") or 0)) if c["t"] not in BASE_CODES and c["t"][-1] == "0" and "pxAdj" not in c
+             and plain(c) and shows(c) and all(num(c.get(k)) for k in ("lo", "hi")) and all(num(by[c["t"]].get(k)) for k in ("lo", "hi"))
+             and sum(1 for x in corp if x.get("s") == c.get("s")) >= 3)
+    ev, fl = [["2025-03-06", "merge"], ["2025-08-28", "merge"]], list(PX_BAD_DATA)
+    for row in (c, by[c["t"]]):
+        row["pxAdj"], row["pxAdjF"] = [list(e) for e in ev], list(fl)
+    return c["t"], False
+
+
+def scene_px_adj(R, files):
+    """과거 주가 병합 보정 (#182 켜는 PR, 2026-12-08): 고친 과거 주가로 만든 숫자가 보이는 회사는 기업분석의 베타 · 연 변동성 줄 밑에 그 까닭 한 번
+    (12px 이상 · 회사 이름과 투자지표 사이) · 기업 비교의 그 회사 칸 끝 · 종목 고르기에서 펼친 줄의 52주 막대 밑. 표시 없는 회사(pick_plain)는 줄 없이 ·
+    영어 화면은 줄 없이 (승인된 영어 글이 없어요)."""
+    S = "고친주가"
+    f = json.loads(json.dumps(files, allow_nan=True))
+    T, real = px_adj_target(f)
+    if real:
+        R.notes.append(f"고친주가: 오늘 데이터가 표시한 회사 {T} 로 봤어요 (pxAdj)")
+    tco = next(c for c in f["corp.json"]["companies"] if c["t"] == T)
+    tnm = tco["nk"]
+    cby = {c.get("t"): c for c in f["corp.json"]["companies"]}
+    C, _ = pick_plain(R, S, {s.get("t"): s for s in f["data.json"]["stocks"]}, need=("hi", "lo"),
+                      also=lambda s: isinstance(cby.get(s.get("t")), dict) and "pxAdj" not in cby[s.get("t")] and "pxAdj" not in s)
+    hold = [{"t": C, "mw": 300}]
+    slots = [("spa", "고친 주가 시험", {"schema": 10, "lang": "ko", "stage": 1, "budgetMw": 1000, "holdings": hold})]
+    srv, ctx, page, base = R.open(build_site(f), local=slot_local(slots))
+    year = page.evaluate("() => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 4)")   # 앱이 쓰는 한국 날짜의 해 (data.js kstDate)
+    want = px_adj_lines(tco, year)
+    assert want, f"{T} 의 표시로 만들 줄이 없어요: {tco.get('pxAdj')}"
+
+    def shown():
+        return page.evaluate("""() => [...document.querySelectorAll('[data-fix="px-adj"]')].filter((e) => e.getBoundingClientRect().height > 0)
+          .map((e) => [e.innerText.trim(), parseFloat(getComputedStyle(e).fontSize)])""")
+
+    def corp(t):
+        page.goto("about:blank")
+        page.goto(base + f"/baepsae.html?dev=1&from=app#corp={t}", wait_until="domcontentloaded")
+        see(page, "밸류에이션 멀티플 · 업종 사분위 대비")
+        return page.locator("body").inner_text()
+
+    def company():
+        body = corp(T)
+        got = shown()
+        assert [x[0] for x in got] == want and all(x[1] >= 12 for x in got), (got, want)
+        at = body.index(tnm)
+        assert at < body.index(want[0], at) < body.index("투자지표"), "그 줄이 회사 이름과 투자지표 사이에 있지 않아요"
+        assert body.index("연 변동성", at) < body.index(want[0], at), "그 줄이 베타 · 연 변동성 줄 밑에 있지 않아요"
+        if R.shots:
+            page.locator('[data-fix="px-adj"]').first.scroll_into_view_if_needed()
+            page.screenshot(path=os.path.join(R.shots, "pxadj-corp.png"))
+        page.get_by_text("같은 업종과 비교", exact=True).first.click()
+        see(page, "지표별 나란히 보기")
+        got = shown()
+        # 휴대폰 화면: 회사 카드마다 그 회사의 줄 (카드의 첫 줄 = 회사 이름) — 기준 회사 칸에 그 줄, 다른 칸에는 그 회사가 표시됐을 때만
+        att = page.evaluate("""() => [...document.querySelectorAll('[data-fix="px-adj"]')].filter((e) => e.getBoundingClientRect().height > 0)
+          .map((e) => { const card = e.closest('div[style*="border-radius: 10px"]'); return [e.innerText.trim(), card ? card.innerText.split('\\n')[0].trim() : null]; })""")
+        mine = [x for x, card in att if card and card.startswith(tnm)]
+        assert mine == want and all(x[1] >= 12 for x in got), (att, want)
+        marked = {c["nk"] for c in f["corp.json"]["companies"] if isinstance(c.get("pxAdj"), list) and c["pxAdj"]}
+        assert all(card and any(card.startswith(n) for n in marked) for _, card in att), att
+        corp(C)
+        see(page, "연 변동성")
+        assert shown() == [], shown()
+    R.check(page, S, f"기업분석 {T}: 베타 줄 밑에 그 줄 ({len(want)}) · 기업 비교의 그 회사 칸에 · {C} 은 줄 없이", company)
+
+    def stock_row():
+        page.goto("about:blank")
+        page.goto(base + "/baepsae.html?dev=1", wait_until="domcontentloaded")
+        page.get_by_text("차근차근 만들기", exact=True).click()
+        page.get_by_text("고친 주가 시험", exact=False).first.click()
+        see(page, "보통 해 ±")
+        box = page.get_by_placeholder("종목명·코드 검색")
+        box.fill(C)
+        page.get_by_text(C, exact=True).first.click()
+        see(page, "52주 범위:")
+        assert shown() == [], shown()
+        box.fill(T)
+        page.get_by_text(T, exact=True).first.click()
+        see(page, "52주 범위:")
+        got = shown()
+        assert [x[0] for x in got] == want and all(x[1] >= 12 for x in got), (got, want)
+        under = page.evaluate("""() => { const vis = (e) => e.getBoundingClientRect().height > 0;
+          const l = [...document.querySelectorAll('[data-fix="px-adj"]')].filter(vis)[0];
+          const bar = [...document.querySelectorAll('div')].filter((d) => vis(d) && d.innerText.startsWith('52주 범위:') && d.children.length === 2)[0];
+          return !!(l && bar) && bar.getBoundingClientRect().bottom <= l.getBoundingClientRect().top + 1; }""")
+        assert under, "그 줄이 52주 막대 밑에 있지 않아요"
+        if R.shots:
+            page.locator('[data-fix="px-adj"]').first.scroll_into_view_if_needed()
+            page.screenshot(path=os.path.join(R.shots, "pxadj-stock-row.png"))
+        page.get_by_role("button", name="EN", exact=True).first.click()
+        see(page, "Sharpe 3y")
+        assert shown() == [], shown()                                           # 영어 화면: 승인된 영어 글이 없어 줄 없이
+    R.check(page, S, f"종목 고르기: {T} 를 펼치면 52주 막대 밑에 그 줄 · {C} 는 줄 없이 · 영어 화면은 줄 없이", stock_row)
+    ctx.close(); srv.shutdown()
+
+
 def scene_kst_dates(R, files):
     """2026-11-12 (Jack: 예전 뱁새 날짜 고치기 PR 에 yes): 예전 뱁새가 적는 오늘 날짜 네 곳 — 점검 기록(③ '지금 상태 기록'), 저장 목록의
     'updated', 공유 카드('{날짜} · 뱁새에서 만듦'), 내보내기(파일 이름 · JSON 의 date · 주문 메모 첫 줄) — 는 한국 날짜예요.
@@ -4210,6 +4345,7 @@ def scene_list(R, fresh, full):
             ("날짜", lambda: scene_kst_dates(R, fresh)),                                                                    # 2026-11-12 한국 날짜
             ("예전줄", lambda: scene_old_app_lines(R, fresh)),                                                              # 2026-11-14 Jack Q3
             ("주가기록", lambda: scene_px_bad(R, fresh)),                                                                  # 2026-11-14 과거 주가 기록 오류
+            ("고친주가", lambda: scene_px_adj(R, fresh)),                                                                  # 2026-12-08 과거 주가 병합 보정 (#182 켜는 PR)
             ("확인종가", lambda: scene_kr_own_close(R, fresh)),                                                            # 2026-11-19 국내 마지막 확인 종가
             ("미국확인종가", lambda: scene_us_carry(R, fresh)),                                                            # 2026-11-20 미국 마지막 확인 종가
             ("미국확인종가", lambda: scene_us_carry_many(R, fresh)),                                                       # 2026-11-21 (Jack 8 · 6) 5개 + 외 n종목 · 미국 전체 한 줄
@@ -4244,7 +4380,7 @@ def main():
                     "고정 데이터 tests/fixtures/snapshot 을 그 발행일에 멈춘 시계로 — CI 는 이쪽이에요")
     ap.add_argument("--shots", default=None, help="실패 시 스크린샷을 저장할 폴더")
     ap.add_argument("--part", default=None, help="N/M: 장면을 순서대로 M 몫으로 나눈 것 중 N 번째만 (CI 가 여러 기계로 나눠 돌려요)")
-    ap.add_argument("--only", default=None, help="이 장면만 (정상·멈춤·NaN·corp·data·금·금리·위험값·B안·빠진·베타·서비스워커·2.0링크·바로가기·파일·자동·저장본·미국날짜·늦음·고치는중·다시읽음·날짜·예전줄·주가기록·확인종가·미국종가·미국확인종가)")
+    ap.add_argument("--only", default=None, help="이 장면만 (정상·멈춤·NaN·corp·data·금·금리·위험값·B안·빠진·베타·서비스워커·2.0링크·바로가기·파일·자동·저장본·미국날짜·늦음·고치는중·다시읽음·날짜·예전줄·주가기록·고친주가·확인종가·미국종가·미국확인종가)")
     args = ap.parse_args()
     if args.part is not None:
         parse_part(args.part)                                   # 잘못 적으면 브라우저를 열기 전에 멈춰요
