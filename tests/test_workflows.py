@@ -312,7 +312,7 @@ def test_deploy_decides_safely(tmp_path):
 
 def _decide_seq(tmp_path, answers, tries="12"):
     """'배포할지 정하기' 를 가짜 gh 로 돌리되, jobs 질문에 answers 를 차례로 답해요 (끝나면 마지막 답을 되풀이).
-    기다림은 0초로 해요 (DEPLOY_STEP_WAIT). 2026-12-09: 데이터 실행이 끝난 지 8초 만에 물어 'none' 을 받고 배포하지 않은 일."""
+    기다림은 0초로 해요 (DEPLOY_STEP_WAIT). 2026-12-09: 데이터 실행이 끝난 지 몇 초 만에 물어 'none' 을 받고 배포하지 않은 일."""
     step = steps(load("deploy.yml"), "decide")[0]
     bin_ = tmp_path / "bin"
     bin_.mkdir(parents=True, exist_ok=True)

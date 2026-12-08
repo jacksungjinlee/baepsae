@@ -106,13 +106,19 @@ jobs:
             wait_s=${DEPLOY_STEP_WAIT:-10}
             pushed=pending
             for i in $(seq 1 "$tries"); do
-              pushed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" \
-                --jq '[.jobs[] | select(.name == "update")] | if length == 0 then "pending" else (.[0] | if .status != "completed" then "pending" elif .conclusion == "skipped" then "none" elif ((.steps // []) | length) == 0 then "pending" else ([.steps[] | select(.name == "data 브랜치에 올리기") | (.conclusion // "pending")] | first // "pending") end) end') \
-                || { echo "!! 데이터 실행 $RUN_ID 의 단계 결과를 묻지 못했어요 (GitHub API 실패 · $i / $tries)"; pushed=pending; }
-              [ "$pushed" != "pending" ] && break
+              if pushed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" \
+                --jq '[.jobs[] | select(.name == "update")] | if length == 0 then "pending" else (.[0] | if .status != "completed" then "pending" elif .conclusion == "skipped" then "none" elif ((.steps // []) | length) == 0 then "pending" else ([.steps[] | select(.name == "data 브랜치에 올리기") | (.conclusion // "pending")] | first // "pending") end) end'); then
+                [ "$pushed" != "pending" ] && break
+                mark="·"; why="'data 브랜치에 올리기' 결과가 아직 없어요"
+              else
+                pushed=pending
+                mark="!!"; why="단계 결과를 묻지 못했어요 (GitHub API 실패)"
+              fi
               if [ "$i" -lt "$tries" ]; then
-                echo "· 데이터 실행 $RUN_ID 의 'data 브랜치에 올리기' 결과가 아직 없어요 ($i / $tries) → ${wait_s}초 뒤 다시 물어요"
+                echo "$mark 데이터 실행 $RUN_ID 의 $why ($i / $tries) → ${wait_s}초 뒤 다시 물어요"
                 sleep "$wait_s"
+              else
+                echo "$mark 데이터 실행 $RUN_ID 의 $why ($i / $tries)"
               fi
             done
             if [ "$pushed" = "pending" ]; then
