@@ -18823,12 +18823,14 @@ def load_kr_bonus_seed(path=None):
 
 
 def load_kr_bonus_seeds(paths=None):
-    """무상증자 시드 파일들 (KR_BONUS_SEED_PATHS: data/kr_bonus_seed.csv · data/kr_bonus_seed_2016.csv) → (후보 [… src "seed"], 읽지 못한 파일 이름 []).
-    파일마다 load_kr_bonus_seed 그대로 (한 줄이라도 틀리면 그 파일을 통째로 받지 않아요) · 앞 파일과 같은 (종목, 권리락 날) 이 있는 파일도 받지 않아요.
+    """무상증자 시드 파일들 (KR_BONUS_SEED_PATHS: data/kr_bonus_seed.csv · data/kr_bonus_seed_2016.csv) → (후보 [… src "seed", sf 파일 차례 0 · 1 …],
+    읽지 못한 파일 이름 []). 파일마다 load_kr_bonus_seed 그대로 (한 줄이라도 틀리면 그 파일을 통째로 받지 않아요) · 앞 파일과 같은 (종목, 권리락 날) 이
+    있는 파일도 받지 않아요. sf: DART 차례 (_kr_bonus_todo) 에서 앞 파일의 사건이 먼저예요 (1차 리뷰 2: 최근 사건 — 가진 사람이 더 많아요 — 이 2016 시드의
+    옛 사건 뒤로 밀리지 않게).
     읽지 못한 파일은 크게 남기고 그 파일의 후보 없이 해요 — 부르는 쪽 (kr_splits_step) 이 보유 종목 빼기 목록에 지난 발행본의 무상증자 줄을 이어요
     (kr_hold_build 의 bseed_bad · holdErr: 그 파일의 bwait 가 조용히 빠지면 그 사건 전에 산 보유 종목이 옛 주식 수로 줄도 없이 세어져요)."""
     out, seen, bad = [], set(), []
-    for p in (KR_BONUS_SEED_PATHS if paths is None else paths):
+    for sf, p in enumerate(KR_BONUS_SEED_PATHS if paths is None else paths):
         name = os.path.basename(p)
         try:
             xs = load_kr_bonus_seed(p)
@@ -18841,7 +18843,7 @@ def load_kr_bonus_seeds(paths=None):
                 "후보와 다른 시드 파일은 그대로) · 보유 종목 빼기 목록은 지난 발행본의 무상증자 줄을 이어요 (splitsKr.holdErr · 관문이 경고해요)")
             continue
         seen |= {(c["t"], c["d"]) for c in xs}
-        out += xs
+        out += [dict(c, sf=sf) for c in xs]
     return out, bad
 
 
@@ -19021,7 +19023,8 @@ def kr_bonus_carry(prev, today_cands=()):
 
 def _kr_bonus_todo(bcands, bpend0, bseed, prev_rows, cap_of, keep_from, today):
     """무상증자 후보 차례 → (todo, away): 오늘 찾은 것 · 이어 둔 것 · 시드 (같은 종목 · 권리락 날은 하나 · 고정 표의 사건 · 이미 실은 사건은 빼요) ·
-    오늘 목록에 없는 종목의 이어 둔 후보는 away (그대로 이어요). 차례는 오늘 찾은 · 이어 둔 것과 30일 안의 사건 먼저, 그다음 시가총액 큰 종목부터."""
+    오늘 목록에 없는 종목의 이어 둔 후보는 away (그대로 이어요). 차례는 오늘 찾은 · 이어 둔 것과 30일 안의 사건 먼저, 그다음 시드 파일 차례 (sf ·
+    load_kr_bonus_seeds: 첫 시드 2023-10-19 ~ 의 사건 모두가 2016 시드의 사건 앞 · 1차 리뷰 2), 그 안에서 시가총액 큰 종목부터 (sf 가 없는 후보는 첫 파일)."""
     todo, seen, away = [], set(), []
     for c in list(bcands or []) + list(bpend0 or []) + list(bseed or []):
         if not isinstance(c, dict) or (c.get("t"), c.get("d")) in seen:
@@ -19037,7 +19040,8 @@ def _kr_bonus_todo(bcands, bpend0, bseed, prev_rows, cap_of, keep_from, today):
             continue
         todo.append(c)
     soon = (today - dt.timedelta(days=KR_SPLIT_RECENT_DAYS)).isoformat()
-    todo.sort(key=lambda c: (0 if c.get("src") != "seed" or c["d"] >= soon else 1, -cap_of.get(c["t"], 0.0), c["d"]))
+    todo.sort(key=lambda c: (0 if c.get("src") != "seed" or c["d"] >= soon else 1 + (c["sf"] if isinstance(c.get("sf"), int) else 0),
+                             -cap_of.get(c["t"], 0.0), c["d"]))
     return todo, away
 
 
@@ -19632,7 +19636,7 @@ def kr_hold_no_effect():
 def kr_hold_part(src, t, day, keys=(), near=False):
     """보유 종목 빼기 목록의 후보 한 줄 (kr_hold_rows 가 읽어요 · 순수 함수): src 출처 (KR_HOLD_SRC) · t 종목 · day 새 주식 수가 적용되는 첫날 · keys 그
     사건의 다른 날 (분할 후보의 주식 수의 날 · 기준가의 날 — 실린 줄 · nofile 과 견줘요) · near 그 날들 ± KR_HOLD_NEAR_DAYS 안의 같은 종목 줄도 같은 사건으로
-    봐요 (권리락 · 지난 발행본에서 이어 둔 줄: 그 사건의 다른 날을 몰라요)."""
+    봐요 (권리락 · 지난 발행본에서 이어 둔 분할 쪽 줄: 그 사건의 다른 날을 몰라요 · 이어 둔 무상증자 쪽 줄은 near 없이 — kr_hold_prev_part)."""
     ks = tuple(sorted({day, *(k for k in keys or () if _kr_day(k))})) if _kr_day(day) else ()      # 1차 리뷰 S4: 날짜가 아닌 값은 넣지 않아요
     return {"src": src, "t": t, "day": day, "keys": ks, "near": bool(near)}
 
@@ -19645,6 +19649,13 @@ def _kr_hold_close(d, pool, near):
         return False
     a = dt.date.fromisoformat(d)
     return any(abs((dt.date.fromisoformat(x) - a).days) <= KR_HOLD_NEAR_DAYS for x in pool)
+
+
+def kr_hold_prev_part(x):
+    """지난 발행본에서 이어 둔 줄 [코드, 날짜, 출처] → kr_hold_part (1차 리뷰 3). 무상증자 쪽 (KR_HOLD_BONUS) 은 그 날이 곧 실릴 줄의 날 (권리락 날) 이라
+    오늘 만든 무상증자 쪽 줄처럼 그 날만 봐요 (near 없이 — near 면 같은 종목의 ± KR_HOLD_NEAR_DAYS 안 다른 사건의 줄에 빠졌어요: 002900 병합 2023-05-22 ·
+    무상증자 2023-05-31 ×1.48 — 그 전에 산 보유 종목이 줄도 없이 옛 주식 수로 세어졌어요). 분할 쪽 · 권리락 · dq 는 그 사건의 다른 날을 몰라 near."""
+    return kr_hold_part(x[2], x[0], x[1], near=x[2] not in KR_HOLD_BONUS)
 
 
 def kr_hold_rows(parts, rows, nofile):
@@ -19752,7 +19763,7 @@ def kr_hold_carry(prev, rows, nofile, why):
         log(f"  !! 보유 종목 빼기 목록: 지난 발행본의 목록도 읽지 못했어요 ({type(e).__name__}: {str(e)[:120]}) — 오늘은 그 몫이 없어요 ({why} · 관문이 경고해요)")
         return []
     try:
-        parts = [kr_hold_part(x[2], x[0], x[1], near=True) for x in old] + [kr_hold_part("manual", t, d) for t, d in sorted(KR_HOLD_MANUAL)]
+        parts = [kr_hold_prev_part(x) for x in old] + [kr_hold_part("manual", t, d) for t, d in sorted(KR_HOLD_MANUAL)]
         hold, drop = kr_hold_rows(parts, rows, nofile)
     except Exception as e:
         hold, drop = sorted(old), {}
@@ -19801,7 +19812,7 @@ def kr_hold_build(prev, today, cands, lists, b_hold, dq, day_of, rows, nofile, r
         parts += [split_part(src, x[0], x[1]) for x in xs or [] if isinstance(x, (list, tuple)) and len(x) >= 2]
     if b_hold is None:
         errs.insert(0, "무상증자 확인이 멈춰 그 몫은 지난 발행본에서")
-        parts += [kr_hold_part(x[2], x[0], x[1], near=True) for x in prev_hold if x[2] in KR_HOLD_BONUS]
+        parts += [kr_hold_prev_part(x) for x in prev_hold if x[2] in KR_HOLD_BONUS]
     else:
         parts += [kr_hold_part(s, t, d) for s, t, d in b_hold]
         if bseed_bad:
@@ -19809,7 +19820,7 @@ def kr_hold_build(prev, today, cands, lists, b_hold, dq, day_of, rows, nofile, r
             # 옛 주식 수로 줄도 없이 세어졌어요). 지난 발행본의 무상증자 줄을 이어요 (오늘 줄과 같은 사건은 하나로 · 실린 줄 · nofile 이 된 사건은 빼요)
             carried = [x for x in prev_hold if x[2] in KR_HOLD_BONUS]
             errs.append(f"무상증자 시드 ({', '.join(bseed_bad)}) 를 읽지 못해 그 몫은 지난 발행본에서")
-            parts += [kr_hold_part(x[2], x[0], x[1], near=True) for x in carried]
+            parts += [kr_hold_prev_part(x) for x in carried]
             log(f"  !! 보유 종목 빼기 목록: 무상증자 시드 ({', '.join(bseed_bad)}) 를 읽지 못해 지난 발행본의 무상증자 쪽 {len(carried):,}줄을 오늘 줄에 더해 이어요 "
                 "(그 시드의 확인을 기다리는 사건 전에 산 보유 종목이 옛 주식 수로 세어지지 않게 · splitsKr.holdErr · 관문이 경고해요)")
     px = str(px_date or today.isoformat())
@@ -19818,7 +19829,7 @@ def kr_hold_build(prev, today, cands, lists, b_hold, dq, day_of, rows, nofile, r
     keep_from = (today - dt.timedelta(days=KR_HOLD_RESET_DAYS)).isoformat()
     for x in prev_hold:
         if x[2] in KR_HOLD_KEEP or (x[2] == "reset" and x[1] >= keep_from):
-            parts.append(kr_hold_part(x[2], x[0], x[1], near=True))
+            parts.append(kr_hold_prev_part(x))
     bad_manual = []
     for (t, d), (c, b, sa, sb, _why) in sorted(KR_HOLD_MANUAL.items()):
         if not kr_hold_manual_ok(c, b, sa, sb):

@@ -9,6 +9,8 @@ data/kr_bonus_seed.csv (144줄) 는 권리락 날 2023-10-19 (시계열의 첫�
 - 2. 시드 파일을 읽지 못한 날: 보유 종목 빼기 목록이 지난 발행본의 무상증자 줄을 이어요 (holdErr · 크게) — 예전에는 그 bwait 가 조용히 빠졌어요
 - 3. 진짜 공시: 2026-12-09 에 DART 로 물은 옛 무상증자 10건 (2016 ~ 2023) 이 시드 줄로 세 확인을 모두 지나요 (9건 줄 · 060250 은 자기주식 몫 6.0% 로 사람에게)
 - 4. 도구 (tools/kr_bonus_seed.py) 의 읽기 · 쓰기 · 받기 — 네트워크 없이 (진짜 다음 줄을 줄인 픽스처)
+- 5. 1차 리뷰 (2026-12-09): DART 차례는 첫 시드의 사건 먼저 · 이어 둔 무상증자 쪽 줄은 그 날만 (002900) · 400 · 404 만 '다음에 없음' (403 은 실패) ·
+  권리락과 상장일이 30 거래일 넘게 떨어진 짝은 빼요 (090370) · 발행본 여럿의 합집합 · 다음 줄이 늦게 시작하는 종목을 크게
 픽스처: tests/fixtures/kr_bonus_2016 (다음 일별 시세 270660 2021-01 ~ 04 · 095610 2016-03 ~ 06 · 그 날들의 005930 거래일 · DART 응답 21개 — 키 없음).
 """
 import collections
@@ -31,7 +33,7 @@ import test_kr_splits as K  # noqa: E402  (Log · kr_rows)
 FIX = os.path.join(ROOT, "tests", "fixtures", "kr_bonus_2016")
 SEED = F.load_kr_bonus_seed()
 SEED16 = F.load_kr_bonus_seed(F.KR_BONUS_SEED_2016_PATH)
-N16, CODES16 = 427, 383                # 2026-12-09 에 읽은 줄 · 종목 수 (아래 1 이 고정해요)
+N16, CODES16 = 438, 393                # 2026-12-09 에 읽은 줄 · 종목 수 (아래 1 이 고정해요 · 1차 리뷰 뒤: 발행본 15개의 합집합 · 090370 뺌)
 TODAY = dt.date(2026, 12, 9)
 PX = "2026-12-08"
 # 2026-12-09 에 DART 로 물은 옛 무상증자 10건 (매일 실행의 _kr_bonus_fields 그대로 · 21회 호출): (코드, 권리락 날) → (DART 기업코드, 줄의 배율 · 'tau' 면 사람에게)
@@ -323,3 +325,146 @@ def test_main_writes_the_seed_offline_and_refuses_a_partial_read(tmp_path, monke
     said = capsys.readouterr().out
     assert not out.exists() and "!! 받지 못한 종목이 있어 시드를 쓰지 않아요" in said and "095610 (RuntimeError: HTTP 503)" in said
     assert T.main(["--data", str(dp), "--cache", str(cache), "--start", "2015-01-01", "--end", "2023-10-18", "--out", str(out)]) == 1
+
+
+# ── 5. 1차 리뷰 (2026-12-09) ─────────────────────────────────────────────────────────────────────────────────────────────
+
+def test_the_first_seeds_events_queue_before_the_2016_seeds():
+    """1차 리뷰 2: DART 차례 (_kr_bonus_todo) — 오늘 찾은 · 이어 둔 후보와 30일 안의 사건 먼저, 그다음 첫 시드 (2023-10-19 ~) 의 사건 모두, 그다음 2016
+    시드의 사건 (load_kr_bonus_seeds 가 붙인 파일 차례 sf) · 그 안에서는 예전처럼 시가총액 큰 종목부터. 2016 시드 종목의 시가총액이 모두 더 커도 첫 시드가
+    먼저예요 (2026-12-09 발행본에서는 시가총액 차례만이라 첫 시드의 사건이 562 중 가운데 243째였어요 — 최근 사건을 가진 사람이 더 많아요). sf 가 없는
+    후보 (load_kr_bonus_seed 하나 · 예전 모양) 는 예전 차례 그대로예요."""
+    both, bad = F.load_kr_bonus_seeds()
+    s1 = {(c["t"], c["d"]) for c in SEED}
+    assert bad == [] and [c["sf"] for c in both] == [0] * len(SEED) + [1] * N16
+    assert all((c["t"], c["d"]) in s1 for c in both[:len(SEED)])
+    codes1, codes16 = sorted({c["t"] for c in SEED}), sorted({c["t"] for c in SEED16} - {c["t"] for c in SEED})
+    cap_of = {**{t: 1.0 + i for i, t in enumerate(codes1)}, **{t: 1e6 + i for i, t in enumerate(codes16)}}   # 2016 시드만의 종목이 더 커요
+    today_c = dict(SEED16[-1], src="krx")                       # 오늘 찾은 후보 (시드와 같은 사건이면 하나만 · 시드가 아니라 맨 앞)
+    soon = (TODAY - dt.timedelta(days=F.KR_SPLIT_RECENT_DAYS)).isoformat()
+    todo, away = F._kr_bonus_todo([today_c], [], both, [], cap_of, "2026-09-01", TODAY)
+    assert away == [] and todo[0] is today_c and len(todo) == len(SEED) + N16
+    tier = [0 if c.get("src") != "seed" or c["d"] >= soon else 1 if (c["t"], c["d"]) in s1 else 2 for c in todo]
+    assert tier == sorted(tier) and tier.count(2) == N16 - 1 and tier.count(1) > 100
+    for k in (1, 2):
+        caps = [cap_of[c["t"]] for c, x in zip(todo, tier) if x == k]
+        assert caps == sorted(caps, reverse=True), k
+    old, _ = F._kr_bonus_todo([], [], SEED + SEED16, [], cap_of, "2026-09-01", TODAY)
+    old_tier = [1 if (c["t"], c["d"]) in s1 else 2 for c in old if c["d"] < soon]
+    assert old_tier[0] == 2 and old_tier != sorted(old_tier)    # sf 없이 (예전): 시가총액만 — 2016 시드의 큰 종목이 앞
+
+
+def test_carried_bonus_entries_match_only_their_own_day(log):
+    """1차 리뷰 3: 지난 발행본에서 이어 둔 무상증자 쪽 줄은 그 날 (권리락 날 = 확인되면 실릴 줄의 날) 의 줄 · nofile 만 같은 사건으로 봐요 (오늘 만든
+    무상증자 쪽 줄처럼 · kr_hold_prev_part). 002900 TYM: 병합 줄 2023-05-22 (×0.2) 이 실려 있고 무상증자 2023-05-31 (×1.48) 은 확인을 기다려요 — 예전에는
+    이어 둔 줄이 ± 10일 안의 병합 줄에 빠져 (near) 05-31 전에 산 보유 종목이 ×1.48 없이 줄도 없이 세어졌어요. 네 길 모두: 무상증자 단계가 멈춘 날 ·
+    시드를 읽지 못한 날 · bout 를 잇는 날 · 목록을 만들다 멈춘 날 (kr_hold_carry). 분할 쪽 이어 둔 줄은 예전처럼 ± 10일 (그 사건의 다른 날을 몰라요)."""
+    ev = ["002900", "2023-05-31"]
+    assert ("002900", "2023-05-31") in {(c["t"], c["d"]) for c in SEED16}
+    assert F.kr_hold_prev_part(ev + ["bwait"])["near"] is False and F.kr_hold_prev_part(["000100", "2026-01-05", "out"])["near"] is True
+    merge = [["002900", "2023-05-22", 0.2], ["000100", "2026-01-05", 2.0]]
+    for src in ("bwait", "bheld", "bout"):
+        prev = {"splitsKr": {"hold": [ev + [src], ["000100", "2026-01-12", "out"]]}}
+        for rows, want in ((merge, [ev + [src]]), (merge + [ev + [1.4785]], [])):
+            paths = {"stopped": F.kr_hold_build(prev, TODAY, [], [], None, [], {}, rows, [], None, PX)[0],
+                     "seed": build(b_hold=[], rows=rows, bseed_bad=["kr_bonus_seed_2016.csv"], prev=prev)[0],
+                     "carry": F.kr_hold_carry(prev, rows, [], "시험")}
+            if src == "bout":
+                paths["keep"] = build(b_hold=[], rows=rows, prev=prev)[0]
+            for name, hold in paths.items():
+                got = [x for x in hold if x[2] != "manual"]
+                assert got == want, (src, name, rows, got)                  # 000100 out (분할 쪽) 은 ± 10일 안의 줄에 빠져요 (예전 그대로)
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def offline(tmp_path, *datas):
+    """도구를 네트워크 없이: 받아 둔 응답 (005930 · 270660 · 095610) 과 발행본 data.json 들 → (cache, [data 경로])."""
+    cache = tmp_path / "cache"
+    cache.mkdir(exist_ok=True)
+    cal_js = {"data": [{"date": f"{d} 00:00:00", "tradePrice": 50000.0, "changePrice": 0.0, "prevClosingPrice": 50000.0, "listedSharesCount": 5969782550}
+                       for d in reversed(CAL)]}
+    for c, js in (("005930", cal_js), ("270660", DAUM["270660"]), ("095610", DAUM["095610"])):
+        with gzip.open(cache / f"{c}.json.gz", "wb") as f:
+            f.write(json.dumps(js).encode())
+    paths = []
+    for i, (as_of, codes) in enumerate(datas):
+        stocks = [{"t": c, "cls": "kr", "dk": "KONEX 상장" if c == "0203K0" else "KOSDAQ 상장"} for c in codes]
+        p = tmp_path / f"data{i}.json"
+        p.write_text(json.dumps({"asOf": as_of, "pxDate": PX if i == 0 else "2026-12-07", "stocks": stocks}, ensure_ascii=False), encoding="utf-8")
+        paths.append(str(p))
+    return cache, paths
+
+
+def test_only_400_and_404_mean_not_on_daum(tmp_path, monkeypatch, capsys):
+    """1차 리뷰 5: '다음에 없는 종목' 은 HTTP 400 (코넥스) · 404 만이에요. 403 (막힘) · 451 같은 다른 4xx 는 받지 못한 것 (bad · 연달아 세요) 이라 도구는
+    시드를 쓰지 않아요 (2 · RUNBOOK 대로 — 막힌 종목의 무상증자가 조용히 빠지지 않게). 404 인 종목은 '다음에 없음' 으로 세고 그 종목 없이 써요."""
+    reply = {"000020": "HTTP 400", "000030": "HTTP 404", "000040": "HTTP 403", "000050": "HTTP 451", "000060": "HTTP 500"}
+
+    def fetch(c, n):
+        raise RuntimeError(reply[c])
+    ck = _Clock()
+    got, st = T.fetch_all(sorted(reply), str(tmp_path / "c"), 77, fetch=fetch, sleep=ck.sleep, clock=ck)
+    assert got == {} and st["dead"] == ["000020", "000030"] and [c for c, _w in st["bad"]] == ["000040", "000050", "000060"]
+    assert st["n429"] == 0 and st["stop"] is None and T.DEAD_HTTP == ("HTTP 400", "HTTP 404")
+    cache, (dp,) = offline(tmp_path, ("2026-12-09", ["005930", "270660", "095610"]))
+    os.remove(cache / "095610.json.gz")
+    out = tmp_path / "seed.csv"
+    monkeypatch.setattr(F, "_fetch_daum_days", lambda c, n: (_ for _ in ()).throw(RuntimeError("HTTP 403")))
+    assert T.main(["--data", dp, "--cache", str(cache), "--end", "2023-10-18", "--out", str(out)]) == 2
+    said = capsys.readouterr().out
+    assert not out.exists() and "받지 못함 1: 095610 (RuntimeError: HTTP 403)" in said and "!! 받지 못한 종목이 있어 시드를 쓰지 않아요" in said
+    monkeypatch.setattr(F, "_fetch_daum_days", lambda c, n: (_ for _ in ()).throw(RuntimeError("HTTP 404")))
+    assert T.main(["--data", dp, "--cache", str(cache), "--end", "2023-10-18", "--out", str(out)]) == 0
+    said = capsys.readouterr().out
+    assert "다음에 없음 (HTTP 400 · 404) 1: 095610" in said and seed_lines(str(out))[1:] == [line_of(F.KR_BONUS_SEED_2016_PATH, "270660", "2021-02-17")]
+
+
+def test_a_pair_too_far_apart_is_not_a_bonus_issue(monkeypatch, capsys):
+    """1차 리뷰 4: 권리락 날과 상장일이 MAX_GAP (30) 거래일 (005930 의 날짜로 셈) 을 넘게 떨어진 짝은 무상증자로 보지 않고 크게 남겨요 (090370 메타랩스
+    2016-11-01 → 2017-01-03: 44 거래일 · 그 사이 짝이 없는 주식 수 증가 셋 · 야후 기록 없음 — 2016 시드에서 빠졌어요). 270660 2021-02-17 → 03-11 (15
+    거래일) 은 그대로 · MAX_GAP 을 10 으로 줄이면 빠지고 far 에 (종목, 두 날, 거래일) · far 를 주지 않으면 바로 크게."""
+    assert T.MAX_GAP == 30 and ("090370", "2016-11-01") not in {(c["t"], c["d"]) for c in SEED16}
+    assert T.trade_gap(CAL, "2021-02-17", "2021-03-11") == 15
+    far = []
+    got = T.seed_events("270660", DAUM["270660"], CAL, "2016-01-01", "2023-10-18", T.new_stats(), [], far)
+    assert [c["d"] for c in got] == ["2021-02-17"] and far == []
+    monkeypatch.setattr(T, "MAX_GAP", 10)
+    assert T.seed_events("270660", DAUM["270660"], CAL, "2016-01-01", "2023-10-18", T.new_stats(), [], far) == []
+    assert far == [("270660", "2021-02-17", "2021-03-11", 15)]
+    assert T.seed_events("270660", DAUM["270660"], CAL, "2016-01-01", "2023-10-18", T.new_stats(), []) == []
+    assert "!! 권리락 날과 상장일이 10 거래일 넘게 떨어져 무상증자로 보지 않아요: 270660 2021-02-17 → 2021-03-11 (15 거래일)" in capsys.readouterr().out
+
+
+def test_main_reads_the_union_of_publishes_and_names_late_starting_stocks(tmp_path, capsys):
+    """1차 리뷰 6: --data 여럿 → 국내 종목의 합집합 (시가총액 경계의 종목은 날마다 들고 나요 · 맨 앞 발행본이 기준 · 다른 발행본에만 있는 종목을 이름으로) ·
+    코넥스는 어느 발행본에서든 코넥스가 아닌 적이 있으면 읽어요. 다음 줄이 시작일 뒤에야 시작하는 종목 (covers 는 '줄을 모두 받았어요' 로 덮었다고 봐요) 은
+    수와 목록 모두 크게 · 머리말에도 (그 앞 해 — 상장 전 · 코넥스 시절 — 는 이 파일이 보지 못해요)."""
+    cache, (d1, d2) = offline(tmp_path, ("2026-12-09", ["005930", "270660"]), ("2026-12-08", ["005930", "095610", "0203K0"]))
+    datas = [json.load(open(p, encoding="utf-8")) for p in (d1, d2)]
+    assert T.codes_union(datas) == (["005930", "095610", "270660"], ["0203K0"], ["095610"])
+    moved = json.loads(json.dumps(datas[1]))
+    moved["stocks"][2]["dk"] = "KOSDAQ 상장"
+    assert T.codes_union([datas[0], moved, datas[1]])[:2] == (["005930", "0203K0", "095610", "270660"], [])
+    assert T.late_starts({"270660": DAUM["270660"]}, ["270660", "999990"], "2016-01-01") == [("270660", "2021-01-04")]
+    assert T.late_starts({"270660": DAUM["270660"]}, ["270660"], "2021-01-04") == []
+    out = tmp_path / "seed.csv"
+    assert T.main(["--data", d1, d2, "--cache", str(cache), "--end", "2023-10-18", "--out", str(out)]) == 0
+    assert seed_lines(str(out))[1:] == [line_of(F.KR_BONUS_SEED_2016_PATH, "095610", "2016-04-14"), line_of(F.KR_BONUS_SEED_2016_PATH, "270660", "2021-02-17")]
+    said = capsys.readouterr().out
+    assert "발행본 2개 (2026-12-08 ~ 2026-12-09 · 기준 2026-12-09 pxDate 2026-12-08) 의 국내 종목 합집합 4 중 다음에서 읽을 3 (코넥스 1은 다음에 없어요)" in said
+    assert "기준 발행본 2026-12-09 에 없고 다른 발행본에만 있는 종목 1 (시가총액 경계에서 들고 난 종목 · 함께 읽어요): 095610" in said
+    assert ("!! 다음 줄이 시작일 2016-01-01 뒤에야 시작하는 종목 3 — " in said and "(코드 첫날): 005930 2016-03-15, 095610 2016-03-15, 270660 2021-01-04"
+            in said)
+    assert "· 권리락 날과 상장일이 30 거래일 넘게 떨어져 무상증자로 보지 않은 짝 0" in said
+    head = open(out, encoding="utf-8").read().splitlines()[1]
+    assert "발행본 2개" in head and "국내 종목 합집합 3개" in head and "다음 줄이 시작일 뒤에야 시작하는 종목 3개는 그 앞 해를 보지 못했어요" in head
