@@ -12,7 +12,7 @@ import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
 import { okCode } from "./routes.js";
-import { epsBase, epsNiSeries } from "../repair.js";
+import { epsBase, epsNiSeries, pxAdjFull } from "../repair.js";
 import { SMALL_YIELD } from "./smallcfg.js";
 
 export { DCF, dcfPerShare, reverseDcf, okAssume } from "./dcf.js";
@@ -36,10 +36,12 @@ export function median(vals) {
 }
 
 // The company of a route code: a Korean or US company share in today's data (funds are not companies). null = not found.
+// #224 review B1 (2026-12-08): the company page says the repaired-history line (fixnote.jsx PxAdjNote, every tab), so it reads a stock
+// whose price history 뱁새 repaired with its repaired numbers back (repair.js pxAdjFull; load.js took them out for every other screen).
 export function findCompany(load, code) {
   if (!load || load.status !== "ok" || !okCode(code)) return null;
   const s = load.byT.get(code);
-  return s && isStockLike(s) ? s : null;
+  return s && isStockLike(s) ? pxAdjFull(s) : null;
 }
 
 // The stock's industry group in its own market (the stocks that can be ranked), memoised per loaded stock list.
@@ -464,7 +466,10 @@ function scoresFor(list, cardId) {
 }
 export function cardRanks(s, stocks, scope = "market") {
   if (!s || (s.cls !== "kr" && s.cls !== "us")) return { n: 0, rows: [] };
-  const list = scope === "ind" ? groupOf(stocks, s) : marketList(stocks, s.cls);
+  const list0 = scope === "ind" ? groupOf(stocks, s) : marketList(stocks, s.cls);
+  // #224 review B1: on its company page (the line is said there) a repaired stock is ranked with its repaired numbers among the others as
+  // every list reads them (repair.js pxAdjFull: the page's own row replaces the list's blanked one). Other stocks: the list as it is.
+  const list = s.pxAdjV && list0.some((x) => x.t === s.t && x !== s) ? list0.map((x) => (x.t === s.t ? s : x)) : list0;
   if (scope === "ind" && list.length < GROUP_MIN) return { n: list.length, rows: [], few: true };
   const inList = list.some((x) => x.t === s.t);
   const rows = RANK_CARDS.map((id) => {

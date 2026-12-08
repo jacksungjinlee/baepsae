@@ -651,8 +651,17 @@ pxBad line before:
   share event and a 무상증자 on one stock give two lines, oldest first.
 - 2.0: the company page header, under the 52주 bar (all tabs); 두 종목 비교 under 연 변동성 (or under the beta band when volatility is
   not shown). 예전 뱁새: 기업분석 under the β line, 기업 비교 (card and table), and the 종목 고르기 row's open detail under the 52주
-  block. Korean screens only; English screens and the lists (홈, 내 기준으로 찾기, 포트폴리오 risk, 시장 지도, the screener) have no line
-  (no approved wording yet).
+  block. Korean screens only.
+- **A repaired number never shows without its line (#224 review B1).** Every other screen reads the stock's `pxAdjF` fields blank
+  ("–"), exactly as for a pxBad stock, and the stock drops out of any list or rule that needs them. Not covered (no line, numbers
+  blank): 2.0 홈, 내 기준으로 찾기, 종목 순위 (stocks/today), 포트폴리오 risk, 만들기 pick cards, the 추세 · 저변동 기준 (engine `mz` ·
+  `lz`), 매수 계획; 예전 뱁새 시장 지도, the screener, the collapsed 종목 고르기 row, 내 포트폴리오 진단 σ · β; every English screen of
+  the 종목 고르기 row (2.0 has no English). 예전 뱁새 기업분석 and 기업 비교 in English mode keep the numbers with the Korean line, as
+  they already do for the pxBad line. One place does it: `src/repair.js` `pxAdjHold` sets the numbers aside at load (2.0
+  `src/v2/load.js`; old app `src/data.js` `mergeStocks` and `corpPxAdjHold`), and the line screens read them back with `pxAdjFull` /
+  `pxAdjRowFull` (2.0 company page and its Fit ranks, 두 종목 비교; 예전 뱁새 기업분석, 기업 비교, the opened Korean 종목 고르기 row).
+  A mark the app cannot read, or a kind with no approved copy, keeps nothing aside: those numbers show nowhere. The console says how
+  many stocks were held and how many keep their numbers with the line.
 - The line shows only when the stock is Korean, carries a valid `pxAdj` and at least one number in `pxAdjF` is actually on the
   screen; a stock that is also marked pxBad shows the pxBad line, and the repair line only where a repaired number is still shown.
 
@@ -660,7 +669,13 @@ pxBad line before:
 carry `pxAdj` = [[first new bar, kind]…] (oldest first) and `pxAdjF` = the fields whose calculation window holds a repaired bar
 (the whole-series fields always; a window's fields when an event is after its first bar). Only when the switch is on and the
 stock's series was really repaired today; a stock that left the table, or whose entry was skipped, loses its mark the same run.
-A failure while marking removes every mark, logs `!!` and goes on (the gate then warns).
+Repaired numbers never ship without a mark (#224 review S3): `kr_px_repair_step` builds the stock's mark (`kr_px_adj_events`, the
+same function the marking uses) before it repairs; when it can't, that stock is not repaired (Naver's series, hidden with the pxBad
+line as before, skip `err`, loud log). After the loop, `px_adj_mark_step` marks with the window rule; if that raises, it marks
+every repaired stock with every field (`PX_BAD_DATA`, windows ignored) and logs `!!` with counts; a stock whose mark still can't be
+made has its `PX_BAD_DATA` numbers blanked (loud; the gate warns "고쳤는데 표시 pxAdj 없음"). Going back to Naver's series is not
+possible at that point (every number was already built from the repaired series in `one()`), which is why the check sits before
+the repair.
 
 **Backup days** (`kr_own_close_step`, 당일 확인 종가 · `pxd`): a stock carried or reused from the previous publish keeps its marks
 (`KR_OWN_KEYS` holds `pxAdj` · `pxAdjF`), and its `krSeries.adj.fix` entries are copied from the previous publish with `pxd` (the
@@ -668,19 +683,24 @@ price date they were computed on), so the record, the marks and the numbers stay
 병합 보정 사건 n건 (krSeries.adj · pxd)", loudly when a carried mark has no entry in the previous record. A previous publish with
 the switch off contributes nothing. Entries of stocks no longer published are dropped.
 
-**Rollback — never switch off in one go (#182 review, Fable S2; plan in the switch-on PR).** Once ON, the repaired stocks are out
-of `krSeries.jump`. Turning `KR_PX_REPAIR_ON` off again (or a bug that makes the repair raise for every table stock in one run) puts
-all of them (10 on the 12-08 publish, up to 12) back into `krSeries.jump` at once, and the FAIL row "새로 생긴 과거 주가 기록 오류 종목 수 (10종목 이상이면
-실패)" (`PX_BAD_NEW_FAIL`) then stops the publish: the site keeps the previous day's data. The plan, without changing any gate
-threshold:
-- To undo the repair, remove entries from `KR_PX_REPAIRS` in a PR, **at most 9 stocks per KST day** (one publish in between), until
-  the table is empty. Each removed stock goes back to Naver's series, back into `krSeries.jump`, and its numbers are hidden with the
-  pxBad line as before; its repair line goes away the same run.
+**Rollback — never in one go (#182 review, Fable S2; #224 review S1).** Once ON, the repaired stocks are out of `krSeries.jump`.
+Anything that puts them all back at once — reverting #224 as one PR, turning `KR_PX_REPAIR_ON` off, or a bug that makes the repair
+raise for every table stock — puts 10 stocks (the 12-08 publish; up to 12) back into `krSeries.jump` in one run, and the FAIL row
+"새로 생긴 과거 주가 기록 오류 종목 수 (10종목 이상이면 실패)" (`PX_BAD_NEW_FAIL`) stops the publish. **Do not revert #224 as one PR.**
+The staged plan, without changing any gate threshold:
+1. Remove entries from `KR_PX_REPAIRS` in a PR, **at most 5 stocks per Korea day**, with one successful publish in between. 5 leaves
+   room for the 0–2 stocks a normal day adds to `krSeries.jump`. Each removed stock goes back to Naver's series, back into
+   `krSeries.jump`, and its numbers are hidden with the pxBad line as before; its repair line goes away the same run.
+2. Repeat until the table is empty (two days for today's 10).
+3. Only then switch `KR_PX_REPAIR_ON` off (and, if wanted, revert the app side). With the table empty nothing changes in the data.
 - To undo one wrong entry fast, remove just that entry (1 stock).
-- Never flip `KR_PX_REPAIR_ON` to False while the table holds 10 or more stocks that are repaired today, and never touch
-  `PX_BAD_NEW_FAIL`, the pxBad FAIL row or the must-have rows for this.
-- If a run stops on that row anyway, the site keeps yesterday's data (no wrong data shows); fix the code or put the entries back in
-  a PR, then run again.
+- Never touch `PX_BAD_NEW_FAIL`, the pxBad FAIL row or the must-have rows for this.
+- **If a run stops on that row anyway, every later run stops too, and the site stays stale.** The row compares today with the last
+  *successful* publish, which still has the stocks repaired, so the same 10 count as new on every run. Nothing fixes itself: this is
+  an emergency (CLAUDE.md). Put the entries back, or stage the removal by hand as above (at most 5 out), in a PR, then run again.
+Checked on the 12-08 data with a simulation (switch-on copy vs real publish, `check_px_bad`): switch-on day "새로 0종목" PASS;
+5 removed "새로 5종목" PASS; the other 5 the next day "새로 5종목" PASS; switch off with the table empty "새로 0종목" PASS; all 10 at
+once "새로 10종목" FAIL, and FAIL again on the next run against the same last publish.
 A failure inside one stock's repair is contained: `kr_px_repair_step` catches it, that stock alone keeps Naver's series (hidden as
 before, skip `err`, loud log line), and every other table stock is still repaired (tested).
 

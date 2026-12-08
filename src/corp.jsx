@@ -7,11 +7,11 @@ import { C, FONT, SERIF, RAD, HAIR, navPush } from "./tokens.js";
 import { GUIDES, GUIDE_ORDER } from "./guides.jsx";
 import { Ic } from "./icons.jsx";
 import { Bird, store, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, T_LOAD_FAIL, SiteFooterLine } from "./detail.jsx";
-import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs } from "./data.js";
+import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold } from "./data.js";
 // 2026-11-08 (Jack): PER · EPS (와 같은 순이익으로 계산한 ROE · 배당성향 · 주가 분해 · DCF) 칸마다 한 줄, 이자보상배율이 꺼진 회사의
 // 재무 신호 밑에 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
 import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED } from "./fixnote.jsx";
-import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull } from "./repair.js";
+import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull, pxAdjFull } from "./repair.js";
 
 const KEY_DCF = "baepsae_v12_dcf";
 
@@ -1139,7 +1139,9 @@ export function epsPeriodSub(c) {
 
 export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setExplain, aged = null }) {
   const [guideOpen, setGuideOpen] = useState(false);
-  const c = data.companies.find((x) => x.t === t);
+  // #224 리뷰 B1 (2026-12-08): 기업분석은 베타 줄 밑에 고친 과거 주가의 줄을 말해요 (PxAdjLine) — 그 회사는 고친 숫자를 다시 넣어 읽어요 (repair.js
+  // pxAdjFull · 받을 때 data.js corpPxAdjHold 가 다른 화면을 위해 빼 두었어요). 같은 업종 회사들은 목록처럼 그대로.
+  const c = pxAdjFull(data.companies.find((x) => x.t === t));
   const sec = c ? data.sectors[c.s] : null;
   // 2026-11-20 (Jack, a): 마지막 확인 종가가 나이 상한을 넘어 잠시 뺀 종목 (data.json pxSrc.own.aged) 은 '찾지 못했어요' 대신 그 줄
   if (!c) return <Card>{aged && aged.has(t) ? <Sub><span data-fix="kr-aged">{FIX_KR_AGED}</span></Sub> : <Sub>이 종목의 데이터를 찾지 못했어요.</Sub>}</Card>;
@@ -1491,12 +1493,13 @@ function DiscSignals({ c }) {
 
 // ---------------- 기업 비교 ----------------
 export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
-  const base = data.companies.find((x) => x.t === baseT);
+  // #224 리뷰 B1: 기업 비교는 베타 밑 그 회사 칸에 고친 과거 주가의 줄을 말해요 — 나란히 놓는 회사는 고친 숫자를 다시 넣어 읽어요 (pxAdjFull)
+  const base = pxAdjFull(data.companies.find((x) => x.t === baseT));
   const peers = useMemo(() => data.companies.filter((x) => x.s === base?.s && x.t !== baseT && !isPrefCode(x.t))     // #146: 우선주는 비교 후보에서 빼요
     .sort((a, b) => (b.cap || 0) - (a.cap || 0)), [data, base, baseT]);
   const [sel, setSel] = useState(() => peers.slice(0, 2).map((x) => x.t));
   if (!base) return <Card><Sub>데이터를 찾지 못했어요.</Sub></Card>;
-  const cols = [base, ...sel.map((t) => data.companies.find((x) => x.t === t)).filter(Boolean)];
+  const cols = [base, ...sel.map((t) => pxAdjFull(data.companies.find((x) => x.t === t))).filter(Boolean)];
   const gb = new Map(cols.map((c) => [c.t, krGrowthBasis(c.g3, c.rev)]));      // 회사마다 매출 성장 계산 기준 (null: 모름)
   const sec = data.sectors[base.s] || {};
   const toggle = (t) => setSel(sel.includes(t) ? sel.filter((x) => x !== t) : sel.length < 3 ? [...sel, t] : sel);
@@ -1830,6 +1833,9 @@ export default function CorpApp({ jump, onJumpDone, lang, first, onFirstDone }) 
     setState({ st: "loading" });
     setPub(null);
     const r = await loadJson("./corp.json", (d) => d && Array.isArray(d.companies) && d.companies.length > 0);
+    // #224 리뷰 B1 (2026-12-08): 고친 과거 주가로 만든 숫자는 그 줄을 말하는 기업분석 · 기업 비교에서만 (CompanyView · CompareView 가 pxAdjFull 로
+    // 다시 읽어요) — 시장 지도 · 조건 검색 · 기업 찾기는 그 회사를 pxBad 였을 때처럼 읽어요 (고친 칸 '–' · 순위와 업종 평균에서 빠져요)
+    if (r.ok) corpPxAdjHold(r.data, "기업분석");
     setState(r.ok ? { st: "ready", data: r.data } : { st: "missing" });
     // v19.1c: 날짜 표시의 늦음 시각은 data.json 의 것 (같은 발행일 때만). 받는 동안은 4일 규칙, 받으면 다시 그려요.
     if (r.ok) setPub(await loadDataPublishFor(r.data.publishedAt));

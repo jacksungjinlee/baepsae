@@ -4028,6 +4028,15 @@ def kr_px_repair_step(px, code, name, px_date, market, on=None, table=None):
     except Exception as e:                     # 보정이 멈춰도 종목은 예전처럼 (움직임 검사가 숨겨요) — 크게 남겨요
         log(f"  !! 과거 주가 보정 오류 {code} {name} ({type(e).__name__}: {str(e)[:120]}) — 이 종목만 고치지 않아요 (숫자는 예전처럼 숨겨요)")
         return px, (code, name, [], [("", "err")])
+    if rfix and on:
+        # 2026-12-08 (#182 리뷰 S3): 고친 숫자는 화면의 줄 (표시 pxAdj) 과 함께만 나가요 — 그 표시를 지금 만들어 봐요 (kr_px_adj_marks 와 같은
+        # 함수). 만들 수 없으면 이 종목은 고치지 않아요: 받은 시계열 그대로 → 움직임 검사가 예전처럼 숨겨요 (pxBad · 승인된 줄) · 건너뜀 'err' · 크게
+        try:
+            kr_px_adj_events(rfix)
+        except Exception as e:
+            log(f"  !! 과거 주가 보정 표시를 만들 수 없어요 {code} {name} ({type(e).__name__}: {str(e)[:120]}) — 이 종목만 고치지 않아요"
+                " (숫자는 예전처럼 숨겨요)")
+            return px, (code, name, [], list(rskip) + [("", "err")])
     return (rpx if (rfix and on) else px), (code, name, rfix, rskip)
 
 
@@ -9693,14 +9702,9 @@ def fetch_korea(start, today, rf, prev=None):
         krs["adj"] = None
         log(f"  !! 과거 주가 보정 기록 오류 ({type(e).__name__}: {str(e)[:160]}) — krSeries.adj 비움 (관문 경고)")
     # 2026-12-08 (#182 켜는 PR): 고친 시계열로 만든 숫자가 있는 종목에 표시 pxAdj · pxAdjF (앱이 그 곁에 Jack 의 줄을 보여요). 기록(adj)이 멈춰도
-    # 숫자는 이미 고쳤으니 표시는 px_rep 에서 따로 만들어요. 표시가 멈추면 크게 남기고 (관문이 표시 없는 고친 종목을 경고해요) 이어가요
-    try:
-        mark_px_adj(out, kr_px_adj_marks(px_rep, win_all))
-    except Exception as e:
-        for r in out:
-            r.pop("pxAdj", None)
-            r.pop("pxAdjF", None)
-        log(f"  !! 과거 주가 병합 보정 표시 오류 ({type(e).__name__}: {str(e)[:160]}) — 표시 없이 이어가요 (고친 숫자에 화면의 줄이 없어요 · 관문 경고)")
+    # 숫자는 이미 고쳤으니 표시는 px_rep 에서 따로 만들어요. 표시가 멈추면 창을 보지 않고 모든 칸에 · 그것도 멈추면 그 숫자를 비워요 (px_adj_mark_step ·
+    # 리뷰 S3 — 고친 숫자가 줄 없이 나가지 않아요)
+    px_adj_mark_step(out, px_rep, win_all)
     mark_px_bad(out, krs, win_cut)           # 2026-11-14 (Jack): 그 움직임이 계산 창에 든 숫자를 비워요 (점수 · corp.json 보다 먼저)
     # 2026-11-19 (Jack): 확인 못 한 종목은 지난 발행본의 마지막 확인 종가로 (pxd · d1 없음) — 오늘 만든 종목 뒤에 더해요 (그 시세 숫자는 그 종가의
     # 것이라 오늘 시계열 점검 · 비우기를 다시 하지 않아요 · 과거 주가 기록 오류 표시는 지난 움직임과 함께 krSeries 에 옮겨요). 재무 · 배당 · 점수는
@@ -9910,6 +9914,17 @@ def kr_px_adj_step(rep, published, jump, names=None, on=None, table=None):
 # 읽은 날짜)이 어느 사건 날짜보다 앞일 때만 (고친 봉은 그 날짜 앞이에요 · 창을 모르면 모두). data.json 과 corp.json (build_corp) 에 같이 달아요.
 # 앱은 그 칸이 하나라도 보이는 화면에 Jack 의 줄을 한 번 보여요 (src/repair.js pxAdjShows · 2.0 co.pxAdj · 예전 뱁새 src/fixnote.jsx FIX_PX_ADJ_*).
 # 켜졌을 때(on)만 · 오늘 그 종목의 시계열을 정말 고쳤을 때만 (kr_px_repair_step 이 고친 시계열을 돌려준 종목 = rep 의 고친 사건이 있는 종목).
+def kr_px_adj_events(fx):
+    """고친 사건들 [{d, k, …}] → 표시 pxAdj [[날짜, 종류]…] (날짜 순 · 같은 사건 한 번 · 순수 함수). 관문(px_adj_mark_problems)이 받는 모양이
+    아니면 (날짜가 진짜 'YYYY-MM-DD' 가 아니거나 · 종류가 KR_PX_ADJ_KIND 밖이거나 · 사건이 없으면) ValueError — 2026-12-08 (#182 리뷰 S3):
+    kr_px_repair_step 이 고치기 전에 이 함수로 표시를 만들어 봐요. 표시를 만들 수 없는 보정은 하지 않아요 (그 종목은 예전처럼 숨겨요)."""
+    ev = sorted({(str(x["d"]), str(x["k"])) for x in fx})
+    bad = [f"{d} {k}" for d, k in ev if gate_iso_day(d) is None or k not in KR_PX_ADJ_KIND]
+    if not ev or bad:
+        raise ValueError(f"표시를 만들 수 없는 사건: {', '.join(bad) if bad else '없음'}")
+    return [[d, k] for d, k in ev]
+
+
 def kr_px_adj_marks(rep, cuts=None, on=None):
     """rep: fetch_korea 의 px_rep [(코드, 이름, 고친 사건들, 건너뛴 사건들)] · cuts: {코드: {y, q, m (, s)}} 창의 첫 봉 날짜 (win_all) ·
     on: KR_PX_REPAIR_ON (None 이면 그 값). → {코드: (pxAdj [[날짜, 종류]…], pxAdjF [칸…])} (순수 함수 · 꺼졌으면 빈 dict)."""
@@ -9920,13 +9935,13 @@ def kr_px_adj_marks(rep, cuts=None, on=None):
     for c, _, fx, _ in rep or []:
         if not fx:
             continue
-        ev = sorted({(str(x["d"]), str(x["k"])) for x in fx})
+        ev = kr_px_adj_events(fx)
         cut = (cuts or {}).get(c) or {}
         f = set(PX_BAD_ALWAYS)
         for w, ks in PX_BAD_WIN.items():
             if not cut.get(w) or any(d > str(cut[w]) for d, _ in ev):
                 f |= set(ks)
-        out[c] = ([[d, k] for d, k in ev], [k for k in PX_BAD_DATA if k in f])
+        out[c] = (ev, [k for k in PX_BAD_DATA if k in f])
     return out
 
 
@@ -9953,6 +9968,59 @@ def mark_px_adj(stocks, marks):
             + (f" 외 {len(done) - JUMP_LOG_SHOW}종목" if len(done) > JUMP_LOG_SHOW else "")
             + (f" · 고쳤는데 목록에 없는 종목 {len(miss)}: {', '.join(miss)} (표시할 숫자가 없어요)" if miss else ""))
     return done
+
+
+def px_adj_mark_step(stocks, rep, cuts, on=None):
+    """fetch_korea 가 부르는 한 곳 (2026-12-08 · #182 리뷰 S3): 고친 시계열로 만든 숫자에 표시를 달아요 — 고친 숫자가 화면의 줄 없이 나가지 않게.
+    1) 창 규칙대로 (kr_px_adj_marks(rep, cuts) · mark_px_adj). 2) 그게 오류로 멈추면 창을 보지 않고 (cuts 없이) 고친 사건이 있는 모든 종목에 모든
+    칸 (PX_BAD_DATA) 을 표시해요 — 화면이 더 많은 칸 곁에 같은 줄을 보여요 (넓게 · 승인된 줄 그대로). 3) 그 종목의 표시마저 만들 수 없으면 그
+    종목의 시계열 숫자 (PX_BAD_DATA) 를 비워요 (표시 없음 · 관문이 '고쳤는데 표시 pxAdj 없음' 으로 경고해요). 모두 크게 남겨요 (수와 함께).
+    이 단계에서는 고치지 않은 숫자로 되돌릴 수 없어요 — fetch_korea.one() 이 모든 숫자를 이미 고친 시계열로 만들었어요 (되돌리려면 그 종목을 다시
+    받아 다시 만들어야 해요). 고치지 않는 길은 그 앞에 있어요: kr_px_repair_step 이 같은 함수(kr_px_adj_events)로 표시를 만들어 보고, 만들 수
+    없으면 그 종목을 고치지 않아요 (움직임 검사가 예전처럼 숨겨요 · pxBad). 그래서 3) 은 그 뒤에 기록이 바뀐 경우에만 닿아요.
+    stocks: 국내 종목 목록 (그 자리에서 고쳐요) · rep: px_rep · cuts: win_all · on: KR_PX_REPAIR_ON (None 이면 그 값).
+    반환: {"how": "cut" | "all" | "off", "marked": [코드…], "blank": [코드…]}."""
+    try:
+        return {"how": "cut", "marked": mark_px_adj(stocks, kr_px_adj_marks(rep, cuts, on)), "blank": []}
+    except Exception as e:
+        err = f"{type(e).__name__}: {str(e)[:160]}"
+    on = KR_PX_REPAIR_ON if on is None else bool(on)
+    by = {s["t"]: s for s in stocks if isinstance(s, dict) and s.get("cls") == "kr" and isinstance(s.get("t"), str)}
+    for s in by.values():
+        s.pop("pxAdj", None)
+        s.pop("pxAdjF", None)
+    if not on:
+        log(f"  !! 과거 주가 병합 보정 표시 오류 ({err}) — 꺼져 있어서 고친 숫자가 없어요 (표시 0)")
+        return {"how": "off", "marked": [], "blank": []}
+    marked, blank, miss, unread = [], [], [], 0
+    for r in rep or []:
+        try:
+            c, fx = r[0], r[2]
+        except Exception:
+            unread += 1
+            continue
+        if not fx:
+            continue
+        s = by.get(c)
+        if s is None:
+            miss.append(str(c))
+            continue
+        try:
+            ev = kr_px_adj_events(fx)
+        except Exception:
+            for k in PX_BAD_DATA:
+                s.pop(k, None)
+            blank.append(c)
+            continue
+        s["pxAdj"] = ev
+        s["pxAdjF"] = list(PX_BAD_DATA)
+        marked.append(c)
+    log(f"  !! 과거 주가 병합 보정 표시 오류 ({err}) — 창을 보지 않고 고친 종목의 모든 칸에 표시했어요: {len(marked)}종목"
+        + (f" ({', '.join(marked[:JUMP_LOG_SHOW])}{' …' if len(marked) > JUMP_LOG_SHOW else ''})" if marked else "")
+        + (f" · 표시를 만들 수 없어서 시계열 숫자를 비운 종목 {len(blank)}: {', '.join(blank)} (화면의 줄 없음 · 관문 경고)" if blank else "")
+        + (f" · 고쳤는데 목록에 없는 종목 {len(miss)}: {', '.join(miss)}" if miss else "")
+        + (f" · 읽지 못한 기록 {unread}" if unread else ""))
+    return {"how": "all", "marked": marked, "blank": blank}
 
 
 def kr_px_adj_carry(prev, rows, px_date):

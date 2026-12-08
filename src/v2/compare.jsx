@@ -36,6 +36,7 @@ import { IndBar, pctText, addWarnView } from "./editparts.jsx";
 import { indText, listDate } from "./finder.jsx";
 import * as E from "./edit.js";
 import * as F from "./find.js";
+import { pxAdjFull } from "../repair.js";
 
 const DASH = "–";                                      // "–": a blank number, as everywhere in 2.0 (never 0)
 const rateText = (g) => (g < 0 ? "−" : "") + p1(Math.abs(g));     // the company page's first-year rate (cotabs.jsx)
@@ -258,13 +259,17 @@ export function Compare({ deck, draft, load, pad, candT, holdT, setHoldT, xOf, o
   const bothUs = !!hs && usOf(hs) && usOf(cand);
   const betaLabel = bothUs ? C.cmp.rows.betaUs : C.cmp.rows.beta;
   const sameBench = (s) => !!s && (bothUs || !usOf(s));
-  const A = compareCells(hs, hs ? load.coByT.get(h.t) || null : null, { ...ctxBase, groups: null, row: h, betaShort: sameBench(hs) });
-  const B = compareCells(cand, load.coByT.get(cand.t) || null, { ...ctxBase, groups, row: null, betaShort: sameBench(cand) });
+  // #224 review B1 (2026-12-08): the cells say the repaired-history line under a repaired number (compareCells adj), so they read a stock whose
+  // price history 뱁새 repaired with its repaired numbers back (repair.js pxAdjFull; load.js took them out for every other screen). The rest
+  // of this screen (the 내 기준 %, the swap and its bar) reads the stocks as every list does.
+  const hsV = pxAdjFull(hs), candV = pxAdjFull(cand);
+  const A = compareCells(hsV, hs ? load.coByT.get(h.t) || null : null, { ...ctxBase, groups: null, row: h, betaShort: sameBench(hs) });
+  const B = compareCells(candV, load.coByT.get(cand.t) || null, { ...ctxBase, groups, row: null, betaShort: sameBench(cand) });
   oneFundLine(A, B);
   const vd = F.verdictOf({ pct: A.fit.data.pct === "" ? null : A.fit.data.pct, vol: A.vol.data.vol === "" ? null : A.vol.data.vol },
     { pct: B.fit.data.pct === "" ? null : B.fit.data.pct, vol: B.vol.data.vol === "" ? null : B.vol.data.vol });
   const verdict = verdictText(vd.kind, cand.nk);
-  const bandShown = [hs, cand].map((s) => (s && !pxBadFor(s, load.coByT.get(s.t) || null) ? riskTile(s) : null)).filter((r) => r && r.band);
+  const bandShown = [hsV, candV].map((s) => (s && !pxBadFor(s, load.coByT.get(s.t) || null) ? riskTile(s) : null)).filter((r) => r && r.band);
   const betaNote = bandShown.length ? (bandShown.some((r) => !r.band.one) ? C.co.risk.bandNote : riskBandNote(bandShown[0])) : null;
   // after the swap: the bar, its line and the note's targets all come from the edited list as the swap leaves it on 종목 바꾸기,
   // with or without shares (edit.swapView: swapDraft on the draft as it stands; with shares that is what waits after 팔고 빼기,

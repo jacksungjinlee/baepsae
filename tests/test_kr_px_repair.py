@@ -549,12 +549,105 @@ def test_fetch_korea_marks_right_after_the_record_and_before_blanking():
     """표시는 기록(adj) 바로 뒤 · 숫자 비우기(mark_px_bad) 와 마지막 확인 종가 단계 앞 (옮겨 실은 종목의 표시를 지우지 않게) · 실패해도 이어가요."""
     src = inspect.getsource(F.fetch_korea)
     i_adj = src.index('krs["adj"] = kr_px_adj_step(')
-    i_mark = src.index("mark_px_adj(out, kr_px_adj_marks(px_rep, win_all))")
+    i_mark = src.index("px_adj_mark_step(out, px_rep, win_all)")
     assert i_adj < i_mark < src.index("mark_px_bad(out, krs, win_cut)") < src.index("kr_own_close_step(prev, full_list")
-    assert src.count("mark_px_adj(") == 1 and "과거 주가 병합 보정 표시 오류" in src
+    assert src.count("px_adj_mark_step(") == 1 and "mark_px_adj(" not in src           # 리뷰 S3: 표시는 한 곳 (단계마다의 대비는 그 안에)
     assert {"pxAdj", "pxAdjF"} <= set(F.KR_OWN_KEYS) and {"pxAdj", "pxAdjF"} <= set(F.KR_REUSE_KEYS)
     assert "pxAdj" in F.UNITS and "pxAdjF" in F.UNITS and "pxd" in F.UNITS["krSeries"]
     assert [p for p, v in V.text_values(F.UNITS) if V.BAD_WORD.search(v)] == []
+
+
+def _mark_rows():
+    a = {"t": "012170", "cls": "kr", "nk": "가", **{k: 1.0 for k in V.PX_BAD_DATA}}
+    b = {"t": "311060", "cls": "kr", "nk": "나", **{k: 2.0 for k in V.PX_BAD_DATA}}
+    c = {"t": "005930", "cls": "kr", "nk": "다", "pxAdj": [["2020-01-02", "split"]], "pxAdjF": ["vol"], **{k: 3.0 for k in V.PX_BAD_DATA}}
+    rep = [fixes("012170", ("2026-08-28", "merge"), ("2025-03-06", "merge")), fixes("311060", ("2024-01-25", "bonus")),
+           ("009310", "이름", [], [("2026-05-11", "same")])]
+    cuts = {"012170": {"y": "2025-12-01", "q": "2026-09-01", "m": "2026-11-01"}, "311060": {"y": "2025-12-01", "q": "2026-09-01", "m": "2026-11-01"}}
+    return [a, b, c], rep, cuts
+
+
+def test_mark_step_uses_the_window_rule_when_it_works(capsys):
+    rows, rep, cuts = _mark_rows()
+    got = F.px_adj_mark_step(rows, rep, cuts, on=True)
+    assert got == {"how": "cut", "marked": ["012170", "311060"], "blank": []}
+    assert rows[0]["pxAdjF"] != list(V.PX_BAD_DATA) and rows[1]["pxAdjF"] == [k for k in V.PX_BAD_DATA if k in V.PX_BAD_ALWAYS]
+    assert "pxAdj" not in rows[2] and "!!" not in capsys.readouterr().out
+
+
+def test_when_marking_stops_every_repaired_stock_gets_every_field_marked(monkeypatch, capsys):
+    """#182 리뷰 S3: 창 규칙의 표시가 오류로 멈추면 창을 보지 않고 고친 종목의 모든 칸 (PX_BAD_DATA) 에 표시 — 고친 숫자는 늘 줄과 함께 (크게 · 수와 함께).
+    표시는 관문이 받는 모양 그대로예요 (adj.fix 와 같은 사건)."""
+    def boom(*a, **k):
+        raise KeyError("가상 오류")
+    monkeypatch.setattr(F, "kr_px_adj_marks", boom)
+    rows, rep, cuts = _mark_rows()
+    got = F.px_adj_mark_step(rows, rep, cuts, on=True)
+    out = capsys.readouterr().out
+    assert got == {"how": "all", "marked": ["012170", "311060"], "blank": []}
+    assert out.startswith("  !! 과거 주가 병합 보정 표시 오류 (KeyError: '가상 오류') — 창을 보지 않고 고친 종목의 모든 칸에 표시했어요: 2종목")
+    assert rows[0]["pxAdj"] == [["2025-03-06", "merge"], ["2026-08-28", "merge"]] and rows[0]["pxAdjF"] == list(V.PX_BAD_DATA)
+    assert rows[1]["pxAdj"] == [["2024-01-25", "bonus"]] and rows[1]["pxAdjF"] == list(V.PX_BAD_DATA)
+    assert "pxAdj" not in rows[2] and "pxAdjF" not in rows[2]                         # 어제 것이 남지 않아요
+    assert all(rows[0][k] == 1.0 for k in V.PX_BAD_DATA)                              # 숫자는 그대로 (줄과 함께 보여요)
+    adj = {"on": True, "fix": [x for r in rep for x in r[2]], "skip": []}
+    assert V.px_adj_mark_problems(adj, rows, rows, dt.date(2026, 12, 8)) == []
+    assert F.px_adj_mark_step(rows, rep, cuts, on=False)["how"] == "off" and "pxAdj" not in rows[0]
+
+
+def test_when_even_the_wide_mark_fails_the_numbers_are_blanked_not_shown(monkeypatch, capsys):
+    """#182 리뷰 S3: 그 종목의 표시마저 만들 수 없으면 그 종목의 시계열 숫자 (PX_BAD_DATA) 를 비워요 — 고친 숫자가 줄 없이 나가지 않아요 (크게 ·
+    관문이 '고쳤는데 표시 pxAdj 없음' 으로 경고해요). 다른 종목은 모든 칸 표시 그대로."""
+    def boom(*a, **k):
+        raise KeyError("가상 오류")
+    real = F.kr_px_adj_events
+
+    def ev_boom(fx):
+        if any(x["t"] == "311060" for x in fx):
+            raise ValueError("가상 표시 오류")
+        return real(fx)
+    monkeypatch.setattr(F, "kr_px_adj_marks", boom)
+    monkeypatch.setattr(F, "kr_px_adj_events", ev_boom)
+    rows, rep, cuts = _mark_rows()
+    got = F.px_adj_mark_step(rows, rep + [None], cuts, on=True)
+    out = capsys.readouterr().out
+    assert got == {"how": "all", "marked": ["012170"], "blank": ["311060"]}
+    assert "pxAdj" not in rows[1] and not any(k in rows[1] for k in V.PX_BAD_DATA) and rows[1]["nk"] == "나"
+    assert rows[0]["pxAdjF"] == list(V.PX_BAD_DATA) and all(rows[2][k] == 3.0 for k in V.PX_BAD_DATA)
+    assert out.startswith("  !! ") and "모든 칸에 표시했어요: 1종목 (012170)" in out
+    assert "표시를 만들 수 없어서 시계열 숫자를 비운 종목 1: 311060 (화면의 줄 없음 · 관문 경고)" in out and "읽지 못한 기록 1" in out
+    adj = {"on": True, "fix": [x for r in rep for x in r[2]], "skip": []}
+    assert V.px_adj_mark_problems(adj, rows, rows, dt.date(2026, 12, 8)) == ["311060 고쳤는데 표시 pxAdj 없음"]
+
+
+def test_a_repair_whose_mark_cannot_be_made_is_not_done(monkeypatch, capsys):
+    """#182 리뷰 S3: 고치기 전에 표시를 만들어 봐요 (kr_px_adj_events · 표시와 같은 함수). 만들 수 없으면 그 종목은 고치지 않아요 — 받은 시계열
+    그대로라 움직임 검사가 예전처럼 숨겨요 (pxBad · 승인된 줄) · 건너뜀 'err' · 크게. 다른 종목은 그대로 고쳐요."""
+    real = F.kr_px_repair
+
+    def odd(px, code, *a, **k):
+        rpx, fx, sk = real(px, code, *a, **k)
+        return (rpx, [{**x, "k": "reverse"} for x in fx], sk) if code == "007460" else (rpx, fx, sk)
+    monkeypatch.setattr(F, "kr_px_repair", odd)
+    got = {}
+    for key in (("003060", "2026-05-08"), ("007460", "2026-05-08")):
+        raw = ser(REAL[key])
+        got[key[0]] = (raw, *F.kr_px_repair_step(raw, key[0], "이름", PXD, MARKET[key[0]], on=True))
+    out = capsys.readouterr().out
+    assert "  !! 과거 주가 보정 표시를 만들 수 없어요 007460 이름 (ValueError: 표시를 만들 수 없는 사건: 2026-05-08 reverse) — 이 종목만 고치지 않아요" in out
+    raw, px, rec = got["007460"]
+    assert px is raw and rec == ("007460", "이름", [], [("", "err")]) and F.kr_jumps(px, px, 30.0)
+    raw, px, rec = got["003060"]
+    assert px is not raw and len(rec[2]) == 1 and F.kr_jumps(px, px, 30.0) == []
+    with pytest.raises(ValueError):
+        F.kr_px_adj_events([{"d": "2026-5-8", "k": "merge"}])
+    with pytest.raises(ValueError):
+        F.kr_px_adj_events([])
+    assert F.kr_px_adj_events([{"d": "2026-05-08", "k": "merge"}, {"d": "2025-01-02", "k": "split"}, {"d": "2026-05-08", "k": "merge"}]) \
+        == [["2025-01-02", "split"], ["2026-05-08", "merge"]]
+    # 꺼져 있으면 표시를 만들어 보지 않아요 (숫자를 고치지 않으니까요)
+    raw = ser(REAL[("007460", "2026-05-08")])
+    assert F.kr_px_repair_step(raw, "007460", "이름", PXD, "KOSPI", on=False)[0] is raw and "!!" not in capsys.readouterr().out
 
 
 def test_corp_rows_carry_the_same_marks():

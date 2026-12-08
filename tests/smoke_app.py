@@ -45,7 +45,8 @@
               펼친 줄(52주 막대 자리)에 '과거 주가 기록 일부에 오류가 있어서 52주 범위와 출렁임·위험 숫자는 비워 두었어요.' 한 번 · 52주 위치 · 주가 분해
               없음. 52주는 보이는 회사는 비운 숫자마다 '… 이 숫자는 비워 두었어요.' · 영어 화면은 줄 없이
   고친주가    (2026-12-08 · #182 켜는 PR) 과거 주가 병합 보정 종목(pxAdj · pxAdjF): 기업분석의 베타 줄 밑 · 기업 비교의 그 회사 칸 · 종목 고르기의
-              펼친 줄(52주 막대 밑)에 '{date}에 주식 수가 바뀌어서 …' 한 번 (사건 종류마다 · 12px 이상) · 표시 없는 회사와 영어 화면은 줄 없이
+              펼친 줄(52주 막대 밑)에 '{date}에 주식 수가 바뀌어서 …' 한 번 (사건 종류마다 · 12px 이상) · 표시 없는 회사와 영어 화면은 줄 없이 ·
+              줄이 없는 곳(접힌 줄 · 영어 화면)에서는 고친 숫자도 '–' (β – · σ –, 리뷰 B1)
   날짜        (2026-11-12) 예전 뱁새가 적는 오늘 날짜는 한국 날짜: 저장 목록 · 점검 기록 · 공유 카드(줄 · PNG 이름) · 내보내기(JSON · CSV
               파일 이름 · JSON date · 주문 메모 첫 줄). 고정 데이터의 시계는 한국 07:00 (UTC 로는 전날)이라 UTC 날짜면 실패해요
 모든 장면에서 페이지 오류(pageerror) 0건. 인터넷 요청(글꼴·통계)은 막고 localhost 만 허용해요.
@@ -3764,21 +3765,22 @@ def px_adj_lines(c, year):
 
 
 def px_adj_target(f):
-    """(회사 코드, 데이터가 표시했는지). 오늘 데이터가 표시한 한국 회사(pxAdj · 베타 · 변동성이 보이고 pxBad · spNo 없음)가 있으면 그 회사. 없으면
-    (고정 데이터 · 켜기 전 발행) 시계열 숫자가 다 있는 한국 회사 (내장 종목 · 표시된 회사 빼고, 같은 업종 3곳 이상, 시가총액 순) 하나에 파이프라인처럼
-    표시를 달아요 — 같은 종류 사건 두 번 (늦은 날짜로 한 줄). 특정 종목 · 그날 데이터에 기대지 않아요."""
+    """(회사 코드, 데이터가 표시했는지). 오늘 데이터가 표시한 한국 회사가 있으면 그 회사, 없으면 (고정 데이터 · 켜기 전 발행) 표시 없는 회사 하나에
+    파이프라인처럼 표시를 달아요 — 같은 종류 사건 두 번 (늦은 날짜로 한 줄). 두 길 모두 같은 조건 (#224 리뷰 N1): 보통주 (코드 끝 0) · 내장 종목 아님 ·
+    pxBad · spNo 없음 · 두 파일 모두 베타 · 변동성 · 52주 최고 · 최저가 있음 · 같은 업종 3곳 이상 (기업 비교) · 시가총액 순. 특정 종목 · 그날
+    데이터에 기대지 않아요."""
     by = {s.get("t"): s for s in f["data.json"]["stocks"]}
     corp = [c for c in f["corp.json"]["companies"] if (by.get(c.get("t")) or {}).get("cls") == "kr"]
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)   # noqa: E731
     plain = lambda c: not px_bad(c) and not sp_no(c) and not px_bad(by[c["t"]]) and not sp_no(by[c["t"]])   # noqa: E731
-    shows = lambda c: all(num(c.get(k)) for k in ("beta", "vol")) and all(num(by[c["t"]].get(k)) for k in ("beta", "vol"))   # noqa: E731
-    real = [c for c in corp if isinstance(c.get("pxAdj"), list) and c["pxAdj"] and by[c["t"]].get("pxAdj") == c["pxAdj"] and plain(c) and shows(c)
-            and c["t"] not in BASE_CODES]
+    shows = lambda c: all(num(c.get(k)) and num(by[c["t"]].get(k)) for k in ("beta", "vol", "lo", "hi"))   # noqa: E731
+    fits = lambda c: (c["t"] not in BASE_CODES and c["t"][-1] == "0" and plain(c) and shows(c)   # noqa: E731
+                      and sum(1 for x in corp if x.get("s") == c.get("s")) >= 3)
+    big = sorted(corp, key=lambda c: -(c.get("cap") or 0))
+    real = [c for c in big if isinstance(c.get("pxAdj"), list) and c["pxAdj"] and by[c["t"]].get("pxAdj") == c["pxAdj"] and fits(c)]
     if real:
         return real[0]["t"], True
-    c = next(c for c in sorted(corp, key=lambda c: -(c.get("cap") or 0)) if c["t"] not in BASE_CODES and c["t"][-1] == "0" and "pxAdj" not in c
-             and plain(c) and shows(c) and all(num(c.get(k)) for k in ("lo", "hi")) and all(num(by[c["t"]].get(k)) for k in ("lo", "hi"))
-             and sum(1 for x in corp if x.get("s") == c.get("s")) >= 3)
+    c = next(c for c in big if "pxAdj" not in c and "pxAdj" not in by[c["t"]] and fits(c))
     ev, fl = [["2025-03-06", "merge"], ["2025-08-28", "merge"]], list(PX_BAD_DATA)
     for row in (c, by[c["t"]]):
         row["pxAdj"], row["pxAdjF"] = [list(e) for e in ev], list(fl)
@@ -3841,6 +3843,11 @@ def scene_px_adj(R, files):
         assert shown() == [], shown()
     R.check(page, S, f"기업분석 {T}: 베타 줄 밑에 그 줄 ({len(want)}) · 기업 비교의 그 회사 칸에 · {C} 은 줄 없이", company)
 
+    def heads(t):
+        """종목 줄의 머리 (이름 밑 '업종 · β … · σ … · 가격' 줄) — 보이는 것마다."""
+        return page.evaluate("""(t) => [...document.querySelectorAll('span')].filter((e) => e.innerText.trim() === t && e.getBoundingClientRect().height > 0)
+          .map((e) => e.parentElement && e.parentElement.nextElementSibling).filter((x) => x && / · β /.test(x.innerText)).map((x) => x.innerText.trim())""", t)
+
     def stock_row():
         page.goto("about:blank")
         page.goto(base + "/baepsae.html?dev=1", wait_until="domcontentloaded")
@@ -3853,10 +3860,17 @@ def scene_px_adj(R, files):
         see(page, "52주 범위:")
         assert shown() == [], shown()
         box.fill(T)
+        # #224 리뷰 B1: 접힌 줄에는 그 까닭의 줄이 없어요 — 고친 숫자는 '–' (과거 주가 기록 오류 종목처럼) · 펼친 한국어 줄은 숫자와 그 줄을 같이
+        page.wait_for_function("(t) => [...document.querySelectorAll('span')].some((e) => e.innerText.trim() === t && e.getBoundingClientRect().height > 0)",
+                               arg=T, timeout=15000)
+        shut = heads(T)
+        assert shut and all(" · β – · σ – · " in h for h in shut), shut
         page.get_by_text(T, exact=True).first.click()
         see(page, "52주 범위:")
         got = shown()
         assert [x[0] for x in got] == want and all(x[1] >= 12 for x in got), (got, want)
+        opened = heads(T)
+        assert opened and all(re.search(r" · β -?\d+\.\d\d · σ \d", h) for h in opened), opened
         under = page.evaluate("""() => { const vis = (e) => e.getBoundingClientRect().height > 0;
           const l = [...document.querySelectorAll('[data-fix="px-adj"]')].filter(vis)[0];
           const bar = [...document.querySelectorAll('div')].filter((d) => vis(d) && d.innerText.startsWith('52주 범위:') && d.children.length === 2)[0];
@@ -3868,7 +3882,9 @@ def scene_px_adj(R, files):
         page.get_by_role("button", name="EN", exact=True).first.click()
         see(page, "Sharpe 3y")
         assert shown() == [], shown()                                           # 영어 화면: 승인된 영어 글이 없어 줄 없이
-    R.check(page, S, f"종목 고르기: {T} 를 펼치면 52주 막대 밑에 그 줄 · {C} 는 줄 없이 · 영어 화면은 줄 없이", stock_row)
+        en = heads(T)
+        assert en and all(" · β – · σ – · " in h for h in en), en              # … 그래서 고친 숫자도 '–' (B1)
+    R.check(page, S, f"종목 고르기: {T} 접힌 줄은 β – · σ – · 펼치면 숫자와 52주 막대 밑에 그 줄 · {C} 는 줄 없이 · 영어 화면은 줄 없이 '–'", stock_row)
     ctx.close(); srv.shutdown()
 
 

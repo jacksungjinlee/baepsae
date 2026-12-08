@@ -14,7 +14,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { C, FONT, SERIF, RAD, HAIR } from "./tokens.js";
 import { Ic } from "./icons.jsx";
 import { renderPortfolioCard, saveCard, shareCard } from "./sharecard.js";
-import { loadJson, freshness, mergeStocks, mdOf, loadCorpOnce, krGrowthBasis, staleWordsLate, ownCloseGroups, nextFreshChange, warnStaleFields, ownCloseReport, rememberDataPublish, kstDate, setOwnCarryWide, usCarryCounts } from "./data.js";
+import { loadJson, freshness, mergeStocks, mdOf, loadCorpOnce, krGrowthBasis, staleWordsLate, ownCloseGroups, nextFreshChange, warnStaleFields, ownCloseReport, rememberDataPublish, kstDate, setOwnCarryWide, usCarryCounts, pxAdjRowFull } from "./data.js";
 import { SHOW_VERDICTS, SHOW_SCORE, SHOW_ER } from "./flags.js";
 import { ABOUT_URL } from "./links.js";
 // 2026-11-08 (Jack): 한국 PER · ROE 가 보이는 칸마다 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
@@ -2298,7 +2298,11 @@ function StockShelf({ lang, t, mode, interested, stocks, holdings, onAdd, onAddC
 
 // 종목 고르기의 한 줄이 보이는 주가 기록 숫자 (머리의 β · σ · S, 펼친 칸의 3y α · 샤프 · 최대낙폭 · 12개월, 52주 막대) — 고친 과거 주가 줄의 기준
 const PX_ADJ_ROW_KEYS = ["beta", "vol", "sh", "al", "mdd", "mom", "lo", "hi"];
-function StockRow({ s, lang, t, mode, settings, loaded, onAdd, open, onToggle, peers, updateStock }) {
+function StockRow({ s: row, lang, t, mode, settings, loaded, onAdd, open, onToggle, peers: peerRows, updateStock }) {
+  // #224 리뷰 B1 (2026-12-08): 고친 과거 주가의 줄(PxAdjLine)은 펼친 종목의 한국어 화면에만 있어요 — 그때만 고친 숫자를 다시 넣어 읽어요 (data.js
+  // pxAdjRowFull · mergeStocks 가 다른 곳을 위해 '–' 로 두었어요). 접힌 줄 · 영어 화면은 pxBad 였을 때처럼 '–'.
+  const s = open && lang !== "en" ? pxAdjRowFull(row) : row;
+  const peers = s === row ? peerRows : peerRows.map((p) => (p.t === s.t ? s : p));
   const [editing, setEditing] = useState(false);
   const x = s.x || {};
   const g3Basis = useKrGrowthBasis(s, open && mode !== "simple");     // the grid (and its growth cell) is not drawn in simple mode

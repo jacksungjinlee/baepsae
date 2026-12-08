@@ -13,7 +13,9 @@ HELD for Jack's yes on the two lines, word for word):** `fetch_data.py` `KR_PX_R
 close that day, so it is repaired when its own close comes back; list in the #182 paragraph below) leave `krSeries.jump`, so their beta, volatility, 52주 and the other series numbers come
 back, built on the corrected history. Every repaired stock now carries a screen mark: data.json and corp.json `pxAdj` = [[first bar on
 the new basis, kind]…] and `pxAdjF` = the fields whose window holds a repaired bar (`kr_px_adj_marks` · `mark_px_adj`, right after the
-record, only for a series really repaired today). Backup days (`kr_own_close_step`): a carried or reused stock keeps its marks, and its
+record, only for a series really repaired today). No repaired number ships without a mark (review S3): a stock whose mark can't be
+built is not repaired (hidden with the pxBad line as before); if marking fails after the loop, every repaired stock is marked with
+every field, and a stock still unmarkable has those numbers blanked, all with loud logs (`px_adj_mark_step`). Backup days (`kr_own_close_step`): a carried or reused stock keeps its marks, and its
 `krSeries.adj.fix` entries are copied from the previous publish with `pxd` (the day they were computed on); entries of stocks no longer
 published are dropped. **The line** (drafts, NOT approved; `docs/tasks/v18.3-new-strings-pending.md` § "#182 switch-on"):
 share events "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시 계산했어요." and 무상증자 "{date}에 무상증자로 주가 기준이 바뀌어서
@@ -21,18 +23,22 @@ share events "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주
 the latest date of that kind (012170's two 감자 → one line, 2026-08-28), two lines when a stock has both kinds. Where: 2.0's company
 page header under the 52주 bar (`PxAdjNote`, all tabs) and 두 종목 비교 under 연 변동성 (or the beta band); 예전 뱁새's 기업분석 under
 the β line, 기업 비교 (card and table) and the 종목 고르기 row under the 52주 block. Only when one of the stock's repaired numbers is
-actually on that screen (`src/repair.js` `pxAdjShows`); Korean screens only. **Hold:** the drafts sit in the code marked "제안 (Jack 승인
+actually on that screen (`src/repair.js` `pxAdjShows`); Korean screens only. **Everywhere else the repaired numbers read "–"**, exactly
+like a pxBad stock (review B1; `src/repair.js` `pxAdjHold` at load, `pxAdjFull` / `pxAdjRowFull` on the line screens). **Hold:** the drafts sit in the code marked "제안 (Jack 승인
 대기)", and two tests fail until Jack's approval rows are in `docs/tasks/v18.3-approved-in-chat.md` (`co.pxAdj.share` · `co.pxAdj.bonus`):
 `tests/test_kr_px_repair.py::test_switch_is_on_with_jacks_two_lines` (replaces the OFF pin) and
 `tests/test_v2_app.py::test_every_copy_string_comes_from_an_approved_source`. If Jack changes a word: change `src/copy/v2.js`, the old
 app's `FIX_PX_ADJ_*` in `src/fixnote.jsx` and the pending doc, add the approved rows, rebuild both pages. **Gate:** the warn-only row
 "국내 과거 주가 병합 보정 (krSeries.adj · 경고만)" now also checks the marks against the record and corp.json against data.json
-(`px_adj_mark_problems`) and the `pxd` shape; no FAIL row changed. **Rollback (RUNBOOK "Repairing the broken histories"):** never flip
-the switch off in one go (all of them, 10 today, would re-enter `krSeries.jump` and `PX_BAD_NEW_FAIL` (10) stops the publish); remove at most 9 table
-stocks per KST day instead; no threshold changes. Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
+(`px_adj_mark_problems`) and the `pxd` shape; no FAIL row changed. **Rollback (RUNBOOK "Repairing the broken histories"):** never in one
+go — do not revert #224 as one PR and do not flip the switch off while stocks are repaired: all 10 would re-enter `krSeries.jump` and
+`PX_BAD_NEW_FAIL` (10) stops the publish, and every later run stops too (the row compares with the last successful publish), so the
+site stays stale until the removal is staged by hand (an emergency). Instead remove at most 5 table stocks per Korea day, then switch
+off once the table is empty; no threshold changes (simulated on the 12-08 data: 5 out "새로 5종목" PASS, all 10 "새로 10종목" FAIL). Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
 `tests/test_kr_px_repair_app.py` (new, both apps) and smoke_app `scene_px_adj` ("고친주가": a planted mark when the day's data has none,
-no stock named). **Not covered (no approved wording):** lists (2.0 홈, 내 기준으로 찾기, 포트폴리오 risk; old-app 시장 지도, screener,
-collapsed rows) and English screens show no line. **Next:** Jack's yes on the two lines (or his changes), then merge; after the first
+no stock named). **Not covered (no approved wording), so the repaired numbers read "–" there:** 2.0 홈, 내 기준으로 찾기, 종목 순위, 포트폴리오 risk,
+만들기 pick cards, the 추세 · 저변동 기준, 매수 계획; old-app 시장 지도, screener, collapsed 종목 고르기 rows, 내 포트폴리오 진단 σ · β; the
+English 종목 고르기 row. Old-app 기업분석 and 기업 비교 in English mode keep the numbers with the Korean line (as for pxBad). **Next:** Jack's yes on the two lines (or his changes), then merge; after the first
 publish, check 012170 · 003060 on both apps.
 
 **Rarer Korean split problems blank or drop the stock too; only the check itself failing stops the publish (#218, branch

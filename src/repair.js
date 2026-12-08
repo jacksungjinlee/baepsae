@@ -332,6 +332,57 @@ export function pxAdjLines(row) {
   }
   return Object.entries(last).map(([kind, date]) => ({ kind, date })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
+// #224 review round 1, B1 (2026-12-08): a repaired number never shows without its line. Only some screens say the line: 2.0's company
+// page (every tab) and 두 종목 비교; the old app's 기업분석, 기업 비교 and an opened 종목 고르기 row on the Korean screen. Every other screen
+// (2.0 홈, 내 기준으로 찾기, 종목 순위 on 종목 and 오늘, 만들기 with its pick cards and 추세 · 저변동 기준, 매수 계획, 포트폴리오's risk
+// numbers; the old app's 시장 지도, 조건 검색, the search card, collapsed 종목 고르기 rows, 내 포트폴리오 진단; every English screen) reads a
+// marked stock exactly as it read it while the stock was marked pxBad (before the switch-on): the repaired fields blank ("–"), the stock
+// out of the 추세 · 저변동 lists, the ranks and the risk sums, with that screen's own behaviour for a blank and no new line. So each app
+// takes the repaired values out of its rows once, where it loads them (pxAdjHold), and keeps them on the row (pxAdjV) only when a screen
+// can say the line for it; a screen that says the line reads the row back with them (pxAdjFull). A mark that cannot be read (an event
+// without a readable date and kind, a field list that is not a list of names) keeps nothing aside: those numbers show nowhere, because
+// no line could be said beside them.
+export const pxAdjMarked = (row) => !!row && typeof row === "object" && row.pxAdj != null && !(Array.isArray(row.pxAdj) && row.pxAdj.length === 0);
+// the fields to take out of a marked row: its pxAdjF when that is a list of names, else every field (never assume a number is not repaired)
+export function pxAdjHeld(row) {
+  const f = row && typeof row === "object" ? row.pxAdjF : null;
+  return Array.isArray(f) && f.length > 0 && f.every((k) => typeof k === "string") ? f : PX_BAD_ALL;
+}
+// true when a line can be said from this mark: every event readable and a readable, non-empty field list
+export function pxAdjReadable(row) {
+  if (!pxAdjMarked(row) || !Array.isArray(row.pxAdj)) return false;
+  const f = row.pxAdjF;
+  return pxAdjEvents(row).length === row.pxAdj.length && Array.isArray(f) && f.length > 0 && f.every((k) => typeof k === "string");
+}
+// rows: data.json stocks or corp.json companies (changed in place: the held fields are deleted, as the pipeline leaves a pxBad field out).
+// keep(row, mark): true when a screen can say the line for it (its values then wait in row.pxAdjV for pxAdjFull). markOf(row): the row
+// whose mark counts (default: itself; 2.0 falls back to the corp.json mark, as its line does). Calling it again on the same rows changes
+// nothing. -> { held: [codes], kept: [codes] } (the caller says the counts in the console).
+export function pxAdjHold(rows, keep = () => false, markOf = (r) => r) {
+  const held = [], kept = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || typeof row !== "object") continue;
+    const m = markOf(row);
+    if (!pxAdjMarked(m)) continue;
+    const v = row.pxAdjV && typeof row.pxAdjV === "object" ? { ...row.pxAdjV } : {};
+    for (const k of pxAdjHeld(m)) {
+      if (row[k] != null) v[k] = row[k];
+      delete row[k];
+    }
+    if (keep(row, m) && Object.keys(v).length) { row.pxAdjV = v; kept.push(row.t); } else delete row.pxAdjV;
+    held.push(row.t);
+  }
+  return { held, kept };
+}
+// The row with its repaired values back, for a screen that says the line beside them (the same object for one row each time, so a
+// screen's memos keep working). A row with nothing set aside: the row itself.
+const pxAdjFullMemo = new WeakMap();
+export function pxAdjFull(row) {
+  if (!row || typeof row !== "object" || !row.pxAdjV || typeof row.pxAdjV !== "object") return row;
+  let f = pxAdjFullMemo.get(row);
+  if (!f) { f = { ...row, ...row.pxAdjV }; pxAdjFullMemo.set(row, f); }
+  return f;
+}
 
 // ================= ETF and fund PBR (Jack, 2026-11-27, answer 12: "Yes, hide them") =================
 // A fund has no book value in the company sense, so Yahoo's fund-level PBR (SPY 1.70 against a real P/B of about 5) and the 가치 score
