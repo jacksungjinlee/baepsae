@@ -4840,31 +4840,50 @@ def kr_split_new_bad(data):
     return out
 
 
-def blank_row_code(x, depth=0):
-    """splitBlank 기록 한 줄의 종목 코드 (글자) 또는 None (순수 함수 · #218 리뷰 B1 · S1: 코드를 읽을 수 있으면 모양이 틀려도 그 종목으로 세요 —
-    필수 종목이면 발행을 막아요). 줄 자체가 코드 글자 ("005930") · 목록의 첫 칸 · {"t": 코드} · 0 을 잃은 정수 코드 (1 ~ 999999 → 6자리 "005930")
-    · 두 겹까지 ([["005930"], …]). 빈 글자 · None · 그 밖은 None (종목 코드가 없는 줄 — Jack 2026-12-08 답 2: 한 줄을 1종목으로 세요)."""
+def _blank_pad(s):
+    """1 ~ 5자리 숫자 글자 (ASCII) 는 0 을 앞에 채워 6자리로 ("5930" → "005930" · 0 을 잃은 코드 · #218 2차 리뷰 NIT 1) · 그 밖은 그대로."""
+    return s.zfill(6) if s.isascii() and s.isdecimal() and 0 < len(s) < 6 else s
+
+
+def _blank_code_strict(x, depth):
+    """새 모양 (줄 자체 · {"t"} · 겹친 목록 · 숫자) 에서 읽는 코드: 한국 종목 코드 꼴 (KR_SPLIT_CODE_RE) 인 글자 · 0 을 잃은 정수 (또는 소수점 아래가 0 인
+    수) 1 ~ 999999 → 6자리 · 두 겹까지. 그 밖 ("None" · 빈칸 · "rec" …) 은 None (#218 2차 리뷰 S-1: 코드 꼴이 아닌 글자는 종목이 아니에요)."""
+    if isinstance(x, bool) or x is None:
+        return None
     if isinstance(x, str):
-        return x or None
-    if isinstance(x, int) and not isinstance(x, bool):
+        s = _blank_pad(x.strip())
+        return s if KR_SPLIT_CODE_RE.fullmatch(s) else None
+    if isinstance(x, float) and math.isfinite(x) and x.is_integer():
+        x = int(x)
+    if isinstance(x, int):
         return f"{x:06d}" if 1 <= x <= 999999 else None
     if depth < 2:
         if isinstance(x, (list, tuple)) and x:
-            return blank_row_code(x[0], depth + 1)
+            return _blank_code_strict(x[0], depth + 1)
         if isinstance(x, dict):
-            return blank_row_code(x.get("t"), depth + 1)
+            return _blank_code_strict(x.get("t"), depth + 1)
     return None
+
+
+def blank_row_code(x):
+    """splitBlank 기록 한 줄의 종목 코드 (글자) 또는 None (순수 함수 · #218 리뷰 B1 · S1: 코드를 읽을 수 있으면 모양이 틀려도 그 종목으로 세요 —
+    필수 종목이면 발행을 막아요). 목록 줄의 첫 칸이 빈칸이 아닌 글자면 main 처럼 그 글자 (1 ~ 5자리 숫자면 0 을 채워 6자리). 그 밖의 모양 (줄 자체가
+    코드 글자 "005930" · {"t": 코드} · 0 을 잃은 정수 코드 5930 · 두 겹까지 [["005930"], …]) 은 한국 종목 코드 꼴일 때만 (_blank_code_strict). 읽지
+    못하면 None (종목 코드가 없는 줄 — Jack 2026-12-08 답 2: 한 줄을 1종목으로 세요)."""
+    if isinstance(x, (list, tuple)) and x and isinstance(x[0], str) and x[0]:
+        return _blank_pad(x[0])
+    return _blank_code_strict(x, 0)
 
 
 def blank_drop_count(d):
     """splitBlank drop (파이프라인이 종목 코드가 없어 뺀 줄 수) → 셀 종목 수 (순수 함수 · 2026-12-08 Jack 답 2 · #218 리뷰 S2: 모양이 틀린 drop 도 줄이지
     않아요 — 파이프라인은 뺀 줄이 있을 때만 적으니 적어도 1). 정수 ≥ 1 → 그 수 · 숫자 글자 ("2") → 그 수 (≥ 1) · 양의 유한 소수 → 올림 · 양의
-    무한 → KR_SPLIT_BLANK_MAX + 1 (실패) · 그 밖 (0 · 음수 · 참/거짓 · NaN · 목록 …) → 1. 모양 경고는 _blank_rec 가 따로 해요."""
+    무한 → KR_SPLIT_BLANK_MAX + 1 (실패) · 그 밖 (0 · 음수 · 참/거짓 · NaN · 목록 · "0" · "²" …) → 1. 모양 경고는 _blank_rec 가 따로 해요."""
     if isinstance(d, bool):
         return 1
     if isinstance(d, int):
         return d if d >= 1 else 1
-    if isinstance(d, str) and d.strip().isdigit():
+    if isinstance(d, str) and d.strip().isascii() and d.strip().isdecimal() and len(d.strip()) <= 9:   # "²" · 아주 긴 글자는 아래 1 (2차 리뷰 NIT 2)
         return max(int(d.strip()), 1)
     if isinstance(d, float) and d > 0:
         return math.ceil(d) if math.isfinite(d) else KR_SPLIT_BLANK_MAX + 1

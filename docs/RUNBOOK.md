@@ -4038,16 +4038,20 @@ Appendix 1 line for it (`split applied` / `merge applied`).
       from one. It counts, as distinct stocks, the record's stocks together with every stock the file still shows a problem
       for: a number left behind (the blanking row's leftovers in data.json or corp.json), a new row with a bad receipt (or none)
       still in the file, an `rc`/`row` entry whose event is not in `nofile`, and a malformed record entry whose stock code can be
-      read (the record's own `n` is used when it is larger). A code can be read from the row's first cell, from a row that is just
-      the code (`"005930"`), from `{"t": code}`, from a code that lost its leading zeros (`5930` → `005930`) or from one level of
-      nesting (#218 review B1 · S1); the pipeline rewrites such a row `[code, rec, today]` by the same rule (`_kr_blank_code`). It FAILs for Jack's two: one of those stocks is in `KR_SPLIT_MUST`,
+      read (the record's own `n` is used when it is larger). A code is read (`blank_row_code`) from a list row's first cell when it
+      is a non-empty string, as on `main` (1 to 5 digits are padded to 6: `"5930"` → `005930`); from any other shape — a row that is
+      just the code (`"005930"`), `{"t": code}`, a number that lost its leading zeros (`5930` or `5930.0` → `005930`), one more level
+      of nesting — only when it has a Korean stock code's form (`KR_SPLIT_CODE_RE`; #218 review B1 · S1 and round 2 S-1: a string
+      like `"rec"` or spaces is not a stock, so six of them count as six rows with no code, not one stock). The pipeline rewrites
+      such a row `[code, rec, today]` by the same rule (`_kr_blank_code`, separate code). It FAILs for Jack's two: one of those stocks is in `KR_SPLIT_MUST`,
       or more than `KR_SPLIT_BLANK_MAX` = 5 distinct stocks (this run's file only, never history). It also FAILs when the check
       itself failed: `err` in the record, a record it cannot read (not an object, or `rows` not a list), or the row stopping
       while it reads. A record row with no stock code (or the record's `drop` count) does not stop the publish by itself: it is
       dropped with a loud `!! 종목 코드가 없는 기록 줄 n` warning and each such row counts as one stock toward the more-than-5 total
       (Jack, 2026-12-08, answer 2). A `drop` that is not a whole number of 1 or more is a shape warning and still counts (#218
-      review S2: the pipeline writes `drop` only when it dropped a row): a digit string as its number, a positive finite number
-      rounded up, a positive infinity as 6 (FAIL), anything else (0, negative, true, a list …) as 1. The site check (`--live`, deploy and watchdog) only warns for all of these,
+      review S2: the pipeline writes `drop` only when it dropped a row): a string of ASCII digits as its number when that is 1 or
+      more, a positive finite number rounded up, a positive infinity as 6 (FAIL), anything else (0, `"0"`, negative, true, a list,
+      `"²"` …) as 1. The site check (`--live`, deploy and watchdog) only warns for all of these,
       since the file is already out. The blanking row above still only warns on a number left behind, the same with or without
       the record; the `splitsKr` row (including `src` `err`: the fetch step stopped and yesterday's rows were carried), the DART
       reader row and (c) stay warn-only, also when they stop reading (their leftover and bad-row checks are repeated in this row,

@@ -5,11 +5,11 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-07 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-08 KST — read this first)
 
 **Rarer Korean split problems blank or drop the stock too; only the check itself failing stops the publish (#218, branch
-`claude/kr-split-rare`, 2026-12-07; #211 follow-up; pipeline + gate, no screen change, no new wording; live once it merges, from the
-next publish):** Jack's answer 5 of 12-07 (verbatim): "Only the check itself failing stops the publish. A number left behind, a bad
+`claude/kr-split-rare`, 2026-12-07, adjusted to Jack's answer 2 of 12-08; #211 follow-up; pipeline + gate, no screen change, no new
+wording; live once it merges, from the next publish):** Jack's answer 5 of 12-07 (verbatim): "Only the check itself failing stops the publish. A number left behind, a bad
 row or a broken record: the check blanks or drops that stock, warns loudly, and stops only above 5 in one run or for a must-have."
 Before data.json is written, a last check (`fetch_data.kr_split_last_rows`, in `main` just before #211's guard) drops a bad new
 Korean row still in the file (no receipt, another ratio or a failing three-way check: its event goes to `nofile` code `rc` and the

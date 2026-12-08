@@ -10183,19 +10183,38 @@ def kr_split_last_rows(sp_fields, rc_rows, stocks, cuts, px_date, prev=None, mus
     return keep_rc, out
 
 
-def _kr_blank_code(x, depth=0):
-    """splitBlank 에 적을 줄의 종목 코드 (글자) 또는 None (순수 함수 · 관문의 validate_data.blank_row_code 와 같은 선 — 검사 코드는 따로 · #218 리뷰
-    B1 · S1). 줄 자체가 코드 글자 · 목록의 첫 칸 · {"t": 코드} · 0 을 잃은 정수 코드 (1 ~ 999999 → 6자리) · 두 겹까지. 그 밖은 None (종목 코드가 없는 줄)."""
+def _kr_blank_pad(s):
+    """1 ~ 5자리 숫자 글자 (ASCII) → 0 을 채운 6자리 (그 밖은 그대로 · 관문의 validate_data._blank_pad 와 같은 선)."""
+    return s.zfill(6) if s.isascii() and s.isdecimal() and 0 < len(s) < 6 else s
+
+
+def _kr_blank_strict(x, depth):
+    """새 모양에서 읽는 코드 (관문의 validate_data._blank_code_strict 와 같은 선 — 검사 코드는 따로): 한국 종목 코드 꼴 (KR_SPLIT_CODE) 인 글자 ·
+    0 을 잃은 정수 (소수점 아래가 0 인 수 포함) 1 ~ 999999 → 6자리 · 두 겹까지. 그 밖은 None (#218 2차 리뷰 S-1)."""
+    if isinstance(x, bool) or x is None:
+        return None
     if isinstance(x, str):
-        return x or None
-    if isinstance(x, int) and not isinstance(x, bool):
+        s = _kr_blank_pad(x.strip())
+        return s if KR_SPLIT_CODE.fullmatch(s) else None
+    if isinstance(x, float) and math.isfinite(x) and x.is_integer():
+        x = int(x)
+    if isinstance(x, int):
         return f"{x:06d}" if 1 <= x <= 999999 else None
     if depth < 2:
         if isinstance(x, (list, tuple)) and x:
-            return _kr_blank_code(x[0], depth + 1)
+            return _kr_blank_strict(x[0], depth + 1)
         if isinstance(x, dict):
-            return _kr_blank_code(x.get("t"), depth + 1)
+            return _kr_blank_strict(x.get("t"), depth + 1)
     return None
+
+
+def _kr_blank_code(x):
+    """splitBlank 에 적을 줄의 종목 코드 (글자) 또는 None (순수 함수 · 관문의 validate_data.blank_row_code 와 같은 선 — 검사 코드는 따로 · #218 리뷰
+    B1 · S1 · 2차 S-1). 목록 줄의 첫 칸이 빈칸이 아닌 글자면 그 글자 (1 ~ 5자리 숫자면 0 을 채워 6자리) · 그 밖의 모양은 한국 종목 코드 꼴일 때만
+    (줄 자체가 코드 글자 · {"t": 코드} · 0 을 잃은 정수 코드 · 두 겹까지). 그 밖은 None (종목 코드가 없는 줄)."""
+    if isinstance(x, (list, tuple)) and x and isinstance(x[0], str) and x[0]:
+        return _kr_blank_pad(x[0])
+    return _kr_blank_strict(x, 0)
 
 
 def kr_split_blank_rec(rc_rows, hide_rows, err=False):
@@ -10214,7 +10233,7 @@ def kr_split_blank_rec(rc_rows, hide_rows, err=False):
             unnamed += 1
             gone.append(repr(x)[:40])
             continue
-        if isinstance(x, (list, tuple)) and x and isinstance(x[0], str) and x[0]:
+        if isinstance(x, (list, tuple)) and x and x[0] == c:                 # 모양이 맞는 줄 (0 을 채운 코드는 아래 rec 로 다시 적어요)
             w = why if why is not None else (x[1] if len(x) > 1 else None)
             d = x[i] if len(x) > i else None
             if isinstance(w, str) and w in KR_SPLIT_BLANK_WHY and isinstance(d, str) and _kr_day(d[:10]):

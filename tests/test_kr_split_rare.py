@@ -308,31 +308,48 @@ def test_rec_a_broken_record_row_is_rewritten_and_an_unnamed_one_is_dropped_and_
                    "[None, 'nf', '" + D + "']")                                       # 뺀 줄을 로그에 보여요 (#218 리뷰 NIT)
     assert V._blank_rec({"splitBlank": rec})[1] == []
     # #218 리뷰 B1 · S1: 코드를 읽을 수 있는 줄은 빼지 않고 rec 로 다시 적어 그 종목을 세요 (필수 종목이면 관문이 발행을 막아요)
-    for raw in ([[5930, D]], ["005930"], [{"t": "005930"}], [[["005930"], D]]):
+    for raw in ([[5930, D]], ["005930"], [{"t": "005930"}], [[["005930"], D]], [[5930.0, D]], ["5930"], [["5930", D]], [" 005930 "]):
         assert F.kr_split_blank_rec(raw, []) == {"v": 1, "n": 1, "rows": [["005930", "rec", today]]}, raw
     assert F.kr_split_blank_rec([[0, D], [True, D], [1234567, D], [[], D]], []) == {"v": 1, "n": 0, "rows": [], "drop": 4}
+    # #218 2차 리뷰 S-1: 코드 꼴이 아닌 글자 ("None" · 빈칸 · "rec" · "²") 는 종목이 아니에요 — 한 줄씩 셉니다 (하나로 합치지 않아요)
+    assert F.kr_split_blank_rec(["None", "   ", "rec", "²", {"t": "x"}, [5930.5, D]], []) == {"v": 1, "n": 0, "rows": [], "drop": 6}
     assert "err" not in F.kr_split_blank_rec([["000010", D + "T00:00"]], [["000020", "row", D], ["000030", "link", D]])
 
 
-def _code(x, depth=0):
-    """시험 쪽 코드 읽기 (파이프라인 · 관문과 따로 적어요 · #218 리뷰 B1 · S1): 코드 글자 · 목록의 첫 칸 · {"t"} · 0 을 잃은 정수 · 두 겹까지."""
+def _six(s):
+    return "0" * (6 - len(s)) + s if s and len(s) < 6 and all(ch in "0123456789" for ch in s) else s
+
+
+def _strict(x, depth):
     if isinstance(x, bool) or x is None:
         return None
     if isinstance(x, str):
-        return x if x else None
+        s = _six(x.strip())
+        return s if len(s) == 6 and s[0] in "0123456789" and all(ch in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" for ch in s) else None
+    if isinstance(x, float) and x == x and x not in (float("inf"), float("-inf")) and x == int(x):
+        x = int(x)
     if isinstance(x, int):
         return str(x).zfill(6) if 0 < x < 10 ** 6 else None
     if depth >= 2:
         return None
     if isinstance(x, (list, tuple)):
-        return _code(x[0], depth + 1) if len(x) else None
-    return _code(x.get("t"), depth + 1) if isinstance(x, dict) else None
+        return _strict(x[0], depth + 1) if len(x) else None
+    return _strict(x.get("t"), depth + 1) if isinstance(x, dict) else None
+
+
+def _code(x):
+    """시험 쪽 코드 읽기 (파이프라인 · 관문과 따로 적어요 · #218 리뷰 B1 · S1 · 2차 S-1): 목록 줄의 첫 칸이 빈칸이 아닌 글자면 그 글자 (1 ~ 5자리 숫자는
+    0 을 채워 6자리) · 그 밖의 모양 (줄 자체 · {"t"} · 겹친 목록 · 숫자) 은 한국 종목 코드 꼴일 때만 · 두 겹까지."""
+    if isinstance(x, (list, tuple)) and x and isinstance(x[0], str) and x[0]:
+        return _six(x[0])
+    return _strict(x, 0)
 
 
 def test_rec_the_record_always_fits_the_gates_shape_on_many_inputs():
     rnd = random.Random(20261207)
     junk = [None, 5, "", "x", "2026-02-30", D, D + "T09:00", ["005930"], "000010"]
-    whole = [None, "005930", "", 5930, 0, True, {"t": "000020"}, {"x": 1}, [], [["000660"], D], [[[]], D], 1.5]   # 줄 전체가 틀린 모양 (#218 리뷰 S4)
+    whole = [None, "005930", "", 5930, 0, True, {"t": "000020"}, {"x": 1}, [], [["000660"], D], [[[]], D], 1.5,   # 줄 전체가 틀린 모양 (#218 리뷰 S4)
+             "None", "   ", "rec", "5930", 5930.0, "²", " 005930 ", ["5930", D], {"t": "None"}, [" ", D]]              # 2차 리뷰 S-1 · NIT 1
     for v in whole + junk:
         assert F._kr_blank_code(v) == V.blank_row_code(v) == _code(v), v             # 파이프라인 · 관문 · 시험이 같은 코드를 읽어요
     for _ in range(3000):
@@ -493,7 +510,8 @@ def test_a_record_row_with_no_stock_code_is_dropped_with_a_loud_warning_under_th
     assert ROW not in [r[0] for r in rep.failed], rep.table()
 
 
-@pytest.mark.parametrize("row", ["005930", [5930, "rc", D], {"t": "005930"}, [["005930"], "rc", D], [{"t": 5930}]])
+@pytest.mark.parametrize("row", ["005930", [5930, "rc", D], {"t": "005930"}, [["005930"], "rc", D], [{"t": 5930}],
+                                 [5930.0, "rc", D], ["5930", "rc", D], "5930"])                    # 2차 리뷰 NIT 1
 def test_a_record_row_whose_code_can_be_read_still_counts_that_stock_and_a_must_have_stops_the_publish(row):
     """#218 리뷰 B1 · S1: 코드 글자만인 줄 · 0 을 잃은 정수 코드 · {"t"} · 한 겹 더 싼 코드는 '코드가 없는 줄' 이 아니에요 — 그 종목으로 세어 필수 종목이면
     실패 (Jack 2026-12-07 답 5: 망가진 기록도 필수 종목이면 멈춰요). 필수 종목이 아니면 이름과 경고."""
@@ -511,6 +529,8 @@ def test_a_record_row_whose_code_can_be_read_still_counts_that_stock_and_a_must_
     {"v": 1, "n": 0, "rows": [], "drop": 6},                                                   # 코드 없는 줄 6 = 6종목
     {"v": 1, "n": 5, "rows": [[c, "rc", D] for c in ("000010", "000020", "000030", "000040", "000050")], "drop": 1},   # 5종목 + 코드 없는 줄 1
     {"v": 1, "n": 5, "rows": [[c, "rc", D] for c in ("000010", "000020", "000030", "000040", "000050")] + [[None, "rc", D]]},
+    {"v": 1, "n": 0, "rows": ["rec"] * 6},                                                     # 2차 리뷰 S-1: 코드 꼴이 아닌 글자 6줄 = 6종목 ("None" 은 글자 점검 줄이 따로 막아요)
+    {"v": 1, "n": 0, "rows": ["   "] * 3 + [{"t": "rec"}] * 3},
 ])
 def test_rows_with_no_stock_code_count_toward_more_than_5_in_one_run(rec):
     cur, prev, final, _h = B.published([])
@@ -523,7 +543,7 @@ def test_rows_with_no_stock_code_count_toward_more_than_5_in_one_run(rec):
 def test_a_drop_count_of_the_wrong_shape_is_a_shape_warning_and_still_counts():
     """#218 리뷰 S2: 파이프라인은 뺀 줄이 있을 때만 drop 을 적어요 — 모양이 틀린 drop 도 줄여 세지 않아요 (적어도 1)."""
     for bad, n in ((0, 1), (-1, 1), (True, 1), (False, 1), ("2", 2), ("x", 1), (1.5, 2), (1.0, 1), (float("inf"), V.KR_SPLIT_BLANK_MAX + 1),
-                   (float("nan"), 1), ([], 1), (None, 1), ({}, 1)):
+                   (float("nan"), 1), ([], 1), (None, 1), ({}, 1), ("0", 1), ("²", 1), ("1" * 5000, 1)):   # 2차 리뷰 NIT 2: 멈추지 않아요
         assert "drop 모양이 잘못됐어요" in V._blank_rec({V.KR_SPLIT_BLANK_REC: {"v": 1, "n": 0, "rows": [], "drop": bad}})[1], bad
         assert V.blank_drop_count(bad) == n, bad
         assert V.kr_split_blank_codes({V.KR_SPLIT_BLANK_REC: {"v": 1, "n": 0, "rows": [], "drop": bad}})[1] == n, bad
@@ -540,7 +560,7 @@ def test_the_runs_summary_line_counts_the_dropped_rows():
     line = F.kr_split_blank_line(rec, [])
     assert line.startswith("  !! 분할 검사로 비운 종목: 6") and "종목 코드가 없어 뺀 줄 6" in line and "5종목을 넘어 관문이 발행을 막아요" in line, line
     line = F.kr_split_blank_line(F.kr_split_blank_rec([], [[None, "nf", D]]), [])
-    assert line.startswith("  !! 분할 검사로 비운 종목: 1") and "발행을 막아요 ·" not in line.split("(Jack 2026-12-03")[0], line
+    assert line.startswith("  !! 분할 검사로 비운 종목: 1") and "넘어 관문이 발행을 막아요" not in line, line          # 2차 리뷰 NIT 3
     assert F.kr_split_blank_line(F.kr_split_blank_rec([], []), []) == "· 분할 검사로 비운 종목: 0"
 
 @pytest.mark.parametrize("target", ["_check_kr_split_blank", "kr_split_blank_codes", "kr_split_new_bad", "kr_split_hide_items"])
