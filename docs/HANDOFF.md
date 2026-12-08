@@ -7,7 +7,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
 
-**Older 무상증자 back to 2016 (branch `claude/kr-bonus-seed-2016`, 2026-12-09, #TBD; a new seed file, a new tool, one carry fix in
+**Older 무상증자 back to 2016 (branch `claude/kr-bonus-seed-2016`, 2026-12-09, #229; a new seed file, a new tool, one carry fix in
 `fetch_data.py`, tests, RUNBOOK; no screen change, no gate change, no new wording; live from the first publish after it merges):** #223's
 end-to-end check found one holding still on the old count, 270660 에브리봇 bought before its 2022-09-06 ×2 무상증자, because the bonus seed started
 on 2023-10-19. `tools/kr_bonus_seed.py` (new) runs the pipeline's own `kr_bonus_pairs` once on Daum's unadjusted daily rows of every Korean
