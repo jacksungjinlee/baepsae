@@ -7,7 +7,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
 
-**19 hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm`, 2026-12-09; #TBD; pipeline table + new test + RUNBOOK, no screen,
+**19 hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm`, 2026-12-09; #227; pipeline table + new test + RUNBOOK, no screen,
 wording or gate change; live from the next publish once merged):** the 12-08 price-and-filing check (the price-jump screen behind Jack's
 answer 3 of 12-08) found 19 of the 22 data.json `splitsKr.nofile` entries it checked (27 on the 12-08 publish) were ordinary splits or equal 감자 the DART reader could not
 confirm (14 `gone` 014 · 에스앤디 `nodoc` (KONEX, split in its 임시주주총회결과) · KBI메탈 `unread` · 아시아나항공, 버킷스튜디오, HMM `cr`
