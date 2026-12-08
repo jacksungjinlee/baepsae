@@ -350,12 +350,18 @@ def test_one_bad_entry_in_the_last_list_never_costs_todays_list(log, monkeypatch
 
 
 def test_the_last_fallback_never_stops_on_the_last_nofile(log, monkeypatch):
-    """1차 리뷰 N1: kr_splits_step_carry 의 마지막 길 (except 안) 에서 지난 nofile 을 읽다 멈춰도 지난 목록을 이어요 (nofile 없이 맞춰요 · 크게)."""
-    monkeypatch.setattr(F, "kr_splits_carry", lambda *a, **k: 1 / 0)
-    monkeypatch.setattr(F, "kr_prev_nofile", lambda *a: 1 / 0)
+    """1차 리뷰 N1: kr_splits_step_carry 의 마지막 길 (except 안) 에서 지난 nofile 을 읽다 멈춰도 지난 목록을 이어요 (nofile 없이 맞춰요 · 크게).
+    #220 과 합친 뒤: 그 길이 지난 nofile 을 나이와 상관없이 이어 싣고 (kr_splits_nofile_salvage), 이은 줄은 그 nofile 과 맞춰요 (같은 사건은 빼요)."""
+    nf = [["000100", "2026-01-05", 0.2, "nodoc"], ["000900", "2016-05-09", 7.0, "nodoc"]]
+    prev = {**PREV, "splitsKr": {**PREV["splitsKr"], "nofile": nf}}
     sp = {"splits": [["005930", "2018-05-04", 50.0]], "splitsFrom": "2016-01-01"}
-    out = F.kr_splits_step_carry(sp, PREV, TODAY)
-    assert out["splitsKr"]["holdErr"] is True and without_manual(out["splitsKr"]["hold"]) == PREV["splitsKr"]["hold"]
+    monkeypatch.setattr(F, "kr_splits_carry", lambda *a, **k: 1 / 0)
+    out = F.kr_splits_step_carry(sp, prev, TODAY)["splitsKr"]
+    assert out["nofile"] == nf and out["nofileN"] == 2 and out["holdErr"] is True
+    assert without_manual(out["hold"]) == [x for x in PREV["splitsKr"]["hold"] if x[0] != "000100"]     # nofile 의 사건은 빼요
+    monkeypatch.setattr(F, "kr_prev_nofile", lambda *a: 1 / 0)
+    out = F.kr_splits_step_carry(sp, prev, TODAY)["splitsKr"]
+    assert out["holdErr"] is True and without_manual(out["hold"]) == PREV["splitsKr"]["hold"] and "nofile" not in out
     assert log.has("!! 보유 종목 빼기 목록: 지난 발행본의 nofile 도 읽지 못했어요")
 
 
@@ -473,7 +479,7 @@ def test_gate_never_stops_on_an_odd_file(monkeypatch):
 def test_gate_row_is_in_the_whole_gate_and_never_fails_it():
     """관문 전체 (run_checks) 에 그 줄이 있어요: 목록 없음 · 좋은 목록 → 통과 · 틀린 목록 → 경고 (관문 전체의 실패는 하나도 늘지 않아요)."""
     src = inspect.getsource(V)
-    assert src.index("check_kr_split_blank(rep, data, mode)") < src.index("check_kr_split_hold(rep, data)")
+    assert src.index("check_kr_split_blank(rep, data, mode, comps)") < src.index("check_kr_split_hold(rep, data)")   # #218 이 comps 를 더했어요
     for hold, want in ((None, "PASS"), ([["000100", "2026-01-05", "wait"], ["017670", "2021-11-29", "manual"]], "PASS"), ("x", "WARN"),
                        ([["005930", "2018-05-04", "wait"], ["bad"]], "WARN")):
         cur, prev, final = K.gate_pair()

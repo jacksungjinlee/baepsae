@@ -58,10 +58,11 @@ def test_an_absent_stock_keeps_its_entries_and_is_blanked_again_when_it_returns(
     s = {"t": "000010", "cls": "kr", **{k: 1.0 for k in V.PX_BAD_DATA}}
     got = F.mark_split_nofile([s], info2["nofile"], {"000010": {"y": "2026-03-01", "q": "2026-12-20", "m": "2027-02-10", "s": "2024-01-02"}})
     assert got["hidden"] == ["000010"] and s["spNo"] == "2026-12-01" and "vol" not in s and "hi" not in s
-    # 시계열이 닿는 날(3년 40일)보다 오래되면 빠져요
+    # 시계열이 닿는 날(3년 40일)보다 오래되면 이어 둔 후보 (판정이 없는 것) 는 빠져요 — 공시로 확인하지 못한 분할 줄은 나이와 상관없이 그대로예요
+    # (2026-12-07 · #219 리뷰: 빠지면 2.0 이 그 분할 전에 산 보유 종목을 예전 주식 수로 다시 세요)
     far = day0 + dt.timedelta(days=F.KR_SPLIT_NOFILE_KEEP_DAYS + 2)
     _r, info3 = F.kr_splits_fields({"splits": [], "splitsKr": info1}, K.kr_rows("000020"), [], c, far, seed=[], cmap=cmap)
-    assert info3["nofile"] == [] and info3["pend"] == []
+    assert info3["nofile"] == info0["nofile"] and info3["pend"] == []
 
 
 def test_the_error_paths_carry_everything_loudly(monkeypatch):
@@ -269,7 +270,9 @@ def test_the_gate_warns_when_a_record_vanishes_without_a_reason():
     assert T196.row(rep, V.KR_NOFILE_MUST_ROW)[3] == "PASS"                        # 실패 줄로 하지 않아요 (Jack 에게 묻는 것)
     assert T196.row(keep_gate([e], [e]), V.KR_NOFILE_KEEP_ROW)[3] == "PASS"         # 이어졌어요
     old = ["000660", "2022-01-03", 5.0, "nodoc"]                                   # 3년 40일보다 오래됨
-    assert T196.row(keep_gate([], [old]), V.KR_NOFILE_KEEP_ROW)[3] == "PASS"
+    # 2026-12-07 (#219 리뷰): 나이는 까닭이 아니에요 (파이프라인이 오래된 줄도 이어요) — 경고만 (실패 줄이 아니에요)
+    rep = keep_gate([], [old])
+    assert T196.row(rep, V.KR_NOFILE_KEEP_ROW)[3] == "WARN" and not [r for r in rep.failed if r[0] == V.KR_NOFILE_KEEP_ROW]
 
 
 def test_the_run_row_shows_the_new_total_and_the_blanked_count():
