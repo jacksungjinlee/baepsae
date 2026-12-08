@@ -48,10 +48,13 @@ Report right after."
 
 1. Never push directly to `main`. Work on your session branch, open a pull request, and merge it yourself when the
    merge rules below allow (§ GitHub process). `main` changes only by merging a PR.
-2. `baepsae.html` is a **build output**. Change `src/` and rebuild with `bash build.sh`; never hand-edit it. Until v17.6
-   moves the build into the deploy workflow, commit the rebuilt `baepsae.html` in the same PR as the `src/` change.
+2. `baepsae.html` is a **build output**. Change `src/` and rebuild with `bash build.sh`; never hand-edit it. Commit the
+   rebuilt `baepsae.html` (and `app.html`) in the same PR as the `src/` change: CI's "committed page = source" check
+   requires it. Deploy also rebuilds from `src/` (since v17.6 3a); dropping that CI check would be loosening a check,
+   so it is Jack's call.
 3. Never commit `data.json`, `corp.json`, `disc.json` or `macro.json` from a session. Only the daily workflow writes
-   them (on `main` until v17.6, then on the `data` branch).
+   them, and only to the `data` branch (since v17.6 3b they are not on `main`; `.gitignore` keeps local copies out of
+   commits). The daily run starts from the `data` branch tip (`tools/prev_data.sh`) and publishes only on top of it.
 4. Before merging (or asking Jack, when § GitHub process says to ask):
    - all tests pass (CI green once v17.6 lands);
    - a **fresh-eyes review**: spawn a subagent that did not write the change, give it the diff, the task spec and this
@@ -261,9 +264,10 @@ after it merges and what comes next.
 | `template.html` | HTML shell: meta/OG tags, GoatCounter, manifest. `build.sh` injects the bundle at `/*BUNDLE*/` |
 | `app.html` | 뱁새 2.0, the main address: `index.html` redirects to it (v18.3 Part F). Built from `src/v2/` by `bash build-app.sh` |
 | `baepsae.html` | The current app (예전 뱁새), opened from 2.0 with `?from=app`; a plain visit goes to `app.html` (CV link). Built by `bash build.sh` |
-| `fetch_data.py` | Daily data pipeline (Python 3.11) → `data.json`, `corp.json`, `macro.json`, `disc.json` |
+| `fetch_data.py` | Daily data pipeline (Python 3.11) → `data.json`, `corp.json`, `macro.json`, `disc.json`. Reads the previous publish from the workspace, where `tools/prev_data.sh` puts the `data` branch tip first |
+| `data` branch | The four published data files and nothing else (v17.6). Only the daily run writes it (`tools/push_data_branch.sh`, after the gate and the screen checks); Deploy takes the data from here. Not on `main` since v17.6 3b |
 | `validate_data.py` | Publication gate (created in v17.5) |
-| `.github/workflows/update-data.yml` | Daily data run, started seven times a day: 03:47, 05:13, 06:43, 08:17 KST (Tue–Sat) and 10:53, 13:37, 14:47 KST (Mon–Sat). An early start waits for the US close; a start that finds today's data already published stops before any download (`already_published.py`). Plus manual "Run workflow" |
+| `.github/workflows/update-data.yml` | Daily data run, started seven times a day: 03:47, 05:13, 06:43, 08:17 KST (Tue–Sat) and 10:53, 13:37, 14:47 KST (Mon–Sat). An early start waits for the US close; a start that finds today's data already published stops before any download (`already_published.py`). Plus manual "Run workflow". Publishes only to the `data` branch (v17.6 3b) |
 | `sw.js`, `manifest.webmanifest` | Service worker and home-screen install metadata |
 | `tests/` | Pipeline unit tests and the app smoke test (created in v17.5) |
 | `docs/` | Handoff, voice guide, task specs, runbook, `CHANGELOG.md` (one line per merge) |

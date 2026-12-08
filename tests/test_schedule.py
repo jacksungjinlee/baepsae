@@ -229,18 +229,25 @@ def test_calendars_parse_naver_and_yahoo_and_survive_failures():
     assert cal == {"kr": None, "us": None, "usToday": None, "krSources": 0} and src == "없음"
 
 
-def test_read_main_reads_origin_main(monkeypatch):
+def test_already_published_reads_only_the_data_branch_never_main(monkeypatch):
+    """v17.6 3b: main 에는 데이터가 없어요 → already_published 는 data 브랜치만 봐요. 3a 의 시험 (test_read_main_reads_origin_main) 이 본
+    read_main (origin/main 의 data.json) 은 없어졌어요. data 브랜치가 없으면 '발행 안 됨' (= 실행)."""
+    assert not hasattr(A, "read_main")
     seen = []
 
     class R:
+        returncode = 0
         stdout = json.dumps({"pxDate": "2026-11-03"}).encode()
 
     def run(cmd, **kw):
         seen.append(cmd)
+        if cmd[:2] == ["git", "ls-remote"]:
+            return type("L", (), {"returncode": 0, "stdout": f"{'a' * 40}\trefs/heads/data\n".encode()})()
         return R()
     monkeypatch.setattr(A.subprocess, "run", run)
-    assert A.read_main() == {"pxDate": "2026-11-03"}
-    assert seen == [["git", "fetch", "--depth=1", "origin", "main"], ["git", "show", "origin/main:data.json"]]
+    assert A.read_published() == {"pxDate": "2026-11-03"}
+    assert seen[-1] == ["git", "show", "origin/data:data.json"]
+    assert not any("main" in " ".join(c) for c in seen)
 
 
 def load_workflow():

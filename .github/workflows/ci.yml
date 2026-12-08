@@ -59,13 +59,20 @@ jobs:
           python -m playwright install chromium
           bash tests/fonts/install.sh
 
-      # 커밋한 페이지가 지금 src/ 로 빌드한 것과 한 글자도 다르지 않아야 해요 (v17.6 Part 3b 에서 배포가 빌드를 맡으면 없애요)
+      # 커밋한 페이지가 지금 src/ 로 빌드한 것과 한 글자도 다르지 않아야 해요. 배포는 3a 부터 src/ 로 새로 빌드하지만, 이 확인을 없애는 것은
+      # 검사를 줄이는 일이라 Jack 이 정해요 (v17.6 3b 에서도 그대로 둬요).
       - name: 빌드 · 커밋한 페이지 = 소스
         run: |
           bash build.sh
           bash build-app.sh
           bash build-styleguide.sh
           git diff --exit-code --stat -- baepsae.html app.html app-preview.html styleguide.html
+
+      # v17.6 3b: 네 데이터 파일은 main 에 없어요 (data 브랜치에만). 지금 발행본을 읽는 시험 (실제 회사 이름과 겹치지 않는지 · 진짜
+      # 데이터로 맞춰 보는 시험)이 예전처럼 읽게, data 브랜치 끝의 네 파일을 작업 폴더에 놓아요 — 매일 실행과 같은 스크립트, 토큰 없이
+      # 읽기만 해요 (커밋하지 않아요 · .gitignore). 받지 못하면 이 job 이 빨강이에요. 화면 스모크 테스트는 예전처럼 고정 데이터로 돌아요.
+      - name: 지금 발행본 받기 (data 브랜치 끝 → 작업 폴더 · 진짜 데이터를 읽는 시험용)
+        run: bash tools/prev_data.sh "$RUNNER_TEMP/prev-data.sha"
 
       - name: pytest
         run: python -m pytest tests/ -q -p no:cacheprovider

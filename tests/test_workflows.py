@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """v17.6: workflow 들의 안전 구조 — CI(ci.yml) · 배포(deploy.yml) · 감시(watchdog.yml) · 매일 실행(update-data.yml).
 
-- 발행 관문이 배포 · 커밋 · data 브랜치보다 먼저, 같은 파일에. 발행 단계에 `|| true` · continue-on-error · if: always() 없음.
+- 발행 관문이 배포 · data 브랜치보다 먼저, 같은 파일에. 발행 단계에 `|| true` · continue-on-error · if: always() 없음.
+- v17.6 3b: main 에는 데이터를 커밋하지 않아요 (데이터는 data 브랜치에만). 직전 발행본은 실행 처음에 받은 data 브랜치 끝 하나예요.
 - data 브랜치에 쓰는 곳은 매일 실행의 한 단계뿐 (관문 영수증 확인). CI · 배포 · 감시는 저장소에 쓰지 못해요.
 - 정해진 시각 6개 · 바깥 타이머 · 빈 DART 캐시 멈춤 · 확인 job 은 그대로 (자세한 것은 test_schedule.py).
 - 빌드 도구 버전은 package.json 과 package-lock.json 에 정확히 같은 숫자로.
@@ -127,6 +128,17 @@ def test_ci_runs_build_tests_and_smoke_on_every_pr():
     nodes = {next(s for s in j["steps"] if s.get("uses", "").startswith("actions/setup-node"))["with"]["node-version"]
              for j in work_jobs(wf).values()}
     assert len(nodes) == 1, nodes
+
+
+def test_ci_reads_the_current_publish_before_pytest():
+    """v17.6 3b: 네 데이터 파일은 main 에 없어요. 지금 발행본을 읽는 시험이 예전처럼 돌게, pytest 바로 앞에서 data 브랜치 끝을 받아요
+    (매일 실행과 같은 스크립트 · 조건 없이 · 토큰 없이). 받지 못하면 그 단계가 실패해 job 이 빨강이에요."""
+    st = load("ci.yml")["jobs"]["checks"]["steps"]
+    n = names(st)
+    i_prev = n.index("지금 발행본 받기 (data 브랜치 끝 → 작업 폴더 · 진짜 데이터를 읽는 시험용)")
+    assert n[i_prev + 1] == "pytest"
+    assert st[i_prev] == {"name": n[i_prev], "run": 'bash tools/prev_data.sh "$RUNNER_TEMP/prev-data.sha"'}
+    assert sum("prev_data.sh" in job_run(j) for j in load("ci.yml")["jobs"].values()) == 1
 
 
 def test_ci_gate_is_named_ci_and_needs_every_job():
@@ -371,38 +383,89 @@ def test_daily_run_keeps_its_seven_starts_timer_and_queue():
     assert wf["permissions"] == {"contents": "write"}
 
 
-def test_daily_run_gate_comes_before_main_and_data_branch():
+def test_daily_run_gate_comes_before_the_data_branch_and_nothing_writes_main():
+    """v17.6 3b: 발행은 'data 브랜치에 올리기' 한 단계뿐이에요 (마지막 단계). main 에 데이터를 커밋하는 단계('커밋 & 푸시')는 없어요.
+    3a 의 같은 시험(test_daily_run_gate_comes_before_main_and_data_branch)이 본 것은 그대로 data 단계에서 봐요: 관문 뒤 · 영수증 · main 에서만."""
     st = steps(load("update-data.yml"), "update")
     n = names(st)
-    i_gate, i_main, i_data = n.index("발행 관문 (validate_data.py)"), n.index("커밋 & 푸시"), n.index("data 브랜치에 올리기")
-    assert i_gate < i_main < i_data == len(st) - 1
+    assert "커밋 & 푸시" not in n
+    i_gate, i_data = n.index("발행 관문 (validate_data.py)"), n.index("data 브랜치에 올리기")
+    assert i_gate < i_data == len(st) - 1
     gate = st[i_gate]["run"].strip().splitlines()
     i_v = next(i for i, ln in enumerate(gate) if ln.strip().startswith("python validate_data.py"))
     i_r = next(i for i, ln in enumerate(gate) if "gate-pass.sha256" in ln)
     assert i_v < i_r == len(gate) - 1                                                         # 영수증은 관문이 통과한 다음 줄에서만
     assert gate[i_r].strip() == 'sha256sum data.json corp.json disc.json macro.json > "$RUNNER_TEMP/gate-pass.sha256"'
     assert "if" not in st[i_gate]
-    main_run, data_run = st[i_main]["run"], st[i_data]["run"]
-    assert st[i_main]["if"] == st[i_data]["if"] == "${{ !inputs.dry_run && steps.hold.outputs.hold != 'true' }}"
-    assert main_run.index('sha256sum --quiet --strict -c "$RUNNER_TEMP/gate-pass.sha256"') < main_run.index("git add")
+    data_run = st[i_data]["run"]
+    assert st[i_data]["if"] == "${{ !inputs.dry_run && steps.hold.outputs.hold != 'true' }}"
+    assert data_run.index('sha256sum --quiet --strict -c "$RUNNER_TEMP/gate-pass.sha256"') < data_run.index("push_data_branch.sh")
     assert '[ "$GITHUB_REF" != "refs/heads/main" ]' in data_run and "exit 1" in data_run
-    assert data_run.strip().splitlines()[-1].strip() == 'bash tools/push_data_branch.sh "$RUNNER_TEMP/gate-pass.sha256"'
+    assert data_run.strip().splitlines()[-1].strip() == \
+        'bash tools/push_data_branch.sh "$RUNNER_TEMP/gate-pass.sha256" "$RUNNER_TEMP/prev-data.sha"'
+    # 이 워크플로 어디에서도 git 으로 커밋 · 푸시하지 않아요 (data 브랜치는 push_data_branch.sh 만 · 그 스크립트는 data 브랜치에만 써요)
+    for s_ in st:
+        run = s_.get("run") or ""
+        for bad in ("git add", "git commit", "git push"):
+            assert bad not in run, (s_.get("name"), bad)
+    assert sum("push_data_branch.sh" in (s_.get("run") or "") for s_ in st) == 1
+
+
+def test_daily_run_pins_the_previous_publish_before_collecting():
+    """v17.6 3b: 데이터를 모으기 전에 직전 발행본(data 브랜치 끝)을 한 번 받아 커밋을 적어요 ($RUNNER_TEMP/prev-data.sha). 데이터 수집 ·
+    발행 판단 · 관문 · data 브랜치 단계가 모두 그 하나를 써요. 그 단계는 토큰을 받지 않고 조건 없이 돌아요 (실패하면 실행이 멈춰요)."""
+    st = steps(load("update-data.yml"), "update")
+    n = names(st)
+    i_prev = n.index("직전 발행본 받기 (data 브랜치 끝 → 작업 폴더)")
+    prev = st[i_prev]
+    assert prev["run"].strip() == 'bash tools/prev_data.sh "$RUNNER_TEMP/prev-data.sha"'
+    assert set(prev) == {"name", "run"}                                                       # if · env(토큰) · continue-on-error 없음
+    assert n.index("입력 확인") < i_prev < n.index("DART 캐시 불러오기") < n.index("데이터 수집")
+    for name in ("발행 판단 (2차 출처 날 확인 비율 바닥 · 같은 날 다시 발행은 더 나을 때만)", "발행 관문 (validate_data.py)"):
+        run = st[n.index(name)]["run"]
+        code = "\n".join(ln for ln in run.splitlines() if not ln.strip().startswith("#"))
+        assert 'prev=$(cat "$RUNNER_TEMP/prev-data.sha")' in code, name
+        assert 'if [ "$prev" != "none" ]; then args="$args --prev-ref $prev"' in code, name
+        assert "PREV_REF" not in code and "git " not in code and "HEAD" not in code, name     # 다른 곳에서 직전 발행본을 찾지 않아요
+    hold = st[n.index("발행 판단 (2차 출처 날 확인 비율 바닥 · 같은 날 다시 발행은 더 나을 때만)")]["run"]
+    assert 'else args="$args --no-prev"; fi' in hold
+
+
+def test_main_has_no_data_files_and_ignores_them():
+    """v17.6 3b: 네 데이터 파일은 main 에 없어요 (data 브랜치에만). 손으로 받아 둔 사본이 실수로 커밋되지 않게 .gitignore 에 있어요."""
+    tracked = subprocess.run(["git", "ls-files", "--", "data.json", "corp.json", "disc.json", "macro.json"], cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout.split()
+    assert tracked == []
+    with open(os.path.join(ROOT, ".gitignore"), encoding="utf-8") as f:
+        ign = {ln.strip() for ln in f}
+    assert {"/data.json", "/corp.json", "/disc.json", "/macro.json"} <= ign
 
 
 def test_daily_run_gate_receipt_line_only_runs_after_a_pass(tmp_path):
-    """관문 단계의 bash 를 가짜 validate_data.py 로 그대로 돌려요: 관문이 실패하면 영수증이 생기지 않아야 해요."""
+    """관문 단계의 bash 를 가짜 validate_data.py 로 그대로 돌려요: 관문이 실패하면 영수증이 생기지 않아야 해요.
+    v17.6 3b: 직전 발행본은 '직전 발행본 받기' 가 적은 커밋 ($RUNNER_TEMP/prev-data.sha) — 그 기록이 없으면 관문도 영수증도 없어요."""
     gate = next(s for s in steps(load("update-data.yml"), "update") if s.get("name") == "발행 관문 (validate_data.py)")["run"]
     for f in ("data.json", "corp.json", "disc.json", "macro.json"):
         (tmp_path / f).write_text("{}")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    for rc, want in ((1, False), (0, True)):
+    sha = "ab" * 20
+    for rc, prev, boot, want, want_args in ((1, sha, "false", False, None), (0, sha, "false", True, ["validate_data.py", "--prev-ref", sha]),
+                                            (0, None, "false", False, None),
+                                            (0, "none", "true", True, ["validate_data.py", "--bootstrap"])):
         py = bin_ / "python"
-        py.write_text(f"#!/bin/bash\nexit {rc}\n")
+        py.write_text(f'#!/bin/bash\necho "$@" > "{tmp_path}/args.txt"\nexit {rc}\n')
         py.chmod(py.stat().st_mode | stat.S_IEXEC)
+        for f in ("gate-pass.sha256", "args.txt", "prev-data.sha"):
+            if (tmp_path / f).exists():
+                (tmp_path / f).unlink()
+        if prev is not None:
+            (tmp_path / "prev-data.sha").write_text(prev + "\n")
         rec = tmp_path / "gate-pass.sha256"
-        if rec.exists():
-            rec.unlink()
-        env = {"PATH": f"{bin_}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path), "BOOTSTRAP": "false", "PREV_REF": ""}
+        env = {"PATH": f"{bin_}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path), "BOOTSTRAP": boot, "PREV_REF": ""}
         r = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", gate], cwd=tmp_path, env=env, capture_output=True, text=True)
-        assert (r.returncode == 0) is want and rec.exists() is want, (rc, r.stdout, r.stderr)
+        assert (r.returncode == 0) is want and rec.exists() is want, (rc, prev, r.stdout, r.stderr)
+        if prev is None:
+            assert not (tmp_path / "args.txt").exists()                                       # 기록이 없으면 관문을 부르지도 않아요
+        if want_args:
+            assert (tmp_path / "args.txt").read_text().split() == want_args

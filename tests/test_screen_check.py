@@ -57,11 +57,13 @@ def test_screen_check_sits_between_the_gate_and_publishing_and_after_the_dart_ca
     st = update_steps()
     n = names(st)
     i_fetch, i_save, i_gate = n.index("데이터 수집"), n.index("DART 캐시 저장"), n.index(GATE)
-    i_screen, i_main, i_data = n.index(SCREEN), n.index("커밋 & 푸시"), n.index("data 브랜치에 올리기")
-    assert i_fetch < i_save < i_gate < i_screen < i_main < i_data == len(st) - 1
+    # v17.6 3b: 발행 단계는 'data 브랜치에 올리기' 하나예요 (main 에 커밋하던 '커밋 & 푸시' 는 없어요)
+    assert "커밋 & 푸시" not in n
+    i_screen, i_data = n.index(SCREEN), n.index("data 브랜치에 올리기")
+    assert i_fetch < i_save < i_gate < i_screen < i_data == len(st) - 1
     assert st[i_save]["if"] == "always()"                                    # 뒤에서 무엇이 실패해도 DART 결과는 이미 보관돼 있어요
     # 관문과 발행 사이에 새로 들어온 것은 화면 검사와 그 준비뿐이고, 모두 조건 없이 돌아요 (시험 실행에서도)
-    between = st[i_gate + 1:i_main]
+    between = st[i_gate + 1:i_data]
     assert names(between) == ["actions/setup-node@v7", TOOLS_STEP, "브라우저 보관본 불러오기", BROWSER_STEP, "브라우저 보관", SCREEN]
     for s in between:
         n = s.get("name") or s.get("uses")
@@ -97,12 +99,13 @@ def test_screen_check_runs_the_three_real_data_checks_in_full():
 
 
 def test_publishing_steps_need_the_screen_receipt():
-    main_run, data_run = step("커밋 & 푸시")["run"], step("data 브랜치에 올리기")["run"]
+    # v17.6 3b: 발행 단계는 'data 브랜치에 올리기' 하나 — 예전 '커밋 & 푸시' 가 보던 것(영수증 확인 → 토큰 → 쓰기 순서)을 그 단계에서 봐요
+    data_run = step("data 브랜치에 올리기")["run"]
     need = 'sha256sum --quiet --strict -c "$RUNNER_TEMP/screen-pass.sha256"'
-    assert main_run.index(need) < main_run.index("git config") < main_run.index("git add")
-    assert data_run.index(need) < data_run.index("bash tools/push_data_branch.sh")
-    for run in (main_run, data_run):
-        assert run.count(need) == 1 and run.count('sha256sum --quiet --strict -c "$RUNNER_TEMP/gate-pass.sha256"') <= 1
+    assert data_run.index(need) < data_run.index("bash tools/git_token_auth.sh") < data_run.index("bash tools/push_data_branch.sh")
+    gate_need = 'sha256sum --quiet --strict -c "$RUNNER_TEMP/gate-pass.sha256"'
+    assert data_run.index(gate_need) < data_run.index("bash tools/git_token_auth.sh")
+    assert data_run.count(need) == 1 and data_run.count(gate_need) == 1
     whole = "\n".join(s.get("run") or "" for s in update_steps())
     assert whole.count('> "$RUNNER_TEMP/screen-pass.sha256"') == 1           # 영수증을 쓰는 곳은 화면 검사 한 곳
 
@@ -172,7 +175,7 @@ def test_screen_step_needs_the_gate_receipt_and_untouched_files(tmp_path):
 
 
 def publish_env(tmp_path, receipts):
-    """커밋 · data 브랜치 단계를 돌릴 폴더: 네 파일, 가짜 git, 가짜 tools/push_data_branch.sh, 고른 영수증."""
+    """data 브랜치 단계를 돌릴 폴더: 네 파일, 가짜 git, 가짜 tools/push_data_branch.sh, 고른 영수증 (v17.6 3b 전에는 '커밋 & 푸시' 도)."""
     for f in LIVE:
         (tmp_path / f).write_text("{}")
     bin_ = tmp_path / "bin"
@@ -193,9 +196,10 @@ def publish_env(tmp_path, receipts):
             "GITHUB_REF_NAME": "main", "TZ": "Asia/Seoul", "GITHUB_TOKEN": "test-token-not-real", "GITHUB_ACTIONS": "true"}
 
 
-@pytest.mark.parametrize("name", ["커밋 & 푸시", "data 브랜치에 올리기"])
-def test_publishing_steps_stop_before_writing_anything_without_the_screen_receipt(tmp_path, name):
-    run = step(name)["run"]
+def test_publishing_steps_stop_before_writing_anything_without_the_screen_receipt(tmp_path):
+    # v17.6 3b: 발행 단계는 'data 브랜치에 올리기' 하나예요 (예전에는 '커밋 & 푸시' 도 같은 시험을 받았어요). 그 단계가 관문 영수증도 스스로
+    # 확인해요 → 관문 영수증이 없는 경우도 이 단계에서 봐요 (push_data_branch.sh 의 확인은 test_data_branch.py).
+    run = step("data 브랜치에 올리기")["run"]
     did = tmp_path / "did.txt"
 
     def go(receipts, change=None):
@@ -205,12 +209,11 @@ def test_publishing_steps_stop_before_writing_anything_without_the_screen_receip
         r = subprocess.run(["bash", "-e", "-c", run], cwd=tmp_path, env=env, capture_output=True, text=True)
         return r, (did.read_text() if did.exists() else "")
     r, done = go(("gate-pass.sha256", "screen-pass.sha256"))
-    assert r.returncode == 0 and ("git add" in done or "push_data_branch" in done), (r.stdout, r.stderr, done)
+    assert r.returncode == 0 and f"push_data_branch {tmp_path}/gate-pass.sha256 {tmp_path}/prev-data.sha" in done, (r.stdout, r.stderr, done)
     r, done = go(("gate-pass.sha256",))                                      # 화면 검사 영수증 없음
     assert r.returncode != 0 and done == "", (r.stdout, r.stderr, done)
-    if name == "커밋 & 푸시":                                                # 관문 영수증 없음 (data 브랜치 단계는 그 확인을
-        r, done = go(("screen-pass.sha256",))                                # tools/push_data_branch.sh 가 해요: test_data_branch.py)
-        assert r.returncode != 0 and done == "", (r.stdout, r.stderr, done)
+    r, done = go(("screen-pass.sha256",))                                    # 관문 영수증 없음
+    assert r.returncode != 0 and done == "", (r.stdout, r.stderr, done)
     r, done = go(("gate-pass.sha256", "screen-pass.sha256"), change="corp.json")
     assert r.returncode != 0 and done == "", (r.stdout, r.stderr, done)
 
@@ -1508,7 +1511,7 @@ def test_browser_steps_get_no_secret_and_every_action_is_an_official_one_pinned_
     wf = load("update-data.yml")
     for env in (wf.get("env") or {}, job.get("env") or {}):                  # 워크플로 · job 전체에 걸리는 환경에 비밀 값이 없어요
         assert not re.search(r"secrets\.|github\.token|GITHUB_TOKEN", json.dumps(env)), env
-    for s in st[n.index(GATE) + 1:n.index("커밋 & 푸시")]:
+    for s in st[n.index(GATE) + 1:n.index("data 브랜치에 올리기")]:
         name = s.get("name") or s.get("uses")
         assert "env" not in s, name                                          # 단계의 환경을 따로 주지 않아요
         assert not re.search(r"secrets\.|github\.token|GITHUB_TOKEN|DART_API_KEY|ECOS_API_KEY", json.dumps(s, ensure_ascii=False)), name

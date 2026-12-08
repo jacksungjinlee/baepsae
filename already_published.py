@@ -24,9 +24,10 @@
 아니에요 (open_closes 의 미국 칸은 늘 0) — 다음 새 미국 기준일 발행에서 채워져요. 국내 때문에 다시 돈 실행도 미국 종가를 새로 받아, 그 실행이 발행하면
 그사이 채워진 미국 종가가 함께 실려요 (미국만 나아진 것으로는 발행하지 않아요).
 
-발행본 (v17.6 Part 3a): 매일 실행은 검사를 통과한 네 파일을 main 에 커밋한 다음 같은 파일을 data 브랜치에도 올려요. 사이트 배포
-(deploy.yml)가 data 브랜치에서 가져가니, 여기서도 data 브랜치를 봐요. data 브랜치가 아직 없을 때(이 버전의 첫 실행 전)만 main 을
-보고, 그렇다고 크게 남겨요. data 브랜치가 있는지조차 확인하지 못하면 '발행 안 됨'(= 실행)이에요.
+발행본 (v17.6 Part 3b): 매일 실행은 검사를 통과한 네 파일을 data 브랜치에만 올려요 (main 에는 데이터 파일이 없어요). 사이트 배포
+(deploy.yml)가 data 브랜치에서 가져가니, 여기서도 data 브랜치만 봐요. data 브랜치가 없거나, 있는지조차 확인하지 못하거나, 읽지
+못하면 '발행 안 됨'(= 실행)이에요 — 크게 남겨요 (그러면 update job 의 '직전 발행본 받기' 가 bootstrap 이 아닌 한 멈춰요).
+(3a 때는 data 브랜치가 없으면 main 의 data.json 을 봤어요. 3b 부터 main 에는 데이터가 없어서 그 길을 없앴어요.)
 
 쓰는 법:  python3 already_published.py   → GITHUB_OUTPUT 에 skip=true|false, 이유는 로그와 실행 요약에
 """
@@ -200,22 +201,11 @@ def decide(data, now, cal):
 
 
 # ── 실행 ─────────────────────────────────────────────────────
-def read_main():
-    """지금의 origin/main 의 data.json (이 실행이 기다리는 동안 다른 실행이 발행했을 수 있어요). 못 읽으면 None."""
-    try:
-        subprocess.run(["git", "fetch", "--depth=1", "origin", "main"], check=True, capture_output=True, timeout=120)
-        out = subprocess.run(["git", "show", "origin/main:data.json"], check=True, capture_output=True, timeout=60)
-        return json.loads(out.stdout.decode("utf-8"))
-    except Exception as e:
-        print(f"!! main 의 data.json 을 받지 못했어요 ({type(e).__name__}) → 발행 안 됨으로 봐요", flush=True)
-        return None
-
-
 DATA_BRANCH = "data"
 
 
 def read_published(run=None):
-    """발행본 data.json: data 브랜치(v17.6)에서. 그 브랜치가 아직 없을 때만 main 에서 (크게 남겨요). 못 읽으면 None (= 실행)."""
+    """발행본 data.json: data 브랜치(v17.6)에서만. 그 브랜치가 없거나 못 읽으면 None (= 실행 · 크게 남겨요). main 은 보지 않아요 (3b)."""
     run = run or subprocess.run
     ref = f"refs/heads/{DATA_BRANCH}"
     try:
@@ -229,8 +219,9 @@ def read_published(run=None):
     # 정확히 refs/heads/data 만 (ls-remote 의 이름 맞추기는 끝부분이라 refs/heads/누구/data 도 걸려요)
     lines = (r.stdout or b"").decode("utf-8", "replace").splitlines()
     if not any(ln.split("\t")[-1].strip() == ref for ln in lines):
-        print("!! data 브랜치가 아직 없어요 (v17.6 의 첫 발행 전) → main 의 data.json 으로 판단해요", flush=True)
-        return read_main()
+        print("!! data 브랜치가 없어요 → 발행 안 됨으로 봐요 (main 에는 데이터가 없어요 · v17.6 3b · 실행은 bootstrap 이 아니면 '직전 발행본 받기' 에서 멈춰요)",
+              flush=True)
+        return None
     try:
         run(["git", "fetch", "--depth=1", "origin", f"+refs/heads/{DATA_BRANCH}:refs/remotes/origin/{DATA_BRANCH}"],
             check=True, capture_output=True, timeout=120)

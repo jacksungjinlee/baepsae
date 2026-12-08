@@ -4,3 +4,8 @@ __pycache__/
 .pytest_cache/
 *.json.tmp
 .dart-cache/
+# v17.6 3b: 네 데이터 파일은 data 브랜치에만 있어요 (매일 실행만 써요). 시험용으로 받아 둔 사본을 main 에 커밋하지 않게.
+/data.json
+/corp.json
+/disc.json
+/macro.json
