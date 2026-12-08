@@ -10183,32 +10183,52 @@ def kr_split_last_rows(sp_fields, rc_rows, stocks, cuts, px_date, prev=None, mus
     return keep_rc, out
 
 
+def _kr_blank_code(x, depth=0):
+    """splitBlank 에 적을 줄의 종목 코드 (글자) 또는 None (순수 함수 · 관문의 validate_data.blank_row_code 와 같은 선 — 검사 코드는 따로 · #218 리뷰
+    B1 · S1). 줄 자체가 코드 글자 · 목록의 첫 칸 · {"t": 코드} · 0 을 잃은 정수 코드 (1 ~ 999999 → 6자리) · 두 겹까지. 그 밖은 None (종목 코드가 없는 줄)."""
+    if isinstance(x, str):
+        return x or None
+    if isinstance(x, int) and not isinstance(x, bool):
+        return f"{x:06d}" if 1 <= x <= 999999 else None
+    if depth < 2:
+        if isinstance(x, (list, tuple)) and x:
+            return _kr_blank_code(x[0], depth + 1)
+        if isinstance(x, dict):
+            return _kr_blank_code(x.get("t"), depth + 1)
+    return None
+
+
 def kr_split_blank_rec(rc_rows, hide_rows, err=False):
     """data.json splitBlank (2026-12-03 Jack 답 4): 이 실행의 (a) 세 확인이 맞지 않아 싣지 않은 새 줄 [[코드, 날짜]] (그 사건은 nofile rc · 숫자는
     mark_split_nofile 이 비워요) + (b) kr_split_hide_guard 가 비운 [[코드, nf · left, 날짜]] · 쓰기 앞 마지막 확인 kr_split_last_rows 의 [[코드, row · link,
     날짜]] → {"v": 1, "n": 서로 다른 종목 수, "rows": [[코드, 까닭, 날짜]] (모두 · 코드 순) (, "err": True — 비우는 단계가 오류로 멈춤)}. 관문 '분할 검사로
     비운 종목' 줄이 세요 (지난 발행본이 아니라 이 기록으로). 2026-12-07 (Jack 답 5): 관문의 모양 규칙 (validate_data._blank_rec · 코드는 따로) 에 맞지
     않는 줄은 쓰지 않아요 — 종목 코드 (글자) 를 읽을 수 있으면 [코드, rec, 오늘 (KST)] 로 다시 적어 그 종목을 세게 해요. 2026-12-08 (Jack 답 2):
-    종목 코드가 없는 줄은 빼고 크게 남겨요 — 몇 줄을 뺐는지 drop 에 적어 관문이 한 줄을 1종목으로 세요 (늘 하던 대로: 5종목을 넘으면 발행을 막아요)."""
+    종목 코드가 없는 줄은 빼고 크게 남겨요 — 몇 줄을 뺐는지 drop 에 적어 관문이 한 줄을 1종목으로 세요 (늘 하던 대로: 5종목을 넘으면 발행을 막아요).
+    코드를 읽을 수 있는 줄 (_kr_blank_code: 코드 글자만인 줄 · 0 을 잃은 정수 코드 · {"t": 코드} — #218 리뷰 B1 · S1) 은 rec 로 다시 적어 그 종목을 세요."""
     raw = [(x, "rc", 1) for x in rc_rows or []] + [(x, None, 2) for x in hide_rows or []]
-    rows, fixed, unnamed = [], [], 0
+    rows, fixed, unnamed, gone = [], [], 0, []
     for x, why, i in raw:
-        if not (isinstance(x, (list, tuple)) and x and isinstance(x[0], str) and x[0]):
+        c = _kr_blank_code(x)
+        if c is None:
             unnamed += 1
+            gone.append(repr(x)[:40])
             continue
-        w = why if why is not None else (x[1] if len(x) > 1 else None)
-        d = x[i] if len(x) > i else None
-        if isinstance(w, str) and w in KR_SPLIT_BLANK_WHY and isinstance(d, str) and _kr_day(d[:10]):
-            rows.append([x[0], w, d[:10]])
-        else:
-            rows.append([x[0], "rec", today_kst().isoformat()])
-            fixed.append(x[0])
+        if isinstance(x, (list, tuple)) and x and isinstance(x[0], str) and x[0]:
+            w = why if why is not None else (x[1] if len(x) > 1 else None)
+            d = x[i] if len(x) > i else None
+            if isinstance(w, str) and w in KR_SPLIT_BLANK_WHY and isinstance(d, str) and _kr_day(d[:10]):
+                rows.append([c, w, d[:10]])
+                continue
+        rows.append([c, "rec", today_kst().isoformat()])
+        fixed.append(c)
     rows = sorted(rows)
     rec = {"v": 1, "n": len({x[0] for x in rows}), "rows": rows}
     if fixed or unnamed:
         log(f"  !! 분할 검사로 비운 종목: 기록 줄 {len(fixed) + unnamed} 의 모양이 관문의 규칙에 맞지 않아요"
             + (f" — 종목 코드를 읽을 수 있는 {len(fixed)} 은 다시 적었어요 (rec · 날짜는 오늘): {', '.join(fixed[:KR_SPLIT_SHOW])}" if fixed else "")
-            + (f" · 종목 코드가 없는 {unnamed} 은 빼고 적었어요 — 한 줄을 1종목으로 세요 (drop · 관문이 5종목을 넘으면 막아요 · Jack 2026-12-08 답 2)" if unnamed else ""))
+            + (f" · 종목 코드가 없는 {unnamed} 은 빼고 적었어요 — 한 줄을 1종목으로 세요 (drop · 관문이 5종목을 넘으면 막아요 · Jack 2026-12-08 답 2): "
+               + ", ".join(gone[:KR_SPLIT_SHOW]) + (" …" if len(gone) > KR_SPLIT_SHOW else "") if unnamed else ""))
     if unnamed:
         rec["drop"] = unnamed
     if err:
@@ -10217,16 +10237,20 @@ def kr_split_blank_rec(rc_rows, hide_rows, err=False):
 
 
 def kr_split_blank_line(rec, stocks, show=JUMP_LOG_SHOW):
-    """splitBlank 뒤 로그 한 줄 (순수 함수): '· 분할 검사로 비운 종목: n — 코드 이름 (까닭 · 날짜) …' (걸리면 '  !! ')."""
+    """splitBlank 뒤 로그 한 줄 (순수 함수): '· 분할 검사로 비운 종목: n — 코드 이름 (까닭 · 날짜) …' (걸리면 '  !! '). n 에는 종목 코드가 없어
+    뺀 줄 (drop · 한 줄을 1종목으로 — 관문과 같이 · #218 리뷰 S3) 도 더해요."""
     nm = {s.get("t"): s.get("nk") or "" for s in stocks or [] if isinstance(s, dict)}
     rows = rec.get("rows") or []
     must = sorted({x[0] for x in rows if x[0] in KR_SPLIT_MUST})
-    loud = bool(rows or rec.get("err"))
-    return (f"{'  !! ' if loud else '· '}분할 검사로 비운 종목: {rec.get('n', 0)}"
+    drop = rec.get("drop") if isinstance(rec.get("drop"), int) and not isinstance(rec.get("drop"), bool) and rec.get("drop") > 0 else 0
+    total = (rec.get("n", 0) or 0) + drop
+    loud = bool(rows or rec.get("err") or drop)
+    return (f"{'  !! ' if loud else '· '}분할 검사로 비운 종목: {total}"
             + (" — " + ", ".join(f"{x[0]} {nm.get(x[0], '')} ({KR_SPLIT_BLANK_WHY.get(x[1], x[1])} · {x[2]})".replace("  ", " ") for x in rows[:show])
                + (f" 외 {len(rows) - show}줄" if len(rows) > show else "") if rows else "")
+            + (f" · 종목 코드가 없어 뺀 줄 {drop} (한 줄을 1종목으로 셌어요 · Jack 2026-12-08 답 2)" if drop else "")
             + (f" · 필수 종목 {', '.join(must)} — 관문이 발행을 막아요" if must else "")
-            + (f" · {KR_SPLIT_BLANK_MAX}종목을 넘어 관문이 발행을 막아요" if rec.get("n", 0) > KR_SPLIT_BLANK_MAX else "")
+            + (f" · {KR_SPLIT_BLANK_MAX}종목을 넘어 관문이 발행을 막아요" if total > KR_SPLIT_BLANK_MAX else "")
             + (" · !! 비우는 검사가 오류로 멈췄어요 — 관문이 발행을 막아요 (Jack 2026-12-07 답 5 · 실행 기록을 보세요)" if rec.get("err") else "")
             + (" (Jack 2026-12-03 답 4 · 12-07 답 5: 그 종목은 비우고 경고 · 필수 종목이거나 6종목 이상이거나 검사가 멈추면 발행하지 않아요)" if loud else ""))
 
@@ -21666,7 +21690,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                       "보관본의 판정과 직전 발행본에 있던 줄은 빼요 · 이은 날은 빈 목록 — 관문 '한 실행' 실패 줄이 세요 · 2차 리뷰 B1 · 3차 리뷰: 판정이 없던 사건만 · nocorp 는 처음 본 실행만) · "
                       "read {n 이 실행에 새로 물은 판정, no 그중 분할을 확인하지 못한 것, doc 그중 원문 문제 (unread · gone · pages)} (3차 리뷰 S1 · 관문 경고 줄)"),
          "splitBlank": ("2026-12-03 (Jack 답 4): 이 실행에 분할 검사가 스스로 숫자를 비운 국내 종목 {v 1, n 서로 다른 종목 수, rows [코드, 까닭, 날짜] (모두), "
-                        "err 참 (비우는 검사가 오류로 멈춤 · 없으면 칸 없음)} · 까닭 rc 오늘 새 분할 줄의 영수증이 관문의 세 확인과 맞지 않아 싣지 않음 (그 사건은 "
+                        "err 참 (비우는 검사가 오류로 멈춤 · 없으면 칸 없음), drop 정수 ≥ 1 (종목 코드가 없어 뺀 줄 수 · 관문이 한 줄을 1종목으로 세요 · 2026-12-08 Jack 답 2 · "
+                        "없으면 칸 없음)} · 까닭 rc 오늘 새 분할 줄의 영수증이 관문의 세 확인과 맞지 않아 싣지 않음 (그 사건은 "
                         "splitsKr.nofile 에 부호 rc · 날짜는 그 사건의 날) · nf 공시로 확인하지 못한 분할인데 표시 (spNo) 가 없어 쓰기 앞에 표시하고 비움 (날짜는 새 표시) · "
                         "left 표시한 종목의 비운 칸 (spNoF) 에 값이 남아 비움 (날짜는 그 표시) · 2026-12-07 (Jack 답 5) 쓰기 앞 마지막 확인: row 세 확인이 맞지 않는 "
                         "새 줄이 남아 빼고 그 사건을 nofile 에 부호 rc 로 (날짜는 그 사건의 날) · link 이 실행의 rc 줄의 사건이 nofile 에 없어 그 날짜로 비움 · rec 관문의 "

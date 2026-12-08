@@ -9,7 +9,7 @@ itself erroring) also stop the publish, not just warn?"
 파이프라인 (fetch_data.py kr_split_last_rows · kr_split_blank_rec · _kr_splits_fields 의 _rcErr · main) 과 관문 (validate_data.py
 check_kr_split_blank · kr_split_blank_codes · kr_split_hide_items) 을 봐요:
 1. 쓰기 앞 마지막 확인: 아직 실린 나쁜 새 줄은 빼고 그 사건을 nofile (rc) 로 · 그 종목을 비워요 (row) · nofile 에 없는 rc 줄의 종목을 비워요 (link) ·
-   모양이 틀린 기록 줄은 다시 적어요 (rec) · 종목을 알 수 없는 줄은 err. 모두 크게 남기고 기록에 적어요.
+   모양이 틀린 기록 줄은 다시 적어요 (rec) · 종목 코드가 없는 줄은 빼고 drop 에 수를 적어요 (Jack 2026-12-08 답 2). 모두 크게 남기고 기록에 적어요.
 2. 관문: 기록의 종목 + 파일에 남은 숫자 · 실린 나쁜 새 줄 · 모양이 틀린 기록 줄의 종목을 함께 세어 필수 종목이거나 6종목 이상이면 실패 · 그 밖은 경고.
 3. 검사 자체가 멈추면 실패 (기록의 err · 이 줄이 읽다 멈춤 · 읽을 수 없는 기록 · (a) 의 검사가 줄을 보다 멈춤) · 종목 코드가 없는 줄은 빼고 크게
    경고하며 한 줄을 1종목으로 세요 (Jack 2026-12-08 답 2) · 사이트 점검은 경고.
@@ -304,26 +304,52 @@ def test_rec_a_broken_record_row_is_rewritten_and_an_unnamed_one_is_dropped_and_
     rec = F.kr_split_blank_rec([["000010", "2026-02-30"], ["000020", D]], [["000030", "why", D], ["000040", "left", None], [None, "nf", D]])
     assert rec["rows"] == sorted([["000010", "rec", today], ["000020", "rc", D], ["000030", "rec", today], ["000040", "rec", today]])
     assert rec["n"] == 4 and "err" not in rec and rec["drop"] == 1                       # 코드가 없는 줄: 빼고 수를 적어요 (Jack 2026-12-08 답 2)
-    assert log.has("!! 분할 검사로 비운 종목: 기록 줄 4 의 모양이 관문의 규칙에 맞지 않아요", "000010", "종목 코드가 없는 1 은 빼고 적었어요")
+    assert log.has("!! 분할 검사로 비운 종목: 기록 줄 4 의 모양이 관문의 규칙에 맞지 않아요", "000010", "종목 코드가 없는 1 은 빼고 적었어요",
+                   "[None, 'nf', '" + D + "']")                                       # 뺀 줄을 로그에 보여요 (#218 리뷰 NIT)
     assert V._blank_rec({"splitBlank": rec})[1] == []
-    assert F.kr_split_blank_rec([[5930, D]], []) == {"v": 1, "n": 0, "rows": [], "drop": 1}   # 글자가 아닌 코드도 빼고 셀 수만 남겨요
+    # #218 리뷰 B1 · S1: 코드를 읽을 수 있는 줄은 빼지 않고 rec 로 다시 적어 그 종목을 세요 (필수 종목이면 관문이 발행을 막아요)
+    for raw in ([[5930, D]], ["005930"], [{"t": "005930"}], [[["005930"], D]]):
+        assert F.kr_split_blank_rec(raw, []) == {"v": 1, "n": 1, "rows": [["005930", "rec", today]]}, raw
+    assert F.kr_split_blank_rec([[0, D], [True, D], [1234567, D], [[], D]], []) == {"v": 1, "n": 0, "rows": [], "drop": 4}
     assert "err" not in F.kr_split_blank_rec([["000010", D + "T00:00"]], [["000020", "row", D], ["000030", "link", D]])
+
+
+def _code(x, depth=0):
+    """시험 쪽 코드 읽기 (파이프라인 · 관문과 따로 적어요 · #218 리뷰 B1 · S1): 코드 글자 · 목록의 첫 칸 · {"t"} · 0 을 잃은 정수 · 두 겹까지."""
+    if isinstance(x, bool) or x is None:
+        return None
+    if isinstance(x, str):
+        return x if x else None
+    if isinstance(x, int):
+        return str(x).zfill(6) if 0 < x < 10 ** 6 else None
+    if depth >= 2:
+        return None
+    if isinstance(x, (list, tuple)):
+        return _code(x[0], depth + 1) if len(x) else None
+    return _code(x.get("t"), depth + 1) if isinstance(x, dict) else None
 
 
 def test_rec_the_record_always_fits_the_gates_shape_on_many_inputs():
     rnd = random.Random(20261207)
     junk = [None, 5, "", "x", "2026-02-30", D, D + "T09:00", ["005930"], "000010"]
+    whole = [None, "005930", "", 5930, 0, True, {"t": "000020"}, {"x": 1}, [], [["000660"], D], [[[]], D], 1.5]   # 줄 전체가 틀린 모양 (#218 리뷰 S4)
+    for v in whole + junk:
+        assert F._kr_blank_code(v) == V.blank_row_code(v) == _code(v), v             # 파이프라인 · 관문 · 시험이 같은 코드를 읽어요
     for _ in range(3000):
         rc = [[rnd.choice(["000010", "005930", 5, None, ""]), rnd.choice(junk)][:rnd.choice([1, 2, 2, 2])] for _ in range(rnd.randint(0, 4))]
         hide = [[rnd.choice(["000020", "000660", None]), rnd.choice(list(V.KR_SPLIT_BLANK_WHY) + ["x", None]), rnd.choice(junk)]
                 for _ in range(rnd.randint(0, 4))]
+        rc += [rnd.choice(whole) for _ in range(rnd.choice([0, 0, 1, 2]))]
+        hide += [rnd.choice(whole) for _ in range(rnd.choice([0, 0, 1]))]
         err = rnd.random() < 0.1
         rec = F.kr_split_blank_rec(rc, hide, err=err)
         assert V._blank_rec({"splitBlank": rec})[1] == [], rec                          # 관문의 모양 규칙에 늘 맞아요
-        named = [x[0] for x in rc + hide if x and isinstance(x[0], str) and x[0]]
-        assert {x[0] for x in rec["rows"]} == set(named)                                # 이름을 댈 수 있는 종목은 모두 남아요
+        named = [c for c in map(_code, rc + hide) if c is not None]
+        assert {x[0] for x in rec["rows"]} == set(named)                                # 코드를 읽을 수 있는 종목은 모두 남아요
         assert rec.get("err", False) is err                                             # 코드가 없는 줄은 err 가 아니에요 (Jack 2026-12-08 답 2)
         assert rec.get("drop", 0) == len(rc + hide) - len(named)                       # 뺀 줄의 수를 늘 적어요 (관문이 세요)
+        codes, un, _n, ok = V.kr_split_blank_codes({"splitBlank": rec})                # 관문 쪽: 같은 종목 · 같은 수 (#218 리뷰 S4)
+        assert ok and set(codes) == set(named) and un == len(rc + hide) - len(named), rec
 
 
 # ── 2. 검사 자체가 멈추면: 파이프라인이 err 로 적어요 ───────────────────────────────────────────────
@@ -452,7 +478,8 @@ def test_an_unreadable_record_or_a_stopped_check_stops_the_publish(rec, why):
 
 @pytest.mark.parametrize("rec, unnamed", [
     ({"v": 1, "n": 1, "rows": [[None, "rc", D]]}, 1),
-    ({"v": 1, "n": 1, "rows": ["000010"]}, 1),
+    ({"v": 1, "n": 1, "rows": [None]}, 1),
+    ({"v": 1, "n": 1, "rows": [{"x": "005930"}, [True, "rc", D]]}, 2),
     ({"v": 1, "n": 0, "rows": [], "drop": 1}, 1),
     ({"v": 1, "n": 0, "rows": [], "drop": 5}, 5),
 ])
@@ -462,8 +489,22 @@ def test_a_record_row_with_no_stock_code_is_dropped_with_a_loud_warning_under_th
     cur, prev, final, _h = B.published([])
     cur["data"][V.KR_SPLIT_BLANK_REC] = rec
     rep = T196.check(cur, prev, final)
-    assert status(rep) == "WARN" and f"!! 종목 코드가 없는 기록 줄 {unnamed} — 그 줄은 빼고, 한 줄을 1종목으로 셌어요" in said(rep), rep.table()
+    assert status(rep) == "WARN" and f"!! 종목 코드가 없는 기록 줄 {unnamed} — 어느 종목인지 몰라 한 줄을 1종목으로 셌어요" in said(rep), rep.table()
     assert ROW not in [r[0] for r in rep.failed], rep.table()
+
+
+@pytest.mark.parametrize("row", ["005930", [5930, "rc", D], {"t": "005930"}, [["005930"], "rc", D], [{"t": 5930}]])
+def test_a_record_row_whose_code_can_be_read_still_counts_that_stock_and_a_must_have_stops_the_publish(row):
+    """#218 리뷰 B1 · S1: 코드 글자만인 줄 · 0 을 잃은 정수 코드 · {"t"} · 한 겹 더 싼 코드는 '코드가 없는 줄' 이 아니에요 — 그 종목으로 세어 필수 종목이면
+    실패 (Jack 2026-12-07 답 5: 망가진 기록도 필수 종목이면 멈춰요). 필수 종목이 아니면 이름과 경고."""
+    cur, prev, final, _h = B.published([])
+    cur["data"][V.KR_SPLIT_BLANK_REC] = {"v": 1, "n": 1, "rows": [row]}
+    rep = T196.check(cur, prev, final)
+    assert status(rep) == "FAIL" and "필수 종목 1: 005930" in said(rep) and "종목 코드가 없는" not in said(rep), rep.table()
+    assert [r[0] for r in rep.failed] == [ROW], rep.table()
+    cur["data"][V.KR_SPLIT_BLANK_REC] = {"v": 1, "n": 1, "rows": ["000010"]}
+    rep = T196.check(cur, prev, final)
+    assert status(rep) == "WARN" and "000010" in said(rep) and "종목 코드가 없는" not in said(rep), rep.table()
 
 
 @pytest.mark.parametrize("rec", [
@@ -479,9 +520,28 @@ def test_rows_with_no_stock_code_count_toward_more_than_5_in_one_run(rec):
     assert [r[0] for r in rep.failed] == [ROW], rep.table()
 
 
-def test_a_drop_count_of_the_wrong_shape_is_a_shape_warning_not_a_count():
-    for bad in (0, -1, True, "2", 1.5):
+def test_a_drop_count_of_the_wrong_shape_is_a_shape_warning_and_still_counts():
+    """#218 리뷰 S2: 파이프라인은 뺀 줄이 있을 때만 drop 을 적어요 — 모양이 틀린 drop 도 줄여 세지 않아요 (적어도 1)."""
+    for bad, n in ((0, 1), (-1, 1), (True, 1), (False, 1), ("2", 2), ("x", 1), (1.5, 2), (1.0, 1), (float("inf"), V.KR_SPLIT_BLANK_MAX + 1),
+                   (float("nan"), 1), ([], 1), (None, 1), ({}, 1)):
         assert "drop 모양이 잘못됐어요" in V._blank_rec({V.KR_SPLIT_BLANK_REC: {"v": 1, "n": 0, "rows": [], "drop": bad}})[1], bad
+        assert V.blank_drop_count(bad) == n, bad
+        assert V.kr_split_blank_codes({V.KR_SPLIT_BLANK_REC: {"v": 1, "n": 0, "rows": [], "drop": bad}})[1] == n, bad
+    cur, prev, final, _h = B.published([])
+    cur["data"][V.KR_SPLIT_BLANK_REC] = {"v": 1, "n": 5, "rows": [[c, "rc", D] for c in ("000010", "000020", "000030", "000040", "000050")],
+                                         "drop": 1.0}                               # 5종목 + 모양이 틀린 drop 1 = 6종목 (리뷰어의 입력)
+    rep = T196.check(cur, prev, final)
+    assert status(rep) == "FAIL" and f"> {V.KR_SPLIT_BLANK_MAX}" in said(rep), rep.table()
+
+
+def test_the_runs_summary_line_counts_the_dropped_rows():
+    """#218 리뷰 S3: 실행 기록의 요약 줄도 뺀 줄을 세요 (관문과 같은 수 · 6종목부터 '발행을 막아요')."""
+    rec = F.kr_split_blank_rec([], [[None, "nf", D]] * 6)
+    line = F.kr_split_blank_line(rec, [])
+    assert line.startswith("  !! 분할 검사로 비운 종목: 6") and "종목 코드가 없어 뺀 줄 6" in line and "5종목을 넘어 관문이 발행을 막아요" in line, line
+    line = F.kr_split_blank_line(F.kr_split_blank_rec([], [[None, "nf", D]]), [])
+    assert line.startswith("  !! 분할 검사로 비운 종목: 1") and "발행을 막아요 ·" not in line.split("(Jack 2026-12-03")[0], line
+    assert F.kr_split_blank_line(F.kr_split_blank_rec([], []), []) == "· 분할 검사로 비운 종목: 0"
 
 @pytest.mark.parametrize("target", ["_check_kr_split_blank", "kr_split_blank_codes", "kr_split_new_bad", "kr_split_hide_items"])
 def test_the_row_stopping_while_it_reads_stops_the_publish(monkeypatch, target):
