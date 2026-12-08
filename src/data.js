@@ -3,7 +3,7 @@
 // 실패하면 { ok:false } 를 돌려주고, 화면은 '불러오지 못했어요'를 보여줘요.
 // 빈 결과나 내장 예시 데이터를 실제 시세처럼 보여주지 않기 위해서예요.
 
-import { pxBad, spNo, fundRow } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
+import { pxBad, spNo, fundRow, pxAdj } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
 
 // JSON 에 NaN·Infinity 가 끼면 브라우저는 파일 전체를 거부해요. 따옴표 밖에 있는 것만 null 로 고쳐요
 // (미국 기업 설명 글에는 'NaN' 같은 낱말이 들어갈 수 있어서 따옴표 안은 건드리지 않아요).
@@ -360,6 +360,7 @@ export function mergeStocks(base, live) {
              mcap: v("cap"), lo: v("lo"), hi: v("hi"), g3Q: (L.cls || b.cls) === "us", g3Kr: (L.cls || b.cls) === "kr" },   // 미국 g3 = 최근 분기 · 1년 전 대비
         ...(L.est ? { nk: EST_NAME.ko, ne: EST_NAME.en, est: true } : {}),
         ...(L.pxd != null ? { pxd: L.pxd } : {}),   // v19.1c: 미국 종목의 자기 가격 날짜 (그 종목이 들어간 화면이 안내해요)
+        ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08 (#182 켜는 PR): 고친 과거 주가 — 펼친 종목에 그 줄 (detail.jsx StockRow)
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20 (Jack): 야후 종가가 없어 마지막 확인 종가로 실은 미국 종목 (Jack 의 줄)
         live: !L.est && !partial });
       delete byT[b.t]; delete byNorm[norm(b.t)];
@@ -380,6 +381,7 @@ export function mergeStocks(base, live) {
         pz: L.pz, vz: fund ? null : L.vz, mz: L.mz, qz: L.qz, live: !L.est, auto: true, ...(fund ? { fundNoBook: true } : {}),
         ...(pxBad(L) ? { pxBad: L.pxBad, pxBadF: L.pxBadF } : {}),   // 2026-11-14: 과거 주가 기록 오류 — 펼친 종목의 52주 막대 자리에 그 줄 (detail.jsx StockRow)
         ...(L.pxd != null ? { pxd: L.pxd } : {}),   // v19.1c: 위와 같아요
+        ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08: 위와 같아요
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20: 위와 같아요
         x: { dk: L.dk, de: L.de, roe: L.roe, debt: L.debt, opm: L.opm, g3: L.g3, frn: L.frn,
              mcap: L.cap, lo: L.lo, hi: L.hi, g3Q: L.cls === "us", g3Kr: L.cls === "kr" } });

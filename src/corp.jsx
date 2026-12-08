@@ -10,7 +10,7 @@ import { Bird, store, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, T_
 import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs } from "./data.js";
 // 2026-11-08 (Jack): PER · EPS (와 같은 순이익으로 계산한 ROE · 배당성향 · 주가 분해 · DCF) 칸마다 한 줄, 이자보상배율이 꺼진 회사의
 // 재무 신호 밑에 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED } from "./fixnote.jsx";
+import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED } from "./fixnote.jsx";
 import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull } from "./repair.js";
 
 const KEY_DCF = "baepsae_v12_dcf";
@@ -1228,6 +1228,8 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
             {pxBad(c) ? (pxBadFull(c) ? <PxBadLine c={c} style={{ marginTop: 5 }} />
               : <><div data-px="beta" style={{ fontSize: 12, color: C.sub, lineHeight: 1.6, marginTop: 5 }}>β — · 연 변동성 —</div><PxBadOneLine c={c} field="beta" style={{ marginTop: 2 }} /></>)
               : volTxt && <Sub style={{ marginTop: 5 }}>{volTxt} (β {c.beta} · 연 변동성 {pc(c.vol, 0)})</Sub>}
+            {/* 2026-12-08 (#182 켜는 PR): 고친 과거 주가로 만든 숫자(베타 · 변동성 · 52주 · 수익률)가 보이면 베타 줄 밑에 그 까닭 한 번 (corp.json pxAdj) */}
+            <PxAdjLine c={c} style={{ marginTop: 4 }} />
             {heldInfo && heldInfo.length > 0 && (
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 7 }}>
                 {heldInfo.map((h, i) => (
@@ -1544,6 +1546,8 @@ export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
                 ))}
                 {/* 2026-11-14 저녁 (Jack): 52주는 보이는 회사의 '베타' 가 과거 주가 기록 오류로 비었으면, 그 회사 칸의 맨 끝 줄(베타) 바로 밑에 짧은 줄 */}
                 <PxBadOneLine c={c} field="beta" style={{ marginTop: 6 }} />
+                {/* 2026-12-08 (#182 켜는 PR): 고친 과거 주가로 만든 '베타' 가 보이면 그 회사 카드 끝에 그 까닭 (그 회사의 날짜라 회사마다) */}
+                <PxAdjLine c={c} keys={["beta"]} style={{ marginTop: 6 }} />
               </div>
             </div>
           ))}
@@ -1577,6 +1581,16 @@ export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
                   <td style={{ padding: "4px 10px" }} />
                   {cols.map((c, i) => (
                     <td key={c.t} style={{ padding: "4px 10px", verticalAlign: "top", background: i === 0 ? C.apricotSoft : "transparent" }}><PxBadOneLine c={c} field="beta" style={{ marginTop: 0 }} /></td>
+                  ))}
+                  <td />
+                </tr>
+              )}
+              {/* 2026-12-08 (#182 켜는 PR): 고친 과거 주가로 만든 '베타' 가 보이는 회사 — 베타 줄 밑에 그 회사 칸에만 그 까닭 */}
+              {cols.some((c) => pxAdjLineTexts(c, ["beta"]).length > 0) && (
+                <tr data-px="adj">
+                  <td style={{ padding: "4px 10px" }} />
+                  {cols.map((c, i) => (
+                    <td key={c.t} style={{ padding: "4px 10px", verticalAlign: "top", background: i === 0 ? C.apricotSoft : "transparent" }}><PxAdjLine c={c} keys={["beta"]} style={{ marginTop: 0 }} /></td>
                   ))}
                   <td />
                 </tr>

@@ -43,7 +43,7 @@ import { todayD1, isPreferred } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -320,6 +320,10 @@ function Header({ load, s }) {
       {won && fxDateLine(load, s) && <div data-ui-v2="co-fx" data-fx-date={load.data.fxDate} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{fxDateLine(load, s)}</div>}
       {/* 과거 주가 기록 오류 (data.json pxBad, Jack 2026-11-14): no 52주 bar; Jack's line in its place, once on the page (every tab) */}
       {pxBadFullFor(s, load.coByT.get(s.t) || null) ? <PxBadNote s={s} co={load.coByT.get(s.t) || null} style={{ marginTop: SPACE(3) }} /> : <RangeBar s={s} />}
+      {/* 과거 주가 병합 보정 (#182 switch-on, 2026-12-08): a stock whose price history 뱁새 repaired for an old share-count event (data.json
+          pxAdj) says why under the 52주 bar, once on the page (every tab: the page's 52주, 출렁임, 베타, returns and the 추세 · 저변동 rows
+          rest on that history), only while one of those numbers shows (fixnote.jsx PxAdjNote) */}
+      <PxAdjNote s={s} co={load.coByT.get(s.t) || null} style={{ marginTop: SPACE(3) }} />
       {/* say-why 22 (Jack, design chat 2026-11-08): a 우선주 page has no company numbers of its own; one line under the header, every tab */}
       <PrefNote s={s} style={{ marginTop: SPACE(3) }} />
     </section>

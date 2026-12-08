@@ -288,6 +288,51 @@ export function spNoFields(row) {
 export const spNoHides = (row, k) => spNoFields(row).includes(k);
 export const spNoFull = (row) => spNoHides(row, "hi");
 
+// ================= 8. 과거 주가 병합 보정 (#182, switch on 2026-12-08) =================
+// Naver's adjusted daily series left some old share-count events unadjusted (merges, capital reductions, splits, a bonus issue: the
+// stocks of fetch_data.py KR_PX_REPAIRS, each ratio confirmed from two sources). With the pipeline's switch KR_PX_REPAIR_ON on, 뱁새
+// multiplies the bars before each such event by that ratio, so those stocks leave krSeries.jump and their 52주 range, 출렁임, 베타 and
+// returns come back, built on a repaired history. Every such number says so (CLAUDE.md: every adjusted number says what happened and
+// why): the pipeline marks the stock pxAdj, its events today ([[date, kind]...], date order; kind merge · split · bonus), with pxAdjF,
+// the fields whose calculation window holds a repaired bar (the whole-series ones always; the 52주 · 1년 · 3개월 · 1개월 ones only when
+// the event is inside that window), in data.json and corp.json (fetch_data.py mark_px_adj · build_corp). A screen that shows one of
+// those fields for the stock says one line per kind of event, once (2.0: src/copy/v2.js co.pxAdj via src/v2/fix.js pxAdjFor; the old
+// app: src/fixnote.jsx FIX_PX_ADJ_SHARE · FIX_PX_ADJ_BONUS). Never for other stocks, US stocks or the English screens (no English line).
+// An event that cannot be read is left out (a line needs its date: never a line with an empty slot; the gate warns about the shape);
+// a field list that cannot be read counts as every field (never assume a number is not repaired).
+export const PX_ADJ_KINDS = ["merge", "split", "bonus"];
+const PX_ADJ_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export function pxAdjEvents(row) {
+  const ev = row && typeof row === "object" && Array.isArray(row.pxAdj) ? row.pxAdj : [];
+  return ev.filter((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === "string" && PX_ADJ_DAY.test(e[0]) && PX_ADJ_KINDS.includes(e[1]))
+    .map(([d, k]) => ({ d, k })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+}
+export const pxAdj = (row) => pxAdjEvents(row).length > 0;
+export function pxAdjFields(row) {
+  if (!pxAdj(row)) return [];
+  const f = row.pxAdjF;
+  return Array.isArray(f) && f.every((k) => typeof k === "string") ? f : PX_BAD_ALL;
+}
+// true when row shows a number (a finite value) of one of keys that rests on the repaired history. keys: the fields that screen shows
+// (default: all of them). A number blanked for another reason (pxBad, spNo: null in the files) is not shown, so it needs no line.
+export function pxAdjShows(row, keys = PX_BAD_ALL) {
+  const f = pxAdjFields(row);
+  return f.length > 0 && keys.some((k) => f.includes(k) && typeof row[k] === "number" && Number.isFinite(row[k]));
+}
+// The lines a screen says, in date order: one per kind of event — "share" (a merge, capital reduction or split: the share count
+// changed) and "bonus" (a bonus issue: the price basis changed) — each with that kind's latest date. Two events of one kind (012170:
+// merges on 2025-03-06 and 2026-08-28) make one line with the later date: every price before it was recalculated on today's one-share
+// basis (the earlier ones twice), so the line is true of them all, and one line per kind keeps it once per screen.
+// -> [{ kind: "share" | "bonus", date: "YYYY-MM-DD" }]
+export function pxAdjLines(row) {
+  const last = {};
+  for (const { d, k } of pxAdjEvents(row)) {
+    const kind = k === "bonus" ? "bonus" : "share";
+    if (!last[kind] || d > last[kind]) last[kind] = d;
+  }
+  return Object.entries(last).map(([kind, date]) => ({ kind, date })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
 // ================= ETF and fund PBR (Jack, 2026-11-27, answer 12: "Yes, hide them") =================
 // A fund has no book value in the company sense, so Yahoo's fund-level PBR (SPY 1.70 against a real P/B of about 5) and the 가치 score
 // vz made from it are never shown, in either app. The pipeline blanks both on every fund row (fetch_data.py fund_book_blank, data.json

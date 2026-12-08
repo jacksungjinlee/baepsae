@@ -4,10 +4,12 @@ consolidations)"). (네트워크 없음)
 
 네이버 수정주가가 고치지 않은 옛 주식 수 사건 (병합 · 감자 · 분할 · 무상증자) 의 앞 봉을, 두 출처 이상으로 확인한 배율로 고쳐요
 (fetch_data.KR_PX_REPAIRS · kr_px_repair). 고친 종목은 하루 움직임 검사(kr_jumps)에 더 걸리지 않아 krSeries.jump 에서 빠지고, #128 이 비운
-숫자가 돌아와요. 화면이 그 까닭을 말할 승인된 줄이 없어서 스위치(KR_PX_REPAIR_ON)는 꺼 두고 무엇을 고칠지만 계산해요 — 여기 시험은 두 쪽 다 봐요.
+숫자가 돌아와요. 스위치(KR_PX_REPAIR_ON)는 #182 에서 꺼 둔 채 머지했고 (무엇을 고칠지만 계산), 켜는 PR (2026-12-08) 이 화면의 줄과 함께
+켰어요 (고친 종목에 표시 pxAdj · pxAdjF) — 여기 시험은 두 쪽 다 봐요.
 
 REAL 의 봉은 2026-11-24 (KST) 에 받은 네이버 일봉 (FinanceDataReader · 파이프라인이 받는 그 시계열) 의 사건 앞뒤 몇 봉이에요."""
 import collections
+import copy
 import datetime as dt
 import inspect
 import json
@@ -73,11 +75,28 @@ def days(px, i):
 
 
 # ── 0. 스위치 ─────────────────────────────────────────────────
-def test_switch_is_off_until_jack_approves_the_line():
-    """KR_PX_REPAIR_ON 은 꺼져 있어요 (#182 리뷰): 고친 과거 주가로 만든 숫자는 화면이 그 까닭을 말해야 하는데 승인된 줄이 없어요.
-    켜는 PR (Jack 이 줄을 승인한 뒤 · 화면 PR) 이 이 줄을 True 로 바꾸고 PR 의 '안전 규칙 변경' 에 적어요 — 그 PR 에는 되돌리는 방법도 Jack 과
-    정해 둬야 해요 (켠 뒤 끄면 고친 12종목이 한꺼번에 다시 숨겨져 '새로 생긴 과거 주가 기록 오류 종목 수' 줄 (10종목) 이 발행을 막아요 · RUNBOOK)."""
-    assert F.KR_PX_REPAIR_ON is False
+# 2026-12-08 (#182 켜는 PR · 안전 규칙 변경에 이름으로 적어요): 예전 test_switch_is_off_until_jack_approves_the_line (꺼져 있는지) 을 이 시험으로
+# 바꿨어요 — 스위치는 켜져 있고, 그 숫자 곁에 보이는 두 줄은 Jack 이 채팅에서 승인한 문구 그대로예요. 승인 기록(docs/tasks/v18.3-approved-in-chat.md 의
+# `co.pxAdj.share` · `co.pxAdj.bonus` 행, "Jack, 날짜")이 없으면 이 시험이 실패해서 PR 이 머지되지 않아요.
+PX_ADJ_KEYS = ("co.pxAdj.share", "co.pxAdj.bonus")
+
+
+def test_switch_is_on_with_jacks_two_lines():
+    """KR_PX_REPAIR_ON 은 켜져 있어요 (#182 켜는 PR): 고친 과거 주가로 만든 숫자는 화면이 그 까닭을 한 줄로 말해요 (CLAUDE.md "Every adjusted …
+    number says what happened and why"). 그 두 줄 (주식 수 사건 · 무상증자) 은 Jack 이 승인한 문구 그대로 2.0 (src/copy/v2.js co.pxAdj) 과
+    예전 뱁새 (src/fixnote.jsx FIX_PX_ADJ_SHARE · FIX_PX_ADJ_BONUS) 에 있어요. 되돌리기는 한 번에 끄지 않아요 (켠 뒤 끄면 고친 종목이 한꺼번에
+    다시 숨겨져 '새로 생긴 과거 주가 기록 오류 종목 수' 줄 (10종목) 이 발행을 막아요): 표의 사건을 하루에 9종목 이하씩 빼요 (RUNBOOK)."""
+    from copytrace import chat_approved, copy_strings
+    assert F.KR_PX_REPAIR_ON is True
+    ok = chat_approved()
+    missing = [k for k in PX_ADJ_KEYS if k not in ok]
+    assert not missing, f"Jack 의 승인 기록이 없는 줄 (docs/tasks/v18.3-approved-in-chat.md): {missing} — 승인 전에는 머지하지 않아요"
+    vals = dict(copy_strings()[1])
+    fix = open(os.path.join(ROOT, "src", "fixnote.jsx"), encoding="utf-8").read()
+    for key, const in zip(PX_ADJ_KEYS, ("FIX_PX_ADJ_SHARE", "FIX_PX_ADJ_BONUS")):
+        assert vals.get(key) == ok[key], (key, vals.get(key), ok[key])
+        assert f'export const {const} = {json.dumps(ok[key], ensure_ascii=False)};' in fix, (const, ok[key])
+        assert "{date}" in ok[key] and ok[key].count("{date}") == 1, key
 
 
 # ── 1. 표 ─────────────────────────────────────────────────────
@@ -407,12 +426,27 @@ def test_one_stock_like_fetch_korea(on, monkeypatch):
 
 
 # ── 5. 관문 줄 (경고만) ─────────────────────────────────────────
-def gate(adj=None, jump=None, drop=False):
+def put_marks(cur, adj):
+    """켜진 adj 의 고친 사건대로 화면 줄 표시 pxAdj · pxAdjF 를 data.json 종목과 corp.json 회사에 달아요 (fetch_data.mark_px_adj · build_corp 처럼)."""
+    ev = collections.defaultdict(set)
+    for x in adj.get("fix") or [] if isinstance(adj, dict) and adj.get("on") is True and isinstance(adj.get("fix"), list) else []:
+        if isinstance(x, dict) and isinstance(x.get("t"), str) and isinstance(x.get("d"), str) and isinstance(x.get("k"), str):
+            ev[x["t"]].add((x["d"], x["k"]))
+    for row in list(cur["data"]["stocks"]) + list(cur["corp"]["companies"]):
+        if row.get("t") in ev:
+            row["pxAdj"] = [list(e) for e in sorted(ev[row["t"]])]
+            row["pxAdjF"] = list(V.PX_BAD_DATA)
+
+
+def gate(adj=None, jump=None, drop=False, marks=True):
+    """marks (2026-12-08 · #182 켜는 PR): 켜진 adj 면 그 사건대로 화면 줄 표시를 달아요 (파이프라인이 늘 같이 달아요) — False 면 달지 않아요 (표시 시험)."""
     cur, prev, final = good_pair()
     ks = {"v": 1, "days": 19, "pinned": 0, "pinStocks": 0, "kept": {"basis": 0, "far": 0, "shr": 0}, "keptStocks": 0, "bad": 0, "badStocks": [],
           "ref": {"breakStocks": 0, "unknownStocks": 0, "newStocks": 0}, "jump": jump or []}
     if not drop:
         ks["adj"] = adj
+        if marks:
+            put_marks(cur, adj)
     cur["data"]["krSeries"] = ks
     prev["data"]["krSeries"] = {k: v for k, v in ks.items() if k != "adj"}
     rep = check(cur, prev, final)
@@ -475,3 +509,154 @@ def test_gate_row_warns_when_a_repair_did_not_clear_or_a_verified_factor_no_long
     assert r[3] == "WARN" and r[1].endswith("표의 사건을 건너뜀 1: 005930 삼성전자 2024-04-17 고쳐도 하루 가격 제한폭 밖")
     _, r = gate({"on": False, "fix": [FIX], "skip": []}, jump=[["005930", "2024-04-17", -91.4, "halt"]])
     assert r[3] == "PASS"                     # 꺼져 있으면 움직임이 남는 게 맞아요
+
+
+# ── 6. 화면 줄 표시 pxAdj · pxAdjF (2026-12-08 · #182 켜는 PR) ─────────────────────────────
+# 고친 시계열로 만든 숫자가 있는 종목에 표시를 달아요 (fetch_data.mark_px_adj) — 앱이 그 숫자 곁에 Jack 의 줄을 보여요 (tests/test_kr_px_repair_app.py).
+# 2차 출처 날에 지난 발행본에서 옮겨 실은 종목은 표시와 그 사건을 같이 옮겨요 (KR_OWN_KEYS · kr_px_adj_carry).
+def fixes(c, *ev):
+    return (c, "이름" + c, [{"t": c, "d": d, "f": 5.0, "k": k, "n": 3, "src": "가상"} for d, k in ev], [])
+
+
+def test_marks_follow_only_what_was_really_repaired_today():
+    rep = [fixes("012170", ("2026-08-28", "merge"), ("2025-03-06", "merge")), fixes("110790", ("2023-10-20", "split")),
+           fixes("311060", ("2024-01-25", "bonus")), ("009310", "이름", [], [("2026-05-11", "same")])]       # 건너뛰기만 한 종목은 표시 없음
+    cuts = {"012170": {"y": "2025-12-01", "q": "2026-09-01", "m": "2026-11-01"},      # 2026-08-28 은 1년 창 안 · 3개월 창 밖
+            "110790": {"y": "2025-12-01", "q": "2026-09-01", "m": "2026-11-01"}}      # 2023 사건: 시계열 전체 칸만 · 311060: 창을 모름 → 모두
+    m = F.kr_px_adj_marks(rep, cuts, on=True)
+    assert sorted(m) == ["012170", "110790", "311060"]
+    assert m["012170"][0] == [["2025-03-06", "merge"], ["2026-08-28", "merge"]]              # 날짜 순
+    assert m["012170"][1] == [k for k in V.PX_BAD_DATA if k in set(V.PX_BAD_ALWAYS) | set(V.PX_BAD_WIN["y"])]
+    assert m["110790"] == ([["2023-10-20", "split"]], [k for k in V.PX_BAD_DATA if k in V.PX_BAD_ALWAYS])
+    assert m["311060"] == ([["2024-01-25", "bonus"]], list(V.PX_BAD_DATA))
+    assert F.kr_px_adj_marks(rep, cuts, on=False) == {}                                   # 꺼져 있으면 숫자를 고치지 않았어요
+    edge = F.kr_px_adj_marks([fixes("X", ("2026-09-01", "split"))], {"X": {"y": "2025-12-01", "q": "2026-09-01", "m": "2026-11-01"}}, on=True)
+    assert "r3" not in edge["X"][1]                                                       # 창이 그 사건 날 봉에서 시작하면 고친 봉은 창 밖이에요
+
+
+def test_mark_px_adj_marks_published_stocks_and_clears_stale_marks(capsys):
+    a = {"t": "012170", "cls": "kr", "nk": "가"}
+    b = {"t": "005930", "cls": "kr", "nk": "나", "pxAdj": [["2020-01-02", "split"]], "pxAdjF": ["vol"]}     # 어제 것이 남지 않아요
+    us = {"t": "AAPL", "cls": "us", "pxAdj": [["2020-01-02", "split"]]}
+    done = F.mark_px_adj([a, b, us], {"012170": ([["2026-08-28", "merge"]], ["vol", "beta"]), "999990": ([["2026-01-02", "split"]], ["vol"])})
+    assert done == ["012170"] and a["pxAdj"] == [["2026-08-28", "merge"]] and a["pxAdjF"] == ["vol", "beta"]
+    assert "pxAdj" not in b and "pxAdjF" not in b and us["pxAdj"]                       # 미국 종목은 건드리지 않아요
+    out = capsys.readouterr().out
+    assert "· 과거 주가 병합 보정 표시 (pxAdj" in out and "012170 가 (2026-08-28 merge)" in out and "고쳤는데 목록에 없는 종목 1: 999990" in out
+
+
+def test_fetch_korea_marks_right_after_the_record_and_before_blanking():
+    """표시는 기록(adj) 바로 뒤 · 숫자 비우기(mark_px_bad) 와 마지막 확인 종가 단계 앞 (옮겨 실은 종목의 표시를 지우지 않게) · 실패해도 이어가요."""
+    src = inspect.getsource(F.fetch_korea)
+    i_adj = src.index('krs["adj"] = kr_px_adj_step(')
+    i_mark = src.index("mark_px_adj(out, kr_px_adj_marks(px_rep, win_all))")
+    assert i_adj < i_mark < src.index("mark_px_bad(out, krs, win_cut)") < src.index("kr_own_close_step(prev, full_list")
+    assert src.count("mark_px_adj(") == 1 and "과거 주가 병합 보정 표시 오류" in src
+    assert {"pxAdj", "pxAdjF"} <= set(F.KR_OWN_KEYS) and {"pxAdj", "pxAdjF"} <= set(F.KR_REUSE_KEYS)
+    assert "pxAdj" in F.UNITS and "pxAdjF" in F.UNITS and "pxd" in F.UNITS["krSeries"]
+    assert [p for p, v in V.text_values(F.UNITS) if V.BAD_WORD.search(v)] == []
+
+
+def test_corp_rows_carry_the_same_marks():
+    s = {"t": "012170", "nk": "가", "cls": "kr", "price": 3000.0, "shr": 4050038, "vol": 40.0, "beta": 1.1,
+         "pxAdj": [["2025-03-06", "merge"], ["2026-08-28", "merge"]], "pxAdjF": list(V.PX_BAD_DATA)}
+    plain = {"t": "005930", "nk": "나", "cls": "kr", "price": 100000.0, "shr": 5969782550}
+    corp = F.build_corp([s, plain], {}, "2026-12-08")
+    c, p = corp["companies"]
+    assert c["pxAdj"] == s["pxAdj"] and c["pxAdjF"] == s["pxAdjF"] and "pxAdj" not in p and "pxAdjF" not in p
+
+
+def test_backup_day_carries_the_marks_and_their_record(capsys):
+    """2차 출처 날: 마지막 확인 종가로 실은 종목은 지난 발행본의 숫자 (고친 시계열로 만든 숫자) 를 옮겨요 — 표시와 krSeries.adj 의 그 사건도 같이 (pxd
+    = 그 숫자의 종가 날짜). 단계가 멈추면 더한 사건을 되돌리고, 나중에 뺀 종목의 사건은 krSeries 에서도 빠져요."""
+    from test_kr_own_close import real_second_source, prev_file, kr
+    px, lst, src, full = real_second_source()
+    konex, stx = "496320", "011810"
+    ev = [["2026-05-06", "split"]]
+    prev = prev_file([kr(konex, "본시스템즈", price=1176000.0, pxAdj=ev, pxAdjF=list(V.PX_BAD_DATA)), kr(stx, "STX", price=18360.0)], px="2026-11-13")
+    old = {"t": konex, "d": "2026-05-06", "f": 0.2, "k": "split", "n": 120, "src": "가상"}
+    prev["krSeries"]["adj"] = {"on": True, "fix": [old], "skip": []}
+    today = {"t": "005930", "d": "2024-04-17", "f": 0.1, "k": "split", "n": 126, "src": "가상"}
+    days = list(pd.to_datetime(["2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17"]))
+    conf = set(lst["Code"].astype(str).str.strip())
+    out = [{"t": c, "cls": "kr", "price": 1.0} for c in lst["Code"].astype(str)]
+    krs = {"jump": [], "hidden": [], "adj": {"on": True, "fix": [today], "skip": []}}
+    assert F.kr_own_close_step(prev, full, conf, dict(src), px, days, out, krs, {}) == 2
+    row = next(r for r in out if r["t"] == konex)
+    assert row["pxd"] == "2026-11-13" and row["pxAdj"] == ev and row["pxAdjF"] == list(V.PX_BAD_DATA)
+    assert "pxAdj" not in next(r for r in out if r["t"] == stx)
+    assert krs["adj"]["fix"] == [today, dict(old, pxd="2026-11-13")]
+    assert V.kr_px_adj_problems(krs["adj"], px) == []
+    assert "옮겨 실은 종목의 과거 주가 병합 보정 사건 1건 (krSeries.adj · pxd): 496320 2026-05-06" in capsys.readouterr().out
+    # 표시는 있는데 지난 발행본에 사건이 없으면 크게 (관문도 경고해요)
+    prev2 = copy.deepcopy(prev)
+    prev2["krSeries"]["adj"]["fix"] = []
+    krs2 = {"jump": [], "hidden": [], "adj": {"on": True, "fix": [], "skip": []}}
+    F.kr_own_close_step(prev2, full, conf, dict(src), px, days, [{"t": c, "cls": "kr"} for c in conf], krs2, {})
+    assert krs2["adj"]["fix"] == [] and "!! 옮겨 실은 종목의 과거 주가 병합 보정 사건 0건" in capsys.readouterr().out
+    # 단계가 멈추면 더한 사건도 되돌려요
+    krs3 = {"jump": [], "hidden": [], "adj": {"on": True, "fix": [today], "skip": []}}
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(F, "kr_desc_parse", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("부서졌어요")))
+        assert F.kr_own_close_step(prev, full, conf, dict(src), px, days, [{"t": c, "cls": "kr"} for c in conf], krs3, {}) == 0
+    assert krs3["adj"]["fix"] == [today]
+    # 나중에 뺀 종목 (kr_own_close_final · drop_all) 의 사건은 krSeries 에서도 빠져요
+    F.kr_own_prune_series(krs, {konex})
+    assert krs["adj"]["fix"] == [today]
+
+
+def test_carry_takes_nothing_from_a_previous_file_that_was_off():
+    from test_kr_own_close import prev_file, kr
+    prev = prev_file([kr("496320", pxAdj=[["2026-05-06", "split"]], pxAdjF=list(V.PX_BAD_DATA))])
+    prev["krSeries"]["adj"] = {"on": False, "fix": [{"t": "496320", "d": "2026-05-06", "f": 0.2, "k": "split", "n": 1, "src": "가"}], "skip": []}
+    rows = [dict(prev["stocks"][0], pxd="2026-11-16")]
+    assert F.kr_px_adj_carry(prev, rows, dt.date(2026, 11, 18)) == ([], ["496320"])
+    prev["krSeries"]["adj"]["on"] = True
+    got, miss = F.kr_px_adj_carry(prev, rows, dt.date(2026, 11, 18))
+    assert miss == [] and got == [dict(prev["krSeries"]["adj"]["fix"][0], pxd="2026-11-16")]
+    rows2 = [dict(rows[0], pxd=None)]                                  # 같은 기준일 다시 쓰기 (pxd 없음): 오늘 pxDate
+    assert F.kr_px_adj_carry(prev, rows2, dt.date(2026, 11, 18))[0][0]["pxd"] == "2026-11-18"
+    prev["krSeries"]["adj"]["fix"][0]["pxd"] = "2026-11-13"            # 이미 옮긴 사건은 그 날짜 그대로
+    assert F.kr_px_adj_carry(prev, rows, dt.date(2026, 11, 18))[0][0]["pxd"] == "2026-11-13"
+
+
+def test_gate_row_warns_when_the_screen_marks_do_not_match():
+    """관문 줄 (경고만 · 발행을 막지 않아요): 고쳤는데 표시가 없음 · 표시가 사건과 다름 · corp.json 이 다름 · 꺼졌는데 표시 · 표시 모양."""
+    on = {"on": True, "fix": [FIX], "skip": []}
+    rep, r = gate(on)
+    assert r[3] == "PASS" and "표시" not in r[1]
+    rep, r = gate(on, marks=False)
+    assert r[3] == "WARN" and "화면 줄 표시(pxAdj) 문제 1: 005930 고쳤는데 표시 pxAdj 없음" in r[1] and ROW not in {x[0] for x in rep.failed}
+    assert ("과거 주가 병합 보정 표시(pxAdj · 화면의 줄)가 맞지 않는 국내 종목", ["005930 고쳤는데 표시 pxAdj 없음"]) in rep.details
+
+    def run(edit, adj=on):
+        cur, prev, final = good_pair()
+        cur["data"]["krSeries"] = {"v": 1, "days": 19, "pinned": 0, "pinStocks": 0, "kept": {"basis": 0, "far": 0, "shr": 0}, "keptStocks": 0,
+                                   "bad": 0, "badStocks": [], "ref": {"breakStocks": 0, "unknownStocks": 0, "newStocks": 0}, "jump": [], "adj": adj}
+        put_marks(cur, adj)
+        edit(cur)
+        rep = check(cur, prev, final)
+        return rep, next(x for x in rep.rows if x[0] == ROW)
+
+    def s(cur, t, corp=False):
+        return next(x for x in cur["corp" if corp else "data"]["companies" if corp else "stocks"] if x["t"] == t)
+    cases = [
+        (lambda c: s(c, "005930").update(pxAdj=[["2024-04-17", "merge"]]), "005930 표시 pxAdj 가 adj.fix 와 다름"),
+        (lambda c: s(c, "000660").update(pxAdj=[["2024-04-17", "split"]], pxAdjF=list(V.PX_BAD_DATA)), "000660 표시 pxAdj 가 adj.fix 와 다름"),
+        (lambda c: s(c, "005930", corp=True).pop("pxAdj"), "005930 corp.json 표시가 data.json 과 다름"),
+        (lambda c: s(c, "005930").update(pxAdjF=["vol"]), "005930 표시 모양"),
+        (lambda c: s(c, "005930").update(pxAdj=[["2024-04-17", "split"], ["2023-01-02", "merge"]]), "005930 표시 모양"),   # 날짜 순 아님
+        (lambda c: s(c, "005930").update(pxAdj=[["2027-01-04", "split"]]), "005930 표시 모양"),                            # 기준일 뒤
+        (lambda c: s(c, "005930").pop("pxAdjF"), "005930 표시 모양"),
+    ]
+    for edit, want in cases:
+        rep, r = run(edit)
+        assert r[3] == "WARN" and want in r[1] and ROW not in {x[0] for x in rep.failed}, (want, r)
+    rep, r = run(lambda c: s(c, "005930").update(pxAdj=[["2024-04-17", "split"]], pxAdjF=list(V.PX_BAD_DATA)), {"on": False, "fix": [FIX], "skip": []})
+    assert r[3] == "WARN" and "005930 꺼졌는데 표시 pxAdj" in r[1]
+    # 옮겨 실은 사건 (pxd): 정상 모양 · pxd 가 기준일 뒤이거나 사건 날짜 앞이면 모양 경고
+    rep, r = gate({"on": True, "fix": [dict(FIX, pxd="2026-10-29")], "skip": []})
+    assert r[3] == "PASS"
+    for bad in ("2027-01-04", "2024-04-16", "2026-10", 20261029):
+        _, r = gate({"on": True, "fix": [dict(FIX, pxd=bad)], "skip": []})
+        assert r[3] == "WARN" and r[1].startswith("모양: "), bad
