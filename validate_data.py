@@ -4341,7 +4341,6 @@ KR_SPLIT_READ_MIN = 8
 KR_SPLIT_READ_SHARE = 0.8
 KR_READ_ROW = f"이 실행에 새로 물은 DART 판정 대부분이 분할을 확인하지 못함 ({KR_SPLIT_READ_MIN}건 이상 · {KR_SPLIT_READ_SHARE:.0%} 이상 · 경고만)"
 KR_BONUS_READ_ROW = f"이 실행에 새로 물은 무상증자 판정 대부분이 확인되지 않음 ({KR_BONUS_READ_MIN}건 이상 · {KR_SPLIT_READ_SHARE:.0%} 이상 · 경고만)"   # 1차 리뷰 Opus S5
-KR_NOFILE_KEEP_DAYS = int(365.25 * 3) + 40   # 파이프라인의 KR_SPLIT_NOFILE_KEEP_DAYS 와 같은 날수 (시계열이 닿는 날 · 그보다 오래되면 빠져도 돼요)
 # ── 2026-12-03 (Jack 답 4, 그대로: "(a) and (b): the check blanks that stock itself and warns. Stop the publish only for a must-have stock or more than
 # 5 in one run. (c) warns.") — 물은 것: "three split problems only warn today: (a) a new split row that fails its three-way check; (b) a stock that
 # should have been blanked but wasn't; (c) a record of an unconfirmed split that vanished overnight. Should they stop the publish?"
@@ -4691,10 +4690,11 @@ def _check_kr_bonus_read(rep, info):
 
 
 def _check_kr_split_keep(rep, data, today, pdata, rows):
-    """직전 발행본의 nofile 줄이 오늘 까닭 없이 사라졌는지 (1차 리뷰 Fable S2 · 조정자 6 · 경고만): 까닭 = 오래됨 (KR_NOFILE_KEEP_DAYS) · 확인됨
-    (오늘 splits 에 그 종목의 그 날 · 기준가의 날 · 10일 안의 한국 줄). rows None = 오늘 파일에 목록이 없어요."""
-    rule = (f"직전 발행본의 nofile 줄은 {KR_NOFILE_KEEP_DAYS}일이 지나거나 확인돼 splits 에 실릴 때만 빠져요 (경고만 — 사라진 줄의 종목은 숫자가 다시 보일 수 "
-            "있어요 · Jack 2026-12-03 답 4: (c)는 경고)")
+    """직전 발행본의 nofile 줄이 오늘 까닭 없이 사라졌는지 (1차 리뷰 S2 · 조정자 6 · 경고만): 까닭 = 확인됨 (오늘 splits 에 그 종목의 그 날 ·
+    기준가의 날 · 10일 안의 한국 줄). 2026-12-07 (#219 리뷰): 나이는 까닭이 아니에요 — 파이프라인이 오래된 줄도 이어요 (예전에는 3년 40일이 지난 줄이
+    빠져도 경고하지 않았어요 · 이 경고 줄만 엄격해졌어요). rows None = 오늘 파일에 목록이 없어요."""
+    rule = ("직전 발행본의 nofile 줄은 확인돼 splits 에 실릴 때만 빠져요 (나이와 상관없이 · 경고만 — 사라진 줄의 종목은 숫자가 다시 보이고 2.0 이 그 분할 전에 "
+            "산 보유 종목을 예전 주식 수로 셀 수 있어요 · Jack 2026-12-03 답 4: (c)는 경고)")
     try:
         pinfo = pdata.get("splitsKr") if isinstance(pdata, dict) and isinstance(pdata.get("splitsKr"), dict) else {}
         prev_rows = [x for x in _nofile_rows(pinfo)[0] if len(x) > 1 and isinstance(x[1], str) and _iso_day(x[1])]
@@ -4705,7 +4705,7 @@ def _check_kr_split_keep(rep, data, today, pdata, rows):
         kr_rows = kr_split_rows(data)
         lost = []
         for x in prev_rows:
-            if (x[0], x[1]) in have or (today - _iso_day(x[1])).days > KR_NOFILE_KEEP_DAYS:
+            if (x[0], x[1]) in have:
                 continue
             dates = {x[1]} | ({x[4]} if len(x) > 4 and isinstance(x[4], str) else set())
             if any(y[0] == x[0] and (y[1] in dates or abs((_iso_day(y[1]) - _iso_day(x[1])).days) <= 10) for y in kr_rows):
