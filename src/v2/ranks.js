@@ -44,8 +44,8 @@ const EPS = 1e-9;
 // US minimum sizes (Jack, 2026-11-13: "25억원 of quarterly revenue, 100억원 of equity, at the day's rate"), on the same two lists:
 //   수익성 US: equity (data.json qeq, dollars, the latest quarter's common equity, Yahoo CommonStockEquity) × data.json fx (the day's won-per-dollar rate,
 //            the one the app's "약 {won}" under a $ price uses, cofmt.js) at least US_MIN_EQ_EOK (100억원). Switch US_MIN_PROFIT_ON.
-//   성장 US: the latest quarter's revenue (qrev, dollars) × fx at least US_MIN_REV_EOK (25억원). Switch US_MIN_GROWTH_ON, OFF: the
-//            Korean line's words ("매출 100억원 이상") are not true of it, and its own line waits for Jack (copy rank.p.floorGrowthUs).
+//   성장 US: the latest quarter's revenue (qrev, dollars) × fx at least US_MIN_REV_EOK (25억원). Switch US_MIN_GROWTH_ON, ON with
+//            its own approved line (copy rank.p.floorGrowthUs "분기 매출 25억원 이상"; the Korean words "매출 100억원 이상" are not true of it).
 //   When the minimum is on, a US stock leaves the list when its size is known and under the minimum (negative equity included)
 //   or unknown (blank: statements in another currency, unknown currency, half-yearly reports, a quarter older than 200 days,
 //   or never fetched after fetch_data.US_SIZE_TRIES tries), exactly as a Korean stock without corp.json eq leaves under the
@@ -84,7 +84,7 @@ export const MIN_EOK = 100;            // 성장 (KR base-year revenue) · 수�
 export const US_MIN_EQ_EOK = 100;      // 수익성 US: equity (qeq, dollars) × fx at least 100억원
 export const US_MIN_REV_EOK = 25;      // 성장 US: the latest quarter's revenue (qrev, dollars) × fx at least 25억원
 export const US_MIN_PROFIT_ON = true;  // the US 수익성 minimum: on (its line is the approved rank.floor.profit "자본 100억원 이상")
-export const US_MIN_GROWTH_ON = false; // the US 성장 minimum: OFF until Jack approves its line (rank.p.floorGrowthUs; a test holds the pair)
+export const US_MIN_GROWTH_ON = true; // the US 성장 minimum: ON with its approved line (rank.p.floorGrowthUs; a test holds the pair)
 const US_MIN = {
   profit: { on: US_MIN_PROFIT_ON, field: "qeq", eok: US_MIN_EQ_EOK, small: "smallEquity", blank: "noEquity" },
   growth: { on: US_MIN_GROWTH_ON, field: "qrev", eok: US_MIN_REV_EOK, small: "smallRevenue", blank: "noRevenue" },

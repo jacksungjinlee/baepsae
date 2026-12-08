@@ -11,7 +11,8 @@ quarterly revenue, 100억원 of equity, at the day's rate) need a small data PR 
   콘솔이 어느 상태인지 말해요 · 파이프라인을 세 번 돌려 세 번째에 켜지는 것까지 (리뷰 2026-11-23)
 - 이 칸을 싣기 전의 파일 (미국 종목 중 qeq 가 있는 곳이 없음) · 환율이 없는 파일 · pending 이 없는 파일: 예전 그대로 (최소 크기 없이 · 줄에도
   없음) · 콘솔이 말해요
-- 기준별 성장 · 미국: 스위치(US_MIN_GROWTH_ON)가 꺼져 있어 예전 그대로 — 줄(rank.p.floorGrowthUs)이 승인되기 전에는 켜지 않아요 (시험이 둘을 묶어요)
+- 기준별 성장 · 미국: 스위치(US_MIN_GROWTH_ON)가 켜졌어요 (Jack 승인 줄 rank.p.floorGrowthUs "분기 매출 25억원 이상") — 최근 분기 매출 × 그날 환율이
+  25억원 미만이거나 모르는 회사가 빠지고 줄이 그 기준을 말해요 · 시험이 스위치와 줄을 묶어요 (줄 없이 켜지지 않아요)
 - 한국 목록 · 다른 카드는 그대로
 """
 import json
@@ -59,7 +60,7 @@ out = { p: ts(K.critList(STOCKS, 'us', 'profit', CO, F(1000))), kr: ts(K.critLis
   big: ts(K.critList(STOCKS, 'us', 'profit', CO, F(1001))), small: ts(K.critList(STOCKS, 'us', 'profit', CO, F(999))),
   consts: [K.US_MIN_EQ_EOK, K.US_MIN_REV_EOK, K.US_MIN_PROFIT_ON, K.US_MIN_GROWTH_ON, K.MIN_EOK],
   logs: logs.filter((l) => l.includes('profit list') && l.includes('(us)')) };""", STOCKS=STOCKS, CORP=CORP)
-    assert got["consts"] == [100, 25, True, False, 100]
+    assert got["consts"] == [100, 25, True, True, 100]                    # 성장 스위치도 켜짐 (Jack 승인 줄 rank.p.floorGrowthUs)
     assert got["p"] == ["AAA", "BBB"], got["p"]                               # CCC 100억 미만 · DDD 자본잠식 · EEE · FFF 자본을 몰라 빠져요
     assert got["big"] == ["AAA", "BBB", "CCC"] and got["small"] == ["AAA"], got   # 그날 환율로 (1,001원 CCC 100.1억 · 999원 BBB 99.9억)
     assert got["kr"] == ["000010"]                                     # 한국은 예전 규칙 그대로 (corp.json 자본)
@@ -84,7 +85,7 @@ out = { wait: ts(K.critList(STOCKS, 'us', 'profit', null, F(1000, 428))), on: ts
   logs: logs.filter((l) => l.includes('(us)') && l.includes('minimum')) };""", STOCKS=STOCKS)
     assert got["wait"] == ALL_ROE and got["on"] == ["AAA", "BBB"], got                   # 아직 받는 중: 예전 그대로 · 다 받으면 켜져요
     assert got["odd"] == [",".join(ALL_ROE)] * 5, got["odd"]                            # pending 이 없거나 개수가 아니면 켜지 않아요
-    assert got["states"] == ["pending", "on", "noPending", "noFx", "noFx", None, None, "noFigure"], got["states"]
+    assert got["states"] == ["pending", "on", "noPending", "noFx", "noFx", None, "noFigure", "noFigure"], got["states"]   # 성장: 이 묶음엔 qrev 가 없어요
     logs = got["logs"]
     assert any(l.startswith("I ") and "keeps no minimum size (no line), as before: 428 US companies still wait to be fetched" in l for l in logs), logs
     assert any(l.startswith("W ") and "does not say whether every US size is fetched (no usSize.pending)" in l for l in logs), logs
@@ -102,13 +103,14 @@ out = { p: ts(K.critList(OLD, 'us', 'profit', null, F(1000))), st: K.critState(O
     assert got["p"] == ALL_ROE and got["st"] == "rows", got
     assert got["noFx"] == [ALL_ROE, ALL_ROE, "rows"], got                     # 환율이 없으면 예전 그대로 (빼지 않아요)
     assert got["min"] == [None, "qeq", 1000, None, None, None, None], got["min"]   # 한국 · 성장(스위치 꺼짐) · 다른 카드에는 없어요
-    assert len(got["warns"]) == 2 and "no US stock of this file has qeq" in got["warns"][0] and "no day's rate" in got["warns"][1], got["warns"]
+    assert len(got["warns"]) == 3 and "no US stock of this file has qeq" in got["warns"][0] and "no day's rate" in got["warns"][1], got["warns"]
+    assert "growth list keeps no minimum size" in got["warns"][2] and "no US stock of this file has qrev" in got["warns"][2], got["warns"]   # 성장도 켜졌지만 이 파일엔 qrev 가 없어 예전 그대로 · 그렇다고 말해요
 
 
-def test_us_growth_stays_as_before_while_its_switch_is_off():
+def test_us_growth_keeps_a_quarterly_revenue_of_25_eok_or_more_and_drops_an_unknown_one_now_its_switch_is_on():
     stocks = [us("AAA", g3=300.0, qrev=1_000, qrevD="2026-09-30"), us("BBB", g3=200.0, qrev=900_000_000, qrevD="2026-09-30"), us("CCC", g3=100.0)]
     got = run(FILE + "out = { g: ts(K.critList(STOCKS, 'us', 'growth', null, F(1000))), st: K.critState(STOCKS, 'us', 'growth', null, null) };", STOCKS=stocks)
-    assert got == {"g": ["AAA", "BBB", "CCC"], "st": "rows"}, got           # 분기 매출 1,000달러인 AAA 도 그대로 (스위치를 켜면 빠져요)
+    assert got == {"g": ["BBB"], "st": "rows"}, got                         # AAA 분기 매출 1,000달러 (0.01억원) · CCC 매출 모름: 빠져요 (Jack 승인 줄과 함께)
 
 
 def test_the_card_passes_the_days_rate_and_the_fill_record_from_the_data():
@@ -130,12 +132,13 @@ def test_the_growth_switch_waits_for_its_line_and_the_profit_line_is_the_approve
     on = re.search(r"export const US_MIN_GROWTH_ON = (true|false);", ranks).group(1)
     line = re.search(r"floorGrowthUs: (null|\"[^\"]*\")", copy).group(1)
     assert on == "false" or line != "null", "US_MIN_GROWTH_ON 을 켜려면 rank.p.floorGrowthUs 가 승인된 줄이어야 해요 (CLAUDE.md 새 문구)"
-    assert on == "false" and line == "null"                                # 지금: 꺼짐 · 제안은 docs/tasks/v18.3-new-strings-pending.md
+    assert on == "true" and line == '"분기 매출 25억원 이상"'                # 켜짐: Jack 이 승인한 줄 그대로
     pend = open(os.path.join(ROOT, "docs", "tasks", "v18.3-new-strings-pending.md"), encoding="utf-8").read()
-    assert "| `rank.p.floorGrowthUs` | 분기 매출 25억원 이상 |" in pend
+    assert "`rank.p.floorGrowthUs`" not in pend                             # 대기 목록에서 승인 목록으로 옮겼어요
     assert f'profit: "{PROFIT_FLOOR}"' in copy and "export const US_MIN_EQ_EOK = 100;" in ranks   # 승인된 말이 미국 규칙에도 맞아요 (100억원)
     appr = open(os.path.join(ROOT, "docs", "tasks", "v18.3-approved-in-chat.md"), encoding="utf-8").read()
     assert f"| `rank.floor.profit` | {PROFIT_FLOOR} | Jack, 2026-11-12 (design chat)." in appr
+    assert re.search(r"^\| `rank\.p\.floorGrowthUs` \| 분기 매출 25억원 이상 \| Jack, 2026-\d\d-\d\d", appr, re.M), "승인 날짜와 함께 승인 목록에"
 
 
 # ── 화면: 홈의 종목 순위 카드 (rank.jsx RankCard · 미국 · 기준별 · 수익성) ──
@@ -201,9 +204,36 @@ def test_the_us_profit_line_names_the_approved_minimum_only_when_it_applies(card
     assert top not in after["rows"] and after["rows"][:9] == [t for t in before["rows"] if t != top][:9], (top, after["rows"][:3])   # 자본잠식 회사만 빠지고 줄이 그 까닭을 말해요
     assert unknown["rows"] == after["rows"] and unknown["lines"] == after["lines"], unknown   # 자본을 모르는 회사도 빠져요 (줄이 맞게)
     assert waiting == before, waiting                                         # 아직 받는 중: 자본잠식 회사도 그대로 · 줄도 예전 그대로
-    assert growth["lines"] and PROFIT_FLOOR not in growth["lines"][0] and "25억" not in growth["lines"][0], growth["lines"]   # 성장: 스위치 꺼짐
+    assert growth["lines"] and PROFIT_FLOOR not in growth["lines"][0] and "25억" not in growth["lines"][0], growth["lines"]   # 성장: 이 파일엔 qrev 가 없어 최소 크기도 줄도 없어요
     assert kr["lines"] == [f"카드와 같은 순서(ROE 높은 순 · {PROFIT_FLOOR})예요."], kr["lines"]   # 한국은 예전 그대로
 
+
+
+def test_the_us_growth_line_names_its_approved_minimum_and_a_small_or_unknown_company_leaves(card):
+    """성장 · 미국 (스위치 켜짐): 최근 분기 매출(qrev, 달러) × 그날 환율이 25억원 미만이거나 매출을 모르는 회사가 빠지고, 줄이 Jack 이 승인한
+    "분기 매출 25억원 이상"을 말해요. 아직 받는 중(pending)이면 예전 그대로 · 줄도 예전 그대로."""
+    with open(os.path.join(FIX, "data.json"), encoding="utf-8") as f:
+        plain = json.load(f)
+    before = render(card, plain, crit="growth")
+    top, second = before["rows"][0], before["rows"][1]
+
+    def with_revenue(small=None, blank=None, pending=0):
+        data = json.loads(json.dumps(plain))
+        fx = data.get("fx") or 1400.0
+        data["fx"] = fx
+        for s in data["stocks"]:
+            if s.get("cls") == "us" and not s.get("etf") and s["t"] != blank:
+                s["qrev"], s["qrevD"] = (int(24.9e8 / fx) if s["t"] == small else 5_000_000_000), "2026-09-30"
+        data["usSize"] = {"v": 1, "unit": "USD", "pending": pending}
+        return data
+    on = render(card, with_revenue(small=top), crit="growth")
+    unknown = render(card, with_revenue(blank=second), crit="growth")
+    waiting = render(card, with_revenue(small=top, pending=5), crit="growth")
+    assert before["lines"] and "분기 매출 25억원 이상" not in before["lines"][0], before["lines"]     # qrev 없는 예전 파일: 줄 그대로
+    assert len(on["lines"]) == 1 and on["lines"][0].endswith(" · 분기 매출 25억원 이상)예요."), on["lines"]
+    assert top not in on["rows"] and on["rows"][:9] == [t for t in before["rows"] if t != top][:9], (top, on["rows"][:3])   # 24.9억원: 빠져요
+    assert second not in unknown["rows"] and unknown["lines"] == on["lines"], unknown                # 매출을 모르면 빠져요 (줄이 맞게)
+    assert waiting == before, waiting                                                               # 아직 받는 중: 예전 그대로
 
 # ── 파이프라인을 세 번 돌려 (한 실행에 3곳씩) 세 번째에 다 받으면 켜져요 ──
 def test_the_minimum_turns_on_when_the_third_run_completes_the_fill(tmp_path):
