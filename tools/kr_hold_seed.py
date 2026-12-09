@@ -9,8 +9,17 @@ nofile · hold · out · 무상증자 목록, 분할 시드 · 무상증자 시�
 
 사람이 판정하는 법 (RUNBOOK): DART 공시 목록 (그 날 앞 200일 ~ 뒤 30일 · 주요사항보고서 · 거래소 공시) 에서 회사분할결정 · 분할합병결정 (인적분할이면
 spin) · 감자결정 (회생 · 워크아웃이면 restructure · 아니면 reduce — 자기주식 소각 · 액면가만 줄인 감자는 주주의 주식 수가 그대로예요) · 주식병합결정 (merge)
-· 주식분할결정 (split) · 무상증자결정 (bonus) 을 찾아요. 주주의 주식 수가 바뀌었으면 --accept 로 시드에 적고, 그대로면 (코넥스 → 코스닥 이전상장 공모 ·
-유상증자 권리락 + 신주 상장 · 거래 재개) tools/kr_hold_seed_no.csv 에 한 줄 적어요. 모르겠으면 unclear 로 시드에 (안전한 쪽).
+· 주식분할결정 (split) · 무상증자결정 · 주식배당결정 (bonus) 을 찾아요. 주주의 주식 수가 바뀌었으면 --accept 로 시드에 적고, 그대로면 (코넥스 → 코스닥 이전상장
+공모 · 유상증자 권리락 + 신주 상장 · 거래 재개) tools/kr_hold_seed_no.csv 에 한 줄 적어요. 모르겠으면 unclear 로 시드에 (안전한 쪽).
+
+규칙이 잡는 것과 사람이 봐야 하는 것 (2026-12-09 리뷰):
+- 잡아요: 상장주식수가 3% 이상 바뀌고 KRX 기준가가 앞 종가에서 0.5% 이상 움직인 날 (같은 날 · 5줄 안의 두 날 · 기준가를 숨긴 날) 중 그 앞이 거래정지
+  (3줄 이상) 인 것 · 거래정지 뒤 주식 수만 3% 이상 줄고 기준가는 그대로인 날 (flat · 분할합병 · 인적분할 · 유상감자에서 KRX 가 기준가를 거의 바꾸지 않았어요).
+- flat 후보 중 차등감자 (최대주주 · 특수관계인의 주식만 줄여요 — 진흥기업 2017 · 케이에스피 2017 · 시큐레터 2025) 는 주주의 사건이 아니에요: 감자결정의
+  감자방법 (cr_mth) 을 읽고 사람이 판정해요 (모든 주주가 같은 비율이면 시드 · 최대주주만이면 판정 목록).
+- 못 잡아요 (사람이 따로): 주식배당 — 배당락 (12월) 에 기준가만 내려가고 새 주식은 주총 뒤 (3 ~ 4월) 에 상장돼요. 두 날이 5줄보다 멀어 규칙이 짝짓지
+  못해요 (영풍 2024-12-27 → 2025-04-25 · 시드에 bonus 로 손으로 적어요 · 두 날은 KR_HOLD_ODD_BONUS_DAYS 안). 거래정지 없이 일어난 사건 · 코넥스 시절의
+  사건 · 다음 줄이 시작하기 전의 사건 · 3% 미만의 사건도 이 도구가 보지 못해요.
 
 크게 남기는 것 (수와 함께): 읽은 종목 · 다음에 없는 종목 · 받지 못한 종목 · 다음 줄이 시작일 뒤에야 시작하는 종목 · 후보 (거래정지 조건을 지난 것 · 그 밖)
 · 목록에 있는 것의 출처별 수 · 시드 줄 중 시세 규칙이 다시 찾지 못한 줄 · 숫자가 다음과 다른 줄.
@@ -148,8 +157,12 @@ def load_no(path):
     return out
 
 
-def known_lists(data, extra_bonus=(), seed=None, no=None):
-    """같은 종목 ± KR_HOLD_NEAR_DAYS 일 안이면 '이미 목록에 있음' 으로 볼 날들 → {코드: [(날짜, 출처)]}. 발행본 · 파이프라인의 표 · 시드 파일들."""
+HOLD_PASSING = ("dq", "reset")      # 발행본 hold 중 하루 이틀 머무는 출처 (다음 대기 · 상장을 기다리는 권리락): 목록으로 치지 않아요 (그 사건이 아직 판정 전이에요)
+
+
+def known_lists(data, extra_bonus=(), seed=None, no=None, ignore_seed=False):
+    """같은 종목 ± KR_HOLD_NEAR_DAYS 일 안이면 '이미 목록에 있음' 으로 볼 날들 → {코드: [(날짜, 출처)]}. 발행본 · 파이프라인의 표 · 시드 파일들.
+    발행본 hold 중 HOLD_PASSING (dq · reset) 은 치지 않아요 · ignore_seed 면 발행본의 hold:odd (이 시드에서 온 줄) 도 치지 않아요 (2026-12-09 리뷰)."""
     sk = (data or {}).get("splitsKr") or {}
     known = collections.defaultdict(list)
 
@@ -171,7 +184,8 @@ def known_lists(data, extra_bonus=(), seed=None, no=None):
         if len(x) > 4:
             add(x[0], x[4], "nofile")
     for x in sk.get("hold") or []:
-        add(x[0], x[1], f"hold:{x[2]}")
+        if isinstance(x, list) and len(x) >= 3 and x[2] not in HOLD_PASSING and not (ignore_seed and x[2] == "odd"):
+            add(x[0], x[1], f"hold:{x[2]}")
     for x in sk.get("out") or []:
         add(x[0], x[1], "out")
     bon = sk.get("bonus") or {}
@@ -227,6 +241,19 @@ def find_all(got, codes, start, end, halt):
         except Exception as e:
             err.append(f"{c} ({type(e).__name__}: {str(e)[:40]})")
     return out, err
+
+
+def paired_ok(rows, c):
+    """손으로 짝지은 시드 줄 (주식배당: 배당락의 날 dp · 새 주식이 상장된 날 d) 이 다음 줄과 맞는지 (순수 함수): dp 의 기준가 = base · dp 앞 거래일 종가 = close ·
+    d 앞 거래일 · d 의 상장주식수 = sa · sb."""
+    ks = sorted(rows)
+    day = {k.isoformat(): i for i, k in enumerate(ks)}
+    i, j = day.get(c["d"]), day.get(c["dp"])
+    if not i or not j:
+        return False
+    a, b, p, q = rows[ks[i - 1]], rows[ks[i]], rows[ks[j - 1]], rows[ks[j]]
+    return (F._fin(a.get("listedSharesCount")), F._fin(b.get("listedSharesCount")), F._fin(p.get("tradePrice")), F.daum_base(q)) \
+        == (c["sa"], c["sb"], c["close"], c["base"])
 
 
 def _num(v):
@@ -314,6 +341,10 @@ def main(argv=None):
     if not (F._kr_day(a.start) and F._kr_day(end) and F.SPLITS_FROM <= a.start <= end) or a.pace < PACE_S or a.halt < 0:
         say(f"!! --start · --end 는 {F.SPLITS_FROM} 부터의 날짜 (start ≤ end) · --pace 는 {PACE_S} 초 이상 · --halt 는 0 이상이어야 해요")
         return 1
+    cache = os.path.realpath(a.cache)
+    if cache == ROOT or cache.startswith(os.path.realpath(ROOT) + os.sep):
+        say(f"!! --cache 는 저장소 밖 폴더여야 해요 (받은 시세가 커밋되지 않게): {a.cache}")
+        return 1
     today = F.today_kst()
     codes, knx = codes_of(data)
     names = {s.get("t"): s.get("nk") or s.get("n") or "" for s in data.get("stocks") or [] if isinstance(s, dict)}
@@ -339,7 +370,7 @@ def main(argv=None):
         return 2
     seed = [] if a.ignore_seed else F.load_kr_hold_odd(a.seed, today=today)
     no = [] if a.ignore_seed else load_no(a.no)
-    known = known_lists(data, a.bonus_seed, seed, no)
+    known = known_lists(data, a.bonus_seed, seed, no, ignore_seed=a.ignore_seed)
     allc = [(t, e) for t in sorted(found) for e in found[t]]
     by_src, new, rest = collections.Counter(), [], []
     for t, e in allc:
@@ -367,17 +398,22 @@ def main(argv=None):
             if t in got:
                 for e in F.kr_hold_odd_find(F.kr_hold_odd_seq(F.daum_rows_by_day(got[t])), F.SPLITS_FROM, end, zmin=0):
                     any_of[(t, e["d"])] = e
-        gone, diff = [], []
+        gone, diff, hand = [], [], 0
         for c in seed:
             e = any_of.get((c["t"], c["d"]))
             if c["t"] not in got:
                 continue
-            if e is None:
+            if e is not None and ((e.get("dp") or None), e["close"], e.get("base"), e["sa"], e["sb"]) == (c["dp"], c["close"], c["base"], c["sa"], c["sb"]):
+                continue
+            if c["kind"] == "bonus" and c["dp"] and paired_ok(F.daum_rows_by_day(got[c["t"]]), c):
+                hand += 1                   # 손으로 짝지은 bonus (권리락 · 배당락의 날과 새 주식 상장 날이 5줄보다 멀어요): 두 날의 줄이 숫자와 같아요
+            elif e is None:
                 gone.append(f"{c['t']} {c['d']}")
-            elif ((e.get("dp") or None), e["close"], e.get("base"), e["sa"], e["sb"]) != (c["dp"], c["close"], c["base"], c["sa"], c["sb"]):
+            else:
                 diff.append(f"{c['t']} {c['d']}")
         unread = sorted({c["t"] for c in seed} - set(got))
-        say(f"{'  !! ' if gone or diff or unread else '· '}시드 {len(seed):,}줄을 다음 시세로 다시 봤어요: 규칙이 다시 찾지 못함 {len(gone):,}"
+        say(f"{'  !! ' if gone or diff or unread else '· '}시드 {len(seed):,}줄을 다음 시세로 다시 봤어요 (규칙이 짝짓지 못하는 bonus {hand:,}줄은 두 날의 줄을 "
+            f"그대로 봤어요): 규칙이 다시 찾지 못함 {len(gone):,}"
             + (f" ({', '.join(gone[:20])})" if gone else "") + f" · 숫자가 다름 {len(diff):,}" + (f" ({', '.join(diff[:20])})" if diff else "")
             + f" · 오늘 다음에서 읽지 않은 종목 {len(unread):,}" + (f" ({', '.join(unread[:20])} — 오늘 목록에 없으면 파이프라인도 싣지 않아요)" if unread else ""))
     if a.json:
