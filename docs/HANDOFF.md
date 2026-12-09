@@ -7,6 +7,35 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
 
+**Korean share events on no list leave holdings out too (`odd`, branch `claude/kr-hold-odd-events`, 2026-12-09; PR 1 of 2; pipeline +
+seed + tool + tests + RUNBOOK, no screen, wording or gate-threshold change; live from the next publish once merged):** a read-only scan of
+Daum's unadjusted daily rows for every stock on the 12-09 publish (2016-01-01 to 2026-12-08) found 131 events that changed holders' share
+counts and were on no list (63 인적분할 such as LG 2021-05-27, 한화에어로스페이스 2024-09-27, 에코프로 2021-05-28; 37 회생 or workout
+감자, often 차등감자 plus 출자전환; 24 감자 or merges with odd ratios or in stocks the split seed never read; 7 splits combined with another
+change), in 111 stocks; 24 are from 2026. A 2.0 holding bought before one counted at the old count with no line (오리온홀딩스: −97%).
+`data/kr_hold_seed.csv` holds them plus 3 무상증자 the bonus pairing missed and 5 events nobody could judge (the safe side): 139 lines in
+119 stocks (spin 63 · restructure 37 · reduce 16 · merge 8 · split 7 · bonus 3 · unclear 5), each with Daum's numbers and the DART
+receipt where known; `load_kr_hold_odd` re-checks every line and refuses the whole file on one bad line. Every run adds each line as a
+permanent `splitsKr.hold` entry with source `odd` for a stock in today's list (`kr_hold_odd_add`), unless a `splits` row, `nofile`
+entry, override or `KR_HOLD_NO_EFFECT` entry is within ±10 days or the same (code, day) is already listed; 2.0 leaves those holdings out
+with #213's line and the 포트폴리오에서 빼기 button, as for every hold source. A seed that cannot be read carries the previous publish's
+`odd` entries with `holdErr` (the gate warns) and a loud line. `tools/kr_hold_seed.py` reruns the scan from Daum with the pipeline's own
+rule (`fetch_data.kr_hold_odd_find`, the function PR 2 will run daily), prints candidates no list has, and writes accepted ones; with
+`--ignore-seed --halt 0 --all` and #229's 2016 bonus seed it gives exactly the audit's 197 candidates. `tools/kr_hold_seed_no.csv` keeps
+the 58 judged not to be events. The gate's source label map gained `odd` (label only). On the 12-09 publish rebuilt offline (DART off):
+hold 518 entries in 397 stocks → 657 in 496 (+139 `odd`, 99 stocks newly affected), nothing else in data.json changes; gate: the hold
+row turns WARN "필수 종목 1: 012450 한화에어로스페이스" (must-have stock; it will warn every day), no new FAIL; through 2.0's own modules 10 LG
+shares bought 2021-05-26 are left out with the line and 10 bought 2021-05-27 count. New `tests/test_kr_hold_odd.py` (fixtures
+`tests/fixtures/kr_hold_odd/`). **Not done, for Jack:** the 7 KONEX→KOSDAQ moves still on the hold list as `wait` (063760 2017-04-06,
+123010 2016-07-20, 186230 2019-08-07, 197140 2018-09-07, 225220 2020-07-24, 277880 2020-07-22, 393210 2023-04-27; holders' counts did not
+change, DART evidence gathered) need `KR_HOLD_NO_EFFECT` entries, but `tests/test_kr_split_hold.py` pins that table to its six entries, so
+the change waits for a yes on editing that test; the screen line says "공시로 확인하지 못한" although most `odd` events have a DART filing
+(as for `bheld`). **Next:** PR 2, the daily run finding new events with `kr_hold_odd_find` (and stocks that enter the list later, which
+the seed never read); the `odd` events that are clean splits or merges in stocks the split seed did not read (list churn) could become
+rows through the split seed; about 16 possible 무상증자 the pairing missed (named by the audit, not judged yet); 주식배당 (stock dividends)
+are on no list at all (the scan saw 5 coincidences); a treasury-only 감자 looks like a real one on Daum (한솔홀딩스 2020-05-22), so
+candidates always need a person.
+
 **19 hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm`, 2026-12-09; #227; pipeline table + new test + RUNBOOK, no screen,
 wording or gate change; live from the next publish once merged):** the 12-08 price-and-filing check (the price-jump screen behind Jack's
 answer 3 of 12-08) found 19 of the 22 data.json `splitsKr.nofile` entries it checked (27 on the 12-09 publish, pxDate 12-08) were ordinary splits or equal 감자 the DART reader could not
