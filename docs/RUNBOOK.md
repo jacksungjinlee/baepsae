@@ -3964,6 +3964,26 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     025620 10 → 0.5주, 010100 10 → 50주, 013520 and 009780 10 → 100주) and one bought on the day is unchanged; the gate adds no
     FAIL and no warning once 900300's mark is gone (the offline rebuild cannot recompute the stock's numbers, so that one check
     was made by removing the mark as the run does).
+    **4 more fixed rows (2026-12-09, third batch, same procedure, same test file):** the second batch's dry run (48185395292,
+    DART on) judged four events that were still waiting for DART on the 12-09 publish (on `splitsKr.hold` as `wait`) and put
+    them in `nofile`; they were read the same way on 12-09. All four changed every holder's shares by the same ratio, so all
+    four are rows and none is left out: 까뮤이앤씨 013700 2018-05-08 ×10, 한국가구 004590 2018-04-27 ×2 and 셀루메드 049180
+    2016-03-04 ×5 (액면분할; `gone`: OpenDART serves the original 주식분할결정 but not the last [기재정정], which moved the listing
+    date to the market's day: 05-21 → 05-08, 05-17 → 04-27, 02-23 → 03-04 after 셀루메드's meeting moved to 2016-01-15; each split
+    approved at the meeting; Yahoo records the same ratios), and 오성첨단소재 052420 2018-02-27 ×1/7 (then 오성엘에스티: 7:1
+    무상감자 by 주식병합; 감자완료 20180209900196 gives 대주주 and 소액주주 the same 85.71%; the reader's `cr` is a misread: the
+    method line says '7대 1 무상감자(주식병합)', which its pattern does not parse; the 회사분할 decided the same day was a simple
+    물적분할, the new company's shares all going to the company, so holders' counts were untouched; the seed's share count before,
+    205,359,736, is 198,411 short of the filing's 205,558,147: warrant shares exercised before the 감자 (added in the last
+    [기재정정]) were not yet listed on the day before; 205,558,147 ÷ 7 = 29,365,449 is the listed count after). The three
+    events still in the 12-09 publish's `hold` for the same stocks (004590 2019-04-26 ×5, 049180 2017-05-25 ×1/10, 052420
+    2026-05-28 ×1/10) are ordinary DART rows the dry run confirmed; a real run publishes them when its DART budget reaches them.
+    Rebuilt offline against `main`: from the 12-09 publish, 4 more rows, `splitsKr.hold` 518 → 514 (the four `wait` entries),
+    `nofile` 5 as on `main`, `wait` 385 → 381; from the dry run's output, 4 more rows and `nofile` 9 → 5. Through 2.0's modules on the dry-run rebuild a holding of 10 bought the day before each
+    event is converted (013700 → 100주, 004590 → 100주 across 2018 ×2 and 2019 ×5, 049180 → 5주 across 2016 ×5 and 2017 ×1/10,
+    052420 → 0.1429주 across 2018 ×1/7 and 2026 ×1/10) and one bought on the day is not converted by it. On the 12-09 publish's
+    rebuild only 013700 is fully converted; the other three stay left out with #213's line until their later events publish. The
+    gate adds no FAIL and no warning.
   - Everything else is left out and named by code in `splitsKr.out` (detail in the log only): `nodoc` no decision (company
     splits: 삼성바이오로직스 2025-11-24), `diff` no decision lists that day (동국홀딩스 001230 2026-05-29: DART 5:1, market
     ÷ 4.48), `shr` a decision for that day whose ratio the share count does not fit, `px` one whose ratio the base price does

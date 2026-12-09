@@ -7,6 +7,25 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
 
+**4 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-3`, 2026-12-09, #233; third batch after #227 and #231; pipeline
+table + its test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged):** #231's dry run (48185395292, DART
+on) judged four events that were still waiting for DART on the 12-09 publish (pxDate 12-08; on `splitsKr.hold` as `wait`) and put them in
+`nofile`. Read on 12-09 the same way (filing text on OpenDART or DART's web viewer, Daum's unadjusted lines = the seed's, Yahoo): all four
+changed every holder's shares by the same ratio and are now rows in `KR_SPLIT_OVERRIDES` with evidence, each passing the three checks:
+까뮤이앤씨 013700 2018-05-08 ×10, 한국가구 004590 2018-04-27 ×2, 셀루메드 049180 2016-03-04 ×5 (액면분할; `gone`: the last [기재정정],
+which moved the listing date to the market's day, is 014 on OpenDART) and 오성첨단소재 052420 2018-02-27 ×1/7 (7:1 무상감자 by 주식병합,
+대주주 and 소액주주 both 85.71% in the 감자완료; `cr` was a misread of '7대 1'; the same-day 회사분할 was a simple 물적분할, so holders'
+counts were untouched). None left out; `LEFT_OUT` unchanged (the 5 from #227 and #231). The 12-09 publish's `nofile` (11) holds nothing
+else unchecked. **Users see:** a holding bought before 까뮤이앤씨's split is converted instead of left out; for the other three, conversion
+also needs a later event of the same stock (004590 2019-04-26 ×5, 049180 2017-05-25 ×1/10, 052420 2026-05-28 ×1/10, all on `hold`
+as `wait`), which the dry run's DART check confirmed and a real run publishes when its DART budget reaches them; until then those
+holdings stay left out with #213's line, as today. Rebuilt offline against `main`: from the 12-09 publish, 4 more rows, `hold` 518 → 514, `nofile`
+5 as on `main`, `wait` 385 → 381; from the dry run's output, `nofile` 9 → 5; through 2.0's modules on the dry-run rebuild a holding bought
+the day before each event is converted (013700 10 → 100주, 004590 10 → 100주, 049180 10 → 5주, 052420 10 → 0.1429주 across both
+events of each stock); gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 29 rows and 5 left-out events.
+**Next:** the 5 left in `nofile` still need Jack (as in #231's entry below); any event a later DART-on run moves into `nofile` gets the
+same hand check.
+
 **An unreadable split seed no longer empties the hold list (branch `claude/kr-split-seed-carry`, 2026-12-09, #230; pipeline + new test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged):** found while planning #229. When `data/kr_splits_seed.csv` can't be read (one bad line rejects the whole file), `_kr_splits_fields` ran with no seed and `splitsKr.hold` silently lost every entry the seed produces (a rebuild of the 12-09 publish, pxDate 12-08, with a broken seed: 151 entries instead of 518, all 367 `wait` gone), so 2.0 counted those holdings at the old share count with no line; the gate only warned `시드를 읽지 못함`. Now `kr_hold_seed_carry` carries the previous publish's split-side entries (`KR_HOLD_SEED`: `wait`, `late`, `fail`, `held`, `out`) for stocks in today's list, one at a time through `kr_hold_rows` on the exact day (an event that became a row, a `nofile` entry, an override or a no-effect event on that day leaves and is logged by name; a row a few days away does not remove it, since it may be another event, e.g. 210120's split 2025-01-24 and 무상증자 2025-01-31; today's entry for the same day wins; if the comparison stops, the old entries are added unchecked), sets `holdErr` (already a warn-only gate row) and logs `이어 둠 N건`; same rebuild with the fix: the same 518 (code, date) pairs. With a readable seed the output is byte-identical to before. New `tests/test_kr_split_seed_carry.py`. **Next:** unchanged.
 
 **6 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-2`, 2026-12-09, #231, merged 2026-12-09; second batch after #227; pipeline table + its

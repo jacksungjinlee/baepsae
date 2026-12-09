@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""사람이 확인한 한국 고정 줄 25건 (2026-12-09 · 새 시험 파일 · 같은 날 둘째 묶음 6건을 더함).
+"""사람이 확인한 한국 고정 줄 29건 (2026-12-09 · 새 시험 파일 · 같은 날 둘째 묶음 6건 · 셋째 묶음 4건을 더함).
 
 공시로 확인하지 못한 분할 (data.json splitsKr.nofile) 중 19건은 DART 가 결정 원문을 주지 않거나 (014 · gone) 자동 판정이 공시를 찾지 못했거나
 (nodoc · unread) 감자를 '차등'으로 잘못 읽은 (cr) 사건이에요. 2026-12-08 에 사람이 결정 원문 (OpenDART · DART 웹 뷰어) 과 다음(Daum) 일별 시세
@@ -15,6 +15,10 @@ KR_SPLIT_OVERRIDE_EVIDENCE 에 넣었어요. 이 파일이 보는 것:
 900300 의 50:1 · 10:1 주식병합 · 차AI헬스케어 025620 의 20:1 무상감자 · 한국무브넥스 010100 5:1 · 화승코퍼레이션 013520 10:1 · 엠에스씨 009780 10:1
 액면분할) 은 주주마다 같은 배율이라 HAND 에 더했고, 둘 (상상인증권 001290 강제 유상소각 · 엘앤케이바이오 156100 코넥스 → 코스닥 이전상장 공모) 은
 LEFT_OUT 에 더했어요 (위 네 가지를 그대로 봐요 · HAND 는 표의 줄을 정확히 고정해요).
+셋째 묶음 (2026-12-09): 둘째 묶음의 시험 실행 (dry run 48185395292 · DART 켬) 이 nofile 에 새로 넣은 4건 (12-09 발행본에서는 DART 확인을 기다리던
+사건 · splitsKr.hold 'wait') 을 같은 방법으로 봤어요. 4건 모두 (까뮤이앤씨 013700 10:1 · 한국가구 004590 2:1 · 셀루메드 049180 5:1 액면분할 ·
+오성첨단소재 052420 7:1 무상감자 — 감자완료의 대주주 · 소액주주 비율이 같고 같은 날의 회사분할은 단순물적분할) 주주마다 같은 배율이라 HAND 에
+더했고, 빼 둔 것은 없어요 (LEFT_OUT 그대로). 그 시험 실행의 까닭 (gone 셋 · cr 하나) 을 HAND 의 넷째 칸에 적어요.
 """
 import datetime as dt
 import os
@@ -31,7 +35,8 @@ import test_kr_splits as K  # noqa: E402
 
 TODAY = dt.date(2026, 12, 9)
 # (코드, 날짜): (배율, 결정의 접수번호, 이름, 12-08 발행본 nofile 의 까닭) — 2026-12-08 손으로 확인한 보고서의 표 그대로 · 둘째 묶음은 12-09
-# 발행본 nofile 의 까닭과 2026-12-09 에 확인한 보고서의 표 (접수번호는 정정 후 값을 담은 마지막 결정)
+# 발행본 nofile 의 까닭과 2026-12-09 에 확인한 보고서의 표 (접수번호는 정정 후 값을 담은 마지막 결정) · 셋째 묶음은 시험 실행 48185395292 의 nofile
+# 까닭과 2026-12-09 에 확인한 보고서의 표 (접수번호는 같은 규칙)
 HAND = {
     ("260970", "2021-02-01"): (10.0, "20201229600485", "에스앤디", "nodoc"),
     ("020560", "2021-01-15"): (1 / 3, "20201103000245", "아시아나항공", "cr"),
@@ -59,6 +64,11 @@ HAND = {
     ("010100", "2018-05-04"): (5.0, "20180418800210", "한국무브넥스", "gone"),
     ("013520", "2017-05-18"): (10.0, "20170308801132", "화승코퍼레이션", "gone"),
     ("009780", "2016-05-18"): (10.0, "20160215900387", "엠에스씨", "gone"),
+    # 셋째 묶음 (2026-12-09)
+    ("013700", "2018-05-08"): (10.0, "20180409800542", "까뮤이앤씨", "gone"),
+    ("004590", "2018-04-27"): (2.0, "20180402901734", "한국가구", "gone"),
+    ("052420", "2018-02-27"): (1 / 7, "20180109000279", "오성첨단소재", "cr"),
+    ("049180", "2016-03-04"): (5.0, "20151214900653", "셀루메드", "gone"),
 }
 # 빼 둔 셋 (12-08 발행본 nofile 의 줄 그대로): 주주의 주식 수가 같은 배율로 바뀐 사건이 아니에요 · 둘째 묶음의 둘 (12-09 발행본 nofile 의 줄 그대로:
 # 001290 강제 유상소각 — 주주의 주식 수 ×0.788492 과 1주당 2,300원 · 156100 코넥스 → 코스닥 이전상장 공모 — 주주의 주식 수는 그대로)
@@ -71,7 +81,7 @@ def same(a, b):
 
 
 def test_the_hand_checked_rows_are_in_the_table_with_the_receipt_numbers_checked_by_hand():
-    assert len(HAND) == 25           # 첫 묶음 19 + 둘째 묶음 6 (2026-12-09)
+    assert len(HAND) == 29           # 첫 묶음 19 + 둘째 묶음 6 + 셋째 묶음 4 (2026-12-09)
     for (t, d), (r, rc, name, _why) in HAND.items():
         fr, note = F.KR_SPLIT_OVERRIDES[(t, d)]
         ev = F.KR_SPLIT_OVERRIDE_EVIDENCE[(t, d)]
@@ -80,7 +90,7 @@ def test_the_hand_checked_rows_are_in_the_table_with_the_receipt_numbers_checked
         assert ev["doc"] == "copy" and ev["dl"] == d, (t, d)
         assert len(rc) == 14 and rc.isdigit() and dt.date(int(rc[:4]), int(rc[4:6]), int(rc[6:8])) < dt.date.fromisoformat(d), (t, d)  # 사건 전의 공시
         assert (t, d) not in F.SPLIT_OVERRIDES and F.kr_split_code(t)
-    # 2026-11 의 네 줄은 그대로 · 표에는 29줄 (배율이 없는 줄 없음)
+    # 2026-11 의 네 줄은 그대로 · 표에는 33줄 (배율이 없는 줄 없음)
     assert set(F.KR_SPLIT_OVERRIDES) == set(HAND) | {("005930", "2018-05-04"), ("005935", "2018-05-04"), ("035420", "2018-10-12"), ("035720", "2021-04-15")}
     assert set(F.KR_SPLIT_OVERRIDE_EVIDENCE) == set(F.KR_SPLIT_OVERRIDES)
 
@@ -98,6 +108,18 @@ def test_the_evidence_is_the_seeds_market_line_and_passes_the_three_checks_and_t
         assert V.simple_ratio(r) and V.SPLIT_R[0] <= r <= V.SPLIT_R[1]                 # 관문 '주식 분할 목록' 이 받는 배율
         # 다른 배율이면 지나지 못해요 (근거의 r 이 원문의 배율)
         assert F.kr_split_override_checks(t, d, r * 2)[0] is None
+
+
+def test_a_wrong_ratio_in_the_evidence_itself_fails_the_market_check(monkeypatch):
+    # 위 시험의 두 배 배율은 근거의 r 과 달라 'ratio' 에서 먼저 막혀요 (#233 리뷰 N1). 근거의 r 까지 두 배 · 절반으로 바꿔도 시세 확인
+    # (주식 수 배율 'shr') 이 그 줄을 막는지 봐요: 손으로 적은 배율이 틀리면 근거의 시세 숫자가 받아 주지 않아요.
+    for (t, d), (r, _rc, _name, _why) in HAND.items():
+        ev = F.KR_SPLIT_OVERRIDE_EVIDENCE[(t, d)]
+        for m in (2.0, 0.5):
+            monkeypatch.setitem(F.KR_SPLIT_OVERRIDE_EVIDENCE, (t, d), {**ev, "r": r * m})
+            chk, bad = F.kr_split_override_checks(t, d, r * m)
+            assert chk is None and bad == "shr", (t, d, m, bad)
+        monkeypatch.setitem(F.KR_SPLIT_OVERRIDE_EVIDENCE, (t, d), ev)
 
 
 def test_the_left_out_events_are_not_in_any_table():
