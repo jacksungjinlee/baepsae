@@ -110,6 +110,18 @@ def test_the_evidence_is_the_seeds_market_line_and_passes_the_three_checks_and_t
         assert F.kr_split_override_checks(t, d, r * 2)[0] is None
 
 
+def test_a_wrong_ratio_in_the_evidence_itself_fails_the_market_check(monkeypatch):
+    # 위 시험의 두 배 배율은 근거의 r 과 달라 'ratio' 에서 먼저 막혀요 (#233 리뷰 N1). 근거의 r 까지 두 배 · 절반으로 바꿔도 시세 확인
+    # (주식 수 배율 'shr') 이 그 줄을 막는지 봐요: 손으로 적은 배율이 틀리면 근거의 시세 숫자가 받아 주지 않아요.
+    for (t, d), (r, _rc, _name, _why) in HAND.items():
+        ev = F.KR_SPLIT_OVERRIDE_EVIDENCE[(t, d)]
+        for m in (2.0, 0.5):
+            monkeypatch.setitem(F.KR_SPLIT_OVERRIDE_EVIDENCE, (t, d), {**ev, "r": r * m})
+            chk, bad = F.kr_split_override_checks(t, d, r * m)
+            assert chk is None and bad == "shr", (t, d, m, bad)
+        monkeypatch.setitem(F.KR_SPLIT_OVERRIDE_EVIDENCE, (t, d), ev)
+
+
 def test_the_left_out_events_are_not_in_any_table():
     for x in LEFT_OUT:
         k = (x[0], x[1])
