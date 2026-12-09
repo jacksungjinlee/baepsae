@@ -7,7 +7,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
 
-**4 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-3`, 2026-12-09, ⟦PR⟧; third batch after #227 and #231; pipeline
+**4 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-3`, 2026-12-09, #233; third batch after #227 and #231; pipeline
 table + its test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged):** #231's dry run (48185395292, DART
 on) judged four events that were still waiting for DART on the 12-09 publish (pxDate 12-08; on `splitsKr.hold` as `wait`) and put them in
 `nofile`. Read on 12-09 the same way (filing text on OpenDART or DART's web viewer, Daum's unadjusted lines = the seed's, Yahoo): all four
