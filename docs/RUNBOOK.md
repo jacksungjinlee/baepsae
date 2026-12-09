@@ -4565,6 +4565,26 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     start after 2016-01-01, the years before its first row (880 stocks: mostly listings since 2016, but also a stock's KONEX years,
     since Daum has no KONEX, and any older rows Daum lacks; the tool names every one with its first day, `!! 다음 줄이 시작일 … 뒤에야
     시작하는 종목`, and the file's header gives the count); and everything the rule does not pair (above).
+    **Small 무상증자 the rule cannot see, measured (2026-12-09, not fixed: needs Jack, category 2):** a scan of every day since 2016
+    whose base fell with the share count flat, checked against DART's filing list, found 113 무상증자 in 46 stocks, each with a
+    decision on DART, that no list has (this seed and the first included); a holding bought before one counts at the old share count
+    with no line. 108 are inside the 10% band (a base drop of ×1.10 or less, `SHARE_SAME`): the yearly 2–5% issues of 유한양행, JW중외제약,
+    JW홀딩스, JW신약, 한미약품, 한미사이언스, 종근당, 대원제약 and others, 셀트리온 2025-06-09 ×1.04, and every 0.1주-a-share issue of a
+    company that holds treasury shares, since its m = 1 + 0.1 × (1 − τ) is then under 1.10 (041960 코미팜 2023-08-17 is out on its base
+    alone: ×1.0997 against DART's m 1.1000). 88 of the 108 have A on or before 2023-10-18; 20 are later (the first seed's and #205's
+    window, the same rule). 5 more miss the 2% band because other shares listed on the listing day: 232830 2020-09-04 ×5 listed ×5.79,
+    361390 제노코 2021-11-29 ×3 listed ×3.07, 417840 2025-12-30 ×3 listed ×3.11, and the 유무상증자 033310 2021-09-13 and 109960 2018-06-15,
+    whose paid and bonus shares listed together; DART answers `shr` for all five, so they need a person either way. **Why the tool
+    alone cannot widen it:** it runs the pipeline's own rule; the loader re-runs that rule on every seed line and refuses the whole
+    file on one line below the band (checked: one 001060 2017-12-27 line makes the run refuse all 438 events); DART's three checks
+    answer `diff` for m ≤ 1.10 (105 of the 108 when asked on 12-09; 2 `unread`, below; 041960 2023-08-17 would pass); and a row
+    needs the gate's receipt check (`KR_BONUS_RC_MOVE`, pinned with `SHARE_SAME` by `tests/test_kr_bonus_on.py`, and
+    `tests/test_kr_bonus.py` pins the market rule's 10%) to accept m ≤ 1.10: loosening, category 2. With the band lowered in a throwaway experiment (nothing committed), DART's three checks match 104 of the
+    108 (89 with τ ≤ 5%; 15 above, such as 유한양행's eight at 6.8–7.9%), the bonus part of the 유무상증자 028300 HLB 2020-06-05 and 234300
+    2021-12-27 matches when paired with DART's listing day (the rule's first fit takes HLB's paid listing of 06-19), and 001060
+    2016-12-28 and 206640 2017-04-05 have a decision the API does not return (`unread`). The same lowered band on every stock (A to
+    2023-10-18) also pairs 14 events outside the 113, among them two rights issues (017180 2020-05-14, 073640 2017-05-26) and a 주식배당 (115450 2022-12-28)
+    inside the 2% band, so a widened rule needs a 무상증자 filing check when the seed is made and a band scaled to the ratio.
     **Rerunning the tool** (only when the rule changes; a changed file is its own PR with the counts): `python tools/kr_bonus_seed.py
     --data <the newest publish's data.json> <earlier publishes' data.json …> --cache <a folder outside the checkout> --end 2023-10-18
     --out data/kr_bonus_seed_2016.csv` (`--start` defaults to 2016-01-01; the first `--data` is the one the header and log compare

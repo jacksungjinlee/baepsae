@@ -32,7 +32,10 @@ a row of its own day (on a carry day, 002900's carried 2023-05-31 무상증자 e
 6–8 of the 50 calls a run while the split backlog lasts (385 waiting on 12-09), more after; the queue goes from 135 to 561, about 40
 DART-on runs instead of about 18, unless #228's own budget lands. RUNBOOK 'Korean stock splits' → 무상증자 → **The 2016 seed**.
 **Next (not in this PR):** the split seed failing to load still drops its `wait` entries from the hold list (same gap, split side);
-200230 텔콘RF제약 2025-08-22 ×3 for the first seed; widen detection to spin-offs and to 무상증자 · 주식배당 under 10%; KONEX and
+200230 텔콘RF제약 2025-08-22 ×3 for the first seed; widen detection to spin-offs and to 무상증자 · 주식배당 under 10% (measured on
+12-09: 113 무상증자 in 46 stocks that no list has, 108 of them inside the 10% band, such as 유한양행's, 한미약품's and JW's yearly
+issues and 셀트리온 2025-06-09; the seed tool alone cannot take them, because the loader, DART's three checks and the gate's receipt
+check all hold the 10% line: a category 2 question for Jack; RUNBOOK **The 2016 seed** → small 무상증자); KONEX and
 pre-2016 events (need Jack's wording); whether the gate should fail on a missing or broken list (category 2, Jack).
 
 **19 hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm`, 2026-12-09; #227, merged 2026-12-09; pipeline table + new test + RUNBOOK, no screen,
