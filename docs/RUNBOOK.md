@@ -3942,6 +3942,48 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     19 rows publish, `nofile` goes 27 → 8, `splitsKr.hold` is unchanged (an override's event is never on it), 2.0 converts a
     holding bought before each event (one bought on the day is unchanged), and the gate adds one warning (**주식 분할 목록 변화**: new non-integer ratio
     042700 ×2.5, which a person has now checked).
+    **6 more fixed rows (2026-12-09, second batch, same procedure, same test file):** the 12-09 publish (pxDate 12-08) still had
+    11 entries in `nofile`; the 8 the first batch had not checked were read the same way on 12-09 (decision text on OpenDART or
+    DART's web viewer, Daum's unadjusted daily lines = the seed's, Yahoo's split record). Rows: 오가닉티코스메틱 900300 2026-06-24
+    ×1/50 and 2024-12-04 ×1/10 (Hong Kong company, no-par shares: 주식병합결정, every holder 50 → 1 and 10 → 1, approved at the
+    2026-04-30 and 2024-10-28 meetings; its first 10:1 decision of 2026-02-06 was voted down and is not an event), 차AI헬스케어
+    025620 2022-12-19 ×1/20 (then 제이준코스메틱: 20:1 무상감자 by 주식병합, same for every holder; the reader found no decision,
+    `nodoc`), 한국무브넥스 010100 2018-05-04 ×5, 화승코퍼레이션 013520 2017-05-18 ×10 and 엠에스씨 009780 2016-05-18 ×10 (액면분할;
+    `gone`: OpenDART serves the original decision but not the [기재정정] the reader asks for). Each row's `rc` is the last
+    decision filing, the one that carries the final numbers and listing date (as in the first batch). 900300's two events are
+    inside the 3-year price series, so with the rows `mark_split_nofile` no longer blanks 900300's numbers (52주, beta, 3년 수익률 …);
+    the series is Naver's adjusted one and was checked across both events (2024-11-08 34,000 = 68 × 10 × 50; 2026-05-22 4,550 =
+    91 × 50), as for every other confirmed row inside the series. Left in `nofile` on purpose: 상상인증권 001290 2018-02-20 (then
+    골든브릿지투자증권: a forced paid cancellation, 강제유상소각, of 21.15% of every non-treasury share at 2,300원; each holder kept
+    ×0.788492 of their shares plus cash, so the list's 4/5 is not the holders' ratio; 감자결정 20170627000260, last [기재정정]
+    20180131000086; Yahoo 0.7885:1) and 엘앤케이바이오 156100 2016-11-30 (a KONEX→KOSDAQ move with a public offering of
+    1,053,690 new shares at 15,000원; holders' counts did not change; the 기준가 15,750원 = 105% of the offer price only happens
+    to fit 9/8; Yahoo records no split), the same kind as 에브리봇. Rebuilt offline from the 12-09 publish: 6 new rows, `nofile`
+    11 → 5, `splitsKr.hold` unchanged, `wait` 391 → 385 (their seed candidates no longer wait for DART); through 2.0's modules a
+    holding bought the day before each event is converted (900300 10 → 0.2주 across 2026-06-24 and 10 → 0.02주 across both,
+    025620 10 → 0.5주, 010100 10 → 50주, 013520 and 009780 10 → 100주) and one bought on the day is unchanged; the gate adds no
+    FAIL and no warning once 900300's mark is gone (the offline rebuild cannot recompute the stock's numbers, so that one check
+    was made by removing the mark as the run does).
+    **4 more fixed rows (2026-12-09, third batch, same procedure, same test file):** the second batch's dry run (48185395292,
+    DART on) judged four events that were still waiting for DART on the 12-09 publish (on `splitsKr.hold` as `wait`) and put
+    them in `nofile`; they were read the same way on 12-09. All four changed every holder's shares by the same ratio, so all
+    four are rows and none is left out: 까뮤이앤씨 013700 2018-05-08 ×10, 한국가구 004590 2018-04-27 ×2 and 셀루메드 049180
+    2016-03-04 ×5 (액면분할; `gone`: OpenDART serves the original 주식분할결정 but not the last [기재정정], which moved the listing
+    date to the market's day: 05-21 → 05-08, 05-17 → 04-27, 02-23 → 03-04 after 셀루메드's meeting moved to 2016-01-15; each split
+    approved at the meeting; Yahoo records the same ratios), and 오성첨단소재 052420 2018-02-27 ×1/7 (then 오성엘에스티: 7:1
+    무상감자 by 주식병합; 감자완료 20180209900196 gives 대주주 and 소액주주 the same 85.71%; the reader's `cr` is a misread: the
+    method line says '7대 1 무상감자(주식병합)', which its pattern does not parse; the 회사분할 decided the same day was a simple
+    물적분할, the new company's shares all going to the company, so holders' counts were untouched; the seed's share count before,
+    205,359,736, is 198,411 short of the filing's 205,558,147: warrant shares exercised before the 감자 (added in the last
+    [기재정정]) were not yet listed on the day before; 205,558,147 ÷ 7 = 29,365,449 is the listed count after). The three
+    events still in the 12-09 publish's `hold` for the same stocks (004590 2019-04-26 ×5, 049180 2017-05-25 ×1/10, 052420
+    2026-05-28 ×1/10) are ordinary DART rows the dry run confirmed; a real run publishes them when its DART budget reaches them.
+    Rebuilt offline against `main`: from the 12-09 publish, 4 more rows, `splitsKr.hold` 518 → 514 (the four `wait` entries),
+    `nofile` 5 as on `main`, `wait` 385 → 381; from the dry run's output, 4 more rows and `nofile` 9 → 5. Through 2.0's modules on the dry-run rebuild a holding of 10 bought the day before each
+    event is converted (013700 → 100주, 004590 → 100주 across 2018 ×2 and 2019 ×5, 049180 → 5주 across 2016 ×5 and 2017 ×1/10,
+    052420 → 0.1429주 across 2018 ×1/7 and 2026 ×1/10) and one bought on the day is not converted by it. On the 12-09 publish's
+    rebuild only 013700 is fully converted; the other three stay left out with #213's line until their later events publish. The
+    gate adds no FAIL and no warning.
   - Everything else is left out and named by code in `splitsKr.out` (detail in the log only): `nodoc` no decision (company
     splits: 삼성바이오로직스 2025-11-24), `diff` no decision lists that day (동국홀딩스 001230 2026-05-29: DART 5:1, market
     ÷ 4.48), `shr` a decision for that day whose ratio the share count does not fit, `px` one whose ratio the base price does
@@ -4236,6 +4278,16 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     leaves today's list without the carried entries; the whole build or the Korean split step stopping carries the previous `hold`
     (plus the manual table); each with a loud `!! 보유 종목 빼기 목록` line and `splitsKr.holdErr: true`. A malformed entry in the
     previous list (for example a source that is not a string) is dropped and counted, never the whole list.
+    A split seed `data/kr_splits_seed.csv` that cannot be read (`seedErr`; one bad line rejects the whole file) carries the previous
+    publish's split-side entries (`KR_HOLD_SEED`: `wait`, `late`, `fail`, `held`, `out`) for stocks in today's list, one at a time
+    (`kr_hold_seed_carry`, #230, 2026-12-09): an entry whose event became a row, a `nofile` entry (or its price day), an override or a
+    no-effect event on the same day leaves and is named in the log; a row or `nofile` entry a few days away does not remove it (it may be
+    a different event, e.g. 210120's split 2025-01-24 and 무상증자 2025-01-31; the cost is that an event settled today under another date
+    keeps its holdings out one more day, the safe side); an entry on today's list for the same day keeps today's source; other days are
+    not merged. `holdErr` and a loud `이어 둠 N건` line. If that comparison stops, `kr_hold_seed_add` adds the previous entries for listed
+    stocks unchecked (safe side); if that stops too, today's list goes out alone, loudly. Before, those entries were dropped silently (a
+    rebuild of the 12-09 publish, pxDate 12-08, with a broken seed: 151 entries instead of 518; with the carry the same 518 (code, date)).
+    Entries of a stock missing from today's list are not carried (as on a day the seed reads).
     `kr_splits_step_carry`'s last fallback writes `{v, src: "err", rows, hold, holdErr}` when the previous publish had a list,
     alongside #220's `nofile` carry (the carried entries are matched against that `nofile`; if it cannot be read, they are not
     matched, said loudly). #218's last check before writing (`kr_split_last_rows`) runs after the list is built and does not touch

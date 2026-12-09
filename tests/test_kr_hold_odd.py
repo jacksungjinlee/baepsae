@@ -678,3 +678,38 @@ def test_the_tool_writes_only_todays_unlisted_candidates(tmp_path, capsys, monke
     code, out = run_tool(tmp_path, capsys, data, "--seed", str(seed), "--ignore-seed", "--accept", "003550:2021-05-27:spin")
     assert code == 2 and "!! 시드에 적지 않았어요" in out and seed.read_text(encoding="utf-8").splitlines() == seed_rows()
     assert T.main(["--data", str(tmp_path / "data.json"), "--cache", str(tmp_path / "daum"), "--accept", "003550:2021-05-27"]) == 1
+
+
+def test_an_unreadable_split_seed_keeps_todays_odd_entries_beside_the_carried_split_entries(monkeypatch, tmp_path):
+    """#230 (분할 시드를 읽지 못한 날 지난 발행본의 분할 쪽 줄을 이어요) 와 이 PR 이 함께 도는 길 (main 을 합친 뒤 · 2026-12-09): 분할 시드가 깨진 날에도
+    odd 시드는 따로 읽혀 오늘의 odd 줄이 그대로 실리고, 이은 분할 쪽 줄 (wait · late) 도 그대로예요 · holdErr · odd 줄은 분할 시드를 읽은 날과 같아요.
+    test_kr_split_seed_carry.py 는 odd 시드 없이 (oseed=[]) 분할 시드만 봐요."""
+    import test_kr_split_seed_carry as SC
+    codes = SC.CODES
+    want_odd = sorted([c["t"], c["day"], "odd"] for c in SEED if c["t"] in codes)
+    assert want_odd == [["000300", "2024-10-28", "odd"]], want_odd
+
+    def step(prev, today, px):
+        sp = {"splits": [], "splitsFrom": V.SPLITS_FROM}
+        return F.kr_splits_step(sp, prev, SC.kr_of(*codes), None, today, [], px_date=px, daum=lambda *a, **k: 1 / 0, bonus=True, bseed=[])
+
+    good = F.KR_SPLIT_SEED_PATH
+    day1 = step({"pxDate": "2026-12-07", "splits": [], "stocks": SC.kr_of(*codes), "splitsKr": {"hold": []}}, dt.date(2026, 12, 8), "2026-12-07")
+    h1 = day1["splitsKr"]["hold"]
+    assert odd_of(h1) == want_odd and "holdErr" not in day1["splitsKr"]
+    split_side = [x for x in h1 if x[2] in F.KR_HOLD_SEED]
+    assert len(split_side) == 8, split_side
+    lines = open(good, encoding="utf-8").read().splitlines()                # 분할 시드의 한 줄 (000440) 배율만 틀리게 — 파일 전체를 받지 않아요
+    i = next(i for i, ln in enumerate(lines) if ln.startswith("000440,"))
+    parts = lines[i].split(",")
+    parts[2] = "7/3"
+    lines[i] = ",".join(parts)
+    bad = tmp_path / "kr_splits_seed.csv"
+    bad.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    monkeypatch.setattr(F, "KR_SPLIT_SEED_PATH", str(bad))
+    day2 = step(SC.prev_of(day1, "2026-12-07"), TODAY, PX)
+    sk = day2["splitsKr"]
+    assert sk["seedErr"] is True and sk["holdErr"] is True
+    assert odd_of(sk["hold"]) == want_odd
+    assert [x for x in sk["hold"] if x[2] in F.KR_HOLD_SEED] == split_side
+    assert sk["hold"] == h1
