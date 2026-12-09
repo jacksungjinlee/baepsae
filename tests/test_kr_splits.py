@@ -46,8 +46,8 @@ WORD = "글자에 nan·None·null·undefined 없음"
 def _dart_path_for_naver_and_kakao(monkeypatch):
     """2026-11-28 (1차 리뷰 Fable S4 · 조정자 8): NAVER 2018-10-12 · 카카오 2021-04-15 는 고정 줄이 됐어요 (KR_SPLIT_OVERRIDES · 2026-11-23 에 읽은
     원문의 숫자를 적어 둠). 이 파일의 시험은 그 두 사건의 진짜 원문 픽스처로 DART 길을 보니, 시험 안에서는 그 두 고정 줄을 빼요 (고정 줄 자체는
-    tests/test_kr_split_round1.py 가 봐요). 2026-12-09: 사람이 확인한 고정 줄 19건과 같은 날 둘째 묶음 6건 (tests/test_kr_split_hand_checked.py 의
-    HAND · 그 파일이 봐요) 도 빼요 — 이 파일의 시험은 그 전의 고정 표 (삼성전자 · 삼성전자우) 그대로 돌아요 (무엇을 바라는지는 바뀌지 않아요)."""
+    tests/test_kr_split_round1.py 가 봐요). 2026-12-09: 사람이 확인한 고정 줄 19건과 같은 날 둘째 묶음 6건 · 셋째 묶음 4건 (tests/test_kr_split_hand_checked.py
+    의 HAND · 그 파일이 봐요) 도 빼요 — 이 파일의 시험은 그 전의 고정 표 (삼성전자 · 삼성전자우) 그대로 돌아요 (무엇을 바라는지는 바뀌지 않아요)."""
     from test_kr_split_hand_checked import HAND
     monkeypatch.setattr(F, "KR_SPLIT_OVERRIDES", {k: v for k, v in F.KR_SPLIT_OVERRIDES.items()
                                                   if k[0] not in ("035420", "035720") and k not in HAND})
