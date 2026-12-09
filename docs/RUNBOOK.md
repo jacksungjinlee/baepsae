@@ -4180,6 +4180,16 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     leaves today's list without the carried entries; the whole build or the Korean split step stopping carries the previous `hold`
     (plus the manual table); each with a loud `!! 보유 종목 빼기 목록` line and `splitsKr.holdErr: true`. A malformed entry in the
     previous list (for example a source that is not a string) is dropped and counted, never the whole list.
+    A split seed `data/kr_splits_seed.csv` that cannot be read (`seedErr`; one bad line rejects the whole file) carries the previous
+    publish's split-side entries (`KR_HOLD_SEED`: `wait`, `late`, `fail`, `held`, `out`) for stocks in today's list, one at a time
+    (`kr_hold_seed_carry`, #230, 2026-12-09): an entry whose event became a row, a `nofile` entry (or its price day), an override or a
+    no-effect event on the same day leaves and is named in the log; a row or `nofile` entry a few days away does not remove it (it may be
+    a different event, e.g. 210120's split 2025-01-24 and 무상증자 2025-01-31; the cost is that an event settled today under another date
+    keeps its holdings out one more day, the safe side); an entry on today's list for the same day keeps today's source; other days are
+    not merged. `holdErr` and a loud `이어 둠 N건` line. If that comparison stops, `kr_hold_seed_add` adds the previous entries for listed
+    stocks unchecked (safe side); if that stops too, today's list goes out alone, loudly. Before, those entries were dropped silently (a
+    rebuild of the 12-09 publish, pxDate 12-08, with a broken seed: 151 entries instead of 518; with the carry the same 518 (code, date)).
+    Entries of a stock missing from today's list are not carried (as on a day the seed reads).
     `kr_splits_step_carry`'s last fallback writes `{v, src: "err", rows, hold, holdErr}` when the previous publish had a list,
     alongside #220's `nofile` carry (the carried entries are matched against that `nofile`; if it cannot be read, they are not
     matched, said loudly). #218's last check before writing (`kr_split_last_rows`) runs after the list is built and does not touch
