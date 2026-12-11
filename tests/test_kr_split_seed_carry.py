@@ -72,9 +72,11 @@ def without_manual(hold):
 
 
 def step(prev, kr, today=TODAY, px=PX):
-    """kr_splits_step 그대로 (main 의 길 · DART 없음 · 다음은 부르지 않아요: 주식 수가 지난 발행본과 같아요 · 무상증자 시드 없음)."""
+    """kr_splits_step 그대로 (main 의 길 · DART 없음 · 다음은 부르지 않아요: 주식 수가 지난 발행본과 같아요 · 무상증자 시드 없음 · 어느 목록에도 없는
+    사건의 시드 (data/kr_hold_seed.csv · odd · #232) 없음 — 이 파일은 분할 시드만 봐요. 분할 시드를 읽지 못한 날 진짜 odd 시드와 함께 도는 길은
+    tests/test_kr_hold_odd.py 가 봐요)."""
     sp = {"splits": [], "splitsFrom": V.SPLITS_FROM}
-    return F.kr_splits_step(sp, prev, kr, None, today, [], px_date=px, daum=lambda *a, **k: 1 / 0, bonus=True, bseed=[])
+    return F.kr_splits_step(sp, prev, kr, None, today, [], px_date=px, daum=lambda *a, **k: 1 / 0, bonus=True, bseed=[], oseed=[])
 
 
 def prev_of(out, px):
