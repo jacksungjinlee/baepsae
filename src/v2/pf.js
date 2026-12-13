@@ -359,16 +359,17 @@ export function squarify(items, x, y, w, h) {
 // betaSE); the cushion ETFs use their real 2022 result (no band). Each end added up by weight over the holdings with a
 // figure; holdings without β (or a β error above 0.5) are left out (out: names, share: their weight).
 // v19.3d2 review: the left-out holdings in two kinds, each with its own line (report.jsx Y2022): noPrice = names of the
-// holdings with no data at all (added by name with an amount: no 2022 price), noBeta / noBetaShare = the holdings in the
-// data left out for another reason (no usable β, or a fund with no 2022 figure: #83's "베타·변동성 자료가 없어요" line).
+// holdings with no data at all (added by name with an amount: no 2022 price), noBeta / noBetaShare = the Korean or US stocks
+// (not ETFs or funds) left out for no usable β (say-why 33, Jack's line), noFig / noFigShare = the rest of the data left out (an ETF
+// or fund with no 2022 figure, another kind of listing: #83's "베타·변동성 자료가 없어요" line, as before).
 // A listing after 2022 is estimated the same way when it has a β (어떻게 계산했나요 says so), so it is never "no 2022 price".
 // -> { ok: false, why: "none" | "half", share, out } | { ok: true, est: "range" | "one" |
 //    "uncertain", small, big (whole %, size of the fall, smaller first), amountSmall, amountBig (won), share, out, noPrice,
-//    noBeta, noBetaShare, known }
+//    noBeta, noBetaShare, noFig, noFigShare, known }
 export function range2022(view, R = R2022) {
   if (!view.ok) return { ok: false, why: "none", share: 1, out: [] };
-  let lo = 0, hi = 0, known = 0, noBetaShare = 0;
-  const out = [], noPrice = [], noBeta = [];
+  let lo = 0, hi = 0, known = 0, noBetaShare = 0, noFigShare = 0;
+  const out = [], noPrice = [], noBeta = [], noFig = [];
   for (const r of view.rows) {
     const s = r.s;
     let a = null, b = null;
@@ -378,14 +379,19 @@ export function range2022(view, R = R2022) {
     } else if (s && R.etf && num(R.etf[s.t]) != null) { a = R.etf[s.t]; b = R.etf[s.t]; }
     if (a == null) {
       out.push(r.nk);
-      if (s) { noBeta.push(r.nk); noBetaShare += r.w || 0; } else noPrice.push(r.nk);
+      // say-why 33 (#248 review B1): Jack's beta line only for a Korean or US stock (not an ETF or fund) with no beta, or a beta error
+      // missing or above 0.5 (noBeta); an ETF or fund without its own 2022 figure, or another kind of listing, keeps the line it had
+      // (noFig: "베타·변동성 자료가 없어요")
+      if (!s) noPrice.push(r.nk);
+      else if ((s.cls === "kr" || s.cls === "us") && !s.etf && !s.fund) { noBeta.push(r.nk); noBetaShare += r.w || 0; }
+      else { noFig.push(r.nk); noFigShare += r.w || 0; }
       continue;
     }
     lo += r.w * Math.max(a, b); hi += r.w * Math.min(a, b);      // the market fell: the high β gives the bigger fall
     known += r.w;
   }
   const share = Math.max(0, 1 - known);
-  const parts = { out, noPrice, noBeta, noBetaShare };
+  const parts = { out, noPrice, noBeta, noBetaShare, noFig, noFigShare };
   if (!(known > 0)) return { ok: false, why: "none", share, out };
   if (share > 0.5 + EPS) return { ok: false, why: "half", share, out };
   const fSmall = -lo / known, fBig = -hi / known;                // size of the fall over the holdings with a figure

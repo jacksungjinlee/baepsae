@@ -1,25 +1,31 @@
 # -*- coding: utf-8 -*-
 """say-why, batch C (Jack, 2026-12-13, his answers § 4, say-why audit rows 26 to 40) — run in Node.
 
-- 26: 홈's portfolio card without "오늘 {amount} ({pct})" says why in its place (home.js dayWhy): a dollar-priced holding
-  '어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요.', a holding with no change today or added by name with an amount
-  '오늘 등락률이 없는 종목이 있어 오늘 변화는 계산하지 않았어요.'. Any other reason (records that cannot be placed): no line.
+- 26: 홈's portfolio card without "오늘 {amount} ({pct})" says why in its place (home.js dayWhy): a holding with no change today or
+  added by name with an amount '오늘 등락률이 없는 종목이 있어 오늘 변화는 계산하지 않았어요.'. #248 review B2: Jack's dollar line ('어제 환율
+  자료가 없어 …') is not true (macro.json fxHist has yesterday's rate), so it is not shipped and a dollar-priced holding gets no line, as
+  on main (a question for Jack). Any other reason (records that cannot be placed): no line. NIT 1: a built portfolio reads the data's
+  currency (379800, a won-priced listing filed as "us", no longer blanks 오늘).
 - 27: a 가진 종목 portfolio without 원금 · 수익 because a holding has no 평균 단가: '평균 단가를 넣지 않은 종목이 있어 원금과 수익률은
   계산하지 않았어요.' in that line's place (포트폴리오 · pfview.jsx ImportedDeck).
 - 28: 포트폴리오 만들기 4단계 (준비 중): '공개매수·합병 같은 일은 아직 자동으로 확인하지 못해 비중에 반영하지 않아요.'
 - 31: a held row put in by amount shows '넣은 금액은 그날 종가 기준 주식 수로 바꿔 두었어요.' in its quantity's place.
-- 32: an unknown 한 종목 · 한 업종 · 내 기준 rule says why (pf.js pfState why): '오늘 가격이 없는 종목이 있어 확인하지 못했어요' ·
+- 32 (and the 'notChecked' count, #248 review): a rule whose reason shows is not counted again in '자동으로 확인할 자료가 아직 없는
+  규칙이 {n}개 있어요' (pfview.notCheckedN). An unknown 한 종목 · 한 업종 · 내 기준 rule says why (pf.js pfState why): '오늘 가격이 없는 종목이 있어 확인하지 못했어요' ·
   '업종 정보가 없어 확인하지 못했어요' · '기준 점수를 매길 종목이 없어 확인하지 못했어요' (포트폴리오 · 점검: in the tile, in place of
   '확인하지 못했어요'; 홈: once per reason under the tiles). Not the price reason on an older close.
 - 33: under the 2022 line (매수 계획 · 점검) '일부 종목(비중 {pct}%)은 베타가 없거나 오차가 너무 커요. 위험 수치는 나머지 종목으로
-  계산했어요.'; under the yearly swing the volatility line stays.
+  계산했어요.' for Korean or US stocks (not ETFs or funds) with no beta or a beta error missing or above 0.5; #248 review B1: an ETF or
+  fund with no 2022 figure (SPY has a good beta but no 2022 figure) keeps the line it had, with its own share; under the yearly swing the
+  volatility line stays.
 - 35: 점검: '자료가 없는 칸은 –로 표시했어요.' once under each section that shows a "–" no line of that section explains (전체 ·
   종목별 · 비중을 바꿔 보면; #242's rule for 23), with the company page's copy key (co.fit.dash: one line for 23, 35 and 52).
 - 36: 내 포트폴리오 · 코스피 cannot be shown because KOSPI's record does not cover the dates (track.indexSince noIndex · end ·
   start): '같은 기간 코스피 기록이 없어 비교하지 못했어요.'; never for another reason.
 - 38: no value because a held stock in today's data has no price today: '{names}의 오늘 가격이 없어 평가 금액을 계산하지 못했어요.'
   (홈 card kept, 포트폴리오 both kinds); a stock missing from the data keeps its own line; not on an older close.
-- 40: today.stale '데이터가 {n}일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요'.
+- 40: today.stale '데이터가 {n}일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요' where the amounts are hidden; #248 review
+  S1: not on 연말에 확인할 숫자 (it still shows its amounts), which uses the date line's stale words (staleText) on stale data too.
 - Row 30 is not built (say-why inventory 2026-12-14: Jack's 11-20 decision kept the US non-carry sentence; for Jack).
 """
 import json
@@ -34,7 +40,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 MODS = {"CP": "src/copy/v2.js", "P": "src/v2/pf.js", "TR": "src/v2/track.js", "HM": "src/v2/home.js", "PV": "src/v2/pfview.jsx",
-        "TK": "src/v2/tracking.jsx", "RP": "src/v2/report.jsx", "F": "src/v2/format.js", "Y": "src/v2/y2022.js"}
+        "TK": "src/v2/tracking.jsx", "RP": "src/v2/report.jsx", "F": "src/v2/format.js", "Y": "src/v2/y2022.js", "E": "src/v2/engine.js",
+        "H2": "src/v2/home2.jsx"}
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 # Jack, 2026-12-13 (§ 4 approved lines), verbatim
 DAY_USD = "어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요."
@@ -53,7 +60,7 @@ STALE = "데이터가 {n}일째 갱신되지 않아 오늘은 점검도, 금액 
 OLD_STALE = "데이터가 {n}일째 갱신되지 않아 오늘은 점검하지 않았어요"
 OLD_EVENT = "공개매수·합병 같은 일이 걸린 종목은 어떤 방식을 골라도 적게 담아요."
 UNKNOWN = "확인하지 못했어요"
-NEW = {("home", "dayUsd"): DAY_USD, ("home", "dayNoD1"): DAY_D1, ("deck", "noAvg"): NO_AVG, ("build", "s4", "eventNote"): EVENT,
+NEW = {("home", "dayNoD1"): DAY_D1, ("deck", "noAvg"): NO_AVG, ("build", "s4", "eventNote"): EVENT,
        ("deck", "byAmount"): BY_AMOUNT, ("pfr", "noPrice"): NO_PRICE_RULE, ("pfr", "noInd"): NO_IND, ("pfr", "noScore"): NO_SCORE,
        ("plan", "riskPartialBeta"): BETA, ("co", "fit", "dash"): DASH, ("deck", "vsNoIdx"): VS_NO_IDX, ("deck", "noPrice"): NO_PRICE,
        ("today", "stale"): STALE}
@@ -91,7 +98,7 @@ def cleanup():
 HARNESS = (
     "import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h } from 'react';\n"
     "import fs from 'fs';\n"
-    "const { CP, P, TR, HM, PV, TK, RP, F, Y } = B; const C2 = CP.C;\n"
+    "const { CP, P, TR, HM, PV, TK, RP, F, Y, E, H2 } = B; const C2 = CP.C;\n"
     "console.warn = () => {}; console.info = () => {};\n"
     "const ent = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#x27;/g, \"'\").replace(/&amp;/g, '&');\n"
     "const text = (html) => ent(html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '\\n'));\n"
@@ -159,6 +166,7 @@ def test_built_once_into_the_app_and_old_words_gone():
         for s in NEW.values():
             assert html.count(json.dumps(s, ensure_ascii=False)) == 1, (page, s)
         assert OLD_STALE not in html and OLD_EVENT not in html, page
+        assert DAY_USD not in html, page                                # #248 review B2: Jack's dollar line is not shipped (not true)
 
 
 def test_today_is_said_in_its_place_on_the_home_card():
@@ -176,15 +184,18 @@ const noD1 = HM.homeMoney(deckOf([['005930', 10, 200000], ['000660', 3, null]]),
 out = { kr: [kr.day != null, 'dayWhy' in kr], us: [us.day, us.dayWhy], byName: [byName.day, byName.dayWhy], noD1: [noD1.day, noD1.dayWhy],
   unit: [HM.dayWhy([]), HM.dayWhy([{ s: L.byT.get('005930'), d1: 1.2 }]), HM.dayWhy([{ s: L.byT.get('005930'), d1: null }]),
          HM.dayWhy([{ s: L.byT.get('005930'), d1: -100 }]), HM.dayWhy([{ s: null, d1: null, frozen: true }]),
-         HM.dayWhy([{ s: L.byT.get('005930'), d1: null }, { s: L.byT.get('AAPL'), d1: 1 }])],
-  src: null };
+         HM.dayWhy([{ s: L.byT.get('005930'), d1: null }, { s: L.byT.get('AAPL'), d1: 1 }]), HM.dayWhy([{ s: L.byT.get('AAPL'), d1: 1 }])],
+  copy: 'dayUsd' in C2.home };
 """)
     assert got["kr"] == [True, False], got                             # 오늘 shows: no reason key (main's shape)
-    assert got["us"] == [None, "usd"] and got["byName"] == [None, "d1"] and got["noD1"] == [None, "d1"], got
-    assert got["unit"] == [None, None, "d1", "d1", "d1", "usd"], got["unit"]
+    # #248 review B2: a dollar-priced holding keeps 오늘 out with no line, as on main (Jack's dollar line is not true: fxHist has it)
+    assert got["us"] == [None, None] and got["byName"] == [None, "d1"] and got["noD1"] == [None, "d1"], got
+    assert got["unit"] == [None, None, "d1", "d1", "d1", None, None], got["unit"]
+    assert got["copy"] is False
     src = read("src/v2/home2.jsx")
     # in its place: right after the value row, only while 오늘 is left out, never on an older close
-    assert '{money.ok && !money.day && money.dayWhy && !late && (money.dayWhy === "usd" ? H.dayUsd : H.dayNoD1) && (' in src
+    assert '{money.ok && !money.day && money.dayWhy === "d1" && !late && H.dayNoD1 && (' in src
+    assert "dayUsd" not in src
     assert src.index('data-ui-v2="home-day-why"') > src.index('data-ui-v2="home-day"') and src.index('data-ui-v2="home-day-why"') < src.index('data-ui-v2="home-gain"')
 
 
@@ -358,9 +369,145 @@ out = { plain: tagged(plain, 'rpt-dash'), one: tagged(one, 'rpt-dash'), all: tag
 def test_the_2022_line_names_beta_and_its_error():
     plan = read("src/v2/plan.jsx")
     rep = read("src/v2/report.jsx")
-    assert "{!(yv && yv.wide) && partial(y2022.missing, C.plan.riskPartialBeta)}" in plan
+    # #248 review B1: his line for the stocks without a usable beta; an ETF or fund with no 2022 figure keeps the line it had
+    assert "{!(yv && yv.wide) && partial(y2022.missingBeta, C.plan.riskPartialBeta)}" in plan
+    assert "{!(yv && yv.wide) && partial(y2022.missingOther)}" in plan
     assert "{partial(vol.missing)}" in plan                              # the yearly swing keeps the volatility line
     assert "fill(C.plan.riskPartialBeta, { pct: missingPct(est.noBetaShare) })" in rep
-    assert "C.plan.riskPartial," not in rep and "fill(C.plan.riskPartial, " not in rep
+    assert "fill(C.plan.riskPartial, { pct: missingPct(est.noFigShare) })" in rep
+    assert rep.count("fill(C.plan.riskPartial, ") == 1
     build = read("src/v2/build.jsx")
     assert "C.build.s4.eventNote" in build or "s4.eventNote" in build
+
+
+def test_the_2022_beta_line_is_for_stocks_not_for_etfs_with_a_good_beta():
+    # #248 review B1: SPY (β 1.01, error 0.003) has no 2022 figure of its own (only 114260 and 132030 do) and was counted under Jack's
+    # beta line. An ETF or fund with no 2022 figure keeps the line it had ("베타·변동성 자료가 없어요"), with its own share; his line only
+    # for a Korean or US stock (not an ETF or fund) with no beta, or an error missing or above 0.5.
+    got = run(r"""
+const d = clone(DATA);
+const q = d.stocks.find((s) => s.t === 'QQQ'); q.beta = 1.01; q.betaSE = 0.003;          // an ETF with a good beta, like SPY
+for (const t of ['005930', '005380']) d.stocks.find((s) => s.t === t).betaSE = 0.05;       // two stocks with a usable beta (the fixture has no error)
+E.setDataShape(d);
+const rep = (dd, deck) => renderToStaticMarkup(h(RP.Report, { load: mkLoad(dd), deck }));
+const kinds = (html) => { const out = []; const re = /data-ui-v2="y2022-partial" data-kind="([a-z]+)"[^>]*>([^<]*)</g; let m; while ((m = re.exec(html))) out.push([m[1], ent(m[2])]); return out; };
+const etf = rep(d, deckOf([['005930', 60, null], ['QQQ', 1, null]]));
+const hi = clone(d); hi.stocks.find((s) => s.t === '005380').betaSE = 0.7;                   // a stock whose beta error is above 0.5
+const stock = rep(hi, deckOf([['005930', 60, null], ['005380', 5, null]]));
+const both = rep(hi, deckOf([['005930', 60, null], ['005380', 5, null], ['QQQ', 1, null]]));
+const L = mkLoad(d), Lh = mkLoad(hi);
+const r22 = (LL, rows) => P.range2022(P.pfRows(deckOf(rows), ctxOf(LL)));
+const a = r22(L, [['005930', 60, null], ['QQQ', 1, null]]), b = r22(Lh, [['005930', 60, null], ['005380', 5, null]]);
+const est = (LL, ts) => E.estimate2022(ts.map(([t, c]) => ({ shares: 1, cost: c, s: LL.byT.get(t) })), Y.R2022);
+// 매수 계획 (engine.estimate2022): a stock with no beta (the error is read only on exact data, which the fixture is not)
+const nb = clone(d); nb.stocks.find((s) => s.t === '005380').beta = null; const Ln = mkLoad(nb);
+const ea = est(L, [['005930', 900], ['QQQ', 100]]), eb = est(Ln, [['005930', 900], ['005380', 100]]), ec = est(Ln, [['005930', 800], ['005380', 100], ['QQQ', 100]]);
+out = { etf: kinds(etf), stock: kinds(stock), both: kinds(both),
+  a: [a.noBeta, a.noFig, a.noBetaShare > 0, a.noFigShare > 0], b: [b.noBeta, b.noFig],
+  ea: [ea.ok, ea.missingBeta, Math.round(ea.missingOther * 1000)], eb: [eb.ok, Math.round(eb.missingBeta * 1000), eb.missingOther],
+  ec: [Math.round(ec.missingBeta * 1000), Math.round(ec.missingOther * 1000), Math.round(ec.missing * 1000)],
+  nk: [nkOf('QQQ'), nkOf('005380')], beta: C2.plan.riskPartialBeta, old: C2.plan.riskPartial };
+E.setDataShape(DATA);
+""")
+    beta_head, old_head = got["beta"].split("{pct}")[0], got["old"].split("{pct}")[0]
+    # the ETF with a good beta: never Jack's line, the line it had before
+    assert [k for k, _ in got["etf"]] == ["fig"] and got["etf"][0][1].startswith(old_head) and "베타가 없거나" not in got["etf"][0][1], got["etf"]
+    assert [k for k, _ in got["stock"]] == ["beta"] and got["stock"][0][1].startswith(beta_head), got["stock"]
+    assert [k for k, _ in got["both"]] == ["beta", "fig"], got["both"]               # each kind its own line and share
+    assert got["a"] == [[], [got["nk"][0]], False, True] and got["b"] == [[got["nk"][1]], []], got
+    assert got["ea"] == [True, 0, 100] and got["eb"] == [True, 100, 0] and got["ec"] == [100, 100, 200], got
+    plan = read("src/v2/plan.jsx")
+    assert "{!(yv && yv.wide) && partial(y2022.missingBeta, C.plan.riskPartialBeta)}" in plan
+    assert "{!(yv && yv.wide) && partial(y2022.missingOther)}" in plan
+
+
+def test_a_won_priced_listing_filed_as_us_keeps_todays_change():
+    # #248 review NIT 1: a built portfolio's 오늘 read "US" from the listing's class; 379800 (KODEX 미국S&P500) is filed as "us" but priced
+    # in won (no ccy in the data), so 오늘 was blank with no line. It now reads the data's currency (engine.isUsdPrice), as imports do.
+    got = run(r"""
+const hold = (t, cls, d1) => ({ t, nk: t, cls, qty: 10, value: 1000000, px: 100000, d1, dv: d1 });
+const de = (hs) => ({ ok: true, id: 'b1', holdings: hs, absent: [], spl: [], weights: { ok: true }, pxDate: PXD });
+const kodex = { t: '379800', cls: 'us', ccy: null, price: 20935, d1: -2.26 };
+const byT = new Map([['379800', kodex], ['AAPL', DATA.stocks.find((s) => s.t === 'AAPL')]]);
+const move = (hs, b = null) => { const m = TR.deckDayMove(de(hs), null, PXD, b); return m ? Math.round(m.pct * 1000) / 1000 : null; };
+out = [move([hold('005930', 'kr', 1), hold('379800', 'us', -2.26)]), move([hold('005930', 'kr', 1), hold('379800', 'us', -2.26)], byT),
+  move([hold('005930', 'kr', 1), hold('AAPL', 'us', 1.5)], byT), move([hold('005930', 'kr', 1), hold('AAPL', 'us', 1.5)]),
+  Math.round(TR.deckDayChange(de([hold('379800', 'us', -2.26)]), null, PXD, byT) * 1000) / 1000];
+""")
+    v = 1e6                                                             # the won listing counts: over the values before the change
+    before = v / 1.01 + v / (1 - 0.0226)
+    assert got[0] is not None and got[0] == got[1] and abs(got[0] - round((2 * v / before - 1) * 100, 3)) < 0.002, got
+    assert got[2] is None and got[3] is None, got                       # a dollar listing still leaves 오늘 out, as before
+    assert got[4] == -2.26, got
+    assert "deckDayMove(de, deck, ctx.pxDate, ctx.byT || null)" in read("src/v2/home.js")
+    assert "deckDayChange(de, deck, ctx.pxDate, ctx.byT || null)" in read("src/v2/today.jsx")
+
+
+def test_the_home_card_is_left_out_on_late_data_when_a_price_is_missing():
+    # #248 review NIT 4: on an older close the say-why 38 line ("{names}의 오늘 가격이 없어 …") speaks of today, so the card without a
+    # value is left out, as before; on today's data it stays with the line.
+    got = run(r"""
+const deck = deckOf([['005930', 10, 200000], ['000660', 3, null]]);
+const money = { ok: false, why: 'price', noPx: [nkOf('000660')], absent: [] };
+const L = mkLoad(DATA), list = { rows: [] };
+const mcard = (late) => renderToStaticMarkup(h(H2.MoneyCard, { block: { deck, money, list, byT: L.byT }, pxDate: PXD, load: L, late }));
+const none = renderToStaticMarkup(h(H2.MoneyCard, { block: { deck, money: { ok: false, why: 'price', absent: [] }, list, byT: L.byT }, pxDate: PXD, load: L, late: false }));
+out = { fresh: tagged(mcard(false), 'home-no-price').map((x) => x.text), late: mcard(true), none };
+""")
+    assert got["fresh"] == [NO_PRICE.replace("{names}", "SK하이닉스")], got["fresh"]
+    assert got["late"] == "" and got["none"] == "", got                 # late: left out; no names to give: left out, as before
+
+
+def test_not_checked_counts_only_the_rules_no_line_explains():
+    # #248 review (reviewer's screenshot: 홈 with SK하이닉스 missing today's price): the three tiles' price reason was shown and
+    # "자동으로 확인할 자료가 아직 없는 규칙이 3개 있어요" too, which is not true there (the rules have their data). A rule whose own reason
+    # shows (pfview.unknownWhy) is not counted; with every unknown rule explained the line is not shown (홈 and 포트폴리오).
+    got = run(r"""
+const nopx = clone(DATA); nopx.stocks.find((s) => s.t === '000660').price = null;
+const Lp = mkLoad(nopx);
+const st = (rows, L = Lp) => P.pfState(deckOf(rows), ctxOf(L), L.data.stocks);
+const hero = (s, late = false) => renderToStaticMarkup(h(H2.RulesHero, { block: { st: s, deck: { id: 'd1', name: '포트폴리오' } }, many: false, narrow: false, late }));
+const head = (s, late = false) => renderToStaticMarkup(h(PV.RulesHead, { st: s, pxDate: PXD, late }));
+// 006400: 재무 경고 checked (flagged) in the fixture, so only the price keeps rules unknown; 005930: its 재무 경고 has no data in the fixture
+const only = st([['006400', 10, null], ['000660', 3, null]]);
+const more = st([['005930', 10, null], ['000660', 3, null]]);
+const fine = st([['005930', 10, null], ['AAPL', 2, null]], mkLoad(DATA));
+const r = (s) => s.rules.map((x) => x.id + ':' + x.state + ':' + (x.why || ''));
+const pick = (html, a, b) => [tagged(html, a).map((x) => x.text), tagged(html, b).map((x) => x.text)];
+out = { only: r(only), more: r(more), fine: r(fine),
+  n: [PV.notCheckedN(only), PV.notCheckedN(only, true), PV.notCheckedN(more), PV.notCheckedN(more, true), PV.notCheckedN(fine), PV.notCheckedN(null)],
+  heroOnly: pick(hero(only), 'home-rule-why', 'home-not-checked'), headOnly: pick(head(only), 'pf-rule-unknown', 'pf-not-checked'),
+  heroMore: pick(hero(more), 'home-rule-why', 'home-not-checked'), headMore: pick(head(more), 'pf-rule-unknown', 'pf-not-checked'),
+  heroLate: pick(hero(only, true), 'home-rule-why', 'home-not-checked'), headLate: pick(head(only, true), 'pf-rule-unknown', 'pf-not-checked'),
+  heroFine: pick(hero(fine), 'home-rule-why', 'home-not-checked'), unchecked: [only.unchecked, more.unchecked] };
+""")
+    nc = lambda n: "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요".replace("{n}", str(n))
+    price3 = ["stock:unknown:noPrice", "ind:unknown:noPrice", "fit:unknown:noPrice"]
+    assert got["only"] == price3 + ["warn:broken:"], got["only"]
+    assert got["more"] == price3 + ["warn:unknown:"], got["more"]
+    assert got["unchecked"] == [3, 4], got["unchecked"]                 # pfState's own count is unchanged
+    # one holding missing today's price and nothing else unknown: only the price line, no notChecked line (홈 and 포트폴리오)
+    assert got["heroOnly"] == [[NO_PRICE_RULE], []], got["heroOnly"]
+    assert got["headOnly"][1] == [] and got["headOnly"][0].count(NO_PRICE_RULE) == 3, got["headOnly"]
+    # a rule that really has no data (재무 경고 without its inputs): still counted, with the right number
+    assert got["heroMore"] == [[NO_PRICE_RULE], [nc(1)]] and got["headMore"][1] == [nc(1)], got
+    assert got["fine"][3] == "warn:unknown:" and got["heroFine"] == [[], [nc(1)]], got
+    # an older close hides the price reason (nothing labelled 오늘), so those rules count again
+    assert got["n"] == [0, 3, 1, 4, 1, 0], got["n"]
+    assert got["heroLate"] == [[], [nc(3)]] and got["headLate"][1] == [nc(3)] and NO_PRICE_RULE not in got["headLate"][0], got
+    for src, ui in (("src/v2/home2.jsx", "home-not-checked"), ("src/v2/pfview.jsx", "pf-not-checked")):
+        line = next(x for x in read(src).splitlines() if f'data-ui-v2="{ui}"' in x)
+        assert "notCheckedN(st, late) > 0" in line and "st.unchecked" not in line, (src, line)
+
+
+def test_the_tax_screen_keeps_the_date_line_stale_words():
+    # #248 review S1: 연말에 확인할 숫자 still shows its 양도소득 and 배당 amounts on stale data, so today.stale ("…오늘은 점검도, 금액 계산도
+    # 하지 않았어요") is not true there: its loss card says the date line's stale words (staleText), on late and stale data alike.
+    got = run("out = [F.staleText(2), F.staleText(6), F.todayStaleText(6)];")
+    assert got[0] == "2일째 갱신이 멈췄어요" and got[1] == "6일째 갱신이 멈췄어요" and got[2] == STALE.replace("{n}", "6"), got
+    tax = read("src/v2/tax.jsx")
+    line = next(x for x in tax.splitlines() if 'data-ui-v2="tax-stale"' in x)
+    assert line.rstrip().endswith(">{staleText(stale.days)}</Note>"), line
+    assert "todayStaleText" not in tax and "C.today.stale" not in tax
+    # the amounts the line must not deny are on that screen whatever the data's state (tax.jsx Tax: GainCard · DivCard)
+    assert "{g && <GainCard g={g} win={win} />}" in tax and "{showDiv && <DivCard dv={dv} />}" in tax

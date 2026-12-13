@@ -85,6 +85,11 @@ export function unknownWhy(r, late = false) {
   return null;
 }
 
+// The count in "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" (daily.notChecked): the unknown rules whose own reason (unknownWhy,
+// say-why 32) is not shown. #248 review: with SK하이닉스 missing today's price, the three tiles' price reason was there and the line
+// still said the rules had no data; a rule its own line explains is not counted, and with every one explained the line is not shown.
+export const notCheckedN = (st, late = false) => (st && Array.isArray(st.rules) ? st.rules.filter((r) => r.state === "unknown" && !unknownWhy(r, late)).length : 0);
+
 const STATE_ICON = { ok: { name: "check-circle", tone: "ok" }, broken: { name: "warning", tone: "on" } };
 // One rule: its name, then ✓ (괜찮아요) or ! with what was found, or 확인하지 못했어요 (with its reason when there is one: say-why 32).
 export function RuleTile({ r, late = false }) {
@@ -132,7 +137,7 @@ export function RulesHead({ st, pxDate, late = false }) {
       {md && st.checked > 0 && <div data-ui-v2="pf-checked" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(C.pfr.checked, { date: md })}</div>}
       {st.checked > 0 && <div data-ui-v2="pf-kept" style={tx(SIZE.body, WEIGHT.heavy, COLOR.ink, { marginTop: SPACE(1) })}>{fill(C.pfr.kept, { n: st.checked, k: st.kept })}</div>}
       {line && <div data-ui-v2="pf-broken" style={tx(SIZE.sm, WEIGHT.semi, COLOR.watch, { marginTop: SPACE(1) })}>{line}</div>}
-      {st.unchecked > 0 && <Note data-ui-v2="pf-not-checked">{fill(C.daily.notChecked, { n: st.unchecked })}</Note>}
+      {notCheckedN(st, late) > 0 && <Note data-ui-v2="pf-not-checked">{fill(C.daily.notChecked, { n: notCheckedN(st, late) })}</Note>}
       <RuleTiles st={st} late={late} />
     </div>
   );

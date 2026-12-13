@@ -8572,7 +8572,9 @@ def e_store(decks):
 
 def no_claim_pf(page, head, md):
     """가진 종목 포트폴리오 줄의 규칙 머리(pfview.jsx RulesHead: 포트폴리오 탭 · 스위치를 끈 홈)에서 아무 규칙도 확인하지 못했을 때: 네 칸
-    모두 확인하지 못했어요 · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중 {k}개를 지키고 있어요' · ✓ 없음, '…규칙이 4개 있어요'만."""
+    모두 확인하지 못했어요 · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중 {k}개를 지키고 있어요' · ✓ 없음, '…규칙이 1개 있어요'만.
+    #248 리뷰 (2026-12-14): 세 칸은 그 칸의 까닭('오늘 가격이 없는 종목이 있어 확인하지 못했어요', say-why 32)이 말하니 '자동으로 확인할 자료가
+    아직 없는 규칙' 수에서 빠져요 (pfview.notCheckedN) — 미국 종목 때문에 확인하지 못한 재무 경고 하나만 남아요 (전: 4개)."""
     st = head.locator('[data-ui-v2="pf-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
     assert st == ["stock:unknown", "ind:unknown", "fit:unknown", "warn:unknown"], st
     assert head.get_attribute("data-checked") == "0" and head.get_attribute("data-kept") == "0"
@@ -8581,7 +8583,7 @@ def no_claim_pf(page, head, md):
     assert fillp(C["pfr"]["checked"], date=md) not in body and C["pfr"]["checked"].split("{date}")[1] not in body, "점검하지 못했는데 '점검했어요'"
     assert C["pfr"]["kept"].split("{k}")[1] not in body
     assert head.locator(f'[aria-label="{C["daily"]["ok"]}"]').count() == 0
-    assert head.locator('[data-ui-v2="pf-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=4)
+    assert head.locator('[data-ui-v2="pf-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=1)
 
 
 def dash_notes(page):
@@ -8773,7 +8775,8 @@ def scene_v193e_home(R, files, width):
 
     def nothing_checked():
         """아무 규칙도 확인하지 못한 가진 종목 포트폴리오 (네 칸 모두 확인하지 못했어요): '{date} 종가로 점검했어요' · '내 규칙 {n}개 중' ·
-        ✓ · '오늘은 할 일이 없어요' 모두 없어요. '자동으로 확인할 자료가 아직 없는 규칙이 4개 있어요'만."""
+        ✓ · '오늘은 할 일이 없어요' 모두 없어요. '자동으로 확인할 자료가 아직 없는 규칙이 1개 있어요'만 (#248 리뷰: 까닭 줄이 말하는
+        세 칸은 세지 않아요 — 남는 건 미국 종목 때문에 확인하지 못한 재무 경고; 전: 4개)."""
         hero = page.locator('[data-ui-v2="home-rules"]')
         st = hero.locator('[data-ui-v2="home-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
         assert st == ["stock:unknown", "ind:unknown", "fit:unknown", "warn:unknown"], st
@@ -8783,7 +8786,7 @@ def scene_v193e_home(R, files, width):
         assert fillp(C["pfr"]["checked"], date=md) not in body and C["pfr"]["checked"].split("{date}")[1] not in body, "점검하지 못했는데 '점검했어요'"
         assert C["today"]["calmEyebrow"] not in body, "아무 규칙도 확인하지 못했는데 '오늘은 할 일이 없어요'"
         assert page.locator(f'[aria-label="{C["daily"]["ok"]}"]').count() == 0
-        assert page.locator('[data-ui-v2="home-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=4)
+        assert page.locator('[data-ui-v2="home-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=1)
 
     nopx_nk = next(x["nk"] for x in nopx["data.json"]["stocks"] if x["t"] == "000660")
 
@@ -13205,8 +13208,8 @@ def scene_late_today_words(R, files, width=390):
                     assert fillp(C["home"]["cols"]) in got[key] and any(w.startswith(C["today"]["todoN"].split("{n}")[0]) for w in got[key]), got[key]
                 if state == "fresh" and key == "ret-built":
                     assert page.locator('[data-ui-v2="ret-fx-line"]').count() == 1
-                if state == "beyond" and key == "tax":                    # 점검하지 않던 그대로: 예전 멈춤 줄
-                    assert page.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["today"]["stale"], n=2)
+                if state == "beyond" and key == "tax":                    # #248 리뷰 S1: 이 화면은 금액을 보여 주니 날짜 줄의 멈춤 말 (app.stale)
+                    assert page.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["app"]["stale"], n=2)
                 if state == "late":
                     extra = got[key] - seen["beyond"][key]
                     assert not extra, (key, extra)                        # 늦은 점검이 더한 '오늘' 글이 없어요
@@ -15403,7 +15406,9 @@ def scene_v196f_states(R, files, width=390):
                 assert int(page.locator('[data-ui-v2="tax-div"]').get_attribute("data-v")) == 235000
                 lc = page.locator('[data-ui-v2="tax-loss"]')
                 assert lc.count() == 1 and lc.get_attribute("data-stale") == "1" and lc.locator('[data-ui-v2="tax-loss-row"]').count() == 0
-                assert lc.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["today"]["stale"], n=6), lc.inner_text()
+                # #248 리뷰 S1: 위의 양도소득 · 배당 금액은 그대로 보이니 '…금액 계산도 하지 않았어요'(today.stale)가 아니라 날짜 줄의 멈춤 말
+                assert lc.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["app"]["stale"], n=6), lc.inner_text()
+                assert C["today"]["stale"].split("{n}")[1] not in lc.inner_text()
             elif case == "fail":
                 at(page, "portfolio/returns/dtaxa")
                 page.locator('[data-ui-v2="load-fail"]').first.wait_for(state="visible")

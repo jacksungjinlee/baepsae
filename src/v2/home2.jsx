@@ -52,7 +52,7 @@ import { MissingNote, SpNote } from "./tracking.jsx";
 import { statusChips } from "./daily.jsx";
 import { isImported } from "./pf.js";
 import { signedPct } from "./deckcalc.js";
-import { ruleLabel, ruleDetail, brokenLine, limitPct, groupName, unknownWhy } from "./pfview.jsx";
+import { ruleLabel, ruleDetail, brokenLine, limitPct, groupName, unknownWhy, notCheckedN } from "./pfview.jsx";
 import { usHeld, limitsOf, usdOf } from "./pf.js";
 import { homeBlocks, concentration, barOf, quietBlock } from "./home.js";
 import { MarketGlance, Hero, calmLine } from "./today.jsx";
@@ -99,7 +99,7 @@ function HeroTile({ r }) {
   );
 }
 
-function RulesHero({ block, many, narrow, late = false }) {
+export function RulesHero({ block, many, narrow, late = false }) {
   const { st, deck } = block;
   if (!st || !st.ok) return null;
   const md = mdText(st.pxDate);
@@ -129,7 +129,8 @@ function RulesHero({ block, many, narrow, late = false }) {
       {/* 2026-11-14 (Jack): and when a Korean holding's checks could not run for lack of input (pf.js noData), the same way */}
       <NoDataLine show={st.rules.some((x) => x.id === "warn" && x.state === "unknown" && x.noData)} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
       {line && <p data-ui-v2="home-broken" style={tx(SIZE.xs, WEIGHT.semi, COLOR.onPrimary2, { marginTop: SPACE(3) })}>{line}</p>}
-      {st.unchecked > 0 && <p data-ui-v2="home-not-checked" style={tx(SIZE.xs, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(2) })}>{fill(C.daily.notChecked, { n: st.unchecked })}</p>}
+      {/* the rules no line above explains (pfview.notCheckedN: a rule whose say-why 32 reason shows is not counted again) */}
+      {notCheckedN(st, late) > 0 && <p data-ui-v2="home-not-checked" style={tx(SIZE.xs, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(2) })}>{fill(C.daily.notChecked, { n: notCheckedN(st, late) })}</p>}
     </section>
   );
 }
@@ -143,7 +144,7 @@ function RulesHero({ block, many, narrow, late = false }) {
 // no "오늘 {amount}" and no line that speaks of today's rate or today's data; a number that only such a line explains is left
 // out with it (a stock missing from the data: the whole card; a gain at today's rate: the gain line), said in the console.
 const warnedMoney = new Set();
-function MoneyCard({ block, pxDate, load, late = false }) {
+export function MoneyCard({ block, pxDate, load, late = false }) {
   const { deck, money } = block;
   const lateAbsent = late && money.absent && money.absent.length > 0;
   const spl = (money.spl || []).length > 0;
@@ -180,10 +181,11 @@ function MoneyCard({ block, pxDate, load, late = false }) {
           )}
         </div>
       )}
-      {/* say-why 26 (Jack, 2026-12-13): 오늘 left out, said in its place (home.js dayWhy: a dollar-priced holding, or one with no change
-          today or added by name). Not on an older close (nothing labelled 오늘 then) and not for a reason neither line names */}
-      {money.ok && !money.day && money.dayWhy && !late && (money.dayWhy === "usd" ? H.dayUsd : H.dayNoD1) && (
-        <Note data-ui-v2="home-day-why" data-why={money.dayWhy}>{money.dayWhy === "usd" ? H.dayUsd : H.dayNoD1}</Note>
+      {/* say-why 26 (Jack, 2026-12-13): 오늘 left out, said in its place (home.js dayWhy: a holding with no change today or added by
+          name, and nothing else keeping 오늘 out; with a dollar-priced holding no line, as on main: #248 review B2). Not on an older
+          close (nothing labelled 오늘 then) */}
+      {money.ok && !money.day && money.dayWhy === "d1" && !late && H.dayNoD1 && (
+        <Note data-ui-v2="home-day-why" data-why={money.dayWhy}>{H.dayNoD1}</Note>
       )}
       {/* say-why 38 (Jack, 2026-12-13): no value today because a held stock in today's data has no price (track.deckMoney why "price",
           noPx): the card stays, with his line in the value's place, naming them */}
