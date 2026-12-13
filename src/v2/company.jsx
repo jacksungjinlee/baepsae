@@ -322,9 +322,10 @@ function Header({ load, s }) {
           the price date in the header, so the won line never reads as that day's rate */}
       {won && fxDateLine(load, s) && <div data-ui-v2="co-fx" data-fx-date={load.data.fxDate} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{fxDateLine(load, s)}</div>}
       {/* 과거 주가 기록 오류 (data.json pxBad, Jack 2026-11-14): no 52주 bar; Jack's line in its place, once on the page (every tab) */}
-      {/* say-why 43 (Jack, 2026-12-13): no bar because the 52-week record is too short (company.js rangeShortOf): his line in its place */}
+      {/* say-why 43 (Jack, 2026-12-13): no bar because the 52-week record is too short (company.js rangeShortOf): his line in its place.
+          Never for a stock the pipeline marked (pxBad · spNo, fix.pxBadFor): its blank range has another reason */}
       {pxBadFullFor(s, load.coByT.get(s.t) || null) ? <PxBadNote s={s} co={load.coByT.get(s.t) || null} style={{ marginTop: SPACE(3) }} />
-        : rangeShortOf(s) && C.co.rangeShort ? <Note data-ui-v2="co-range-short" style={{ marginTop: SPACE(3) }}>{C.co.rangeShort}</Note> : <RangeBar s={s} />}
+        : rangeShortOf(s) && !pxBadFor(s, load.coByT.get(s.t) || null) && C.co.rangeShort ? <Note data-ui-v2="co-range-short" style={{ marginTop: SPACE(3) }}>{C.co.rangeShort}</Note> : <RangeBar s={s} />}
       {/* say-why 22 (Jack, design chat 2026-11-08): a 우선주 page has no company numbers of its own; one line under the header, every tab */}
       <PrefNote s={s} style={{ marginTop: SPACE(3) }} />
     </section>

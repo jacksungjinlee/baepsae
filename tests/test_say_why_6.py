@@ -176,21 +176,26 @@ const short = page('005930', mk(d));
 const d2 = clone(DATA); const z2 = d2.stocks.find((s) => s.t === '005930'); z2.lo = z2.price; z2.hi = z2.price; z2.noTrade = true; delete z2.pxd;
 const halted = page('005930', mk(d2));
 const plain = page('005930');
+// a stock the pipeline marked (pxBad, here a partial mark that leaves the range to the page): never this line
+const d3 = clone(DATA); const z3 = d3.stocks.find((s) => s.t === '005930'); z3.lo = null; z3.hi = null; z3.pxBad = PXD; z3.pxBadF = ['vol', 'beta'];
+const marked = page('005930', mk(d3));
 const head = (html) => { const i = html.indexOf('data-ui-v2="co-head"'); return html.slice(i, html.indexOf('data-ui-v2="co-tabs"', i)); };
 out = { unit, short: [tagged(short, 'co-range-short'), ui(short, 'co-range'), tagged(head(short), 'co-range-short').length],
   halted: [ui(halted, 'co-range-short'), ui(halted, 'co-range'), count(halted, '거래 없음')], plain: [ui(plain, 'co-range-short'), ui(plain, 'co-range')],
-  css: css(short, 'co-range-short') };
+  marked: [ui(marked, 'co-range-short'), ui(marked, 'co-range'), K.rangeShortOf(z3)], css: css(short, 'co-range-short') };
 """)
     # a short record: lo/hi missing or equal, a price, a trade today (KR or US); never a halted stock, never without a price
     assert got["unit"] == [False, True, True, True, False, False, True, True, False], got["unit"]
     assert got["short"] == [[RANGE], 0, 1], got["short"]             # once, in the header, in the bar's place
     assert got["halted"][0] == 0 and got["halted"][1] == 0 and got["halted"][2] >= 1, got["halted"]
     assert got["plain"] == [0, 1], got["plain"]
+    assert got["marked"] == [0, 0, True], got["marked"]                # rangeShortOf alone would say yes: the header's mark check says no
     small_ok(got["css"])
     src = read("src/v2/company.jsx")
     head = src.split("function Header(", 1)[1].split("\n}\n", 1)[0]
     # the pipeline's own blanking line (pxBad · spNo) comes first; this line only where the bar would be
     assert head.index("pxBadFullFor(") < head.index("rangeShortOf(s)") < head.index("<RangeBar s={s} />")
+    assert "rangeShortOf(s) && !pxBadFor(s, load.coByT.get(s.t) || null) && C.co.rangeShort" in head
 
 
 def test_the_loss_two_years_ago_is_said_under_the_amount():

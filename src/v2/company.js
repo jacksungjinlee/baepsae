@@ -73,8 +73,8 @@ export const opLossAgoOf = (r) => !!r && r.rule !== "na" && r.rule !== "loss" &&
 
 // say-why 43 (Jack, 2026-12-13): the header's 52주 bar is not drawn because the record is too short: a price, but no 52-week low
 // and high, or the two equal (a listing's first day). Not for a stock with no trade on the price date (engine.noTradeOf: its
-// "거래 없음" line is there, and a year without trades leaves a flat range for another reason than a short record). The
-// pipeline's own blanking (pxBad · spNo, its full line) is decided before this (company.jsx Header).
+// "거래 없음" line is there, and a year without trades leaves a flat range for another reason than a short record). A stock the
+// pipeline marked (pxBad · spNo: fix.pxBadFor) never gets it either: company.jsx Header checks that (and shows the full line first).
 export function rangeShortOf(s) {
   if (!s || typeof s.price !== "number" || !Number.isFinite(s.price)) return false;
   if (typeof s.lo === "number" && typeof s.hi === "number" && s.hi > s.lo) return false;
