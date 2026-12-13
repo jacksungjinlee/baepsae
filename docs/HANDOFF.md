@@ -14,7 +14,7 @@ dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and
 out) is no.**
 
 **Share-count follow-up (지금 가진 주식 수를 알려 주세요; Jack's 12-07 idea, approved wording in his 12-13 answers section 5; branch
-`claude/v2-share-count-ask`, 2026-12-14, PR #(PR), draft; 2.0 screens + store + tests, no gate change; waits for Jack on two
+`claude/v2-share-count-ask`, 2026-12-14, PR #244, draft; 2.0 screens + store + tests, no gate change; waits for Jack on two
 labels):** a 2.0 holding bought before a share-count change DART has not confirmed is left out of the totals with #213's line (#223).
 When the change is one the question fits, 포트폴리오 now asks under that holding for the count the broker app shows now (Jack's card,
 word for word). On 이 수로 계산하기 the count is kept with the portfolio's records (`counts` in the store; the rule is in
