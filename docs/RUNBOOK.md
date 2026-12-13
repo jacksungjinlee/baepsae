@@ -4118,10 +4118,10 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     제2회차 전환사채 at 1,428원 (전환청구권행사 20201202900368, [기재정정] 20201207900544, and 20211213900471; the last, 140,056
     shares, is the bond's remainder), which do not change existing holders' counts. OpenDART's 주요사항보고서 list (type B) for
     2019-10-19 ~ 2026-12-13 has no 무상증자, 유상증자, 감자 or 합병 decision, and its exchange-filing list (type I) for the same
-    dates has no split, merge or stock-dividend decision. Daum shows one other base shift, 0.19% on 2024-12-13 with no share change:
-    Daum's own close for 12-12 (1,574) differs from Yahoo's (1,571 = the base). 900270's increases between and after the merges
+    dates has no split, merge or stock-dividend decision. Daum shows one other base shift, 0.19% on 2024-12-13, with no share change
+    and no filing behind it (Daum's own close for 12-12 is 1,574; a Yahoo close of 1,571 was read but not saved). 900270's increases between and after the merges
     (07-03, 09-04, 09-23, 10-15, 10-30) are bond conversions and 제3자배정 issues (only the new holders' counts change); Daum's
-    11-10 base shift is again Daum's close (Yahoo's 11-09 close 1,754 = the base). **A third merge is decided but has not
+    11-10 base shift likewise has no share change and no filing behind it (a Yahoo 11-09 close of 1,754 was read but not saved). **A third merge is decided but has not
     happened:** 2:1 주식병합결정 20261209900261 (meeting 2026-12-24, halt 2027-01-07 ~ 02-03, listing 2027-02-04). It is not a row;
     when it lists, the daily run finds it as a market candidate and asks DART (its per-share capital 6,220 → 12,440 is exactly ×2,
     so the reader should read it; if it lands in `nofile`, it gets this check). 900270's two events are inside the 3-year window:
