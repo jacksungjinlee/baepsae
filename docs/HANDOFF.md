@@ -13,6 +13,25 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**주식배당 converted by the filing's exact ratio (12c, branch `claude/kr-stock-dividend`, #243, merged 2026-12-14 with both switches OFF; `fetch_data.py`,
+`validate_data.py`, new `data/kr_sdiv_seed.csv`, `src/v2/splitline.js` + `records.jsx`, tests, RUNBOOK; waits on Jack's Q1 and Q2):** about
+280 주식배당 since 2016 (셀트리온 ×1.05 a year, DI동일, 메디톡스 …) were on no list, so 2.0 counted a holding bought before one at the old
+share number with no line. Now each becomes a row r = 1 + x (x = 1주당 배당주식수 as filed) on its 배당락 day, with a receipt the gate
+re-checks (filing numbers tie out, the 배당락 base drop = the filing's m, the new shares listed = the filing's count). Past events come from
+the seed (280 events in 93 stocks, each filing read from DART once, no daily DART); new ones from the list files' base resets, asked on
+DART inside the 무상증자 budget (at most 30 calls a run, only what the big 무상증자 and 12b's scan leave of the 100, same 600 s; a
+trigger the budget can't reach waits in `splitsKr.sdiv.wq`, as the list files show it for only 19 trading days), converted once
+their new shares list (about April for a December one). 18 events stay without a row (listed in the PR; 12a "no": not put on the hold list).
+HLB 2022, 도이치모터스 2020 and 위즈코프 2017 leave the hold list and convert. **Waiting on Jack:** Q1 the line `rec.sdiv` (null until then,
+so a converted 주식배당 shows no line: the split and 무상증자 lines never show for it) and Q2 (category 2) the splits gate row accepting
+an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple fractions). **Both switches (`KR_SDIV_ROWS_ON`,
+`KR_SDIV_EXACT_ON`, in `validate_data.py`) ship OFF** (#243 review B1): merged as is, no 주식배당 row publishes and the daily output equals
+main's except `splitsKr.sdiv` (the decisions keep being read and kept). Jack's yes to Q1 turns on `KR_SDIV_ROWS_ON` with the line, his
+yes to Q2 `KR_SDIV_EXACT_ON`; without Q2 only simple ratios such as ×1.05 publish. Once rows have published, turning a switch off is not
+a clean undo: 2.0 has stored them in users' portfolios; each needs a `SPLIT_OVERRIDES` None line (RUNBOOK '주식배당' → Switches). A new
+split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:**
+the `dry_run`, merge with the switches off, then Jack's answers to Q1 and Q2 (a one-line PR each, plus the line for Q1).
+
 **1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
 RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
 dry run 49152438277 judged one more event that had been waiting for DART ("이 실행이 새로 판정 1건") and would put it in `nofile` at the
@@ -23,7 +42,7 @@ nothing else on the day, so it is a `KR_SPLIT_OVERRIDES` row with evidence. **La
 and no 2026 split, merge or stock-dividend filing. **Users see:** a 2.0 holding bought before 2018-05-02 is converted (10 → 50) and
 counted instead of left out. Rebuilt offline from the 12-12 publish: `splits` 440 → 441, `hold` 979 → 978, `wait` 298 → 297, `nofile`
 unchanged (5), no stock entry differs; gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 37 rows. DART: 11
-OpenDART calls. **Next:** any further event a DART-on run moves into `nofile` gets the same hand check; 나노 187790 waits for Jack's
+OpenDART calls. **Next:** any further event a DART-on run moves into `nofile` gets the same hand check (12-14 dry run 49164534390 judged three more: 흥국에프엔비 189980 2019-10-18, 900270 2026-03-20 and 2026-08-25 → batch 7); 나노 187790 waits for Jack's
 wording.
 
 **Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,

@@ -16,7 +16,7 @@ import { withRemoval, sellAllQty } from "./edit.js";
 import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
 import { splitsFor } from "./lots.js";
-import { bonusRows, splitLine } from "./splitline.js";
+import { bonusRows, sdivRows, splitLine } from "./splitline.js";
 import { spSaleOver } from "./spheld.js";
 import { SpDash } from "./fixnote.jsx";
 import {
@@ -97,6 +97,9 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
   // #205 (Jack, 2026-12-03, answer 8): a 무상증자 row of data.json splits is told by its receipt (splitsKr.rows, kind "bonus") and
   // gets its own line (splitline.js); every other split keeps the split or merge line
   const bonus = useMemo(() => bonusRows(load && load.status === "ok" ? load.data : null), [load]);
+  // 12c (2026-12-14): a 주식배당 row, told by its receipt (kind "sdiv"), never gets the split or 무상증자 line; its own line waits for Jack
+  const sdiv = useMemo(() => sdivRows(load && load.status === "ok" ? load.data : null), [load]);
+  const splitNotes = splits.map((s) => [s, splitLine(s, t, bonus, today, sdiv)]).filter(([, line]) => line);
   const del = (it) => {
     const r = withoutRecord(store.data, deck.id, it, today);
     if (!r.ok) { setRefused({ key: it.key, why: r.why }); setAsk(null); return; }
@@ -122,8 +125,8 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
         {/* a split correction in data.json changed this stock's share count during this visit (app.jsx: an "out" row took a
             stored split out or moved it to the corrected date) */}
         {store.splitFixed && store.splitFixed.has(`${deck.id}|${t}`) && <Note data-ui-v2="rec-split-fixed">{C.rec.splitFixed}</Note>}
-        {splits.map((s) => (
-          <Note key={s.date} data-ui-v2="rec-split">{splitLine(s, t, bonus, today)}</Note>
+        {splitNotes.map(([s, line]) => (
+          <Note key={s.date} data-ui-v2="rec-split">{line}</Note>
         ))}
         {items.length > 0 && (
           <ul data-ui-v2="rec-list" style={{ listStyle: "none", margin: `${SPACE(3)}px 0 0`, padding: 0 }}>
