@@ -10,7 +10,8 @@ Hold only if confirmed coverage is below a floor; set it from last week's 06:40 
 - 같은 날 다시 발행: already_published.py 는 확인 못 한 종가가 남은 2차 출처 날 뒤의 실행을 멈추지 않아요. 한국 · 미국 기준일이 같은 실행은 더
   나을 때만 발행해요 (확인이 더 많고 지난 발행본이 그 날짜 종가로 실은 종목을 하나도 잃지 않았을 때 — fetch_data.kr_same_day_reuse 가 그 종가를
   다시 써요). 관문의 '직전 발행본과 비교하는 줄' 은 같은 날 다시 발행을 그대로 통과해요 (줄은 그대로).
-- 워크플로: 판단은 한 단계 (hold) 에서 한 번, 보류면 발행 두 단계만 건너뛰어요 (커밋 · data 브랜치 푸시 · 배포 없음), 실행은 초록 (감시에는 중립).
+- 워크플로: 판단은 한 단계 (hold) 에서 한 번, 보류면 발행 단계만 건너뛰어요 (data 브랜치 푸시 · 배포 없음 · v17.6 3b 전에는 main 커밋도),
+  실행은 초록 (감시에는 중립). 3b 부터 지난 발행본은 실행 처음에 받은 data 브랜치 끝의 커밋 ($RUNNER_TEMP/prev-data.sha · 관문과 같은 커밋).
 - fetch_data 의 진짜 집계 길로 만든 기록을 그대로 읽어요 (계약 시험 · 코넥스 단계 포함 · 같은 날 다시 쓰기 포함).
 """
 import copy
@@ -39,7 +40,7 @@ WF = os.path.join(ROOT, ".github", "workflows", "update-data.yml")
 KST = dt.timezone(dt.timedelta(hours=9))
 FB, LISTING = P.PX_SRC_FB, "listing"
 HOLD_STEP = "발행 판단 (2차 출처 날 확인 비율 바닥 · 같은 날 다시 발행은 더 나을 때만)"
-PUBLISH = ("커밋 & 푸시", "data 브랜치에 올리기")
+PUBLISH = ("data 브랜치에 올리기",)                 # v17.6 3b: '커밋 & 푸시' (main 에 데이터 커밋) 는 없어요
 GATE = "발행 관문 (validate_data.py)"
 IF_PUBLISH = "${{ !inputs.dry_run && steps.hold.outputs.hold != 'true' }}"
 
@@ -622,8 +623,9 @@ def test_the_decision_is_made_once_before_the_gate_and_runs_on_every_run():
     st = update_steps()
     n = names(st)
     i_fetch, i_save, i_hold, i_gate = n.index("데이터 수집"), n.index("DART 캐시 저장"), n.index(HOLD_STEP), n.index(GATE)
-    i_main, i_data = n.index(PUBLISH[0]), n.index(PUBLISH[1])
-    assert i_fetch < i_save < i_hold < i_gate < i_main < i_data == len(st) - 1
+    assert "커밋 & 푸시" not in n
+    i_data = n.index(PUBLISH[0])
+    assert i_fetch < i_save < i_hold < i_gate < i_data == len(st) - 1
     hold = st[i_hold]
     assert hold["id"] == "hold"
     for k in ("if", "env", "continue-on-error", "timeout-minutes"):
@@ -640,7 +642,7 @@ def test_the_decision_is_made_once_before_the_gate_and_runs_on_every_run():
     assert set(mark) == {"name", "if", "run"} and mark["run"].startswith("echo ")       # 표시만 해요 (토큰 · 쓰기 없음)
 
 
-def test_a_hold_skips_exactly_the_commit_and_the_data_branch_push():
+def test_a_hold_skips_exactly_the_data_branch_push():
     st = update_steps()
     by = dict(zip(names(st), st))
     for name in PUBLISH:
@@ -667,35 +669,52 @@ def fake_bin(tmp_path, py_body, git_ok=True):
     return bin_
 
 
-def run_hold_step(tmp_path, py_body, env=None, git_ok=True):
+PIN = "ab" * 20                                      # '직전 발행본 받기' 가 적은 data 브랜치 끝 (v17.6 3b · 가짜)
+
+
+def run_hold_step(tmp_path, py_body, env=None, git_ok=True, prev=PIN):
+    """발행 판단 단계의 bash 를 가짜 python · git 으로. prev: $RUNNER_TEMP/prev-data.sha 에 적을 것 (None 이면 파일 없음)."""
     run = next(s for s in update_steps() if s.get("name") == HOLD_STEP)["run"]
     bin_ = fake_bin(tmp_path, py_body, git_ok)
     out = tmp_path / "out.txt"
     out.write_text("")
     (tmp_path / "calls.txt").write_text("")
-    e = {"PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out), "BOOTSTRAP": "", "PREV_REF": "", **(env or {})}
+    pin = tmp_path / "prev-data.sha"
+    if pin.exists():
+        pin.unlink()
+    if prev is not None:
+        pin.write_text(prev + "\n")
+    e = {"PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out), "BOOTSTRAP": "", "PREV_REF": "", "RUNNER_TEMP": str(tmp_path),
+         **(env or {})}
     r = subprocess.run(["bash", "-e", "-c", run], cwd=tmp_path, env=e, capture_output=True, text=True)
     return r, out.read_text().split(), (tmp_path / "calls.txt").read_text()
 
 
 def test_hold_step_bash_passes_the_gate_inputs_and_fails_open(tmp_path):
+    """v17.6 3b: 지난 발행본은 '직전 발행본 받기' 가 적은 커밋 하나 ($RUNNER_TEMP/prev-data.sha) — 관문과 같은 커밋이에요. 단계는 git 으로 따로
+    받지 않아요 (예전: PREV_REF 를 fetch · 못 받으면 --no-prev). 'none' (bootstrap · data 브랜치 없음) 이면 --no-prev, 기록이 없으면 단계가 멈춰요."""
     ok = 'echo "hold=true" >> "$GITHUB_OUTPUT"\n'
     r, out, calls = run_hold_step(tmp_path, ok)
-    assert r.returncode == 0 and out == ["hold=true"] and calls.strip() == "tools/publish_hold.py"
+    assert r.returncode == 0 and out == ["hold=true"] and calls.strip() == f"tools/publish_hold.py --prev-ref {PIN}"
     r, out, calls = run_hold_step(tmp_path, ok, {"BOOTSTRAP": "true"})
-    assert r.returncode == 0 and calls.strip() == "tools/publish_hold.py --bootstrap"
-    r, out, calls = run_hold_step(tmp_path, ok, {"PREV_REF": "abc123"})
-    assert "git fetch --depth=1 origin abc123" in calls and "tools/publish_hold.py --prev-ref FETCH_HEAD" in calls
-    r, out, calls = run_hold_step(tmp_path, ok, {"PREV_REF": "abc123"}, git_ok=False)
-    assert r.returncode == 0 and "tools/publish_hold.py --no-prev" in calls and "받지 못했어요" in r.stdout
+    assert r.returncode == 0 and calls.strip() == f"tools/publish_hold.py --bootstrap --prev-ref {PIN}"
+    r, out, calls = run_hold_step(tmp_path, ok, {"BOOTSTRAP": "true"}, prev="none")
+    assert r.returncode == 0 and calls.strip() == "tools/publish_hold.py --bootstrap --no-prev"
+    r, out, calls = run_hold_step(tmp_path, ok, {"PREV_REF": "abc123"})          # 시험 실행의 prev_ref 는 '직전 발행본 받기' 가 이미 받아 적었어요
+    assert r.returncode == 0 and calls.strip() == f"tools/publish_hold.py --prev-ref {PIN}"
+    r, out, calls = run_hold_step(tmp_path, ok, prev=None)                        # 기록이 없으면 판단 없이 멈춰요 (발행 · 관문도 건너뛰어요)
+    assert r.returncode != 0 and calls.strip() == "" and out == []
+    for _, _, c in (run_hold_step(tmp_path, ok), run_hold_step(tmp_path, ok, prev="none")):
+        assert "git " not in c                                                     # 단계는 git 을 부르지 않아요
     r, out, calls = run_hold_step(tmp_path, "exit 1\n")
     assert r.returncode == 0 and out == ["hold=false"] and "!! 발행 판단이 오류로 멈췄어요" in r.stdout
     assert "::warning title=발행 판단 확인 못 함 (보류 없이 판단)::" in r.stdout
 
 
 def test_hold_step_end_to_end_with_the_real_script_and_git(tmp_path):
-    """단계의 bash 를 진짜 publish_hold.py · git 으로: 지난 발행본은 사이트의 발행본 = origin 의 data 브랜치 data.json (#161 리뷰 3차 B-M1 ·
-    already_published.read_published 와 같은 길), 오늘 것은 작업 폴더의 data.json. main HEAD 는 같은 날인지 · 다 올랐는지 볼 때만."""
+    """단계의 bash 를 진짜 publish_hold.py · git 으로 (v17.6 3b): 지난 발행본은 실행 처음에 받은 data 브랜치 끝의 커밋 (prev-data.sha · 관문과 같은
+    커밋), 오늘 것은 작업 폴더의 data.json. main 에는 데이터가 없어요 — main 의 HEAD 는 보지 않아요 (예전 #161 리뷰 3차 B-M1 의 main HEAD 확인은
+    main 에 데이터를 커밋하던 때의 것이에요)."""
     repo, origin = tmp_path / "repo", tmp_path / "origin.git"
     repo.mkdir()
     genv = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x",
@@ -704,11 +723,18 @@ def test_hold_step_end_to_end_with_the_real_script_and_git(tmp_path):
     def git(*cmd, cwd=repo):
         return subprocess.run(["git", *cmd], cwd=cwd, env=genv, check=True, capture_output=True, text=True)
     morning = dict(pub(kr=KR5, own=["100060"], others=US2, conf=2716, noYahoo=30), publishedAt="2026-11-21T06:40:00+09:00")   # 06:40 발행본
-    (repo / "data.json").write_text(json.dumps(morning))
     git("init", "-q", "--bare", str(origin), cwd=tmp_path)
-    for cmd in (["init", "-q"], ["add", "data.json"], ["commit", "-q", "-m", "prev"], ["remote", "add", "origin", str(origin)],
-                ["push", "-q", "origin", "HEAD:refs/heads/main"], ["push", "-q", "origin", "HEAD:refs/heads/data"]):
+    (repo / "README.md").write_text("code\n")
+    for cmd in (["init", "-q"], ["add", "README.md"], ["commit", "-q", "-m", "code"], ["remote", "add", "origin", str(origin)],
+                ["push", "-q", "origin", "HEAD:refs/heads/main"]):
         git(*cmd)
+    blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=repo, env=genv, input=json.dumps(morning), capture_output=True,
+                          text=True, check=True).stdout.strip()
+    tree = subprocess.run(["git", "mktree"], cwd=repo, env=genv, input=f"100644 blob {blob}\tdata.json\n", capture_output=True, text=True,
+                          check=True).stdout.strip()
+    pin = git("commit-tree", tree, "-m", "06:40 발행").stdout.strip()
+    git("push", "-q", "origin", f"{pin}:refs/heads/data")
+    assert subprocess.run(["git", "cat-file", "-e", "HEAD:data.json"], cwd=repo, env=genv).returncode != 0     # main 에는 데이터가 없어요
     run = next(s for s in update_steps() if s.get("name") == HOLD_STEP)["run"]
     bin_ = tmp_path / "bin"
     bin_.mkdir()
@@ -716,12 +742,16 @@ def test_hold_step_end_to_end_with_the_real_script_and_git(tmp_path):
     py.write_text(f'#!/bin/bash\n[ "$1" = "tools/publish_hold.py" ] || exit 9\nshift\n'
                   f'exec "{sys.executable}" "{os.path.join(ROOT, "tools", "publish_hold.py")}" "$@"\n')
     py.chmod(py.stat().st_mode | stat.S_IEXEC)
+    rt = tmp_path / "rt"
+    rt.mkdir()
 
-    def step(cur):
+    def step(cur, prev=pin):
         (repo / "data.json").write_text(json.dumps(cur))
+        (rt / "prev-data.sha").write_text(prev + "\n")
         out = tmp_path / "out.txt"
         out.write_text("")
-        e = {**genv, "PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out), "BOOTSTRAP": "", "PREV_REF": "", "DRY_RUN": ""}
+        e = {**genv, "PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out), "BOOTSTRAP": "", "PREV_REF": "", "DRY_RUN": "",
+             "RUNNER_TEMP": str(rt)}
         e.pop("GITHUB_ACTIONS", None)
         e.pop("GITHUB_STEP_SUMMARY", None)
         r = subprocess.run(["bash", "-e", "-c", run], cwd=repo, env=e, capture_output=True, text=True)
@@ -736,32 +766,33 @@ def test_hold_step_end_to_end_with_the_real_script_and_git(tmp_path):
         assert r.returncode == 0, r.stderr
         assert lines[-1] == want and f"kind={kind}" in lines, (cur["pxDate"], r.stdout, r.stderr)
         assert ("neutral=true" in lines) is (kind in ("floor", "loss")), lines                # 표시 단계: 감시에 중립인 보류만
-        assert "data 브랜치의 data.json (한국 2026-11-20" in r.stdout                           # 사이트의 발행본과 비교했어요
-    # B-M1: 지난 발행의 'data 브랜치에 올리기' 가 실패해 main HEAD (10:53 발행본) 가 data 브랜치 (06:40) 보다 앞서요 — 같은 것을 다시 받은 실행은
-    # '같은 날 · 더 낫지 않음' 으로 보류하지 않고 발행해 data 브랜치를 고쳐요 (예전: main HEAD 와 비교해 건강한 보류 → 경보가 닫히고 사이트는 뒤)
+        if kind != "floor":                                                              # 바닥 보류는 비교 전에 끝나요
+            assert f"git {pin}:data.json" in r.stdout, r.stdout                                  # 처음에 받은 data 브랜치 끝과 비교했어요
+        assert "data 브랜치의 data.json" not in r.stdout                                        # 단계가 data 브랜치를 따로 읽지 않아요
+    # 그사이 data 브랜치 끝이 바뀌어도 (다른 실행 · 손으로 되돌림) 이 실행은 처음에 받은 커밋과 비교해요 — 관문과 같은 커밋 (올릴 때는
+    # tools/push_data_branch.sh 가 끝이 그 커밋 그대로인지 봐요)
     noon = dict(pub(kr=KR5 + ["100060"], others=US2, conf=2720, noYahoo=26), publishedAt="2026-11-21T10:53:00+09:00")
-    (repo / "data.json").write_text(json.dumps(noon))
-    git("commit", "-q", "-am", "10:53 발행 (main 에만)")
+    blob2 = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=repo, env=genv, input=json.dumps(noon), capture_output=True,
+                           text=True, check=True).stdout.strip()
+    tree2 = subprocess.run(["git", "mktree"], cwd=repo, env=genv, input=f"100644 blob {blob2}\tdata.json\n", capture_output=True, text=True,
+                           check=True).stdout.strip()
+    git("push", "-q", "origin", f"{git('commit-tree', tree2, '-p', pin, '-m', '10:53').stdout.strip()}:refs/heads/data")
     r, lines = step(morning)
-    assert r.returncode == 0 and lines[-1] == "hold=false" and "kind=publish" in lines, (r.stdout, r.stderr)
-    assert "지난 발행이 data 브랜치에 다 오르지 못했어요" in r.stdout
-    # data 브랜치를 읽지 못했는데 main HEAD 와 같은 한국 기준일 → 판단할 수 없는 같은 날 실행: 발행하지 않고 단계가 실패해요 (빨간 실행)
-    git("remote", "set-url", "origin", str(tmp_path / "없는 곳.git"))
-    r, lines = step(noon)
-    assert r.returncode != 0 and lines[-1] == "hold=true" and "kind=stop" in lines and "neutral=false" in lines, (r.stdout, r.stderr)
-    assert "발행하지 않고 이 실행을 실패로 끝내요" in r.stdout
-    # 같은 상황인데 새 날 (main HEAD 보다 새 한국 기준일): 예전처럼 바닥만 보고 보류 없이 (크게)
-    r, lines = step(pub(px="2026-11-21", us="2026-11-21", kr=KR5, others=US2))
-    assert r.returncode == 0 and lines[-1] == "hold=false", (r.stdout, r.stderr)
+    assert r.returncode == 0 and lines[-1] == "hold=true" and "kind=same" in lines, (r.stdout, r.stderr)
+    assert f"git {pin}:data.json" in r.stdout and "data 브랜치에 다 오르지 못했어요" not in r.stdout
+    # 적힌 커밋을 읽지 못하면 (있을 수 없는 일 · 받은 커밋이에요) 바닥만 보고 보류하지 않아요 — 관문이 같은 커밋을 읽지 못해 '직전 발행본 읽기'
+    # 에서 멈춰요 (영수증 없음 → 발행 없음 · 빨간 실행)
+    r, lines = step(noon, prev="cd" * 20)
+    assert r.returncode == 0 and lines[-1] == "hold=false" and "바닥만 봐요" in r.stdout, (r.stdout, r.stderr)
     log = subprocess.run(["git", "log", "--oneline"], cwd=repo, env=genv, capture_output=True, text=True).stdout
-    assert len(log.strip().splitlines()) == 2                                     # 단계는 커밋하지 않아요
+    assert len(log.strip().splitlines()) == 1                                     # 단계는 커밋하지 않아요
 
 
 # ── 9. 발행하지 않은 실행은 발행이 아니에요: 배포 · 감시 ─────────────
 def held_jobs(mark="success"):
     """매일 실행의 job 결과 모양: 발행 판단 → 표시 단계 (mark: success = 감시에 중립인 보류 · skipped = 같은 날 · 더 낫지 않음 · None = 표시 단계 전 실행)."""
     st = [{"name": HOLD_STEP, "conclusion": "success"}] + ([{"name": W.HOLD_MARK, "conclusion": mark}] if mark else [])
-    st += [{"name": GATE, "conclusion": "success"}, {"name": PUBLISH[0], "conclusion": "skipped"}, {"name": PUBLISH[1], "conclusion": "skipped"}]
+    st += [{"name": GATE, "conclusion": "success"}, {"name": PUBLISH[0], "conclusion": "skipped"}]
     return [{"name": "check", "conclusion": "success", "steps": [{"name": "x", "conclusion": "success"}]},
             {"name": "update", "conclusion": "success", "steps": st}]
 

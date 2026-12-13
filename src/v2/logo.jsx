@@ -1,7 +1,7 @@
 // ================= Company marks (v19.1a Part G; logos v19.3a, docs/tasks/v19.3-portfolio-pictures-accounts.md Part J) =====
 // Wherever 2.0 lists a company (the company page, 종목, 포트폴리오, 홈, 거래대금 상위, 왜 움직였나) it shows this mark.
 // Every company first shows the fallback: a rounded square in one of ten fixed colours (company.js markColor, by the code)
-// with the first letter of the name in white. The letter is drawn by CSS from data-initial (src/v2/template.html): a
+// with the first letter of the name in white (the navy one lifts to #46566F in dark mode, Jack 2026-12-13: tokens.js markTile). The letter is drawn by CSS from data-initial (src/v2/template.html): a
 // decoration, not text (aria-hidden). Never a grey placeholder, never a broken image, never a layout jump.
 //
 // Logos (v19.3a): our own files, on this site only (logos/, from the logos branch; no other site is ever asked). The live
@@ -11,7 +11,7 @@
 // no timer: a picture below the fold simply loads when it is scrolled to. On any failure (no index, no entry, a file
 // that does not load) the letter mark stays, and the console counts them.
 import React, { useEffect, useState, useSyncExternalStore } from "react";
-import { FONT, WEIGHT } from "../ui/tokens.js";
+import { FONT, WEIGHT, markTile } from "../ui/tokens.js";
 import { markColor, markLetter } from "./company.js";
 
 export const LOGO_FILE_RX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,23}\.(webp|png)$/;   // a plain file name in logos/, nothing else
@@ -97,7 +97,7 @@ export function CoMark({ s, t, name, size = 36 }) {
   const box = { width: size, height: size, borderRadius: Math.round(size * 0.28), flexShrink: 0, position: "relative", overflow: "hidden" };
   return (
     <span data-ui-v2="co-mark" data-t={code} data-logo={logo} aria-hidden="true" style={box}>
-      <span data-initial={markLetter(nk, code)} style={{ position: "absolute", inset: 0, background: markColor(code), color: "#FFFFFF",
+      <span data-initial={markLetter(nk, code)} style={{ position: "absolute", inset: 0, background: markTile(markColor(code)), color: "#FFFFFF",
         display: "flex", alignItems: "center", justifyContent: "center", fontFamily: FONT, fontWeight: WEIGHT.heavy,
         fontSize: Math.round(size * 0.44), lineHeight: 1, letterSpacing: 0 }} />
       {src && state !== "gone" && (

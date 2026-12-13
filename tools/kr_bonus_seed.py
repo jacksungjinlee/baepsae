@@ -24,6 +24,9 @@
 --data: 발행본의 data.json 하나 이상 (국내 종목 코드 · asOf · pxDate · 읽기만 · 여럿이면 국내 종목의 합집합 — 시가총액 경계의 종목이 날마다 들고 나서
 요 · 1차 리뷰 6a) · --end: 권리락 날의 끝 (data/kr_bonus_seed.csv 의 첫날 앞날 · 두 파일은 겹치면 안 돼요 — 파이프라인이 겹친 줄을 보면 뒤 파일을
 받지 않아요).
+작은 무상증자 (2026-12-13 Jack 답 12b · --small): 공시 목록 CSV (code,date,list_date,rcept_no — DART 무상증자 결정이 말하는 권리락 날 · 상장일 · 접수번호)
+의 두 날마다 다음 일별 시세로 후보를 만들어 data/kr_bonus_seed_small.csv (열째 칸 rcept_no) 를 써요 (kr_bonus_small_at · 하나라도 만들지 못하면 쓰지 않아요):
+  python tools/kr_bonus_seed.py --small RECEIPTS.csv --cache DIR/daum --out data/kr_bonus_seed_small.csv
 종료 코드: 0 썼어요 · 2 멈췄어요 (쓰지 않았어요) · 1 쓰는 법이 틀렸어요.
 """
 import argparse
@@ -230,15 +233,18 @@ def _num(v):
 
 
 def seed_line(c):
-    """후보 → 시드 파일 한 줄 (KR_BONUS_SEED_HEAD 의 아홉 칸 · kr_bonus_row_of)."""
+    """후보 → 시드 파일 한 줄 (KR_BONUS_SEED_HEAD 의 아홉 칸 · 작은 무상증자 후보 (sm) 는 열째 칸 접수번호 · kr_bonus_row_of)."""
     return ",".join(_num(v) for v in F.kr_bonus_row_of(c))
 
 
-def write_seed(path, cands, head):
-    """시드 파일을 써요: 머리말 (head: '#' 줄들) · KR_BONUS_SEED_HEAD · 줄 (종목 · 날짜 순). 임시 파일을 load_kr_bonus_seed 로 다시 읽어 (종목, 권리락 날)
-    이 같을 때만 제자리에 놓아요 → 다시 읽은 후보 수. 다르면 RuntimeError (쓰지 않아요)."""
+def write_seed(path, cands, head, small=False):
+    """시드 파일을 써요: 머리말 (head: '#' 줄들) · KR_BONUS_SEED_HEAD (small 이면 KR_BONUS_SEED_SMALL_HEAD) · 줄 (종목 · 날짜 순). 임시 파일을
+    load_kr_bonus_seed 로 다시 읽어 (종목, 권리락 날) 이 같을 때만 제자리에 놓아요 → 다시 읽은 후보 수. 다르면 RuntimeError (쓰지 않아요)."""
     cands = sorted(cands, key=lambda c: (c["t"], c["d"]))
-    body = [ln if ln.startswith("#") else "# " + ln for ln in head] + [F.KR_BONUS_SEED_HEAD] + [seed_line(c) for c in cands]
+    if any((c.get("sm") is not None) != small for c in cands):
+        raise RuntimeError("작은 무상증자 시드에는 접수번호 (sm) 가 있는 후보만 · 다른 시드에는 없는 후보만 써요")
+    body = ([ln if ln.startswith("#") else "# " + ln for ln in head] + [F.KR_BONUS_SEED_SMALL_HEAD if small else F.KR_BONUS_SEED_HEAD]
+            + [seed_line(c) for c in cands])
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write("\n".join(body) + "\n")
@@ -271,7 +277,89 @@ def build(got, codes, cal, start, end, far=None):
     return sorted(cands, key=lambda x: (x["t"], x["d"])), stats, miss, err
 
 
+SMALL_RC_HEAD = "code,date,list_date,rcept_no"
+
+
+def read_receipts(path):
+    """작은 무상증자의 공시 목록 (--small · 머리줄 SMALL_RC_HEAD: 종목 · 권리락 날 · 신주 상장일 · DART 무상증자 결정 접수번호) → [(코드, A, B, 접수번호)].
+    모양이 틀린 줄이 하나라도 있으면 RuntimeError (쓰지 않아요). 같은 (종목, 권리락 날) 이 두 번이어도 RuntimeError."""
+    with open(path, encoding="utf-8") as f:
+        lines = [ln.strip() for ln in f.read().splitlines() if ln.strip() and not ln.startswith("#")]
+    if not lines or lines[0] != SMALL_RC_HEAD:
+        raise RuntimeError(f"{os.path.basename(path)} 머리줄이 {SMALL_RC_HEAD} 가 아니에요")
+    out, seen = [], set()
+    for i, ln in enumerate(lines[1:], 2):
+        p = [x.strip() for x in ln.split(",")]
+        if len(p) != 4 or not (F.kr_split_code(p[0]) and F._kr_day(p[1]) and F._kr_day(p[2]) and p[1] < p[2] and F._RCPT.match(p[3])) or (p[0], p[1]) in seen:
+            raise RuntimeError(f"{os.path.basename(path)} {i}번째 줄: {ln[:60]}")
+        seen.add((p[0], p[1]))
+        out.append(tuple(p))
+    return out
+
+
+def small_cands(got, recs, cal):
+    """작은 무상증자 (2026-12-13 Jack 답 12b): 공시 목록의 두 날 (권리락 날 A · 상장일 B) 마다 다음 일별 시세로 후보 (kr_bonus_small_at · 파이프라인의
+    규칙 그대로 · 선 1.5% · 두 비가 ± 2% 안 · 접수번호가 그 사건 앞뒤) → (후보 [정렬], 만들지 못한 것 [(코드, A, B, 까닭)])."""
+    out, bad = [], []
+    for t, a, b, rc in recs:
+        if t not in got:
+            bad.append((t, a, b, "다음 일별 시세 없음"))
+            continue
+        c = F.kr_bonus_small_at(t, daum_seq(got[t], new_stats()), a, b, rc, "seed", cal=cal)
+        if c is None:
+            bad.append((t, a, b, "그 두 날의 시세가 작은 무상증자 규칙에 맞지 않거나 줄이 없어요"))
+        else:
+            out.append(c)
+    return sorted(out, key=lambda x: (x["t"], x["d"])), bad
+
+
+def main_small(a):
+    """--small: 작은 무상증자 시드 (data/kr_bonus_seed_small.csv · 열째 칸 rcept_no) 를 공시 목록 (--small 파일) 과 다음 일별 시세로 써요. 받지 못한 종목 ·
+    만들지 못한 줄이 하나라도 있으면 쓰지 않아요 (종료 코드 2)."""
+    recs = read_receipts(a.small)
+    codes = sorted({r[0] for r in recs})
+    today = F.today_kst()
+    rows = a.rows or rows_needed(min(r[1] for r in recs), today)
+    say(f"· 작은 무상증자 시드: 공시 {len(recs):,}건 · 종목 {len(codes):,} · 권리락 날 {min(r[1] for r in recs)} ~ {max(r[1] for r in recs)} · 종목마다 {rows:,}줄 한 번")
+    got, st = fetch_all([CAL_CODE] + [c for c in codes if c != CAL_CODE], a.cache, rows, pace=a.pace)
+    if st["stop"] or st["bad"] or st["dead"] or CAL_CODE not in got:
+        say(f"  !! 받지 못한 종목이 있어 시드를 쓰지 않아요: 다음에 없음 {st['dead']} · 받지 못함 {st['bad'][:10]} · 멈춤 {st['stop']}")
+        return 2
+    cal = sorted(d.isoformat() for d in F.daum_rows_by_day(got[CAL_CODE]))
+    cands, bad = small_cands(got, recs, cal)
+    if bad:
+        say(f"  !! 만들지 못한 줄 {len(bad):,} — 시드를 쓰지 않아요 (공시 목록을 고치세요): " + " · ".join(f"{t} {x} → {y} ({w})" for t, x, y, w in bad))
+        return 2
+    by_t = collections.Counter(c["t"] for c in cands)
+    head = [f"# 한국 작은 무상증자 후보 (회사 배율 10% 이하 · DART 무상증자 결정이 있는 것만 · 2026-12-13 Jack 답 12b) — {today.isoformat()} 에 tools/kr_bonus_seed.py "
+            "--small 로 한 번 읽었어요 (RUNBOOK '한국 주식 분할' 의 무상증자 · '작은 무상증자').",
+            "# 두 날 (권리락 날 date · 신주 상장일 list_date) 과 열째 칸 rcept_no 는 그 사건의 DART 무상증자 결정 (fricDecsn · 유무상증자는 pifricDecsn 의 무상 몫) 에서 "
+            "왔어요 (신주배정기준일의 권리락 날 · 상장예정일 · 접수번호). 시세는 다음(Daum) 일별 시세 (수정하지 않은 값 · 전일 종가 칸 = KRX 기준가 · 빈 칸은 종가 − "
+            "전일 대비) · 거래일은 삼성전자 005930 의 날짜.",
+            "# 규칙 = 파이프라인의 kr_bonus_small_at 그대로 (선 1.5% · 기준가의 비와 주식 수의 비가 ± 2% 안 · 접수번호의 날짜가 그 사건 앞뒤). 이 파일은 시세 후보일 "
+            "뿐이에요 — 줄은 매일 실행이 DART 무상증자 결정과 세 확인 (회사 배율 m 이 1.5% 넘게) 이 맞을 때만. 확인을 기다리는 동안 그 전에 산 보유 종목은 "
+            "예전처럼 옛 주식 수예요 (Jack 답 12a · 보유 종목 빼기 목록에 넣지 않아요).",
+            f"# 줄 {len(cands):,} · 종목 {len(by_t):,}. 다른 두 시드와 겹치는 (종목, 권리락 날) 이 있으면 파이프라인이 이 파일을 받지 않아요."]
+    n = write_seed(a.out, cands, head, small=True)
+    say(f"· 작은 무상증자 시드를 썼어요: {a.out} ({n:,}줄 · 종목 {len(by_t):,} · 다시 읽어 같아요)")
+    return 0
+
+
 def main(argv=None):
+    if argv is None:
+        argv = sys.argv[1:]
+    if "--small" in argv:
+        sp = argparse.ArgumentParser(description="한국 작은 무상증자 시드 (Jack 답 12b) 를 공시 목록과 다음 일별 시세로 써요")
+        sp.add_argument("--small", required=True, help=f"공시 목록 CSV ({SMALL_RC_HEAD})")
+        sp.add_argument("--cache", required=True, help="받은 응답을 둘 폴더 (저장소 밖)")
+        sp.add_argument("--out", required=True, help="쓸 시드 파일 (data/kr_bonus_seed_small.csv)")
+        sp.add_argument("--rows", type=int, default=None)
+        sp.add_argument("--pace", type=float, default=PACE_S)
+        a = sp.parse_args(argv)
+        if a.pace < PACE_S:
+            say(f"!! --pace 는 {PACE_S} 초 이상이어야 해요")
+            return 1
+        return main_small(a)
     ap = argparse.ArgumentParser(description="한국 무상증자 시드를 다음 일별 시세로 다시 만들어요 (파이프라인의 규칙 그대로)")
     ap.add_argument("--data", required=True, nargs="+", action="extend",
                     help="발행본의 data.json 하나 이상 (국내 종목 코드 · 읽기만 · 여럿이면 국내 종목의 합집합 · 맨 앞이 기준)")

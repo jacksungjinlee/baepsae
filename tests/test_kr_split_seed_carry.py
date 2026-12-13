@@ -23,8 +23,9 @@ import test_v196a_fxhist_splits as T196  # noqa: E402
 TODAY = dt.date(2026, 12, 9)
 PX = "2026-12-08"
 # 시드의 진짜 사건이 있는 종목 (고정 표 · 사람이 확인한 표 · 주식 수가 바뀌지 않은 사건의 종목이 아니에요): 000040 넷 (2026-07-28 은 가격 날짜 뒤 · late) ·
-# 000180 둘 · 000300 두 날로 짝지은 사건 하나 (주식 수의 날 2026-01-14 · 기준가의 날 2026-01-15) · 000440 하나. 1000x0 은 시드에 없는 시험 종목이에요
-CODES = ("000040", "000180", "000300", "000440")
+# 000180 둘 · 000300 두 날로 짝지은 사건 하나 (주식 수의 날 2026-01-14 · 기준가의 날 2026-01-15) · 000050 하나 (2026-12-13: 000440 의 사건이 사람이
+# 확인한 표에 들어가 (넷째 묶음) 같은 조건 (시드 한 줄 · 어느 표에도 없음 · odd 시드에 없음) 의 000050 으로 바꿨어요). 1000x0 은 시드에 없는 시험 종목이에요
+CODES = ("000040", "000180", "000300", "000050")
 PXD = {"000040": "2026-07-01"}
 MANUAL = sorted([t, d, "manual"] for t, d in F.KR_HOLD_MANUAL)
 SEED_PATH = F.KR_SPLIT_SEED_PATH                       # 진짜 시드 (시험이 경로를 바꾸기 전에)
@@ -135,7 +136,7 @@ def test_a_readable_seed_changes_nothing(log, monkeypatch):
     wait 중 시드에 없는 사건 · 그 종목의 다른 날 줄은 이어지지 않아요 — 예전 그대로)."""
     calls = []
     monkeypatch.setattr(F, "kr_hold_seed_carry", lambda *a: calls.append(a) or 1 / 0)
-    prev = {"splits": [], "splitsKr": {"hold": [["000440", "2019-01-02", "wait"], ["100010", "2025-05-05", "wait"], ["000180", "2016-05-11", "fail"]]}}
+    prev = {"splits": [], "splitsKr": {"hold": [["000050", "2019-01-02", "wait"], ["100010", "2025-05-05", "wait"], ["000180", "2016-05-11", "fail"]]}}
     rows_a, a = F.kr_splits_fields(prev, kr_of(*CODES, "100010"), [], None, TODAY, px_date=PX, bseed=[])
     log.lines.clear()
     rows_b, b = F.kr_splits_fields(prev, kr_of(*CODES, "100010"), [], None, TODAY, seed=F.load_kr_split_seed(), px_date=PX, bseed=[])
@@ -150,7 +151,7 @@ def test_a_readable_seed_changes_nothing(log, monkeypatch):
 def test_an_event_settled_today_is_not_carried(log, broken_seed):
     """시드를 읽지 못한 날에도: 오늘 실린 줄 (284740 2019-05-07 · 고정 표 KR_SPLIT_OVERRIDES 가 오늘 실어요 · 같은 날) · 오늘 nofile (목록 파일의 후보 100010 · 보관본의 '공시 없음' 판정 · 깨끗한 ×5 분할) 이 된 사건은 이어지지 않아요. 오늘 목록 파일의 후보가
     같은 날을 다른 출처로 실으면 (100020 · 가격 날짜 뒤 late) 오늘 줄 하나만. 오늘 줄의 다른 날 줄 (100030: 지난 fail 2026-11-25 · 오늘 권리락 11-28)
-    은 시드를 읽은 날처럼 둘 다 · 오늘 목록의 다른 줄 (000440) 은 이어요."""
+    은 시드를 읽은 날처럼 둘 다 · 오늘 목록의 다른 줄 (000050) 은 이어요."""
     fixed = ("284740", "2019-05-07")
     assert F.KR_SPLIT_OVERRIDES[fixed][0] == 5.0
     c1 = F._kr_cand("100010", "2024-03-04", 10000, 2000, 1000, 5000, "krx")
@@ -158,15 +159,15 @@ def test_an_event_settled_today_is_not_carried(log, broken_seed):
     assert c1 and c2 and c1["r"] == 5.0
     dart = K.FakeDart()
     dart.entries["C100010|krsplit|v2|2024-03-04"] = {"st": "000", "at": "2026-11-20", "d": {"v": "no", "code": "nodoc", "note": "x"}}
-    d440 = seed_rows(("000440",))[0][1]
+    d050 = seed_rows(("000050",))[0][1]
     prev = {"splits": [], "splitsKr": {"hold": [["284740", "2019-05-07", "wait"], ["100010", "2024-03-04", "wait"], ["100020", "2026-12-08", "wait"], ["100030", "2026-11-25", "fail"],
-                                                ["000440", d440, "wait"]]}}
-    kr = kr_of("284740", "100010", "100020", "100030", "000440")
+                                                ["000050", d050, "wait"]]}}
+    kr = kr_of("284740", "100010", "100020", "100030", "000050")
     kr[2]["pxd"] = "2026-12-05"
     rows, info = F.kr_splits_fields(prev, kr, [c1, c2], dart, TODAY, px_date=PX, bseed=[], cmap={"100010": "C100010", "100020": "C100020"},
                                     resets=[["100030", "2026-11-28"]])
     assert [x[:2] for x in rows] == [list(fixed)] and [x[:2] for x in info["nofile"]] == [["100010", "2024-03-04"]] and info["late"] == [["100020", "2026-12-08"]]
-    assert without_manual(info["hold"]) == [["000440", d440, "wait"], ["100020", "2026-12-08", "late"], ["100030", "2026-11-25", "fail"],
+    assert without_manual(info["hold"]) == [["000050", d050, "wait"], ["100020", "2026-12-08", "late"], ["100030", "2026-11-25", "fail"],
                                             ["100030", "2026-11-28", "reset"]], info["hold"]
     assert info["holdErr"] is True and info["seedErr"] is True
     assert log.has("!! 보유 종목 빼기 목록: 분할 시드를 읽지 못해", "5 중 오늘 목록의 종목 5", "이어 둠 2건", "오늘 확인돼 이어 두지 않은 줄 2: 284740 2019-05-07, 100010 2024-03-04",

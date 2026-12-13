@@ -93,7 +93,7 @@ function HeroTile({ r }) {
       )}
       {broken && (
         <span aria-hidden="true" style={{ position: "absolute", top: -4, right: -2, width: 20, height: 20, borderRadius: 10, background: COLOR.highlightBg,
-          display: "flex", alignItems: "center", justifyContent: "center", ...tx(SIZE.xs, 900, COLOR.watch, { lineHeight: 1 }) }}>!</span>
+          display: "flex", alignItems: "center", justifyContent: "center", ...tx(SIZE.xs, 900, COLOR.onHighlight, { lineHeight: 1 }) }}>!</span>
       )}
     </div>
   );

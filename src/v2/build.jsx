@@ -12,7 +12,7 @@
 // The start screen (BuildStart2 · PcStart2): the dark 처음부터 card, 가진 종목으로 시작하기 (opens 가진 종목 넣기), the templates
 // as recipe cards, no 뱁이 (they show points and percentages). RECIPE_START on since Jack's yes (2026-11-08).
 import React, { useEffect, useMemo, useState } from "react";
-import { COLOR, OVERLAY, SIZE, WEIGHT, SPACE, RADIUS, TOUCH, SELECTED, TOPIC_CHIP, ICON_CHIP, TOPIC_DOT } from "../ui/tokens.js";
+import { COLOR, OVERLAY, SIZE, WEIGHT, SPACE, RADIUS, TOUCH, SELECTED, TOPIC_CHIP, ICON_CHIP, TOPIC_DOT, LIGHT_FACE } from "../ui/tokens.js";
 import { Icon, IconChip } from "../ui/icons.jsx";
 import { Segmented, Stepper, MoneyInput, StatusChip } from "../ui/components.jsx";
 import {
@@ -229,12 +229,13 @@ export function Dots({ id, n, size = 7, gap = 3, label }) {
   );
 }
 
-// The 처음부터 card's fan of five 기준 pictures (white tiles tinted at the foot, as on the board).
+// The 처음부터 card's fan of five 기준 pictures (white tiles tinted at the foot, as on the board). Jack (2026-12-13): the tiles keep
+// their light faces in dark mode too (tokens.js LIGHT_FACE), the way 뱁이 sits on a light chip.
 function Fan() {
   const tilt = [-18, -9, 0, 9, 18];
   const lift = [12, 6, 0, 6, 12];
   return (
-    <span aria-hidden="true" style={{ display: "block", position: "relative", height: SPACE(18), width: SPACE(42), marginBottom: SPACE(2) + 2 }}>
+    <span aria-hidden="true" data-ui-v2="start-fan" {...LIGHT_FACE} style={{ display: "block", position: "relative", height: SPACE(18), width: SPACE(42), marginBottom: SPACE(2) + 2 }}>
       {FAN_CARDS.map((id, i) => (
         <span key={id} style={{ position: "absolute", left: i * 28, top: lift[i], transform: `rotate(${tilt[i]}deg)`, width: 50, height: 64, borderRadius: 11,
           background: COLOR.surface, boxShadow: `0 2px 8px ${OVERLAY.lift}, inset 0 -14px 0 ${TOPIC_CHIP[CARD_PICS[id].topic]}`,
@@ -298,10 +299,12 @@ function StepStart2({ start, onImport }) {
         <Fan />
         <h3 style={tx(SIZE.h2, WEIGHT.heavy, COLOR.onPrimary, { letterSpacing: "-0.03em" })}>{s0.blank}</h3>
         <p style={tx(SIZE.sm - 1, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(1) })}>{s0.blankBody}</p>
+        {/* Jack (2026-12-13): the main button is always the brightest thing on its card: white in light mode as before, #E8ECF2 with
+            navy text and arrow in dark mode (it was the dark surface, 1.6:1 darker than the card). The arrow sits on a light face. */}
         <button type="button" data-deck="blank" onClick={() => start(null)}
           style={{ ...tap, marginTop: SPACE(3) + 2, display: "inline-flex", alignItems: "center", gap: SPACE(1) + 2, minHeight: TOUCH, padding: `0 ${SPACE(4)}px`,
-            border: "none", borderRadius: RADIUS.sm, background: COLOR.surface, ...tx(SIZE.sm, WEIGHT.heavy, COLOR.ink) }}>
-          <span>{s0.pickCards}</span><Icon name="chevronRight" size={16} tone="on" />
+            border: "none", borderRadius: RADIUS.sm, background: COLOR.mainBtn, ...tx(SIZE.sm, WEIGHT.heavy, COLOR.mainBtnInk) }}>
+          <span>{s0.pickCards}</span><span {...LIGHT_FACE} style={{ display: "inline-flex" }}><Icon name="chevronRight" size={16} tone="on" /></span>
         </button>
       </section>
       {/* 가진 종목으로 시작하기 opens 가진 종목 넣기 (v19.3d Part F), as on the board (BuildStart2). */}

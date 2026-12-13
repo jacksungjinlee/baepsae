@@ -574,7 +574,8 @@ function Chip({ id, on, pic, onClick, refOf, children }) {
   );
 }
 
-// 한국 · 미국 (board: a warm-grey track with the chosen market on white). Radios: arrow keys move between the two.
+// 한국 · 미국 (board: a warm-grey track with the chosen market on white). Radios: arrow keys move between the two. Jack (2026-12-13):
+// the chosen market is the lighter one in dark mode too, like the 시가총액 chip (tokens.js segOn: primary with white text there).
 function MarketSwitch({ mk, label, onChange }) {
   const refs = useRef({});
   const keys = (e) => {
@@ -592,8 +593,8 @@ function MarketSwitch({ mk, label, onChange }) {
         return (
           <button key={m} ref={(el) => { refs.current[m] = el; }} type="button" role="radio" aria-checked={on ? "true" : "false"} tabIndex={on ? 0 : -1}
             data-mk={m} data-selected={on ? "1" : undefined} onClick={() => onChange(m)}
-            style={{ ...tap, border: "none", minHeight: TOUCH, padding: "0 16px", borderRadius: 9, background: on ? COLOR.surface : "transparent",
-              ...tx(13.5, on ? WEIGHT.heavy : WEIGHT.semi, on ? COLOR.ink : COLOR.text2) }}>{C.pick.market[m]}</button>
+            style={{ ...tap, border: "none", minHeight: TOUCH, padding: "0 16px", borderRadius: 9, background: on ? COLOR.segOn : "transparent",
+              ...tx(13.5, on ? WEIGHT.heavy : WEIGHT.semi, on ? COLOR.onSegOn : COLOR.text2) }}>{C.pick.market[m]}</button>
         );
       })}
     </div>
