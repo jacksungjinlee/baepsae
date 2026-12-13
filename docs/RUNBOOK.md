@@ -4049,7 +4049,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     (`gone`; a 2.0 holding bought before it stays left out with #213's line) until Jack approves a line for a same-day 병합 and
     무상증자. Then it can become the row above (rc 20171123900236, evidence close 1,195 · base 2,990 · shares 39,269,856 →
     15,705,238), with that wording.
-    **3 more fixed rows (2026-12-14, fifth batch, same procedure, same test file; #TBD; Jack 12-13 "old splits by hand: yes"):**
+    **3 more fixed rows (2026-12-14, fifth batch, same procedure, same test file; #245; Jack 12-13 "old splits by hand: yes"):**
     the 12-14 dry runs (DART on) judged three events that had been waiting for DART (`splitsKr.hold` `wait`) and would have put
     them in `nofile` at the next publish ("이 실행이 새로 판정 3건"). Read the same way on 12-14 (16 OpenDART calls, 3 filings on
     DART's web viewer; Daum's unadjusted rows = the seed's; Yahoo). All three changed every holder's shares by the same ratio, with no

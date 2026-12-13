@@ -13,7 +13,7 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
-**3 more hand-confirmed Korean splits (#TBD, 2026-12-14; fifth batch after #227, #231, #233 and #237; pipeline table + its test +
+**3 more hand-confirmed Korean splits (#245, 2026-12-14; fifth batch after #227, #231, #233 and #237; pipeline table + its test +
 RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
 dry runs judged three events that had been waiting for DART ("이 실행이 새로 판정 3건") and would put them in `nofile` at Tuesday's
 publish: 서울식품공업 004410 2017-10-25 ×25 and 대창솔루션 096350 2018-08-24 ×5 (액면분할; `gone`: DART no longer serves the last
