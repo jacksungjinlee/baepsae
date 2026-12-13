@@ -115,8 +115,9 @@ def test_the_line_sits_in_the_dividend_tile_and_under_the_dividend_tab_head_once
         pays: count(page('009150', 'div'), C2.co.tiles.div.pays) };""".replace("CODES", json.dumps(CODES)))
     t = got["tile"]
     assert t[0][0] == "배당을 줘요" and t[0][1] is None and t[0][2:] == [LINE, "div-share-hidden"]     # 숫자 자리에 그 줄
-    assert t[2][2] is None                                                                       # dvLine 없는 nc-unexplained — 줄 없음
-    assert t[1][2] is None and t[3][2] is None and t[4][2] is None and t[5][2] is None and t[6][2] is None   # 다른 이유 · 수익률 · 미국 · nc-mismatch
+    # dvLine 없는 nc-unexplained · 다른 이유 · nc-mismatch (모두 hide() 의 divSt nc): 이 줄은 없고, say-why 10 의 짧은 줄 (Jack, 2026-12-13)
+    assert t[2][2:] == t[1][2:] == t[6][2:] == ["주식 수가 바뀌어 수익률은 확인하지 못했어요", "div-nc-hidden"]
+    assert t[3][2] is None and t[4][2] is None and t[5][2] is None                               # 수익률 · 미국
     assert t[3][1] and t[4][1]                                                                     # 수익률이 보이는 칸은 그대로 숫자
     assert got["page"] == [[1, 1], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]                  # 요약에 한 번 · 배당 탭에 한 번
     assert got["ui"] == [True, True] and got["tab"] == 1 and got["pays"] >= 1
