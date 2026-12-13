@@ -84,8 +84,11 @@ HAND = {
 }
 # 빼 둔 셋 (12-08 발행본 nofile 의 줄 그대로): 주주의 주식 수가 같은 배율로 바뀐 사건이 아니에요 · 둘째 묶음의 둘 (12-09 발행본 nofile 의 줄 그대로:
 # 001290 강제 유상소각 — 주주의 주식 수 ×0.788492 과 1주당 2,300원 · 156100 코넥스 → 코스닥 이전상장 공모 — 주주의 주식 수는 그대로)
+# 2026-12-13 (Jack 답 · 12-10 질문 14 "엘앤케이바이오 yes, after your check"): 156100 은 그 뒤의 주식 수 사건을 DART 로 확인한 뒤 SPLIT_OVERRIDES 의
+# None 줄로 nofile 에서 빼요 (CLEARED) — 빼 둔 것은 넷
 LEFT_OUT = [["000880", "2026-08-25", 0.75, "unread"], ["182400", "2025-07-22", 5 / 6, "cr", "2025-07-23"], ["270660", "2021-07-28", 7 / 6, "nodoc"],
-            ["001290", "2018-02-20", 0.8, "unread"], ["156100", "2016-11-30", 1.125, "nodoc"]]
+            ["001290", "2018-02-20", 0.8, "unread"]]
+CLEARED = [["156100", "2016-11-30", 1.125, "nodoc"]]
 
 
 def same(a, b):
@@ -143,13 +146,14 @@ def test_the_left_out_events_are_not_in_any_table():
 
 def test_one_run_publishes_the_hand_checked_rows_and_takes_them_out_of_nofile_and_the_left_out_stay(monkeypatch):
     log = K.Log(monkeypatch)
-    nofile = LEFT_OUT + [[t, d, r, why] for (t, d), (r, _rc, _n, why) in HAND.items()]
+    nofile = LEFT_OUT + CLEARED + [[t, d, r, why] for (t, d), (r, _rc, _n, why) in HAND.items()]
     prev = {"splits": [], "splitsKr": {"v": 2, "rows": [], "nofile": nofile}}
     codes = sorted({x[0] for x in nofile})
     rows, info = F.kr_splits_fields(prev, K.kr_rows(*codes), [], None, TODAY, seed=[])
     want = sorted([t, d, r] for (t, d), (r, _rc, _n, _w) in HAND.items())
     assert rows == want and info["new"] == want, rows
-    assert info["nofile"] == sorted(LEFT_OUT, key=lambda x: (x[1], x[0]), reverse=True) and info["nofileN"] == len(LEFT_OUT) == 5, info["nofile"]
+    # 2026-12-13: 빼 둔 넷만 남아요 (156100 은 SPLIT_OVERRIDES 의 None 줄이 빼요 · 줄은 싣지 않아요)
+    assert info["nofile"] == sorted(LEFT_OUT, key=lambda x: (x[1], x[0]), reverse=True) and info["nofileN"] == len(LEFT_OUT) == 4, info["nofile"]
     got = {(x[0], x[1]): x for x in info["rows"]}
     for (t, d), (r, rc, _n, _w) in HAND.items():
         x = got[(t, d)]
