@@ -274,7 +274,8 @@ def _git(cwd, *args):
 
 
 def test_previous_corp_is_read_from_git_the_way_the_daily_run_does(tmp_path, monkeypatch):
-    """매일 실행은 --prev-ref HEAD (기본값): git show HEAD:corp.json. data.json 이 아니라 corp.json 을 읽어요."""
+    """매일 실행은 --prev-ref <직전 발행본 받기가 적은 data 브랜치 커밋> (v17.6 3b · 그 전에는 기본값 HEAD): git show <그 커밋>:corp.json.
+    여기서는 HEAD 로 같은 길을 봐요. data.json 이 아니라 corp.json 을 읽어요."""
     _git(tmp_path, "init", "-q")
     (tmp_path / "data.json").write_text('{"stocks":[]}', encoding="utf-8")
     (tmp_path / "corp.json").write_text('{"companies":[{"t":"241560","stmtCur":"USD"}]}', encoding="utf-8")

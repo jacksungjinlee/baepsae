@@ -7,7 +7,8 @@
 // "업종" is the `ind` group (hasGroup: never "other" / "etc" / missing) inside the same market, as 왜 움직였나 uses.
 // Units: corp.json op / ni / rev are 억원; KR prices are 원; US prices are $ (data.json units).
 import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
-  krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand, isPreferred } from "./engine.js";
+  krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand,
+  divShareChanged, divNcYear, isPreferred } from "./engine.js";
 import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
@@ -240,9 +241,29 @@ const DIV_HIDDEN_LINE = { 1: "shareHidden", 2: "rightsHidden", 3: "dataHidden", 
 // and 두 종목 비교's 배당수익률 cell (compare.jsx data-blank) share these (say-why N-01 · N-02, 2026-11-22). The 배당 tab keeps its
 // own co- marks (cotabs.jsx HID_UI).
 export const DIV_HIDDEN_UI = { shareHidden: "div-share-hidden", rightsHidden: "div-rights-hidden", dataHidden: "div-data-hidden",
-  missingHidden: "div-missing-hidden" };
+  missingHidden: "div-missing-hidden", shareChanged: "div-nc-hidden" };
+// say-why 10 (Jack, 2026-12-13): the 요약 배당 tile's short form of a hidden-yield line, where Jack gave one (company.jsx tileViews).
+// Every other place uses the long line, co.div[key]: the 배당 tab, 후보 고르기 근거 수치, 관심 종목 (watch.jsx) and 두 종목 비교
+// (compare.jsx). -> the copy key under C.co.div.
+const DIV_TILE_LINE = { shareChanged: "shareChangedTile" };
+export const divTileKey = (key) => (key && DIV_TILE_LINE[key]) || key;
+// say-why 10 · 12 (Jack, 2026-12-13): a Korean payer whose yield is hidden with no pipeline mark (no dvLine) because this report's
+// dividend could not be put on today's share basis after its share count changed (engine.divNcYear 0: divSt "nc", the pipeline's own
+// word for a rights issue, merger or spin-off sized change, and nothing says the "nc" came from a failed check or an off dividend
+// table; #241 review) -> "shareChanged" (co.div.shareChanged; the 요약 tile has its short form, co.div.shareChangedTile: divTileKey).
+// divSt "nd" (the factor could not be derived, e.g. missing capital or par value) gets no line (say-why inventory 2026-12-13:
+// spec ≠ code, for Jack). A pipeline mark always wins (divHiddenLine).
+export const divNcHidden = (s, co = null) => {
+  if (!divNcYear(s, co, 0)) return false;
+  const st = krDivState(s, co);
+  return !!st && !st.zero && st.y == null;
+};
+// say-why 11 (Jack, 2026-12-13): a Korean payer whose yield shows but whose years are not compared (no bars, no trend: divKr rule
+// "pays") because its share count changed in one of the report's years (engine.divShareChanged, as above). Not for nd.
+export const divYearsNc = (s, co, r) => !!r && r.rule === "pays" && r.yieldPct != null && divShareChanged(s, co);
 export function divHiddenLine(s, co = null) {
-  if (!exactData() || !s || s.cls !== "kr" || typeof s.dvLine !== "number") return null;
+  if (!exactData() || !s || s.cls !== "kr") return null;
+  if (typeof s.dvLine !== "number") return divNcHidden(s, co) ? "shareChanged" : null;
   const key = DIV_HIDDEN_LINE[s.dvLine];
   if (!key) return null;
   const st = krDivState(s, co);
