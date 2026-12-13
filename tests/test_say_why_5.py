@@ -25,7 +25,8 @@
 - 38: no value because a held stock in today's data has no price today: '{names}의 오늘 가격이 없어 평가 금액을 계산하지 못했어요.'
   (홈 card kept, 포트폴리오 both kinds); a stock missing from the data keeps its own line; not on an older close.
 - 40: today.stale '데이터가 {n}일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요' where the amounts are hidden; #248 review
-  S1: not on 연말에 확인할 숫자 (it still shows its amounts), which uses the date line's stale words (staleText) on stale data too.
+  S1: not on 연말에 확인할 숫자 (it still shows its amounts), which uses the date line's stale words (staleText) from n = 2 on stale
+  data too; n <= 1 there keeps main's line (round 2 NIT 1).
 - Row 30 is not built (say-why inventory 2026-12-14: Jack's 11-20 decision kept the US non-carry sentence; for Jack).
 """
 import json
@@ -41,7 +42,7 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 MODS = {"CP": "src/copy/v2.js", "P": "src/v2/pf.js", "TR": "src/v2/track.js", "HM": "src/v2/home.js", "PV": "src/v2/pfview.jsx",
         "TK": "src/v2/tracking.jsx", "RP": "src/v2/report.jsx", "F": "src/v2/format.js", "Y": "src/v2/y2022.js", "E": "src/v2/engine.js",
-        "H2": "src/v2/home2.jsx"}
+        "H2": "src/v2/home2.jsx", "DJ": "src/data.js"}
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 # Jack, 2026-12-13 (§ 4 approved lines), verbatim
 DAY_USD = "어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요."
@@ -98,7 +99,7 @@ def cleanup():
 HARNESS = (
     "import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h } from 'react';\n"
     "import fs from 'fs';\n"
-    "const { CP, P, TR, HM, PV, TK, RP, F, Y, E, H2 } = B; const C2 = CP.C;\n"
+    "const { CP, P, TR, HM, PV, TK, RP, F, Y, E, H2, DJ } = B; const C2 = CP.C;\n"
     "console.warn = () => {}; console.info = () => {};\n"
     "const ent = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#x27;/g, \"'\").replace(/&amp;/g, '&');\n"
     "const text = (html) => ent(html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '\\n'));\n"
@@ -502,12 +503,19 @@ out = { only: r(only), more: r(more), fine: r(fine),
 
 def test_the_tax_screen_keeps_the_date_line_stale_words():
     # #248 review S1: 연말에 확인할 숫자 still shows its 양도소득 and 배당 amounts on stale data, so today.stale ("…오늘은 점검도, 금액 계산도
-    # 하지 않았어요") is not true there: its loss card says the date line's stale words (staleText), on late and stale data alike.
-    got = run("out = [F.staleText(2), F.staleText(6), F.todayStaleText(6)];")
-    assert got[0] == "2일째 갱신이 멈췄어요" and got[1] == "6일째 갱신이 멈췄어요" and got[2] == STALE.replace("{n}", "6"), got
+    # 하지 않았어요") is not true there: from n = 2 its loss card says the date line's stale words (staleText), on late and stale data
+    # alike. Round 2 NIT 1: n <= 1 (or no n) on stale data keeps main's line (today.staleLate, Jack did not change it); late data as on main.
+    got = run("""const pick = (late, n) => (!late && DJ.staleWordsLate(n) ? F.todayStaleText(n) : F.staleText(n));
+      out = { stale: [null, 0, 1, 2, 6].map((n) => pick(false, n)), late: [null, 1, 2].map((n) => pick(true, n)),
+        main: [null, 0, 1].map((n) => F.todayStaleText(n)), mainLate: [null, 1, 2].map((n) => F.staleText(n)), today6: F.todayStaleText(6) };""")
+    assert got["stale"][:3] == got["main"] == ["데이터 갱신이 늦어지고 있어 오늘은 점검하지 않았어요."] * 3, got   # as on main
+    assert got["stale"][3:] == ["2일째 갱신이 멈췄어요", "6일째 갱신이 멈췄어요"], got                               # S1
+    assert got["late"] == got["mainLate"], got                                                                      # as on main
+    assert got["today6"] == STALE.replace("{n}", "6") and all(STALE.split("{n}")[1] not in x for x in got["stale"] + got["late"]), got
     tax = read("src/v2/tax.jsx")
-    line = next(x for x in tax.splitlines() if 'data-ui-v2="tax-stale"' in x)
-    assert line.rstrip().endswith(">{staleText(stale.days)}</Note>"), line
-    assert "todayStaleText" not in tax and "C.today.stale" not in tax
+    i = tax.index('data-ui-v2="tax-stale"')
+    note = tax[i:tax.index("</Note>", i)]
+    assert note.rstrip().endswith("{!stale.late && staleWordsLate(stale.days) ? todayStaleText(stale.days) : staleText(stale.days)}"), note
+    assert "C.today.stale" not in tax and tax.count("todayStaleText(") == 1
     # the amounts the line must not deny are on that screen whatever the data's state (tax.jsx Tax: GainCard · DivCard)
     assert "{g && <GainCard g={g} win={win} />}" in tax and "{showDiv && <DivCard dv={dv} />}" in tax
