@@ -61,8 +61,9 @@ def test_development_folders_and_files_are_not_published():
 
 
 def literals(name):
-    """사이트가 내보내는 파일 하나에서, 따옴표 안에 적힌 '저장소의 파일 이름' 모두."""
-    tracked = set(AS.tracked(ROOT))
+    """사이트가 내보내는 파일 하나에서, 따옴표 안에 적힌 '저장소의 파일 이름' 모두. 네 데이터 파일(LIVE)도 사이트의 파일이에요 —
+    v17.6 3b 부터 main 에는 없고 배포가 data 브랜치에서 가져와요 (그래서 main 의 파일 목록에 더해 세요: 예전과 같은 수)."""
+    tracked = set(AS.tracked(ROOT)) | set(LIVE)
     return {m.group(1) for m in LITERAL.finditer(read(name)) if m.group(1) in tracked}
 
 
