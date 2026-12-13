@@ -105,6 +105,9 @@ export function Waves({ rule, mine, market }) {
 // The 100만원 picture (Jack, 2026-11-08): a big coin stack labelled "100만원어치", an arrow, a small stack, and under it the
 // sentence that says what it is (Korea: "100만원어치면 지난 1년 배당으로 약 {x}이에요."; the US its own line). The picture is
 // decoration; the sentence is the text.
+// The arrow stretches with its box (its head too), so the box stops at ARROW_MAX (Jack, 2026-12-13: on PC it ran across the whole
+// card and its stretched head looked doubled). A 390px phone's arrow (166px) is under the cap, so the phone keeps its picture.
+export const ARROW_MAX = 168;
 export function CoinFlow({ label, sentence }) {
   const A = TOPIC_ART.div;
   const big = Array.from({ length: 8 }, (_, i) => (
@@ -117,7 +120,7 @@ export function CoinFlow({ label, sentence }) {
           <svg width={60} height={76} viewBox="0 0 60 76" style={{ display: "block", margin: "0 auto" }}>{big}</svg>
           <div data-ui-v2="co-coinflow-label" style={tx(SIZE.xs, WEIGHT.heavy, COLOR.ink, { marginTop: SPACE(1), whiteSpace: "nowrap" })}>{label}</div>
         </div>
-        <div style={{ flex: 1, minWidth: 0, paddingBottom: SPACE(7) }}>
+        <div data-ui-v2="co-coinflow-arrow" style={{ flex: 1, minWidth: 0, maxWidth: ARROW_MAX, paddingBottom: SPACE(7) }}>
           <svg width="100%" height={16} viewBox="0 0 100 16" preserveAspectRatio="none" style={{ display: "block" }}>
             <path d="M2 8 H94" style={{ stroke: A.ink }} strokeWidth={3} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" fill="none" />
             <path d="M88 2 L97 8 L88 14" fill="none" style={{ stroke: A.ink }} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
@@ -133,7 +136,8 @@ export function CoinFlow({ label, sentence }) {
   );
 }
 
-// The payout ring: "이익 100원 중 {x}원" with the share drawn in the 배당 shade and the rest in its light tint.
+// The payout ring: "이익 100원 중 {x}원" with the share drawn in the 배당 shade and the rest in its light tint (the track; in dark mode
+// the dark 배당 chip colour, Jack 2026-12-13: tokens.js TOPIC_ART.div.track).
 export function PayoutRing({ pct, label }) {
   const R = 39, SW = 14, L = 2 * Math.PI * R;
   const f = Math.min(1, Math.max(0, pct / 100));
@@ -141,7 +145,7 @@ export function PayoutRing({ pct, label }) {
   return (
     <div aria-hidden="true" style={{ position: "relative", width: 96, height: 96, flexShrink: 0 }}>
       <svg width={96} height={96} viewBox="0 0 96 96" style={{ display: "block" }}>
-        <circle cx={48} cy={48} r={R} fill="none" style={{ stroke: A.light }} strokeWidth={SW} />
+        <circle data-ring="track" cx={48} cy={48} r={R} fill="none" style={{ stroke: A.track }} strokeWidth={SW} />
         <circle cx={48} cy={48} r={R} fill="none" style={{ stroke: A.ink }} strokeWidth={SW} strokeDasharray={`${(f * L).toFixed(1)} ${L.toFixed(1)}`} transform="rotate(-90 48 48)" />
       </svg>
       <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", ...tx(SIZE.h3, WEIGHT.heavy, COLOR.ink) }}>{label}</div>
