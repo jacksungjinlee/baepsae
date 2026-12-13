@@ -4049,6 +4049,30 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     (`gone`; a 2.0 holding bought before it stays left out with #213's line) until Jack approves a line for a same-day 병합 and
     무상증자. Then it can become the row above (rc 20171123900236, evidence close 1,195 · base 2,990 · shares 39,269,856 →
     15,705,238), with that wording.
+    **3 more fixed rows (2026-12-14, fifth batch, same procedure, same test file; #TBD; Jack 12-13 "old splits by hand: yes"):**
+    the 12-14 dry runs (DART on) judged three events that had been waiting for DART (`splitsKr.hold` `wait`) and would have put
+    them in `nofile` at the next publish ("이 실행이 새로 판정 3건"). Read the same way on 12-14 (16 OpenDART calls, 3 filings on
+    DART's web viewer; Daum's unadjusted rows = the seed's; Yahoo). All three changed every holder's shares by the same ratio, with no
+    other decision listed on the day, so all three are rows and none is left out: 서울식품공업 004410 2017-10-25 ×25 (액면분할
+    2,500원 → 100원; `gone`: OpenDART serves the original 주식분할결정 20170728800075 but not its same-day [기재정정]
+    20170728800103, read on the web viewer, which corrected the share count to 13,496,400 → 337,410,000 = the seed; approved at the
+    2017-09-08 meeting; halted 10-11 ~ 10-24; base 279 = 6,990 ÷ 25.05; Yahoo 25:1), 대창솔루션 096350 2018-08-24 ×5 (액면분할
+    500원 → 100원; `gone`: the last [기재정정] 20180731900652 only moved the 명의개서정지 start, the [첨부정정] only attached the
+    board minutes; decided on 18,608,163 shares, listed on 21,691,063 → 108,455,315 after a 제3자배정 issue and conversions, the
+    same ×5; approved 2018-06-19; base 700 = 3,500 ÷ 5; Yahoo 5:1) and 네오이뮨텍 950220 2026-06-10 ×1/5 (a US company listed on
+    KOSDAQ as KDRs, 5 KDRs per share: a 5:1 주식병합, 33,527,681 → 6,705,536 shares, and the matching 증권예탁증권(DR)병합,
+    167,638,405 → 33,527,680 KDRs, fractions under 5 KDRs paid in cash; `unread` because the form's won par-value cell is 0, the par
+    being US$0.0001 → 0.0005; the last [기재정정] 20260423900624 and 20260423900654 moved the listing to 06-10; approved 2026-03-27;
+    the 제3자배정 유상증자 decided on 06-10 does not change holders' counts; base 2,505 = 501 × 5; listed KDRs 167,639,400 →
+    33,527,880 = the seed; Yahoo 1:5). 2.0's line for each is true: "주식 1주가 25주로 나뉘었어요", "1주가 5주로", and for
+    950220 "주식 5주가 1주로 합쳐졌어요" (what is listed and held is the KDR, which 2.0 treats as the stock everywhere; every
+    holder's KDRs went 5 → 1). 950220's event is inside the 3-year window, so its numbers blanked by `spNo` come back once the row
+    publishes. Rebuilt offline from the 12-12 publish (pxDate 12-11) on `main` (aef85fee): 3 more rows (`splits` 437 → 440),
+    `splitsKr.hold` 983 → 980 (exactly the three `wait` entries), `wait` 301 → 298, `nofile` unchanged (5: the three were still
+    `wait` in that publish), no stock entry differs; the gate adds no FAIL and no warning. Through 2.0's modules 10 shares bought the
+    day before each event: 950220 → 2 (counts); 004410 → 250 and 096350 → 50 but still left out, by their later events (004410
+    2026-05-21 ×1/10 and 096350 2025-10-27 ×1/5, both DART-confirmed as new rows in the 12-14 dry runs); with those two rows added
+    to the rebuilt file they count: 004410 → 25, 096350 → 10.
   - Everything else is left out and named by code in `splitsKr.out` (detail in the log only): `nodoc` no decision (company
     splits: 삼성바이오로직스 2025-11-24), `diff` no decision lists that day (동국홀딩스 001230 2026-05-29: DART 5:1, market
     ÷ 4.48), `shr` a decision for that day whose ratio the share count does not fit, `px` one whose ratio the base price does
