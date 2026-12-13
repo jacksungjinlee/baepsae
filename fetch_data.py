@@ -18857,6 +18857,11 @@ def kr_split_dart(client, corp, cand, today):
 # 지나고 배율이 같을 때만 그 정확한 배율을 받아요 (validate_data.kr_bonus_exact) — 그래서 'odd' 로 잡아 두지 않아요. 실을 새 줄의 영수증은 #211 의
 # 다시 보기 (kr_split_rc_pass → kr_bonus_rc_pass) 가 관문과 같은 수로 봐요: 맞지 않으면 싣지 않고 그 종목을 비워요 (분할과 같은 길 · Jack 12-03 답 4).
 KR_BONUS_SEED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "kr_bonus_seed.csv")
+# 2026-12-09: 권리락 날 2016-01-01 ~ 2023-10-18 의 시드 (tools/kr_bonus_seed.py 로 다음 일별 시세에서 한 번 · 같은 줄 모양 · 같은 확인 load_kr_bonus_seed).
+# 매일 실행은 두 파일을 함께 읽어요 (load_kr_bonus_seeds): 한 파일을 읽지 못하면 그 파일의 후보 없이 하고 크게 남기고, 보유 종목 빼기 목록은 지난 발행본의
+# 무상증자 줄을 이어요 (kr_hold_build 의 bseed_bad · holdErr — 그 파일의 확인을 기다리는 사건 전에 산 보유 종목이 옛 주식 수로 세어지지 않게)
+KR_BONUS_SEED_2016_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "kr_bonus_seed_2016.csv")
+KR_BONUS_SEED_PATHS = (KR_BONUS_SEED_PATH, KR_BONUS_SEED_2016_PATH)
 KR_BONUS_SEED_HEAD = "code,date,close,base,list_date,shares_before,shares_after,next1,next2"
 KR_BONUS_LIST_DAYS = 60         # 권리락 날 뒤 이 거래일 안에 신주 상장일 (시드 2023-10 ~ 2026-11: 11 ~ 22 거래일, 하나는 57 · 유상증자는 약 40)
 KR_BONUS_NEAR_TOL = 0.10        # 짝이 없는 상장일 주식 수 증가가 앞 권리락의 비와 이만큼 안이면 크게 남겨요 (± 2% 밖이라 짝이 안 된 무상증자일 수 있어요)
@@ -18872,13 +18877,25 @@ KR_BONUS_TREASURY_MAX = 0.05
 KR_BONUS_TAU_MIN = -1e-6
 # 2차 리뷰 S3 (경고만): '새로 물은 무상증자 판정 대부분이 확인되지 않음' 의 최소 건수 — 분할 시드를 채우는 동안 무상증자는 실행마다 6 ~ 7회 (판정 3 ~ 4건)
 # 라서 분할의 8건으로는 울리지 않아요. 3건이면 채우는 동안에도 울려요 (3건 모두가 확인되지 않음 · 진짜 결정 15건은 모두 확인돼요 — 무상증자 짝은 좁아서
-# 공시가 없는 짝이 드물어요). 관문의 같은 줄도 이 수를 써요 (validate_data.KR_BONUS_READ_MIN)
+# 공시가 없는 짝이 드물어요). 관문의 같은 줄도 이 수를 써요 (validate_data.KR_BONUS_READ_MIN). #228 부터 무상증자는 자기 한도 (KR_BONUS_DART_PER_RUN) 로
+# 한 실행에 많아야 약 49건이에요 (오늘 DART 호출이 많은 날은 예전처럼 분할이 남긴 만큼만 · 몇 건) — 3건은 그대로 (적은 날에도 울리게)
 KR_BONUS_READ_MIN = 3
 KR_BONUS_TAG = "krbonus|v1"     # DART 캐시 항목 '{기업코드}|krbonus|v1|{권리락 날}(|{우선주 코드})' = 판정 (분할의 krsplit 항목과 따로)
 KR_BONUS_LIST_BACK = 200        # 권리락 날 앞 이 날수부터 공시를 봐요 (이사회 → 기준일: 무상 2 ~ 6주 · 유무상의 무상 몫 약 3달)
 KR_BONUS_LIST_AFTER = 30        # 상장일 뒤 정정 공시까지
 KR_BONUS_LIST_PAGES = 2         # 주요사항보고서(B001) 목록 100건짜리 쪽 수 상한 (넘으면 'pages')
 KR_BONUS_ONE_MAX = KR_BONUS_LIST_PAGES + 2   # 후보 하나의 호출 수 상한 (목록 + fricDecsn + pifricDecsn)
+# 무상증자 확인의 실행당 새 DART 호출 상한 (2026-12-09 · Jack 의 Q1): 분할의 KR_SPLIT_DART_PER_RUN (50) 과 따로 세요 — 예전에는 분할이 남긴 호출만 써서
+# (#205 리뷰 B1) 한 실행에 6 ~ 8회 (판정 3 ~ 4건) 였어요. 분할 루프는 그대로 먼저 돌고 (같은 호출 · 같은 차례 · 같은 멈춤), 무상증자는 그 뒤 이 한도로
+# 0 부터 세요. 같은 실행 조건 (can_call: dart=cache · 빈 보관본으로 시작하지 않음 · no_call 아님) · 하루 한도 (상태 020 등 DART_FATAL · 연결 끊김) 에서
+# 멈추는 것도 분할과 같아요. 무상증자 판정은 nofile · runNew ('한 실행에 16건' 실패 줄) 에 들지 않아요 (_kr_bonus_fields)
+# #228 1차 리뷰 M1: 오늘 (KST) 이 보관본의 DART 호출이 DART_LATE_DAY_STOP (10,000 · 늘어난 창이 쉬는 것과 같은 수 · client.day_calls()) 을 넘었으면
+# 무상증자는 예전 몫만 — 분할 한도에서 분할이 남긴 호출 (kr_bonus_day_cap · 크게). 전체 DART 실행 (약 16,000회) 이 있던 날 보관본 실행들의 더한 호출이
+# 하루 한도 (상태 020 → raise_if_fatal → 그날 발행 없음) 에 닿지 않게
+KR_BONUS_DART_PER_RUN = 100
+# #228 1차 리뷰 M4: 무상증자 루프의 시간 상한 (초 · 루프를 시작한 때부터) — 넘으면 그 뒤 후보는 묻지 않고 기다림 (한도를 다 쓴 때와 같아요 · 판정이
+# 아니에요 · 크게). DART 가 느린 날 (요청 하나에 25초까지) 100회가 실행을 붙잡지 않게. 보통은 100회에 1 ~ 2분
+KR_BONUS_DART_MAX_SEC = 600
 KR_BONUS_PEND_MAX = 200         # 이어 둘 무상증자 후보 상한
 KR_BONUS_ROWS_ON = True         # 확인한 무상증자를 splits 에 싣는지 — Jack 2026-12-03 답 8 로 기록 시트의 무상증자 줄을 승인해 켰어요 (위 · 끄는 법 RUNBOOK)
 KR_BONUS_HELD_WHY = {"off": "KR_BONUS_ROWS_ON 이 꺼져 있어 싣지 않아요",
@@ -19083,6 +19100,31 @@ def load_kr_bonus_seed(path=None):
     return out
 
 
+def load_kr_bonus_seeds(paths=None):
+    """무상증자 시드 파일들 (KR_BONUS_SEED_PATHS: data/kr_bonus_seed.csv · data/kr_bonus_seed_2016.csv) → (후보 [… src "seed", sf 파일 차례 0 · 1 …],
+    읽지 못한 파일 이름 []). 파일마다 load_kr_bonus_seed 그대로 (한 줄이라도 틀리면 그 파일을 통째로 받지 않아요) · 앞 파일과 같은 (종목, 권리락 날) 이
+    있는 파일도 받지 않아요. sf: DART 차례 (_kr_bonus_todo) 에서 앞 파일의 사건이 먼저예요 (1차 리뷰 2: 최근 사건 — 가진 사람이 더 많아요 — 이 2016 시드의
+    옛 사건 뒤로 밀리지 않게).
+    읽지 못한 파일은 크게 남기고 그 파일의 후보 없이 해요 — 부르는 쪽 (kr_splits_step) 이 보유 종목 빼기 목록에 지난 발행본의 무상증자 줄을 이어요
+    (kr_hold_build 의 bseed_bad · holdErr: 그 파일의 bwait 가 조용히 빠지면 그 사건 전에 산 보유 종목이 옛 주식 수로 줄도 없이 세어져요)."""
+    out, seen, bad = [], set(), []
+    for sf, p in enumerate(KR_BONUS_SEED_PATHS if paths is None else paths):
+        name = os.path.basename(p)
+        try:
+            xs = load_kr_bonus_seed(p)
+            both = sorted({(c["t"], c["d"]) for c in xs} & seen)
+            if both:
+                raise RuntimeError("앞 시드 파일과 같은 (종목, 권리락 날) 이 있어요: " + ", ".join(f"{t} {d}" for t, d in both[:5]))
+        except Exception as e:
+            bad.append(name)
+            log(f"  !! 한국 무상증자 시드(data/{name})를 읽지 못했어요 ({type(e).__name__}: {str(e)[:120]}) — 그 파일의 후보 없이 봐요 (오늘 찾은 · 이어 둔 "
+                "후보와 다른 시드 파일은 그대로) · 보유 종목 빼기 목록은 지난 발행본의 무상증자 줄을 이어요 (splitsKr.holdErr · 관문이 경고해요)")
+            continue
+        seen |= {(c["t"], c["d"]) for c in xs}
+        out += [dict(c, sf=sf) for c in xs]
+    return out, bad
+
+
 def _kr_bonus_places(v):
     """공시에 적힌 1주당 신주 수의 소수 자리 수 ('0.6616554' → 7 · '1' → 0 · 읽지 못하면 7)."""
     t = str(v if v is not None else "").replace(",", "").strip()
@@ -19239,10 +19281,11 @@ def kr_prev_bonus(prev):
     return out
 
 
-def kr_bonus_carry(prev, today_cands=()):
+def kr_bonus_carry(prev, today_cands=(), cap=None):
     """무상증자 확인이 멈춘 날 (분할 단계째 멈췄거나 무상증자 쪽만 멈췄거나): 오늘 찾은 후보 (목록 파일 · 다음 · 1차 리뷰 Opus S6: 다음 날에는 주식 수가
     지난 발행본과 같아 다음을 다시 읽지 않아요) 와 지난 발행본 splitsKr.bonus 의 이어 둔 후보를 모양이 맞는 것만 pend 에 이어요 (잃지 않게). 싣지 않은
-    확인 (held · rec) 은 잇지 않아요 — 시드의 것은 다음 실행이 보관본의 판정으로 다시 만들고, 오늘 찾은 것은 pend 에 있어요."""
+    확인 (held · rec) 은 잇지 않아요 — 시드의 것은 다음 실행이 보관본의 판정으로 다시 만들고, 오늘 찾은 것은 pend 에 있어요.
+    cap: 그 실행의 무상증자 한도 (None = KR_BONUS_DART_PER_RUN · splitsKr.bonus.cap · 분할의 splitsKr.cap 과 따로)."""
     try:
         seen, pend = set(), []
         for c in [c for c in today_cands or () if isinstance(c, dict) and c.get("k") == "bonus"] + kr_prev_bonus(prev):
@@ -19254,12 +19297,13 @@ def kr_bonus_carry(prev, today_cands=()):
         log(f"  !! 한국 무상증자: 지난 발행본의 이어 둔 후보를 잇지 못했어요 ({type(e).__name__}) — 다음 실행에 목록 파일 · 다음 · 시드로 다시 찾아요")
         pend = []
     return {"v": 1, "on": KR_BONUS_ROWS_ON, "src": "err", "new": [], "held": [], "heldN": 0, "rec": [], "out": [], "outN": 0, "fail": [], "failN": 0,
-            "wait": 0, "calls": 0, "read": {"n": 0, "no": 0}, "pend": pend, "seed": 0, "cand": 0}
+            "wait": 0, "calls": 0, "cap": KR_BONUS_DART_PER_RUN if cap is None else cap, "read": {"n": 0, "no": 0}, "pend": pend, "seed": 0, "cand": 0}
 
 
 def _kr_bonus_todo(bcands, bpend0, bseed, prev_rows, cap_of, keep_from, today):
     """무상증자 후보 차례 → (todo, away): 오늘 찾은 것 · 이어 둔 것 · 시드 (같은 종목 · 권리락 날은 하나 · 고정 표의 사건 · 이미 실은 사건은 빼요) ·
-    오늘 목록에 없는 종목의 이어 둔 후보는 away (그대로 이어요). 차례는 오늘 찾은 · 이어 둔 것과 30일 안의 사건 먼저, 그다음 시가총액 큰 종목부터."""
+    오늘 목록에 없는 종목의 이어 둔 후보는 away (그대로 이어요). 차례는 오늘 찾은 · 이어 둔 것과 30일 안의 사건 먼저, 그다음 시드 파일 차례 (sf ·
+    load_kr_bonus_seeds: 첫 시드 2023-10-19 ~ 의 사건 모두가 2016 시드의 사건 앞 · 1차 리뷰 2), 그 안에서 시가총액 큰 종목부터 (sf 가 없는 후보는 첫 파일)."""
     todo, seen, away = [], set(), []
     for c in list(bcands or []) + list(bpend0 or []) + list(bseed or []):
         if not isinstance(c, dict) or (c.get("t"), c.get("d")) in seen:
@@ -19275,7 +19319,8 @@ def _kr_bonus_todo(bcands, bpend0, bseed, prev_rows, cap_of, keep_from, today):
             continue
         todo.append(c)
     soon = (today - dt.timedelta(days=KR_SPLIT_RECENT_DAYS)).isoformat()
-    todo.sort(key=lambda c: (0 if c.get("src") != "seed" or c["d"] >= soon else 1, -cap_of.get(c["t"], 0.0), c["d"]))
+    todo.sort(key=lambda c: (0 if c.get("src") != "seed" or c["d"] >= soon else 1 + (c["sf"] if isinstance(c.get("sf"), int) else 0),
+                             -cap_of.get(c["t"], 0.0), c["d"]))
     return todo, away
 
 
@@ -19313,19 +19358,25 @@ def _kr_people_first(xs, held):
     return (sorted(first, key=lambda x: x[1], reverse=True) + _kr_recent([x for x in xs if (x[0], x[1]) not in tau]))[:KR_SPLIT_KEEP]
 
 
-def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, upto, show, keep_from):
-    """무상증자 후보를 DART 로 확인 (_kr_splits_fields 안에서 분할 다음에 · 분할이 남긴 호출만 써요: used = 분할이 쓴 호출 · 합은 per_run 안) →
+def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, upto, show, keep_from, clock=None, max_sec=None):
+    """무상증자 후보를 DART 로 확인 (_kr_splits_fields 안에서 분할 다음에 · 2026-12-09 Jack 의 Q1: 자기 한도 per_run = KR_BONUS_DART_PER_RUN 을 써요 —
+    분할의 한도와 따로 · used = 이 루프 전에 이 한도에서 쓴 호출 (부르는 쪽은 0) · 예전에는 분할이 남긴 호출만 (used = 분할이 쓴 호출)) →
     (used, 새 줄 [[코드, 권리락 날, r]], 영수증 [[코드, 날짜, r, "bonus", 접수번호, fric|pifric, 세 확인]], splitsKr.bonus, 새 줄의 후보 {(코드, 날짜): 후보}).
     줄은 KR_BONUS_ROWS_ON 일 때만 (2026-12-03 Jack 답 8 로 켬) · 깨끗하지 않은 배율도 (Jack 답 3: 관문이 그 영수증으로 받아요). 판정이 '없음' · 맞지
     않음이어도 nofile · runNew 에는 넣지 않아요 (공시로 확인하지 못한 권리락은 줄 없이 크게 남겨요).
     #205 리뷰 N1: 싣는 것을 그대로 판정해요 — 세 확인 (kr_bonus_checks) 은 반올림 전의 수로 보지만 영수증은 6자리로 반올림한 수를 실어요. 그 영수증이 관문의
     세 확인 (kr_bonus_rc_pass = validate_data.kr_bonus_receipt_ok) 을 지나지 않으면 'rc' 로 싣지 않고 크게 남겨요 (시드가 아닌 후보는 이어 둬요 · 관문이
     거절할 줄은 새 줄이 되지 않아요). 마지막 값 (새 줄의 후보) 은 부르는 쪽이 #211 의 다시 보기가 거절한 무상증자 줄을 이어 두는 데 써요 (리뷰 S1).
-    DART 오류 · 시간 초과 · 한도는 판정이 아니에요 (보관하지 않고 다음 실행에 다시 · 기다림)."""
+    DART 오류 · 시간 초과 · 한도는 판정이 아니에요 (보관하지 않고 다음 실행에 다시 · 기다림).
+    #228 1차 리뷰 M4: 루프를 시작한 때부터 max_sec (None = KR_BONUS_DART_MAX_SEC) 초가 지나면 그 뒤 후보는 묻지 않고 기다림 — 한도를 다 쓴 때와 같아요
+    (크게 · 센 수와 지난 시간). clock: 초를 주는 함수 (None = time.monotonic · 시험은 가짜 시계)."""
+    clock = clock or time.monotonic
+    max_sec = KR_BONUS_DART_MAX_SEC if max_sec is None else max_sec
     new, recs, held, out, fail, wait, late, pend, pend_no = [], [], [], [], [], [], [], [], []
     held_rec, notes, cand_new = [], {}, {}
     asked, asked_no, cached, calls0, doc_again = 0, 0, 0, used, 0
     starved = False                # 한 번도 묻지 않은 후보가 한도 때문에 기다렸어요 (그 실행에는 원문 다시 읽기를 하지 않아요 · #186 3차 리뷰 S3 와 같아요)
+    t_cut, t_wait = None, 0        # M4: 시간 상한을 넘은 때 (루프 시작부터 지난 초) · 그 뒤 묻지 못하고 기다린 후보 수
 
     def verdict_of(c):
         t = c["t"]
@@ -19352,6 +19403,7 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
     # 1차 리뷰 nit: 읽지 못한 판정 (unread · pages) 을 다시 읽을 때가 된 후보는 맨 뒤로 · 한 번도 묻지 않은 후보가 기다렸으면 그 실행에는 다시 묻지 않아요
     due = {(c["t"], c["d"]) for c in btodo if doc_due(c)} if can_call and client is not None and cmap else set()
     btodo = [c for c in btodo if (c["t"], c["d"]) not in due] + [c for c in btodo if (c["t"], c["d"]) in due]
+    t0 = clock()
     for c in btodo:
         t, d = c["t"], c["d"]
         keep = c.get("src") != "seed"
@@ -19373,6 +19425,11 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
             continue
         cached_v = v
         up = can_call and not client.fatal and not client.down and used + KR_BONUS_ONE_MAX <= per_run
+        if up and t_cut is None:
+            el = clock() - t0
+            if el > max_sec:
+                t_cut = el                                      # M4: 시간 상한 — 그 뒤로는 묻지 않아요 (한도를 다 쓴 때와 같아요)
+        up = up and t_cut is None
         if v is not None and v.get("v") == "no" and up:
             age = age_of(e)
             if age >= KR_SPLIT_NO_RETRY_DAYS and (today - dt.date.fromisoformat(c["dl"])).days <= KR_SPLIT_NO_RETRY_AGE:
@@ -19385,6 +19442,8 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
             if not up:
                 if cached_v is None and can_call:
                     starved = True
+                if t_cut is not None:
+                    t_wait += 1
                 wait.append([t, d])
                 if keep:
                     pend.append(c)
@@ -19475,7 +19534,7 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
     info = {"v": 1, "on": KR_BONUS_ROWS_ON, "src": "off" if client is None else ("dart" if can_call else "cache"),
             "new": sorted(new), "held": _kr_people_first(held, held), "heldN": len(held), "rec": _kr_people_first(held_rec, held),
             "out": _kr_recent(out), "outN": len(out), "fail": _kr_recent(fail), "failN": len(fail), "wait": len(wait),
-            "calls": used - calls0, "read": {"n": asked, "no": asked_no}, "pend": [kr_bonus_row_of(c) for c in allp][:KR_BONUS_PEND_MAX],
+            "calls": used - calls0, "cap": per_run, "read": {"n": asked, "no": asked_no}, "pend": [kr_bonus_row_of(c) for c in allp][:KR_BONUS_PEND_MAX],
             "seed": sum(1 for c in btodo if c.get("src") == "seed"), "cand": sum(1 for c in btodo if c.get("src") not in ("seed", "pend"))}
     # 2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold) 의 무상증자 몫 — 모든 줄 (data.json 의 wait 는 수 · held · out 은 30줄뿐이에요) [[출처, 코드, 권리락 날]].
     # 부르는 쪽 (_kr_splits_fields) 이 꺼내요 (splitsKr.bonus 에는 싣지 않아요)
@@ -19487,13 +19546,17 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
     nofil = [x for x in out if x[2] != "nocorp"]
     taus = [x for x in held if x[3] == "tau"]
     rcs = [x for x in held if x[3] == "rc"]
-    loud = bool(fail or nofil or taus or rcs or (wait and not can_call))
+    loud = bool(fail or nofil or taus or rcs or (wait and not can_call) or t_cut is not None)
     log(f"{'  !! ' if loud else '· '}한국 무상증자: 확인 {len(new) + len(held):,} (새 줄 {len(new):,} · 싣지 않음 {len(held):,}"
         + (": " + " · ".join(f"{KR_BONUS_HELD_WHY[k]} {n:,}" for k, n in by_held.most_common()) if held else "") + ")"
-        + f" · 후보 {len(btodo):,} · 판정 보관본 {cached:,} · DART 새 호출 {used - calls0:,}회 (분할과 함께 한도 {per_run:,})"
+        + f" · 후보 {len(btodo):,} · 판정 보관본 {cached:,} · DART 새 호출 {used - calls0:,}회 (무상증자 한도 {per_run:,} · 분할 한도와 따로)"
         + (f" · 확인 기다림 {len(wait):,}" if wait else "") + (f" · 가격 날짜 뒤라 다음 발행에 {len(late):,}" if late else "")
         + (" · 새 줄: " + ", ".join(f"{show(x)} ×{x[2]:g}" for x in new[:KR_SPLIT_SHOW]) if new else "")
         + (" · 확인했지만 싣지 않음: " + ", ".join(f"{show(x)} ×{x[2]:g} ({x[3]})" for x in _kr_recent(held)[:KR_SPLIT_SHOW]) if held else ""))
+    if t_cut is not None:
+        log(f"  !! 한국 무상증자 — DART 확인이 시간 상한 {max_sec:,}초를 넘어 ({t_cut:,.0f}초) 그 뒤로는 묻지 않았어요: 새로 물은 판정 {asked:,} · DART 새 호출 "
+            f"{used - calls0:,} / 한도 {per_run:,}회 · 묻지 못한 후보 {t_wait:,}개는 기다림으로 다음 실행에 (판정이 아니에요 · DART 가 느린 날 실행을 붙잡지 "
+            "않게 · KR_BONUS_DART_MAX_SEC)")
     if out:
         by = collections.Counter(x[2] for x in out)
         log(f"{'  !! ' if nofil else '· '}한국 무상증자 — 공시로 확인하지 못한 권리락 {len(out):,} (기준가와 상장 주식 수가 무상증자처럼 움직였는데 무상증자 결정이 "
@@ -19523,6 +19586,66 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
         log("  !! 한국 무상증자 — " + msg)
         gh_warning("한국 무상증자: 새 DART 판정 대부분이 확인되지 않음", msg)
     return used, new, recs, info, cand_new
+
+
+def kr_dart_day_calls(client, today):
+    """오늘 (KST) 이 보관본의 DART 호출 수 → {"d": 날짜, "n": 수} — 늘어난 창이 쉬는 기준 (DART_LATE_DAY_STOP) 이 보는 수와 같아요
+    (DartClient.day_calls(): 보관본 meta.dartDay 에 적힌 그날의 수 + 이 실행이 아직 적지 않은 수). day_calls 가 없는 client (DartClient 가 아닌 것) 는
+    meta.dartDay 에 적힌 오늘의 수 (적힌 것이 없거나 다른 날이면 0 · day_calls 와 같은 규칙). 수가 이상하면 예외 (부르는 쪽이 안전한 쪽으로 · 크게)."""
+    fn = getattr(client, "day_calls", None)
+    if callable(fn):
+        day = fn()
+    else:
+        dc = (getattr(client, "meta", None) or {}).get("dartDay")
+        same = isinstance(dc, dict) and dc.get("d") == today.isoformat()
+        day = {"d": today.isoformat(), "n": dc.get("n") if same else 0}
+    n = day.get("n") if isinstance(day, dict) else None
+    if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+        raise ValueError(f"오늘의 DART 호출 수가 이상해요 ({str(day)[:60]})")
+    return day
+
+
+def kr_bonus_day_cap(client, can_call, today, bonus_cap, split_cap, split_used):
+    """#228 1차 리뷰 M1: 이 실행의 무상증자 한도 — 보통은 자기 한도 bonus_cap (KR_BONUS_DART_PER_RUN). 오늘 (KST) 이 보관본의 DART 호출
+    (kr_dart_day_calls · 늘어난 창과 같은 수) 이 DART_LATE_DAY_STOP 을 넘었으면 예전 (main) 몫만: 분할 한도에서 분할이 남긴 호출 split_cap − split_used
+    (bonus_cap 보다 크지는 않게). 전체 DART 실행 (약 16,000회 · 무상증자 호출은 그 뒤 공시 단계보다 먼저예요) 이 있던 날 보관본 실행들의 더한 호출이
+    하루 한도 (상태 020 → raise_if_fatal → 그날 발행 없음) 에 닿지 않게. 수를 읽지 못하면 안전한 쪽 (예전 몫) 으로. 둘 다 크게 (!!). DART 를 묻지 않는
+    실행 (can_call 아님 · 어차피 0회) 은 그대로. 분할 루프 뒤에 불러요 (분할은 바꾸지 않아요). 멈추지 않아요."""
+    left = min(bonus_cap, max(0, split_cap - split_used))
+    if client is None or not can_call or left >= bonus_cap:
+        return bonus_cap
+    try:
+        day = kr_dart_day_calls(client, today)
+    except Exception as e:
+        log(f"  !! 한국 무상증자: 오늘 DART 호출 수를 읽지 못해 ({type(e).__name__}: {str(e)[:80]}) 무상증자는 분할이 남긴 만큼만 물어요 — 분할 "
+            f"{split_used:,} / 한도 {split_cap:,}회 → 무상증자 한도 {left:,}회 (평소 {bonus_cap:,}) · 묻지 못한 후보는 기다림으로 다음 실행에 (안전한 쪽)")
+        return left
+    if day["n"] > DART_LATE_DAY_STOP:
+        log(f"  !! 한국 무상증자: 오늘 DART 호출이 많아 무상증자는 분할이 남긴 만큼만 물어요 — 오늘(KST {day['d']}) 이 보관본의 DART 호출 {day['n']:,}회 "
+            f"(기준 {DART_LATE_DAY_STOP:,} · 늘어난 창이 쉬는 것과 같은 수 · 하루 한도 약 {DART_DAY_LIMIT:,}) · 분할 {split_used:,} / 한도 {split_cap:,}회 → "
+            f"무상증자 한도 {left:,}회 (평소 {bonus_cap:,}) · 묻지 못한 후보는 기다림으로 다음 실행에 (판정이 아니에요)")
+        return left
+    return bonus_cap
+
+
+def kr_dart_budget_log(client, can_call, split_used, split_cap, bonus_used, bonus_cap):
+    """한국 분할 · 무상증자 단계의 DART 새 호출을 한 줄로 (2026-12-09 Jack 의 Q1: 두 한도는 따로 세요 — 분할 KR_SPLIT_DART_PER_RUN · 무상증자
+    KR_BONUS_DART_PER_RUN). DART 가 이 실행 중 멈췄으면 (DART_FATAL: 상태 020 하루 한도 · 키 오류 · 연결 끊김) 크게 (!!) — 두 루프 모두 그 뒤로는 묻지
+    않고 남은 후보를 기다림으로 둬요 (판정이 아니에요). 멈추지 않아요 (글만)."""
+    try:
+        fatal = getattr(client, "fatal", None) if client is not None else None
+        down = getattr(client, "down", None) if client is not None else None
+        src = "off" if client is None else ("dart" if can_call else "cache")
+        b = bonus_used if isinstance(bonus_used, int) and not isinstance(bonus_used, bool) else None
+        stop = (f"상태 {fatal[0]} {DART_FATAL.get(fatal[0], '')}".rstrip() if fatal else f"연결 안 됨 {down}") if (fatal or down) else ""
+        log(f"{'  !! ' if stop else '· '}한국 분할 · 무상증자 DART 새 호출 (두 한도는 따로 세요): 분할 {split_used:,} / 한도 {split_cap:,}회 · 무상증자 "
+            + (f"{b:,}" if b is not None else "?") + f" / 한도 {bonus_cap:,}회 · 합 " + (f"{split_used + b:,}" if b is not None else "?")
+            + f" / {split_cap + bonus_cap:,}회"
+            + {"dart": "", "cache": " · 이번 실행은 새로 묻지 않아요 (dart=full · 빈 보관본으로 시작 · 같은 기준일을 다시 돌며 DART 를 쉬는 실행)",
+               "off": " · DART 꺼짐 · 키 없음"}[src]
+            + (f" · DART 가 이 실행 중 멈췄어요 ({stop}) — 그 뒤 후보는 묻지 않고 다음 실행에 (기다림)" if stop else ""))
+    except Exception as e:
+        log(f"  !! 한국 분할 · 무상증자 DART 호출 줄을 쓰지 못했어요 ({type(e).__name__}: {str(e)[:80]}) — 두 단계의 줄 (분할 · 무상증자) 을 보세요")
 
 
 def kr_prev_splits(prev):
@@ -19740,7 +19863,8 @@ KR_HOLD_SRC = {
     "pend": "분할 · 병합 후보 · 오늘 목록에 없는 종목", "bwait": "무상증자 후보 · DART 확인을 기다림", "blate": "무상증자 후보 · 그 종목 가격 날짜 뒤",
     "bfail": "무상증자 후보 · 조회 실패", "bheld": "무상증자 · 확인했지만 싣지 않음", "bout": "무상증자 · 공시로 확인하지 못함",
     "bpend": "무상증자 후보 · 오늘 목록에 없는 종목", "dq": "상장주식수가 바뀌었는데 다음 일별 시세로 아직 보지 못한 종목",
-    "reset": "상장을 기다리는 권리락 (주식 수는 그대로 · 기준가만 10% 넘게 내려간 날)", "manual": "어느 목록에도 없어 사람이 확인한 사건 (KR_HOLD_MANUAL)"}
+    "reset": "상장을 기다리는 권리락 (주식 수는 그대로 · 기준가만 10% 넘게 내려간 날)", "manual": "어느 목록에도 없어 사람이 확인한 사건 (KR_HOLD_MANUAL)",
+    "odd": "어느 목록에도 없는 주식 수 사건 · 시세로 찾고 사람이 판정한 시드 (data/kr_hold_seed.csv)"}
 KR_HOLD_BONUS = ("bwait", "blate", "bfail", "bheld", "bout", "bpend")
 # 지난 발행본에서 이어 두는 출처 (판정이 '확인하지 못함' 인 사건): 시드가 아닌 후보 (목록 파일 · 다음에서 찾은 것) 는 사건 뒤 KR_SPLIT_NO_RETRY_AGE 일이
 # 지나면 out · bonus.out 에서 빠져요 (다시 묻지 않아요) — 그래도 그 전에 산 보유 종목은 옛 주식 수라 계속 빼요. 실린 줄 · nofile · 고정 표가 되면 빠져요.
@@ -19870,10 +19994,226 @@ def kr_hold_no_effect():
     return ok, bad
 
 
+# ── 2026-12-09: 어느 목록에도 없는 주식 수 사건 (보유 종목 빼기 목록의 odd · data/kr_hold_seed.csv) ──────────────────────────────────────────────
+# 감사 2026-12-09: 다음(Daum) 일별 시세 (수정하지 않은 값) 로 오늘 목록의 종목을 모두 보니, 주주의 주식 수가 바뀐 사건 131건 (2016 ~ 2026-12-08 · 111종목:
+# 인적분할 63 · 회생 · 워크아웃 감자 37 · 깨끗하지 않은 배율의 감자 · 병합이거나 분할 시드가 읽지 않은 종목 24 · 다른 일과 겹친 분할 7) 이 어느 목록에도
+# 없었어요 — 분할 시드 규칙 (kr_split_event) 은 주식 수와 기준가가 같은 깨끗한 배율로 움직인 날만 후보로 만들어요. 그 전에 산 2.0 보유 종목은 옛 주식 수로
+# 줄도 없이 세어졌어요 (오리온홀딩스 2017-07-07 전에 산 보유: −97%). 이 시드 (사람이 다음 시세와 DART 공시 목록으로 판정한 줄 · tools/kr_hold_seed.py 가
+# 후보를 다시 찾아요) 의 사건은 출처 odd 로 늘 실어요 (manual · out 처럼 저절로 풀리지 않아요: 주주가 받은 것을 배율 하나로 적을 수 없는 사건이 많아요 —
+# 인적분할의 새 회사 주식 · 차등감자 · 출자전환). 오늘 목록의 종목만 · 실린 줄 · nofile · 고정 표 · 주식 수가 바뀌지 않은 사건 (± KR_HOLD_NEAR_DAYS) 이
+# 되면 빠져요 · 같은 (코드, 날짜) 의 다른 출처 줄이 있으면 그 줄이 남아요. 시드를 읽지 못한 날은 지난 발행본의 odd 줄을 이어요 (holdErr · 관문이 경고해요).
+# 종목 자체의 숫자는 비우지 않아요 (시세는 다음 · 네이버의 수정주가라 맞아요).
+KR_HOLD_ODD_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "kr_hold_seed.csv")
+KR_HOLD_ODD_HEAD = "code,date,price_date,close,base,shares_before,shares_after,kind,rcept_no"
+# 종류 (사람이 DART 공시 목록 · 감자결정 · 회사분할결정으로 정해요): spin 인적분할 (분할합병 포함) · restructure 회생 · 워크아웃의 감자 (차등감자 · 출자전환이
+# 많아요) · reduce 그 밖의 감자 · merge 주식병합 · split 다른 일과 겹친 분할 · bonus 짝짓기가 놓친 무상증자 · unclear 판정하지 못함 (안전한 쪽으로 실어요)
+KR_HOLD_ODD_KINDS = ("spin", "restructure", "reduce", "merge", "split", "bonus", "unclear")
+KR_HOLD_ODD_SHR = 1.03          # 상장주식수의 비 (늘거나 준 쪽으로) 가 이만큼 이상 — 같은 날 우연히 상장된 신주 · 전환은 2.5% 를 넘지 않았어요 (감사)
+KR_HOLD_ODD_BASE = 1.005        # KRX 기준가 ÷ 앞 거래일 종가 (어느 쪽으로든) — 보통 날은 꼭 같아요 (0.2% ~ 0.5% 움직인 줄은 하나도 없었어요)
+KR_HOLD_ODD_LIMIT = (0.69, 1.31)   # 종가 ÷ 앞 거래일 종가가 가격제한폭 (± 30%) 밖이면 기준가가 움직였어요 — 다음이 기준가를 숨긴 날 (전일 대비가 옛 종가 기준)
+KR_HOLD_ODD_PAIR_ROWS = 5       # 주식 수가 바뀐 줄과 기준가가 움직인 줄이 다른 날이면 이 줄 수 안에서 짝지어요 (거래정지 중인 병합 · 신주 상장이 하루 늦음)
+KR_HOLD_ODD_HALT = 3            # 그 앞 거래량 0 인 줄이 이만큼 이상 이어진 사건만 (거래정지 · 감사의 131건 모두 · 아닌 66건 중 6건만)
+KR_HOLD_ODD_KX_VOL = 100000     # 코넥스 → 코스닥 이전상장처럼 보이는 날: 주식 수가 늘고 앞 거래정지 없이, 앞날 거래량 < 이만큼 · 그날 거래량 ≥ 앞날의 20배
+KR_HOLD_ODD_KX_JUMP = 20
+KR_HOLD_ODD_PAIR_DAYS = 31      # 시드의 두 날 (주식 수 · 기준가) 사이 달력 날수 상한 (로더 · 거래정지 중 줄이 듬성할 때도)
+KR_HOLD_ODD_BONUS_DAYS = 160    # bonus 줄 (무상증자 · 주식배당) 의 두 날 상한 — 주식배당의 새 주식은 배당락 (12월) 뒤 주총을 지나 4월께 상장돼요 (영풍 2024-12-27 → 2025-04-25)
+# 기준가가 움직이지 않은 사건 (리뷰 2026-12-09 SHOULD 1): 거래정지 (KR_HOLD_ODD_HALT 줄 이상) 뒤 주식 수만 3% 이상 줄고 기준가는 그대로인 날 — 분할합병 · 인적분할 ·
+# 유상감자에서 KRX 가 기준가를 거의 바꾸지 않았어요 (005300 2017-10-30 · 008060 2020-05-21 · 035810 2020-06-05 · 036630 2023-09-08). 그 종류만 시드가 받아요.
+# 같은 모양의 차등감자 (최대주주 몫만 줄어요 · 진흥기업 2017 · 케이에스피 2017 · 시큐레터 2025) 는 주주의 사건이 아니라 사람이 판정해요.
+KR_HOLD_ODD_FLAT_KINDS = ("spin", "restructure", "reduce")
+
+
+def _kr_hold_odd_off(x):
+    """비 x (> 0) 가 1 에서 떨어진 정도 max(x, 1/x) (순수 함수 · 숫자가 아니거나 0 이하면 None)."""
+    x = _fin(x)
+    return max(x, 1 / x) if x and x > 0 else None
+
+
+def kr_hold_odd_seq(rows):
+    """daum_rows_by_day 의 {날짜: 행} → [{d, c 종가, b 기준가 (daum_base), s 상장주식수, v 거래량}] (오래된 것부터 · 순수 함수)."""
+    return [{"d": d.isoformat(), "c": _fin(r.get("tradePrice")), "b": daum_base(r), "s": _fin(r.get("listedSharesCount")),
+             "v": _fin(r.get("accTradeVolume"))} for d, r in sorted((rows or {}).items())]
+
+
+def kr_hold_odd_find(seq, start=SPLITS_FROM, end=None, zmin=KR_HOLD_ODD_HALT):
+    """다음 일별 시세 한 종목 (kr_hold_odd_seq) → 주주의 주식 수가 바뀌었을 사건 후보 (순수 함수 · 시세 규칙 하나 · tools/kr_hold_seed.py 가 써요).
+    날 (start ≤ 날 ≤ end) 마다 앞 거래일과 견줘: 상장주식수가 KR_HOLD_ODD_SHR 이상 바뀌었고 KRX 기준가가 앞 거래일 종가에서 KR_HOLD_ODD_BASE 이상
+    움직였어요 — 같은 날 (same) · 기준가가 움직인 다른 줄 (주식 수는 그대로) 이 KR_HOLD_ODD_PAIR_ROWS 줄 안 (pair · 가장 가까운 것 · 같으면 앞의 것 · 한
+    번만 짝지어요) · 종가가 앞 종가의 가격제한폭 밖 (hidden · 다음이 기준가를 숨겨요) · 그 밖에 주식 수가 줄고 그 앞이 거래정지 (KR_HOLD_ODD_HALT 줄 이상 ·
+    zmin 과 상관없이) 면 기준가가 움직이지 않았어도 (flat · 2026-12-09 리뷰). → [{d 주식 수가 바뀐 날, dp 기준가의 날 (pair 만), how, close 기준가
+    앞 거래일 종가, base 기준가 (hidden 이면 그날 거래가 없을 때의 종가 · 아니면 None), sa, sb 주식 수 전 · 후, z 주식 수가 바뀐 줄 앞의 거래량 0 인 줄 수
+    (zp 기준가의 줄 앞 · pair 만 — 보기만 해요: 거래 재개 날의 기준가 + 며칠 뒤 신주 상장은 사건이 아니었어요), kx 코넥스 → 코스닥 이전상장처럼 보임,
+    hit 규칙을 지남 (z ≥ zmin · kx 아님)}]. zmin 0 이면 거래정지와 상관없이 (감사의 197건)."""
+    seq = [x for x in seq or [] if isinstance(x, dict)]
+    lo, hi = str(start or SPLITS_FROM), str(end or "9999-12-31")
+
+    def zeros(i):
+        k, n = i - 1, 0
+        while k >= 0 and not (_fin(seq[k].get("v")) or 0):
+            n += 1
+            k -= 1
+        return n
+    pairs = []                         # (i, X, P, C) — 두 줄 모두 주식 수 · 종가가 있는 날만
+    for i in range(1, len(seq)):
+        a, r = seq[i - 1], seq[i]
+        if not (isinstance(r.get("d"), str) and lo <= r["d"] <= hi):
+            continue
+        sa, sb, c0, c1, b = (_fin(v) for v in (a.get("s"), r.get("s"), a.get("c"), r.get("c"), r.get("b")))
+        if not (sa and sb and c0 and c1) or min(sa, sb, c0, c1) <= 0:
+            continue
+        pairs.append((i, sb / sa, (b / c0) if b and b > 0 else None, c1 / c0))
+    is_shr = lambda x: _kr_hold_odd_off(x[1]) >= KR_HOLD_ODD_SHR                                  # noqa: E731
+    is_px = lambda x: x[2] is not None and _kr_hold_odd_off(x[2]) >= KR_HOLD_ODD_BASE              # noqa: E731
+    base_rows = [x for x in pairs if not is_shr(x) and is_px(x)]
+    used, out = set(), []
+    for i, X, P, C in [x for x in pairs if is_shr(x)]:
+        a, r = seq[i - 1], seq[i]
+        ev = {"d": r["d"], "dp": None, "sa": _fin(a["s"]), "sb": _fin(r["s"]), "z": zeros(i)}
+        if is_px((i, X, P, C)):
+            ev.update(how="same", close=_fin(a["c"]), base=_fin(r["b"]))
+        elif not (KR_HOLD_ODD_LIMIT[0] <= C <= KR_HOLD_ODD_LIMIT[1]):
+            ev.update(how="hidden", close=_fin(a["c"]), base=_fin(r["c"]) if not (_fin(r.get("v")) or 0) else None)
+        else:
+            near = [q for q in base_rows if q[0] not in used and abs(q[0] - i) <= KR_HOLD_ODD_PAIR_ROWS]
+            if near:
+                j = min(near, key=lambda q: (abs(q[0] - i), q[0]))[0]
+                used.add(j)
+                ev.update(how="pair", dp=seq[j]["d"], close=_fin(seq[j - 1]["c"]), base=_fin(seq[j]["b"]), zp=zeros(j))
+            elif X < 1 and ev["z"] >= KR_HOLD_ODD_HALT:
+                ev.update(how="flat", close=_fin(a["c"]), base=_fin(r.get("b")))      # 거래정지 뒤 주식 수만 줄었어요 (늘 거래정지 조건 · zmin 과 상관없이)
+            else:
+                continue
+        v0, v1 = _fin(a.get("v")) or 0, _fin(r.get("v")) or 0
+        ev["kx"] = bool(X > 1 and ev["z"] == 0 and v0 < KR_HOLD_ODD_KX_VOL and v1 >= KR_HOLD_ODD_KX_JUMP * max(1.0, v0))
+        ev["hit"] = bool(ev["z"] >= zmin and not ev["kx"])
+        out.append(ev)
+    return out
+
+
+def kr_hold_odd_ok(close, base, sa, sb, kind=None):
+    """시드 한 줄의 숫자가 주식 수 사건으로 보이는지 (순수 함수 · 로더가 줄마다): 모두 양의 정수 (원 · 주) 이고 상장주식수가 KR_HOLD_ODD_SHR 이상 바뀌었고
+    기준가가 앞 거래일 종가에서 KR_HOLD_ODD_BASE 이상 움직였어요 (규칙의 두 조건 · 거래정지는 다음 시세로만 봐요) — 또는 기준가가 그만큼 움직이지 않았으면
+    주식 수가 줄었고 종류가 KR_HOLD_ODD_FLAT_KINDS (인적분할 · 회생 감자 · 감자) 예요 (flat · 그 앞 거래정지는 도구가 다음 시세로 다시 봐요)."""
+    vs = [_fin(v) for v in (close, base, sa, sb)]
+    if any(v is None or v <= 0 or not v.is_integer() for v in vs) or max(vs[0], vs[1]) > 1e8 or max(vs[2], vs[3]) > 1e11:
+        return False
+    if _kr_hold_odd_off(vs[3] / vs[2]) < KR_HOLD_ODD_SHR:
+        return False
+    return _kr_hold_odd_off(vs[1] / vs[0]) >= KR_HOLD_ODD_BASE or (kind in KR_HOLD_ODD_FLAT_KINDS and vs[3] < vs[2])
+
+
+def load_kr_hold_odd(path=None, today=None):
+    """data/kr_hold_seed.csv → [{t, d, dp, day, close, base, sa, sb, kind, rc}] (day = 새 주식 수가 적용되는 첫날: 두 날 중 늦은 날 · bonus 줄은 기준가의 날
+    — 권리락 · 배당락 전에 산 주식만 새 주식을 받아요 · kr_hold_odd_day). 줄마다 숫자를 다시 봐요 (kr_hold_odd_ok · 종류와 함께) · 종류 (KR_HOLD_ODD_KINDS) ·
+    날짜 (SPLITS_FROM ~ 오늘 KST · 기준가의 날은 KR_HOLD_ODD_PAIR_DAYS · bonus 는 KR_HOLD_ODD_BONUS_DAYS 안) · 코드 · 접수번호 (빈 칸 또는
+    14자리 · 앞 8자리가 오늘까지의 날짜) · 같은 (코드, 날짜) 두 번. 틀린 줄이 하나라도 있으면 RuntimeError (부르는 쪽이 크게 남기고 지난 발행본의 odd 줄을
+    이어요 · load_kr_split_seed 와 같아요)."""
+    path = path or KR_HOLD_ODD_PATH
+    name = os.path.basename(path)
+    top = (today or today_kst()).isoformat()
+    with open(path, encoding="utf-8") as f:
+        lines = [ln for ln in f.read().splitlines() if ln.strip() and not ln.startswith("#")]
+    if not lines or lines[0].strip() != KR_HOLD_ODD_HEAD:
+        raise RuntimeError(f"{name} 머리줄이 {KR_HOLD_ODD_HEAD} 가 아니에요")
+    out, seen = [], set()
+    for i, ln in enumerate(lines[1:], 2):
+        p = [x.strip() for x in ln.split(",")]
+        try:
+            if len(p) != 9:
+                raise ValueError(len(p))
+            t, d, dp, kind, rc = p[0], p[1], p[2] or None, p[7], p[8]
+            close, base, sa, sb = (float(x) for x in p[3:7])
+            gap = KR_HOLD_ODD_BONUS_DAYS if kind == "bonus" else KR_HOLD_ODD_PAIR_DAYS
+            if not (kr_split_code(t) and _kr_day(d) and SPLITS_FROM <= d <= top and (dp is None or (_kr_day(dp) and dp != d and SPLITS_FROM <= dp <= top
+                    and abs((dt.date.fromisoformat(dp) - dt.date.fromisoformat(d)).days) <= gap))):
+                raise ValueError("날짜 · 코드")
+            if kind not in KR_HOLD_ODD_KINDS or not kr_hold_odd_ok(close, base, sa, sb, kind) or (t, d) in seen:
+                raise ValueError("숫자 · 종류 · 두 번")
+            if rc and not (_RCPT.match(rc) and _kr_day(f"{rc[:4]}-{rc[4:6]}-{rc[6:8]}") and f"{rc[:4]}-{rc[4:6]}-{rc[6:8]}" <= top):
+                raise ValueError("접수번호")
+        except ValueError:
+            raise RuntimeError(f"{name} {i}번째 줄: {ln[:60]}")
+        seen.add((t, d))
+        out.append({"t": t, "d": d, "dp": dp, "day": kr_hold_odd_day(d, dp, kind), "close": close, "base": base, "sa": sa, "sb": sb, "kind": kind,
+                    "rc": rc or None})
+    return out
+
+
+def kr_hold_odd_day(d, dp, kind):
+    """시드 줄의 새 주식 수가 주주에게 적용되는 첫날 (순수 함수): bonus (무상증자 · 주식배당) 는 기준가의 날 (권리락 · 배당락 — 새 주식이 늦게 상장돼도 그
+    전에 산 주식만 받아요 · 무상증자 쪽 목록 bwait 의 날과 같아요) · 그 밖에는 두 날 중 늦은 날 (거래정지 중 병합: 주식 수가 먼저 · 기준가는 거래 재개 날)."""
+    return dp if kind == "bonus" and dp else max(d, dp or d)
+
+
+def kr_hold_odd_keys(c):
+    """시드 줄 (또는 지난 발행본에서 이은 odd 줄) 이 견줄 날 (순수 함수 · 그 날 그대로만 · near 아님 — #230 과 같아요): 자기 날 day · 주식 수의 날 d · 기준가의
+    날 dp. bonus 는 day (권리락 · 배당락) 만 — 새 주식의 상장 날에는 다른 사건이 있을 수 있어요 (영풍 000670: 주식배당 새 주식이 2025-04-25 ×10 분할 줄과 같은
+    날 상장)."""
+    ks = {c.get("day")} if c.get("kind") == "bonus" else {c.get("d"), c.get("dp"), c.get("day")}
+    return sorted(k for k in ks if _kr_day(k))
+
+
+def kr_hold_odd_add(hold, prev, listed, rows, nofile, odd):
+    """보유 종목 빼기 목록에 odd 줄을 더해요 (_kr_splits_fields 끝 · kr_hold_build 뒤) → (줄, 이은 까닭 또는 None, 수 {까닭: 수}, 뺀 줄 ['코드 날짜 (까닭)']).
+    순수 함수 (로그는 부르는 쪽). hold: 오늘 만든 줄 (그대로 남아요) · listed: 오늘 발행하는 국내 종목 (그 종목만) · rows · nofile: 오늘 싣는 한국 줄 · nofile
+    · odd: load_kr_hold_odd 결과 · None = 시드를 읽지 못한 날 (지난 발행본의 odd 줄을 이어요 · 부르는 쪽이 holdErr). 시드 줄마다 하나씩 kr_hold_rows 로
+    봐요 — 그 사건의 날 (kr_hold_odd_keys) 그대로만 견줘요 (near 아님 · 리뷰 2026-12-09 SHOULD 2 · #230 과 같아요): 같은 날의 실린 줄 · nofile (기준가의 날
+    포함) · 고정 표 · 주식 수가 바뀌지 않은 사건이면 빠지고, 며칠 떨어진 줄 (다른 사건일 수 있어요: 오리온홀딩스 2017-07-07 인적분할 뒤 ×2 줄) 로는
+    빠지지 않아요. 오늘 줄과 같은 (코드, 날짜) 는 오늘 줄 그대로 (dup · 뺀 줄이 아니에요) · 오늘 줄의 다른 날 줄과는 견주지 않아요 (다른 사건일 수 있어요).
+    오늘 목록에 없는 종목의 줄 (unlisted) 은 수만 세요. 뺀 줄 = 견줘서 빠진 줄 (row · nofile · fixed · noeffect) — 코드 · 날짜 · 까닭."""
+    carried = odd is None
+    if carried:
+        odd = [{"t": x[0], "d": x[1], "dp": None, "day": x[1], "kind": None} for x in _kr_hold_prev_rows(prev)[0] if x[2] == "odd"]
+    have, add, n, gone = {(x[0], x[1]) for x in hold}, [], collections.Counter(), []
+    for c in odd:
+        if c.get("t") not in listed:
+            n["unlisted"] += 1                     # 오늘 싣지 않는 종목 (상장폐지 등 · 앱이 그 종목을 몰라요) — 수만 남겨요 (견줘서 뺀 줄이 아니에요)
+        elif (c["t"], c["day"]) in have:
+            n["dup"] += 1
+        else:
+            got, drop = kr_hold_rows([kr_hold_part("odd", c["t"], c["day"], kr_hold_odd_keys(c))], rows, nofile)
+            n.update(drop)
+            add += got
+            have |= {(y[0], y[1]) for y in got}
+            if not got:
+                gone.append(f"{c['t']} {c['day']} ({' · '.join(sorted(drop)) or '?'})")
+    n["odd"] = len(add)
+    return sorted([list(x) for x in hold] + add), ("시드를 읽지 못해 지난 발행본의 odd 줄을 이었어요" if carried else None), dict(n), gone
+
+
+def kr_hold_odd_step(hold, prev, listed, rows, nofile, odd, why=None):
+    """_kr_splits_fields: kr_hold_odd_add 를 부르고 크게 남겨요 → (줄, holdErr 를 달지). odd None = 시드를 읽지 못한 날 (why: 까닭 · 지난 발행본의 odd 줄을
+    이어요). 멈추지 않아요: 더하다 멈추면 지난 발행본의 odd 줄을 잇고 · 그것도 멈추면 그 몫 없이 (둘 다 holdErr · 크게). 뺀 odd 줄은 코드 · 날짜 · 까닭을
+    '!!' 줄로 남겨요 (리뷰 2026-12-09: 수만이 아니라 — 사람이 시드에서 지울지 · 목록이 맞는지 봐요)."""
+    reason = None if odd is not None else "시드를 읽지 못했어요" + (f" ({why})" if why else "")
+    try:
+        got, carried, n, gone = kr_hold_odd_add(hold, prev, listed, rows, nofile, odd)
+    except Exception as e:
+        reason = f"시드의 줄을 더하다 멈췄어요 ({type(e).__name__}: {str(e)[:120]})"
+        try:
+            got, carried, n, gone = kr_hold_odd_add(hold, prev, listed, rows, nofile, None)
+        except Exception as e2:
+            log(f"  !! 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd) — {reason} · 지난 발행본의 odd 줄도 잇지 못했어요 ({type(e2).__name__}) → 그 몫 없이 "
+                f"{len(hold):,}줄을 실어요 (그 사건 전에 산 보유 종목은 옛 주식 수로 세어져요 · splitsKr.holdErr · 관문이 경고해요)")
+            return hold, True
+    drop = " · ".join(f"{k} {v:,}" for k, v in sorted(n.items()) if k != "odd" and v)
+    if gone:
+        log(f"  !! 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd) 중 뺀 줄 {len(gone):,} (같은 날의 실린 줄 · nofile · 고정 표 · 주식 수가 바뀌지 않은 사건 "
+            "— 그 사건이 맞게 다뤄지는지 · 시드에서 지울지 사람이 보세요): " + ", ".join(gone[:KR_SPLIT_SHOW])
+            + (f" … (모두 {len(gone):,})" if len(gone) > KR_SPLIT_SHOW else ""))
+    if carried or reason:
+        log(f"  !! 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd) — {reason} → 지난 발행본의 odd 줄을 이어 {n.get('odd', 0):,}줄"
+            + (f" (뺀 것: {drop})" if drop else "") + f" (splitsKr.holdErr · 관문이 경고해요) → 모두 {len(got):,}")
+        return got, True
+    log(f"· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) {len(odd or []):,} 중 {n.get('odd', 0):,}줄을 더했어요"
+        + (f" (뺀 것: {drop})" if drop else "") + f" → 모두 {len(got):,} · 종목 {len({x[0] for x in got}):,}")
+    return got, False
+
+
 def kr_hold_part(src, t, day, keys=(), near=False):
     """보유 종목 빼기 목록의 후보 한 줄 (kr_hold_rows 가 읽어요 · 순수 함수): src 출처 (KR_HOLD_SRC) · t 종목 · day 새 주식 수가 적용되는 첫날 · keys 그
     사건의 다른 날 (분할 후보의 주식 수의 날 · 기준가의 날 — 실린 줄 · nofile 과 견줘요) · near 그 날들 ± KR_HOLD_NEAR_DAYS 안의 같은 종목 줄도 같은 사건으로
-    봐요 (권리락 · 지난 발행본에서 이어 둔 줄: 그 사건의 다른 날을 몰라요)."""
+    봐요 (권리락 · 지난 발행본에서 이어 둔 분할 쪽 줄: 그 사건의 다른 날을 몰라요 · 이어 둔 무상증자 쪽 줄은 near 없이 — kr_hold_prev_part)."""
     ks = tuple(sorted({day, *(k for k in keys or () if _kr_day(k))})) if _kr_day(day) else ()      # 1차 리뷰 S4: 날짜가 아닌 값은 넣지 않아요
     return {"src": src, "t": t, "day": day, "keys": ks, "near": bool(near)}
 
@@ -19886,6 +20226,13 @@ def _kr_hold_close(d, pool, near):
         return False
     a = dt.date.fromisoformat(d)
     return any(abs((dt.date.fromisoformat(x) - a).days) <= KR_HOLD_NEAR_DAYS for x in pool)
+
+
+def kr_hold_prev_part(x):
+    """지난 발행본에서 이어 둔 줄 [코드, 날짜, 출처] → kr_hold_part (1차 리뷰 3). 무상증자 쪽 (KR_HOLD_BONUS) 은 그 날이 곧 실릴 줄의 날 (권리락 날) 이라
+    오늘 만든 무상증자 쪽 줄처럼 그 날만 봐요 (near 없이 — near 면 같은 종목의 ± KR_HOLD_NEAR_DAYS 안 다른 사건의 줄에 빠졌어요: 002900 병합 2023-05-22 ·
+    무상증자 2023-05-31 ×1.48 — 그 전에 산 보유 종목이 줄도 없이 옛 주식 수로 세어졌어요). 분할 쪽 · 권리락 · dq 는 그 사건의 다른 날을 몰라 near."""
+    return kr_hold_part(x[2], x[0], x[1], near=x[2] not in KR_HOLD_BONUS)
 
 
 def kr_hold_rows(parts, rows, nofile):
@@ -20017,15 +20364,29 @@ def kr_hold_seed_add(prev, hold, listed):
 
 def kr_hold_carry(prev, rows, nofile, why):
     """보유 종목 빼기 목록을 오늘 만들지 못한 날: 지난 발행본의 줄을 그대로 이어요 (+ KR_HOLD_MANUAL · 실린 줄 · nofile · 고정 표가 된 사건은 빼요 ·
-    kr_hold_rows). 멈추지 않아요: 그것도 멈추면 지난 발행본의 줄을 그대로 (모양이 맞는 것만) · 그것도 멈추면 [] (크게)."""
+    kr_hold_rows · odd 줄은 manual 처럼 그 날 그대로만). 멈추지 않아요: 그것도 멈추면 지난 발행본의 줄을 그대로 (모양이 맞는 것만) · 그것도 멈추면 [] (크게)."""
     try:
         old = kr_hold_prev(prev)
     except Exception as e:
         log(f"  !! 보유 종목 빼기 목록: 지난 발행본의 목록도 읽지 못했어요 ({type(e).__name__}: {str(e)[:120]}) — 오늘은 그 몫이 없어요 ({why} · 관문이 경고해요)")
         return []
     try:
-        parts = [kr_hold_part(x[2], x[0], x[1], near=True) for x in old] + [kr_hold_part("manual", t, d) for t, d in sorted(KR_HOLD_MANUAL)]
+        parts = [kr_hold_prev_part(x) for x in old if x[2] != "odd"] + [kr_hold_part("manual", t, d) for t, d in sorted(KR_HOLD_MANUAL)]
         hold, drop = kr_hold_rows(parts, rows, nofile)
+        # odd 는 따로 · 그 날 그대로만 견줘요 (리뷰 2026-12-09 SHOULD 2 · kr_hold_odd_add 와 같아요): 다른 출처의 며칠 떨어진 줄 때문에 dup 으로 빠지지 않고
+        # 다른 출처의 줄을 빼지도 않아요 (시드는 다른 목록과 ± 10일 겹치지 않게 골랐어요 — 가까운 줄은 다른 사건일 수 있어요) · 같은 (코드, 날짜) 만 하나로
+        odd_old = [x for x in old if x[2] == "odd"]
+        if odd_old:
+            got, od = kr_hold_rows([kr_hold_part("odd", x[0], x[1]) for x in odd_old], rows, nofile)
+            have = {(x[0], x[1]) for x in hold}
+            keep = [x for x in got if (x[0], x[1]) not in have]
+            drop = dict(collections.Counter(drop) + collections.Counter(od) + collections.Counter({"dup": len(got) - len(keep)}))
+            gone = sorted({(x[0], x[1]) for x in odd_old} - {(x[0], x[1]) for x in got})
+            hold = sorted(hold + keep)
+            if gone:
+                log(f"  !! 보유 종목 빼기 목록: 이은 odd 줄 중 뺀 줄 {len(gone):,} (같은 날의 실린 줄 · nofile · 고정 표 · 주식 수가 바뀌지 않은 사건 — 그 사건이 맞게 "
+                    "다뤄지는지 · 시드에서 지울지 사람이 보세요): " + ", ".join(f"{t} {d}" for t, d in gone[:KR_SPLIT_SHOW])
+                    + (f" … (모두 {len(gone):,})" if len(gone) > KR_SPLIT_SHOW else ""))
     except Exception as e:
         hold, drop = sorted(old), {}
         log(f"  !! 보유 종목 빼기 목록: 이은 줄을 실린 줄 · nofile 과 맞춰 보다 멈췄어요 ({type(e).__name__}) — 그대로 이어요")
@@ -20034,7 +20395,7 @@ def kr_hold_carry(prev, rows, nofile, why):
     return hold
 
 
-def kr_hold_build(prev, today, cands, lists, b_hold, dq, day_of, rows, nofile, resets=None, px_date=None):
+def kr_hold_build(prev, today, cands, lists, b_hold, dq, day_of, rows, nofile, resets=None, px_date=None, bseed_bad=None):
     """보유 종목 빼기 목록 (data.json splitsKr.hold) → (줄 [[코드, 날짜, 출처]], 이은 것이 있는지 holdErr). _kr_splits_fields 끝에서 오늘의 모든 목록으로.
     cands: 분할 후보 (오늘 차례의 todo + 오늘 목록에 없는 종목의 이어 둔 것 · 주식 수의 날 d 와 기준가의 날 dp 를 찾아요) · lists: [(출처, [[코드, 날짜, …]])]
     분할 쪽 전체 목록 (data.json 의 30줄 · 10줄이 아니라 · wait · late · fail · held · out · pend) · b_hold: 무상증자 쪽 [[출처, 코드, 권리락 날]] (_kr_bonus_fields 의
@@ -20042,7 +20403,10 @@ def kr_hold_build(prev, today, cands, lists, b_hold, dq, day_of, rows, nofile, r
     kr_splits_step 이 골라요 — 지난 발행본에 없다가 돌아왔을 뿐인 종목은 빼요) · day_of: 종목 → 그 종목의 가격 날짜 (dq 의 날) · rows · nofile: 오늘 싣는
     한국 줄 · nofile (그 사건은 빼요) · resets: 오늘 찾은 상장을 기다리는 권리락 [[코드, 날짜]] (목록 파일 · 다음 일별 시세) · 지난 발행본의 권리락
     (KR_HOLD_RESET_DAYS 안) · out · bout 줄 (KR_HOLD_KEEP) 은 이어요 · KR_HOLD_MANUAL 은 늘 · KR_HOLD_NO_EFFECT 의 사건은 빼요. 1차 리뷰 S4: 지난 발행본의
-    목록은 따로 읽어요 — 읽다 멈추면 크게 남기고 그 몫 (이어 둘 줄) 없이 오늘 만든 줄을 실어요 (holdErr · 관문이 경고해요)."""
+    목록은 따로 읽어요 — 읽다 멈추면 크게 남기고 그 몫 (이어 둘 줄) 없이 오늘 만든 줄을 실어요 (holdErr · 관문이 경고해요).
+    bseed_bad (2026-12-09): 오늘 읽지 못한 무상증자 시드 파일 이름 (load_kr_bonus_seeds · 없으면 None) — 그 파일의 후보 (확인을 기다리는 bwait …) 가 오늘
+    b_hold 에 없어요. 오늘 줄에 더해 지난 발행본의 무상증자 줄 (KR_HOLD_BONUS) 을 이어요 (같은 사건 · 실린 줄 · nofile 은 kr_hold_rows 가 빼요 · 크게 ·
+    holdErr — 무상증자 단계가 멈춘 날 (b_hold None) 과 같은 길)."""
     errs = []
     try:
         prev_hold = kr_hold_prev(prev)
@@ -20054,7 +20418,7 @@ def kr_hold_build(prev, today, cands, lists, b_hold, dq, day_of, rows, nofile, r
             n_prev = "?"
         errs.append("지난 발행본의 목록을 읽지 못해 이어 둘 줄 없이")
         log(f"  !! 보유 종목 빼기 목록: 지난 발행본의 목록 ({n_prev}줄) 을 읽지 못했어요 ({type(e).__name__}: {str(e)[:80]}) — 오늘 만든 줄은 그대로 싣고, 이어 "
-            "둘 줄 (out · bout · 상장을 기다리는 권리락" + (" · 무상증자 쪽" if b_hold is None else "") + ") 은 오늘 0줄이에요 (splitsKr.holdErr · 관문이 경고해요)")
+            "둘 줄 (out · bout · 상장을 기다리는 권리락" + (" · 무상증자 쪽" if b_hold is None or bseed_bad else "") + ") 은 오늘 0줄이에요 (splitsKr.holdErr · 관문이 경고해요)")
     by_t = collections.defaultdict(list)
     for c in cands or []:
         if isinstance(c, dict) and isinstance(c.get("t"), str):
@@ -20070,16 +20434,24 @@ def kr_hold_build(prev, today, cands, lists, b_hold, dq, day_of, rows, nofile, r
         parts += [split_part(src, x[0], x[1]) for x in xs or [] if isinstance(x, (list, tuple)) and len(x) >= 2]
     if b_hold is None:
         errs.insert(0, "무상증자 확인이 멈춰 그 몫은 지난 발행본에서")
-        parts += [kr_hold_part(x[2], x[0], x[1], near=True) for x in prev_hold if x[2] in KR_HOLD_BONUS]
+        parts += [kr_hold_prev_part(x) for x in prev_hold if x[2] in KR_HOLD_BONUS]
     else:
         parts += [kr_hold_part(s, t, d) for s, t, d in b_hold]
+        if bseed_bad:
+            # 2026-12-09: 무상증자 시드 파일을 읽지 못한 날 — 그 파일의 사건이 오늘 목록에 없어요 (예전에는 그 bwait 가 조용히 빠져 그 전에 산 보유 종목이
+            # 옛 주식 수로 줄도 없이 세어졌어요). 지난 발행본의 무상증자 줄을 이어요 (오늘 줄과 같은 사건은 하나로 · 실린 줄 · nofile 이 된 사건은 빼요)
+            carried = [x for x in prev_hold if x[2] in KR_HOLD_BONUS]
+            errs.append(f"무상증자 시드 ({', '.join(bseed_bad)}) 를 읽지 못해 그 몫은 지난 발행본에서")
+            parts += [kr_hold_prev_part(x) for x in carried]
+            log(f"  !! 보유 종목 빼기 목록: 무상증자 시드 ({', '.join(bseed_bad)}) 를 읽지 못해 지난 발행본의 무상증자 쪽 {len(carried):,}줄을 오늘 줄에 더해 이어요 "
+                "(그 시드의 확인을 기다리는 사건 전에 산 보유 종목이 옛 주식 수로 세어지지 않게 · splitsKr.holdErr · 관문이 경고해요)")
     px = str(px_date or today.isoformat())
     parts += [kr_hold_part("dq", x[0], str(day_of.get(x[0]) or px)) for x in dq or [] if isinstance(x, (list, tuple)) and x]
     parts += [kr_hold_part("reset", x[0], x[1], near=True) for x in resets or [] if isinstance(x, (list, tuple)) and len(x) >= 2]
     keep_from = (today - dt.timedelta(days=KR_HOLD_RESET_DAYS)).isoformat()
     for x in prev_hold:
         if x[2] in KR_HOLD_KEEP or (x[2] == "reset" and x[1] >= keep_from):
-            parts.append(kr_hold_part(x[2], x[0], x[1], near=True))
+            parts.append(kr_hold_prev_part(x))
     bad_manual = []
     for (t, d), (c, b, sa, sb, _why) in sorted(KR_HOLD_MANUAL.items()):
         if not kr_hold_manual_ok(c, b, sa, sb):
@@ -20131,25 +20503,35 @@ def kr_hold_add_resets(sp_fields, resets):
 
 
 def kr_splits_fields(prev, kr, cands, client, today, seed=None, per_run=None, cmap=None, px_date=None, dq=None, bseed=None, resets=None,
-                     dq_hold=None):
+                     dq_hold=None, bseed_bad=None, bonus_per_run=None, bonus_clock=None, oseed=None, oseed_err=None):
     """한국 주식 분할 → (한국 줄 [[코드, 날짜, 배율]], data.json splitsKr). 멈추지 않아요: 무엇이 실패해도 지난 발행본의 한국 줄은 그대로 남고
     (새 줄만 없음) 크게 남겨요. kr: 오늘 발행하는 국내 종목 · cands: 오늘 목록 파일 · 다음 일별 시세의 후보 · seed: load_kr_split_seed() 결과
     (None = 읽어요) · cmap: 종목 코드 → DART 기업코드 (None = client.meta corpMap) · px_date: 오늘 발행의 국내 기준일 (그 뒤 날짜의 사건은 싣지
     않아요 — 가격은 그날 종가인데 앱이 주식 수를 바꿔요 · 종목이 자기 날짜 pxd 에 머물면 그 날짜까지) · dq: 다음으로 아직 보지 못한 종목 (이어 둬요).
-    bseed: 무상증자 시드 (load_kr_bonus_seed · None 이면 없음 — main 의 kr_splits_step(bonus=True) 이 읽어 줘요) · cands 의 k "bonus" 후보는 무상증자로 봐요.
+    bseed: 무상증자 시드 (load_kr_bonus_seeds · None 이면 없음 — main 의 kr_splits_step(bonus=True) 이 읽어 줘요) · cands 의 k "bonus" 후보는 무상증자로 봐요.
+    bseed_bad: 읽지 못한 무상증자 시드 파일 이름 (load_kr_bonus_seeds · 2026-12-09) — 보유 종목 빼기 목록이 지난 발행본의 무상증자 줄을 이어요 (kr_hold_build).
     data.json 에는 숫자 · 날짜 · 정해진 부호만 실어요 (리뷰 #186 B1). resets: 오늘 찾은 상장을 기다리는 권리락 [[코드, 날짜]] (보유 종목 빼기 목록 · 2026-12-08).
     dq_hold: dq 중 주식 수가 실제로 바뀐 것 (보유 종목 빼기 목록의 dq · 1차 리뷰 B1 · kr_splits_step 이 골라요) — None 이면 dq 모두 (어디서 왔는지 모르면
-    안전한 쪽)."""
+    안전한 쪽). per_run: 분할의 실행당 새 DART 호출 상한 (None = KR_SPLIT_DART_PER_RUN · splitsKr.cap) · bonus_per_run: 무상증자의 상한 (None =
+    KR_BONUS_DART_PER_RUN · splitsKr.bonus.cap · 2026-12-09 Jack 의 Q1: 둘은 따로 세요 · 오늘 DART 호출이 많은 날은 kr_bonus_day_cap 이 줄여요) ·
+    bonus_clock: 무상증자 루프의 시간 상한 (KR_BONUS_DART_MAX_SEC) 을 재는 시계 (None = time.monotonic · 시험은 가짜 시계) ·
+    oseed: 어느 목록에도 없는 사건의 시드 (load_kr_hold_odd · 보유 종목 빼기 목록의 odd · 2026-12-09 · None 이면 없음 — main 의
+    kr_splits_step(bonus=True) 이 읽어 줘요) · oseed_err: 그 시드를 읽지 못한 까닭 (있으면 지난 발행본의 odd 줄을 이어요 · holdErr)."""
     prev_rows, prev_rec = [], {}
     try:
         prev_rows, prev_rec = kr_prev_splits(prev)
-        return _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed, per_run, cmap, px_date, dq, bseed, resets, dq_hold)
+        # 시드 칸은 이름으로만 (리뷰 2026-12-09 NIT · 다른 PR 이 자리 칸을 더해도 섞이지 않게) · 준 것만 (없으면 예전 부름 그대로 — 시험이 이 함수를 자리
+        # 칸만 받는 것으로 바꿔 끼워요)
+        more = {k: v for k, v in (("bseed_bad", bseed_bad), ("oseed", oseed), ("oseed_err", oseed_err)) if v is not None}
+        return _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed, per_run, cmap, px_date, dq, bseed, resets, dq_hold,
+                                 bonus_per_run, bonus_clock, **more)
     except Exception as e:
         log(f"  !! 한국 주식 분할: 확인하다 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) → 지난 발행본의 한국 줄 {len(prev_rows):,}건을 그대로 둬요 (새 줄 없음 · 관문이 경고해요)")
-        return kr_splits_carry(prev, today, per_run, dq_now=dq, bcands=[c for c in cands or [] if isinstance(c, dict) and c.get("k") == "bonus"])
+        return kr_splits_carry(prev, today, per_run, dq_now=dq, bcands=[c for c in cands or [] if isinstance(c, dict) and c.get("k") == "bonus"],
+                               bonus_per_run=bonus_per_run)
 
 
-def kr_splits_carry(prev, today, per_run=None, dq_now=None, bcands=()):
+def kr_splits_carry(prev, today, per_run=None, dq_now=None, bcands=(), bonus_per_run=None):
     """한국 분할 단계가 멈춘 날: 지난 발행본의 splitsKr 을 그대로 이어요 (1차 리뷰 Fable S2 · 조정자 6) → (한국 줄, splitsKr). 줄 · 영수증 ·
     공시로 확인하지 못한 분할 (nofile: 나이와 상관없이 모두 · 오늘 목록에 없는 종목도 — 2026-12-07) · 이어 둔 후보 (pend) · 다음 대기 (dq) 를 모양이
     맞는 것만 다시 싣고, 무엇을 몇 개 이었는지 크게 남겨요. 이 함수 안의 어느 부분이 멈춰도 그 부분만 비고 크게 남겨요 (src err · 관문이 경고해요)."""
@@ -20177,7 +20559,7 @@ def kr_splits_carry(prev, today, per_run=None, dq_now=None, bcands=()):
             "wait": 0, "waitT": [], "out": [], "outN": 0, "fail": [], "failN": 0, "held": [], "heldN": 0, "diffNew": [],
             "calls": 0, "cap": KR_SPLIT_DART_PER_RUN if per_run is None else per_run, "nofile": nf, "nofileN": len(nf), "pend": pend, "dq": dq,
             "runNew": [], "read": {"n": 0, "no": 0, "doc": 0},   # 2차 리뷰 B1: 이 실행은 새로 판정하지 않았어요 (관문의 '한 실행' 줄이 읽어요)
-            "bonus": kr_bonus_carry(prev, today_cands=bcands),     # 무상증자: 오늘 찾은 · 이어 둔 후보를 잃지 않게
+            "bonus": kr_bonus_carry(prev, today_cands=bcands, cap=bonus_per_run),     # 무상증자: 오늘 찾은 · 이어 둔 후보를 잃지 않게
             # 2026-12-08: 보유 종목 빼기 목록도 지난 발행본 그대로 (오늘 만들지 못했어요 · holdErr · 관문이 경고해요 · kr_hold_carry 는 멈추지 않아요)
             "hold": kr_hold_carry(prev, prev_rows, nf, "한국 분할 단계가 멈췄어요"), "holdErr": True}
     log(f"  !! 한국 주식 분할: 지난 발행본에서 그대로 이었어요 — 한국 줄 {len(prev_rows):,} · 영수증 {len(prev_rec):,} · 공시로 확인하지 못한 분할 "
@@ -20185,8 +20567,10 @@ def kr_splits_carry(prev, today, per_run=None, dq_now=None, bcands=()):
     return [list(x) for x in prev_rows], info
 
 
-def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed, per_run, cmap, px_date, dq, bseed=None, resets=None, dq_hold=None):
+def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed, per_run, cmap, px_date, dq, bseed=None, resets=None, dq_hold=None,
+                      bonus_per_run=None, bonus_clock=None, bseed_bad=None, oseed=None, oseed_err=None):
     per_run = KR_SPLIT_DART_PER_RUN if per_run is None else per_run
+    bonus_per_run = KR_BONUS_DART_PER_RUN if bonus_per_run is None else bonus_per_run     # 2026-12-09 Jack 의 Q1: 분할의 per_run 과 따로
     cap_of = {s["t"]: _fin(s.get("cap")) or 0.0 for s in kr or [] if s.get("cls") == "kr" and isinstance(s.get("t"), str)}
     # 그 종목의 가격 날짜: 자기 날짜(pxd · 마지막 확인 종가)가 있으면 그날, 아니면 오늘 기준일 — 그 뒤의 사건은 다음 발행에 (late)
     upto = {s["t"]: str(s.get("pxd") or px_date or today.isoformat()) for s in kr or [] if isinstance(s, dict) and s.get("t") in cap_of}
@@ -20229,8 +20613,9 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     todo.sort(key=lambda c: (0 if c.get("src") != "seed" or c["d"] >= soon else 1, -cap_of.get(c["t"], 0.0), c["d"]))
     can_call = (client is not None and getattr(client, "mode", None) == "cache" and not getattr(client, "started_empty", True)
                 and not getattr(client, "no_call", None))
-    # 무상증자 (Jack 2026-11-27 답 11): 같은 실행 한도를 써요 — 분할은 #186 그대로 (한도를 떼어 두지 않아요: 1차 리뷰 B1 · '한 실행에 16건' 실패 줄이
-    # 보는 분할 판정 수가 줄면 안 돼요) · 무상증자는 분할이 남긴 호출만 (아래 _kr_bonus_fields)
+    # 무상증자 (Jack 2026-11-27 답 11): 분할은 #186 그대로 (분할의 한도에서 떼어 두지 않아요: 1차 리뷰 B1 · '한 실행에 16건' 실패 줄이 보는 분할 판정
+    # 수가 줄면 안 돼요). 2026-12-09 (Jack 의 Q1): 무상증자는 분할 루프가 끝난 뒤 자기 한도 bonus_per_run 으로 0 부터 세요 (예전에는 분할이 남긴 호출만 ·
+    # 아래 _kr_bonus_fields) — 분할 루프는 한 글자도 바뀌지 않았어요
     try:
         btodo, baway = _kr_bonus_todo(bcands, kr_prev_bonus(prev), bseed, prev_rows, cap_of, keep_from, today)
         b_err = None
@@ -20400,17 +20785,21 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     name0 = {s["t"]: s.get("nk") or "" for s in kr or [] if isinstance(s, dict)}
     split_used = used                       # 분할이 쓴 호출 (splitsKr.calls · #186 그대로) — 무상증자는 splitsKr.bonus.calls
     b_n0 = sum(client.status.values()) if client is not None else 0
+    # #228 1차 리뷰 M1: 오늘 DART 호출이 DART_LATE_DAY_STOP 을 넘었으면 무상증자는 예전 몫 (분할이 남긴 호출) 만 — 이 실행의 무상증자 한도 (bonus.cap)
+    b_cap = kr_bonus_day_cap(client, can_call, today, bonus_per_run, per_run, split_used)
     try:
         if b_err:
             raise RuntimeError(b_err)
-        used, b_new, b_recs, b_info, b_cand = _kr_bonus_fields(btodo, baway, client, cmap, today, can_call, per_run, used, upto,
-                                                               lambda x: f"{x[0]} {name0.get(x[0], '')} {x[1]}".replace("  ", " "), keep_from)
+        # 2026-12-09 (Jack 의 Q1): 무상증자는 자기 한도 b_cap 을 0 부터 세요 (분할이 쓴 split_used 와 따로 · 예전에는 per_run 에서 split_used 다음부터)
+        _b_used, b_new, b_recs, b_info, b_cand = _kr_bonus_fields(btodo, baway, client, cmap, today, can_call, b_cap, 0, upto,
+                                                                  lambda x: f"{x[0]} {name0.get(x[0], '')} {x[1]}".replace("  ", " "), keep_from,
+                                                                  clock=bonus_clock)
     except Exception as e:                  # 무상증자 확인이 멈춘 날: 새 줄 없이 지난 발행본의 후보와 오늘 찾은 후보를 이어요 (분할 · 지난 줄은 그대로 · 관문이 경고해요)
         log(f"  !! 한국 무상증자: 확인하다 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 오늘은 새 무상증자 줄이 없고 지난 발행본의 후보와 오늘 "
             f"찾은 후보 {len(bcands):,}개를 그대로 이어요 (분할은 그대로 · 관문 '한국 주식 분할' 이 경고해요)")
-        b_new, b_recs, b_info, b_cand = [], [], kr_bonus_carry(prev, today_cands=bcands), {}
+        b_new, b_recs, b_info, b_cand = [], [], kr_bonus_carry(prev, today_cands=bcands, cap=b_cap), {}
         b_info["calls"] = max(0, (sum(client.status.values()) if client is not None else 0) - b_n0)     # 멈추기 전에 쓴 호출도 세요
-        used = split_used + b_info["calls"]
+    kr_dart_budget_log(client, can_call, split_used, per_run, b_info.get("calls") if isinstance(b_info, dict) else None, b_cap)
     # #205 리뷰 N3: 같은 종목 · 같은 날의 분할 줄이 이미 있으면 무상증자 줄은 더하지 않아요 — 그 영수증도 (예전에는 b_new 로 걸러 분할 줄의 영수증을
     # 무상증자 영수증이 덮었어요 → 다시 보기가 맞는 분할 줄을 거절할 수 있었어요). 더한 줄의 영수증만 더하고, 뺀 줄은 splitsKr.bonus 에 'dup' 으로 크게
     b_added = [x for x in b_new if not any(x[0] == y[0] and x[1] == y[1] for y in new)]
@@ -20534,9 +20923,14 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     try:
         hold, hold_err = kr_hold_build(prev, today, todo + away, [("wait", wait), ("late", late), ("fail", fail), ("held", held), ("out", out),
                                                                   ("pend", [[c["t"], c["d"]] for c in away])],
-                                       b_hold, dq if dq_hold is None else dq_hold, upto, rows, nofile_rows, resets, px_date)
+                                       b_hold, dq if dq_hold is None else dq_hold, upto, rows, nofile_rows, resets, px_date, bseed_bad=bseed_bad)
     except Exception as e:
         hold, hold_err = kr_hold_carry(prev, rows, nofile_rows, f"만들다 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:120]})"), True
+    # 2026-12-09: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) — 오늘 목록의 종목만 · 실린 줄 · nofile · 고정 표 · 주식 수가 바뀌지 않은 사건이 된
+    # 것은 빼요 (kr_hold_odd_add). 시드를 읽지 못한 날 · 더하다 멈춘 날은 지난 발행본의 odd 줄을 이어요 (holdErr · 관문이 경고해요 · 크게)
+    if oseed is not None or oseed_err:
+        hold, err_odd = kr_hold_odd_step(hold, prev, cap_of, rows, nofile_rows, None if oseed_err else oseed, oseed_err)
+        hold_err = hold_err or err_odd
     if stray:
         b_info["new"] = [y for y in b_info["new"] if y not in stray]
         log(f"  !! 한국 무상증자: 오늘 확인했지만 실리지 않은 무상증자 줄 {len(stray):,}을 splitsKr.bonus.new 에서 뺐어요 (까닭을 모르는 일이에요 · 로그를 "
@@ -20637,13 +21031,15 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     return rows, info
 
 
-def kr_splits_step(sp_fields, prev, kr, client, today, cands, px_date=None, daum=None, clock=time.monotonic, bonus=False, bseed=None):
+def kr_splits_step(sp_fields, prev, kr, client, today, cands, px_date=None, daum=None, clock=time.monotonic, bonus=False, bseed=None, oseed=None):
     """main: 미국 분할 칸(splits_fields · us_own_split_late 뒤)에 한국 줄을 더해요 → 같은 모양의 sp_fields (+ splitsKr). 미국 줄은 그대로예요 —
     미국 단계가 지난 발행본에서 이어 온 한국 줄은 빼고 kr_splits_fields 의 줄로 바꿔요 (그 줄도 지난 발행본의 한국 줄을 모두 이어요).
     splits 칸이 없는 날(첫 발행에 미국 분할을 읽지 못함)은 한국 줄도 싣지 않아요 (splitsFrom · splitsAsOf 없이 splits 를 쓰면 관문이 실패해요).
-    bonus (main 은 True): 무상증자도 봐요 — 시드 data/kr_bonus_seed.csv (bseed 가 없으면 읽어요 · 못 읽으면 크게 남기고 오늘 찾은 · 이어 둔 후보만) ·
+    bonus (main 은 True): 무상증자도 봐요 — 시드 data/kr_bonus_seed.csv · data/kr_bonus_seed_2016.csv (bseed 가 없으면 읽어요 · load_kr_bonus_seeds · 못 읽은
+    파일은 크게 남기고 그 파일의 후보 없이 · 보유 종목 빼기 목록은 지난 발행본의 무상증자 줄을 이어요 — 2026-12-09) ·
     다음 일별 시세의 무상증자 두 날 (kr_bonus_pairs) · 그 시세의 짝이 없는 권리락은 보유 종목 빼기 목록 splitsKr.hold 에 (2026-12-08 · 목록 파일의 것은
-    main 이 단계 뒤에 kr_hold_add_resets 로 더해요)."""
+    main 이 단계 뒤에 kr_hold_add_resets 로 더해요) · 어느 목록에도 없는 사건의 시드 data/kr_hold_seed.csv (oseed 가 없으면 읽어요 · 못 읽으면 크게
+    남기고 지난 발행본의 odd 줄을 이어요 · 2026-12-09)."""
     if not isinstance((sp_fields or {}).get("splits"), list):
         log("  !! 한국 주식 분할: 오늘 splits 칸이 없어 한국 줄도 싣지 않아요 (관문 '주식 분할 목록' 경고 '없음')")
         return sp_fields
@@ -20655,12 +21051,23 @@ def kr_splits_step(sp_fields, prev, kr, client, today, cands, px_date=None, daum
     # 실렸으면 주식 수가 바뀐 것 · 그 기록이 없으면 안전한 쪽으로 바뀐 것) · back 지난 발행본에 없다가 돌아옴 (주식 수가 바뀌었는지 몰라요 — 그동안의
     # 분할 · 병합은 오늘 목록 파일의 모든 상장 종목 후보가 봐요). 보유 종목 빼기 목록의 dq 에는 주식 수가 바뀐 것과 거래정지 중인 병합 (opened) 만 실어요
     origin, opened, todo, dq_src = {}, [], [], None
+    bseed_bad = None                       # 읽지 못한 무상증자 시드 파일 (2026-12-09 · 보유 종목 빼기 목록이 지난 발행본의 무상증자 줄을 이어요)
     if bonus and bseed is None:
         try:
-            bseed = load_kr_bonus_seed()
+            bseed, bseed_bad = load_kr_bonus_seeds()       # 파일마다 크게 남겨요
+            bseed_bad = bseed_bad or None
         except Exception as e:
-            bseed = []
-            log(f"  !! 한국 무상증자 시드(data/kr_bonus_seed.csv)를 읽지 못했어요 ({type(e).__name__}: {str(e)[:120]}) — 오늘 찾은 · 이어 둔 후보만 봐요")
+            bseed, bseed_bad = [], ["?"]
+            log(f"  !! 한국 무상증자 시드를 읽지 못했어요 ({type(e).__name__}: {str(e)[:120]}) — 오늘 찾은 · 이어 둔 후보만 봐요 · 보유 종목 빼기 목록은 지난 "
+                "발행본의 무상증자 줄을 이어요 (splitsKr.holdErr · 관문이 경고해요)")
+    oseed_err = None
+    if bonus and oseed is None:
+        try:
+            oseed = load_kr_hold_odd(today=today)
+        except Exception as e:
+            oseed_err = f"{type(e).__name__}: {str(e)[:120]}"
+            log(f"  !! 보유 종목 빼기 목록의 시드 (data/kr_hold_seed.csv · 어느 목록에도 없는 사건) 를 읽지 못했어요 ({oseed_err}) — 지난 발행본의 odd 줄을 "
+                "이어요 (splitsKr.holdErr · 관문이 경고해요)")
     # 목록 파일 사이에 빠진 날이 있어도: 지난 발행본보다 상장주식수가 10% 넘게 바뀐 종목 (+ 지난번에 보지 못하고 이어 둔 종목) 은 다음 일별 시세로 사건 날을
     # 찾아요 (실행당 KR_SPLIT_DAUM_MAX 종목 · 연달아 실패하거나 시간이 넘으면 멈추고 나머지는 이어 둬요 — splitsKr.dq)
     try:
@@ -20728,7 +21135,8 @@ def kr_splits_step(sp_fields, prev, kr, client, today, cands, px_date=None, daum
             f"{len(dq_next):,}종목을 모두 dq 로 실어요 (안전한 쪽)")
     rows, info = kr_splits_fields(prev, kr, cands if bonus else [c for c in cands if c.get("k") != "bonus"], client, today,
                                   px_date=str(px_date) if px_date else None, dq=dq_next, bseed=bseed if bonus else None, resets=resets,
-                                  dq_hold=dq_hold)
+                                  dq_hold=dq_hold, bseed_bad=bseed_bad if bonus else None, oseed=oseed if bonus else None,
+                                  oseed_err=oseed_err if bonus else None)
     return {**sp_fields, "splits": sorted(us_rows + rows), "splitsKr": info}
 
 
@@ -22754,7 +23162,9 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                       "종목을 가졌으면 2.0 이 그 보유 종목을 모든 합계에서 빼고 nofile 과 같은 줄을 보여요 · 종목 자체의 숫자는 비우지 않아요 · 날짜는 새 주식 수가 주주에게 "
                       "적용되는 첫날 · 출처 wait · late · fail · held · out · pend 분할 · 병합 후보 (nofile 에 없는 것) · bwait · blate · bfail · bheld · bout · bpend 무상증자 "
                       "후보 · dq 상장주식수가 바뀌었는데 아직 보지 못한 종목 (날짜는 그 종목의 가격 날짜 · 지난 발행본에 없다가 돌아왔을 뿐인 종목은 빼요) · reset 상장을 "
-                      "기다리는 권리락 (120일까지) · manual 사람이 다음 일별 시세 (+ DART) 로 확인한 표 (fetch_data.KR_HOLD_MANUAL) · 실린 줄 · nofile 의 사건과 주주의 "
+                      "기다리는 권리락 (120일까지) · manual 사람이 다음 일별 시세 (+ DART) 로 확인한 표 (fetch_data.KR_HOLD_MANUAL) · odd 어느 목록에도 없어 다음 일별 "
+                      "시세로 찾고 사람이 판정한 사건 (data/kr_hold_seed.csv · 인적분할 · 회생 감자 등 · 늘 실어요 · 2026-12-09 · 시드를 읽지 못한 날은 지난 발행본의 "
+                      "odd 줄을 잇고 holdErr) · 실린 줄 · nofile 의 사건과 주주의 "
                       "주식 수가 바뀌지 않은 사건 (fetch_data.KR_HOLD_NO_EFFECT · 코넥스에서 코스닥으로 옮기며 공모한 날) 은 빼요 · 모두 · 코드 · 날짜 순) · holdErr 참 "
                       "(오늘 그 몫의 일부를 만들지 못해 지난 발행본에서 잇거나 빼고 실었어요 · 관문 경고 · 없으면 칸 없음)"),
          "splitBlank": ("2026-12-03 (Jack 답 4): 이 실행에 분할 검사가 스스로 숫자를 비운 국내 종목 {v 1, n 서로 다른 종목 수, rows [코드, 까닭, 날짜] (모두), "
@@ -23093,7 +23503,8 @@ def main():
     except Exception as e:
         log(f"  !! 마지막 확인 종가의 분할 다시 보기가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 관문이 그런 행을 막아요")
     # 2026-11-23 (Jack, Track 1 "Korean stock splits"): 한국 주식 분할 · 병합 — 시세(KRX 기준가 · 상장주식수)와 DART 결정 공시가 같은 사건을 말할
-    # 때만 더해요 (kr_splits_step · 미국 줄은 그대로 · 지난 발행본의 한국 줄은 무엇이 실패해도 이어요). 새 DART 호출은 실행당 KR_SPLIT_DART_PER_RUN 회
+    # 때만 더해요 (kr_splits_step · 미국 줄은 그대로 · 지난 발행본의 한국 줄은 무엇이 실패해도 이어요). 새 DART 호출은 실행당 분할 KR_SPLIT_DART_PER_RUN 회 ·
+    # 무상증자 KR_BONUS_DART_PER_RUN 회 (2026-12-09 Jack 의 Q1: 따로 세요)
     try:
         sp_fields = kr_splits_step(sp_fields, prev, kr, client, today, kmeta.get("_krSplitCand"), px_date=kmeta.get("pxDate"), bonus=True)
     except Exception as e:                # 미국 단계가 이어 온 한국 줄은 sp_fields 에 그대로 남아요 (빠지지 않아요)
