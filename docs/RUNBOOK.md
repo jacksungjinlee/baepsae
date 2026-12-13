@@ -3135,13 +3135,16 @@ cached yet, or no successful answer yet with fewer than 3 tries. A refused or fa
     never checked: Ascendis sat around #13 with negative common equity until 2025-12-31.
   - The browser console names every company dropped, with its reason (from `usSize.blank`) and a count, no cap.
   - Switch: `US_MIN_PROFIT_ON` (on).
-- **기준별 · 성장 under 미국** would apply the same rule with `qrev × fx ÷ 10⁸ < 25` (`US_MIN_REV_EOK`), but its switch
-  `US_MIN_GROWTH_ON` is **off**. The Korean words "매출 100억원 이상" are not true of it, and its own line ("분기 매출 25억원
-  이상", `rank.p.floorGrowthUs`) waits for Jack. To switch it on after his yes:
-  - fill `rank.p.floorGrowthUs` in `src/copy/v2.js` and move the row to the approved file;
-  - set `US_MIN_GROWTH_ON = true`;
-  - update the two "off" checks in `tests/test_us_min_ranks.py`;
-  - rebuild.
+- **기준별 · 성장 under 미국, when on** (switch `US_MIN_GROWTH_ON`, on since Jack's yes of 2026-12-13 to its own line "분기 매출
+  25억원 이상", `rank.p.floorGrowthUs`, word for word; the Korean words "매출 100억원 이상" are not true of it):
+  - A company leaves when its latest quarter's revenue is known and under 25억원 (`qrev × fx ÷ 10⁸ < 25`, `US_MIN_REV_EOK`,
+    reason `smallRevenue`) or unknown (`noRevenue`: no dollar revenue figure, e.g. another currency, half-yearly, an older quarter).
+  - The line then ends "… · 분기 매출 25억원 이상)예요." and the console names every company dropped, with its reason.
+  - It depends on `qrev` being filled: **check the gate row "미국 회사 크기 (qrev · qeq · 경고만)" before switching it on or after a
+    Yahoo change.** If Yahoo stops returning quarterly revenue, every refreshed company becomes `noRevenue` and leaves the list
+    (on the 12-11 publish only 4 of 768 had `qrev`, which would have left 3 companies).
+  - To switch it off: `US_MIN_GROWTH_ON = false` in `src/v2/ranks.js`, the matching checks in `tests/test_us_min_ranks.py`, rebuild.
+    The line goes with it (rank.jsx names a minimum only when `usMinOf` applies one).
 - **Effect on 2026-11-20's data**, with the figures added by running the step three times (simulation on 2026-11-24):
   - After runs 1 and 2 (`pending` 428, then 128) the lists are as today.
   - After run 3 (`pending` 0), 수익성 under 미국 goes from 707 to 664 companies.

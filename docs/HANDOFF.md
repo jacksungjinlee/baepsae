@@ -5,7 +5,20 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-13 KST — read this first)
+
+**US 성장 list: its minimum size is on, with Jack's line (branch `claude/us-growth-min`, 2026-12-13; screen + its tests + docs, no
+pipeline or gate change; HELD until the US quarterly revenue fetch is fixed and has filled `qrev` on a real publish):** Jack's answer Q1
+of 12-13: "yes. Use \"분기 매출 25억원 이상\" word for word." `src/v2/ranks.js` `US_MIN_GROWTH_ON = true` and `src/copy/v2.js`
+`rank.p.floorGrowthUs` = "분기 매출 25억원 이상" (row moved from the pending doc to `docs/tasks/v18.3-approved-in-chat.md`). On 종목 순위 ·
+기준별 · 성장 under 미국, a company whose latest quarter's revenue (data.json `qrev`, dollars) × the day's rate (`fx`) is under 25억원,
+or unknown (no dollar figure), leaves the list, and the line ends "· 분기 매출 25억원 이상)예요."; until every US size is fetched
+(`usSize.pending` 0) the list and line are as before (`ranks.usMinState`). **Why held:** the live data lost `qrev`: 719 US companies on
+the 12-07 publish, 424 on 12-08, 127 on 12-09, 4 on 12-11 (`usSize.why.qrev` noRow 724; `qeq` stays 728). Each run refreshes about 300
+cached companies and Yahoo's answer has no quarterly TotalRevenue since about 12-08. Switched on today the list would drop from 749 to 3.
+On the 12-07 data (qrev full) it goes 747 → 700 (46 no dollar revenue, mostly other-currency filers; 1 under 25억원, CGON), top 10
+unchanged. **Next:** the qrev fix (branch `claude/us-qrev-fix`), then merge this once a real publish shows `qrev` filled again (gate row
+"미국 회사 크기 (qrev · qeq · 경고만)").
 
 **4 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-3`, 2026-12-09, #233; third batch after #227 and #231; pipeline
 table + its test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged):** #231's dry run (48185395292, DART
@@ -584,8 +597,8 @@ the day's rate) need a small data PR first"):**
   - 6 leave for negative equity: Gartner #2, Halozyme #6, Las Vegas Sands #8, DaVita, Coca-Cola Consolidated, FDXF.
   - 37 leave as other-currency filers: Ascendis #16, ASML, NVO, TSM …
   - Follow-up: #181's non-dollar company totals could give those `qeq` in dollars.
-- **US 성장 minimum** (`qrev × fx` ≥ 25억원): built but OFF (`ranks.US_MIN_GROWTH_ON`). **Open question to Jack:** the line "분기
-  매출 25억원 이상" (`rank.p.floorGrowthUs`, pending doc).
+- **US 성장 minimum** (`qrev × fx` ≥ 25억원): built OFF here; Jack approved its line "분기 매출 25억원 이상" (`rank.p.floorGrowthUs`)
+  on 2026-12-13 and the switch-on PR (branch `claude/us-growth-min`) turns `ranks.US_MIN_GROWTH_ON` on.
 - **Expect in the first publish's log:** `미국 회사 크기 … 달러 약 728곳 (보관본에 있음 300) … 요청 300`, the `wait` lines,
   `usSize.pending): 아직 차례가 남은 달러 회사 428곳`, `⏱ 미국 회사 크기`, and the warning-only gate row
   `미국 회사 크기 (qrev · qeq · 경고만)` passing.
