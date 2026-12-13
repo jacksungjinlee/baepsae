@@ -197,6 +197,11 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               {onEdit && canRecord && <EditButton onClick={() => onEdit(d.id)} />}
             </div>
             {m.ok && <DeckSummary deck={d} de={de} m={m} load={load} spT={spT} vs={vs} />}
+            {/* say-why 38 (Jack, 2026-12-13): no value because a held stock in today's data has no price today (track.js noPx), named in
+                the totals' place; not on an older close (his line speaks of today's price) */}
+            {!m.ok && !late && m.why === "price" && Array.isArray(m.noPx) && m.noPx.length > 0 && C.deck.noPrice && (
+              <Note data-ui-v2="deck-no-price">{fill(C.deck.noPrice, { names: m.noPx.join(", ") })}</Note>
+            )}
             {m.absent && m.absent.length > 0 && <MissingNote absent={m.absent} deckId={d.id} />}
             {/* #186 follow-up (Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (track.js spl), left out of
                 the totals; their rows say why their own numbers are blank (SpHeldNote). #213 review: and, while the comparison shows, the

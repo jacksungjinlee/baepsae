@@ -74,11 +74,28 @@ export function brokenLine(st) {
   return fill(subjectParticle(group) === "i" ? C.pfr.over : C.pfr.overGa, { group, x: limitPct(w, r.limit), limit: r.limit });
 }
 
+// say-why 32 (Jack, 2026-12-13): his line for why a rule is 확인하지 못했어요 (pf.js pfState why), or null. It ends in 확인하지 못했어요,
+// so it stands in that text's place in a tile. late (rules.js checkState): not the price reason, which speaks of today's price
+// (nothing labelled 오늘 on an older close).
+export function unknownWhy(r, late = false) {
+  if (!r || r.state !== "unknown" || !r.why) return null;
+  if (r.why === "noPrice") return late ? null : C.pfr.noPrice || null;
+  if (r.why === "noInd") return C.pfr.noInd || null;
+  if (r.why === "noScore") return C.pfr.noScore || null;
+  return null;
+}
+
+// The count in "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" (daily.notChecked): the unknown rules whose own reason (unknownWhy,
+// say-why 32) is not shown. #248 review: with SK하이닉스 missing today's price, the three tiles' price reason was there and the line
+// still said the rules had no data; a rule its own line explains is not counted, and with every one explained the line is not shown.
+export const notCheckedN = (st, late = false) => (st && Array.isArray(st.rules) ? st.rules.filter((r) => r.state === "unknown" && !unknownWhy(r, late)).length : 0);
+
 const STATE_ICON = { ok: { name: "check-circle", tone: "ok" }, broken: { name: "warning", tone: "on" } };
-// One rule: its name, then ✓ (괜찮아요) or ! with what was found, or 확인하지 못했어요.
-export function RuleTile({ r }) {
+// One rule: its name, then ✓ (괜찮아요) or ! with what was found, or 확인하지 못했어요 (with its reason when there is one: say-why 32).
+export function RuleTile({ r, late = false }) {
   const ic = STATE_ICON[r.state];
   const detail = ruleDetail(r);
+  const why = unknownWhy(r, late);
   const bg = r.state === "ok" ? COLOR.okBg : r.state === "broken" ? COLOR.watchBg : COLOR.page;
   return (
     <div data-ui-v2="pf-rule" data-rule={r.id} data-state={r.state} style={{ background: bg, borderRadius: RADIUS.md, padding: `${SPACE(2) + 2}px ${SPACE(3)}px`,
@@ -87,7 +104,7 @@ export function RuleTile({ r }) {
         style={{ display: "flex", flexShrink: 0, marginTop: 1 }}><Icon name={ic.name} size={20} tone={ic.tone} /></span>}
       <span style={{ minWidth: 0, flex: 1 }}>
         <span style={tx(SIZE.xs, WEIGHT.bold, COLOR.ink, { display: "block", lineHeight: 1.4 })}>{ruleLabel(r)}</span>
-        {r.state === "unknown" ? <span data-ui-v2="pf-rule-unknown" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block" })}>{C.pfr.unknown}</span>
+        {r.state === "unknown" ? <span data-ui-v2="pf-rule-unknown" data-why={why ? r.why : undefined} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all" })}>{why || C.pfr.unknown}</span>
           : detail && <span data-ui-v2="pf-rule-detail" style={tx(SIZE.xs, WEIGHT.bold, r.state === "broken" ? COLOR.watch : COLOR.ok, { display: "block", wordBreak: "keep-all" })}>{detail}</span>}
         {/* 2026-11-08 (Jack): why 재무 경고 0개 could not be checked, when a Korean holding's 이자보상배율 check is off */}
         <IcrOffLine show={r.id === "warn" && r.state === "unknown" && !!r.icrOff} />
@@ -102,17 +119,17 @@ export function RuleTile({ r }) {
   );
 }
 
-export function RuleTiles({ st }) {
+export function RuleTiles({ st, late = false }) {
   return (
     <div data-ui-v2="pf-rules" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: SPACE(2), marginTop: SPACE(3) }}>
-      {st.rules.map((r) => <RuleTile key={r.id} r={r} />)}
+      {st.rules.map((r) => <RuleTile key={r.id} r={r} late={late} />)}
     </div>
   );
 }
 
 // "{date} 종가로 점검했어요" (only when at least one rule was checked: with every tile 확인하지 못했어요 nothing was) ·
 // "내 규칙 {n}개 중 {k}개를 지키고 있어요" · the first broken rule's line · the unchecked count.
-export function RulesHead({ st, pxDate }) {
+export function RulesHead({ st, pxDate, late = false }) {
   const md = mdText(pxDate);
   const line = brokenLine(st);
   return (
@@ -120,8 +137,8 @@ export function RulesHead({ st, pxDate }) {
       {md && st.checked > 0 && <div data-ui-v2="pf-checked" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(C.pfr.checked, { date: md })}</div>}
       {st.checked > 0 && <div data-ui-v2="pf-kept" style={tx(SIZE.body, WEIGHT.heavy, COLOR.ink, { marginTop: SPACE(1) })}>{fill(C.pfr.kept, { n: st.checked, k: st.kept })}</div>}
       {line && <div data-ui-v2="pf-broken" style={tx(SIZE.sm, WEIGHT.semi, COLOR.watch, { marginTop: SPACE(1) })}>{line}</div>}
-      {st.unchecked > 0 && <Note data-ui-v2="pf-not-checked">{fill(C.daily.notChecked, { n: st.unchecked })}</Note>}
-      <RuleTiles st={st} />
+      {notCheckedN(st, late) > 0 && <Note data-ui-v2="pf-not-checked">{fill(C.daily.notChecked, { n: notCheckedN(st, late) })}</Note>}
+      <RuleTiles st={st} late={late} />
     </div>
   );
 }
@@ -148,6 +165,8 @@ function WeightBar({ w, shade }) {
 export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore, onRules, onRecord = null, footer = null, home = false, pxDate = null, late = false, aged = null }) {
   const m = late && m0 && m0.absent && m0.absent.length ? { ok: false } : m0;
   const moneyLine = !!(m && m.ok && m.cost != null && !(late && m.usdToday));
+  const noAvgShown = !!(m && m.ok && m.cost == null && C.deck.noAvg && (m.noAvg || []).some((k) => String(k).startsWith("name:") || !avgOf(deck, k)));
+  const noPx = !!(m && !m.ok && !late && m.why === "price" && Array.isArray(m.noPx) && m.noPx.length > 0 && C.deck.noPrice);
   if (m !== m0) lateSay(`${deck.id}: the value, money put in and return are left out (${m0.absent.map((a) => a.t).join(", ")} missing from the data; the line that says so speaks of today's data)`);
   else if (late && m && m.ok && m.cost != null && m.usdToday) lateSay(`${deck.id}: money put in and return are left out (dollar average prices converted at the data's rate, which the approved line calls today's)`);
   if (late) lateSay(`${deck.id}: the rows' day's change and no-trade line are left out (they speak of today)`);
@@ -172,6 +191,13 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
         </div>
       )}
       {moneyLine && m.usdToday && <Note data-ui-v2="usd-today">{C.pfr.usdToday}</Note>}
+      {/* say-why 27 (Jack, 2026-12-13): no 원금 · 수익 because a holding has no 평균 단가 (track.js importedMoney noAvg: a row added by name
+          only, or a held stock whose open lots have no price typed, pf.avgOf null), said in that line's place. Not when every such row
+          has a 평균 단가 and the money put in is unknown for another reason (a dollar lot without today's rate): his line would not be true */}
+      {noAvgShown && <Note data-ui-v2="deck-no-avg">{C.deck.noAvg}</Note>}
+      {/* say-why 38 (Jack, 2026-12-13): no value because a held stock in today's data has no price today (track.js noPx), named in the
+          value's place; not on an older close (his line speaks of today's price) */}
+      {noPx && <Note data-ui-v2="deck-no-price">{fill(C.deck.noPrice, { names: m.noPx.join(", ") })}</Note>}
       {m && m.absent && m.absent.length > 0 && <MissingNote absent={m.absent} deckId={deck.id} />}
       {/* #186 follow-up (Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (pf.js spl), left out of the
           value and 원금 · 수익; each one's row says why its weight is blank (SpHeldNote) */}
@@ -180,7 +206,7 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
           line. Korean stocks only: this card named no US stock at an earlier close before, and that stays as it was. 2026-11-20 (Jack:
           "US stocks carry like Korean ones … the same line"): a US stock carried because Yahoo had no close (pxc) is named too */}
       {rows && <OwnCloseNote groups={ownCloseGroups(rows.map((r) => r.s).filter(ownCarried), { kr: pxDate, us: null })} data-deck-id={deck.id} />}
-      {st && st.ok && <RulesHead st={st} pxDate={st.pxDate} />}
+      {st && st.ok && <RulesHead st={st} pxDate={st.pxDate} late={late} />}
       {onRules && (
         <div data-ui-v2="pf-rules-edit" style={{ marginTop: SPACE(2) }}>
           <Button kind="secondary" onClick={onRules}>{C.lim.title}</Button>
@@ -190,7 +216,10 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
       {rows && rows.map((r, i) => {
         const a = r.t ? avgOf(deck, r.t) : null;
         const sub = r.frozen ? fill(C.app.asOf, { md: mdText(r.date) })
-          : r.byAmount ? null : a ? fill(C.deck.holding, { qty: qtyText(r.qty), price: money(a.avg, a.ccy) }) : fill(C.plan.shares, { n: qtyText(r.qty) });
+          // say-why 31 (Jack, 2026-12-13): a held row put in by amount (금액으로 넣기: held.importedUnits turned it into shares at that day's
+          // close) shows no quantity: his line in the quantity's place
+          : r.byAmount ? (C.deck.byAmount ? <span data-ui-v2="pf-by-amount">{C.deck.byAmount}</span> : null)
+          : a ? fill(C.deck.holding, { qty: qtyText(r.qty), price: money(a.avg, a.ccy) }) : fill(C.plan.shares, { n: qtyText(r.qty) });
         const open = r.t && !r.absent && openStock && isCompany(byT && byT.get(r.t)) ? () => openStock(r.t) : undefined;
         return (
           <div key={r.key} data-pf-holding={r.key} data-weight={r.w != null ? Math.round(r.w * 1000) / 10 : undefined}>

@@ -126,7 +126,10 @@ function Summary({ r }) {
   // (engine.annualDividend: dy x cost), not the past year the label names. Said with 점검's line, word for word, when one
   // went into the total (engine.usDividendCounted). No US stock, or only ones whose dividend is unknown (divUnknown): no line.
   const usDiv = usDividendCounted(plan.rows);
-  const partial = (share) => share > 1e-9 && <div data-ui-v2="risk-partial" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(C.plan.riskPartial, { pct: missingPct(share) })}</div>;
+  // say-why 33 (Jack, 2026-12-13): under the 2022 line, the Korean or US stocks left out for no beta or a beta error missing or above
+  // 0.5 (engine.estimate2022 missingBeta): his line (C.plan.riskPartialBeta). #248 review B1: an ETF or fund with no 2022 figure, or
+  // another kind of listing (missingOther), keeps the line it had (C.plan.riskPartial). Under the yearly swing, the volatility line as before.
+  const partial = (share, line = C.plan.riskPartial) => share > 1e-9 && line && <div data-ui-v2="risk-partial" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(line, { pct: missingPct(share) })}</div>;
   const big = (v) => <div data-ui-v2="big-number" style={tx(SIZE.h3, WEIGHT.heavy, COLOR.ink)}><Amount text={v} /></div>;
   return (
     <Card data-ui-v2="plan-summary">
@@ -156,7 +159,8 @@ function Summary({ r }) {
             {yv && yv.parts.length > 1 && C.plan.y2022NoteRange ? C.plan.y2022NoteRange : C.plan.y2022Note}</div>}
           {yv && !yv.wide && yv.parts.length > 1 && C.plan.y2022Range && <div data-ui-v2="y2022-range-note" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{C.plan.y2022Range}</div>}
           <div data-ui-v2="y2022-source" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{C.plan.y2022Source}</div>
-          {!(yv && yv.wide) && partial(y2022.missing)}
+          {!(yv && yv.wide) && partial(y2022.missingBeta, C.plan.riskPartialBeta)}
+          {!(yv && yv.wide) && partial(y2022.missingOther)}
         </div>
       )}
       {!y2022.ok && !half && vol != null && (

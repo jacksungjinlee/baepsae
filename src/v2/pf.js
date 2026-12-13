@@ -223,6 +223,7 @@ export function warnOf(s, co) {
 //      unchecked, broken: first broken rule or null }
 //   stock: { limit, max: { t, nk, w } }        ind: { limit, top: { ind, name, w, names }, none: [names] }
 //   fit:   { limit (top), avg, cards }          warn: { flagged: [names], unknown: [names] }
+//   an unknown stock · ind · fit rule: why "noPrice" | "noInd" | "noScore" (say-why 32), only when one is true
 export function pfState(deck, ctx, stocks) {
   const state = ctx && ctx.state ? ctx.state : { ok: false, why: "loading" };
   if (!state.ok) return { ok: false, why: state.why, days: state.days ?? null };
@@ -230,15 +231,21 @@ export function pfState(deck, ctx, stocks) {
   const stats = cardStats(view.rows, stocks || [], deck && deck.settings);
   const lim = limitsOf(deck);
   const rules = [];
+  // say-why 32 (Jack, 2026-12-13): why a rule is 확인하지 못했어요, for his line (pfview.jsx RuleTile · home2.jsx RulesHero), only when
+  // one of his reasons is true (otherwise main's shape, key for key): noPrice: a holding missing from today's data or in it without a
+  // price today (pfRows absent · missing; a row only left out for a split, spl, is not this: its own line says why) · noInd: no holding
+  // has an industry group · noScore: a chosen 기준 that no holding has a number on (averages null). No chosen 기준: no reason line.
+  const noPx = view.missing.length > 0 || view.absent.length > 0 ? { why: "noPrice" } : {};
   // 1. 한 종목 {x}% 이하
-  if (!view.ok) rules.push({ id: "stock", state: "unknown", limit: lim.stock });
+  if (!view.ok) rules.push({ id: "stock", state: "unknown", limit: lim.stock, ...noPx });
   else {
     const m = view.rows.reduce((a, r) => (!a || r.w > a.w + EPS ? r : a), null);
     rules.push({ id: "stock", state: m.w * 100 <= lim.stock + EPS ? "ok" : "broken", limit: lim.stock, max: { t: m.t, nk: m.nk, w: m.w } });
   }
   // 2. 한 업종 {x}% 이하 (stocks with no group are left out of this rule and named)
   const ind = industryView(view);
-  if (!view.ok || !ind.groups.length) rules.push({ id: "ind", state: "unknown", limit: lim.ind, none: ind.none.rows.map((r) => r.nk) });
+  if (!view.ok || !ind.groups.length) rules.push({ id: "ind", state: "unknown", limit: lim.ind, none: ind.none.rows.map((r) => r.nk),
+    ...(!view.ok ? noPx : { why: "noInd" }) });
   else {
     const g = ind.groups[0];
     rules.push({ id: "ind", state: g.w * 100 <= lim.ind + EPS ? "ok" : "broken", limit: lim.ind,
@@ -246,7 +253,8 @@ export function pfState(deck, ctx, stocks) {
   }
   // 3. 내 기준 평균 상위 {top}% 안: every chosen 기준's weighted average within the strictness (넉넉하게: 50%)
   const avgs = stats.cards.map((c) => stats.avg[c.id]);
-  if (!view.ok || !stats.cards.length || avgs.some((a) => a == null)) rules.push({ id: "fit", state: "unknown", limit: stats.top });
+  if (!view.ok || !stats.cards.length || avgs.some((a) => a == null)) rules.push({ id: "fit", state: "unknown", limit: stats.top,
+    ...(!view.ok ? noPx : stats.cards.length ? { why: "noScore" } : {}) });
   else rules.push({ id: "fit", state: avgs.every((a) => a.shown <= stats.top) ? "ok" : "broken", limit: stats.top, avg: stats.avg, cards: stats.cards });
   // 4. 재무 경고 0개 (Korean holdings with every check run; any US holding or missing check makes it unknown)
   // icrOff (2026-11-08, Jack; say-why audit row 7): an unknown Korean holding whose 이자보상배율 check is switched off
@@ -351,16 +359,17 @@ export function squarify(items, x, y, w, h) {
 // betaSE); the cushion ETFs use their real 2022 result (no band). Each end added up by weight over the holdings with a
 // figure; holdings without β (or a β error above 0.5) are left out (out: names, share: their weight).
 // v19.3d2 review: the left-out holdings in two kinds, each with its own line (report.jsx Y2022): noPrice = names of the
-// holdings with no data at all (added by name with an amount: no 2022 price), noBeta / noBetaShare = the holdings in the
-// data left out for another reason (no usable β, or a fund with no 2022 figure: #83's "베타·변동성 자료가 없어요" line).
+// holdings with no data at all (added by name with an amount: no 2022 price), noBeta / noBetaShare = the Korean or US stocks
+// (not ETFs or funds) left out for no usable β (say-why 33, Jack's line), noFig / noFigShare = the rest of the data left out (an ETF
+// or fund with no 2022 figure, another kind of listing: #83's "베타·변동성 자료가 없어요" line, as before).
 // A listing after 2022 is estimated the same way when it has a β (어떻게 계산했나요 says so), so it is never "no 2022 price".
 // -> { ok: false, why: "none" | "half", share, out } | { ok: true, est: "range" | "one" |
 //    "uncertain", small, big (whole %, size of the fall, smaller first), amountSmall, amountBig (won), share, out, noPrice,
-//    noBeta, noBetaShare, known }
+//    noBeta, noBetaShare, noFig, noFigShare, known }
 export function range2022(view, R = R2022) {
   if (!view.ok) return { ok: false, why: "none", share: 1, out: [] };
-  let lo = 0, hi = 0, known = 0, noBetaShare = 0;
-  const out = [], noPrice = [], noBeta = [];
+  let lo = 0, hi = 0, known = 0, noBetaShare = 0, noFigShare = 0;
+  const out = [], noPrice = [], noBeta = [], noFig = [];
   for (const r of view.rows) {
     const s = r.s;
     let a = null, b = null;
@@ -370,14 +379,19 @@ export function range2022(view, R = R2022) {
     } else if (s && R.etf && num(R.etf[s.t]) != null) { a = R.etf[s.t]; b = R.etf[s.t]; }
     if (a == null) {
       out.push(r.nk);
-      if (s) { noBeta.push(r.nk); noBetaShare += r.w || 0; } else noPrice.push(r.nk);
+      // say-why 33 (#248 review B1): Jack's beta line only for a Korean or US stock (not an ETF or fund) with no beta, or a beta error
+      // missing or above 0.5 (noBeta); an ETF or fund without its own 2022 figure, or another kind of listing, keeps the line it had
+      // (noFig: "베타·변동성 자료가 없어요")
+      if (!s) noPrice.push(r.nk);
+      else if ((s.cls === "kr" || s.cls === "us") && !s.etf && !s.fund) { noBeta.push(r.nk); noBetaShare += r.w || 0; }
+      else { noFig.push(r.nk); noFigShare += r.w || 0; }
       continue;
     }
     lo += r.w * Math.max(a, b); hi += r.w * Math.min(a, b);      // the market fell: the high β gives the bigger fall
     known += r.w;
   }
   const share = Math.max(0, 1 - known);
-  const parts = { out, noPrice, noBeta, noBetaShare };
+  const parts = { out, noPrice, noBeta, noBetaShare, noFig, noFigShare };
   if (!(known > 0)) return { ok: false, why: "none", share, out };
   if (share > 0.5 + EPS) return { ok: false, why: "half", share, out };
   const fSmall = -lo / known, fBig = -hi / known;                // size of the fall over the holdings with a figure

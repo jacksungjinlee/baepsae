@@ -8,7 +8,7 @@
 장면(시나리오)마다 새 브라우저 문맥을 열어요.
   정상        모든 탭 · 시작 덱으로 덱 짜기 끝까지 · 빈 덱으로 덱 짜기 끝까지 · 샀어요 → 새로 고침해도 기록이 남음 ·
               기록 내보내기 → 지우기 → 불러오기 · 지킬 수 없는 설정은 막힘 · 화면마다 내용 날짜 · 가로 스크롤 없음
-  멈춤        발행 6일 전 → 오늘에 '데이터가 6일째 갱신되지 않아 오늘은 점검하지 않았어요', 날짜 줄에 멈춤 표시
+  멈춤        발행 6일 전 → 오늘에 '데이터가 6일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요', 날짜 줄에 멈춤 표시
   옛 형식     pxDate·publishedAt 없는 데이터 → 불러오기 실패 문구 (예시 데이터 없음)
   실패        data.json 404 · corp.json 깨짐 → 불러오기 실패 문구
   필드 없음   ind · val20 이 없는 데이터 → 덱 짜기가 '준비 중'만 보여요 (순위·비중을 만들지 않음)
@@ -1896,7 +1896,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
             wait_ready(page)
             tab(page, C["app"]["tabs"]["home"])                          # 오늘: 멈춤 띠 또는 불러오기 실패, 할 일 띠는 없음
             if how == "멈춤":
-                see(page, "데이터가 6일째 갱신되지 않아 오늘은 점검하지 않았어요")
+                see(page, "데이터가 6일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요")   # say-why 40 (Jack, 2026-12-13)
                 band = page.locator('[data-ui-v2="today-stale"] [data-ui="hero-band"]')     # 판정이 아니라서 상태 아이콘 없음, 지켜봐요 바탕
                 assert band.get_attribute("data-tone") == "stale" and band.locator('[data-ui="state-icon"], img').count() == 0
                 assert hero_colours(band)[0] == "rgb(255, 243, 214)"
@@ -1911,7 +1911,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
             tab(page, C["app"]["tabs"]["portfolio"])
             see(page, "조용한 포트폴리오")
             if how == "멈춤":
-                assert page.locator('[data-ui-v2="deck-stale"]').inner_text() == "데이터가 6일째 갱신되지 않아 오늘은 점검하지 않았어요"
+                assert page.locator('[data-ui-v2="deck-stale"]').inner_text() == "데이터가 6일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요"   # say-why 40
                 assert page.locator('[data-ui-v2="load-fail"]').count() == 0
             else:                                                       # 칩 없는 종목이 '괜찮음'으로 읽히지 않게
                 assert page.locator('[data-ui-v2="deck-stale"]').count() == 0
@@ -8112,6 +8112,7 @@ def scene_v193d(R, files, width):
                 assert dot in want, (t, c, raw, dot)
                 if dot == "blank":
                     assert page.locator(f'[data-report-row="{t}"] [data-cell="{c}"] [data-dot]').get_attribute("aria-label") == C["rpt"]["noData"]
+        dash_notes(page)                                                # say-why 35: '–' 칸이 있는 부분 밑에만 그 줄
         avgs = page.locator("[data-report-card]")
         assert avgs.count() == 3 and all(fillp(C["rpt"]["avgTop"], x="") .rstrip("%") in avgs.nth(i).inner_text() for i in range(3))
         line = page.locator('[data-ui-v2="y2022-line"]').inner_text()
@@ -8290,7 +8291,8 @@ def scene_v193d2(R, files, width):
     by["080220"].update(ind="elec_parts", indName="전자부품")
     for t in ("005930", "000990", "080220", "005380"):                   # 2022년 추정에 쓰는 betaSE
         by[t]["betaSE"] = 0.05
-    # 삼성전자우는 2022년 주가가 있지만 쓸 수 있는 베타가 없어요 (betaSE 없음): #83 의 '베타·변동성 자료가 없어요' 줄(비중)로 빠져요.
+    # 삼성전자우는 2022년 주가가 있지만 쓸 수 있는 베타가 없어요 (betaSE 없음): say-why 33 (Jack, 2026-12-13) 의 '베타가 없거나 오차가
+    # 너무 커요' 줄(비중)로 빠져요 (전: #83 의 '베타·변동성 자료가 없어요').
     # 2022년 주가가 없는 종목은 이름으로 넣은 '비상장 회사' 하나뿐이에요.
     by["005935"].pop("betaSE", None)
     srv, ctx, page, base = R.open(build_site(data), width, device=pc_device(width) if wide else None)
@@ -8437,7 +8439,8 @@ def scene_v193d2(R, files, width):
         share = 10 * by["005935"]["price"] / total * 100                  # 삼성전자우의 비중 (deckcalc.js missingPct 처럼)
         pct = f"{math.floor(share + 0.5):,}" if share >= 1 else f"{max(share, 0.1):.1f}"
         part = page.locator('[data-ui-v2="y2022-partial"]')
-        assert part.inner_text() == fillp(C["plan"]["riskPartial"], pct=pct), (part.inner_text(), pct)
+        assert part.inner_text() == fillp(C["plan"]["riskPartialBeta"], pct=pct), (part.inner_text(), pct)   # say-why 33 (Jack, 2026-12-13)
+        dash_notes(page)                                                # say-why 35
         assert page.locator('[data-ui-v2="report-unscored"]').inner_text() == fillp(C["rpt"]["unscored"], n=2, names="삼성전자우, 비상장 회사")
         floor_ok(page, "점검 (v19.3d2)")
         no_hscroll(page, width)
@@ -8569,7 +8572,9 @@ def e_store(decks):
 
 def no_claim_pf(page, head, md):
     """가진 종목 포트폴리오 줄의 규칙 머리(pfview.jsx RulesHead: 포트폴리오 탭 · 스위치를 끈 홈)에서 아무 규칙도 확인하지 못했을 때: 네 칸
-    모두 확인하지 못했어요 · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중 {k}개를 지키고 있어요' · ✓ 없음, '…규칙이 4개 있어요'만."""
+    모두 확인하지 못했어요 · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중 {k}개를 지키고 있어요' · ✓ 없음, '…규칙이 1개 있어요'만.
+    #248 리뷰 (2026-12-14): 세 칸은 그 칸의 까닭('오늘 가격이 없는 종목이 있어 확인하지 못했어요', say-why 32)이 말하니 '자동으로 확인할 자료가
+    아직 없는 규칙' 수에서 빠져요 (pfview.notCheckedN) — 미국 종목 때문에 확인하지 못한 재무 경고 하나만 남아요 (전: 4개)."""
     st = head.locator('[data-ui-v2="pf-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
     assert st == ["stock:unknown", "ind:unknown", "fit:unknown", "warn:unknown"], st
     assert head.get_attribute("data-checked") == "0" and head.get_attribute("data-kept") == "0"
@@ -8578,7 +8583,25 @@ def no_claim_pf(page, head, md):
     assert fillp(C["pfr"]["checked"], date=md) not in body and C["pfr"]["checked"].split("{date}")[1] not in body, "점검하지 못했는데 '점검했어요'"
     assert C["pfr"]["kept"].split("{k}")[1] not in body
     assert head.locator(f'[aria-label="{C["daily"]["ok"]}"]').count() == 0
-    assert head.locator('[data-ui-v2="pf-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=4)
+    assert head.locator('[data-ui-v2="pf-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=1)
+
+
+def dash_notes(page):
+    """say-why 35 (Jack, 2026-12-13): 점검의 '–' 칸 밑에 '자료가 없는 칸은 –로 표시했어요.' — 그 칸이 있는 부분(전체 · 종목별 · 비중을
+    바꿔 보면)마다 한 번, 없는 부분엔 없어요. 그 부분의 다른 줄이 이유를 말하면(#242의 say-why 23 규칙: 전체로 보면의 내 기준 칸이
+    '기준 점수를 매길 종목이 없어 …' 같은 이유를 보일 때) 이 줄은 없어요. -> 줄이 나온 부분들."""
+    rep = page.locator('[data-ui-v2="report"]')
+    whole_why = rep.locator('[data-ui-v2="report-whole"] [data-ui-v2="pf-rule-unknown"][data-why]').count() > 0
+    has = {"whole": rep.locator("[data-report-card]:not([data-avg])").count() > 0 and not whole_why,
+           "bystock": rep.locator('[data-report-row] [data-dot="blank"]').count() > 0,
+           "sandbox": any("–" in t for t in rep.locator("[data-sandbox-card]").all_inner_texts())}
+    for sec, want in has.items():
+        loc = rep.locator(f'[data-ui-v2="rpt-dash"][data-sec="{sec}"]')
+        assert loc.count() == (1 if want else 0), (sec, want, loc.count())
+        if want:
+            assert loc.inner_text() == C["co"]["fit"]["dash"], loc.inner_text()       # 23 · 35 · 52 는 한 줄 (co.fit.dash)
+    assert rep.locator('[data-ui-v2="rpt-dash"]').count() == sum(has.values())
+    return sorted(k for k, v in has.items() if v)
 
 
 def e_imported(by, pxd, rows, did="dimp", name="포트폴리오"):
@@ -8651,6 +8674,8 @@ def scene_v193e_home(R, files, width):
         assert gain.inner_text().replace("\n", " ") == want, (gain.inner_text(), want)
         assert money.locator('[data-ui-v2="usd-today"]').inner_text() == C["pfr"]["usdToday"]
         assert money.locator('[data-ui-v2="home-day"]').count() == 0          # 미국 종목이 있으면 오늘 변화 없음 (환율이 하루 전 것이 없어요)
+        # say-why 26 (#248 review B2): 달러 종목이 있으면 까닭 줄도 없음 (main 그대로 · 어제 환율은 있어 그 문구는 사실이 아니에요)
+        assert money.locator('[data-ui-v2="home-day-why"]').count() == 0, money.inner_text()
         assert page.locator('[data-ui-v2="home-block"] polyline, [data-ui-v2="home-money"] svg:not([data-icon])').count() == 0, "3개월 그래프"
         # 가진 종목: 비중 큰 순 · 남색 단계 색 · 오늘 변화(빼기는 U+2212)
         held = page.locator('[data-ui-v2="home-held"]')
@@ -8750,7 +8775,8 @@ def scene_v193e_home(R, files, width):
 
     def nothing_checked():
         """아무 규칙도 확인하지 못한 가진 종목 포트폴리오 (네 칸 모두 확인하지 못했어요): '{date} 종가로 점검했어요' · '내 규칙 {n}개 중' ·
-        ✓ · '오늘은 할 일이 없어요' 모두 없어요. '자동으로 확인할 자료가 아직 없는 규칙이 4개 있어요'만."""
+        ✓ · '오늘은 할 일이 없어요' 모두 없어요. '자동으로 확인할 자료가 아직 없는 규칙이 1개 있어요'만 (#248 리뷰: 까닭 줄이 말하는
+        세 칸은 세지 않아요 — 남는 건 미국 종목 때문에 확인하지 못한 재무 경고; 전: 4개)."""
         hero = page.locator('[data-ui-v2="home-rules"]')
         st = hero.locator('[data-ui-v2="home-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
         assert st == ["stock:unknown", "ind:unknown", "fit:unknown", "warn:unknown"], st
@@ -8760,17 +8786,27 @@ def scene_v193e_home(R, files, width):
         assert fillp(C["pfr"]["checked"], date=md) not in body and C["pfr"]["checked"].split("{date}")[1] not in body, "점검하지 못했는데 '점검했어요'"
         assert C["today"]["calmEyebrow"] not in body, "아무 규칙도 확인하지 못했는데 '오늘은 할 일이 없어요'"
         assert page.locator(f'[aria-label="{C["daily"]["ok"]}"]').count() == 0
-        assert page.locator('[data-ui-v2="home-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=4)
+        assert page.locator('[data-ui-v2="home-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=1)
+
+    nopx_nk = next(x["nk"] for x in nopx["data.json"]["stocks"] if x["t"] == "000660")
 
     def no_price():
         wait_ready(page)
         page.locator('[data-ui-v2="home-rules"]').wait_for(state="visible")
-        assert page.locator('[data-ui-v2="home-money"]').count() == 0          # 값을 모르면 빈 카드를 그리지 않아요
+        # say-why 38 (Jack, 2026-12-13): 값을 모르면 값 자리에 그 까닭 (가격이 없는 종목 이름) — 숫자 없는 카드 (전: 카드가 빠졌어요)
+        money = page.locator('[data-ui-v2="home-money"]')
+        assert money.count() == 1 and money.locator('[data-ui-v2="home-value"], [data-ui-v2="home-day"], [data-ui-v2="home-gain"]').count() == 0
+        assert money.locator('[data-ui-v2="home-no-price"]').inner_text() == fillp(C["deck"]["noPrice"], names=nopx_nk), money.inner_text()
+        assert money.locator('[data-ui-v2="home-day-why"]').count() == 0
+        # say-why 32 (Jack, 2026-12-13): 한 종목 · 한 업종 · 내 기준이 확인하지 못한 까닭은 같으니 띠 밑에 한 줄
+        why = page.locator('[data-ui-v2="home-rule-why"]').all_inner_texts()
+        assert why == [C["pfr"]["noPrice"]], why
         st = page.locator('[data-ui-v2="home-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
         assert "stock:unknown" in st and "ind:unknown" in st, st             # 비중을 모르니 확인하지 못했어요 (✓ 아님)
         nothing_checked()                                                     # 미국 종목도 있어 네 칸 모두: '점검했어요' · '할 일이 없어요' 없음
         R.collect(page)
-    R.check(page, S, "오늘 가격이 없는 종목 + 미국 종목: 포트폴리오 카드는 빠지고 네 규칙 모두 확인하지 못했어요 · '점검했어요' · '오늘은 할 일이 없어요' 없음", no_price)
+    R.check(page, S, "오늘 가격이 없는 종목 + 미국 종목: 포트폴리오 카드는 값 대신 '{names}의 오늘 가격이 없어 …' 줄 · 네 규칙 모두 확인하지 못했어요 "
+                     "(띠 밑에 '오늘 가격이 없는 종목이 있어 확인하지 못했어요' 한 줄) · '점검했어요' · '오늘은 할 일이 없어요' 없음", no_price)
 
     def no_price_portfolio():
         tab(page, TABS["portfolio"]) if width < 1024 else side_tab(page, "portfolio")
@@ -8778,8 +8814,17 @@ def scene_v193e_home(R, files, width):
         head = page.locator(f'[data-deck-id="{deck["id"]}"] [data-ui-v2="pf-head"]')
         head.wait_for(state="visible")
         no_claim_pf(page, head, md)
+        for r in ("stock", "ind", "fit"):                                     # say-why 32: 칸 안에서 '확인하지 못했어요' 대신 까닭이 든 줄
+            u = head.locator(f'[data-ui-v2="pf-rule"][data-rule="{r}"] [data-ui-v2="pf-rule-unknown"]')
+            assert u.get_attribute("data-why") == "noPrice" and u.inner_text() == C["pfr"]["noPrice"], (r, u.inner_text())
+        u = head.locator('[data-ui-v2="pf-rule"][data-rule="warn"] [data-ui-v2="pf-rule-unknown"]')
+        assert u.get_attribute("data-why") is None and u.inner_text() == C["pfr"]["unknown"], u.inner_text()
+        line = page.locator(f'[data-deck-id="{deck["id"]}"] [data-ui-v2="deck-no-price"]')   # say-why 38: 평가 금액 자리에
+        assert line.inner_text() == fillp(C["deck"]["noPrice"], names=nopx_nk), line.inner_text()
+        assert page.locator(f'[data-deck-id="{deck["id"]}"] [data-ui-v2="deck-money"], [data-deck-id="{deck["id"]}"] [data-ui-v2="deck-no-avg"]').count() == 0
         R.collect(page)
-    R.check(page, S, "같은 경우 포트폴리오 탭: 네 규칙 모두 확인하지 못했어요 · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중' · ✓ 없음", no_price_portfolio)
+    R.check(page, S, "같은 경우 포트폴리오 탭: 네 규칙 모두 확인하지 못했어요 (세 칸은 '오늘 가격이 없는 종목이 있어 확인하지 못했어요') · 값 자리에 "
+                     "'{names}의 오늘 가격이 없어 …' · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중' · ✓ 없음", no_price_portfolio)
     ctx.close()
     srv.shutdown()
 
@@ -8794,6 +8839,8 @@ def scene_v193e_home(R, files, width):
         money = page.locator('[data-ui-v2="home-money"]')                     # 값은 나머지 종목으로, 빠진 종목은 이름으로 말해요
         miss = money.locator('[data-ui-v2="missing-line"]')
         assert money.count() == 1 and miss.count() == 1 and by["000660"]["nk"] in miss.inner_text(), money.inner_text()
+        assert money.locator('[data-ui-v2="home-no-price"]').count() == 0     # 데이터에서 빠진 종목은 빠진 종목 줄이 말해요 (say-why 38 아님)
+        assert page.locator('[data-ui-v2="home-rule-why"]').all_inner_texts() == [C["pfr"]["noPrice"]]   # say-why 32: 오늘 가격이 없는 종목
         R.collect(page)
     R.check(page, S, "오늘 데이터에서 빠진 종목 + 미국 종목: 네 규칙 모두 확인하지 못했어요 · '점검했어요' · '오늘은 할 일이 없어요' 없음", left_data)
     ctx.close()
@@ -10190,6 +10237,10 @@ def scene_pref_notrade(R, files, width):
         # 거래 없는 종목이 있어도 그 포트폴리오의 '오늘'은 그대로 (기준가 변화 0) · ±30% 밖으로 빈 종목이 있는 포트폴리오는 예전처럼 '오늘' 없음
         assert page.locator('[data-ui-v2="home-money"][data-deck-id="dnt"] [data-ui-v2="home-day"]').count() == 1
         assert page.locator('[data-ui-v2="home-money"][data-deck-id="dmiss"] [data-ui-v2="home-day"]').count() == 0
+        # say-why 26 (Jack, 2026-12-13): 그 자리에 까닭 한 줄 (오늘 등락률이 없는 종목) · '오늘'이 있는 포트폴리오엔 없어요
+        dw = page.locator('[data-ui-v2="home-money"][data-deck-id="dmiss"] [data-ui-v2="home-day-why"]')
+        assert dw.get_attribute("data-why") == "d1" and dw.inner_text() == C["home"]["dayNoD1"], dw.inner_text()
+        assert page.locator('[data-ui-v2="home-money"][data-deck-id="dnt"] [data-ui-v2="home-day-why"]').count() == 0
         tidy("홈")
     R.check(page, S, "홈 가진 종목: 흥구석유 '10월 30일 거래 없음 (거래정지일 수 있어요)' · 넥스트칩 '오늘 등락률은 받지 못했어요.' · 0.0% 없음 · '오늘' 그대로", home)
 
@@ -13006,7 +13057,7 @@ def scene_late_check(R, files, width, dark=False):
             R.collect(page)
         R.check(page, S, {"fresh": "제때: '오늘은 할 일이 없어요' 그대로 · 날짜 줄에 멈춤 말 없음",
                           "late": f"5거래일 안 ({md_in} 종가): 날짜 줄 '{late_words}' · 띠 '{calm_late}' · '{checked}' · 포트폴리오 칸 그대로",
-                          "beyond": "6거래일: 멈춤 띠 '데이터가 2일째 …점검하지 않았어요' · 점검 없음 (예전 그대로)"}[state], home)
+                          "beyond": "6거래일: 멈춤 띠 '데이터가 2일째 …점검도, 금액 계산도 하지 않았어요' · 점검 없음 (예전 그대로)"}[state], home)
 
         def portfolio():
             tab(page, TABS["portfolio"])
@@ -13041,7 +13092,7 @@ def scene_late_check(R, files, width, dark=False):
             R.collect(page)
         R.check(page, S, {"fresh": "제때: 포트폴리오 · 내 수익 그대로 (늦음 줄 없음)",
                           "late": f"5거래일 안: 포트폴리오 '{checked}' · 칩 그대로 · 내 수익 숫자 + '{late_words}'",
-                          "beyond": "6거래일: 포트폴리오 '…오늘은 점검하지 않았어요' · 칩 없음 · 내 수익 멈춤 줄만"}[state], portfolio)
+                          "beyond": "6거래일: 포트폴리오 '…오늘은 점검도, 금액 계산도 하지 않았어요' · 칩 없음 · 내 수익 멈춤 줄만"}[state], portfolio)
 
         if state == "late":
             def why():
@@ -13157,8 +13208,8 @@ def scene_late_today_words(R, files, width=390):
                     assert fillp(C["home"]["cols"]) in got[key] and any(w.startswith(C["today"]["todoN"].split("{n}")[0]) for w in got[key]), got[key]
                 if state == "fresh" and key == "ret-built":
                     assert page.locator('[data-ui-v2="ret-fx-line"]').count() == 1
-                if state == "beyond" and key == "tax":                    # 점검하지 않던 그대로: 예전 멈춤 줄
-                    assert page.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["today"]["stale"], n=2)
+                if state == "beyond" and key == "tax":                    # #248 리뷰 S1: 이 화면은 금액을 보여 주니 날짜 줄의 멈춤 말 (app.stale)
+                    assert page.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["app"]["stale"], n=2)
                 if state == "late":
                     extra = got[key] - seen["beyond"][key]
                     assert not extra, (key, extra)                        # 늦은 점검이 더한 '오늘' 글이 없어요
@@ -15355,7 +15406,9 @@ def scene_v196f_states(R, files, width=390):
                 assert int(page.locator('[data-ui-v2="tax-div"]').get_attribute("data-v")) == 235000
                 lc = page.locator('[data-ui-v2="tax-loss"]')
                 assert lc.count() == 1 and lc.get_attribute("data-stale") == "1" and lc.locator('[data-ui-v2="tax-loss-row"]').count() == 0
-                assert lc.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["today"]["stale"], n=6), lc.inner_text()
+                # #248 리뷰 S1: 위의 양도소득 · 배당 금액은 그대로 보이니 '…금액 계산도 하지 않았어요'(today.stale)가 아니라 날짜 줄의 멈춤 말
+                assert lc.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["app"]["stale"], n=6), lc.inner_text()
+                assert C["today"]["stale"].split("{n}")[1] not in lc.inner_text()
             elif case == "fail":
                 at(page, "portfolio/returns/dtaxa")
                 page.locator('[data-ui-v2="load-fail"]').first.wait_for(state="visible")
