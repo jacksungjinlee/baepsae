@@ -15,7 +15,7 @@
   저장 불가   브라우저 저장소가 막힘 → '이 기기에서는 기록을 저장할 수 없어요…'
   매일 점검   (Part C) 저장된 덱 + 산 뒤에 나온 2025년 보고서: 매도 조건(실제로 줄였어요 → 규칙 깨짐, 새로 고침해도 남음) ·
               줄인 게 아니에요 → 해제 · 답은 바꿀 수 있고 바꾼 답이 남아요 · 지켜봐요(부채비율) · 확인 필요(배당 감소 ·
-              자료 없음) · 비중 벗어남 · 할 일 없음 · 큰 움직임은 표시만 · '아직 자동으로 확인하지 못하는 규칙' 줄 ·
+              자료 없음) · 비중 벗어남 · 할 일 없음 · 큰 움직임은 표시만 · '자동으로 확인할 자료가 아직 없는 규칙' 줄 ·
               멈춘 데이터에서는 판정 없이 멈춤 문장, 불러오기 실패에서는 판정 없이 실패 문구
   정상의 샀어요 뒤 내 덱: 계획대로 산 날에는 모든 종목이 할 일 없음 (비중 때문에 뜨는 것 없음)
   오늘·내 덱  (Part E) 덱 하나씩: 매도 조건(받침 있는 이름 → '…이 매도 조건에 걸렸어요') · 지켜봐요 → 초록 띠 · 확인 필요 →
@@ -917,7 +917,7 @@ def scene_normal(R, files, width):
         hero = page.locator('[data-ui-v2="today-hero"]')                      # 저장한 덱이 있으면 오늘부터, 판정 띠와 함께
         hero.wait_for(state="visible")
         assert hero.get_attribute("data-state") == "calm", hero.inner_text()     # 산 날: 매도 조건도 확인할 일도 없어요
-        assert re.search(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", hero.inner_text()), hero.inner_text()
+        assert re.search(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", hero.inner_text()), hero.inner_text()
         assert page.locator('nav[data-ui="bottom-tab-bar"]').count() == 1 and page.get_by_text(C["build"]["s0"]["title"]).count() == 0
         glance = page.locator('[data-ui-v2="market-glance"]')                # 다시 온 방문자의 홈: 시장 한눈에 (뱁이 없음)
         assert glance.locator("h3").inner_text() == (C["home"]["market"] or TABS["market"]) and glance.locator('[data-ui-v2="market-tile"]').count() == 4
@@ -1768,7 +1768,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
         assert row("dcalm", "000660").locator('[data-ui="status-chip"]').all_inner_texts() == [C["daily"]["bigMove"]]
         assert row("dcalm", "005930").locator('[data-ui="status-chip"]').count() == 0       # 칩이 없으면 괜찮은 종목
         nc = calm.locator('[data-ui-v2="not-checked"]').inner_text()
-        assert re.fullmatch(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", nc), nc
+        assert re.fullmatch(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", nc), nc
         folds = calm.locator('[data-ui="collapsible"]')
         for i in range(folds.count()):
             folds.nth(i).locator("button").first.click()
@@ -1782,7 +1782,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
             "계획한 3종목 중 2종목만 샀어요. 목표 비중은 산 종목끼리 다시 나눠 계산해요.", note.all_inner_texts()
         assert page.locator('[data-ui-v2="not-checked"]').count() == 8
         R.collect(page)
-    R.check(page, S, "비중 벗어남 · 할 일 없음(칩 없음) · 큰 움직임은 칩만 · '아직 자동으로 확인하지 못하는 규칙' 줄", bands_and_calm)
+    R.check(page, S, "비중 벗어남 · 할 일 없음(칩 없음) · 큰 움직임은 칩만 · '자동으로 확인할 자료가 아직 없는 규칙' 줄", bands_and_calm)
 
     def answer(i, which):
         row(i, "005380").get_by_role("radio", name=C["daily"][which]).click()
@@ -1860,7 +1860,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
         assert txt.startswith(f"오늘 확인할 일 {len(items)}개"), txt
         assert C["daily"]["sellNow"] in txt and C["today"]["sellLabel"] in txt and "배당 삭감 · 주당 12,000원 → 10,000원" in txt, txt
         assert "부채비율 자료를 받지 못해 확인이 필요해요" in txt and C["today"]["calmTitle"].replace("\n", "") not in txt.replace("\n", "")
-        assert re.search(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", txt)
+        assert re.search(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", txt)
         big = page.locator('[data-ui-v2="big-moves"]')                 # 큰 움직임은 판정과 따로, 표시만
         assert "SK하이닉스" in big.inner_text() and big.locator('[data-ui-v2="why-link"]').count() == 1
         assert page.locator('[data-ui-v2="home-block"]').count() == len(DAILY_DECKS["decks"])
@@ -1878,7 +1878,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
         assert txt.startswith("오늘 확인할 일 1개") and "부채비율 자료를 받지 못해 확인이 필요해요" in txt, txt
         for bad in (C["daily"]["sellNow"], C["today"]["sellLabel"], "배당 삭감", "배당이 줄었어요", C["pick"]["caution"]["divDropBody"]):
             assert bad not in txt, (bad, txt)
-        assert re.search(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", txt)
+        assert re.search(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", txt)
         assert page.locator('[data-ui-v2="home-block"]').count() == len(DAILY_DECKS["decks"])
         no_hscroll(page, width)
         R.collect(page)
@@ -1993,7 +1993,7 @@ def scene_today(R, files, width, trend=KR_DIV_TREND):
         return h
 
     def not_checked(text):
-        assert re.search(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", text), text
+        assert re.search(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", text), text
 
     def no_cut(t):
         # 스위치 꺼짐: 기록의 배당 감소(답하지 않은 것)는 판정하지 않아요 (주식 분할일 수 있어요). 배당 삭감 규칙은 준비 중으로
@@ -2192,7 +2192,10 @@ def scene_today(R, files, width, trend=KR_DIV_TREND):
         assert C["why"]["c1Title"] in peers.inner_text() and re.search(r"반도체 종목 (\d+)개 중 \1개가 빠졌어요", peers.inner_text()), peers.inner_text()
         assert peers.locator('[data-ui="dot-strip"] [data-mine="1"]').count() == 1
         rules = page.locator('[data-ui-v2="why-rules"]').inner_text()
-        assert f"규칙 {kept}개가 모두 지켜지고 있어요" in rules and C["app"]["notChecked"] in rules, rules
+        assert f"규칙 {kept}개가 모두 지켜지고 있어요" in rules and C["plan"]["rules"]["whyDisc"] in rules, rules
+        # say-why 9 (Jack, 2026-12-13): the 공시 rules (감사의견 · 횡령·배임 · 인수·합병) say why in place of the plain 준비 중 line,
+        # which stays only for 배당 삭감 while the trend switch is off (not checked: its history may hide a split)
+        assert (C["app"]["notChecked"] in rules) == (not trend), rules
         assert C["why"]["alertLine"] and C["why"]["alertLine"] in rules and "오늘 화면" not in rules, rules   # Jack, 2026-11-04 승인
         assert "뉴스" not in page.locator("main").inner_text() and "다음에 확인할 일" not in page.locator("main").inner_text()
         rebased = "계획한 3종목 중 2종목만 샀어요. 목표 비중은 산 종목끼리 다시 나눠 계산해요."
@@ -8747,7 +8750,7 @@ def scene_v193e_home(R, files, width):
 
     def nothing_checked():
         """아무 규칙도 확인하지 못한 가진 종목 포트폴리오 (네 칸 모두 확인하지 못했어요): '{date} 종가로 점검했어요' · '내 규칙 {n}개 중' ·
-        ✓ · '오늘은 할 일이 없어요' 모두 없어요. '아직 자동으로 확인하지 못하는 규칙이 4개 있어요'만."""
+        ✓ · '오늘은 할 일이 없어요' 모두 없어요. '자동으로 확인할 자료가 아직 없는 규칙이 4개 있어요'만."""
         hero = page.locator('[data-ui-v2="home-rules"]')
         st = hero.locator('[data-ui-v2="home-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
         assert st == ["stock:unknown", "ind:unknown", "fit:unknown", "warn:unknown"], st
