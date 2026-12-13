@@ -32,6 +32,19 @@ whose own latest bar is older without a carry (no `pxc`: a halt or no trade; 0 o
 "as before"; the carried stocks already use #159's wording. Row 32's price reason and row 38's line are not shown on an older close
 (they speak of today). **Next:** batch D (data and source rows 14–21, 25, 43, 49–57, 59, 60).
 
+**3 more hand-confirmed Korean splits (#245, 2026-12-14; fifth batch after #227, #231, #233 and #237; pipeline table + its test +
+RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
+dry runs judged three events that had been waiting for DART ("이 실행이 새로 판정 3건") and would put them in `nofile` at Tuesday's
+publish: 서울식품공업 004410 2017-10-25 ×25 and 대창솔루션 096350 2018-08-24 ×5 (액면분할; `gone`: DART no longer serves the last
+correction, read on its web viewer) and 네오이뮨텍 950220 2026-06-10 ×1/5 (a 5:1 주식병합 of a US company listed as KDRs, with the
+matching KDR 병합; `unread`: the par value is in US dollars). All three changed every holder's shares by one ratio with nothing else on
+the day, so all three are `KR_SPLIT_OVERRIDES` rows with evidence (none left out; 2.0's line for each is true). **Users see:** a 2.0
+holding bought before 950220's merge is converted (10 → 2) instead of left out, and its numbers stay shown (the live 12-12 publish never blanked them; without this row the next publish would have, through `spNo`); 004410 and
+096350 holdings convert too, and count once their later events (2026-05-21 ×1/10, 2025-10-27 ×1/5, DART-confirmed in the dry runs)
+publish. Rebuilt offline from the 12-12 publish: `splits` 437 → 440, `hold` 983 → 980, `wait` 301 → 298, `nofile` unchanged (5), no
+stock entry differs; gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 36 rows. DART: 16 OpenDART calls.
+**Next:** any further event a DART-on run moves into `nofile` gets the same hand check; 나노 187790 waits for Jack's wording.
+
 **Say-why lines, batch A (Jack's answers of 12-13, § 4, audit rows 8 to 13; branch `claude/v2-saywhy-a`, 2026-12-14, #241; 2.0
 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** the November audit was re-measured on
 today's code and the 12-11 data first (rows already handled: 3, 4, 6 missing inputs, 23 (우선주), 42 and 49; rows 5, 22 and 29 have
