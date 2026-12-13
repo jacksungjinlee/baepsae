@@ -27,7 +27,7 @@
 //   year and both numbers, so a later, newer cut is asked about again. A confirmed cut stays 규칙 깨짐 whatever later
 //   reports show (the sell condition fired; only the user's own answer can change it).
 // - Korean dividend-trend switch off (engine.js KR_DIV_TREND, Jack 2026-11-05): a Korean dividend-cut rule is not checked
-//   (준비 중, counted in "아직 자동으로 확인하지 못하는 규칙"), never passed, and today's history never fires it (no 확인 필요
+//   (준비 중, counted in "자동으로 확인할 자료가 아직 없는 규칙"), never passed, and today's history never fires it (no 확인 필요
 //   for a drop): the per-share history cannot tell a stock split from a cut. A cut the user already confirmed
 //   (실제로 줄였어요: they ruled out a split themselves) stays 규칙 깨짐, with both answers still open. US is not affected.
 //   v19.1b: the switch governs only files published before v19.1b. Exact data (engine.exactData: data.json divCheck) has
@@ -50,7 +50,7 @@
 //   and the backstop: data.js freshness) or failed data computes no status at all: the output says
 //   why. A rule this version cannot read is treated as not checked (준비 중), never as passed; a rule book with no rule
 //   that could be checked at all is 확인 필요, never 할 일 없음.
-import { num, isFin, priceWon, fyOf, fellTwice, KR_DIV_TREND, exactData, krDivHistory, todayD1, valueD1, divStOf } from "./engine.js";
+import { num, isFin, priceWon, fyOf, fellTwice, KR_DIV_TREND, exactData, krDivHistory, todayD1, valueD1, divNcVsLastYear } from "./engine.js";
 import { STALE_DAYS, daysSince, ownCloseDate, ownCarried, backstopFirst, samePublish, kstDate } from "../data.js";
 import { lateDays, LATE_CHECK_DAYS, tradingDaysAfter, lateSay } from "./tradedays.js";
 import { sameConfirm, planWLimit, planWOk, PLANW_MAX_X } from "./store.js";
@@ -348,9 +348,10 @@ function evalDiv(r, h, s, co, deck, trend) {
   // nothing and is "missing" below, as with the switch on)
   const hist = exact && s ? krDivHistory(s, co) : null;
   if ((exact && s && !hist) || (!exact && !trend && kr)) {
-    // say-why 9 (Jack, 2026-12-13): not comparable today because the share count changed unevenly (divSt nc) -> nc, so the screen
-    // says so (daily.jsx: plan.rules.whyDivNc); any other reason keeps the generic 준비 중 line
-    if (!drops.length) return { ...pendingOf(r), ...(exact && s && divStOf(s, co) === "nc" ? { nc: true } : {}) };
+    // say-why 9 (Jack, 2026-12-13): not comparable today because the share count changed in this report's year or last year
+    // (engine.divNcVsLastYear) -> nc, so the screen says so (daily.jsx: plan.rules.whyDivNc); any other reason, including an "nc"
+    // stock whose last two years are on today's basis, keeps the generic 준비 중 line
+    if (!drops.length) return { ...pendingOf(r), ...(exact && s && divNcVsLastYear(s, co) ? { nc: true } : {}) };
     drops.sort((x, y) => y.fy - x.fy);
     const fy = s ? fyOf(s, co) : null;
     return { ...out, result: "broken", missing: false, fy, now: null, newer: fy != null && fy > r.since, drops };
@@ -568,7 +569,7 @@ const zeroCounts = () => Object.fromEntries(STATUS_ORDER.map((s) => [s, 0]));
 //   spl: held stocks bought before a split no filing confirms (spheld.js; #186 follow-up): the same, their holding marked spl (only when
 //   there is one: otherwise main's shape, key for key)
 //   counts: holdings per status · todo: 규칙 깨짐 + 확인 필요 (오늘 확인할 일) · notChecked: 준비 중 rules of the held
-//   stocks (the "아직 자동으로 확인하지 못하는 규칙이 {n}개 있어요" line), notCheckedIds: which kinds of rule
+//   stocks (the "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" line), notCheckedIds: which kinds of rule
 export function evaluateDeck(deck, ctx) {
   if (!ctx.state.ok) return { ok: false, why: ctx.state.why, days: ctx.state.days ?? null, id: deck && deck.id };
   const held = heldQty(deck);

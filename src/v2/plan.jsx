@@ -16,7 +16,7 @@ import { writeStore, recordId } from "./store.js";
 import { usdOf } from "./pf.js";
 import { rateFor, rateEnv, rateRefusal, recordToday, ratePart, DATE_FROM } from "./records.js";
 import { dataSplits, splitSince } from "./lots.js";
-import { KR_DIV_TREND, exactData, usDividendCounted, uncheckedLines, divStOf } from "./engine.js";
+import { KR_DIV_TREND, exactData, usDividendCounted, uncheckedLines, divNcVsLastYear } from "./engine.js";
 import { epsFixFor } from "./fix.js";
 import { EpsFixNote } from "./fixnote.jsx";
 
@@ -205,9 +205,10 @@ function RuleList({ rules, name, s, co = null }) {
       // hide a split (engine.js KR_DIV_TREND). The saved rule keeps its baseline for when the switch is on. v19.1b data
       // (exactData): the rule book is checked on a comparable, split-checked history (dps3a), so it shows as checked; one
       // saved while the history is not comparable (comparable: false, engine.ruleBook) shows as 준비 중 until it is.
-      // say-why 9 (Jack, 2026-12-13): not comparable because the share count changed unevenly (divSt nc) -> its reason line
+      // say-why 9 (Jack, 2026-12-13): not comparable because the share count changed in this report's year or last year
+      // (engine.divNcVsLastYear, as rules.js evalDiv) -> its reason line
       case "divCut": return x.check === "pending" || x.comparable === false || !(KR_DIV_TREND || exactData())
-        ? <RuleLine key={x.id} name={R.divCut} pending why={x.comparable === false && exactData() && divStOf(s, co) === "nc" ? R.whyDivNc : undefined} />
+        ? <RuleLine key={x.id} name={R.divCut} pending why={x.comparable === false && exactData() && divNcVsLastYear(s, co) ? R.whyDivNc : undefined} />
         // 사기 전에 이미 줄었으면 '팔 때'처럼 읽히지 않게, 승인된 확인 필요 문장 한 쌍으로 보여요 (스펙 규칙 4)
         : x.droppedBefore ? <RuleLine key={x.id} name={R.dividend} now={fill(C.pick.caution.divDrop, { name, a: nf(Math.round(x.prev)), b: nf(Math.round(x.dps)) })}
             note={divDropBody()} limit={R.divLimit} source={src} />

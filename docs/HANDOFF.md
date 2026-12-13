@@ -15,22 +15,28 @@ out) is no.**
 
 **Say-why lines, batch A (Jack's answers of 12-13, § 4, audit rows 8 to 13; branch `claude/v2-saywhy-a`, 2026-12-14, #241; 2.0
 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** the November audit was re-measured on
-today's code and the 12-11 data first (rows already handled: 3, 4, 5, 6 missing inputs, 22, 23, 29, 42 and 49; the inventory is with
-the session lead). This batch: (8) the count of rules not checked now reads "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" on
+today's code and the 12-11 data first (rows already handled: 3, 4, 6 missing inputs, 23 (우선주), 42 and 49; rows 5, 22 and 29 have
+lines in Jack's earlier wording, kept; the inventory is with the session lead). This batch: (8) the count of rules not checked now reads "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" on
 홈, 포트폴리오, 오늘 and 왜 움직였나; (9) a rule that is never checked says why under its name instead of "아직 자동으로 확인할 수
 없어요": the three 공시 rules "이 공시는 아직 자동으로 읽지 못해요.", CET1 and 지급여력비율 "이 비율은 아직 데이터에 없어요.", and
-배당 삭감 when a Korean holding's share count changed unevenly (data.json `divSt` "nc") "주식 수가 바뀌어 작년 배당과 비교할 수
-없어요." (포트폴리오, 다시 볼 조건, 왜 움직였나, 매수 계획); (10, 12) a Korean payer whose yield is hidden with no pipeline reason
-line and `divSt` "nc" (6 stocks on the 12-11 data: 한화, 현대지에프홀딩스, 동아지질, 코메론, 토비스, 지구홀딩스) gets the short line in
+배당 삭감 when a Korean holding's share count changed in this report's year or last year "주식 수가 바뀌어 작년 배당과 비교할 수
+없어요." (포트폴리오, 다시 볼 조건, 왜 움직였나, 매수 계획; 48 stocks on the 12-11 data; an "nc" stock whose last two years compare,
+such as HMM, 효성 or OCI, keeps the generic line); (10, 12) a Korean payer whose yield is hidden with no pipeline reason
+line because its share count changed (6 stocks on the 12-11 data: 한화, 현대지에프홀딩스, 동아지질, 코메론, 토비스, 지구홀딩스) gets the short line in
 the 요약 tile and the long one in the 배당 tab, 관심 종목, 두 종목 비교 and 후보 고르기's 근거 수치 (which now also shows the existing
-`dvLine` lines in the 배당수익률 row's place); (11) a payer whose yield shows but whose years are not compared because of `divSt` "nc"
-(51 stocks) says so under 배당을 줘요; (13) 연 배당금 (매수 계획, 점검) names the "nc" stocks it left out on their own line, the others
-keep the old line. **Open for Jack (spec ≠ code):** `divSt` "nd" (the pipeline could not derive the factor: missing capital or par
+`dvLine` lines in the 배당수익률 row's place); (11) a payer whose yield shows but whose years are not compared because its share count changed
+(50 stocks) says so under 배당을 줘요; (13) 연 배당금 (매수 계획, 점검) names the stocks it left out for that reason on their own line
+(15 stocks could be named), the others keep the old line. One rule decides "the share count changed" everywhere (engine.js
+`divShareChanged`, #241 review): `divSt` "nc" with no pipeline mark or mark 1 · 2, and not a stock whose check failed or whose dividend
+table was off (data.json divCheck proof.failT · proof.dataT · why.failT · raw); so mark 3 (엘앤씨바이오, 인터로조, 블랙야크아이앤씨: the
+dividend table disagrees with the share counts), mark 4 (한텍) and 고려아연 (its check failed) never get these lines. **Open for Jack (spec ≠ code):** `divSt` "nd" (the pipeline could not derive the factor: missing capital or par
 value, two candidate factors, an unread preferred class) is not proven to be a share-count change, so it gets none of these lines
 (on the 12-11 data: 20 hidden yields, of which 19 already carry a pipeline line and 1, 성우테크론, has none; 10 payers whose years are
 not compared; in 연 배당금 they keep the old line). The US source premise: the app has no SEC data yet (US PBR, growth and dividend come from Yahoo), so rows 15–16 (US) would
-name 야후 파이낸스 and the SEC "coming later" lines stay true. **Next:** batches B (rows 5, 22, 23, 29, 44, 46, 48), C (portfolio rows
-26–40), D (data and source rows 14–21, 25, 43, 49–57, 59, 60).
+name 야후 파이낸스 and the SEC "coming later" lines stay true. **Next:** batch B (#242: rows 23, 44, 46,
+48), then C (portfolio rows 26–40) and D (data and source rows 14–21, 25, 43, 49–57, 59, 60) after #241 and #242 are through review.
+Follow-up (not in #241): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0, 12 such stocks), and the cut check could run on any
+two comparable years.
 
 **2.0 dark-mode fixes (Jack's decisions of 12-13, section 3 of his answers; branch `claude/v2-dark-fixes`, 2026-12-13,
 #234; 2.0 screens + colour tokens + tests + v19.6 Part D, no new wording, no gate change; live once merged):** one rule, Jack's:

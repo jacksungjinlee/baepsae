@@ -15,6 +15,11 @@
   '주식 수가 바뀌어 배당을 확인하지 못한 종목 {n}개({names})는 빼고 계산했어요.', the others keep plan.divUnchecked.
 - divSt nd (the factor could not be derived: the share count may not have changed) gets none of these lines
   (say-why inventory 2026-12-13: spec ≠ code, for Jack). US stocks, non-payers and files before exact data neither.
+- #241 review (2026-12-14): "the share count changed" is one rule, engine.divShareChanged: divSt nc with no pipeline mark or mark
+  1 · 2, and not a stock whose check failed or whose dividend table was off (divCheck proof.failT · proof.dataT · why.failT ·
+  raw.contra · prefOnly · dpsBad). Marks 3 and 4 keep their own lines and never count as a share change. Row 9 only when this
+  report's year or last year is the unreadable one (engine.divNcVsLastYear): an nc stock whose last two years are on today's
+  basis (HMM, 효성, OCI on the 12-11 data) keeps the generic line.
 """
 import json
 import os
@@ -43,6 +48,7 @@ UNCHECKED_NC = "주식 수가 바뀌어 배당을 확인하지 못한 종목 {n}
 UNCHECKED = "배당을 확인하지 못한 종목 {n}개({names})는 빼고 계산했어요."
 GENERIC = "아직 자동으로 확인할 수 없어요"
 RIGHTS = "유상증자로 주가 기준이 바뀌어서, 배당수익률은 다시 계산하는 동안 비워 두었어요."
+DATA_LINE = "회사가 공시한 배당 자료와 주식 수가 서로 맞지 않아서 배당수익률은 비워 두었어요."
 _B = {}
 
 
@@ -257,7 +263,7 @@ def test_the_plan_rule_list_wires_the_same_reasons():
     plan = read("src/v2/plan.jsx")
     rl = plan.split("function RuleList(", 1)[1].split("\n}\n", 1)[0]
     assert rl.startswith("{ rules, name, s, co = null }")
-    assert 'pending why={x.comparable === false && exactData() && divStOf(s, co) === "nc" ? R.whyDivNc : undefined} />' in rl
+    assert 'pending why={x.comparable === false && exactData() && divNcVsLastYear(s, co) ? R.whyDivNc : undefined} />' in rl
     for rid in ("audit", "acquisition"):
         assert f'case "{rid}": return <RuleLine key={{x.id}} name={{R.{rid}}} pending why={{R.whyDisc}} />;' in rl
     assert "<RuleLine key={x.id} name={R.embezzle} pending why={R.whyDisc} />" in rl
@@ -266,6 +272,76 @@ def test_the_plan_rule_list_wires_the_same_reasons():
     assert "<RuleList rules={rulesFor(load, x, st, ds)} name={x.s.nk} s={x.s} co={(load.coByT && load.coByT.get(x.t)) || null} />" in plan
     ui = read("src/v2/ui.jsx")
     assert '{why || C.app.notChecked}' in ui and ui.count("C.app.notChecked") == 1
+
+
+def test_a_share_change_is_one_rule_that_leaves_out_marks_3_4_and_unsure_checks():
+    """BLOCKER 1 and SHOULD of the #241 review: nc with mark 3 (the table disagrees with the share counts: 엘앤씨바이오, 인터로조,
+    블랙야크아이앤씨 on the 12-11 data) or 4, or whose check failed or whose table was off, is not a share change anywhere."""
+    got = run("""
+      const nc = (t, line) => { hide(st(t)); st(t).divSt = 'nc'; if (line != null) st(t).dvLine = line; };
+      nc('000270', 3);   // 기아: mark 3, like 인터로조
+      nc('028260', 4);   // 삼성물산: mark 4
+      nc('012330');      // 현대모비스: no mark, the proof found the dividend table off (proof.dataT, a case with no line)
+      nc('017670');      // SK텔레콤: no mark, the proof's lookup failed (proof.failT)
+      st('010130').divSt = 'nc'; st('010130').dps3a = [20000, null, null];   // 고려아연: yield shown, proof.failT
+      st('005490').divSt = 'nc'; st('005490').dps3a = [10000, null, null];   // POSCO홀딩스: yield shown, a year the table contradicted
+      DATA.divCheck = { v: 1, proof: { failT: ['017670', '010130'], dataT: ['012330'] }, why: { failT: [] }, raw: { contra: { '005490': [2] } } };
+      E.setDataShape(DATA);
+      const T = ['055550', '005380', '000660', '000270', '028260', '012330', '017670', '010130', '005490'];
+      const rule = { id: 'divCut', kind: 'sell', check: 'checked', input: 'dps', since: 2024, fy: 2025 };
+      const ev = (t) => R.evalRule(rule, { t, cls: 'kr' }, S(t), O(t), { confirms: [] }, null);
+      const rows = T.map((t) => ({ s: S(t), shares: 10, cost: 10 * S(t).price }));
+      out = { changed: T.map((t) => E.divShareChanged(S(t), O(t))), line: T.map((t) => K.divHiddenLine(S(t), O(t))),
+              un: E.annualDividend(rows, 1400, LOAD.coByT).unchecked, nc: T.map((t) => !!ev(t).nc),
+              years: T.map((t) => K.divYearsNc(S(t), O(t), K.divKr(S(t), O(t)))),
+              pages: ['000270', '012330', '017670'].map((t) => [page(t), page(t, 'div')].map((html) => [TILE_, TAB_, DATA_].map((l) => count(html, l)))) };
+      E.setDataShape({ divCheck: { why: { failT: ['055550'] } } }); out.whyFail = E.divShareChanged(S('055550'), O('055550'));
+      E.setDataShape({ divCheck: { proof: { dataT: { bad: 1 }, failT: 'x' }, raw: [] } }); out.junk = E.divShareChanged(S('055550'), O('055550'));
+      out.after = E.withDataShape({ divCheck: { proof: { failT: ['055550'] } } }, () => E.divShareChanged(S('055550'), O('055550')))
+        + ',' + E.divShareChanged(S('055550'), O('055550'));
+      E.setDataShape(DATA);""".replace("TILE_", json.dumps(TILE, ensure_ascii=False)).replace("TAB_", json.dumps(TAB, ensure_ascii=False))
+              .replace("DATA_", json.dumps(DATA_LINE, ensure_ascii=False)))
+    #                     신한   현대차 하이닉스 기아(3) 물산(4) 모비스  SKT   고려아연 POSCO
+    assert got["changed"] == [True, True, True, False, False, False, False, False, False]
+    assert got["line"] == ["shareChanged", "rightsHidden", None, "dataHidden", "missingHidden", None, None, None, None]
+    assert got["un"] == [{"t": "055550", "nk": "신한지주", "nc": True}, {"t": "005380", "nk": "현대차", "nc": True},
+                         {"t": "000270", "nk": "기아"}, {"t": "028260", "nk": "삼성물산"}, {"t": "012330", "nk": "현대모비스"},
+                         {"t": "017670", "nk": "SK텔레콤"}]
+    assert got["nc"] == [True, True, True, False, False, False, False, False, False]
+    assert got["years"] == [False, False, True, False, False, False, False, False, False]
+    assert got["pages"][0] == [[0, 0, 1], [0, 0, 1]]           # mark 3: its own line, never "주식 수가 바뀌어"
+    assert got["pages"][1] == [[0, 0, 0], [0, 0, 0]] and got["pages"][2] == [[0, 0, 0], [0, 0, 0]]   # unsure: no line (as before)
+    assert got["whyFail"] is False and got["junk"] is True    # why.failT counts; a list that is not a list of codes is ignored
+    assert got["after"] == "false,true"                       # withDataShape puts the lists back
+
+
+def test_the_cut_rule_says_nc_only_when_this_or_last_year_is_unreadable():
+    """BLOCKER 2 of the #241 review: an nc stock whose last two years are on today's basis (the change was two years back:
+    HMM 600 → 700, 효성 3,000 → 5,000, OCI 2,200 → 0 on the 12-11 data) keeps the generic line, not "작년 배당과 비교할 수 없어요"."""
+    got = run("""
+      const set = (t, dps, a) => { const x = st(t); x.divSt = 'nc'; x.dps = dps; x.dps3 = a.map((v) => (v == null ? 1 : v)); x.dps3a = a;
+        if (dps > 0 && x.price > 0) x.dyt = Math.round(a[0] / x.price * 10000) / 100; else if (dps === 0) x.dyt = 0; };
+      set('011200', 700, [700, 600, null]);        // HMM: this year and last on today's basis
+      set('004800', 0, [0, 3000, null]);           // OCI-like: a cut to 0 on the same basis
+      set('005490', 0, [0, null, null]);           // 삼성SDI-like: last year unreadable (the follow-up: a cut to 0 is a cut anyway)
+      E.setDataShape(DATA);
+      const T = ['011200', '004800', '005490', '055550'];
+      const rule = { id: 'divCut', kind: 'sell', check: 'checked', input: 'dps', since: 2024, fy: 2025 };
+      const ev = (t) => R.evalRule(rule, { t, cls: 'kr' }, S(t), O(t), { confirms: [] }, null);
+      const x = { t: '011200', unit: false, rules: [ev('011200')] };
+      const y = { t: '004800', unit: false, rules: [ev('004800')] };
+      const html = (z) => renderToStaticMarkup(h(DY.HoldingRules, { x: z, names: {} }));
+      out = { vs: T.map((t) => E.divNcVsLastYear(S(t), O(t))), y: T.map((t) => [0, 1, 2].map((i) => E.divNcYear(S(t), O(t), i))),
+              ev: T.map((t) => { const r = ev(t); return [r.result, !!r.nc, (r.drops || []).length]; }),
+              hmm: [WHY_DIV_NC_, GENERIC_].map((l) => count(html(x), l)), oci: [WHY_DIV_NC_, GENERIC_].map((l) => count(html(y), l)),
+              years: K.divYearsNc(S('011200'), O('011200'), K.divKr(S('011200'), O('011200'))) };"""
+              .replace("WHY_DIV_NC_", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GENERIC_", json.dumps(GENERIC, ensure_ascii=False)))
+    assert got["vs"] == [False, False, True, True]
+    assert got["y"][0] == [False, False, True] and got["y"][1] == [False, False, True] and got["y"][2] == [False, True, True]
+    assert got["ev"][0] == ["pending", False, 0] and got["ev"][1] == ["pending", False, 0]   # generic 준비 중 (not compared yet: follow-up)
+    assert got["ev"][2] == ["pending", True, 0] and got["ev"][3] == ["pending", True, 0]
+    assert got["hmm"] == [0, 1] and got["oci"] == [0, 1]
+    assert got["years"] is True                                # its years are still not compared: the years line stays true
 
 
 def test_each_new_line_is_built_once_into_the_app():
