@@ -4784,13 +4784,15 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     answers from the 12-09 research cache plus 14 real calls): all 108 asked, 216 calls; 93 become rows (89 with τ ≤ 5%, the 2 HLB /
     234300 bonus parts and the 2 JW events; e.g. 셀트리온 2025-06-09 ×1.04, 한미약품 and 한미사이언스 ×1.02 a year); 15 are held as
     `tau` (τ over 5%: 유한양행's eight 2016–2023 issues at 6.8–7.9%, 삼일제약 2023-03-24, 보령 2020-12-29, 위즈코프 ×3, 프로텍 2019-07-05,
-    하이로닉 2023-02-03) and go to the hold list as `bheld`, as any `tau` event does (Jack 12-03); none out, failed or waiting. On the
-    gate: every new row is accepted by the splits row (a simple ratio, or the exact receipt), the 무상증자 rows warn only
-    ("새 줄 정수 아닌 배율 93" on the change row, expected), the Korean splits and hold rows pass. **While a small event waits** (DART
-    budget, a failed call, no match, a stock off today's list), its holdings are **not** put on the hold list (Jack's answer 12a "no":
-    they keep the old share count, as before); only a confirmed-but-held one (`tau`, `rc`, `dup`) is, as `bheld`. "Small" here means
-    `kr_bonus_is_small`: `sm` present and the old 10% market rule not met, so a 10–12% event found through its filing keeps the old
-    hold behaviour. **New ones in the daily run** (`kr_bonus_scan`, inside the 무상증자 budget, before the bonus loop): the run reads
+    하이로닉 2023-02-03); their verdicts are cached and listed in `splitsKr.bonus.held` for a person, but they are not put on the hold
+    list (below), so holdings bought before them keep the old share count until a person checks them; none out, failed or waiting. On
+    the gate: every new row is accepted by the splits row (a simple ratio, or the exact receipt), the 무상증자 rows warn only
+    ("새 줄 정수 아닌 배율 93" on the change row, expected), the Korean splits row passes. **A small event is never put on the hold
+    list** — not while it waits (DART budget, a failed call, no match, a stock off today's list) and not when it is confirmed but held
+    for a person (`tau`, `rc`, `dup`): Jack's answer 12a "no" (don't leave these holdings out; they keep the old share count, as
+    before) is his later and narrower answer for small issues, so it wins over the 12-03 `bheld` rule here (session lead, 2026-12-14).
+    A big event's `tau` still goes to the hold list as `bheld` (Jack 12-03), unchanged. "Small" here means `kr_bonus_is_small`: `sm`
+    present and the old 10% market rule not met, so a 10–12% event found through its filing keeps the old hold behaviour. **New ones in the daily run** (`kr_bonus_scan`, inside the 무상증자 budget, before the bonus loop): the run reads
     DART's list of every company's 주요사항보고서 (B001, no corp code, 100 a page) from 2 days before the last day it read
     (`splitsKr.bonus.small.to`; 150 days back the first time) to today, in 10-day pieces, and reads each new 무상증자 or 유무상증자
     decision of a listed company (not 종속회사, not withdrawn; a withdrawal deletes the company's earlier decision; a correction

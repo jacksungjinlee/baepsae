@@ -11,7 +11,8 @@ so new ones like 셀트리온 2025 convert as they happen."
 - 1. 선: 새 선과 예전 선의 수 · 시세 규칙은 sm 이 있을 때만 1.5% · 접수번호의 날짜가 그 사건 앞뒤
 - 2. 기록: 작은 무상증자 시드 (data/kr_bonus_seed_small.csv · 108줄 · 40종목) · 틀린 줄은 그 파일만 빼요 · 이어 둔 후보 (pend) 의 열째 칸
 - 3. DART 의 세 확인 (m 이 1.5% 넘게) · 관문의 영수증 규칙 (접수번호가 DART 접수번호일 때만 1.5% · 파이프라인과 같은 판정)
-- 4. 보유 종목 빼기 목록: 작은 사건은 기다리는 동안 넣지 않아요 (Jack 답 12a "no") · 자기주식 몫 5% 넘는 것만 예전처럼 bheld (Jack 12-03)
+- 4. 보유 종목 빼기 목록: 작은 사건은 기다리는 동안도 · 자기주식 몫 5% 넘어 사람이 볼 것이어도 넣지 않아요 (Jack 답 12a "no" · 2026-12-14) · 큰 사건은
+  예전 그대로 (bwait · bheld — Jack 12-03)
 - 5. 매일 실행: 공시 목록에서 새 작은 무상증자를 찾고 (kr_bonus_scan) · 상장일이 지나면 다음 일별 시세로 후보로 (kr_bonus_small_cands) · 셀트리온 2025 를
   두 실행으로 (찾기 → 줄) · 관문은 찾기가 멈추면 경고만
 픽스처: tests/fixtures/kr_bonus_small (2026-12-13 에 받은 진짜 DART 응답 · 키 없음: 셀트리온 068270 · 유한양행 000100 의 B001 목록과 무상증자 결정 ·
@@ -35,6 +36,7 @@ import fetch_data as F  # noqa: E402
 import validate_data as V  # noqa: E402
 import test_kr_splits as K  # noqa: E402  (Log · kr_rows)
 import test_kr_bonus_on as ON  # noqa: E402  (node: 2.0 의 모듈을 Node 로)
+import test_kr_bonus_seed_2016 as S16  # noqa: E402  (큰 'tau' 060250 의 진짜 DART 응답 · OldDart)
 
 FIX = os.path.join(ROOT, "tests", "fixtures", "kr_bonus_small")
 SMALL = F.load_kr_bonus_seed(F.KR_BONUS_SEED_SMALL_PATH)
@@ -298,7 +300,8 @@ def test_the_pipeline_and_the_gate_agree_on_many_receipts_with_and_without_a_rec
 def test_a_small_event_stays_off_the_hold_list_while_waiting_and_a_treasury_hold_is_kept():
     """_kr_bonus_fields (매일 실행의 무상증자 루프 · 진짜 DART 응답): 한도 0 — 작은 사건 둘은 기다려도 보유 종목 빼기 목록에 넣지 않아요 (Jack 답 12a
     "no": 예전처럼 옛 주식 수) · 같은 처지의 큰 시드 사건 (10% 규칙) 은 예전처럼 bwait · sm 이 있어도 10% 규칙에 걸리는 사건은 예전 그대로 bwait.
-    한도 20 — 셀트리온은 새 줄 ×1.04 (영수증이 관문을 지나요) · 유한양행은 자기주식 몫 6.8% 라 사람에게 ('tau' · bheld — Jack 12-03 그대로)."""
+    한도 20 — 셀트리온은 새 줄 ×1.04 (영수증이 관문을 지나요) · 유한양행은 자기주식 몫 6.8% 라 사람에게 ('tau' · 판정은 held · rec 에) 인데 작은 사건이라
+    보유 종목 빼기 목록에는 넣지 않아요 (2026-12-14 · 아래 시험)."""
     cel, yh = seed_of(CEL), seed_of(YH)
     big = dict(F.load_kr_bonus_seed()[0])
     big_sm = dict(big, sm="20250101000001", t="005930", d="2025-03-04", dl="2025-03-25", n1="2025-03-05", n2="2025-03-06")
@@ -312,10 +315,47 @@ def test_a_small_event_stays_off_the_hold_list_while_waiting_and_a_treasury_hold
     cl = Dart(corp=real_corp("068270", "000100"))
     used, new, recs, info, _c = F._kr_bonus_fields([cel, yh], [], cl, CMAP, TODAY, True, 20, 0, upto, show, "2000-01-01")
     assert used == len(cl.calls) == 4 and new == [["068270", "2025-06-09", 1.04]]
-    assert info["held"] == [["000100", "2023-12-27", 1.05, "tau"]] and info["_hold"] == [["bheld", "000100", "2023-12-27"]]
+    assert info["held"] == [["000100", "2023-12-27", 1.05, "tau"]] and info["_hold"] == []
     assert [x[4] for x in recs] == [CEL_RC] and all(V.kr_bonus_receipt_ok(x) and F.kr_bonus_rc_pass(x) for x in recs)
     tau = [x for x in info["rec"] if x[0] == "000100"][0][6]["tau"]
     assert 0.06 < tau < 0.07 and V.kr_bonus_receipt_ok([x for x in info["rec"] if x[0] == "000100"][0], tau_max=1.0)
+
+
+class BothDart(S16.OldDart):
+    """S16.OldDart (옛 무상증자의 진짜 응답) + 유한양행 2023 의 진짜 응답 (이 파일의 픽스처) — 한 실행에 큰 사건 · 작은 사건을 같이 물어요."""
+
+    def __init__(self):
+        super().__init__()
+        self.meta["corpMap"]["000100"] = YH_CORP
+        self.mine = real_corp("000100")[YH_CORP]
+
+    def get(self, ep, params):
+        if params.get("corp_code") != YH_CORP:
+            return super().get(ep, params)
+        self.calls.append((ep, dict(params)))
+        j = self.mine.get(ep)
+        if j is None:
+            self.status["013"] += 1
+            return {"status": "013", "message": "조회된 데이타가 없습니다."}
+        self.status[str(j.get("status"))] += 1
+        return j
+
+
+def test_a_small_treasury_hold_stays_off_the_hold_list_and_a_big_one_is_still_bheld():
+    """2026-12-14 (조정자: 작은 무상증자에는 Jack 답 12a "no" 가 Jack 12-03 의 bheld 보다 나중의 더 좁은 답이에요): 한 실행 (_kr_bonus_fields · 진짜
+    DART 응답) 에서 세 확인은 맞는데 자기주식 몫이 5% 를 넘는 두 사건 — 작은 유한양행 2023 (×1.05 · 6.8%) 은 판정 (held · rec · 'tau') 은 그대로 남고
+    보유 종목 빼기 목록에는 넣지 않아요 (예전처럼 옛 주식 수) · 큰 060250 NHN KCP 2021 (×1.5 · 6.0%) 은 예전처럼 bheld."""
+    yh = seed_of(YH)
+    big = [dict(c) for c in S16.SEED16 if (c["t"], c["d"]) == ("060250", "2021-11-25")]
+    assert len(big) == 1 and F.kr_bonus_is_small(yh) and not F.kr_bonus_is_small(big[0])
+    cl = BothDart()
+    cmap = {"000100": YH_CORP, "060250": "00357740"}
+    used, new, _r, info, _c = F._kr_bonus_fields([yh] + big, [], cl, cmap, TODAY, True, 20, 0, {t: "2026-12-11" for t in cmap},
+                                                  lambda x: f"{x[0]} {x[1]}", "2000-01-01")
+    assert used == len(cl.calls) > 0 and new == [] and info["out"] == [] and info["fail"] == [] and info["wait"] == 0
+    assert sorted(info["held"]) == [["000100", "2023-12-27", 1.05, "tau"], ["060250", "2021-11-25", 1.5, "tau"]] and info["heldN"] == 2
+    assert sorted(x[0] for x in info["rec"]) == ["000100", "060250"] and info["smallN"] == 1
+    assert info["_hold"] == [["bheld", "060250", "2021-11-25"]]
 
 
 def test_the_small_seed_queues_after_the_first_seed_and_before_the_2016_seed():

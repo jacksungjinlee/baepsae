@@ -18736,8 +18736,9 @@ KR_BONUS_OUT_WHY = {"nodoc": "무상증자 · 유무상증자 결정 공시 없�
 #   DART 의 세 확인 (kr_bonus_checks): 늘 DART 결정과 맞춰 보는 확인이라 m 의 아래 끝을 1.5% 로 (px · shr 의 ± 1% 는 그대로)
 #   관문의 영수증 규칙 (validate_data.kr_bonus_receipt_ok · 파이프라인 kr_bonus_rc_pass): 영수증의 접수번호가 DART 접수번호일 때만
 # 공시가 없는 사건은 어디서나 예전 10% 그대로예요 (시세만 보는 kr_bonus_pairs · kr_bonus_cands · 권리락 _kr_bonus_reset · 보유 종목 빼기 목록의 reset).
-# 작은 무상증자는 확인을 기다리는 동안 · 공시와 맞지 않을 때 보유 종목 빼기 목록 (splitsKr.hold) 에 넣지 않아요 (Jack 답 12a "no": 그 보유 종목을 빼지
-# 않아요 — 예전처럼 옛 주식 수) · 세 확인은 맞는데 사람이 볼 것 (자기주식 몫 5% 넘게 'tau' · 'rc' · 'dup') 만 예전처럼 bheld 로 (Jack 12-03).
+# 작은 무상증자는 확인을 기다리는 동안 · 공시와 맞지 않을 때 · 세 확인은 맞는데 사람이 볼 것 (자기주식 몫 5% 넘게 'tau' · 'rc' · 'dup') 일 때도 보유 종목
+# 빼기 목록 (splitsKr.hold) 에 넣지 않아요 (Jack 답 12a "no": 그 보유 종목을 빼지 않아요 — 예전처럼 옛 주식 수 · 작은 무상증자에는 12a 가 Jack 12-03 의
+# bheld 보다 나중의 더 좁은 답이에요 — 조정자 2026-12-14). 판정은 예전처럼 판정 보관본 · splitsKr.bonus.held 에 남아요. 큰 무상증자는 그대로 bheld 예요.
 # 새 작은 무상증자는 매일 실행이 공시부터 찾아요 (kr_bonus_scan: 모든 회사의 주요사항보고서 목록에서 무상증자 · 유무상증자 결정 → 그 결정을 읽어 m ≤
 # KR_BONUS_SMALL_TOP 이면 splitsKr.bonus.small 에 적어 두고 · 상장일이 지나면 다음 실행이 다음 일별 시세로 두 날을 그 결정에 맞춰 찾아 (kr_bonus_small_at)
 # 후보로 · 그 뒤는 큰 무상증자와 같은 DART 확인 · 같은 한도 KR_BONUS_DART_PER_RUN)
@@ -18942,8 +18943,8 @@ def kr_bonus_miss_log(miss, where):
 
 def kr_bonus_is_small(c):
     """무상증자 후보 c 가 '작은 무상증자' 인지 (순수 함수 · 2026-12-13 Jack 답 12b): DART 무상증자 공시의 접수번호 sm 이 있고, 예전 10% 시세 규칙
-    (kr_bonus_market · SHARE_SAME) 에는 걸리지 않아요. 보유 종목 빼기 목록 (Jack 답 12a "no") 은 이런 사건만 기다리는 동안 넣지 않아요 — 10% 규칙에
-    걸리는 사건은 sm 이 있어도 예전 그대로예요."""
+    (kr_bonus_market · SHARE_SAME) 에는 걸리지 않아요. 보유 종목 빼기 목록 (Jack 답 12a "no") 은 이런 사건만 기다리는 동안도 · 사람이 볼 것 (held)
+    이어도 넣지 않아요 (2026-12-14) — 10% 규칙에 걸리는 사건은 sm 이 있어도 예전 그대로예요."""
     return isinstance(c, dict) and c.get("sm") is not None and kr_bonus_market(c.get("close"), c.get("base"), c.get("sa"), c.get("sb")) is None
 
 
@@ -19683,20 +19684,21 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
             "seed": sum(1 for c in btodo if c.get("src") == "seed"), "cand": sum(1 for c in btodo if c.get("src") not in ("seed", "pend"))}
     # 2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold) 의 무상증자 몫 — 모든 줄 (data.json 의 wait 는 수 · held · out 은 30줄뿐이에요) [[출처, 코드, 권리락 날]].
     # 부르는 쪽 (_kr_splits_fields) 이 꺼내요 (splitsKr.bonus 에는 싣지 않아요)
-    # 2026-12-13 (Jack 답 12b · 12a "no"): 작은 무상증자 (sm · 공시가 있고 예전 10% 시세 규칙 kr_bonus_market 에는 걸리지 않는 사건) 는 세 확인이 맞았는데
-    # 사람이 볼 것 (held: 'tau' 자기주식 몫 · 'rc' · 'dup' — Jack 12-03) 만 예전처럼 bheld 예요. 기다림 · 늦음 · 실패 · 맞지 않음 · 목록 밖은 넣지 않아요
-    # (예전처럼 옛 주식 수 · 줄 없음). 10% 규칙에 걸리는 사건은 sm 이 있어도 (공시 찾기가 1.12 까지 적어요) 예전 그대로 넣어요
+    # 2026-12-13 (Jack 답 12b · 12a "no"): 작은 무상증자 (sm · 공시가 있고 예전 10% 시세 규칙 kr_bonus_market 에는 걸리지 않는 사건) 는 하나도 넣지 않아요 —
+    # 기다림 · 늦음 · 실패 · 맞지 않음 · 목록 밖 · 사람이 볼 것 (held: 'tau' 자기주식 몫 · 'rc' · 'dup') 모두 (예전처럼 옛 주식 수 · 줄 없음 · 2026-12-14
+    # 조정자: 작은 무상증자에는 12a 가 Jack 12-03 의 bheld 보다 이겨요 · 판정은 held · rec · 판정 보관본에 그대로 남아요). 10% 규칙에 걸리는 사건은 sm 이
+    # 있어도 (공시 찾기가 1.12 까지 적어요) 예전 그대로 넣어요 (큰 'tau' 는 bheld)
     small = {(c["t"], c["d"]) for c in list(btodo) + list(away) if isinstance(c, dict) and kr_bonus_is_small(c)}
     big = lambda xs: [x for x in xs if (x[0], x[1]) not in small]                # noqa: E731
     info["_hold"] = ([["bwait", x[0], x[1]] for x in big(wait)] + [["blate", x[0], x[1]] for x in big(late)] + [["bfail", x[0], x[1]] for x in big(fail)]
-                     + [["bheld", x[0], x[1]] for x in held] + [["bout", x[0], x[1]] for x in big(out)]
+                     + [["bheld", x[0], x[1]] for x in big(held)] + [["bout", x[0], x[1]] for x in big(out)]
                      + [["bpend", c["t"], c["d"]] for c in away if (c["t"], c["d"]) not in small])
-    s_off = {k: sum(1 for x in xs if (x[0], x[1]) in small) for k, xs in (("wait", wait), ("late", late), ("fail", fail), ("out", out))}
+    s_off = {k: sum(1 for x in xs if (x[0], x[1]) in small) for k, xs in (("wait", wait), ("late", late), ("fail", fail), ("out", out), ("held", held))}
     s_off["away"] = sum(1 for c in away if (c["t"], c["d"]) in small)
     if small:
         info["smallN"] = len(small)
         log(f"· 한국 무상증자 (작은 · 공시가 있는 1.5 ~ 10% · Jack 답 12b): 후보 {len(small):,} · 새 줄 {sum(1 for x in new if (x[0], x[1]) in small):,} · "
-            f"사람이 볼 것 (bheld) {sum(1 for x in held if (x[0], x[1]) in small):,} · 보유 종목 빼기 목록에 넣지 않은 것 (Jack 답 12a: 예전처럼 옛 주식 수) — "
+            f"사람이 볼 것 {sum(1 for x in held if (x[0], x[1]) in small):,} · 보유 종목 빼기 목록에 넣지 않은 것 (Jack 답 12a: 예전처럼 옛 주식 수 · 사람이 볼 것도) — "
             + " · ".join(f"{k} {v:,}" for k, v in s_off.items()))
     if late:
         info["late"] = _kr_recent(late)
