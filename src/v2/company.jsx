@@ -25,7 +25,7 @@ import { StatusChip, Segmented, BottomSheet, Amount, Button } from "../ui/compon
 import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
-import { findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
+import { opLossAgoOf, rangeShortOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
   splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
@@ -93,6 +93,9 @@ export function tileViews(load, s) {
     const r = earnKr(co);
     const number = r.pct != null && T().opChange ? fill(T().opChange, { pct: signedPct(r.pct) }) : r.amount != null && T().opAmount && eokText(r.amount) ? fill(T().opAmount, { x: eokText(r.amount) }) : null;
     add("earn", T().label.earn, r, r.rule === "na" ? na : T().earnKr[r.rule], number, { op: r.op }, { kind: "bars", op: r.op });
+    // say-why 47 (Jack, 2026-12-13): the amount instead of the 2-year change because two years ago was a loss: why, under the number
+    const e = out[out.length - 1];
+    if (e && e.topic === "earn" && number && opLossAgoOf(r) && T().opLossAgo) { e.note = T().opLossAgo; e.noteUi = "earn-loss-ago"; }
   }
   // US statements not in dollars (data.json fcur, #114 review): the 가치 and 배당 tiles stay, as "–" with their number's label
   // ("PBR –", "배당수익률 –") and no picture, date or verdict; Tiles puts them last and the reason line right under them.
@@ -319,7 +322,9 @@ function Header({ load, s }) {
           the price date in the header, so the won line never reads as that day's rate */}
       {won && fxDateLine(load, s) && <div data-ui-v2="co-fx" data-fx-date={load.data.fxDate} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{fxDateLine(load, s)}</div>}
       {/* 과거 주가 기록 오류 (data.json pxBad, Jack 2026-11-14): no 52주 bar; Jack's line in its place, once on the page (every tab) */}
-      {pxBadFullFor(s, load.coByT.get(s.t) || null) ? <PxBadNote s={s} co={load.coByT.get(s.t) || null} style={{ marginTop: SPACE(3) }} /> : <RangeBar s={s} />}
+      {/* say-why 43 (Jack, 2026-12-13): no bar because the 52-week record is too short (company.js rangeShortOf): his line in its place */}
+      {pxBadFullFor(s, load.coByT.get(s.t) || null) ? <PxBadNote s={s} co={load.coByT.get(s.t) || null} style={{ marginTop: SPACE(3) }} />
+        : rangeShortOf(s) && C.co.rangeShort ? <Note data-ui-v2="co-range-short" style={{ marginTop: SPACE(3) }}>{C.co.rangeShort}</Note> : <RangeBar s={s} />}
       {/* say-why 22 (Jack, design chat 2026-11-08): a 우선주 page has no company numbers of its own; one line under the header, every tab */}
       <PrefNote s={s} style={{ marginTop: SPACE(3) }} />
     </section>
@@ -874,6 +879,8 @@ function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held,
         <MoveLine load={load} s={s} held={held} onWhy={nav.onWhy} />
         <div ref={mark} aria-hidden="true" />
         {labels ? <CoTabs labels={labels} value={tab || "summary"} onChange={setTab} stickyTop={stickyTop} /> : <span data-ui-v2="co-tabs" data-pending="1" hidden />}
+        {/* say-why 59 (Jack, 2026-12-13): the example page has no 공시 tab for a Korean company (discShown): why, under the tab bar */}
+        {preview && labels && !usOf(s) && C.co.previewDisc && <Note data-ui-v2="co-preview-disc">{C.co.previewDisc}</Note>}
         <TabBoundary key={tab || "summary"} name={tab || "summary"}>
         {!tab && (
           <div data-ui-v2="co-summary">

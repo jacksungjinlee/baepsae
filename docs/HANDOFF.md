@@ -13,6 +13,23 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**Say-why lines, batch D (Jack's answers of 12-13, § 4, audit rows 41 to 60; branch `claude/v2-saywhy-d`, 2026-12-14, #PRNUM,
+stacked on #248; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (43) a stock with a
+price but no 52-week range (no low and high, or the two equal) says "52주 주가 기록이 모자라 범위를 그리지 않았어요." in the bar's place
+(company.js `rangeShortOf`; 0 pages on the 12-11 data; not for a stock with no trade today); (47) a Korean 실적 tile that shows the
+amount because the operating profit two years ago was a loss says "2년 전이 적자라 금액으로 보여 드려요." under it (228 pages); (49) the US
+won line names the rate's date, "약 {won} · {md} 환율 {fx}원" (802 pages); (51) 점검 says "회사마다 사업보고서 연도가 달라요." under its
+date line when the Korean holdings' report years differ; (52) a 시장 tile with "–" says "자료를 받지 못했어요" under it, so `co.fit.dash`
+does not show there under #242's rule; (53) 국고채 3년 and 원/달러 say "하루 변화 자료는 없어요." in the change's place (시장 and 홈);
+(54) each 준비 중 빼기 switch says "아직 자료가 없어 켤 수 없어요."; (55) the 배당 성장 card says "배당 증가율 자료가 아직 없어요."; (56) the
+not-ready block of 포트폴리오 만들기 and 가진 종목 넣기 says "필요한 데이터가 아직 다 들어오지 않았어요."; (57) 가진 종목 넣기 says "오늘 가격이
+없는 종목은 넣을 수 없어요." under a stock with no price; (59) the example page's Korean company page says "미리 보기에는 공시가 없어요.";
+(60) 최근 본 종목 says "오늘 데이터에 없는 종목은 빼고 보여 드려요." when one left the data. Already handled: 41 (not in his table), 42 (Jack
+11-14's "오늘 등락률은 받지 못했어요." and the "거래 없음" line), 44 · 46 · 48 (#242). No change (Jack): 45, 50, 58. **Open for Jack:** row 43
+for the 31 Korean stocks halted all year (flat range, "거래 없음" line; "기록이 모자라" would not be true); row 49's old sentence
+"원화는 {md} 환율 {fx}원으로 바꾼 값이에요." still shows on days the rate's date differs from the price date (now a repeat of the date);
+the 주주환원 준비 중 card has no approved line. **Next:** rows 6, 7 (US/ETF), 14–21, 24 and 25 (not built yet).
+
 **Say-why lines, batch C (Jack's answers of 12-13, § 4, audit rows 26 to 40, the portfolio screens; branch `claude/v2-saywhy-c`,
 2026-12-14, #248; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (26) 홈's portfolio
 card says why "오늘" is missing in its place: "어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요." with a dollar-priced holding, "오늘

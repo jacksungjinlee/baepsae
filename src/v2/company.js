@@ -8,7 +8,7 @@
 // Units: corp.json op / ni / rev are 억원; KR prices are 원; US prices are $ (data.json units).
 import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
   krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand,
-  divShareChanged, divNcYear, isPreferred } from "./engine.js";
+  divShareChanged, divNcYear, isPreferred, noTradeOf } from "./engine.js";
 import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
@@ -65,6 +65,20 @@ export function earnKr(co) {
   const rule = a < 0 ? "loss" : a > b && b > c ? "up" : a < b && b < c ? "down" : "mixed";
   const pct = rule !== "loss" && c > 0 ? (a / c - 1) * 100 : null;
   return { rule, op, pct, amount: pct == null ? a : null, fy: num(co.fy) };
+}
+
+// say-why 47 (Jack, 2026-12-13): the 실적 tile shows the amount (opAmount) instead of the 2-year change because two years ago was
+// an operating loss, while this year is not one (rule "loss" says so itself, and a zero two years ago is not a loss). r: earnKr.
+export const opLossAgoOf = (r) => !!r && r.rule !== "na" && r.rule !== "loss" && r.pct == null && Array.isArray(r.op) && num(r.op[2]) != null && r.op[2] < 0;
+
+// say-why 43 (Jack, 2026-12-13): the header's 52주 bar is not drawn because the record is too short: a price, but no 52-week low
+// and high, or the two equal (a listing's first day). Not for a stock with no trade on the price date (engine.noTradeOf: its
+// "거래 없음" line is there, and a year without trades leaves a flat range for another reason than a short record). The
+// pipeline's own blanking (pxBad · spNo, its full line) is decided before this (company.jsx Header).
+export function rangeShortOf(s) {
+  if (!s || typeof s.price !== "number" || !Number.isFinite(s.price)) return false;
+  if (typeof s.lo === "number" && typeof s.hi === "number" && s.hi > s.lo) return false;
+  return !noTradeOf(s);
 }
 
 // US until v19.2: g3 is Yahoo revenueGrowth (the latest quarter vs the same quarter a year ago, fetch_data.py
