@@ -3958,7 +3958,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     ×0.788492 of their shares plus cash, so the list's 4/5 is not the holders' ratio; 감자결정 20170627000260, last [기재정정]
     20180131000086; Yahoo 0.7885:1) and 엘앤케이바이오 156100 2016-11-30 (a KONEX→KOSDAQ move with a public offering of
     1,053,690 new shares at 15,000원; holders' counts did not change; the 기준가 15,750원 = 105% of the offer price only happens
-    to fit 9/8; Yahoo records no split), the same kind as 에브리봇. Rebuilt offline from the 12-09 publish: 6 new rows, `nofile`
+    to fit 9/8; Yahoo records no split), the same kind as 에브리봇 (156100 leaves `nofile` with #238 through a `SPLIT_OVERRIDES` row with
+    ratio `None`, on Jack's yes of 12-13: see **The hold list**). Rebuilt offline from the 12-09 publish: 6 new rows, `nofile`
     11 → 5, `splitsKr.hold` unchanged, `wait` 391 → 385 (their seed candidates no longer wait for DART); through 2.0's modules a
     holding bought the day before each event is converted (900300 10 → 0.2주 across 2026-06-24 and 10 → 0.02주 across both,
     025620 10 → 0.5주, 010100 10 → 50주, 013520 and 009780 10 → 100주) and one bought on the day is unchanged; the gate adds no
@@ -4204,22 +4205,47 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     reset entry within ±10 days of one counts as the same event; an `odd` entry leaves only on its own days, below). **Events that do not change holders' share counts**
     (`KR_HOLD_NO_EFFECT`, since 2026-12-09) are left off too: a KONEX stock's move to KOSDAQ with a public offering gives the new
     shares to new investors, but the seed rule saw a share and base move and DART has no split filing, so the seed candidate stayed
-    in `out` for good. Six are in the table, each with its DART evidence (유상증자결정 일반공모 with its new-share count, 증권발행실적보고서,
+    in `out` for good. Thirteen are in the table, each with its DART evidence (유상증자결정 일반공모 with its new-share count, 증권발행실적보고서,
     the KONEX 상장폐지결정 (코스닥시장 이전상장)) and Daum's share counts: 126340 비나텍 2020-09-23, 211050 인카금융서비스 2022-02-16,
-    232680 라온로보틱스 2021-06-17, 314130 지놈앤컴퍼니 2020-12-23, 228760 지노믹트리 2019-03-27, 101360 에코앤드림 2020-07-30.
+    232680 라온로보틱스 2021-06-17, 314130 지놈앤컴퍼니 2020-12-23, 228760 지노믹트리 2019-03-27, 101360 에코앤드림 2020-07-30, and
+    since 2026-12-13 (Jack's yes to the 12-10 question 13) the seven the 12-09 audit found still waiting for DART: 063760 이엘피
+    2017-04-06, 123010 MSDI 2016-07-20, 186230 그린플러스 2019-08-07, 197140 디지캡 2018-09-07, 225220 제놀루션 2020-07-24, 277880
+    티에스아이 2020-07-22, 393210 토마토시스템 2023-04-27 (since #229 each of the seven also has a later 무상증자 from the 2016 seed
+    waiting for DART, `bwait`, so a holding bought before the move stays left out until DART confirms that 무상증자). **Three
+    `SPLIT_OVERRIDES` rows with ratio `None` (#238; Jack's yes to the 12-09 question 7 and the 12-10 questions 13 and 14)**: an
+    override, so the event is never asked of DART, never becomes a row, and leaves `nofile` and the hold list as `fixed`; the row is
+    also published in `splitsInfo.fixed` (so its note must pass the gate's word check, no nan · None · null · undefined, which a test
+    checks for every row), where 2.0 only uses it to take out a stored split of that stock on that day, and there is none. They are
+    005070 코스모신소재 2018-05-16 (the same board
+    meeting's 5:1 주식병합, 감자결정 20180212000262, and 1:5 주식분할, 주식분할결정 20180212800559, both listed on 05-16, so holders kept
+    their count apart from fractions under 5 shares paid in cash; the seed's ×5/4 and Daum's ×1.1763 include converted shares listed
+    the same day) and 156100 엘앤케이바이오 2016-11-30 (a KONEX move with a public offering of 1,053,690 shares, the exact rise in
+    listed shares; it was in `nofile` because its 기준가 happened to fit 9/8; later on DART: no 무상증자 or 감자 decision in its
+    주요사항보고서 list (2016-11 to 2026-12) and no 주식분할결정, 주식병합결정 or 주식배당결정 in its exchange-disclosure list (type I,
+    2016-11-01 to 2026-12-13, 236 filings); the first publish without it warns once in **공시로 확인하지 못한 분할 기록 이어짐**,
+    "까닭 없이 사라진 줄 1: 156100 2016-11-30", expected: that row counts only a `splits` row as a reason; its 2020-05-06 `odd` line,
+    #232 `unclear`, is a separate entry and stays: that rise is converted preferred shares), and 197140 디지캡 2018-09-07, which is
+    also in `KR_HOLD_NO_EFFECT`: its seed line fits a clean 9/8 like 156100's (shares ×1.1197, close 15,000 → base 13,250,
+    `kr_split_market_whole` 1.125), so a DART `nodoc` answer would put it into `nofile`, which `KR_HOLD_NO_EFFECT` does not touch,
+    and 2.0 would leave its holdings out again (found in #238's review). **Rule:** a `KR_HOLD_NO_EFFECT` entry whose seed line has a
+    clean ratio also needs a `None` row; `tests/test_kr_hold_odd.py` checks every entry.
     `kr_hold_no_effect_ok` checks the constants (shares rose more than 10%, the offering's new shares are more than 90% of the rise
     and no more than all of it); an entry that fails is not used and the run says so loudly (the holdings stay left out, the safe
     side). **Clearing a false positive** (an entry that leaves holdings out although holders' share counts did not change): 1. find
     the event's filings on DART (공시 목록 for the company, a few months before the date) and Daum's unadjusted rows around the day;
     2. clear it only when a filing shows what happened and that holders kept their shares (a public offering, a listing transfer, a
     conversion, a cancellation of treasury shares alone), never on the price pattern alone; 3. add `(code, date): (shares before,
-    after, new shares, evidence text with the rcept_no of each filing and "다음 일별 시세 <KST date>")` to `KR_HOLD_NO_EFFECT` (or a
-    new table for another kind of evidence) in its own PR with a test that ties the numbers to the seed; 4. an event that did change
+    after, new shares, evidence text with the rcept_no of each filing and "다음 일별 시세 <KST date>")` to `KR_HOLD_NO_EFFECT` (or, for
+    another kind of evidence or an event in `nofile`, a `SPLIT_OVERRIDES` row with ratio `None` and the receipts in its note, as for
+    005070, 156100 and 197140 above; both when a no-effect entry's seed line has a clean ratio) in its own PR with a test that ties
+    the numbers to the seed; 4. an event that did change
     holders' counts but no list has goes into the `odd` seed with `tools/kr_hold_seed.py` (below), or into `KR_HOLD_MANUAL` the same
-    way when Daum's row has no base to record. **Known false positives that stay on the list:** 005070
-    코스모신소재 2018-05-16 (×1.1763, not a KONEX move; not checked against DART) and every 무상증자 held for the treasury-share τ review (`bheld`:
+    way when Daum's row has no base to record. **Known false positives that stay on the list:** 156100 엘앤케이바이오 2020-05-06
+    (`odd`, `unclear`, from #232: the rise is 1,426,531 common shares from converted preferred shares, OpenDART 증자(감자)현황 2020 half
+    year, listed after the 2019-06-03 → 2020-04-29 halt; holders kept their count; not cleared, reported to Jack 2026-12-13) and every 무상증자 held for the treasury-share τ review (`bheld`:
     003690 코리안리's two and, since 12-09, 192080 더블유게임즈 2024-01-17; DART confirmed them, so the screen's "공시로 확인하지 못한"
     is inaccurate for them, reported to Jack; the 2016 seed adds about 40 more as DART reaches them, **The 2016 seed** below).
+    005070 코스모신소재 2018-05-16 was one until #238 (cleared above).
     The day is the first day on the new count (a halted pair's later day, as `mark_split_nofile` gives the mark).
     **Events on no list (`odd`, since 2026-12-09, `data/kr_hold_seed.csv`).** The 12-09 audit read Daum's unadjusted daily rows for
     every stock in that day's list (2016-01-01 to 2026-12-08) and found 131 events that changed holders' share counts and were on no
