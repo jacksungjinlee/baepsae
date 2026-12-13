@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """분할 확인의 실행당 새 DART 호출 한도 75 (2026-12-13 · Jack 의 Q9 답 · 새 시험 파일).
 
-예전 50 (브리프 2026-11-23). 기다리는 시드를 약 4주 → 2주에 묻게 75 로 올렸어요. 여기서 보는 것:
+예전 50 (브리프 2026-11-23). 기다리는 시드를 더 빨리 묻게 (실행마다 약 19 → 31건) 75 로 올렸어요. 여기서 보는 것:
 1. 진짜 한도가 75 이고 무상증자 한도 (100) · 후보 하나의 상한은 그대로예요.
-2. 분할 루프가 진짜 한도로 돌아요: 후보 하나에 1회면 남은 한도가 KR_SPLIT_ONE_MAX 보다 적어질 때까지 (75 - 10 = 65회) · splitsKr.cap 75 ·
+2. 분할 루프가 진짜 한도로 돌아요: 후보 하나에 1회면 쓴 호출 + KR_SPLIT_ONE_MAX (11) 가 75 를 넘지 않을 때까지 물어요 (65회 · 66 + 11 > 75) · splitsKr.cap 75 ·
    로그의 두 한도 줄에 75.
 3. 같은 장면에서 무상증자는 여전히 0 부터 자기 100 (분할 한도가 커져도 무상증자 한도는 줄지 않아요).
 4. '한 실행에 새로 생긴 … 16건 이상이면 실패' 줄 (관문은 그대로): 실제 발행 (12-07 ~ 12-11) 의 분할 판정은 '없음' 이 약 16% (131건 중 21) · 새
@@ -48,7 +48,7 @@ def test_the_split_loop_uses_75_and_the_bonus_loop_still_gets_its_own_100(monkey
     assert log.has("· 한국 분할 · 무상증자 DART 새 호출 (두 한도는 따로 세요): 분할 65 / 한도 75회 · 무상증자 98 / 한도 100회 · 합 163 / 175회")
 
 
-def runs_at_the_real_budget(monkeypatch, share, n=7, publish_fails=False):
+def runs_at_the_real_budget(monkeypatch, share, n=7):
     K.Log(monkeypatch)
     monkeypatch.setattr(F, "kr_split_dart", R2.fake_dart(share))
     client, prev, today, out = K.FakeDart(), None, R2.TODAY, []
@@ -56,7 +56,7 @@ def runs_at_the_real_budget(monkeypatch, share, n=7, publish_fails=False):
         cur, rows = R2.one_run(prev, client, today)
         ok = rows[V.KR_NOFILE_RUN_ROW][0]
         out.append((ok, len(cur["splitsKr"]["runNew"])))
-        if ok != "FAIL" or publish_fails:
+        if ok != "FAIL":
             prev = cur                         # 실패한 실행은 발행하지 못해요 — 직전 발행본 그대로
         today += dt.timedelta(days=1)
     return out
@@ -73,3 +73,15 @@ def test_at_75_a_quarter_without_filings_stops_one_run_and_the_next_one_publishe
     """Jack 이 받아들인 위험: 실패한 실행 뒤 다음 실행이 스스로 지나요 (판정이 보관돼 다음 실행의 새 판정이 아니에요)."""
     out = runs_at_the_real_budget(monkeypatch, 0.25)
     assert out[0] == ("FAIL", 17) and all(ok == "PASS" for ok, _n in out[1:]), out
+
+
+def test_on_a_busy_dart_day_the_bonus_loop_gets_what_the_75_left(monkeypatch):
+    """#228 1차 리뷰 M1 의 바쁜 날 (오늘 DART 호출 10,000 넘음): 무상증자는 분할이 남긴 몫만 — 진짜 한도 75 에서 분할 65 → 무상증자 한도 10."""
+    B.Log(monkeypatch)
+    monkeypatch.setattr(F, "kr_bonus_dart", BB.two_calls())
+    sp, bs = BB.split_seed(80), BB.bonus_seed(60)
+    cl = BB.client(80, 60)
+    cl.meta["dartDay"] = {"d": BB.TODAY.isoformat(), "n": F.DART_LATE_DAY_STOP + 1}
+    info = F.kr_splits_fields(None, B.kr_rows(*[x["t"] for x in sp], *[c["t"] for c in bs]), [], cl, BB.TODAY, seed=sp, px_date=BB.PX,
+                              bseed=bs)[1]
+    assert info["calls"] == 65 and info["cap"] == 75 and info["bonus"]["cap"] == 10 and info["bonus"]["calls"] <= 10

@@ -4051,16 +4051,20 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     given a fixed random "no filing" with probability p; the first run with no `splitsKr` in the previous publish): the most new
     entries in one run were 1 · 6 · 9 · 12 · 15 for p = 0 · 0.1 · 0.2 · 0.3 · 0.5 (first run 1 · 3 · 6 · 8 · 12), and 16–30 per
     run (first run 26) when every lookup answers "no" because no filing exists (1–2 calls each). So half the filings missing does
-    not stop the backfill. **At 75 calls a run (since 2026-12-13, Jack's answer 9)** a run asks about 1.5 times as many events, so a
+    not stop the backfill. **At 75 calls a run (since 2026-12-13, Jack's answer 9)** a run asks about 1.6 times as many events, so a
     run with many "no filing" answers reaches 16 sooner (`tests/test_kr_split_budget75.py`, the same scene as
     `test_kr_split_round2.py`): with 1 in 5 answers "no" every run passes (at most 14 new), with 1 in 4 the first run FAILs with 17
     and the next run passes. The publishes of 12-07 to 12-11 answered "no" to about 16% of lookups (21 of 131) and added 0–5 new a
-    run at 50, so about 0–8 at 75. Jack accepted this risk (about 1 run in 100; 150 a run would have been about 1 in 3). A FAIL clears
-    itself on the next run (the way out below, case a).
-    **A broken document reader is not stopped by this row** (review round 3, S1): when a filing exists and
-    we fail to read it, a split costs 2 calls and a merge 3–4, so a run asks only 13–20 events (at 50 calls a run; about 1.5 times
-    that at 75, so from 2026-12-13 a fully broken reader is likelier to FAIL this row, which stops the publish, instead of only
-    blanking up to 15 stocks a run under the yellow row below). Simulated (Fable's `broken.py`,
+    run at 50, so about 0–8 at 75. Jack accepted this risk (about 1 run in 100; 150 a run would have been about 1 in 3). A FAIL usually
+    clears on the next run (the way out below, case a): that run asks a fresh batch, so it carries the same small risk on its own (in
+    the round-2 scene at 1 in 4, 20 of 200 random draws failed, never two in a row); if the next run fails too, treat it as case (b).
+    **At 50 calls a run a broken document reader was mostly not stopped by this row; at 75 it stops nearly every run until fixed**
+    (review round 3, S1; #239 review): when a filing exists and we fail to read it, a split costs 2 calls and a merge 3–4, so a run
+    asked only 13–20 events at 50. At 75 it asks about 1.6 times that: on the real seed with a reader that never reads a filing,
+    23 of 23 runs FAIL (8 of 37 at 50), and the next run never clears it because each run asks a fresh batch. So a broken reader
+    now stops the publish until a reader fix with a `KR_SPLIT_TAG` bump merges (way out (b); the site's data goes late, so it is an
+    emergency fix under Jack's rule), instead of publishing with up to 15 stocks a run blanked under the yellow row below. This holds
+    while the seed backlog lasts; once it is asked, a run asks only new candidates. The text below describes the 50-call budget. Simulated (Fable's `broken.py`,
     no DART calls): every lookup `unread` → 5 of 41 runs stop, 36 pass with 10–18 new each, and all 546 records publish over the
     backfill; only the merge reading broken → no run stops in 41, 375 records. The first run after merge with the reader broken
     (`first.py`): 15 lookups, 14 new, PASS, and in-series stocks such as LS ELECTRIC, 에이피알 and 에코프로 are blanked. A partly
@@ -4434,7 +4438,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   carried.
 - **DART calls.** Only in DART-on runs that are not full-DART (`dart=cache`, a cache that was not empty at start, and not a
   rerun for the same price date that skips DART, `no_call`), at most `KR_SPLIT_DART_PER_RUN` = 75 new calls a run (50 until
-  2026-12-13; Jack's answer 9 of 12-13 raised it so the waiting seed is asked in about 2 weeks instead of 4) (무상증자 lookups
+  2026-12-13; Jack's answer 9 of 12-13 raised it so the waiting seed is asked faster: about 31 lookups a run instead of about 19, so the 283 waiting on 12-11 take about 9
+  DART-on runs instead of about 15, roughly 1–1.3 weeks instead of 2) (무상증자 lookups
   have their own 100 since #228, see 무상증자 → DART calls). Order:
   today's candidates (KRX lists, Daum), candidates carried from earlier runs (`splitsKr.pend`, so a new event is never lost
   after the KRX list window or the one Daum look: candidates with no verdict yet, held fraction rows so they publish when the
