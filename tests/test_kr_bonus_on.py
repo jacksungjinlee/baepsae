@@ -577,7 +577,9 @@ def test_n1_the_people_first_order_keeps_rc_and_dup_in_the_thirty():
     held += [["000001", "2020-01-02", 1.5, "rc"], ["000002", "2020-01-03", 1.5, "dup"], ["084010", "2026-01-05", 1.6616554, "tau"]]
     kept = F._kr_people_first(held, held)
     assert len(kept) == F.KR_SPLIT_KEEP and {x[3] for x in kept[:3]} == {"tau", "rc", "dup"}
-    assert set(F.KR_BONUS_HELD_WHY) == {"off", "tau", "frac", "rc", "dup"} and F.KR_BONUS_PEOPLE == ("tau", "rc", "dup")
+    # 2026-12-14 (#243 리뷰 S3 · 12c): 'sdiv' (실린 주식배당의 배당락 ~ 상장 사이라 싣지 않음 · 사람이 볼 것) 가 더해졌어요 — 싣지 않는 까닭이 하나 늘었을 뿐
+    # (받는 것은 그대로 · tests/test_kr_sdiv.py 가 그 길을 봐요)
+    assert set(F.KR_BONUS_HELD_WHY) == {"off", "tau", "frac", "rc", "dup", "sdiv"} and F.KR_BONUS_PEOPLE == ("tau", "rc", "dup", "sdiv")
 
 
 def test_n3_a_bonus_row_on_a_split_rows_day_never_replaces_the_split_receipt(monkeypatch):
