@@ -210,7 +210,9 @@ def test_211_gate_reads_a_new_bonus_row_by_the_bonus_rule():
         assert nb(bad) == [f"{t} {D}"], bad
     assert nb([good], r=1.66166) == [f"{t} {D}"]
     # 관문 '분할 검사로 비운 종목' 줄 (#211 그대로): 틀린 영수증의 새 무상증자 줄이 파일에 실렸으면 큰 경고 · 맞으면 그 경고가 없어요. 파이프라인이
-    # 그 줄을 싣지 않고 필수 종목을 비우지 못한 날 (splitBlank 에 rc) 은 발행을 막아요 (Jack 답 4 의 둘 · 이 PR 은 그 규칙을 바꾸지 않아요)
+    # 그 줄을 싣지 않고 필수 종목을 비우지 못한 날 (splitBlank 에 rc) 은 발행을 막아요 (Jack 답 4 의 둘 · 이 PR 은 그 규칙을 바꾸지 않아요).
+    # 2026-12-07 (Jack 답 5: "A number left behind, a bad row or a broken record: … stops only above 5 in one run or for a must-have."): 틀린 영수증의
+    # 새 줄이 필수 종목 (000660) 으로 파일에 남았으면 그 줄도 발행을 막아요 (예전: 경고만)
     must = "000660"
     assert must in V.KR_SPLIT_MUST
     bad_say = f"!! 세 확인이 맞지 않는 새 줄이 실렸어요 1: {must} {D}"
@@ -223,7 +225,10 @@ def test_211_gate_reads_a_new_bonus_row_by_the_bonus_rule():
         cur["data"][V.KR_SPLIT_BLANK_REC] = F.kr_split_blank_rec([], [])
         rep = T196.check(cur, prev, final)
         row = T196.row(rep, V.KR_SPLIT_BLANK_ROW)
-        assert not rep.failed and (bad_say in row[1]) == bad, (bad, row)
+        if bad:
+            assert [r[0] for r in rep.failed] == [V.KR_SPLIT_BLANK_ROW] and bad_say in row[1] and f"필수 종목 1: {must}" in row[1], (bad, row)
+        else:
+            assert not rep.failed and bad_say not in row[1], (bad, row)
     cur, prev, final = K.gate_pair()
     info = cur["data"]["splitsKr"]
     info.update(nofile=[[must, D, 1.5, "rc"]], nofileN=1, bonus={"on": True, "rec": [], "held": [], "out": [], "fail": []})
