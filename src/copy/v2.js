@@ -223,11 +223,10 @@ export const C = {
     // 2026-12-08 (#182 켜는 PR): 네이버가 고치지 않은 옛 주식 수 사건을 뱁새가 확인한 배율로 고친 한국 종목(data.json · corp.json pxAdj · pxAdjF ·
     // src/repair.js pxAdjShows)은 고친 주가 기록으로 만든 숫자(52주 · 출렁임 · 베타 · 수익률 …)가 보이는 화면마다 한 번 그 까닭을 말해요. {date} =
     // 사건 날짜 (format.js recDate: 올해면 "8월 28일", 지난해 이전이면 "2025년 3월 6일"). share = 분할 · 병합 · 감자 · bonus = 무상증자.
-    // 제안 (Jack 의 승인을 기다려요 · docs/tasks/v18.3-new-strings-pending.md): 이 PR 은 Jack 이 두 줄을 그대로 승인하기 전에는 머지하지 않아요
-    // (tests/test_kr_px_repair.py test_switch_is_on_with_jacks_two_lines · tests/test_v2_app.py 가 승인 기록이 생길 때까지 실패해요).
+    // chat (Jack, 2026-12-13: 그의 두 줄 그대로 · tests/test_kr_px_repair.py test_switch_is_on_with_jacks_two_lines 가 승인 기록과 두 앱의 글자를 봐요).
     pxAdj: {
-      share: "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시 계산했어요.",       // 제안 (Jack 승인 대기)
-      bonus: "{date}에 무상증자로 주가 기준이 바뀌어서 그 전 주가는 지금 기준으로 다시 계산했어요.",   // 제안 (Jack 승인 대기)
+      share: "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주 기준으로 다시 계산했어요.",       // chat (Jack, 2026-12-13)
+      bonus: "{date}에 무상증자가 있어 그 전 주가는 지금 1주 기준으로 다시 계산했어요.",   // chat (Jack, 2026-12-13)
     },
     // 2026-11-27 (Jack, 답 11): 주식 수가 정확히 n:1 · 1:n 으로 바뀌고 기준가도 그 배율로 움직였는데 확인해 주는 DART 공시가 없는 한국 종목(data.json ·
     // corp.json spNo)은 그 사건이 계산 창에 든 숫자를 비워요. 과거 주가 기록 오류 줄과 같은 자리에 한 번씩 (src/repair.js spNo · src/v2/fix.js spNoFor).

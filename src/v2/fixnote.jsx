@@ -85,9 +85,9 @@ export function PxBadOneNote({ s, co, field, show = true, style }) {
 }
 
 // 과거 주가 병합 보정 (#182 switch-on, 2026-12-08; repair.js pxAdj · fix.js pxAdjLinesFor): a Korean stock whose price history 뱁새 repaired
-// for an old share-count event says why, once per screen that shows a repaired number: "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주
-// 기준으로 다시 계산했어요." (a merge, capital reduction or split: C.co.pxAdj.share) or "{date}에 무상증자로 주가 기준이 바뀌어서 그 전 주가는
-// 지금 기준으로 다시 계산했어요." (a bonus issue: C.co.pxAdj.bonus), one line per kind in date order, {date} the event's date in the app's
+// for an old share-count event says why, once per screen that shows a repaired number: "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주
+// 기준으로 다시 계산했어요." (a merge, capital reduction or split: C.co.pxAdj.share) or "{date}에 무상증자가 있어 그 전 주가는 지금 1주
+// 기준으로 다시 계산했어요." (a bonus issue: C.co.pxAdj.bonus; Jack, 2026-12-13), one line per kind in date order, {date} the event's date in the app's
 // full-date form (format.js recDate: "8월 28일" this year, "2025년 3월 6일" before). On the company page header (every tab, under the 52주
 // bar) and in 두 종목 비교 that stock's 주가 변동 cell. Shown on the example page too: it is about the data. Never beside 뱁이.
 // keys: the fields the place shows (fix.js pxAdjShownFor) · today: KST "YYYY-MM-DD" (default now). -> [{ kind, date, text }]

@@ -45,9 +45,9 @@ export const FIX_UNIT = "공시 자료의 단위를 확인하고 있어서 이 �
 export const FIX_PX_BAD = "과거 주가 기록 일부에 오류가 있어서 52주 범위와 출렁임·위험 숫자는 비워 두었어요.";   // Jack 승인 2026-11-14 — 2.0 co.pxBad (한국어만)
 export const FIX_PX_BAD_ONE = "과거 주가 기록 일부에 오류가 있어서 이 숫자는 비워 두었어요.";   // Jack 승인 2026-11-14 저녁 — 2.0 co.pxBadOne (한국어만)
 // 2026-12-08 (#182 켜는 PR): 과거 주가 병합 보정 — 2.0 co.pxAdj.share · co.pxAdj.bonus 와 같은 글자 (tests/test_kr_px_repair.py 가 같은지 봐요 · 한국어만).
-// 제안 (Jack 의 승인을 기다려요 · docs/tasks/v18.3-new-strings-pending.md): 이 PR 은 Jack 이 두 줄을 그대로 승인하기 전에는 머지하지 않아요.
-export const FIX_PX_ADJ_SHARE = "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시 계산했어요.";   // 제안 (Jack 승인 대기) — 분할 · 병합 · 감자
-export const FIX_PX_ADJ_BONUS = "{date}에 무상증자로 주가 기준이 바뀌어서 그 전 주가는 지금 기준으로 다시 계산했어요.";   // 제안 (Jack 승인 대기) — 무상증자
+// Jack 승인 2026-12-13 (그의 두 줄 그대로 · docs/tasks/v18.3-approved-in-chat.md co.pxAdj.share · co.pxAdj.bonus).
+export const FIX_PX_ADJ_SHARE = "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주 기준으로 다시 계산했어요.";   // Jack 승인 2026-12-13 — 분할 · 병합 · 감자
+export const FIX_PX_ADJ_BONUS = "{date}에 무상증자가 있어 그 전 주가는 지금 1주 기준으로 다시 계산했어요.";   // Jack 승인 2026-12-13 — 무상증자
 export const FIX_YMD = "{y}년 {m}월 {d}일";   // 2.0 app.ymd 와 같은 글자 (Jack 승인 2026-11-13 · tests/test_kr_px_repair_app.py 가 같은지 봐요) — 지난해 이전 날짜
 // 2026-11-27 (Jack, answer 12: "Yes, hide them: …"): 미국 ETF · 펀드의 PBR 과 가치 점수는 보이지 않아요 (repair.js fundRow · data.js mergeStocks 가 빼요).
 // 2.0 co.fundPbr 와 같은 글자 (tests/test_fund_pbr_app.py 가 같은지 봐요) · 한국어 화면만 (영어 글은 승인되지 않아 영어 화면은 "–" 만, pxBad 줄처럼).

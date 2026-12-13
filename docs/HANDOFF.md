@@ -5,7 +5,45 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-13 KST — read this first)
+
+**#182 switch-on: repaired Korean price histories, with a line on screen (branch `claude/kr-px-repair-on`, 2026-12-08, PR #224;
+Jack said yes on 2026-12-13 to his two lines, the test that pins the switch ON and the rollback plan; live from the first daily run
+that publishes after the merge):** `fetch_data.py` `KR_PX_REPAIR_ON = True`. The stocks the table repairs
+(on the 12-08 publish 10 stocks, 11 events: 110790's event has left the three-year window, and 009310 was carried on an earlier
+close that day, so it is repaired when its own close comes back; list in the #182 paragraph below) leave `krSeries.jump`, so their beta, volatility, 52주 and the other series numbers come
+back, built on the corrected history. Every repaired stock now carries a screen mark: data.json and corp.json `pxAdj` = [[first bar on
+the new basis, kind]…] and `pxAdjF` = the fields whose window holds a repaired bar (`kr_px_adj_marks` · `mark_px_adj`, right after the
+record, only for a series really repaired today). No repaired number ships without a mark (review S3): a stock whose mark can't be
+built is not repaired (hidden with the pxBad line as before); if marking fails after the loop, every repaired stock is marked with
+every field, and a stock still unmarkable has those numbers blanked, all with loud logs (`px_adj_mark_step`). Backup days (`kr_own_close_step`): a carried or reused stock keeps its marks, and its
+`krSeries.adj.fix` entries are copied from the previous publish with `pxd` (the day they were computed on); entries of stocks no longer
+published are dropped. **The line** (Jack's wording, 2026-12-13; `docs/tasks/v18.3-approved-in-chat.md` `co.pxAdj.share` · `co.pxAdj.bonus`):
+share events "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주 기준으로 다시 계산했어요." and 무상증자 "{date}에 무상증자가 있어 그 전 주가는
+지금 1주 기준으로 다시 계산했어요." ({date} as every past date: "8월 28일" this year, "2025년 3월 6일" before). One line per kind,
+the latest date of that kind (012170's two 감자 → one line, 2026-08-28), two lines when a stock has both kinds. Where: 2.0's company
+page header under the 52주 bar (`PxAdjNote`, all tabs) and 두 종목 비교 under 연 변동성 (or the beta band); 예전 뱁새's 기업분석 under
+the β line, 기업 비교 (card and table) and the 종목 고르기 row under the 52주 block. Only when one of the stock's repaired numbers is
+actually on that screen (`src/repair.js` `pxAdjShows`); Korean screens only. **Everywhere else the repaired numbers read "–"**, exactly
+like a pxBad stock (review B1; `src/repair.js` `pxAdjHold` at load, `pxAdjFull` / `pxAdjRowFull` on the line screens). **Pin:** `tests/test_kr_px_repair.py::test_switch_is_on_with_jacks_two_lines` (replaces the OFF pin; Jack's yes, 2026-12-13)
+checks the switch is ON and that both apps carry his two approved lines word for word (`src/copy/v2.js` `co.pxAdj`, the old app's
+`FIX_PX_ADJ_*` in `src/fixnote.jsx`, the rows in `docs/tasks/v18.3-approved-in-chat.md`). **Gate:** the warn-only row
+"국내 과거 주가 병합 보정 (krSeries.adj · 경고만)" now also checks the marks against the record and corp.json against data.json
+(`px_adj_mark_problems`) and the `pxd` shape; no FAIL row changed. **Rollback (RUNBOOK "Repairing the broken histories" § Revert or fix forward; Jack, 2026-12-13: "fixing forward after the first
+publish is fine, but only if the fix lands the same KST day. If the site shows wrong prices and you can't fix it that day, revert as
+usual."):** until the first switched-on publish lands (the first daily run after the merge that publishes; data.json on `data` has no
+`pxAdj` mark before it), a one-PR revert is the normal CLAUDE.md revert and is safe. After it, fix forward only when the fix lands the
+same KST day (a code fix, or remove at most 5 table stocks per Korea day, then switch off once the table is empty; simulated on the
+12-08 data: 5 out "새로 5종목" PASS, all 10 "새로 10종목" FAIL). If the site shows wrong prices and the fix can't land that day, revert
+as usual and tell Jack at once: that revert puts every repaired stock back into `krSeries.jump` in one run, so with 10 or more
+`PX_BAD_NEW_FAIL` stops that publish and every later one (it compares with the last successful publish), and meanwhile the reverted
+app (`main`'s code) shows the switched-on files' repaired numbers on every screen with no line: a stale-data emergency, never fixed by
+loosening the row. An app-only revert also shows the repaired numbers everywhere with no line, so it is Jack's call. Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
+`tests/test_kr_px_repair_app.py` (new, both apps) and smoke_app `scene_px_adj` ("고친주가": a planted mark when the day's data has none,
+no stock named). **Not covered (no approved wording), so the repaired numbers read "–" there:** 2.0 홈, 내 기준으로 찾기, 종목 순위, 포트폴리오 risk,
+만들기 pick cards, the 추세 · 저변동 기준, 매수 계획; old-app 시장 지도, screener, collapsed 종목 고르기 rows, 내 포트폴리오 진단 σ · β; the
+English 종목 고르기 row. Old-app 기업분석 and 기업 비교 in English mode keep the numbers with the Korean line (as for pxBad). **Next:** merge; after the first
+switched-on publish, check the run log's repair and mark lines and 012170 · 003060 on both apps (line, date, numbers), the same KST day.
 
 **4 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-3`, 2026-12-09, #233; third batch after #227 and #231; pipeline
 table + its test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged):** #231's dry run (48185395292, DART
@@ -79,43 +117,6 @@ an empty part fails (exit 5), and `ci.yml` lists 1/M … M/M. RUNBOOK "How the p
 **A price worker that crashes (#216, branch `claude/gate-crash-race`, 2026-12-08; `validate_data.py`, `fetch_data.py`, tests, RUNBOOK; merged 2026-12-09, live from the next daily run):** Jack 12-08 (verbatim): "#216: (a), with limits. A crash on one stock counts as that stock unconfirmed: it carries with its date and line, and the crash is logged loudly. The publish stops if more than 5 stocks crash in one run or a must-have stock crashes; the 97% floor still applies. Also fix the root cause of the random crash. Then merge #221." **Root cause:** `http_px_alt` (the gate's two-source check) and the pipeline's per-stock price phases ran their workers with `ex.map`, which cancels every stock not yet started when one worker raises; how many depends on thread timing, so `tests/test_gate_time_limit.py::test_review3_…worker_crashed…` failed at random in CI (`KeyError: 'tries'`, three times on 12-07). Python 3.11 numbers: on `main`'s code the flaky test failed in 2 of 200 pytest runs on its own and in 9 of 12 runs of the files #221's second CI machine runs before it (a try's per-stock record short of 206 stocks: the cancelled stocks were missing), and 2 of 600 calls in one process (300 per case); with this branch 0 of 200, 0 of 20 and 0 of 600. **Now** every stock is handed out and every result awaited (`http_px_alt`; `fetch_data.fb_run_all` for the Daum, Yahoo close, Yahoo re-read and KONEX Naver phases): a crash never cancels the others, and a crashed stock counts as not received in that phase, so on a backup day it is unconfirmed and goes down the existing carry path (last confirmed close, its date, Jack's line, `pxSrc.fb` `noDaum`/`noYahoo`, so the 97% floor counts it). The gate's check treats it as unconfirmed (`crash`, `crashMust`, `crashT`, `crashEx` on its record; error "코드: 오류" first in `err`), except that a stock whose two sources the worker had already seen disagree keeps that difference, so the price row 한국 가격 = 공식 종가 counts it as a different close exactly as without the crash (review SHOULD 1). Loud `!!` lines per crashed stock and a count per phase; the pipeline writes `pxSrc.crash` {v, n, t, must, ex}. New gate row **가격 확인 중 멈춘 종목** (after the pxSrc rows): the run's crashed stocks (pipeline record + the gate's own check, once each): FAIL on a must-have or more than 5 (`PX_CRASH_MAX`), WARN for 1–5, PASS none, FAIL on an unreadable record, SKIP on an old file with no gate check, WARN with a loud `!!` line when the publish or bootstrap gate ran its two-source check but `pxSrc.crash` is missing (the pipeline writes it in every run, so a missing one is a bug; only the gate's own check was counted; review NIT 3); `--live` counts only its own check. Crashes in a KRX-final day's Yahoo or KONEX Naver check count toward the row too ("in one run"; before they were warn-only). A source or network error is not a crash (unchanged). A `SystemExit` or `KeyboardInterrupt` in a worker is still raised once every stock has finished, now only after the other stocks' ordinary crashes are logged and recorded (review NIT 1). Fresh-eyes review (Opus 5.5 Extra high): no blockers; SHOULD 1 and NIT 1–3 fixed; SHOULD 2 kept as the literal reading of Jack's rule and reported to him (a crash in a KRX-final day's cross-check, where closes are KRX official, can stop the publish though a real disagreement there only warns; low risk, since fetch and parse per stock already sit in try/except). Tests: `tests/test_price_worker_crash.py` (37) and the branch's own `test_a_worker_crash_never_cancels…`; main's tests unchanged. RUNBOOK § "A price worker that crashes". **Next:** #221 (Jack: "Then merge #221."), then the queue below.
 
 **Deploy waits for the daily run's upload result (#225, merged 2026-12-09; `deploy.yml` and its tests, RUNBOOK):** the 12-09 publish (run 48098518203, pxDate 2026-12-08) reached the `data` branch, but its Deploy asked seconds after the run ended (the watchdog, asking 40 seconds after, could not read it either), read no result for the step "data 브랜치에 올리기" (`first // "none"` turns a missing result into `none`), and skipped; the site kept the 12-07 data until the Deploy was rerun by hand at 01:32 KST. Now "배포할지 정하기" reads `none` at once when the whole `update` job was skipped (a start that found the data already published), and `pending` while the `update` job is missing or unfinished, has no steps though it was not skipped, lacks the step, or the step's result is null, or when the GitHub API call fails; it then asks again every 10 seconds, 12 times, and a final `pending` deploys with a loud warning (the `data` branch only holds checked files, and the deploy checks them again). `test_deploy_reads_the_real_jobs_answer_shapes` runs the real filter with jq on the answer shapes of a publish, a dry run and a skipped start. **Known gap, closed by #226:** the workflow-level `concurrency: pages` group keeps one pending Deploy, so a skipped start's no-op Deploy that queues behind a running one can cancel a publish's pending Deploy (seen 12-03; harmless that day because the running Deploy had fetched the new data). **Next:** the queue below.
-
-**#182 switch-on: repaired Korean price histories, with a line on screen (branch `claude/kr-px-repair-on`, 2026-12-08, PR #224;
-HELD for Jack's yes on the two lines, word for word):** `fetch_data.py` `KR_PX_REPAIR_ON = True`. The stocks the table repairs
-(on the 12-08 publish 10 stocks, 11 events: 110790's event has left the three-year window, and 009310 was carried on an earlier
-close that day, so it is repaired when its own close comes back; list in the #182 paragraph below) leave `krSeries.jump`, so their beta, volatility, 52주 and the other series numbers come
-back, built on the corrected history. Every repaired stock now carries a screen mark: data.json and corp.json `pxAdj` = [[first bar on
-the new basis, kind]…] and `pxAdjF` = the fields whose window holds a repaired bar (`kr_px_adj_marks` · `mark_px_adj`, right after the
-record, only for a series really repaired today). No repaired number ships without a mark (review S3): a stock whose mark can't be
-built is not repaired (hidden with the pxBad line as before); if marking fails after the loop, every repaired stock is marked with
-every field, and a stock still unmarkable has those numbers blanked, all with loud logs (`px_adj_mark_step`). Backup days (`kr_own_close_step`): a carried or reused stock keeps its marks, and its
-`krSeries.adj.fix` entries are copied from the previous publish with `pxd` (the day they were computed on); entries of stocks no longer
-published are dropped. **The line** (drafts, NOT approved; `docs/tasks/v18.3-new-strings-pending.md` § "#182 switch-on"):
-share events "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시 계산했어요." and 무상증자 "{date}에 무상증자로 주가 기준이 바뀌어서
-그 전 주가는 지금 기준으로 다시 계산했어요." ({date} as every past date: "8월 28일" this year, "2025년 3월 6일" before). One line per kind,
-the latest date of that kind (012170's two 감자 → one line, 2026-08-28), two lines when a stock has both kinds. Where: 2.0's company
-page header under the 52주 bar (`PxAdjNote`, all tabs) and 두 종목 비교 under 연 변동성 (or the beta band); 예전 뱁새's 기업분석 under
-the β line, 기업 비교 (card and table) and the 종목 고르기 row under the 52주 block. Only when one of the stock's repaired numbers is
-actually on that screen (`src/repair.js` `pxAdjShows`); Korean screens only. **Everywhere else the repaired numbers read "–"**, exactly
-like a pxBad stock (review B1; `src/repair.js` `pxAdjHold` at load, `pxAdjFull` / `pxAdjRowFull` on the line screens). **Hold:** the drafts sit in the code marked "제안 (Jack 승인
-대기)", and two tests fail until Jack's approval rows are in `docs/tasks/v18.3-approved-in-chat.md` (`co.pxAdj.share` · `co.pxAdj.bonus`):
-`tests/test_kr_px_repair.py::test_switch_is_on_with_jacks_two_lines` (replaces the OFF pin) and
-`tests/test_v2_app.py::test_every_copy_string_comes_from_an_approved_source`. If Jack changes a word: change `src/copy/v2.js`, the old
-app's `FIX_PX_ADJ_*` in `src/fixnote.jsx` and the pending doc, add the approved rows, rebuild both pages. **Gate:** the warn-only row
-"국내 과거 주가 병합 보정 (krSeries.adj · 경고만)" now also checks the marks against the record and corp.json against data.json
-(`px_adj_mark_problems`) and the `pxd` shape; no FAIL row changed. **Rollback (RUNBOOK "Repairing the broken histories" § Revert or
-fix forward):** until the first switched-on publish lands (the first daily run after the merge that publishes; data.json on `data`
-has no `pxAdj` mark before it), a one-PR revert is safe and is the normal CLAUDE.md revert. After it, never in one go: do not revert
-#224 as one PR and do not flip the switch off while stocks are repaired. All 10 would re-enter `krSeries.jump` and `PX_BAD_NEW_FAIL`
-(10) stops the publish, every later run stops too (the row compares with the last successful publish), and meanwhile the reverted app
-(`main`'s code) shows the switched-on files' repaired numbers on every screen with no line. Instead fix forward: remove at most 5 table
-stocks per Korea day, then switch off once the table is empty; no threshold changes (simulated on the 12-08 data: 5 out "새로 5종목"
-PASS, all 10 "새로 10종목" FAIL). An app-only revert also shows the repaired numbers everywhere with no line, so it is Jack's call. Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
-`tests/test_kr_px_repair_app.py` (new, both apps) and smoke_app `scene_px_adj` ("고친주가": a planted mark when the day's data has none,
-no stock named). **Not covered (no approved wording), so the repaired numbers read "–" there:** 2.0 홈, 내 기준으로 찾기, 종목 순위, 포트폴리오 risk,
-만들기 pick cards, the 추세 · 저변동 기준, 매수 계획; old-app 시장 지도, screener, collapsed 종목 고르기 rows, 내 포트폴리오 진단 σ · β; the
-English 종목 고르기 row. Old-app 기업분석 and 기업 비교 in English mode keep the numbers with the Korean line (as for pxBad). **Next:** Jack's yes on the two lines (or his changes), then merge; after the first
-publish, check 012170 · 003060 on both apps.
 
 **Rarer Korean split problems blank or drop the stock too; only the check itself failing stops the publish (#218, branch
 `claude/kr-split-rare`, 2026-12-07, adjusted to Jack's answer 2 of 12-08; #211 follow-up; pipeline + gate, no screen change, no new

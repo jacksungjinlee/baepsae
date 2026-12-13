@@ -3980,14 +3980,16 @@ def kr_jumps(final, raw, limit, tol=PIN_PX_TOL):
 # 키 (종목, 날짜): 날짜 = 네이버 시계열에서 새 기준이 시작되는 봉 (krSeries.jump 에 적힌 그 날). 값 (f, 시작 봉, 종류 KR_PX_ADJ_KIND, 근거):
 # 시작 봉 None = 시계열 처음부터 그 날짜 앞까지 · 날짜를 주면 그 봉부터 (네이버가 앞 봉은 이미 고쳤는데 몇 봉만 빠뜨린 경우).
 # 네이버가 고쳤다고 표에서 지우지 마세요 — 네이버가 나중에 고치면 kr_px_repair 가 'same' 으로 건너뛰어요 (두 번 곱하지 않아요). 표에서 빼는
-# 것은 보정을 되돌릴 때뿐이에요 (하루에 9종목 이하 · docs/RUNBOOK.md "과거 주가 병합 보정").
+# 것은 보정을 되돌릴 때뿐이에요 (하루에 5종목 이하 · docs/RUNBOOK.md "Revert or fix forward?").
 KR_PX_REPAIR_ON = True      # 켜면 고친 시계열로 숫자를 만들어요. 꺼 두면 무엇을 고칠지만 계산해 로그 · krSeries.adj (on false) 에 남겨요.
 #                            #182 는 꺼 둔 채 머지했어요 (CLAUDE.md "Every adjusted … number says what happened and why": 뱁새가 고친 과거 주가로
 #                            만든 숫자는 화면이 그 까닭을 한 줄로 말해야 해요). 켜는 PR: 고친 종목에 표시 pxAdj 를 달고 (mark_px_adj · data.json
 #                            과 corp.json) 두 앱이 그 숫자 곁에 Jack 이 승인한 줄을 보여요 (src/copy/v2.js co.pxAdj · src/fixnote.jsx FIX_PX_ADJ).
 #                            tests/test_kr_px_repair.py 가 켜진 것과 승인된 두 줄을 같이 지켜요.
-#                            되돌리기: 이 스위치를 한 번에 끄지 않아요 — 고친 종목(12-08 발행본으로 10)이 한꺼번에 krSeries.jump 로 돌아와 관문의 PX_BAD_NEW_FAIL
-#                            (10) 이 발행을 막아요. 표(KR_PX_REPAIRS)에서 하루에 9종목 이하씩 빼요 (docs/RUNBOOK.md "과거 주가 병합 보정").
+#                            되돌리기: 켠 발행 뒤에 이 스위치를 한 번에 끄면 고친 종목(12-08 발행본으로 10)이 한꺼번에 krSeries.jump 로 돌아와 관문의
+#                            PX_BAD_NEW_FAIL (10) 이 발행을 막아요. 그래서 그날(한국 날짜) 안에 고칠 수 있으면 앞으로 고쳐요: 표(KR_PX_REPAIRS)에서
+#                            하루에 5종목 이하씩 빼요. 그날 고치지 못하고 화면 가격이 틀리면 평소처럼 되돌려요 (Jack, 2026-12-13 · docs/RUNBOOK.md
+#                            "Revert or fix forward?").
 KR_PX_REPAIRS = {
     ("001465", "2024-04-17"): (0.1, None, "split", "KRX 기준가 19,890 = 전날 종가 198,900 × 0.1 (다음 · 네이버 전일 대비) · 상장주식수 215,385 → "
                                                     "2,153,850 (다음) · 야후 1:10 분할 2024-04-17"),

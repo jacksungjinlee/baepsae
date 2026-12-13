@@ -643,9 +643,10 @@ text in `src/copy/v2.js` and the old app's `src/fixnote.jsx`).
 
 **What users see.** One line per kind of event, under the numbers that rest on a repaired history, on the screens that showed the
 pxBad line before:
-- share event (병합 · 감자 · 분할, `k` merge · split): "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시
-  계산했어요."
-- 무상증자 권리락 (`k` bonus): "{date}에 무상증자로 주가 기준이 바뀌어서 그 전 주가는 지금 기준으로 다시 계산했어요."
+- share event (병합 · 감자 · 분할, `k` merge · split): "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주 기준으로 다시
+  계산했어요." (Jack, 2026-12-13, his wording)
+- 무상증자 권리락 (`k` bonus): "{date}에 무상증자가 있어 그 전 주가는 지금 1주 기준으로 다시 계산했어요." (Jack, 2026-12-13, his
+  wording)
 - `{date}` is the event's first bar on the new basis, written like every other past date in the app ("8월 28일" this year, "2025년
   3월 6일" before). Two events of one kind on one stock (012170: 2025-03-06 and 2026-08-28) give one line with the later date; a
   share event and a 무상증자 on one stock give two lines, oldest first.
@@ -683,24 +684,30 @@ price date they were computed on), so the record, the marks and the numbers stay
 병합 보정 사건 n건 (krSeries.adj · pxd)", loudly when a carried mark has no entry in the previous record. A previous publish with
 the switch off contributes nothing. Entries of stocks no longer published are dropped.
 
-**Rollback — never in one go once a switched-on publish exists (#182 review, Fable S2; #224 review S1 and round 2).** Once a
+**Rollback — what happens when they all go back at once after a switched-on publish (#182 review, Fable S2; #224 review S1 and
+round 2).** Once a
 switched-on run has published, the repaired stocks are out of `krSeries.jump` in the last successful publish. Anything that then puts
 them all back at once — reverting #224 as one PR, turning `KR_PX_REPAIR_ON` off, or a bug that makes the repair raise for every table
 stock — puts 10 stocks (the 12-08 publish; up to 12) back into `krSeries.jump` in one run, and the FAIL row "새로 생긴 과거 주가 기록
 오류 종목 수 (10종목 이상이면 실패)" (`PX_BAD_NEW_FAIL`) stops the publish.
 
-**Revert or fix forward? (#224 review round 2; CLAUDE.md "After every merge", step 3, says revert right away when something is
-wrong.)** (a) **Before the first switched-on publish lands** (the first daily run after the merge that publishes; until then
+**Revert or fix forward? (#224 review round 2; Jack's yes of 2026-12-13; CLAUDE.md "After every merge", step 3, says revert
+right away when something is wrong.)** Jack, 2026-12-13 (verbatim): "fixing forward after the first publish is fine, but only if
+the fix lands the same KST day. If the site shows wrong prices and you can't fix it that day, revert as usual."
+(a) **Before the first switched-on publish lands** (the first daily run after the merge that publishes; until then
 data.json on the `data` branch carries no `pxAdj` mark), a one-PR revert of #224 is safe and is the normal CLAUDE.md revert: the
 last successful publish still has these stocks in `krSeries.jump`, so nothing re-enters it, and `main`'s app reads that data as it
-does today. (b) **After it, fix forward, never a full revert:** remove at most 5 table stocks per Korea day, then switch off (the
-staged plan below). A full revert trips `PX_BAD_NEW_FAIL` on its first run and on every later run (below), and while the publish is
-stopped the site keeps serving the switched-on files, which the reverted app (`main`'s code knows nothing of `pxAdj`) shows with
-their repaired numbers on every screen and no line. (c) **An app-only revert** (`src/` and the built pages back to `main`'s, the
-pipeline left on) has the same problem from the next page load: repaired numbers on every screen with no line. That breaks a locked
+does today. (b) **After it, fix forward, but only when the fix lands the same KST day:** a code fix, or the staged plan below
+(remove at most 5 table stocks per Korea day, then switch off). (c) **If the site shows wrong prices and the fix can't land that KST
+day, revert as usual** (the normal one-PR revert of #224, then tell Jack). Know what that revert does after a switched-on publish:
+the next run puts every repaired stock back into `krSeries.jump` at once, so with 10 or more (the 12-08 publish has 10)
+`PX_BAD_NEW_FAIL` stops that publish and every later one (below), and while the publish is stopped the site keeps serving the
+switched-on files, which the reverted app (`main`'s code knows nothing of `pxAdj`) shows with their repaired numbers on every screen
+and no line. That is a stale-data emergency (CLAUDE.md): report it to Jack right away; never loosen the row.
+(d) **An app-only revert** (`src/` and the built pages back to `main`'s, the pipeline left on) has the same problem from the next page load: repaired numbers on every screen with no line. That breaks a locked
 product rule (every adjusted number says why), so it is Jack's call, never an automatic step.
 
-The staged plan, without changing any gate threshold:
+The staged plan (the fix forward in (b) when the fix is to take stocks out), without changing any gate threshold:
 1. Remove entries from `KR_PX_REPAIRS` in a PR, **at most 5 stocks per Korea day**, with one successful publish in between. 5 leaves
    room for the 0–2 stocks a normal day adds to `krSeries.jump`. Each removed stock goes back to Naver's series, back into
    `krSeries.jump`, and its numbers are hidden with the pxBad line as before; its repair line goes away the same run.

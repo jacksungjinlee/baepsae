@@ -5,8 +5,8 @@ src/copy/v2.js co.pxAdj · 예전 뱁새 src/fixnote.jsx PxAdjLine · src/corp.j
 
 - 파이프라인(fetch_data.py mark_px_adj)이 고친 시계열로 숫자를 만든 한국 종목에 pxAdj ([[날짜, 종류]…]) · pxAdjF (계산 창에 고친 봉이 드는 칸) 를
   data.json · corp.json 에 달아요. 그 칸 중 하나라도 보이는 화면마다 그 까닭을 한 번 (사건 종류마다 한 줄 · 날짜 순): 주식 수 사건 (병합 · 감자 ·
-  분할) "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시 계산했어요." · 무상증자 "{date}에 무상증자로 주가 기준이 바뀌어서 그 전
-  주가는 지금 기준으로 다시 계산했어요." (두 줄 모두 Jack 의 승인을 기다려요 · tests/test_kr_px_repair.py 가 승인 기록을 봐요).
+  분할) "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주 기준으로 다시 계산했어요." · 무상증자 "{date}에 무상증자가 있어 그 전 주가는 지금
+  1주 기준으로 다시 계산했어요." (두 줄 모두 Jack 승인 2026-12-13 · tests/test_kr_px_repair.py 가 승인 기록을 봐요).
 - 같은 종류의 사건이 둘이면 (012170: 병합 두 번) 늦은 날짜로 한 줄. {date} 는 앱의 날짜 모양 (올해면 "8월 28일", 지난해 이전이면 "2025년 3월 6일").
 - 표시가 없는 종목 · 미국 종목 · 영어 화면에는 없어요. 고친 칸이 모두 다른 까닭(pxBad)으로 비었으면 줄도 없어요 (가리킬 숫자가 없어요).
 여기 종목 코드는 시험 데이터(tests/fixtures/v2)에 심은 가상의 표시예요 (실제 데이터와 상관없어요)."""
@@ -28,8 +28,8 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node 가 없어요")
 MODS = {"R": "src/repair.js", "FX": "src/v2/fix.js", "FN": "src/v2/fixnote.jsx", "CO": "src/v2/company.jsx", "CP": "src/copy/v2.js",
         "Cm": "src/v2/compare.jsx", "OF": "src/fixnote.jsx", "OLD": "src/corp.jsx", "D": "src/data.js", "E": "src/v2/engine.js",
         "LD": "src/v2/load.js", "RK": "src/v2/ranks.js", "CJ": "src/v2/company.js", "DT": "src/detail.jsx", "SH": "src/shell.jsx"}
-SHARE = "{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시 계산했어요."
-BONUS = "{date}에 무상증자로 주가 기준이 바뀌어서 그 전 주가는 지금 기준으로 다시 계산했어요."
+SHARE = "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주 기준으로 다시 계산했어요."
+BONUS = "{date}에 무상증자가 있어 그 전 주가는 지금 1주 기준으로 다시 계산했어요."
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 ALL = list(V.PX_BAD_DATA)
 ALWAYS = [k for k in V.PX_BAD_DATA if k in V.PX_BAD_ALWAYS]
@@ -287,17 +287,27 @@ def test_old_app_merge_keeps_the_marks_and_english_shows_none():
     assert got["full"] == [1.1, 30, 800, True, True]
 
 
-def test_the_two_drafts_wait_for_jack_and_are_built_once_per_page():
-    """두 줄은 아직 Jack 의 승인을 기다려요: pending 문서에 그대로 있고, 승인 문서에 오면 그 글자 그대로여야 해요 (test_kr_px_repair 가 지켜요).
-    빌드한 두 페이지에 글은 한 곳에만 있어요 (다시 빌드했어요)."""
-    pend = open(os.path.join(ROOT, "docs", "tasks", "v18.3-new-strings-pending.md"), encoding="utf-8").read()
-    assert f"| `co.pxAdj.share` | {SHARE} |" in pend and f"| `co.pxAdj.bonus` | {BONUS} |" in pend
+def test_the_two_lines_are_jacks_and_are_built_once_per_page():
+    """두 줄은 Jack 이 2026-12-13 에 그의 글자로 승인했어요: 승인 문서에 'Jack, 2026-12-13' 으로 그대로 있고, pending 문서의 표에는 없어요.
+    처음 초안 두 줄은 소스에도 빌드한 페이지에도 남지 않아요. 빌드한 두 페이지에 글은 한 곳에만 있어요 (다시 빌드했어요)."""
+    old = ("{date}에 주식 수가 바뀌어서 그 전 주가는 지금 1주 기준으로 다시 계산했어요.",
+           "{date}에 무상증자로 주가 기준이 바뀌어서 그 전 주가는 지금 기준으로 다시 계산했어요.")
+    def read(*parts):
+        with open(os.path.join(ROOT, *parts), encoding="utf-8") as fh:
+            return fh.read()
+    appr = read("docs", "tasks", "v18.3-approved-in-chat.md")
+    assert f"| `co.pxAdj.share` | {SHARE} | Jack, 2026-12-13 " in appr and f"| `co.pxAdj.bonus` | {BONUS} | Jack, 2026-12-13 " in appr
+    pend = read("docs", "tasks", "v18.3-new-strings-pending.md")
+    assert "| `co.pxAdj.share` |" not in pend and "| `co.pxAdj.bonus` |" not in pend
     for f in ("app.html", "baepsae.html"):
-        with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
-            html = fh.read()
+        html = read(f)
         assert html.count(SHARE) == 1 and html.count(BONUS) == 1, f
-    with open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8") as fh:
-        assert fh.read().count("제안 (Jack 승인 대기)") >= 2
+        assert not any(o in html for o in old), f
+    for f in (("src", "copy", "v2.js"), ("src", "fixnote.jsx")):
+        src = read(*f)
+        assert not any(o in src for o in old), f
+    lines = [ln for ln in read("src", "copy", "v2.js").splitlines() if SHARE in ln or BONUS in ln]
+    assert len(lines) == 2 and all("chat (Jack, 2026-12-13)" in ln and "승인 대기" not in ln for ln in lines), lines
 
 
 # ── #224 리뷰 1차 B1 (2026-12-08): 그 줄을 말하지 않는 화면은 고친 칸을 pxBad 였을 때처럼 읽어요 ──
