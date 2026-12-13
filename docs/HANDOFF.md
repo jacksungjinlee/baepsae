@@ -13,6 +13,30 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**5 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-4`, 2026-12-13; fourth batch after #227, #231 and #233;
+pipeline table + its test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "keep
+confirming them from the filings under the 11-27 procedure"):** the DART-on runs of the 12-11 (second) and 12-12 publishes moved five
+events that had been waiting for DART (`splitsKr.hold` `wait`) into `nofile`. Read on 12-13 the same way (filing text on OpenDART or
+DART's web viewer, Daum's unadjusted lines = the seed's, Yahoo): all five changed every holder's shares by the same ratio and are now
+rows in `KR_SPLIT_OVERRIDES` with evidence, each passing the three checks: 중앙에너비스 000440 2018-12-06 ×5, 와이어블 065530
+2018-05-08 ×10 and 보락 002760 2017-05-11 ×5 (액면분할; `gone`: the last [기재정정] is 014 on OpenDART), 페이퍼코리아 001020
+2017-09-27 ×1/10 (10:1 무상감자 by 주식병합; the largest holder went 36,716,270 → 3,671,627 주, the same ×0.1; `cr` was a misread
+of '10 대 1') and 나노 187790 2018-03-06 ×2/5 (a 5:1 주식병합 and a 1-for-1 무상증자 to every holder, both listed on 03-06 after one
+halt: one net row). None left out; `LEFT_OUT` unchanged (the 5 from #227 and #231). **Users see:** a 2.0 holding bought before any of
+the five is converted instead of left out with #213's line. Rebuilt offline from the 12-12 publish (pxDate 12-11) on `main` with #232:
+5 more rows, `nofile` 10 → 5, `hold` unchanged (569), `wait` 308 → 303, no stock entry differs; through 2.0's modules 10 shares bought
+the day before become 50 (000440), 100 (065530), 4 (187790), 50 (002760) and 0.0667 (001020, with its published 2020 ×1/3 and 2026
+×1/5); gate: no new FAIL, one new warning (new non-integer ratio 187790 ×0.4, which a person has now checked).
+`tests/test_kr_split_hand_checked.py` pins 34 rows and 5 left-out events; `tests/test_kr_split_seed_carry.py` (#230) used 000440 as
+its example of an unconfirmed seed event and now uses 000050 (same properties). **Also checked (for Jack's Q14):** 엘앤케이바이오
+156100 had no 무상증자, split, merge, 감자 or 주식배당 after 2016-11-30 (DART 주요사항보고서 2016-11 → 2026-12: only 유상증자 and
+CB decisions; Yahoo: no split; Daum: no share-count drop and no base move besides the two below). Its 2020-05-06 share increase,
+which #232 seeded as an `unclear` `odd` line, is 1,426,531 common shares from converted preferred shares (issued 2020-04-07),
+listed right after an 11-month halt (상장적격성 실질심사, 상장유지 2020-04-29; the base was reset on 05-04), so holders' counts did not
+change; 2023-06-15 → 08-11 was a rights issue (주주배정후 실권주 일반공모, 6,524,000주). **Next:** the 5 left in `nofile`
+(000880, 182400, 270660, 001290, 156100) as before (156100 and the KONEX moves are cleared in the hygiene PR); any event a later
+DART-on run moves into `nofile` gets the same hand check.
+
 **Korean share events on no list leave holdings out too (`odd`, #232, merged 2026-12-13 on Jack's answer 11 of 12-13; PR 1 of 2;
 pipeline + seed + tool + tests + one new warn-only gate row + RUNBOOK, no screen, wording or gate-threshold change; live from the next
 publish):** a read-only scan of Daum's unadjusted daily rows for every stock on the 12-09 publish (2016-01-01 to 2026-12-08) found 131
