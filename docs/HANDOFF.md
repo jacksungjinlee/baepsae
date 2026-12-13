@@ -13,6 +13,19 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**1 more hand-confirmed Korean split (#PRNUM, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
+RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
+dry run 49152438277 judged one more event that had been waiting for DART ("이 실행이 새로 판정 1건") and would put it in `nofile` at the
+next publish: 경남스틸 039240 2018-05-02 ×5 (액면분할 500원 → 100원, 5,000,000 → 25,000,000 shares; `gone`: DART no longer serves
+either [기재정정], read on its web viewer; base 2,160 = 10,800 ÷ 5; Yahoo 5:1). It changed every holder's shares by one ratio with
+nothing else on the day, so it is a `KR_SPLIT_OVERRIDES` row with evidence. **Later events:** the only later share change, 2022-01-25
+25,000,000 → 26,979,604, is (주)포스코's 전환사채 conversion (holders' counts unchanged); DART lists no 주요사항보고서 since 2018-05-03
+and no 2026 split, merge or stock-dividend filing. **Users see:** a 2.0 holding bought before 2018-05-02 is converted (10 → 50) and
+counted instead of left out. Rebuilt offline from the 12-12 publish: `splits` 440 → 441, `hold` 979 → 978, `wait` 298 → 297, `nofile`
+unchanged (5), no stock entry differs; gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 37 rows. DART: 11
+OpenDART calls. **Next:** any further event a DART-on run moves into `nofile` gets the same hand check; 나노 187790 waits for Jack's
+wording.
+
 **Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,
 #242; 2.0 company page + copy + tests, Jack's approved wording only, no gate change; live once merged):** (44) the 실적 tab of a Korean
 company says "같은 업종에 비교할 회사가 5곳이 안 돼요." in the 업종 comparison card's place when fewer than 5 companies of its group have
