@@ -4073,6 +4073,26 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     day before each event: 950220 → 2 (counts); 004410 → 250 and 096350 → 50 but still left out, by their later events (004410
     2026-05-21 ×1/10 and 096350 2025-10-27 ×1/5, both DART-confirmed as new rows in the 12-14 dry runs); with those two rows added
     to the rebuilt file they count: 004410 → 25, 096350 → 10.
+    **1 more fixed row (2026-12-14, sixth batch, same procedure, same test file; #246; Jack 12-13 "old splits by hand: yes"):**
+    the same 12-14 dry run (49152438277, DART on) judged one more event that had been waiting for DART (`splitsKr.hold` `wait`)
+    and would put it in `nofile` at the next publish ("이 실행이 새로 판정 1건"): 경남스틸 039240 2018-05-02 ×5 (`gone`). Read the
+    same way on 12-14 (11 OpenDART calls, 5 filings on DART's web viewer; Daum's unadjusted rows = the seed's; Yahoo 5:1). 액면분할
+    500원 → 100원, 5,000,000 → 25,000,000 shares: OpenDART serves the original 주식분할결정 20171213900300 (listing 2018-04-26) but
+    neither [기재정정], both read on the web viewer: 20180319900712 moved the schedule (listing 04-26 → 05-02) and 20180329900104, the
+    last (`rc`), only corrected a typo in the halt start (04-15 → 04-13); approved at the 2018-03-13 정기주주총회 (20180313900549; the
+    other items were the accounts with a 350원 cash dividend, the articles, a director and pay limits; the shareholder proposals,
+    one of them to buy back and cancel shares, were voted down or lapsed); halted 04-13 ~ 05-01 (20180410900856), trading resumed
+    05-02 (20180426901039); base 2,160 = 10,800 ÷ 5. No other decision listed on the day, so it is a row. **Later events:** the
+    listed count went 25,000,000 → 26,979,604 on 2022-01-25 with no base reset: (주)포스코 converted the 제1회차 전환사채
+    (3,300,000,000원 at 1,667원 = 1,979,604 new shares; 전환청구권행사 20220106900310), which does not change existing holders'
+    counts. OpenDART lists no 주요사항보고서 (no 무상증자, 유상증자, 감자 or 합병 decision) from 2018-05-03 to 2026-12-13 (the same
+    query for 2016-01-01 ~ 2018-05-02 returns the 2017 전환사채 decision, so the query works), and no split, merge or stock-dividend
+    filing in 2026; Daum shows no other listed-share change and no other base reset since 2018. So a holding converted by this row
+    counts right today. Rebuilt offline from the 12-12 publish (pxDate 12-11) on `main` (09f7395c): 1 more row (`splits` 440 → 441),
+    `splitsKr.hold` 979 → 978 (exactly the `wait` entry), `wait` 298 → 297, `nofile` unchanged (5), no stock entry differs; with the
+    entry put in `nofile` as the next publish would have it, `main` keeps it (6) and this branch takes it out (5). The gate adds no
+    FAIL and no warning. Through 2.0's modules, 10 shares bought the day before: left out on `main` (#213's line); on this branch
+    50, counted (92,600원 at 1,852원); 10 bought on the day stay 10.
   - Everything else is left out and named by code in `splitsKr.out` (detail in the log only): `nodoc` no decision (company
     splits: 삼성바이오로직스 2025-11-24), `diff` no decision lists that day (동국홀딩스 001230 2026-05-29: DART 5:1, market
     ÷ 4.48), `shr` a decision for that day whose ratio the share count does not fit, `px` one whose ratio the base price does

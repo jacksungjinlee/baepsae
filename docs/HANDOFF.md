@@ -13,6 +13,38 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**주식배당 converted by the filing's exact ratio (12c, branch `claude/kr-stock-dividend`, #243, merged 2026-12-14 with both switches OFF; `fetch_data.py`,
+`validate_data.py`, new `data/kr_sdiv_seed.csv`, `src/v2/splitline.js` + `records.jsx`, tests, RUNBOOK; waits on Jack's Q1 and Q2):** about
+280 주식배당 since 2016 (셀트리온 ×1.05 a year, DI동일, 메디톡스 …) were on no list, so 2.0 counted a holding bought before one at the old
+share number with no line. Now each becomes a row r = 1 + x (x = 1주당 배당주식수 as filed) on its 배당락 day, with a receipt the gate
+re-checks (filing numbers tie out, the 배당락 base drop = the filing's m, the new shares listed = the filing's count). Past events come from
+the seed (280 events in 93 stocks, each filing read from DART once, no daily DART); new ones from the list files' base resets, asked on
+DART inside the 무상증자 budget (at most 30 calls a run, only what the big 무상증자 and 12b's scan leave of the 100, same 600 s; a
+trigger the budget can't reach waits in `splitsKr.sdiv.wq`, as the list files show it for only 19 trading days), converted once
+their new shares list (about April for a December one). 18 events stay without a row (listed in the PR; 12a "no": not put on the hold list).
+HLB 2022, 도이치모터스 2020 and 위즈코프 2017 leave the hold list and convert. **Waiting on Jack:** Q1 the line `rec.sdiv` (null until then,
+so a converted 주식배당 shows no line: the split and 무상증자 lines never show for it) and Q2 (category 2) the splits gate row accepting
+an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple fractions). **Both switches (`KR_SDIV_ROWS_ON`,
+`KR_SDIV_EXACT_ON`, in `validate_data.py`) ship OFF** (#243 review B1): merged as is, no 주식배당 row publishes and the daily output equals
+main's except `splitsKr.sdiv` (the decisions keep being read and kept). Jack's yes to Q1 turns on `KR_SDIV_ROWS_ON` with the line, his
+yes to Q2 `KR_SDIV_EXACT_ON`; without Q2 only simple ratios such as ×1.05 publish. Once rows have published, turning a switch off is not
+a clean undo: 2.0 has stored them in users' portfolios; each needs a `SPLIT_OVERRIDES` None line (RUNBOOK '주식배당' → Switches). A new
+split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:**
+the `dry_run`, merge with the switches off, then Jack's answers to Q1 and Q2 (a one-line PR each, plus the line for Q1).
+
+**1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
+RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
+dry run 49152438277 judged one more event that had been waiting for DART ("이 실행이 새로 판정 1건") and would put it in `nofile` at the
+next publish: 경남스틸 039240 2018-05-02 ×5 (액면분할 500원 → 100원, 5,000,000 → 25,000,000 shares; `gone`: DART no longer serves
+either [기재정정], read on its web viewer; base 2,160 = 10,800 ÷ 5; Yahoo 5:1). It changed every holder's shares by one ratio with
+nothing else on the day, so it is a `KR_SPLIT_OVERRIDES` row with evidence. **Later events:** the only later share change, 2022-01-25
+25,000,000 → 26,979,604, is (주)포스코's 전환사채 conversion (holders' counts unchanged); DART lists no 주요사항보고서 since 2018-05-03
+and no 2026 split, merge or stock-dividend filing. **Users see:** a 2.0 holding bought before 2018-05-02 is converted (10 → 50) and
+counted instead of left out. Rebuilt offline from the 12-12 publish: `splits` 440 → 441, `hold` 979 → 978, `wait` 298 → 297, `nofile`
+unchanged (5), no stock entry differs; gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 37 rows. DART: 11
+OpenDART calls. **Next:** any further event a DART-on run moves into `nofile` gets the same hand check; 나노 187790 waits for Jack's
+wording.
+
 **Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,
 #242; 2.0 company page + copy + tests, Jack's approved wording only, no gate change; live once merged):** (44) the 실적 tab of a Korean
 company says "같은 업종에 비교할 회사가 5곳이 안 돼요." in the 업종 comparison card's place when fewer than 5 companies of its group have
@@ -88,25 +120,6 @@ ratio: the same scan can collect 주식배당결정 filings, and the filing-anch
 built (Daum's share count never moves); 348210's 12-07 filing gives a record date a year before its listing (a person should look);
 review follow-ups: m is written with 6 decimals, so a receipt at the gate's τ floor can be refused (safe side; 291 of 2,000 in a
 synthetic run), and a 10-day piece with more than 800 filings stops the scan at that piece every run.
-
-**주식배당 converted by the filing's exact ratio (12c, branch `claude/kr-stock-dividend`, draft PR #243 on main after #240, 2026-12-14; `fetch_data.py`,
-`validate_data.py`, new `data/kr_sdiv_seed.csv`, `src/v2/splitline.js` + `records.jsx`, tests, RUNBOOK; waits on Jack's Q1 and Q2):** about
-280 주식배당 since 2016 (셀트리온 ×1.05 a year, DI동일, 메디톡스 …) were on no list, so 2.0 counted a holding bought before one at the old
-share number with no line. Now each becomes a row r = 1 + x (x = 1주당 배당주식수 as filed) on its 배당락 day, with a receipt the gate
-re-checks (filing numbers tie out, the 배당락 base drop = the filing's m, the new shares listed = the filing's count). Past events come from
-the seed (280 events in 93 stocks, each filing read from DART once, no daily DART); new ones from the list files' base resets, asked on
-DART inside the 무상증자 budget (at most 30 calls a run, only what the big 무상증자 and 12b's scan leave of the 100, same 600 s; a
-trigger the budget can't reach waits in `splitsKr.sdiv.wq`, as the list files show it for only 19 trading days), converted once
-their new shares list (about April for a December one). 18 events stay without a row (listed in the PR; 12a "no": not put on the hold list).
-HLB 2022, 도이치모터스 2020 and 위즈코프 2017 leave the hold list and convert. **Waiting on Jack:** Q1 the line `rec.sdiv` (null until then,
-so a converted 주식배당 shows no line: the split and 무상증자 lines never show for it) and Q2 (category 2) the splits gate row accepting
-an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple fractions). **Both switches (`KR_SDIV_ROWS_ON`,
-`KR_SDIV_EXACT_ON`, in `validate_data.py`) ship OFF** (#243 review B1): merged as is, no 주식배당 row publishes and the daily output equals
-main's except `splitsKr.sdiv` (the decisions keep being read and kept). Jack's yes to Q1 turns on `KR_SDIV_ROWS_ON` with the line, his
-yes to Q2 `KR_SDIV_EXACT_ON`; without Q2 only simple ratios such as ×1.05 publish. Once rows have published, turning a switch off is not
-a clean undo: 2.0 has stored them in users' portfolios; each needs a `SPLIT_OVERRIDES` None line (RUNBOOK '주식배당' → Switches). A new
-split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:**
-the `dry_run`, merge with the switches off, then Jack's answers to Q1 and Q2 (a one-line PR each, plus the line for Q1).
 
 **v17.6 Part 3b: the daily run saves data only to the `data` branch (#222, merged 2026-12-14 on Jack's yes of 12-13, question 3 a–d; branch `claude/v17.6-3b`, built 2026-12-09; pipeline, workflows and tests; Jack's queue item 4 of 12-08; live from the first daily run after the merge):** the daily run no longer commits the four data files to `main`, and `data.json`, `corp.json`, `disc.json` and `macro.json` are removed from `main` (their history stays; `.gitignore` keeps local copies out). Before it collects anything, the new step **직전 발행본 받기** (`tools/prev_data.sh`, no token) reads the `data` branch tip, puts its four files in the workspace and records the commit in `$RUNNER_TEMP/prev-data.sha`; that one commit is "the previous publish" for `fetch_data.py` (disclosure history, listing fallbacks, carried fields, same-day re-runs), the hold decision and the gate (both `--prev-ref` that commit, `--no-prev` only for a bootstrap run with no branch), and the publish. A missing `data` branch, a tip without all four files, an empty file or a remote that can't be read three times stops the run red before any download, unless `bootstrap=true` (manual, one time only); `fetch_data.prev_files_guard` stops a daily-workflow run whose workspace lacks the files the same way (the case of a run created before the merge, old workflow on the new `main`). The only publishing step is **data 브랜치에 올리기** (gate and screen receipts, then the token, then `tools/push_data_branch.sh`); "커밋 & 푸시" is gone. New check (category 2, waits for Jack's yes, asked in the plan): the push goes only on top of the commit the run compared with (the tip is checked at the start of the step and again right before the push); if the `data` tip moved during the run (a manual revert, say), it writes nothing and the run ends red ("data 브랜치에 올리지 않음"), and the next run compares with the new tip. Bad data on `data` is rolled back only with a revert commit, never a force push or reset (RUNBOOK "Roll back"). `already_published.py` reads only the `data` branch (no branch → not published → the run stops at 직전 발행본 받기). CI's checks job fetches the `data` tip with the same script right before pytest, so the tests that read the current publish keep running; the CI "committed page = source" check stays (removing it is Jack's call). DART cache keys and paths are unchanged, so the next scheduled run restores the cache as before. Deploy (push to `main`, success of 시세 데이터 갱신, manual) and the watchdog (follows the data run and Deploy) were already in place from 3a. Test edits listed in the PR under 안전 규칙 변경. RUNBOOK "How the pieces fit" › "The previous publish". **After merge:** merge only when no daily run is waiting or running (after the day's publish, before 03:47 KST); the 09:13 check needs no change (checked 12-08: it reads data.json from the live site and already looks for "data 브랜치에 올리기"); check the next scheduled run's 직전 발행본 받기 and publish steps, the deploy, the live site (005930, 현대차, every tab, dates), that `main` has no data files, and `disc.json` row counts over two runs (spec acceptance 3). **Next:** v17.6 Part 3c (lock `main`): Jack's clicks, exact, in `docs/tasks/v17.6-never-again.md` § 3c (Settings → Rules → Rulesets → New branch ruleset `protect-main`, Active, default branch; require a pull request with 0 approvals, require status check `ci`, block force pushes; bypass: Repository admin, for pull requests only).
 
