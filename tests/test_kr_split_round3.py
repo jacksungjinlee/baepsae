@@ -156,7 +156,7 @@ def test_a_doc_re_ask_waits_for_every_event_never_asked(monkeypatch):
 @pytest.mark.parametrize("how", ["down", "fails"])
 def test_a_re_ask_that_cannot_be_made_keeps_the_cached_verdict_and_its_record(monkeypatch, how):
     log = K.Log(monkeypatch)
-    old = R2.split_cand("000010", "2022-03-04")                        # 3년 40일보다 오래된 사건 (지난 기록으로는 이어지지 않아요)
+    old = R2.split_cand("000010", "2022-03-04")                        # 3년 40일보다 오래된 사건 (2026-12-07 부터는 지난 기록으로도 이어져요 — 지난 기록 없이 보관본의 판정만 보는 짝: tests/test_kr_split_nofile_keep.py)
     recent = R2.split_cand("000020", "2026-09-01")                     # 14일마다 다시 묻는 최근 사건
     client = K.FakeDart()
     cached_no(client, "000010", "2022-03-04", "unread", "2026-09-01")
