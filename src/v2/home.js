@@ -30,7 +30,7 @@
 //   records cannot be placed (dayshare.DAY_WHY) leaves 오늘 out (null), as above, said once in the console with the reason. A
 //   holding with only shares held over the change takes exactly the arithmetic of before (no rounding tie moves).
 import { num, todayD1, valueD1 } from "./engine.js";
-import { pfRows, pfState, isImported, CHIP_GROUP } from "./pf.js";
+import { pfRows, pfState, isImported, CHIP_GROUP, usdOf } from "./pf.js";
 import { deckMoney, deckDayMove } from "./track.js";
 import { heldQty } from "./held.js";
 import { ledger } from "./lots.js";
@@ -68,17 +68,32 @@ export function gainOf(per, usdToday = false) {
   return { n, cost, value, gain: value - cost, ret: value / cost - 1, usdToday: !!usdToday };
 }
 
+// say-why 26 (Jack, 2026-12-13): why 오늘 is left out (day null), for the line in its place (home2.jsx MoneyCard): "usd" when a
+// holding is priced in dollars (pf.usdOf: the data's own currency; its change is in dollars and yesterday's rate is not in the data),
+// else "d1" when a holding has no change today (no d1, the -100% guard) or is a row added by name with an amount (frozen: it never
+// moves). null for any other reason (a holding whose records cannot be placed, dayshare.DAY_WHY: said in the console only; a won-priced
+// KRX listing a built portfolio's check reads as "us"): no line, since neither of Jack's lines would be true. items: [{ s, d1, frozen }]
+// over the holdings 오늘 is made from (no stock missing from the data, none left out for a split).
+export function dayWhy(items) {
+  if ((items || []).some((x) => x && x.s && usdOf(x.s))) return "usd";
+  if ((items || []).some((x) => x && (x.frozen || num(x.d1) == null || x.d1 <= -100))) return "d1";
+  return null;
+}
+
 // The money card of one portfolio. deck: stored · de: evaluateDeck for it · ctx: rules.todayCtx.
-// -> { ok: false, why, absent, spl } | { ok: true, value, day: { pct, amount } | null, gain: gainOf | null, absent, spl }
+// -> { ok: false, why, absent, spl, noPx (say-why 38: only when there is one) } | { ok: true, value, day: { pct, amount } | null, dayWhy (only when day is null and there is a
+//    reason: "usd" | "d1"), gain: gainOf | null, absent, spl }
 //   spl (#186 follow-up; Jack, 2026-12-03, answer 9; only when there is one): held stocks bought before a split no filing confirms, left
 //   out of every number here (track.js deckMoney), named under the card with his line.
 export function homeMoney(deck, de, ctx) {
   const m = deckMoney(deck, de, ctx);
-  if (!m || !m.ok) return { ok: false, why: (m && m.why) || null, absent: (m && m.absent) || [], ...(m && m.spl && m.spl.length ? { spl: m.spl } : {}) };
-  let day = null;
+  if (!m || !m.ok) return { ok: false, why: (m && m.why) || null, absent: (m && m.absent) || [], ...(m && m.spl && m.spl.length ? { spl: m.spl } : {}),
+    ...(m && m.noPx && m.noPx.length ? { noPx: m.noPx } : {}) };
+  let day = null, items = [];
   if (isImported(deck)) {
     const v = pfRows(deck, ctx);
     const live = v.rows.filter((r) => !r.absent && !r.spl);
+    items = live.map((r) => ({ s: r.s, d1: r.s ? valueD1(r.s) : null, frozen: r.frozen }));
     // 2026-11-14: a stock with no trade today counts at its reference price's change (engine.valueD1, data.json ntD1), so a
     // halted holding never takes the portfolio's 오늘 away; its own row says why it shows no change (fixnote.jsx DayNote)
     day = dayMove(live.map((r) => ({ value: r.value, d1: r.s ? valueD1(r.s) : null, usd: r.usd, frozen: r.frozen, ...dayStart(deck, r, ctx) })));
@@ -86,13 +101,17 @@ export function homeMoney(deck, de, ctx) {
     // a built portfolio: the same rule over its daily check's values (track.deckDayMove with its records). With every share held
     // over the change, the amount is worked out exactly as before (from the % and the value), so no rounding tie moves.
     const dm = deckDayMove(de, deck, ctx.pxDate);
+    const gone = new Set([...(de.absent || []), ...(de.spl || [])]);
+    items = (de.holdings || []).filter((x) => !gone.has(x.t) && x.qty !== 0)
+      .map((x) => ({ s: ctx.byT ? ctx.byT.get(x.t) || null : null, d1: "dv" in x ? x.dv : x.d1, frozen: false }));
     if (dm && Number.isFinite(dm.pct) && dm.pct > -100) {
       const amount = dm.mixed ? dm.amount : m.value - m.value / (1 + dm.pct / 100);
       if (Number.isFinite(amount)) day = { pct: dm.pct, amount };
     }
   }
   const gain = gainOf(m.per, isImported(deck) && m.usdToday && usdCounted(deck, m.per, ctx));
-  return { ok: true, value: m.value, day, gain, absent: m.absent || [], ...(m.spl && m.spl.length ? { spl: m.spl } : {}) };
+  const why = day ? null : dayWhy(items);
+  return { ok: true, value: m.value, day, ...(why ? { dayWhy: why } : {}), gain, absent: m.absent || [], ...(m.spl && m.spl.length ? { spl: m.spl } : {}) };
 }
 
 // A 가진 종목 portfolio's row split by its records (dayMove's day: dayshare.dayShare · dayParts): {} when the row is left to dayMove's

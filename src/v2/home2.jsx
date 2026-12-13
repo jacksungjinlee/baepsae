@@ -52,7 +52,7 @@ import { MissingNote, SpNote } from "./tracking.jsx";
 import { statusChips } from "./daily.jsx";
 import { isImported } from "./pf.js";
 import { signedPct } from "./deckcalc.js";
-import { ruleLabel, ruleDetail, brokenLine, limitPct, groupName } from "./pfview.jsx";
+import { ruleLabel, ruleDetail, brokenLine, limitPct, groupName, unknownWhy } from "./pfview.jsx";
 import { usHeld, limitsOf, usdOf } from "./pf.js";
 import { homeBlocks, concentration, barOf, quietBlock } from "./home.js";
 import { MarketGlance, Hero, calmLine } from "./today.jsx";
@@ -99,11 +99,14 @@ function HeroTile({ r }) {
   );
 }
 
-function RulesHero({ block, many, narrow }) {
+function RulesHero({ block, many, narrow, late = false }) {
   const { st, deck } = block;
   if (!st || !st.ok) return null;
   const md = mdText(st.pxDate);
   const line = brokenLine(st);
+  // say-why 32 (Jack, 2026-12-13): why a tile says 확인하지 못했어요 (pfview.unknownWhy), once per reason, under the tiles as the
+  // other reasons are (a tile is too narrow for the sentence)
+  const whys = [...new Set(st.rules.map((r) => unknownWhy(r, late)).filter(Boolean))];
   return (
     <section data-ui-v2="home-rules" data-deck-id={deck.id} data-kept={st.kept} data-checked={st.checked}
       style={{ marginTop: SPACE(4), background: COLOR.primary, color: COLOR.onPrimary, borderRadius: RADIUS.lg + 2, padding: SPACE(4) + 2 }}>
@@ -115,6 +118,7 @@ function RulesHero({ block, many, narrow }) {
       <div style={{ marginTop: SPACE(3) + 2, display: "grid", gridTemplateColumns: `repeat(${narrow ? 2 : 4}, minmax(0, 1fr))`, gap: SPACE(1) + 2 }}>
         {st.rules.map((r) => <HeroTile key={r.id} r={r} />)}
       </div>
+      {whys.map((w) => <p key={w} data-ui-v2="home-rule-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(3), wordBreak: "keep-all" })}>{w}</p>)}
       {/* 2026-11-08 (Jack): why 재무 경고 0개 could not be checked, when a Korean holding's 이자보상배율 check is off (pf.js icrOff);
           under the tiles, in the hero's light grey (a tile is too narrow for the sentence) */}
       <IcrOffLine show={st.rules.some((x) => x.id === "warn" && x.state === "unknown" && x.icrOff)} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
@@ -131,8 +135,9 @@ function RulesHero({ block, many, narrow }) {
 }
 
 // ---------------- the portfolio card ----------------
-// No value today (a held stock has no price: track.deckMoney why "price"): 포트폴리오 shows no reason line for that case, so
-// the card is left out and the console says why; a stock missing from today's data keeps the approved missing line, and one bought before
+// No value today (a held stock has no price: track.deckMoney why "price"): say-why 38 (Jack, 2026-12-13) names the stocks without a
+// price in the value's place (C.deck.noPrice, track.deckMoney noPx); with no such name the card is left out and the console says why,
+// as before; a stock missing from today's data keeps the approved missing line, and one bought before
 // a split no filing confirms (#186 follow-up; Jack, 2026-12-03, answer 9: track.js spl) his line (tracking.jsx SpNote), right after it.
 // late (rules.js checkState, Jack 2026-11-19): data checked on an older close shows nothing labelled 오늘 (review, 2026-11-19):
 // no "오늘 {amount}" and no line that speaks of today's rate or today's data; a number that only such a line explains is left
@@ -142,7 +147,10 @@ function MoneyCard({ block, pxDate, load, late = false }) {
   const { deck, money } = block;
   const lateAbsent = late && money.absent && money.absent.length > 0;
   const spl = (money.spl || []).length > 0;
-  if (lateAbsent || (!money.ok && !(money.absent && money.absent.length) && !spl)) {
+  // say-why 38: a held stock in today's data without a price today (noPx) is named in the value's place, so the card stays (not on an
+  // older close: his line speaks of today's price, so the card is left out then, as before)
+  const noPx = !late && !money.ok && money.why === "price" && Array.isArray(money.noPx) && money.noPx.length > 0 && !!C.deck.noPrice;
+  if (lateAbsent || (!money.ok && !(money.absent && money.absent.length) && !spl && !noPx)) {
     const why = lateAbsent ? "late data with a held stock missing from it: its line speaks of today's data" : money.why || "unknown";
     const k = deck.id + "|" + why;
     if (!warnedMoney.has(k)) { warnedMoney.add(k); console.warn(`[v2] ${deck.id}: no portfolio value on the home screen today (${why}): the card is left out`); }
@@ -172,6 +180,14 @@ function MoneyCard({ block, pxDate, load, late = false }) {
           )}
         </div>
       )}
+      {/* say-why 26 (Jack, 2026-12-13): 오늘 left out, said in its place (home.js dayWhy: a dollar-priced holding, or one with no change
+          today or added by name). Not on an older close (nothing labelled 오늘 then) and not for a reason neither line names */}
+      {money.ok && !money.day && money.dayWhy && !late && (money.dayWhy === "usd" ? H.dayUsd : H.dayNoD1) && (
+        <Note data-ui-v2="home-day-why" data-why={money.dayWhy}>{money.dayWhy === "usd" ? H.dayUsd : H.dayNoD1}</Note>
+      )}
+      {/* say-why 38 (Jack, 2026-12-13): no value today because a held stock in today's data has no price (track.deckMoney why "price",
+          noPx): the card stays, with his line in the value's place, naming them */}
+      {noPx && <Note data-ui-v2="home-no-price">{fill(C.deck.noPrice, { names: money.noPx.join(", ") })}</Note>}
       {gainShown && H.gain && H.gainBasis && (
         <p data-ui-v2="home-gain" data-n={money.gain.n} data-ret={Math.round(money.gain.ret * 100000) / 1000} style={tx(SIZE.xs, WEIGHT.regular, COLOR.neutral, { marginTop: SPACE(1) })}>
           {/* the approved piece stays one text, coloured by its sign as "오늘 …" is (price red/blue only for up/down) */}
@@ -433,7 +449,7 @@ export function Home2({ load, store, ev, ctx, onConfirm, pad, onWhy, go, disc = 
   const main = [
     ...blocks.map((b) => (
       <div key={b.deck.id} data-ui-v2="home-block" data-deck-id={b.deck.id}>
-        {b.st && <RulesHero block={b} many={many} narrow={narrow} />}
+        {b.st && <RulesHero block={b} many={many} narrow={narrow} late={!!lateMd} />}
         <MoneyCard block={b} pxDate={ok ? load.data.pxDate : null} load={load} late={!!lateMd} />
         <HeldCard block={b} onWhy={onWhy} md={ok ? mdText(load.data.pxDate) : null} late={!!lateMd} aged={ctx ? ctx.aged : null} />
       </div>

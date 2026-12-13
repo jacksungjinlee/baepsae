@@ -223,6 +223,7 @@ export function warnOf(s, co) {
 //      unchecked, broken: first broken rule or null }
 //   stock: { limit, max: { t, nk, w } }        ind: { limit, top: { ind, name, w, names }, none: [names] }
 //   fit:   { limit (top), avg, cards }          warn: { flagged: [names], unknown: [names] }
+//   an unknown stock · ind · fit rule: why "noPrice" | "noInd" | "noScore" (say-why 32), only when one is true
 export function pfState(deck, ctx, stocks) {
   const state = ctx && ctx.state ? ctx.state : { ok: false, why: "loading" };
   if (!state.ok) return { ok: false, why: state.why, days: state.days ?? null };
@@ -230,15 +231,21 @@ export function pfState(deck, ctx, stocks) {
   const stats = cardStats(view.rows, stocks || [], deck && deck.settings);
   const lim = limitsOf(deck);
   const rules = [];
+  // say-why 32 (Jack, 2026-12-13): why a rule is 확인하지 못했어요, for his line (pfview.jsx RuleTile · home2.jsx RulesHero), only when
+  // one of his reasons is true (otherwise main's shape, key for key): noPrice: a holding missing from today's data or in it without a
+  // price today (pfRows absent · missing; a row only left out for a split, spl, is not this: its own line says why) · noInd: no holding
+  // has an industry group · noScore: a chosen 기준 that no holding has a number on (averages null). No chosen 기준: no reason line.
+  const noPx = view.missing.length > 0 || view.absent.length > 0 ? { why: "noPrice" } : {};
   // 1. 한 종목 {x}% 이하
-  if (!view.ok) rules.push({ id: "stock", state: "unknown", limit: lim.stock });
+  if (!view.ok) rules.push({ id: "stock", state: "unknown", limit: lim.stock, ...noPx });
   else {
     const m = view.rows.reduce((a, r) => (!a || r.w > a.w + EPS ? r : a), null);
     rules.push({ id: "stock", state: m.w * 100 <= lim.stock + EPS ? "ok" : "broken", limit: lim.stock, max: { t: m.t, nk: m.nk, w: m.w } });
   }
   // 2. 한 업종 {x}% 이하 (stocks with no group are left out of this rule and named)
   const ind = industryView(view);
-  if (!view.ok || !ind.groups.length) rules.push({ id: "ind", state: "unknown", limit: lim.ind, none: ind.none.rows.map((r) => r.nk) });
+  if (!view.ok || !ind.groups.length) rules.push({ id: "ind", state: "unknown", limit: lim.ind, none: ind.none.rows.map((r) => r.nk),
+    ...(!view.ok ? noPx : { why: "noInd" }) });
   else {
     const g = ind.groups[0];
     rules.push({ id: "ind", state: g.w * 100 <= lim.ind + EPS ? "ok" : "broken", limit: lim.ind,
@@ -246,7 +253,8 @@ export function pfState(deck, ctx, stocks) {
   }
   // 3. 내 기준 평균 상위 {top}% 안: every chosen 기준's weighted average within the strictness (넉넉하게: 50%)
   const avgs = stats.cards.map((c) => stats.avg[c.id]);
-  if (!view.ok || !stats.cards.length || avgs.some((a) => a == null)) rules.push({ id: "fit", state: "unknown", limit: stats.top });
+  if (!view.ok || !stats.cards.length || avgs.some((a) => a == null)) rules.push({ id: "fit", state: "unknown", limit: stats.top,
+    ...(!view.ok ? noPx : stats.cards.length ? { why: "noScore" } : {}) });
   else rules.push({ id: "fit", state: avgs.every((a) => a.shown <= stats.top) ? "ok" : "broken", limit: stats.top, avg: stats.avg, cards: stats.cards });
   // 4. 재무 경고 0개 (Korean holdings with every check run; any US holding or missing check makes it unknown)
   // icrOff (2026-11-08, Jack; say-why audit row 7): an unknown Korean holding whose 이자보상배율 check is switched off

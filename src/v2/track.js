@@ -60,8 +60,15 @@ function builtMoney(deck, de, ctx) {
   const sp = new Set(de.spl || []);
   const absentOf = () => de.holdings.filter((x) => gone.has(x.t)).map((x) => ({ t: x.t, nk: x.nk, cls: x.cls, cost: heldCost(deck, x.t) }));
   const splOf = () => de.holdings.filter((x) => sp.has(x.t)).map((x) => ({ t: x.t, nk: x.nk, cls: x.cls, cost: splCost(deck, x.t, ctx) }));
-  // the missing stocks are named even when the totals cannot be made (never silent)
-  const noPrice = () => ({ ok: false, why: "price", ...(gone.size ? { absent: absentOf() } : {}), ...(sp.size ? { spl: splOf() } : {}) });
+  // the missing stocks are named even when the totals cannot be made (never silent). say-why 38 (Jack, 2026-12-13): noPx = the names of
+  // the held stocks in today's data without a price today (not missing from it, not left out for a split, not sold out), for his line
+  // in the value's place; only when there is one (otherwise main's shape, key for key)
+  const noPxOf = () => {
+    const n = de.holdings.filter((x) => !gone.has(x.t) && !sp.has(x.t) && x.qty !== 0 && ctx.byT.has(x.t)
+      && !(priceWon(ctx.byT.get(x.t), ctx.fx) > 0)).map((x) => x.nk || x.t);
+    return n.length ? { noPx: n } : {};
+  };
+  const noPrice = () => ({ ok: false, why: "price", ...noPxOf(), ...(gone.size ? { absent: absentOf() } : {}), ...(sp.size ? { spl: splOf() } : {}) });
   if (!de.weights || !(de.weights.ok || de.weights.paused)) return noPrice();
   // a sold-out holding the band rules read with 0 shares (rules.SOLD_OUT_BANDS "spec" · "own") holds no money: not in the totals
   const zero = new Set(de.holdings.filter((x) => x.qty === 0).map((x) => x.t));
@@ -138,7 +145,9 @@ function importedMoney(deck, ctx) {
   const spl = v.rows.filter((r) => r.spl).map((r) => ({ t: r.t, nk: r.nk, cls: r.cls, cost: null }));
   const live = v.rows.filter((r) => !r.absent && !r.spl);
   if (!live.length) return { ok: false, why: !absent.length && spl.length ? "spl" : "absent", absent, ...(spl.length ? { spl } : {}) };
-  if (live.some((r) => !(r.value > 0))) return { ok: false, why: "price", ...(absent.length ? { absent } : {}), ...(spl.length ? { spl } : {}) };
+  // say-why 38: noPx names the rows in today's data without a price today (pf.pfRows missing), as for a built portfolio (only when there is one)
+  const noPx = live.filter((r) => r.s && !(r.px > 0)).map((r) => r.nk || r.t);
+  if (live.some((r) => !(r.value > 0))) return { ok: false, why: "price", ...(noPx.length ? { noPx } : {}), ...(absent.length ? { absent } : {}), ...(spl.length ? { spl } : {}) };
   const per = {}, noAvg = [];
   let value = 0, cost = 0, usdToday = false;
   for (const r of live) {

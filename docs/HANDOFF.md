@@ -13,6 +13,25 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**Say-why lines, batch C (Jack's answers of 12-13, § 4, audit rows 26 to 40, the portfolio screens; branch `claude/v2-saywhy-c`,
+2026-12-14, #PRNUM; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (26) 홈's portfolio
+card says why "오늘" is missing in its place: "어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요." with a dollar-priced holding, "오늘
+등락률이 없는 종목이 있어 오늘 변화는 계산하지 않았어요." with a holding that has no change today or was added by name (home.js `dayWhy`;
+no line for records that cannot be placed); (27) a 가진 종목 portfolio without 원금 · 수익 because a holding has no 평균 단가 says so on
+포트폴리오; (28) 포트폴리오 만들기 4단계's 준비 중 sentence now says 공개매수·합병 are not checked yet; (31) a row put in by amount says it was
+turned into shares at that day's close, in its quantity's place; (32) 한 종목 · 한 업종 · 내 기준 tiles that read 확인하지 못했어요 say why (a
+holding without today's price, no industry group, or a chosen 기준 no holding has a number on: pf.js `pfState` why; in the tile on
+포트폴리오 and 점검, once under the tiles on 홈); (33) the 2022 line's partial note names beta and its error (the yearly swing keeps its
+own); (35) 점검 says "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–"; (36) 내 포트폴리오 · 코스피 says "같은 기간
+코스피 기록이 없어 비교하지 못했어요." when KOSPI's own record does not cover the dates (macro.json starts 2023-12-12 on the 12-11 data, so
+a portfolio bought before that shows it); (38) when a held stock in today's data has no price, 홈's card stays and names it ("{names}의
+오늘 가격이 없어 평가 금액을 계산하지 못했어요.", before: the card was left out), as 포트폴리오 does for both kinds; (40) the stale line
+reads "…오늘은 점검도, 금액 계산도 하지 않았어요". Already handled: 29 (Jack's 11-14 wording), 34 and 37 (not in his table), 39 (the lot
+maths is live). **Open for Jack:** row 30 is not built: the old sentence "{names} 가격은 {md} 종가예요." now shows only for a US stock
+whose own latest bar is older without a carry (no `pxc`: a halt or no trade; 0 on the 12-11 data), which Jack decided on 11-20 to keep
+"as before"; the carried stocks already use #159's wording. Row 32's price reason and row 38's line are not shown on an older close
+(they speak of today). **Next:** batch D (data and source rows 14–21, 25, 43, 49–57, 59, 60).
+
 **Say-why lines, batch A (Jack's answers of 12-13, § 4, audit rows 8 to 13; branch `claude/v2-saywhy-a`, 2026-12-14, #241; 2.0
 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** the November audit was re-measured on
 today's code and the 12-11 data first (rows already handled: 3, 4, 6 missing inputs, 23 (우선주), 42 and 49; rows 5, 22 and 29 have

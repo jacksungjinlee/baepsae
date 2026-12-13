@@ -173,6 +173,8 @@ function Whole({ st }) {
           </div>
         );
       })}
+      {/* say-why 35 (Jack, 2026-12-13): a 기준 no holding has a number on shows "–": his line, under the cards */}
+      <DashNote show={s.cards.some((c) => !s.avg[c.id])} sec="whole" />
       <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(3) })}>{fill(C.rpt.trackNote, { top: s.top })}</p>
       {fit && <div style={{ marginTop: SPACE(2) }}><RuleTile r={fit} /></div>}
       <div style={{ marginTop: SPACE(2) }}>
@@ -180,6 +182,12 @@ function Whole({ st }) {
       </div>
     </Section>
   );
+}
+
+// say-why 35 (Jack, 2026-12-13): "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–" (a number the data does not
+// have: 포트폴리오 전체로 보면, 종목별로 보면, 비중을 바꿔 보면), never where none shows. sec names the section for the tests.
+function DashNote({ show, sec }) {
+  return show && C.rpt.dash ? <Note data-ui-v2="rpt-dash" data-sec={sec}>{C.rpt.dash}</Note> : null;
 }
 
 // ---------------- 3 ----------------
@@ -265,6 +273,8 @@ function ByStock({ st }) {
           </span>
         ))}
       </div>
+      {/* say-why 35: a cell without a number (dotOf "blank") shows "–": his line, under the dots' legend */}
+      <DashNote show={rows.some((r) => s.cards.some((c) => dotOf(s.per.get(r.key).cells[c.id]) === "blank"))} sec="bystock" />
     </Section>
   );
 }
@@ -353,7 +363,8 @@ function Y2022({ st, load }) {
       {/* left out, each kind with its own line: no data at all (added by name: no 2022 price), and in the data without a
           usable β (#83's line, with their share) */}
       {est.ok && est.noPrice.length > 0 && <Note data-ui-v2="y2022-out">{fill(C.rpt.y2022Out, { n: est.noPrice.length, names: est.noPrice.join(", ") })}</Note>}
-      {est.ok && est.noBetaShare > 1e-9 && <Note data-ui-v2="y2022-partial">{fill(C.plan.riskPartial, { pct: missingPct(est.noBetaShare) })}</Note>}
+      {/* say-why 33 (Jack, 2026-12-13): the holdings left out have no beta or one whose error is above 0.5 (pf.range2022 noBetaShare) */}
+      {est.ok && est.noBetaShare > 1e-9 && C.plan.riskPartialBeta && <Note data-ui-v2="y2022-partial">{fill(C.plan.riskPartialBeta, { pct: missingPct(est.noBetaShare) })}</Note>}
       <div style={{ marginTop: SPACE(2) }}>
         <Collapsible title={C.rpt.how}>
           <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{C.rpt.y2022How} {C.rpt.y2022Band}</p>
@@ -417,6 +428,8 @@ function Sandbox({ st }) {
           );
         })}
       </div>
+      {/* say-why 35: a 기준 without a number before or after the change shows "–": his line, under the cards */}
+      <DashNote show={s.cards.some((c) => !s.avg[c.id] || !after[c.id])} sec="sandbox" />
       <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2) })}>{C.rpt.sandboxNote}</p>
     </Section>
   );
