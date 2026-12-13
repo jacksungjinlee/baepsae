@@ -31,6 +31,29 @@ ratio: the same scan can collect 주식배당결정 filings, and the filing-anch
 two decimals (11 of the 93 rows round, e.g. 025320 x 0.023 shows 0.02; the conversion itself is exact); 유한양행우's 8 issues cannot be
 built (Daum's share count never moves); 348210's 12-07 filing gives a record date a year before its listing (a person should look).
 
+**2.0 dark-mode fixes (Jack's decisions of 12-13, section 3 of his answers; branch `claude/v2-dark-fixes`, 2026-12-13,
+#234; 2.0 screens + colour tokens + tests + v19.6 Part D, no new wording, no gate change; live once merged):** one rule, Jack's:
+in dark the thing the eye should land on (data, the selected item, the main button) is the brightest thing in its group, tracks and
+unselected items stay dark, large areas top out at about `#AEBBCD`. Done: the 배당 payout ring's track is the dark 배당 chip `#362E1D`;
+the treemap, the 종목 바꾸기 industry bars (and their legend swatches) and 홈's weight bars share Jack's ramp `#AEBBCD` → `#46566F` with
+labels `#10151F` / `#E8ECF2` (black on `#6D7D96`, the one shade where neither reaches 4.5:1); the start card's 기준 카드 고르기 button is
+`#E8ECF2` with navy text and arrow, and its fanned picture tiles keep their light faces (new `LIGHT_FACE`: the light tokens re-declared
+inside); the 기준 cards' mini charts have dark tracks in the topic chip colour with the data in its topic colour; navy letter tiles
+(종목 list, 홈, the company header's 삼) are `#46566F` with a white letter; 홈 rule tiles keep the light "!" badge; 종목's 한국/미국
+switch shows the selected segment lighter (primary, white text). Light mode is pixel-identical on 12 of 13 checked spots; the one change
+is the 100만원어치 card's dashed arrow, now at most 168px with one clean head, in both modes: on PC it no longer runs across the card;
+on a 390px phone it is the same length as before, and on phones wider than about 392px it is shorter (1px at 393, about 38px at 430). The PC
+company name was not clipped: the earlier screenshot was an element shot scrolled under the sticky top bar (at the top of the page the
+whole header shows); the treemap's outer corners were already rounded in dark (the screenshot crop made them look square). Part D now
+lists these values. `tests/test_v196d_dark.py` pins the ramp, labels and new tokens; `tests/visualcheck.py` accepts light icon colours
+inside the start card's light face only (flagged for Jack under 안전 규칙 변경), and `test_light_face_only_on_the_start_card` fails if
+a light face appears anywhere else in `src/`. Dark-only side effects: the company 가치 tab's 업종 compare bar (the last weight shade)
+goes `#3D4B63` → `#46566F`; the lifted navy tile is within 1.04:1 of the letter-tile colour `#46536B`, so two of the ten tile colours
+look alike in dark (question for Jack). **Open for Jack:** Jack's note gave the light badge as `#F5C342` with a navy
+"!", but the light badge is `#FFE2A8` with a brown `#8A5A00` "!"; this keeps the real light badge (one token to change if he wants his
+values); and the company 배당/실적 tabs' latest-year bar stays ink `#E8ECF2` (near-white) in dark, against his "large areas never
+near-white" (question for Jack, not changed here). **Next:** the queue in Jack's answers above (say-why lines after this).
+
 **Older 무상증자 back to 2016 (#229, merged 2026-12-13 right after #228 on Jack's yes of 12-13, question 10; a new seed file, a new
 tool, a carry fix and a queue-order change in `fetch_data.py`, tests, RUNBOOK; no screen change, no gate change, no new wording; live
 from the next publish):**

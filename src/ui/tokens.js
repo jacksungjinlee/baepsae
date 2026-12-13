@@ -52,7 +52,18 @@ export const COLOR = table({
   neutral: ["#3D4B63", "#C3CCD9"], neutralBg: ["#EEF0F4", "#232C3C"],    // 큰 움직임 · 예시 · 태그
   select: ["#F2F0EB", "#232C3C"],       // v19.0b: 고른 것(탭 알약 · 고른 줄 · 고른 칩) 과 아이콘 칩의 바탕. 고른 줄은 왼쪽에 3px 남색 선
   highlight: ["#FFE2A8", "#FFE2A8"],    // v19.6d: 남색 위 따뜻한 강조 (홈 깨진 규칙의 숫자) · 처음 안내의 밝은 테두리. 살구색 아님
-  highlightBg: ["#FFE2A8", "#5A4718"],  // v19.6d: 홈 깨진 규칙 칸의 '!' 동그라미 — 보드 #FFE2A8 → #5A4718
+  // 홈 깨진 규칙 칸의 '!' 동그라미와 그 글자. Jack (2026-12-13): 어두운 화면에서도 밝은 화면의 동그라미 그대로 (보드의 #5A4718 위
+  // 금색 '!' 는 진한 갈색 점으로 보였어요). 글자는 예전 밝은 화면의 watch 색 그대로예요.
+  highlightBg: ["#FFE2A8", "#FFE2A8"],
+  onHighlight: ["#8A5A00", "#8A5A00"],
+  // Jack (2026-12-13, 어두운 화면 고치기): 남색 카드 위의 주 버튼(처음부터 카드의 기준 카드 고르기)은 언제나 카드에서 가장 밝아요.
+  // 밝은 화면은 예전처럼 흰 바탕(surface) · 남색 글, 어두운 화면은 #E8ECF2 바탕 · 남색 글 (예전 surface 는 카드보다 어두워 1.6:1).
+  mainBtn: ["#FFFFFF", "#E8ECF2"],
+  mainBtnInk: ["#1C2B45", "#1C2B45"],
+  // 종목 순위의 한국 · 미국: 고른 쪽이 바탕(track)보다 밝아요. 밝은 화면은 예전처럼 흰 바탕 · 남색 글, 어두운 화면은 시가총액 칩처럼
+  // primary 바탕 · 흰 글 (예전 surface 는 track 보다 어두웠어요).
+  segOn: ["#FFFFFF", "#31456B"],
+  onSegOn: ["#1C2B45", "#FFFFFF"],
 });
 
 // v19.6d: 덮개와 그림자. 밝은 화면은 예전 남색 반투명 그대로, 어두운 화면은 검정으로 더 짙게 (남색 덮개는 어두운 page 위에서
@@ -115,11 +126,21 @@ export const TOPIC_CHIP = {
 // 없어요.
 // v19.6d: 진한 색(띠 · 동전 테두리)은 어두운 화면에서도 같아요 (보드 CoSummary2Dark 가 그대로 둬요). 옅은 색은 보드대로: 가치 눈금의
 // 옅은 초록은 #24493A, 동전의 옅은 금색은 보드처럼 그대로(밝은 동전), 실적은 칩 바탕의 어두운 값.
+// Jack (2026-12-13): 배당 성향 고리의 바탕(track)은 어두운 화면에서 어두운 배당 칩 색(TOPIC_CHIP.div 의 어두운 값 #362E1D)이에요 (밝은
+// 크림색 고리가 어두운 카드에서 가장 밝았어요). 금색 호와 동전은 그대로예요. 밝은 화면은 예전 옅은 금색 그대로.
 export const TOPIC_ART = {
   earn: { ink: tok("art-earn-ink", ICON_TONE.earn.fill, ICON_TONE.earn.fill), light: tok("art-earn-light", "#EAF1FB", "#1D2B43") },
   value: { ink: tok("art-value-ink", "#4E9A72", "#4E9A72"), light: tok("art-value-light", "#DCEFE3", "#24493A") },
-  div: { ink: tok("art-div-ink", "#C59A2E", "#C59A2E"), light: tok("art-div-light", "#F6EACB", "#F6EACB") },
+  div: { ink: tok("art-div-ink", "#C59A2E", "#C59A2E"), light: tok("art-div-light", "#F6EACB", "#F6EACB"), track: tok("art-div-track", "#F6EACB", "#362E1D") },
   risk: { ink: tok("art-risk-ink", "#8C78C6", "#8C78C6"), light: tok("art-risk-light", "#B9C1CE", "#B9C1CE") },
+};
+// 기준 카드의 작은 그림(src/v2/cardart.js)의 옅은 바탕 막대 · 고리 (Jack, 2026-12-13: 배당 성향 고리와 같은 규칙: 어두운 화면에서 바탕은
+// 어둡게, 데이터는 주제 색). 밝은 값은 보드 그대로, 어두운 값은 그 주제의 어두운 칩 색 (Part D).
+export const CARD_ART_TRACK = {
+  earn: tok("cardart-earn", "#DCE7F7", "#1D2B43"),
+  value: tok("cardart-value", "#DCEFE3", "#1C3328"),
+  risk: tok("cardart-risk", "#E6E0F5", "#2A2541"),
+  disc: tok("cardart-disc", "#D5EDED", "#1B3535"),
 };
 export const ICON_CHIP = { bg: COLOR.select, radius: "30%" };   // 아이콘 칩: 크기의 30% 둥글기
 export const SELECTED = { background: COLOR.select };                 // 고른 칩 · 고른 카드 · 탭 알약
@@ -142,11 +163,18 @@ export const TOPIC_DOT = {
 // 가장 옅은 색을 되풀이해요. 회사 로고 · 글자 표시의 색(company.js MARK_COLORS)은 그래프를 칠하지 않아요. 가격 빨강 · 파랑은 오름 ·
 // 내림에만, 주제 색은 기준과 주제에만, 살구색은 데이터 표시에만 써요.
 // v19.6d Part D: 어두운 화면은 거꾸로 (가장 큰 종목이 가장 밝아요).
-const SHADES_DARK = ["#E8ECF2", "#C3CCD9", "#9BA6B7", "#7C889C", "#5A6B87", "#3D4B63"];
+// Jack (2026-12-13): 어두운 화면의 비중 색은 모든 비중 그래프(업종 지도 · 업종 비중 막대 · 홈과 포트폴리오의 비중 막대)가 함께 쓰는 한
+// 단계표예요. 큰 면은 #AEBBCD 까지만 (거의 흰 면이 되지 않게), 가장 작은 칸도 카드 위에서 보이게. 다섯 가지라 여섯 번째는 다섯 번째를
+// 되풀이해요 (일곱 번째부터 마지막 색을 되풀이하는 것과 같아요).
+const SHADES_DARK = ["#AEBBCD", "#8C9AB0", "#6D7D96", "#56667F", "#46566F", "#46566F"];
 export const HOLDING_SHADES = ["#1C2B45", "#3D4B63", "#5A6B87", "#7C889C", "#9AA3B2", "#C9D0DB"].map((c, i) => tok(`shade-${i}`, c, SHADES_DARK[i]));
-// 그 칸 위의 글자 색 (점검표의 업종 지도): surface · ink · 검정 중 4.5:1 이 넘는 첫 색, 화면 모드마다 따로 골라요.
-const firstReadable = (shade, P) => [P.surface, P.ink, "#000000"].find((c) => contrast(c, shade) >= 4.5) || "#000000";
-export const HOLDING_TEXT = HOLDING_SHADES.map((v, i) => tok(`shade-text-${i}`, firstReadable(LIGHT[`shade-${i}`], LIGHT), firstReadable(DARK[`shade-${i}`], DARK)));
+// 그 칸 위의 글자 색 (점검표의 업종 지도): 4.5:1 이 넘는 첫 색, 화면 모드마다 따로 골라요. 밝은 화면은 surface · ink · 검정 (예전 그대로).
+// 어두운 화면은 Jack (2026-12-13) 의 두 글자 색 #10151F · #E8ECF2 중 4.5:1 이 되는 것. #6D7D96 에서는 둘 다 4.5:1 이 안 돼서
+// (4.4 · 3.5) 밝은 화면의 #7C889C 처럼 검정(5.0:1)이에요.
+const firstReadable = (shade, list) => list.find((c) => contrast(c, shade) >= 4.5) || "#000000";
+const LABELS_DARK = ["#10151F", "#E8ECF2", "#000000"];
+export const HOLDING_TEXT = HOLDING_SHADES.map((v, i) => tok(`shade-text-${i}`, firstReadable(LIGHT[`shade-${i}`], [LIGHT.surface, LIGHT.ink, "#000000"]),
+  firstReadable(DARK[`shade-${i}`], LABELS_DARK)));
 export const holdingShade = (rank) => HOLDING_SHADES[Math.min(HOLDING_SHADES.length - 1, Math.max(0, Math.floor(Number(rank)) || 0))];
 export const holdingText = (shade) => HOLDING_TEXT[HOLDING_SHADES.indexOf(shade)] || COLOR.ink;
 // weights: 종목마다 비중(숫자) → 같은 순서의 색. 비중이 큰 종목부터 진한 색이고, 비중이 같으면 앞에 있는 종목이 먼저예요.
@@ -181,6 +209,15 @@ export const STATUS = {
   neutral: { fg: COLOR.neutral, bg: COLOR.neutralBg },
 };
 
+// 회사 글자 표시(src/v2/company.js MARK_COLORS) 중 남색 칸. Jack (2026-12-13): 남색 #1C2B45 는 어두운 카드 위에서 1.1:1 이라 칸이
+// 사라져요: 어두운 화면에서는 #46566F (흰 글자 7.4:1, 청록 · 올리브 · 자주 칸과 비슷한 밝기). 나머지 아홉 색은 두 모드 모두 그대로.
+const MARK_NAVY = tok("mark-navy", "#1C2B45", "#46566F");
+export const markTile = (c) => (c === LIGHT["mark-navy"] ? MARK_NAVY : c);
+
+// 밝은 면 (Jack, 2026-12-13): 어두운 화면에서도 밝은 화면의 색을 그대로 쓰는 곳 — 처음부터 카드의 그림 다섯 장(뱁이가 밝은 칩 위에
+// 앉는 것처럼)과 그 카드의 주 버튼 위 화살표. 이 속성이 붙은 요소 안에서는 모든 토큰이 밝은 값이에요 (themeCss 의 [data-light-face]).
+export const LIGHT_FACE = { "data-light-face": "1" };
+
 // v19.6d: 뱁이 그림(baepi-* 파일 모두, baepi-mark 포함)은 어두운 화면에서 이 밝은 칩 위에 앉아요. 그림은 다시 칠하거나 뒤집지 않아요
 // (CLAUDE.md). 밝은 화면에는 칩이 없어요 (themeCss 의 img[src*="baepi-"] 규칙).
 export const MASCOT_CHIP = "#F5F3EF";
@@ -211,7 +248,10 @@ export const CONTRAST_PAIRS = [
   // v19.0b: 판정 띠의 알약(할 일 없음 · 확인할 일 · 규칙 깨짐), 확인할 일 띠(watchBg) 위의 글, 고른 것(select) 위의 글
   ["surface", "ok"], ["surface", "watch"], ["ink", "watchBg"], ["text2", "watchBg"], ["ink", "select"], ["text2", "select"],
   // v19.6d: 남색 바탕(primary) 위의 글, 홈 깨진 규칙 칸의 '!' (규칙 칸의 반투명 바탕 위 글은 tests/test_v196d_dark.py 가 따로 봐요)
-  ["onPrimary", "primary"], ["onPrimary2", "primary"], ["onPrimary3", "primary"], ["highlight", "primary"], ["watch", "highlightBg"],
+  ["onPrimary", "primary"], ["onPrimary2", "primary"], ["onPrimary3", "primary"], ["highlight", "primary"],
+  // Jack (2026-12-13): '!' 동그라미 (두 모드 모두 밝은 동그라미 · 갈색 글자), 남색 카드의 주 버튼, 한국 · 미국의 고른 쪽과 고르지 않은
+  // 쪽, 회사 글자 표시의 남색 칸 위 흰 글자
+  ["onHighlight", "highlightBg"], ["mainBtnInk", "mainBtn"], ["onSegOn", "segOn"], ["text2", "track"], ["onPrimary", "mark-navy"],
 ];
 
 // 쓰지 않는 조합 — 4.5:1 미달이라 스타일 페이지에 "쓰지 않아요"로 보여 줘요 (밝은 화면에서 잰 값)
@@ -236,7 +276,9 @@ export function contrast(fg, bg) {
 // follows, so the browser's own parts (scroll bars, form controls) match. Icons: the two layers of every Phosphor icon
 // take their tone's colour from a rule (it outranks the SVG fill attributes, which keep the light values). 뱁이 pictures
 // sit on a light chip in dark mode only. Placeholder text in fields: the browser's own grey reads 3.5:1 on the dark surface,
-// so in dark mode it takes text3 (5.5:1); the light screen keeps the browser's grey as before.
+// so in dark mode it takes text3 (5.5:1); the light screen keeps the browser's grey as before. A light face ([data-light-face],
+// LIGHT_FACE above; Jack 2026-12-13) declares every light value again on itself, so what is inside it keeps the light screen's
+// colours in both modes (the 처음부터 card's five picture tiles and the arrow on its main button).
 const decl = (p) => Object.entries(p).map(([k, v]) => `--bs-${k}:${v}`).join(";");
 export function themeCss() {
   const dark = `${decl(DARK)};color-scheme:dark`;
@@ -247,5 +289,6 @@ export function themeCss() {
     + `${root} ::placeholder{color:var(--bs-text3);opacity:1}`;
   return `:root{${decl(LIGHT)};color-scheme:light}:root[data-theme="dark"]{${dark}}`
     + `@media (prefers-color-scheme: dark){:root:not([data-theme]){${dark}}${darkOnly(":root:not([data-theme])")}}`
-    + icons + darkOnly(':root[data-theme="dark"]');
+    + icons + darkOnly(':root[data-theme="dark"]')
+    + `[data-light-face]{${decl(LIGHT)}}`;
 }
