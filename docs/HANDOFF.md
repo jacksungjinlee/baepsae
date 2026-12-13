@@ -31,6 +31,37 @@ inside a light face (flagged for Jack under 안전 규칙 변경). **Open for Ja
 "!", but the light badge is `#FFE2A8` with a brown `#8A5A00` "!"; this keeps the real light badge (one token to change if he wants his
 values). **Next:** the queue in Jack's answers above (say-why lines after this).
 
+**Older 무상증자 back to 2016 (#229, merged 2026-12-13 right after #228 on Jack's yes of 12-13, question 10; a new seed file, a new
+tool, a carry fix and a queue-order change in `fetch_data.py`, tests, RUNBOOK; no screen change, no gate change, no new wording; live
+from the next publish):**
+#223's end-to-end check found one holding still on the old count, 270660 에브리봇 bought before its 2022-09-06 ×2 무상증자, because the
+bonus seed started on 2023-10-19. `tools/kr_bonus_seed.py` (new) runs the pipeline's own `kr_bonus_pairs` once on Daum's unadjusted
+daily rows of every Korean stock in the publishes it is given (KONEX left out: not in Daum), and leaves out pairs more than 30 trading
+days apart (loudly; 090370 2016-11-01 was one). Run on 2026-12-09 (KST) for the union of the 15 publishes from 11-21 to 12-09 (2,521
+stocks, one request each, at most 2 a second) it found 438 events in 393 stocks with A from 2016-01-01 to 2023-10-18, now
+`data/kr_bonus_seed_2016.csv`, read with the first seed by `load_kr_bonus_seeds` (the first file and its 144-line test are unchanged).
+Checks: DART on 10 old events picked by hand (21 calls): 9 confirmed, 060250 held as `tau` (τ 6.0%); Yahoo's split records have 433
+of the 438 on the same day (390 with the same ratio, 43 with Yahoo's holder ratio 2–10% above the market's, the treasury-share effect).
+**About 40 of the 438 (9%) will be held, not confirmed:** Daum's share ratio against Yahoo's holder ratio implies a treasury share τ
+above 5% (5.4–18.6%; e.g. 181710 NHN 2021-12-29 about 8%, 003690 코리안리 2022-12-12 about 15%, 052460 about 19%), so DART will
+answer `tau` → `bheld`, cached, on the hold list until a person checks it and Jack approves the code and gate change that publishing
+it needs (RUNBOOK N6, category 2); a holding bought before one of them stays left out under the screen's "공시로 확인하지 못한" line,
+which is inaccurate for them. That is question 10. On a rebuild of the 12-09 publish (DART off): the hold list goes from 538 entries in
+410 stocks (bwait 135) on main to 964 in 721 (bwait 561: the 426 new events of stocks in that publish); the gate gives no new FAIL
+or WARN (only the hold row's counts change, PASS on both); through 2.0's own modules a 270660 holding bought 2022-09-05 is left out
+with #213's line, one bought 2022-09-06 is unchanged. **DART order:** the first seed's events now all go before the 2016 seed's
+(positions 0–134 of 561 on the 12-09 data; before, half sat after 243). **Carry fixes:** a 무상증자 seed file that cannot be read
+carries the previous publish's bonus-side hold entries (`holdErr`, a loud line), and every carried bonus-side entry now drops only on
+a row of its own day (on a carry day, 002900's carried 2023-05-31 무상증자 entry was dropped by its 2023-05-22 merge row). **Cost (DART pace):** the bonus loop gets
+6–8 of the 50 calls a run while the split backlog lasts (385 waiting on 12-09), more after; the queue goes from 135 to 561, about 40
+DART-on runs instead of about 18, unless #228's own budget lands. RUNBOOK 'Korean stock splits' → 무상증자 → **The 2016 seed**.
+**Next (not in this PR):** the split seed failing to load still drops its `wait` entries from the hold list (same gap, split side);
+200230 텔콘RF제약 2025-08-22 ×3 for the first seed; widen detection to spin-offs and to 무상증자 · 주식배당 under 10% (measured on
+12-09: 113 무상증자 in 46 stocks that no list has, 108 of them inside the 10% band, such as 유한양행's, 한미약품's and JW's yearly
+issues and 셀트리온 2025-06-09; the seed tool alone cannot take them, because the loader, DART's three checks and the gate's receipt
+check all hold the 10% line: a category 2 question for Jack; RUNBOOK **The 2016 seed** → small 무상증자); KONEX and
+pre-2016 events (need Jack's wording); whether the gate should fail on a missing or broken list (category 2, Jack).
+
 **Korean share events on no list leave holdings out too (`odd`, #232, merged 2026-12-13 on Jack's answer 11 of 12-13; PR 1 of 2;
 pipeline + seed + tool + tests + one new warn-only gate row + RUNBOOK, no screen, wording or gate-threshold change; live from the next
 publish):** a read-only scan of Daum's unadjusted daily rows for every stock on the 12-09 publish (2016-01-01 to 2026-12-08) found 131
