@@ -117,7 +117,9 @@ ICON_DARK_SPEC = {"on": ("#E8ECF2", "#4A5872"), "earn": ("#E8ECF2", "#3B5480"), 
                   "onNavy": ("#FFFFFF", "#4A5F87")}
 CHIP_DARK_SPEC = {"earn": "#1D2B43", "value": "#1C3328", "div": "#362E1D", "risk": "#2A2541", "disc": "#1B3535"}
 SHADES_LIGHT = ["#1C2B45", "#3D4B63", "#5A6B87", "#7C889C", "#9AA3B2", "#C9D0DB"]
-SHADES_DARK_SPEC = ["#E8ECF2", "#C3CCD9", "#9BA6B7", "#7C889C", "#5A6B87", "#3D4B63"]
+# Jack (2026-12-13): one dark weight ramp for every weight chart, heaviest first (five values; the sixth repeats the fifth).
+# Until then Part D's flipped shades were #E8ECF2, #C3CCD9, #9BA6B7, #7C889C, #5A6B87, #3D4B63.
+SHADES_DARK_SPEC = ["#AEBBCD", "#8C9AB0", "#6D7D96", "#56667F", "#46566F", "#46566F"]
 
 
 def test_every_token_has_a_light_and_a_dark_value_and_is_a_css_variable():
@@ -181,6 +183,13 @@ LIGHT_V195B = {
     "shade-text-4": "#1C2B45", "shade-text-5": "#1C2B45",
     # src/ui/tokens.js CHART.compare (HOLDING_SHADES[4]); src/v2/coart.jsx the value scale's grey end; src/v2/report.jsx 2022 bars
     "chart-compare": "#9AA3B2", "chart-scale-mid": "#E3E7EE", "chart-scale-end": "#B9C1CE", "chart-mine-est": "#5A6B87",
+    # Jack's dark-mode fixes (2026-12-13): tokens that take over a light colour already drawn there, so the light screen stays.
+    "onHighlight": "#8A5A00",                # src/v2/home2.jsx the '!' on a broken rule's badge (was COLOR.watch)
+    "mainBtn": "#FFFFFF", "mainBtnInk": "#1C2B45",   # src/v2/build.jsx 기준 카드 고르기 (was COLOR.surface / COLOR.ink)
+    "segOn": "#FFFFFF", "onSegOn": "#1C2B45",        # src/v2/rank.jsx the chosen 한국 · 미국 (was COLOR.surface / COLOR.ink)
+    "art-div-track": "#F6EACB",              # src/v2/coart.jsx the payout ring's track (was TOPIC_ART.div.light)
+    "cardart-earn": "#DCE7F7", "cardart-value": "#DCEFE3", "cardart-risk": "#E6E0F5", "cardart-disc": "#D5EDED",   # src/v2/cardart.js (board)
+    "mark-navy": "#1C2B45",                  # src/v2/company.js MARK_COLORS[0], drawn by src/v2/logo.jsx
 }
 
 
@@ -269,10 +278,84 @@ def test_home_rules_band_tiles_read_in_both_palettes():
         tile, hot = over(plain, p["primary"]), over(hi, p["primary"])
         for name, fg, bg in (("onPrimary2/tile", p["onPrimary2"], tile), ("onPrimary3/tile", p["onPrimary3"], tile),
                              ("onPrimary2/broken tile", p["onPrimary2"], hot), ("highlight/broken tile", p["highlight"], hot),
-                             ("onPrimary/primary", p["onPrimary"], p["primary"]), ("watch/highlightBg", p["watch"], p["highlightBg"])):
+                             ("onPrimary/primary", p["onPrimary"], p["primary"]), ("onHighlight/highlightBg", p["onHighlight"], p["highlightBg"])):
             assert ratio(fg, bg) >= 4.5, (mode, name, round(ratio(fg, bg), 2))
-    for tok in ("COLOR.onPrimary2", "COLOR.onPrimary3", "COLOR.highlight", "COLOR.highlightBg"):
+    for tok in ("COLOR.onPrimary2", "COLOR.onPrimary3", "COLOR.highlight", "COLOR.highlightBg", "COLOR.onHighlight"):
         assert tok in hero, tok
+
+
+# ── Jack's dark-mode decisions (2026-12-13, from the 10 light/dark screenshot pairs) ──
+# One rule: in dark mode the thing the eye should land on (the data, the selected item, the main button) is the brightest thing in its
+# group; tracks, backgrounds and unselected items stay dark; large areas top out at about #AEBBCD.
+
+def test_dark_weight_ramp_and_its_labels():
+    t = tokens()
+    light, dark = t["P"]["light"], t["P"]["dark"]
+    shades = [dark[f"shade-{i}"] for i in range(6)]
+    assert shades == SHADES_DARK_SPEC
+    assert all(lum(a) >= lum(b) for a, b in zip(shades, shades[1:]))          # heaviest first, brightest first
+    assert max(lum(c) for c in shades) <= lum("#AEBBCD")                       # never near-white
+    assert all(ratio(c, dark["surface"]) >= 2 for c in shades)                 # the smallest block still shows on the card
+    labels = [dark[f"shade-text-{i}"] for i in range(6)]
+    for c, lab in zip(shades, labels):
+        assert ratio(lab, c) >= 4.5, (c, lab)
+        # Jack's two label colours, whichever reaches 4.5:1; on #6D7D96 neither does (4.4 · 3.5), so black there (5.0:1)
+        ok = [x for x in ("#10151F", "#E8ECF2") if ratio(x, c) >= 4.5]
+        assert lab == (ok[0] if ok else "#000000"), (c, lab, ok)
+    assert labels == ["#10151F", "#10151F", "#000000", "#E8ECF2", "#E8ECF2", "#E8ECF2"]
+    assert [light[f"shade-text-{i}"] for i in range(6)] == [LIGHT_V195B[f"shade-text-{i}"] for i in range(6)]
+    for f in ("src/v2/report.jsx", "src/v2/editparts.jsx", "src/v2/home2.jsx", "src/v2/pfview.jsx", "src/v2/import.jsx"):
+        assert "holdingShades(" in read(f), f                                   # every weight chart takes the one ramp
+
+
+def test_dark_tracks_are_the_topic_chip_colour():
+    t = tokens()
+    light, dark = t["P"]["light"], t["P"]["dark"]
+    assert (light["art-div-track"], dark["art-div-track"]) == ("#F6EACB", dark["chip-div"]) == ("#F6EACB", "#362E1D")
+    assert t["TOPIC_ART"]["div"]["track"] == "var(--bs-art-div-track, #F6EACB)"
+    ring = read("src/v2/coart.jsx").split("export function PayoutRing(", 1)[1]
+    assert 'data-ring="track"' in ring and "stroke: A.track" in ring and "A.light" not in ring    # the gold arc (A.ink) stays
+    for topic in ("earn", "value", "risk", "disc"):
+        assert dark[f"cardart-{topic}"] == dark[f"chip-{topic}"], topic
+        assert lum(dark[f"cardart-{topic}"]) < lum(dark[f"dot-{topic}"]), topic      # the data (topic colour) outshines its track
+    art = read("src/v2/cardart.js")
+    for hex_ in ("#DCE7F7", "#DCEFE3", "#E6E0F5", "#D5EDED", "#D9D4CC"):             # no light track left as a fixed colour
+        assert hex_ not in art.upper(), hex_
+    assert art.count("T.earn") == 4 and art.count("T.value") == 1 and art.count("T.risk") == 2 and art.count("T.disc") == 2
+    assert art.count("{\"stroke\": COLOR.edge}") == 2
+
+
+def test_dark_main_button_switch_badge_and_letter_tile():
+    t = tokens()
+    for mode, p in t["P"].items():
+        assert lum(p["mainBtn"]) > lum(p["primary"]), mode                     # the main button is the brightest thing on its card
+        assert lum(p["segOn"]) > lum(p["track"]), mode                          # the chosen market is the lighter one
+    light, dark = t["P"]["light"], t["P"]["dark"]
+    assert (dark["mainBtn"], dark["mainBtnInk"]) == ("#E8ECF2", "#1C2B45") and (light["mainBtn"], light["mainBtnInk"]) == ("#FFFFFF", "#1C2B45")
+    assert (dark["segOn"], dark["onSegOn"]) == (dark["primary"], dark["onPrimary"])         # like the 시가총액 chip
+    assert (dark["highlightBg"], dark["onHighlight"]) == (light["highlightBg"], light["onHighlight"]) == ("#FFE2A8", "#8A5A00")
+    assert (light["mark-navy"], dark["mark-navy"]) == ("#1C2B45", "#46566F") and ratio("#FFFFFF", dark["mark-navy"]) >= 4.5
+    marks = node_value("src/ui/tokens.js", "[M.markTile('#1C2B45'), M.markTile('#2F5D62'), M.LIGHT_FACE]")
+    assert marks == ["var(--bs-mark-navy, #1C2B45)", "#2F5D62", {"data-light-face": "1"}]
+    assert "markTile(markColor(code))" in read("src/v2/logo.jsx")
+    build = read("src/v2/build.jsx")
+    fan = build.split("function Fan(", 1)[1].split("\nfunction ", 1)[0]
+    start = build.split("function StepStart2(", 1)[1].split("\nfunction ", 1)[0]
+    assert "{...LIGHT_FACE}" in fan and "COLOR.mainBtn," in start and "COLOR.mainBtnInk)" in start
+    assert '<span {...LIGHT_FACE} style={{ display: "inline-flex" }}><Icon name="chevronRight"' in start
+    assert "COLOR.segOn" in read("src/v2/rank.jsx") and "COLOR.onSegOn" in read("src/v2/rank.jsx")
+    # the light face: every light value declared again on the element, so what is inside keeps the light colours in dark mode
+    css = t["css"]
+    face = re.search(r"\[data-light-face\]\{([^}]*)\}", css).group(1)
+    assert all(f"--bs-{k}:{light[k]};" in face + ";" for k in light) and css.count("[data-light-face]") == 1
+
+
+def test_coin_flow_arrow_is_capped():
+    """Jack (2026-12-13): on PC the 100만원어치 arrow ran across the card and its stretched head looked doubled. Its box stops at
+    ARROW_MAX, over the 390px phone's 166px, so the phone keeps its picture."""
+    flow = read("src/v2/coart.jsx").split("export function CoinFlow(", 1)[1].split("\nexport function ", 1)[0]
+    assert 'data-ui-v2="co-coinflow-arrow"' in flow and "maxWidth: ARROW_MAX" in flow
+    assert node_value("src/v2/coart.jsx", "M.ARROW_MAX") == 168
 
 
 def test_dark_icons_lines_read_on_their_fills_and_chips():
@@ -604,5 +687,11 @@ def test_screen_check_catches_light_icons_and_a_bare_baepi_on_the_dark_screen():
     assert kinds({**dark_ok, "mascotChip": [["baepi-20-error.webp", "rgba(0, 0, 0, 0)"]]}) == ["뱁이 칩 (어두운 화면에서만 밝은 칩)"]
     assert kinds({**light_ok, "mascotChip": [["baepi-20-error.webp", "rgb(245, 243, 239)"]]}) == ["뱁이 칩 (어두운 화면에서만 밝은 칩)"]
     assert kinds({**dark_ok, "styles": [["SPAN pill", "rgb(224, 142, 106) | x"]]}) == ["살구색"]   # the dark apricot is caught too
+    # Jack (2026-12-13): on a light face (the 처음부터 card's main button) the light table, in both modes, and only it
+    face_light = [["caret-right", V._rgb("#CBD3DF"), V._rgb("#1C2B45"), True]]
+    face_dark = [["caret-right", V._rgb("#4A5872"), V._rgb("#E8ECF2"), True]]
+    assert kinds({**dark_ok, "painted": face_light}) == [] and kinds({**light_ok, "painted": face_light}) == []
+    assert kinds({**dark_ok, "painted": face_dark}) == ["그려진 아이콘 색이 dark 표가 아니에요"]
+    assert kinds({**dark_ok, "painted": [["caret-right", V._rgb("#CBD3DF"), V._rgb("#1C2B45"), False]]}) == ["그려진 아이콘 색이 dark 표가 아니에요"]
     assert len(V.ICON_PAIRS_DARK) == len(V.ICON_PAIRS) == 9
     assert {(f, l) for f, l in V.ICON_PAIRS_DARK} == {(v[1], v[0]) for v in ICON_DARK_SPEC.values()}

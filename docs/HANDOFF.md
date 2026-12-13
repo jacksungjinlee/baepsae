@@ -13,6 +13,24 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**2.0 dark-mode fixes (Jack's decisions of 12-13, section 3 of his answers; branch `claude/v2-dark-fixes`, 2026-12-13, PR number
+when opened; 2.0 screens + colour tokens + tests + v19.6 Part D, no new wording, no gate change; live once merged):** one rule, Jack's:
+in dark the thing the eye should land on (data, the selected item, the main button) is the brightest thing in its group, tracks and
+unselected items stay dark, large areas top out at about `#AEBBCD`. Done: the 배당 payout ring's track is the dark 배당 chip `#362E1D`;
+the treemap, the 종목 바꾸기 industry bars (and their legend swatches) and 홈's weight bars share Jack's ramp `#AEBBCD` → `#46566F` with
+labels `#10151F` / `#E8ECF2` (black on `#6D7D96`, the one shade where neither reaches 4.5:1); the start card's 기준 카드 고르기 button is
+`#E8ECF2` with navy text and arrow, and its fanned picture tiles keep their light faces (new `LIGHT_FACE`: the light tokens re-declared
+inside); the 기준 cards' mini charts have dark tracks in the topic chip colour with the data in its topic colour; navy letter tiles
+(종목 list, 홈, the company header's 삼) are `#46566F` with a white letter; 홈 rule tiles keep the light "!" badge; 종목's 한국/미국
+switch shows the selected segment lighter (primary, white text). Light mode is pixel-identical on 12 of 13 checked spots; the one change
+is the PC 100만원어치 card's dashed arrow, now at most 168px with one clean head (same length as before on a 390px phone). The PC
+company name was not clipped: the earlier screenshot was an element shot scrolled under the sticky top bar (at the top of the page the
+whole header shows); the treemap's outer corners were already rounded in dark (the screenshot crop made them look square). Part D now
+lists these values. `tests/test_v196d_dark.py` pins the ramp, labels and new tokens; `tests/visualcheck.py` accepts light icon colours
+inside a light face (flagged for Jack under 안전 규칙 변경). **Open for Jack:** Jack's note gave the light badge as `#F5C342` with a navy
+"!", but the light badge is `#FFE2A8` with a brown `#8A5A00` "!"; this keeps the real light badge (one token to change if he wants his
+values). **Next:** the queue in Jack's answers above (say-why lines after this).
+
 **Korean share events on no list leave holdings out too (`odd`, #232, merged 2026-12-13 on Jack's answer 11 of 12-13; PR 1 of 2;
 pipeline + seed + tool + tests + one new warn-only gate row + RUNBOOK, no screen, wording or gate-threshold change; live from the next
 publish):** a read-only scan of Daum's unadjusted daily rows for every stock on the 12-09 publish (2016-01-01 to 2026-12-08) found 131
