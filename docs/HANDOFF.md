@@ -13,7 +13,7 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
-**Say-why lines, batch A (Jack's answers of 12-13, § 4, audit rows 8 to 13; branch `claude/v2-saywhy-a`, 2026-12-14, #PRNUM; 2.0
+**Say-why lines, batch A (Jack's answers of 12-13, § 4, audit rows 8 to 13; branch `claude/v2-saywhy-a`, 2026-12-14, #241; 2.0
 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** the November audit was re-measured on
 today's code and the 12-11 data first (rows already handled: 3, 4, 5, 6 missing inputs, 22, 23, 29, 42 and 49; the inventory is with
 the session lead). This batch: (8) the count of rules not checked now reads "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" on
