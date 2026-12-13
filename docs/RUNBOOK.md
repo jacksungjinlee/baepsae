@@ -4606,7 +4606,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     event becomes a row `[code, A, r]` in `splits`, with its receipt (kind `bonus`) in `splitsKr.rows`. The 2.0 기록 sheet tells a
     무상증자 row from a split by that receipt (`src/v2/splitline.js`: same code, date and ratio, kind `bonus`) and shows `C.rec.bonus`,
     Jack's words of 2026-12-03 (answer 8): "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰
-    계산했어요." ({date} = A in `rec.split`'s form, {x} = r − 1 with at most two decimals: 0.3 for ×1.3, 1 for ×2). It never says
+    계산했어요." ({date} = A in `rec.split`'s form, {x} = r − 1 with at most two decimals: 0.3 for ×1.3, 1 for ×2; below 0.1, three
+    significant digits with no trailing zeros since #240, so a small 무상증자's 0.023 reads "0.023", not "0.02"). It never says
     "1주가 …주로 나뉘었어요" for a bonus row; a split or merge keeps `rec.split` / `rec.merge`. The old app (`baepsae.html`) never
     reads `splits`, so it shows no line and no adjustment for a 무상증자 (as for every split). **To turn it off:** set
     `KR_BONUS_ROWS_ON = False` in `fetch_data.py` (a PR). New confirmations are then held in `bonus.held` (`off`) with their
@@ -4822,7 +4823,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     start after 2016-01-01, the years before its first row (880 stocks: mostly listings since 2016, but also a stock's KONEX years,
     since Daum has no KONEX, and any older rows Daum lacks; the tool names every one with its first day, `!! 다음 줄이 시작일 … 뒤에야
     시작하는 종목`, and the file's header gives the count); and everything the rule does not pair (above).
-    **Small 무상증자 the rule cannot see, measured (2026-12-09, not fixed: needs Jack, category 2):** a scan of every day since 2016
+    **Small 무상증자 the rule cannot see, measured (2026-12-09; Jack said yes on 12-13, answer 12b: now handled, see **Small 무상증자** below):** a scan of every day since 2016
     whose base fell with the share count flat, checked against DART's filing list, found 113 무상증자 in 46 stocks, each with a
     decision on DART, that no list has (this seed and the first included); a holding bought before one counts at the old share count
     with no line. 108 are inside the 10% band (a base drop of ×1.10 or less, `SHARE_SAME`): the yearly 2–5% issues of 유한양행, JW중외제약,
@@ -4842,6 +4843,79 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     2016-12-28 and 206640 2017-04-05 have a decision the API does not return (`unread`). The same lowered band on every stock (A to
     2023-10-18) also pairs 14 events outside the 113, among them two rights issues (017180 2020-05-14, 073640 2017-05-26) and a 주식배당 (115450 2022-12-28)
     inside the 2% band, so a widened rule needs a 무상증자 filing check when the seed is made and a band scaled to the ratio.
+    **Small 무상증자 (Jack's answer 12b, 2026-12-13: "yes, including the daily run").** The question, verbatim: "Small 무상증자 (10% or
+    less): may DART-confirmed ones become exact rows, so those holdings are converted? That means lowering the 10% line in three places
+    (the record loader, DART's three checks and the publish check's receipt rule), only for events with a 무상증자 filing on DART, and
+    changing two tests that pin it. 113 events; DART confirms 104 today. It would cover the daily run too, so new ones like 셀트리온
+    2025 convert as they happen." What changed: a candidate can carry `sm`, the receipt number of its own DART 무상증자 decision
+    (14 ASCII digits, dated from 200 days before its 권리락 to 30 days after its listing: `kr_bonus_sm_ok`). Only such a candidate is
+    judged with the new line, 1.5% (`KR_BONUS_SMALL_MOVE` = `validate_data.KR_BONUS_RC_SMALL_MOVE`), in the three places:
+    (1) the record loader: the market rule (`kr_bonus_market(move=…)` via `_kr_bonus_cand(sm=…)`), used by the new seed file, the
+    carried `pend` rows (a tenth column holds `sm`) and the daily run's filing-first path; (2) DART's three checks
+    (`kr_bonus_checks`): m must be over 1.015 instead of over 1.10. These checks always compare against a DART 무상증자 decision, so
+    the line is one number there; a candidate without `sm` still had to move over 10% in the market rule first, and px and shr still
+    hold m to ± 1%; (3) the gate's receipt rule (`kr_bonus_receipt_ok`, mirrored by `kr_bonus_rc_pass`): a 무상증자 receipt whose fifth
+    field is a DART receipt number is accepted with m over 1.015; one without (`-`) still needs over 1.10. The receipt matters to the
+    stopping "주식 분할 목록 (splits)" row only for a ratio that is not a clean fraction (46 of the 93 seed rows, e.g. ×1.02 or
+    ×1.0209218, accepted through `kr_bonus_exact`); a clean small ratio (×1.05 = 21:20, ×1.1, ×1.0625: 47 of the 93) passes that row
+    as a simple ratio with no receipt at all, as every clean ratio always has, so for those only the warn rows (the change row's "!!"
+    and "한국 주식 분할") look at the receipt (#240 review). **Unchanged:**
+    `SHARE_SAME` and `KR_BONUS_RC_MOVE` stay 0.10 and so does every rule that sees no filing: the market-only pairing
+    (`kr_bonus_pairs`, `kr_bonus_cands`), the 권리락 resets, the hold list's resets, the splits. 1.5%, not lower: px and shr hold m to
+    ± 1%, so an m of 1.0101 or less would match a day on which nothing moved (px = shr = 1); the smallest real values since 2016 are m
+    1.0194 (한미사이언스 2022-12) and a base ratio of 1.0182 (한미약품 2022-12). **The small seed** (`data/kr_bonus_seed_small.csv`,
+    header `…,n2,rcept_no`, 108 lines in 40 stocks, A from 2016-02-18 to 2026-03-12): made by `python tools/kr_bonus_seed.py --small
+    <receipts.csv> --cache <Daum cache> --out data/kr_bonus_seed_small.csv` from a list of (code, 권리락 day, listing day, receipt
+    number) taken from the 12-09 measurement above. The tool reads both days from Daum's rows exactly as the daily run does
+    (`kr_bonus_small_at`, the days anchored on the filing, so 028300 HLB 2020-06-05 and 234300 2021-12-27 pair with their bonus
+    listing, not the paid one) and writes the file only if every line reads back through the loader. **Counts reconciled:** the
+    12-09 research list has 120 small events in 48 stocks; the measurement above has 113 in 46. The 7 extra are the two JW 2021-12-29
+    events (001060 and 096760, filed as 유무상증자-plus-rights and so first sorted as "other"; DART returns a 무상증자 decision for
+    both) and 5 events of 014100 and 035200, which are not in today's list. Of the 113: 108 are inside the 10% band and 5 miss the 2%
+    pairing band (large ratios such as 232830 ×5; they need a person, unchanged). The seed has 106 of the 108 (the 2 `unread`, 001060
+    2016-12-28 and 206640 2017-04-05, have no decision the API returns) plus the 2 JW events = 108. 유한양행우 (000105) also had 8
+    small issues, but Daum never updates its share count, so neither the seed nor the daily run can build them; its holdings stay at
+    the old count with no line. **Offline proof** (2026-12-13, the published 12-11 data, the daily step with only the small seed, DART
+    answers from the 12-09 research cache plus 14 real calls): all 108 asked, 216 calls; 93 become rows (89 with τ ≤ 5%, the 2 HLB /
+    234300 bonus parts and the 2 JW events; e.g. 셀트리온 2025-06-09 ×1.04, 한미약품 and 한미사이언스 ×1.02 a year); 15 are held as
+    `tau` (τ over 5%: 유한양행's eight 2016–2023 issues at 6.8–7.9%, 삼일제약 2023-03-24, 보령 2020-12-29, 위즈코프 ×3, 프로텍 2019-07-05,
+    하이로닉 2023-02-03); their verdicts are cached and listed in `splitsKr.bonus.held` for a person, but they are not put on the hold
+    list (below), so holdings bought before them keep the old share count until a person checks them; none out, failed or waiting. On
+    the gate: every new row is accepted by the splits row (a simple ratio, or the exact receipt), the 무상증자 rows warn only
+    ("새 줄 정수 아닌 배율 93" on the change row, expected), the Korean splits row passes. **A small event is never put on the hold
+    list** — not while it waits (DART budget, a failed call, no match, a stock off today's list) and not when it is confirmed but held
+    for a person (`tau`, `rc`, `dup`): Jack's answer 12a "no" (don't leave these holdings out; they keep the old share count, as
+    before) is his later and narrower answer for small issues, so it wins over the 12-03 `bheld` rule here (session lead, 2026-12-14).
+    A big event's `tau` still goes to the hold list as `bheld` (Jack 12-03), unchanged. "Small" here means `kr_bonus_is_small`: `sm`
+    present and the old 10% market rule not met, so a 10–12% event found through its filing keeps the old hold behaviour. **New ones in the daily run** (`kr_bonus_scan`, inside the 무상증자 budget, before the bonus loop): the run reads
+    DART's list of every company's 주요사항보고서 (B001, no corp code, 100 a page) from 2 days before the last day it read
+    (`splitsKr.bonus.small.to`; 150 days back the first time) to today, in 10-day pieces, and reads each new 무상증자 or 유무상증자
+    decision of a listed company (not 종속회사, not withdrawn; a withdrawal deletes the company's earlier decision; a correction
+    replaces it). A decision with m ≤ 1.12 is written to `splitsKr.bonus.small.dec` [code, receipt no., record date, listing date]
+    (bigger ones are left to the market rule). Once the listing date has passed, the next run reads Daum's last 90 trading days of
+    that stock, finds the 권리락 day from the record date (`kr_bonus_small_day`) and builds the candidate (`kr_bonus_small_cands`,
+    no DART); from there it is an ordinary candidate (three checks, `pend` while waiting). A decision that still cannot be built 40
+    days after its listing date is dropped with a loud line naming it (the event then stays without a row, as before). The scan does
+    not write a decision it would drop (#240 review): one with m ≤ 1.015 (the three checks refuse it) or whose listing date is already
+    more than 40 days ago; it counts them (`small.tiny`, `small.old`) and names them in its log line, and such a later decision still
+    removes the company's earlier written one. When a later decision replaces an earlier written one for the same stock (a
+    correction), the log line names both receipt numbers. The mark moves only past a piece read in full; a failed call, a 9th page,
+    the per-run limit (min(무상증자 budget, 20)) or the 무상증자 time cap stops it there (logged, next run resumes). **Budget and time
+    (#240 review):** the scan runs before the bonus loop, so it keeps up while the seeds use the whole budget for some weeks after
+    the merge; on a day `kr_bonus_day_cap` cuts the budget (DART calls over 10,000 that day), the scan gets at most a fifth of the
+    cut budget (`KR_BONUS_SCAN_CUT_SHARE`; under 5 calls it rests, logged) and the big events get the rest. Its time counts inside
+    the 무상증자 time cap of 600 seconds: it stops when the cap is reached, and the bonus loop gets only what is left. **Calls:** a normal day about 1–2 list pages a run plus one read per new decision (about 25 B001 filings a day
+    market-wide, a few 무상증자 a week), then about 2 per candidate in the bonus loop; a catch-up after a long gap or a lost state
+    reads 150 days in about 16 pieces (1–3 pages each), so up to 20 calls a run for 2–4 runs. The first runs after the merge also ask
+    the 108 seed events (about 216 calls: about 3 runs of the 100-call budget, after today's candidates and the first seed, before
+    the 2016 seed). **The gate** warns (never fails) when `splitsKr.bonus.small` is malformed or its last-read day (or, before the
+    first full piece, the day the state was first written) is more than 7 days old (`KR_BONUS_SMALL_STALE`). **On 12-13** the scan
+    of 12-02 to 12-12 (9 calls) found 024850 ×1.05 (record date 2026-12-18, listing 2027-01-08) and 348210 ×1.0975, whose filing gives
+    a record date of 2026-01-04 for a 2027-01-27 listing (likely a typo in the filing): it cannot be built and will be dropped loudly
+    40 days after 2027-01-27 (a person should look). **Not covered:** a 무상증자 of 1.5% or less; 유한양행우 (above); KONEX stocks (the
+    scan skips them: Daum has no KONEX rows to build from); a decision filed
+    while the scan was stopped for more than 150 days; a stock not in today's list when its decision is filed (the scan keeps only
+    listed companies).
     **Rerunning the tool** (only when the rule changes; a changed file is its own PR with the counts): `python tools/kr_bonus_seed.py
     --data <the newest publish's data.json> <earlier publishes' data.json …> --cache <a folder outside the checkout> --end 2023-10-18
     --out data/kr_bonus_seed_2016.csv` (`--start` defaults to 2016-01-01; the first `--data` is the one the header and log compare
@@ -4854,8 +4928,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     cap, every stock whose rows start late, and every unpaired reset or share jump (`kr_bonus_miss_log`). The file is written only
     after it reads back through `load_kr_bonus_seed` unchanged.
 - **Not handled (known limits):** 주식배당 (a stock dividend: its 배당락 and listing are months apart and it has no 무상증자 filing),
-  and a 무상증자 of 10% or less (0.1주 a share: inside the pipeline's same-count band, like everywhere else), so a record from before
-  one still reads at the old count; a 무상증자 during a trading halt, whose base and share count move on the same day (#186's split
+  and a 무상증자 of 10% or less without a DART decision, or of 1.5% or less (since 12b, 2026-12-13, one with a decision is a row: above),
+  so a record from before one still reads at the old count; a 무상증자 during a trading halt, whose base and share count move on the same day (#186's split
   rule takes it, finds no split decision and blanks it with Jack's line); a 무상증자 whose listing comes more than 39 trading days
   after its 권리락 is found only by the seed (Daum reads 40 rows); between A and B no row exists yet (above, Q8c); a 무상증자 held
   as `tau` (대한제강) until a person checks it (and no path yet to publish it after the check: above, N6) or as `rc` / `dup`.
