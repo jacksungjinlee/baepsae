@@ -14,11 +14,11 @@ const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 // A ratio as the approved lines write it: "2", "1.5", "0.3" (no trailing zeros), at most two decimals ("0.66" for 0.6616554).
-// Below 0.1 (a small 무상증자 or 주식배당's x: 0.025, 0.0644504), three significant digits instead ("0.025", "0.0645"), so a small x is
-// never rounded to a different number of shares ("0.03" for 0.025). From 0.1 up, byte for byte as before.
+// Below 0.1 (a small 무상증자's {x}, #240 review: two decimals showed 0.023 as "0.02"; also a 주식배당's x, 12c: 0.025, 0.0644504): three
+// significant digits, no trailing zeros ("0.0217" for 0.0217391, "0.05", "0.0175"). Every value of 0.1 or more reads exactly as before.
 export const ratioText = (r) => {
-  const v = Number(r);
-  return v > 0 && v < 0.1 ? v.toLocaleString("ko-KR", { maximumSignificantDigits: 3 }) : v.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+  const n = Number(r);
+  return n > 0 && n < 0.1 ? n.toLocaleString("ko-KR", { maximumSignificantDigits: 3 }) : n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 };
 
 // data.json splitsKr.rows receipts of a 무상증자: [{ t, date, r }]. Rows of another kind, or not of the receipt's shape, are left out

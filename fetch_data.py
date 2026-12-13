@@ -4288,8 +4288,8 @@ def kr_d1_split(cur_df, sessions, ok_prev, d1, no_trade, base_ok=None):
 # 사고 (시험 실행 44783218618 · 11-21 02:33 KST): 11-17 ~ 19 는 2차 출처(다음 × 야후)로 발행했고 (11-20 06:40 발행 · pxDate 11-19), 캐시에
 # 11-20 최종본(23:23 KST 커밋)이 생겨 11-20 은 1차 출처 날이 됐어요. 그런데 11-17 ~ 19 파일의 마지막 커밋은 모두 장 마감 전 (11-19 14:52 ·
 # 수능일 마감 16:30) 이라 직전 거래일 파일을 쓸 수 없어 → d1 0.0% · 필수 종목 d1 실패 → 발행이 멈췄어요 (다음 날 06:40 발행도 같았을 거예요).
-# 이제: 오늘 최종본의 KRX 기준가 (Close − Changes · kr_ref_links 와 같은 관계) 가 지난 발행본(data.json · 관문이 git show HEAD 로 읽는 것과
-# 같은 파일)의 그날 종가와 원 단위까지 같은 종목만 d1 = 오늘 공식 종가 ÷ 그 종가 − 1 (Jack 규칙 3: 두 독립 출처 — KRX 의 기준가와 우리가
+# 이제: 오늘 최종본의 KRX 기준가 (Close − Changes · kr_ref_links 와 같은 관계) 가 지난 발행본(data.json · v17.6 3b 부터 data 브랜치 끝 ·
+# 관문이 --prev-ref 로 읽는 것과 같은 파일)의 그날 종가와 원 단위까지 같은 종목만 d1 = 오늘 공식 종가 ÷ 그 종가 − 1 (Jack 규칙 3: 두 독립 출처 — KRX 의 기준가와 우리가
 # 두 출처로 확인해 발행한 종가). 지난 발행본의 pxDate 가 직전 거래일(KOSPI)일 때만 · 그 종목의 값이 그날 확인된 종가일 때만 (자기 가격 날짜
 # pxd 가 있는 행 · 거래 없음 행은 아니에요). 다르면 (KRX 가 기준가를 새로 정한 날 · 잘못) · 지난 발행본에 없으면 · 오늘 파일에 기준가가 없으면
 # d1 은 빈 칸 (d1Why prev — 직전 거래일 파일을 쓸 수 없음) 이고 까닭(D1_BASE_WHY)은 로그와 data.json d1Base 에 수와 예로 남아요. 추측하지 않아요.
@@ -17318,6 +17318,26 @@ SPLIT_OVERRIDES = {
     ("CBSH", "2019-12-02"): (1.05, "5% 주식배당 (기준일 2019-12-03 · 지급 12-18 · 회사 발표) — 야후에 없음"),
     ("CBSH", "2022-12-01"): (1.05, "5% 주식배당 (기준일 2022-12-02 · 지급 12-16 · 회사 발표 · FY2022 10-K) — 야후에 없음"),
     ("CBSH", "2023-12-01"): (1.05, "5% 주식배당 (기준일 2023-12-04 · 지급 12-19 · 회사 발표) — 야후에 없음"),
+    # 2026-12-13 (Jack 답 · 12-09 질문 7 · 12-10 질문 13 · 14 "엘앤케이바이오 yes, after your check"): 한국 시드 (data/kr_splits_seed.csv) 의 깨끗한
+    # 배율이 주주의 배율이 아닌 사건 — 주주의 주식 수는 그대로예요. 배율 None 이라 그 사건을 DART 에 묻지 않고 · 줄로 싣지 않고 · nofile 과 보유 종목
+    # 빼기 목록 (splitsKr.hold) 에서 빼요 (kr_splits_fields · kr_hold_rows 의 'fixed'). 사람이 DART 공시로 확인한 것만 (RUNBOOK 'The hold list').
+    # 197140 은 KR_HOLD_NO_EFFECT 에도 있어요 (2026-12-14 리뷰): 그 표는 보유 종목 빼기 목록만 고쳐요. 시드의 줄이 깨끗한 배율 (kr_split_market_whole
+    # 9/8) 이라 DART 가 nodoc 으로 판정하면 nofile 에 들어가 2.0 이 다시 빼니, 156100 과 같은 길로 여기서도 빼요. 이 글은 data.json splitsInfo.fixed
+    # 에 그대로 실려요 (관문의 글자 확인: nan · None · null · undefined 를 쓰지 않아요)
+    ("005070", "2018-05-16"): (None, "코스모신소재: 같은 이사회 (2018-02-12) 의 5:1 주식병합 (주요사항보고서(감자결정) 20180212000262 · 무상감자 · "
+                                     "18,547,968 → 3,709,593주 · 신주상장예정일 2018-05-16) 과 1:5 주식분할 (주식분할결정 20180212800559 · 액면 5,000 → "
+                                     "1,000원 · 3,709,593 → 18,547,965주 · 신주권상장예정일 2018-05-16) · 거래정지 2018-04-18 ~ 05-15 — 주주의 주식 수는 그대로 "
+                                     "(5주가 안 되는 몫만 현금) · 시드의 ×5/4 (상장주식수 16,277,968 → 19,147,965 · 두 결정 밖의 전환 주식도 함께 상장) 는 주주의 "
+                                     "배율이 아니에요 · DART 원문 2026-12-09"),
+    ("156100", "2016-11-30"): (None, "엘앤케이바이오 코넥스 → 코스닥 이전상장 · 일반공모 1,053,690주 · 1주당 15,000원 (증권발행실적보고서 20161125000415 · "
+                                     "코넥스 상장폐지결정 (코스닥시장 이전상장) 20161125600475) — 주주의 주식 수는 그대로 · 상장주식수 8,872,672 → 9,926,362 "
+                                     "(+1,053,690 = 공모 주식 수) · 기준가 15,750원 (공모가의 105%) 이 우연히 시드의 ×9/8 에 맞았어요 · 야후 분할 기록 없음 · "
+                                     "2016-11 ~ 2026-12 DART 주요사항보고서 목록 (B) 에 무상증자 · 감자 결정 없음 (유상증자 · 전환사채만) · 거래소 공시 목록 (I) "
+                                     "2016-11-01 ~ 2026-12-13 236건에 주식분할결정 · 주식병합결정 · 주식배당결정 없음 · DART 2026-12-13 · 12-14"),
+    ("197140", "2018-09-07"): (None, "디지캡 코넥스 → 코스닥 이전상장 · 일반공모 360,000주 (유상증자결정 [기재정정] 20180827000098 · 증권발행실적보고서 "
+                                     "20180903000246 · 코넥스 상장폐지결정 20180831600741) — 주주의 주식 수는 그대로 · 상장주식수 3,153,581 → 3,531,115 "
+                                     "(공모 360,000주 = 늘어난 주식의 95%) · 앞날 종가 15,000원 → 기준가 13,250원 이 우연히 시드의 ×9/8 에 맞았어요 · "
+                                     "KR_HOLD_NO_EFFECT 의 같은 줄과 같은 근거 · 다음 일별 시세 2026-12-09"),
 }
 # FERG 2018-06-11 18:19 병합은 넣지 않아요: 그때 미국에서 거래되던 것은 NYSE 주식(2021-03-08 부터)과 다른 증권(OTC ADR · 2021-03-08 종료)이라
 # 미국 FERG 기록이 그 전 날짜일 수 없어요 (야후 값도 깨끗하지 않아 원래 빠져요). GMAB 2018-05-01 5:1 (야후 · 시드)은 둬요: Nasdaq ADS(2019-07-18)는
@@ -17931,7 +17951,7 @@ KR_SPLIT_OVERRIDES = {
     # 유상소각 — 자기주식을 뺀 모든 주식의 21.15% 를 1주당 2,300원에 사들여 없앴어요: 주주의 주식 수 ×0.788492 과 현금 · 목록의 4/5 는 그 배율이 아니에요 ·
     # 감자결정 20170627000260 · [기재정정] 20180131000086 · 야후 0.7885:1) · 엘앤케이바이오 156100 2016-11-30 (코넥스 → 코스닥 이전상장 공모 1,053,690주 ·
     # 1주당 15,000원 — 주주의 주식 수는 그대로 · 기준가 15,750원 = 공모가의 105% 가 우연히 9/8 에 맞았어요 · 상장폐지결정(코스닥시장 이전상장)
-    # 20161125600475 · 증권발행실적보고서 20161125000415 · 야후 분할 기록 없음).
+    # 20161125600475 · 증권발행실적보고서 20161125000415 · 야후 분할 기록 없음 · 2026-12-13 Jack 의 답으로 SPLIT_OVERRIDES 의 None 줄이 nofile 에서 빼요).
     ("900300", "2026-06-24"): (0.02, "오가닉티코스메틱 50:1 주식병합 (홍콩 법인 · 무액면 주식 · '기업가치가 유지되는 주식병합'): 주식병합결정 접수 "
                                      "20260408901232 · [기재정정] 20260421900707 (일정) · [기재정정] 20260423900849 (OpenDART 원문 · 제3자배정 유상증자 "
                                      "뒤 보통주식 389,004,876 → 7,780,097) · 2026-04-30 정기주주총회 가결 (20260430901009 · 50:1) · 모든 주주 50주 → 1주 "
@@ -17984,6 +18004,34 @@ KR_SPLIT_OVERRIDES = {
                                     "152,504,725 · 2016-01-15 임시주주총회 가결 (20160115900360) · 주권매매거래정지해제 20160229900951 · 시세: 거래정지 전 "
                                     "종가 4,115원 → 기준가 823원 (÷ 5.000) · 상장주식수 31,030,045 → 155,150,225 = ×5.000 (결정 뒤 제3자배정 유상증자 "
                                     "529,100주 · 20151228900650 · 도 같은 5배)"),
+    # 2026-12-13 (같은 절차 · 같은 근거 · 넷째 묶음 · Jack 2026-12-13 "keep confirming them from the filings under the 11-27 procedure"): 12-11 과 12-12
+    # 발행본의 DART 켠 실행이 nofile 에 새로 넣은 5건 (그 전 발행본에서는 DART 확인을 기다리던 사건 · splitsKr.hold 'wait'). 2026-12-13 에 같은 방법으로
+    # 봤어요 (결정 원문 · 다음 일별 시세 · 야후의 분할 기록): 5건 모두 주주마다 같은 배율로 주식 수가 바뀐 사건이에요. 그중 4건을 여기에 넣어요.
+    # 나노 187790 2018-03-06 (같은 날 상장한 5:1 주식병합과 1주당 1주 무상증자 · 주주마다 ×2/5) 은 넣지 않았어요 (2026-12-14): 한 줄이면 2.0 이
+    # '주식 2.5주가 1주로 합쳐졌어요' 라고 써서 일어난 일과 달라요. 문구를 Jack 에게 묻는 동안 nofile 에 남겨요 (확인한 근거는 RUNBOOK
+    # 'Korean stock splits' 의 넷째 묶음). 넷 다 3년 시계열 밖이라 숫자 비움 (spNo) 과는 상관없어요.
+    ("000440", "2018-12-06"): (5.0, "중앙에너비스 5:1 액면분할: 주식분할결정 접수 20180907900543 (OpenDART 원문 · 신주권상장예정일 2018-12-06) · [기재정정] "
+                                    "20181030900833 (원문 014 · DART 웹 뷰어 · 오기정정: 명의개서정지기간 2018-12-04 ~ 12-10 → 12-05 ~ 12-11 만 고침 · "
+                                    "신주권상장예정일 2018-12-06 그대로) 1주당 가액 2,500원 → 500원 · 보통주식 1,245,426 → 6,227,130 · 2018-10-30 "
+                                    "임시주주총회 가결 (20181030900411) · 주권매매거래정지해제 20181205900647 (2018-12-06) · 시세: 거래정지 전 종가 44,200원 → "
+                                    "기준가 8,840원 (÷ 5.000) · 상장주식수 ×5.000"),
+    ("065530", "2018-05-08"): (10.0, "와이어블 (당시 한국전파기지국) 10:1 액면분할: 주식분할결정 접수 20180306900430 (OpenDART 원문 · 신주권상장예정일 "
+                                     "2018-05-25) · [기재정정] 20180330902101 (원문 014 · DART 웹 뷰어 · 신주권상장예정일 2018-05-25 → 2018-05-08 로 정정 · "
+                                     "매매거래정지 2018-05-02 ~ 05-04) · [첨부정정] 20180330902182 (원문 014 · 일정 변경 이사회 의사록만 붙임) 1주당 가액 "
+                                     "5,000원 → 500원 · 보통주식 5,286,000 → 52,860,000 · 2018-03-30 정기주주총회 가결 (20180330902192) · "
+                                     "주권매매거래정지해제 20180504900453 (2018-05-08) · 시세: 거래정지 전 종가 30,800원 → 기준가 3,080원 (÷ 10.000) · "
+                                     "상장주식수 ×10.000"),
+    ("001020", "2017-09-27"): (0.1, "페이퍼코리아 10:1 무상감자 (주식병합): 주요사항보고서(감자결정) 접수 20170705000398 (OpenDART 원문 · 정정 없음 · "
+                                    "감자방법 '10 대 1 무상감자 (주식병합)' · 감자비율 보통주 90% · 1주 미만은 현금) 보통주식 224,367,057 → 22,436,706 · "
+                                    "감자기준일 2017-09-14 · 신주상장예정일 2017-09-27 · 2017-08-14 임시주주총회 가결 (20170814800611) · 최대주주 "
+                                    "(주)버추얼텍 외 1인 36,716,270주 (대량보유 20170728000416) → 3,671,627주 (최대주주변경 20171011800106 의 변경 전 "
+                                    "줄) = ×0.1 로 대주주도 같은 배율 (자동 판정 cr 은 감자방법의 '10 대 1' 을 읽지 못한 것) · 같은 날 결정한 주주배정 "
+                                    "유상증자 (20170705000408 · 2017-12-28 상장) 는 청약한 주주만 주식이 늘어 이 줄과 상관없어요 · 시세: 거래정지 전 종가 302원 → "
+                                    "기준가 2,630원 (동시호가 · 앞날 종가 ÷ 기준가 0.1148 = 배율의 1.15배) · 상장주식수 ×0.10000"),
+    ("002760", "2017-05-11"): (5.0, "보락 5:1 액면분할: 주식분할결정 접수 20170209800277 (OpenDART 원문 · 신주권상장예정일 2017-05-10) · [기재정정] "
+                                    "20170410800252 (원문 014 · DART 웹 뷰어 · 신주권상장예정일 2017-05-10 → 2017-05-11 로 정정: 5월 9일 대통령 선거일) "
+                                    "1주당 가액 1,000원 → 200원 · 보통주식 11,980,000 → 59,900,000 · 2017-03-24 정기주주총회 가결 (정관 변경 · "
+                                    "20170324800141) · 시세: 거래정지 전 종가 6,590원 → 기준가 1,320원 (÷ 4.992) · 상장주식수 ×5.000"),
 }
 # 고정 줄의 세 확인 근거 (2026-11-27 Jack 답 4: "the filing text is cross-checked against the change in share count and the price jump on the
 # effective date"): 시세 = 다음(Daum) 일별 시세의 수정하지 않은 값 (시드 data/kr_splits_seed.csv 의 그 줄과 같아요) · close 앞 거래일(5월 3일) 공식
@@ -18060,6 +18108,15 @@ KR_SPLIT_OVERRIDE_EVIDENCE = {
     ("052420", "2018-02-27"): {"close": 669.0, "base": 5210.0, "sa": 205359736.0, "sb": 29365449.0, "dl": "2018-02-27", "rc": "20180109000279",
                                "r": 1 / 7, "doc": "copy"},
     ("049180", "2016-03-04"): {"close": 4115.0, "base": 823.0, "sa": 31030045.0, "sb": 155150225.0, "dl": "2016-03-04", "rc": "20151214900653",
+                               "r": 5.0, "doc": "copy"},
+    # 2026-12-13 (넷째 묶음): 사람이 2026-12-13 에 확인한 4줄 (위 근거 글 · 숫자는 시드의 그 줄과 같아요 · rc 는 정정 후 값을 담은 마지막 결정)
+    ("000440", "2018-12-06"): {"close": 44200.0, "base": 8840.0, "sa": 1245426.0, "sb": 6227130.0, "dl": "2018-12-06", "rc": "20181030900833",
+                               "r": 5.0, "doc": "copy"},
+    ("065530", "2018-05-08"): {"close": 30800.0, "base": 3080.0, "sa": 5286000.0, "sb": 52860000.0, "dl": "2018-05-08", "rc": "20180330902101",
+                               "r": 10.0, "doc": "copy"},
+    ("001020", "2017-09-27"): {"close": 302.0, "base": 2630.0, "sa": 224367057.0, "sb": 22436706.0, "dl": "2017-09-27", "rc": "20170705000398",
+                               "r": 0.1, "doc": "copy"},
+    ("002760", "2017-05-11"): {"close": 6590.0, "base": 1320.0, "sa": 11980000.0, "sb": 59900000.0, "dl": "2017-05-11", "rc": "20170410800252",
                                "r": 5.0, "doc": "copy"},
 }
 # data.json 에 싣는 까닭 부호 (글이 아니라 부호만 — 자세한 글은 로그에만)
@@ -18775,6 +18832,8 @@ KR_BONUS_SCAN_BACK = 150        # 처음 (적어 둔 날이 없을 때) 이 날�
 KR_BONUS_SCAN_DAYS = 10         # 공시 목록을 이 날수씩 끊어 읽어요 (한 토막을 다 읽어야 적어 둔 날을 옮겨요)
 KR_BONUS_SCAN_OVERLAP = 2       # 지난번 읽은 끝 앞 이 날수부터 다시 (늦게 목록에 오른 공시 · 같은 공시는 다시 읽지 않아요: seen)
 KR_BONUS_SCAN_MAX = 20          # 공시 찾기의 실행당 DART 호출 상한 (무상증자 한도 KR_BONUS_DART_PER_RUN 안 · 보통 날은 1 ~ 2회 · 처음은 약 3 실행)
+KR_BONUS_SCAN_CUT_SHARE = 5     # #240 리뷰 NIT 2: 오늘 DART 호출이 많아 무상증자 한도가 줄어든 날 (kr_bonus_day_cap) 은 공시 찾기가 그 한도의 1/5 까지만
+                                # (큰 무상증자 확인이 먼저 · 줄어든 한도가 5 보다 작으면 공시 찾기는 쉬어요) · 시간은 무상증자의 KR_BONUS_DART_MAX_SEC 안에서 같이 세요
 KR_BONUS_SCAN_PAGES = 8         # 한 토막의 목록 쪽 수 상한 (100건짜리 · 10일은 보통 약 3쪽) — 넘으면 크게 남기고 멈춰요 (다음 실행에 다시)
 KR_BONUS_SCAN_STALE = KR_BONUS_SMALL_STALE     # 7: 적어 둔 날이 이 날수보다 오래면 크게 · 관문이 경고해요 (새 작은 무상증자를 놓치고 있어요 · 같은 수)
 KR_BONUS_SMALL_KEEP = 40        # 적어 둔 결정은 상장예정일 뒤 이 날수까지 두 날을 찾아요 (못 찾으면 크게 남기고 버려요 · 그 사건은 예전처럼 줄 없음)
@@ -19290,7 +19349,7 @@ def kr_bonus_small_out(st, rec, today=None):
     since = st.get("since") or (today.isoformat() if isinstance(today, dt.date) else None)
     out = {"to": st.get("to"), "since": since, "dec": sorted([list(x) for x in st.get("dec") or []], key=lambda x: (x[3], x[0], x[1])),
            "seen": sorted(set(st.get("seen") or []))[-KR_BONUS_SMALL_SEEN:]}
-    for k in ("calls", "pages", "filings", "found", "big", "unread", "built", "wait", "gone"):
+    for k in ("calls", "pages", "filings", "found", "big", "unread", "tiny", "old", "built", "wait", "gone"):
         v = (rec or {}).get(k)
         if isinstance(v, int) and not isinstance(v, bool):
             out[k] = v
@@ -19353,7 +19412,7 @@ def kr_bonus_small_cands(st, until, today, fetch=None, clock=time.monotonic, sec
     return out, keep, dict(n)
 
 
-def kr_bonus_scan(client, corp_of, today, st, cap):
+def kr_bonus_scan(client, corp_of, today, st, cap, clock=None, t0=None, max_sec=None):
     """새 작은 무상증자를 공시부터 찾아요 (2026-12-13 Jack 답 12b "including the daily run": 작은 무상증자는 시세의 10% 규칙에 걸리지 않아요) →
     (쓴 DART 호출, 새 상태 {to, dec, seen}, 기록 {calls, pages, filings, found, big, unread, note}).
     모든 회사의 주요사항보고서 (B001) 목록 (list.json · 기업코드 없이) 을 적어 둔 날 st["to"] 의 KR_BONUS_SCAN_OVERLAP 일 앞부터 (없으면 · 너무 오래면
@@ -19364,7 +19423,12 @@ def kr_bonus_scan(client, corp_of, today, st, cap):
     정정 공시 · 철회 공시는 그 회사의 앞 결정을 지워요). 큰 결정은 시세 쪽 규칙 (kr_bonus_pairs) 이 찾아요.
     한 토막을 다 읽어야 to 를 옮겨요 (그 토막의 끝 · 오늘이면 어제 — 오늘 늦게 오른 공시를 다음 실행이 다시 봐요). 호출은 min(cap, KR_BONUS_SCAN_MAX)
     까지 (무상증자 한도 안 · 부르는 쪽이 쓴 호출을 무상증자 루프에 넘겨요). 연결 실패 · 상태 000 · 013 이 아님 · 쪽 상한 · 한도면 그 토막에서 멈춰요
-    (판정이 아니에요 · 다음 실행에 그 토막부터). DART 가 결정을 주지 않은 공시 (013 · 칸을 읽지 못함) 는 읽은 것으로 두고 크게 남겨요."""
+    (판정이 아니에요 · 다음 실행에 그 토막부터). DART 가 결정을 주지 않은 공시 (013 · 칸을 읽지 못함) 는 읽은 것으로 두고 크게 남겨요.
+    #240 리뷰: max_sec 가 있으면 t0 (clock 의 초 · 무상증자 시간 상한을 세기 시작한 때) 부터 max_sec 초가 지나면 그 토막에서 멈춰요 (NIT 2 · 한도와 같아요).
+    적지 않는 결정 (NIT 4 · 세어 남겨요 · 다음 실행에 '버림' 으로 크게 남지 않게): m 이 1 + KR_BONUS_SMALL_MOVE 이하 (세 확인이 받지 않아요) · 상장예정일
+    뒤 KR_BONUS_SMALL_KEEP 일이 이미 지남 (kr_bonus_small_cands 가 버려요). 그런 늦은 결정도 같은 종목의 앞 결정은 지워요. 앞 결정을 바꾸면 남겨요 (NIT 3)."""
+    clock = clock or time.monotonic
+    t0 = clock() if t0 is None else t0
     to = st.get("to")
     seen = set(st.get("seen") or [])
     dec = [list(x) for x in st.get("dec") or []]
@@ -19374,13 +19438,25 @@ def kr_bonus_scan(client, corp_of, today, st, cap):
     n0 = sum(client.status.values())
     used = lambda: sum(client.status.values()) - n0          # noqa: E731
     rec = collections.Counter()
-    note, found, unread = None, [], []
+    note, found, unread, skipped, swapped = None, [], [], [], []
+    late = lambda: max_sec is not None and clock() - t0 > max_sec          # noqa: E731
+
+    def drop_older(code, rc, why):
+        nonlocal dec
+        old = [x for x in dec if x[0] == code and x[1] < rc]
+        if old:
+            dec = [x for x in dec if x not in old]
+            swapped.extend(f"{code} {x[1]} → {rc}{why}" for x in old)
+
     while a <= today and note is None:
         b = min(a + dt.timedelta(days=KR_BONUS_SCAN_DAYS - 1), today)
         rows = []
         for page in range(1, KR_BONUS_SCAN_PAGES + 1):
             if used() + 1 > limit:
                 note = "limit"
+                break
+            if late():
+                note = "time"
                 break
             j = client.get("list.json", {"bgn_de": a.strftime("%Y%m%d"), "end_de": b.strftime("%Y%m%d"), "pblntf_ty": "B", "pblntf_detail_ty": "B001",
                                          "page_no": str(page), "page_count": "100"})
@@ -19426,6 +19502,9 @@ def kr_bonus_scan(client, corp_of, today, st, cap):
             if used() + 1 > limit:
                 note = "limit"
                 break
+            if late():
+                note = "time"
+                break
             ep = {"fric": "fricDecsn.json", "pifric": "pifricDecsn.json"}[kind]
             j = client.get(ep, {"corp_code": corp, "bgn_de": rc[:8], "end_de": rc[:8]})
             st_ = str(j.get("status")) if j else None
@@ -19446,7 +19525,14 @@ def kr_bonus_scan(client, corp_of, today, st, cap):
                         continue
                     if any(x[0] == code and x[1] > e["rc"] for x in dec):
                         continue                               # 이미 더 늦은 결정 (정정본) 을 적어 뒀어요
-                    dec = [x for x in dec if not (x[0] == code and x[1] <= e["rc"])] + [[code, e["rc"], e["dr"], e["dl"]]]
+                    gone_d = _kr_day(e["dl"]) and (today - dt.date.fromisoformat(e["dl"])).days > KR_BONUS_SMALL_KEEP
+                    if m <= 1 + KR_BONUS_SMALL_MOVE + 1e-9 or gone_d:
+                        rec["tiny" if m <= 1 + KR_BONUS_SMALL_MOVE + 1e-9 else "old"] += 1
+                        skipped.append(f"{code} ×{m:.4f} 상장 {e['dl']} ({e['rc']})")
+                        drop_older(code, e["rc"], " (늦은 결정은 적지 않아요)")
+                        continue
+                    drop_older(code, e["rc"], "")
+                    dec = [x for x in dec if not (x[0] == code and x[1] == e["rc"])] + [[code, e["rc"], e["dr"], e["dl"]]]
                     found.append(f"{code} ×{m:.4f} 기준일 {e['dr']} 상장 {e['dl']} ({e['rc']})")
             if not got:
                 unread.append(f"{corp} {rc} ({'013' if st_ == '013' else '이 공시의 결정을 읽지 못함'})")
@@ -19458,11 +19544,15 @@ def kr_bonus_scan(client, corp_of, today, st, cap):
     seen = sorted(x for x in seen if x[:8] >= keep_from)[-KR_BONUS_SMALL_SEEN:]
     calls = used()
     out = {"calls": calls, "pages": rec["pages"], "filings": rec["filings"], "found": len(found), "big": rec["big"], "unread": len(unread),
-           "note": {"limit": f"이 실행의 한도 {limit}회"}.get(note, note)}
+           "tiny": rec["tiny"], "old": rec["old"],
+           "note": {"limit": f"이 실행의 한도 {limit}회", "time": f"무상증자 시간 상한 {max_sec}초"}.get(note, note)}
     stale = to is None or (today - dt.date.fromisoformat(to)).days > KR_BONUS_SCAN_STALE
     log(f"{'  !! ' if note and note != 'limit' or unread or stale else '· '}한국 무상증자 (작은 · 공시 찾기): 주요사항보고서 목록 {rec['pages']:,}쪽 · 무상증자 결정 "
         f"{rec['filings']:,}건 읽음 → 작은 것 {len(found):,} (큰 것 {rec['big']:,} 은 시세 쪽이 찾아요) · DART {calls:,}회 (무상증자 한도 안 · 상한 {limit}) · "
         f"읽은 끝 {to or '없음'}" + (f" · 멈춤: {out['note']} (다음 실행에 그 토막부터)" if note else "")
+        + (f" · 적지 않은 결정 {len(skipped)} (1.5% 이하 {rec['tiny']} · 상장 뒤 {KR_BONUS_SMALL_KEEP}일 지남 {rec['old']} — 이 사건은 예전처럼 줄 없이 옛 주식 수): "
+           + ", ".join(skipped[:KR_SPLIT_SHOW]) if skipped else "")
+        + (f" · 같은 종목의 앞 결정을 더 늦은 결정으로 바꿈 {len(swapped)}: " + ", ".join(swapped[:KR_SPLIT_SHOW]) if swapped else "")
         + (f" · 적어 둔 결정 {len(dec):,}" if dec else "") + (": " + ", ".join(found[:KR_SPLIT_SHOW]) if found else "")
         + (f" · 결정을 읽지 못한 공시 {len(unread)} (사람이 보세요): " + ", ".join(unread[:KR_SPLIT_SHOW]) if unread else "")
         + (f" · 읽은 끝이 {KR_BONUS_SCAN_STALE}일보다 오래예요 — 새 작은 무상증자를 놓칠 수 있어요" if stale else ""))
@@ -20681,7 +20771,10 @@ KR_HOLD_MANUAL = {
 # (유상증자결정 일반공모 piicDecsn · 증권발행실적보고서 · 코넥스 상장폐지결정 (코스닥시장 이전상장)) 와 다음 일별 시세로 확인한 것만: (코드, 날짜) →
 # (상장주식수 전, 후, 공모 신주 수, 근거). kr_hold_no_effect_ok 가 그 상수끼리 맞는지 봐요 (전 주식 수 = DART 의 증자 전 발행주식총수 · 공모 신주가 늘어난
 # 주식의 90% 넘게 — 나머지는 상장주선인 몫 · 전환 등): 맞지 않는 줄은 빼지 않고 크게 남겨요 (보유 종목을 빼는 쪽이 안전해요). 이 표는 보유 종목 빼기
-# 목록에서만 빼요 (out · nofile 은 그대로). 확인하지 못한 사건은 넣지 않아요 (005070 2018-05-16 등 — 목록에 남아요 · RUNBOOK 'The hold list').
+# 목록에서만 빼요 (out · nofile 은 그대로). 확인하지 못한 사건은 넣지 않아요 (목록에 남아요 · RUNBOOK 'The hold list'). 공모가 아닌 근거로 주주의 주식
+# 수가 그대로인 사건 (같은 날 병합 + 분할 005070 2018-05-16) 과 nofile 의 사건 (156100 2016-11-30) 은 SPLIT_OVERRIDES 의 None 줄로 빼요 (2026-12-13).
+# 이 표의 줄이 시드의 깨끗한 배율 (kr_split_market_whole 이 None 이 아님) 이면 DART 의 nodoc 판정이 그 사건을 nofile 에 넣으니 (이 표는 nofile 을 고치지
+# 않아요) SPLIT_OVERRIDES 의 None 줄도 함께 둬요: 197140 2018-09-07 (2026-12-14 리뷰 · tests/test_kr_hold_odd.py 가 모든 줄을 봐요).
 KR_HOLD_NO_EFFECT = {
     ("126340", "2020-09-23"): (4253300.0, 4871300.0, 600000.0,
                                "비나텍 코넥스 → 코스닥 이전상장 · 일반공모 600,000주 (DART 유상증자결정 20200910000476 · 증권발행실적보고서 20200917000084 · "
@@ -20708,6 +20801,36 @@ KR_HOLD_NO_EFFECT = {
                                "20200723000256 · 코넥스 상장폐지결정 (코스닥시장 이전상장) 20200723600372 · 나머지 117,000주는 전환 등 — 전환청구권행사 "
                                "20200731900535) · 상장주식수 6,896,300 → 9,353,300 · 기준가 18,200원 (종가 21,000 − 전일 대비 2,800) · 거래량 21,601 → "
                                "11,870,466 · 다음 일별 시세 2026-12-09"),
+    # 2026-12-09 (보유 종목 빼기 목록의 odd 감사): 시드 후보 중 wait 로 남은 코넥스 → 코스닥 이전상장 일곱 (같은 근거 · DART 를 다시 물었어요) ·
+    # Jack 2026-12-13 답 (12-10 질문 13 "KONEX→KOSDAQ (7 stocks) yes") 으로 더했어요
+    ("063760", "2017-04-06"): (4015500.0, 4839500.0, 800000.0,
+                               "이엘피 코넥스 → 코스닥 이전상장 · 일반공모 800,000주 (DART 유상증자결정 [기재정정] 20170327000512 · 증권발행실적보고서 "
+                               "20170403000548 · 코넥스 상장폐지결정 20170331604606) · 상장주식수 4,015,500 → 4,839,500 · 기준가 22,000원 (종가 22,400 − 전일 "
+                               "대비 400) · 거래량 2,249 → 1,593,376 · 다음 일별 시세 2026-12-09"),
+    ("123010", "2016-07-20"): (3708352.0, 4429352.0, 700000.0,
+                               "MSDI 코넥스 → 코스닥 이전상장 · 일반공모 700,000주 (DART 유상증자결정 [기재정정] 20160708000180 · 증권발행실적보고서 20160714000253 · "
+                               "코넥스 상장폐지결정 20160714600250) · 상장주식수 3,708,352 → 4,429,352 · 기준가 6,210원 (종가 8,070 − 전일 대비 1,860) · "
+                               "거래량 5,823 → 11,771,218 · 다음 일별 시세 2026-12-09"),
+    ("186230", "2019-08-07"): (3202873.0, 3923873.0, 700000.0,
+                               "그린플러스 코넥스 → 코스닥 이전상장 · 일반공모 700,000주 (DART 유상증자결정 [기재정정] 20190723000223 · 증권발행실적보고서 "
+                               "20190730000318 · 코넥스 상장폐지결정 (코스닥시장 이전상장) 20190730600567) · 상장주식수 3,202,873 → 3,923,873 · 기준가 11,150원 "
+                               "(종가 10,700 − 전일 대비 −450) · 거래량 27,157 → 2,468,294 · 다음 일별 시세 2026-12-09"),
+    ("197140", "2018-09-07"): (3153581.0, 3531115.0, 360000.0,
+                               "디지캡 코넥스 → 코스닥 이전상장 · 일반공모 360,000주 (DART 유상증자결정 [기재정정] 20180827000098 · 증권발행실적보고서 20180903000246 · "
+                               "코넥스 상장폐지결정 20180831600741) · 상장주식수 3,153,581 → 3,531,115 · 기준가 13,250원 (종가 10,900 − 전일 대비 −2,350) · "
+                               "거래량 9,672 → 2,248,283 · 다음 일별 시세 2026-12-09"),
+    ("225220", "2020-07-24"): (3241584.0, 4065584.0, 800000.0,
+                               "제놀루션 코넥스 → 코스닥 이전상장 · 일반공모 800,000주 (DART 유상증자결정 [기재정정] 20200713000245 · 증권발행실적보고서 "
+                               "20200717000465 · 코넥스 상장폐지결정 (코스닥시장 이전상장) 20200717600474) · 상장주식수 3,241,584 → 4,065,584 · 기준가 28,000원 "
+                               "(종가 24,750 − 전일 대비 −3,250) · 거래량 30,839 → 2,613,308 · 다음 일별 시세 2026-12-09"),
+    ("277880", "2020-07-22"): (7789765.0, 9267115.0, 1385000.0,
+                               "티에스아이 코넥스 → 코스닥 이전상장 · 일반공모 1,385,000주 (DART 유상증자결정 [기재정정] 20200709000285 · 증권발행실적보고서 "
+                               "20200716000369 · 코넥스 상장폐지결정 (코스닥시장 이전상장) 20200716600428) · 상장주식수 7,789,765 → 9,267,115 · 기준가 20,000원 "
+                               "(종가 17,200 − 전일 대비 −2,800) · 거래량 7,692 → 6,359,639 · 다음 일별 시세 2026-12-09"),
+    ("393210", "2023-04-27"): (4291222.0, 5194222.0, 860000.0,
+                               "토마토시스템 코넥스 → 코스닥 이전상장 · 일반공모 860,000주 (DART 유상증자결정 [기재정정] 20230414000075 · 증권발행실적보고서 "
+                               "20230421000213 · 코넥스 상장폐지결정 20230421600255) · 상장주식수 4,291,222 → 5,194,222 · 기준가 18,100원 (종가 14,650 − 전일 "
+                               "대비 −3,450) · 거래량 11,960 → 1,481,979 · 다음 일별 시세 2026-12-09"),
 }
 KR_HOLD_NO_EFFECT_SHARE = 0.9      # 공모 신주가 늘어난 주식의 이 몫 넘게 (나머지: 상장주선인 의무 인수 · 전환 · 주식매수선택권)
 
@@ -21546,9 +21669,16 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     b_cap = kr_bonus_day_cap(client, can_call, today, bonus_per_run, per_run, split_used)
     # 2026-12-13 (Jack 답 12b "including the daily run"): 새 작은 무상증자를 공시부터 찾아요 — 무상증자 한도 b_cap 안에서 먼저 (보통 날 1 ~ 2회 · 상한
     # KR_BONUS_SCAN_MAX) · 쓴 호출은 무상증자 루프의 쓴 호출로 넘겨요 (한도를 함께 써요). 찾은 결정은 상장일이 지나면 다음 실행이 후보로 만들어요
+    # #240 리뷰 NIT 2: 오늘 DART 호출이 많아 한도가 줄어든 날 (b_cap < bonus_per_run) 은 공시 찾기가 그 한도의 1/KR_BONUS_SCAN_CUT_SHARE 까지만 (큰
+    # 무상증자 확인이 먼저예요). 공시 찾기의 시간도 무상증자 시간 상한 KR_BONUS_DART_MAX_SEC 안에서 세요 (루프는 남은 시간만 · 같은 시계)
+    # — 뒤로 미루지 않은 까닭: 시드가 남아 루프가 한도를 다 쓰는 동안 (병합 뒤 몇 주) 공시 찾기가 멈추지 않게
     s_used, s_rec = 0, None
     b_clock = bonus_clock or time.monotonic
     b_t0 = b_clock()                        # 2026-12-14 (12c): 무상증자 · 공시 찾기 · 주식배당이 함께 쓰는 시간 상한 KR_BONUS_DART_MAX_SEC 의 시작
+    s_cap = b_cap if b_cap >= bonus_per_run else b_cap // KR_BONUS_SCAN_CUT_SHARE
+    if s_cap < b_cap and b_cap > 0 and isinstance(bsmall, dict) and can_call:
+        log(f"  !! 한국 무상증자 (작은 · 공시 찾기): 오늘 무상증자 한도가 {b_cap:,}회로 줄어 공시 찾기는 {min(s_cap, KR_BONUS_SCAN_MAX):,}회까지만 "
+            "(큰 무상증자 확인이 먼저 · 읽지 못한 날은 다음 실행에)")
     try:
         s_state = bsmall if isinstance(bsmall, dict) else kr_prev_bonus_small(prev)
     except Exception as e:
@@ -21556,7 +21686,7 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
         log(f"  !! 한국 무상증자: 작은 무상증자 공시 찾기 상태를 읽지 못했어요 ({type(e).__name__}: {str(e)[:80]}) — 처음부터 다시 읽어요")
     # 공시 찾기는 매일 단계 (kr_splits_step) 가 이 실행의 상태 bsmall 을 줄 때만 (그 단계가 지난 발행본의 결정으로 후보도 만들어요) — kr_splits_fields 를
     # 바로 부르면 (bsmall None) 지난 발행본의 상태를 그대로 이어요
-    if isinstance(bsmall, dict) and can_call and client is not None and cmap and b_cap > 0 and not b_err and not getattr(client, "fatal", None) \
+    if isinstance(bsmall, dict) and can_call and client is not None and cmap and s_cap > 0 and not b_err and not getattr(client, "fatal", None) \
             and not getattr(client, "down", None):
         s_n0 = sum(client.status.values())
         try:
@@ -21568,22 +21698,25 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
                 corp = cmap.get(t) or (cmap.get(t[:5] + "0") if is_preferred(t) else None)
                 if corp:
                     corp_of[corp].append(t)
-            s_used, s_state, s_rec = kr_bonus_scan(client, corp_of, today, s_state, b_cap)
+            s_used, s_state, s_rec = kr_bonus_scan(client, corp_of, today, s_state, s_cap, clock=b_clock, t0=b_t0, max_sec=KR_BONUS_DART_MAX_SEC)
         except Exception as e:
             s_used = max(0, sum(client.status.values()) - s_n0)
             log(f"  !! 한국 무상증자: 작은 무상증자 공시 찾기가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:120]}) — 적어 둔 날 그대로 (다음 실행에 그 날부터 · "
                 f"DART {s_used:,}회 썼어요 · 관문이 오래된 날을 경고해요)")
     else:
         log(f"{'· ' if isinstance(bsmall, dict) else '  !! '}한국 무상증자 (작은 · 공시 찾기): 이 실행은 공시를 찾지 않아요 ("
-            + ("DART 를 부르지 않는 실행 · 한도 없음" if isinstance(bsmall, dict) else "매일 단계의 상태가 없어요") + f" · 읽은 끝 {s_state.get('to') or '없음'} 그대로 · 다음 실행에)")
+            + (("DART 를 부르지 않는 실행 · 한도 없음" if s_cap == b_cap else f"줄어든 한도 {b_cap:,}회는 큰 무상증자 확인에") if isinstance(bsmall, dict)
+               else "매일 단계의 상태가 없어요") + f" · 읽은 끝 {s_state.get('to') or '없음'} 그대로 · 다음 실행에)")
     try:
         if b_err:
             raise RuntimeError(b_err)
         # 2026-12-09 (Jack 의 Q1): 무상증자는 자기 한도 b_cap 을 0 부터 세요 (분할이 쓴 split_used 와 따로 · 예전에는 per_run 에서 split_used 다음부터)
         # 2026-12-13: 공시 찾기가 쓴 s_used 다음부터 (같은 한도)
+        # 루프의 시간 상한은 공시 찾기가 쓴 시간을 뺀 나머지 (#240 리뷰 NIT 2 · 같은 시계 b_clock)
+        b_left = max(0, int(KR_BONUS_DART_MAX_SEC - (b_clock() - b_t0)))
         _b_used, b_new, b_recs, b_info, b_cand = _kr_bonus_fields(btodo, baway, client, cmap, today, can_call, b_cap, s_used, upto,
                                                                   lambda x: f"{x[0]} {name0.get(x[0], '')} {x[1]}".replace("  ", " "), keep_from,
-                                                                  clock=bonus_clock)
+                                                                  clock=b_clock, max_sec=b_left)
         b_info["calls"] = int(_fin(b_info.get("calls")) or 0) + s_used
     except Exception as e:                  # 무상증자 확인이 멈춘 날: 새 줄 없이 지난 발행본의 후보와 오늘 찾은 후보를 이어요 (분할 · 지난 줄은 그대로 · 관문이 경고해요)
         log(f"  !! 한국 무상증자: 확인하다 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 오늘은 새 무상증자 줄이 없고 지난 발행본의 후보와 오늘 "
@@ -22470,6 +22603,32 @@ def popular_list(kr, us, n_kr=100, n_us=20):
         return [x["t"] for x in sorted(ok, key=lambda x: -_fin(x["val"]))[:n]]
     # 2026-11-19 (Jack · 리뷰 S2): 마지막 확인 종가(pxd)로 실은 국내 종목의 거래대금은 그날 것이라 오늘의 거래대금 순위에 넣지 않아요 (미국은 예전 그대로)
     return top([x for x in kr if x.get("pxd") is None], n_kr) + top(us, n_us)
+
+
+# v17.6 3b: 직전 발행본은 data 브랜치에만 있어요 (main 에는 데이터 파일이 없어요). 매일 실행(시세 데이터 갱신)은 '직전 발행본 받기' 단계
+# (tools/prev_data.sh) 가 data 브랜치 끝의 네 파일을 작업 폴더에 놓은 뒤 이 스크립트를 불러요. 그 실행에서 하나라도 없으면 직전 발행본 없이 모으게
+# 돼요 (어제의 공시 · 거시 지표 · 목록을 잃고 지난 값과 맞춰 보지 못해요) → 아무것도 받기 전에 멈춰요 (빨간 실행 · 사이트는 그대로).
+# bootstrap=true 일 때만 크게 남기고 없이 가요. 손으로 돌리는 실행과 시험(pytest · ci)은 이 검사를 받지 않아요 (GITHUB_WORKFLOW 가 달라요).
+# 예: 병합 전에 만들어진 정해진 시각 실행이 예전 워크플로로 새 main 을 받으면 (직전 발행본 받기 단계가 없어요) 여기서 멈춰요.
+DAILY_WORKFLOW = "시세 데이터 갱신"
+PREV_FILES = (OUT, OUT_CORP, OUT_DISC, OUT_MACRO)
+
+
+def prev_files_guard(env=None, exists=os.path.exists):
+    """매일 실행에서 직전 발행본 네 파일이 작업 폴더에 있는지 (v17.6 3b). 다 있거나 매일 실행이 아니면 [] · bootstrap 이면 없는 파일 목록
+    (크게 남겨요) · 아니면 RuntimeError (데이터를 받기 전에 멈춰요)."""
+    env = os.environ if env is None else env
+    if env.get("GITHUB_WORKFLOW") != DAILY_WORKFLOW:
+        return []
+    missing = [f for f in PREV_FILES if not exists(f)]
+    if not missing:
+        log(f"· 직전 발행본 네 파일이 작업 폴더에 있어요 (data 브랜치 끝 · {', '.join(PREV_FILES)})")
+        return []
+    if (env.get("BOOTSTRAP") or "").strip().lower() == "true":
+        log(f"  !! bootstrap: 직전 발행본 파일 {len(missing)}개 없이 모아요 ({', '.join(missing)}) — 지난 값과 맞춰 보지 못해요 · 첫 실행 한 번만")
+        return missing
+    raise RuntimeError(f"!! 직전 발행본 파일이 작업 폴더에 없어요 ({', '.join(missing)}) — data 브랜치 끝을 받지 못한 실행이에요 "
+                       "('직전 발행본 받기' 단계). 데이터를 받지 않고 멈춰요 (사이트는 그대로 · 첫 실행이면 bootstrap=true)")
 
 
 def read_prev_data(path=OUT):
@@ -24192,6 +24351,7 @@ def main():
     if sample:
         log(f"  !! 표본 실행: 국내 종목을 필수 종목 + 시가총액 상위 {sample}개로 줄여요 (DART 호출 아끼기 · 이 결과는 발행하지 않아요 · "
             "관문의 종목 수 검사는 실패하는 게 정상이에요)")
+    prev_files_guard()                    # v17.6 3b: 매일 실행에 직전 발행본(data 브랜치 끝)이 없으면 아무것도 받기 전에 멈춰요
     ph = Phases()
     prev = read_prev_data()
     # 2026-11-21 (#161 리뷰): 같은 날 다시 돌았는데 더 얻은 것이 없으면 3시간 안의 정해진 시각 · 바깥 타이머 실행은 데이터를 모으지 않아요

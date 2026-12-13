@@ -197,7 +197,10 @@ def test_konex_to_kosdaq_moves_with_a_public_offering_are_left_off_the_list(log,
     투자자에게 · DART 에 분할 · 병합 · 무상증자 결정 없음 = nodoc). 시드 후보라 out 에서 빠지지 않아 늘 빠지던 것을 KR_HOLD_NO_EFFECT 가 빼요 (오늘의
     out · 이어 둔 out 모두 · 'noeffect'). 표의 주식 수는 시드의 그 줄과 같아요 · 근거에 DART 유상증자결정과 다음. 상수가 맞지 않는 줄은 쓰지 않고 크게."""
     want = {("126340", "2020-09-23"), ("211050", "2022-02-16"), ("232680", "2021-06-17"), ("314130", "2020-12-23"), ("228760", "2019-03-27"),
-            ("101360", "2020-07-30")}
+            ("101360", "2020-07-30"),
+            # 2026-12-09 (odd 감사): wait 로 남았던 일곱 (Jack 2026-12-13 답: 12-10 질문 13 yes · 이 표를 여섯에서 열셋으로)
+            ("063760", "2017-04-06"), ("123010", "2016-07-20"), ("186230", "2019-08-07"), ("197140", "2018-09-07"), ("225220", "2020-07-24"),
+            ("277880", "2020-07-22"), ("393210", "2023-04-27")}
     assert set(F.KR_HOLD_NO_EFFECT) == want
     seed = {(c["t"], c["d"]): c for c in F.load_kr_split_seed()}
     for k, (sa, sb, n, why) in F.KR_HOLD_NO_EFFECT.items():
@@ -206,12 +209,13 @@ def test_konex_to_kosdaq_moves_with_a_public_offering_are_left_off_the_list(log,
     assert F.kr_hold_no_effect() == (want, [])
     assert not F.kr_hold_no_effect_ok(4253300, 4871300, 10) and not F.kr_hold_no_effect_ok(4253300, 4871300, 700000)
     assert not F.kr_hold_no_effect_ok(4871300, 4253300, 600000) and not F.kr_hold_no_effect_ok(None, 1, 1)
-    # 파이프라인 그대로: DART 'nodoc' 판정 → out → hold 에는 없어요 (005070 · 확인하지 못한 사건은 남아요)
-    s5 = [seed_of("126340", "2020-09-23"), seed_of("005070", "2018-05-16")]
-    c, cmap = no_dart(s5, {("126340", "2020-09-23"): "nodoc", ("005070", "2018-05-16"): "shr"})
-    _rows, info = F.kr_splits_fields(None, K.kr_rows("126340", "005070"), [], c, TODAY, seed=s5, cmap=cmap, px_date=PX, bseed=[])
-    assert sorted(x[:2] for x in info["out"]) == [["005070", "2018-05-16"], ["126340", "2020-09-23"]]
-    assert without_manual(info["hold"]) == [["005070", "2018-05-16", "out"]]
+    # 파이프라인 그대로: DART 'nodoc' 판정 → out → hold 에는 없어요 (036630 2022-05-25 · 확인하지 못한 사건은 남아요 · 2026-12-13: 예였던 005070
+    # 2018-05-16 은 같은 날 병합 + 분할로 주주의 주식 수가 그대로라 SPLIT_OVERRIDES 의 None 줄이 지워요 — Jack 2026-12-13 답 · 12-09 질문 7)
+    s5 = [seed_of("126340", "2020-09-23"), seed_of("036630", "2022-05-25")]
+    c, cmap = no_dart(s5, {("126340", "2020-09-23"): "nodoc", ("036630", "2022-05-25"): "shr"})
+    _rows, info = F.kr_splits_fields(None, K.kr_rows("126340", "036630"), [], c, TODAY, seed=s5, cmap=cmap, px_date=PX, bseed=[])
+    assert sorted(x[:2] for x in info["out"]) == [["036630", "2022-05-25"], ["126340", "2020-09-23"]]
+    assert without_manual(info["hold"]) == [["036630", "2022-05-25", "out"]]
     assert log.has("보유 종목 빼기 목록", "noeffect 1")
     # 지난 발행본에서 이어 둔 out 도 빠져요
     hold, _ = build(prev={"splitsKr": {"hold": [["228760", "2019-03-27", "out"], ["232680", "2021-06-17", "out"]]}})
@@ -221,6 +225,45 @@ def test_konex_to_kosdaq_moves_with_a_public_offering_are_left_off_the_list(log,
     hold, _ = build(lists=[("out", [["126340", "2020-09-23", "nodoc"]])])
     assert ["126340", "2020-09-23", "out"] in hold
     assert log.has("!! 보유 종목 빼기 목록: KR_HOLD_NO_EFFECT 의 상수가 맞지 않는 줄", "126340 2020-09-23")
+
+
+CLEARED = {("005070", "2018-05-16"): ("코스모신소재", ("20180212000262", "20180212800559")),
+           ("156100", "2016-11-30"): ("엘앤케이바이오", ("20161125000415", "20161125600475")),
+           ("197140", "2018-09-07"): ("디지캡", ("20180827000098", "20180903000246", "20180831600741"))}
+KONEX_BOTH = ("197140", "2018-09-07")     # KR_HOLD_NO_EFFECT 에도 있어요 (Jack 이 정한 13줄 그대로)
+
+
+def test_three_events_cleared_by_hand_leave_nofile_and_the_hold_list(log, monkeypatch):
+    """2026-12-13 (Jack 답 · 12-09 질문 7 · 12-10 질문 13 · 14): 주주의 주식 수가 그대로인 세 사건 — 005070 2018-05-16 (같은 이사회의 5:1 주식병합 +
+    1:5 주식분할 · 같은 날 상장 · 확인하지 못한 out 으로 늘 목록에 있었어요) · 156100 2016-11-30 (코넥스 → 코스닥 이전상장 공모 · nofile) · 197140
+    2018-09-07 (코넥스 → 코스닥 이전상장 공모 · DART 를 기다리던 wait · 2026-12-14 리뷰: 시드의 줄이 156100 처럼 깨끗한 9/8 이라 DART 의 nodoc 판정이
+    nofile 에 넣어요 — KR_HOLD_NO_EFFECT 는 보유 종목 빼기 목록만 고쳐요). 셋 다 SPLIT_OVERRIDES 의 None 줄 (근거에 DART 접수번호): 시드 후보지만 DART
+    에 묻지 않고 · 줄로 싣지 않고 · 지난 발행본의 nofile · out · wait 을 잇지 않아요 (hold 에서도 빠져요 · 'fixed'). 같은 종목의 다른 사건 (156100
+    2020-05-06 odd) 은 이 줄과 상관없어요 (날짜 그대로만 견줘요)."""
+    seed = {(c["t"], c["d"]): c for c in F.load_kr_split_seed()}
+    for k, (name, rcs) in CLEARED.items():
+        r, note = F.SPLIT_OVERRIDES[k]
+        assert r is None and note.startswith(name) and all(rc in note for rc in rcs) and "주주의 주식 수는 그대로" in note, k
+        assert k in seed and k not in F.KR_SPLIT_OVERRIDES and k not in F.KR_HOLD_MANUAL, k
+        assert (k in F.KR_HOLD_NO_EFFECT) == (k == KONEX_BOTH), k
+    assert seed[("156100", "2016-11-30")]["sb"] - seed[("156100", "2016-11-30")]["sa"] == 1053690          # 늘어난 주식 = 공모 주식 수
+    assert F.kr_split_market_whole(seed[("156100", "2016-11-30")]) == F.kr_split_market_whole(seed[KONEX_BOTH]) == 1.125
+    s2 = [seed[k] for k in sorted(CLEARED)]
+    c, cmap = no_dart(s2, {k: "nodoc" for k in CLEARED})
+    prev = {"splits": [], "splitsKr": {"v": 2, "rows": [], "nofile": [["156100", "2016-11-30", 1.125, "nodoc"]],
+                                       "hold": [["005070", "2018-05-16", "out"], ["156100", "2016-11-30", "out"], ["197140", "2018-09-07", "wait"]]}}
+    rows, info = F.kr_splits_fields(prev, K.kr_rows("005070", "156100", "197140"), [], c, TODAY, seed=s2, cmap=cmap, px_date=PX, bseed=[])
+    assert rows == [] and info["new"] == [] and info["nofile"] == [] and info["out"] == [] and info["wait"] == 0, info
+    assert without_manual(info["hold"]) == [] and c.calls == [], (info["hold"], c.calls)       # DART 에 묻지 않아요
+    assert log.has("보유 종목 빼기 목록", "fixed 2")     # 지난 발행본에서 잇는 out 둘 · 197140 의 wait 는 잇지 않고 오늘 후보에서 만들어요 (후보에서 빠져요)
+    # 197140 의 None 줄이 없으면: KR_HOLD_NO_EFFECT 가 보유 종목 빼기 목록에서 빼도 DART 의 nodoc 판정이 nofile 에 넣어요 (2.0 이 다시 빼요 · 리뷰가 찾은 것)
+    monkeypatch.delitem(F.SPLIT_OVERRIDES, KONEX_BOTH)
+    c, cmap = no_dart([seed[KONEX_BOTH]], {KONEX_BOTH: "nodoc"})
+    _rows, info = F.kr_splits_fields(None, K.kr_rows("197140"), [], c, TODAY, seed=[seed[KONEX_BOTH]], cmap=cmap, px_date=PX, bseed=[])
+    assert info["nofile"] == [["197140", "2018-09-07", 1.125, "nodoc"]] and without_manual(info["hold"]) == [], info
+    # 지난 발행본의 줄을 잇는 날 (오늘 목록을 만들지 못한 날 · kr_hold_carry) 에도 빠져요
+    hold = F.kr_hold_carry({"splitsKr": prev["splitsKr"]}, [], [], "시험")
+    assert without_manual(hold) == [], hold
 
 
 # ── 2b. 다음 대기 (dq): 주식 수가 실제로 바뀐 종목만 (1차 리뷰 B1) ─────────────────────────────────────────────────────────────
