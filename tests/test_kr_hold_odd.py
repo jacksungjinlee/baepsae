@@ -731,8 +731,13 @@ def test_the_seven_konex_moves_waiting_for_dart_leave_the_list(log):
         assert (seed[k]["sa"], seed[k]["sb"]) == (sa, sb) and n2 == n and F.kr_hold_no_effect_ok(sa, sb, n), k
         assert "코넥스 → 코스닥 이전상장" in why and "유상증자결정 [기재정정]" in why and "증권발행실적보고서" in why and "상장폐지결정" in why, k
     assert set(KONEX7) <= F.kr_hold_no_effect()[0]
+    # 2026-12-14 (리뷰): KR_HOLD_NO_EFFECT 는 보유 종목 빼기 목록만 고쳐요. 시드의 줄이 깨끗한 배율이면 DART 의 nodoc 판정이 그 사건을 nofile 에 넣어
+    # 2.0 이 다시 빼니, 그런 줄 (197140 2018-09-07 · 9/8) 은 SPLIT_OVERRIDES 의 None 줄도 있어야 해요 — 표의 모든 줄
+    for k in F.KR_HOLD_NO_EFFECT:
+        assert F.kr_split_market_whole(seed.get(k)) is None or (k in F.SPLIT_OVERRIDES and F.SPLIT_OVERRIDES[k][0] is None), k
     cands = [seed[k] for k in KONEX7] + [c for c in seed.values() if c["t"] == "123010" and c["d"] != "2016-07-20"]
     _rows, info = F.kr_splits_fields(None, K.kr_rows(*{t for t, _ in KONEX7}), [], None, TODAY, seed=cands, px_date=PX, bseed=[])
     left = [x for x in info["hold"] if x[2] == "wait"]
     assert not [x for x in left if (x[0], x[1]) in KONEX7] and [x[0] for x in left] == ["123010"] * (len(cands) - 7)
-    assert log.has("보유 종목 빼기 목록", "noeffect 7")
+    # 여섯은 이 표로 (noeffect) · 197140 은 SPLIT_OVERRIDES 의 None 줄이라 후보에서 먼저 빠져요 (2026-12-14 리뷰 · 위 확인)
+    assert log.has("보유 종목 빼기 목록", "noeffect 6") and (KONEX7.keys() - F.SPLIT_OVERRIDES.keys()) == KONEX7.keys() - {("197140", "2018-09-07")}
