@@ -8674,8 +8674,8 @@ def scene_v193e_home(R, files, width):
         assert gain.inner_text().replace("\n", " ") == want, (gain.inner_text(), want)
         assert money.locator('[data-ui-v2="usd-today"]').inner_text() == C["pfr"]["usdToday"]
         assert money.locator('[data-ui-v2="home-day"]').count() == 0          # 미국 종목이 있으면 오늘 변화 없음 (환율이 하루 전 것이 없어요)
-        dw = money.locator('[data-ui-v2="home-day-why"]')                    # say-why 26 (Jack, 2026-12-13): 그 자리에 까닭 한 줄
-        assert dw.count() == 1 and dw.get_attribute("data-why") == "usd" and dw.inner_text() == C["home"]["dayUsd"], money.inner_text()
+        # say-why 26 (#248 review B2): 달러 종목이 있으면 까닭 줄도 없음 (main 그대로 · 어제 환율은 있어 그 문구는 사실이 아니에요)
+        assert money.locator('[data-ui-v2="home-day-why"]').count() == 0, money.inner_text()
         assert page.locator('[data-ui-v2="home-block"] polyline, [data-ui-v2="home-money"] svg:not([data-icon])').count() == 0, "3개월 그래프"
         # 가진 종목: 비중 큰 순 · 남색 단계 색 · 오늘 변화(빼기는 U+2212)
         held = page.locator('[data-ui-v2="home-held"]')
