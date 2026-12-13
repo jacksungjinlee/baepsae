@@ -233,7 +233,7 @@ export function concentration(st) {
 // none, e.g. a typed-amount row with no ticker) and none left out of 내 기준 (unscored: ETFs, preferred shares, listings
 // outside the universe, a typed-amount row; or a blank on a chosen 기준), since 홈 does not name what was left out. Its
 // value is known too (the money card shows, no held stock missing from today's data). Only 재무 경고 may stay 확인하지
-// 못했어요 (a US holding always leaves it so): the hero names it ("아직 자동으로 확인하지 못하는 규칙이 {n}개 있어요"). A block
+// 못했어요 (a US holding always leaves it so): the hero names it ("자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요"). A block
 // with no rules (a portfolio made with 포트폴리오 만들기) is never quiet here: its band speaks. block: homeBlocks' { st, money }.
 export const JUDGED_RULES = ["stock", "ind", "fit"];
 export function quietBlock(block) {

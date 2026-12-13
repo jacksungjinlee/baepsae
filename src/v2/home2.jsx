@@ -1,14 +1,14 @@
 // ================= 홈 for returning visitors (v19.3e, v19.3 Part H, board Home2; today.jsx HOME2) =================
 // At the top, as before, the verdict band of the portfolios made with 포트폴리오 만들기 (today.jsx Hero: 오늘 확인할 일 with
-// the answers, or the calm band, its big moves and the "아직 자동으로 확인하지 못하는 규칙" line; also the stale band and the
+// the answers, or the calm band, its big moves and the "자동으로 확인할 자료가 아직 없는 규칙" line; also the stale band and the
 // load-failure message). Those portfolios keep their own per-stock rules and bands and are never judged by the four
 // portfolio rules (Jack, 2026-11-08). The calm band's "오늘은 할 일이 없어요" also needs every 가진 종목 portfolio quiet
 // (home.quietBlock) and nothing on 오늘 볼 것 (Hero's quiet), so it never sits above a broken or unchecked rule or a card.
 // Per portfolio that holds something today (the same portfolios 홈 showed before, in store order; home.js):
 //   1. only for a portfolio made with 가진 종목 넣기, the hero (navy): "{date} 종가로 점검했어요" (only when at least one rule
 //      could be checked), "내 규칙 {n}개 중 {k}개를 지키고 있어요" (n = the rules that could be checked), four rule tiles with
-//      ✓, ! or "확인하지 못했어요", the first broken concentration rule as one sentence and "아직 자동으로 확인하지 못하는
-//      규칙이 {n}개 있어요" for the rules that could not be checked. With two or more portfolios each hero starts with its
+//      ✓, ! or "확인하지 못했어요", the first broken concentration rule as one sentence and "자동으로 확인할 자료가 아직
+//      없는 규칙이 {n}개 있어요" for the rules that could not be checked. With two or more portfolios each hero starts with its
 //      portfolio's name (user text) so the heroes can be told apart.
 //   2. the portfolio card: value, "오늘 {±amount} ({±%})", "산 가격보다 {±amount} ({±%}) · 평균 단가를 넣은 {n}종목 기준"
 //      (only holdings with a 평균 단가, and only when there is one), "미국 종목은 달러로 계산한 수익을 오늘 환율로 바꿨어요."
@@ -20,7 +20,7 @@
 //      portfolio is never judged by that limit: its full bar is the whole portfolio and its weight is its daily check's own
 //      (home.holdingRows: the share among the stocks with a 비중 규칙), with one decimal, as its 비중 규칙 line on 포트폴리오
 //      (tracking.jsx WeightLine) and the company page's holding line. A built portfolio also keeps its per-stock chips
-//      (규칙 깨짐 · 확인 필요 · …); its "아직 자동으로 확인하지 못하는 규칙" line is the band's at the top, not per card.
+//      (규칙 깨짐 · 확인 필요 · …); its "자동으로 확인할 자료가 아직 없는 규칙" line is the band's at the top, not per card.
 // Then 오늘 볼 것: one concentration card per 가진 종목 portfolio whose 한 업종 rule broke ("{group} {x}%" / "{names} · 내
 // 규칙은 {limit}%까지"), then the filings rows "{name} 공시 {n}건 · {title} · {date}" (home.filingRows; {title} names a
 // direction only when the week's reports all agree, else "지분 변동 보고"). 홈 loads disc.json itself when a Korean stock is

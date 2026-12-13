@@ -21,7 +21,7 @@
 //                      on the screen needs a look (Hero's quiet).
 // Counts are of distinct stocks: a stock held in two portfolios is one stock to look at (its lines still show per
 // portfolio, since each one keeps its own answers).
-// Every verdict band carries "아직 자동으로 확인하지 못하는 규칙이 {n}개 있어요" whenever any rule is not checked, so a
+// Every verdict band carries "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" whenever any rule is not checked, so a
 // calm band never hides a sell condition we could not check. A big move (|d1| >= 5%) is a note with a link to 왜 움직였나,
 // never a status. 다음 일정 is hidden until the v18.0 calendar.
 // v19.0b: the verdict carries a state icon (check-circle on calm days, flag on 확인할 일 days), never a 뱁이 picture
