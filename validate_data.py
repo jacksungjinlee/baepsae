@@ -3,11 +3,11 @@
 """
 뱁새 발행 관문 — validate_data.py (v17.5)
 ──────────────────────────────────────────────────────────────
-fetch_data.py 가 만든 네 파일을 검사해요. 하나라도 FAIL 이면 exit 1 → 워크플로가 커밋하지 않아요.
+fetch_data.py 가 만든 네 파일을 검사해요. 하나라도 FAIL 이면 exit 1 → 워크플로가 발행하지 않아요 (data 브랜치에 올리지 않아요).
 그러면 지난번 데이터가 날짜와 함께 그대로 남습니다.
 
-  python validate_data.py                     # 이번 파일 vs 직전 발행본(git HEAD)
-  python validate_data.py --prev-ref 7890e2b  # 직전 발행본 대신 특정 커밋과 비교 (시험용)
+  python validate_data.py                     # 이번 파일 vs git HEAD (v17.6 3b 부터 main 의 HEAD 에는 데이터가 없어요 → 읽지 못해 FAIL)
+  python validate_data.py --prev-ref 7890e2b  # 직전 발행본 커밋과 비교 (매일 실행: 처음에 받은 data 브랜치 끝 · 시험 실행: prev_ref)
   python validate_data.py --bootstrap         # 직전 발행본을 읽을 수 없을 때 '한 번만' (수동 입력으로만)
   python validate_data.py --live --dir DIR    # 사이트에 올라간 파일 점검 (비교 없이 절대 기준만, v17.6 감시용)
   BAEPSAE_DAUM_LIMIT_S=600 python validate_data.py --live --dir _site   # 배포 (deploy.yml) — 다음 확인 전체에 600초 한도 (Jack 2026-11-20 · 배포만)
