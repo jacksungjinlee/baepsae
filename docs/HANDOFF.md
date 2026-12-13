@@ -13,6 +13,30 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**Share-count follow-up (지금 가진 주식 수를 알려 주세요; Jack's 12-07 idea, approved wording in his 12-13 answers section 5; branch
+`claude/v2-share-count-ask`, 2026-12-14, PR #(PR), draft; 2.0 screens + store + tests, no gate change; waits for Jack on two
+labels):** a 2.0 holding bought before a share-count change DART has not confirmed is left out of the totals with #213's line (#223).
+When the change is one the question fits, 포트폴리오 now asks under that holding for the count the broker app shows now (Jack's card,
+word for word). On 이 수로 계산하기 the count is kept with the portfolio's records (`counts` in the store; the rule is in
+`src/v2/held.js`, with the store's own copy of the entry check, as for `fracHeld`) and read like a split on that day
+(`held.js` `splitsOf`, entries marked `typed`): 원금 stays, 평균 단가 = 원금 ÷ the count, and the holding is back in the value,
+비중, rules, 수익 and the 코스피 comparison, with Jack's after-entry line on 포트폴리오, 홈 and the company page.
+The ratio is (count − shares recorded on or after the day) ÷ shares held over it, fixed when typed. When data.json's `splits` later
+has the event: the same whole share count → the typed count is taken out of the records quietly (console only, `lots.js`
+`withoutAgreedCounts`); another count → Jack's mismatch line, and the typed count stays until the user types one that agrees.
+**Asked only for** hold kinds `wait`, `fail`, `held`, `bwait`, `bfail`, `bheld`, and `out`/`bout` or `nofile` with DART's reason
+`diff`/`shr`/`px`/`rc` (bonus: `diff`/`px`/`shr`); never for `manual`, `odd`, `dq`, `reset`, `late`/`blate`, `pend`, a reason of
+`nodoc`, `unread`, `gone`, `cr` or none, a mark alone, a holding over 2+ such days, a day after the price date, or when another share
+class of the company (same first five characters) has a `manual`/`odd` entry or a `nodoc`/`unread`/`gone`/`cr` reason within 10 days
+(한화 000880 / 00088K, 2026-08-25). A later verdict that the question does not fit leaves the holding out again with its old line.
+On the 12-12 publish (pxDate 12-11): 402 of 441 listed days (312 of 343 stocks) are ones the question fits. 나중에 할게요 is kept on
+the device (`<store key>.later`), so the card does not open by itself again; a button by the row's 기록 reopens it.
+**Waiting for Jack:** (1) yes on the kinds above (A) and on no question for 2+ days (B); (2) wording for `share.askErrAfter` (a
+number the records cannot take; shows `askErr` meanwhile) and `share.askReopen` (the reopen button; shows the title meanwhile), both
+in `v18.3-new-strings-pending.md`; the PR must not merge before (2). **Revert cost:** an earlier 2.0 ignores `counts` (the holding is
+left out again); a portfolio with a sale only the typed count allows is set aside by it, with its backup kept.
+**Next:** Jack's answers, then ready-for-review and the fresh-eyes review.
+
 **Nine Korean share events cleared from the left-out lists (#238, 2026-12-14; pipeline tables + tests + RUNBOOK, no screen, wording
 or gate change; live from the next publish once merged; Jack 12-13: yes to the 12-09 question 7 and the 12-10 questions 13 and 14):**
 each one is an event where every holder kept the same share count, so a 2.0 holding bought before it was left out by mistake. (1) The
