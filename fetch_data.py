@@ -14716,6 +14716,18 @@ def us_info_due(entry, today):
 # 남겨요 (관문은 경고만 · validate_data.check_us_size).
 US_SIZE_FILE = "us-size-v1.json.gz"
 US_SIZE_ROWS = (("qrev", "TotalRevenue"), ("qeq", "CommonStockEquity"))   # (data.json 칸, 야후 분기 줄 이름)
+# 2026-12-13 (claude/us-qrev-fix): 야후가 2026-12-08 무렵부터 TotalRevenue 줄을 주지 않아요 (분기 · 연간 · 최근 12개월 모두 · 자본 줄은 그대로).
+# 그래서 다시 받은 회사마다 qrev 가 줄 없음(noRow)으로 지워져, 12-08 발행본(pxDate 12-07)의 719곳이 12-12 발행본에는 4곳이 됐어요 (한 실행에
+# 300곳씩 다시 받아요). 같은 요청에 OperatingRevenue 를 더 물어 TotalRevenue 가 없거나 더 낡았을 때 대신 써요 (US_SIZE_ALT · 같은 분기면 TotalRevenue · 쓴
+# 수는 로그와 usSize.qrevSrc 에). 2026-12-13 에 달러 재무제표 회사 60곳(무작위)을 물어 봤어요: 60곳 모두 OperatingRevenue 가 있고 TotalRevenue 는
+# 0곳 · 12-07 qrev 와 같은 분기인 58곳 중 51곳이 0.5% 안 · 다른 7곳은 −9.8% ~ +7.8% (HST · NWSA · SPG · EVRG · VICI · ROL · OXY · 기타 수익이
+# 큰 회사) — 12-07 발행본에는 분기 매출 25억원 기준의 위아래 10% 안에 있는 회사가 없어서, 그 정도 차이로 기준의 어느 쪽인지 바뀐 회사는 없어요.
+# 답은 왔는데 그 줄이 없어 보관본의 좋은 값을 지운 회사는 us_size_step 이 크게 세요 (usSize.lost · 관문 경고 US_SIZE_LOST_WARN).
+US_SIZE_ALT = {"qrev": ("OperatingRevenue",)}   # 칸 → 앞 줄(US_SIZE_ROWS)이 없거나 더 낡았을 때 대신 쓰는 야후 분기 줄 (순서대로 · 같은 분기면 앞 줄)
+US_SIZE_ASK = tuple([row for _k, row in US_SIZE_ROWS] + [r for _k, rs in US_SIZE_ALT.items() for r in rs])   # 요청 한 번에 묻는 줄
+# 예전 코드가 이날부터 qrev 를 줄 없음(noRow)으로 지운 항목은 7일을 기다리지 않고 ① 에서 한 번 다시 받아요 (us_size_reask · 한 실행에 300곳씩이라
+# 기다리면 12-16 · 12-17 · 12-18 실행에야 다 차요). 새 코드가 받은 항목에는 "alt" 표시가 있어 다시 받지 않아요.
+US_SIZE_REASK_FROM = dt.date(2026, 12, 8)
 US_SIZE_FRESH_DAYS = 7
 US_SIZE_PER_RUN = 300           # 한 실행에 받는 회사 수 상한 (요청도 회사마다 한 번 · 첫 실행 뒤 728곳이 다 차려면 실행 3번: 300 · 300 · 128)
 US_SIZE_WORKERS = 3             # 동시에 받는 수 (거절 신호를 바로 보게 적게)
@@ -14763,11 +14775,12 @@ def save_us_size(d, path=None):
 
 
 def _us_size_yahoo(sym):
-    """야후 분기 재무제표 시계열에서 TotalRevenue · CommonStockEquity 두 줄만 요청 한 번으로 → 표 (줄 = 항목, 칸 = 분기 말). yfinance 의 공개
-    get_income_stmt · get_balance_sheet 는 요청이 두 번 (줄 약 150개씩)이고, 429 를 빈 표로 숨겨요. 이 함수(1.7.0 에 고정 · 시험이 그 자리를
-    확인해요)는 429 를 YFRateLimitError 로 올려서 us_size_step 이 바로 멈출 수 있어요. 그 줄이 없는 회사는 그 줄만 빠진 표, 아무것도 없으면 빈 표."""
+    """야후 분기 재무제표 시계열에서 TotalRevenue · CommonStockEquity 와 대신 쓰는 줄(US_SIZE_ALT: OperatingRevenue)만 요청 한 번으로 → 표
+    (줄 = 항목, 칸 = 분기 말 · US_SIZE_ASK). yfinance 의 공개 get_income_stmt · get_balance_sheet 는 요청이 두 번 (줄 약 150개씩)이고, 429 를 빈
+    표로 숨겨요. 이 함수(1.7.0 에 고정 · 시험이 그 자리를 확인해요)는 429 를 YFRateLimitError 로 올려서 us_size_step 이 바로 멈출 수 있어요. 그
+    줄이 없는 회사는 그 줄만 빠진 표, 아무것도 없으면 빈 표."""
     import yfinance as yf
-    return yf.Ticker(sym)._fundamentals.financials._get_financials_time_series("quarterly", [row for _k, row in US_SIZE_ROWS])
+    return yf.Ticker(sym)._fundamentals.financials._get_financials_time_series("quarterly", list(US_SIZE_ASK))
 
 
 def us_size_refused(err):
@@ -14807,14 +14820,16 @@ def us_size_pick(df, row):
 
 def us_size_entry(got, prev, today):
     """오늘 받은 표(got · 받다가 오류거나 빈 답이면 None)와 예전 보관본 항목(prev) → 새 항목 {"at": 오늘, "qrev": [날짜, 값] 또는 None,
-    "qeq": …, "no": {칸: "noRow"} (있을 때만), "old": [예전 값을 그대로 둔 칸] (있을 때만), "due": True · "tries": 이어서 받지 못한 수 (받지
-    못했을 때만), "seen": True (답을 받은 적 있을 때)}. 받지 못하면 두 칸
-    모두 예전 항목의 값(과 줄 없음 표시)을 그대로 두고 다음 실행에서 다시 받아요. 표가 왔는데 그 줄이나 숫자가 없으면 그 칸은 None 이고 noRow.
-    (순수 함수)"""
+    "qeq": …, "no": {칸: "noRow"} (있을 때만), "old": [예전 값을 그대로 둔 칸] (있을 때만), "rs": {칸: 대신 쓴 줄} (있을 때만), "due": True ·
+    "tries": 이어서 받지 못한 수 (받지 못했을 때만), "seen": True (답을 받은 적 있을 때)}. 받지 못하면 두 칸
+    모두 예전 항목의 값(과 줄 없음 표시 · 대신 쓴 줄)을 그대로 두고 다음 실행에서 다시 받아요. 표가 왔는데 그 줄이나 숫자가 없거나 대신 쓰는 줄
+    (US_SIZE_ALT · 순서대로)이 더 새 분기면 그 줄의 값을 쓰고 rs 에 그 줄 이름을 적어요 (같은 분기면 앞 줄). 그것도 없으면 그 칸은 None 이고
+    noRow (예전 값을 지운 것은 us_size_step 이 크게 세어요). (순수 함수)"""
     old = prev if isinstance(prev, dict) else {}
     old_no = old.get("no") if isinstance(old.get("no"), dict) else {}
+    old_rs = old.get("rs") if isinstance(old.get("rs"), dict) else {}
     came = got is not None and hasattr(got, "index") and not getattr(got, "empty", True)
-    e, no, kept = {"at": today.isoformat()}, {}, []
+    e, no, kept, rs = {"at": today.isoformat()}, {}, [], {}
     if came or us_size_seen(old):
         e["seen"] = True                        # 답을 받은 적 있음 (영영 pending 이 아니에요)
     if not came:
@@ -14824,16 +14839,24 @@ def us_size_entry(got, prev, today):
             e[key] = list(old[key]) if us_size_val_ok(old.get(key)) else None
             if e[key] is not None:
                 kept.append(key)
+                if isinstance(old_rs.get(key), str):
+                    rs[key] = old_rs[key]
             elif old_no.get(key) == "noRow":
                 no[key] = "noRow"
             continue
         e[key] = us_size_pick(got, row)
+        for alt in US_SIZE_ALT.get(key, ()):
+            v = us_size_pick(got, alt)
+            if v is not None and (e[key] is None or v[0] > e[key][0]):     # 앞 줄이 없거나 더 새 분기일 때만 (같은 분기면 앞 줄 · 낡은 값을 쓰지 않게)
+                e[key], rs[key] = v, alt
         if e[key] is None:
             no[key] = "noRow"
     if no:
         e["no"] = no
     if kept:
         e["old"] = kept
+    if rs:
+        e["rs"] = rs
     if not came:
         e["due"] = True
     return e
@@ -14842,6 +14865,15 @@ def us_size_entry(got, prev, today):
 def us_size_seen(e):
     """이 보관본 항목이 야후의 답을 받은 적 있는지 (값 · 줄 없음 표시 · seen). (순수 함수)"""
     return isinstance(e, dict) and bool(e.get("seen") or e.get("no") or any(us_size_val_ok(e.get(k)) for k, _r in US_SIZE_ROWS))
+
+
+def us_size_reask(e):
+    """2026-12-13: 야후가 TotalRevenue 를 뺀 뒤(US_SIZE_REASK_FROM 부터) 대신 쓰는 줄을 묻지 않은 요청으로 qrev 가 줄 없음이 된 항목 — 7일을
+    기다리지 않고 다시 받아요 (한 번 · 새 코드가 받은 항목에는 "alt"). 그 전의 줄 없음(반기 보고 회사)은 예전처럼 7일마다. (순수 함수)"""
+    if not isinstance(e, dict) or e.get("alt"):
+        return False
+    no, d = e.get("no"), gate_iso_day(e.get("at"))
+    return isinstance(no, dict) and no.get("qrev") == "noRow" and d is not None and d >= US_SIZE_REASK_FROM
 
 
 def us_size_tries(e):
@@ -14857,8 +14889,8 @@ def us_size_pending(e, tries=US_SIZE_TRIES):
 
 def us_size_order(want, cache, caps, today, per_run=US_SIZE_PER_RUN, tries=US_SIZE_TRIES, fresh_days=US_SIZE_FRESH_DAYS):
     """오늘 받을 회사 (많아야 per_run 곳 · 어느 항목도 빠지지 않아요):
-    ① first — 항목이 없거나 받은 날을 읽을 수 없거나 오늘 뒤이거나, 지난번에 받지 못했거나(due) 답을 받은 적이 없는 회사 (tries 번 전까지) —
-       시가총액 큰 순
+    ① first — 항목이 없거나 받은 날을 읽을 수 없거나 오늘 뒤이거나, 지난번에 받지 못했거나(due) 답을 받은 적이 없는 회사 (tries 번 전까지) ·
+       야후가 TotalRevenue 를 뺀 뒤 예전 요청으로 qrev 가 지워진 회사 (us_size_reask · 한 번) — 시가총액 큰 순
     ② later — 그 밖에 받은 지 fresh_days 일 지난 회사 — 받은 날 오래된 순 (같으면 시가총액 큰 순)
     ③ weekly — tries 번 이어서 받지 못한 회사, 받은 지 fresh_days 일 지났을 때만 — 맨 뒤 (받은 날 오래된 순)
     caps: 티커 → 시가총액 (없으면 같은 무리의 맨 뒤). → (받을 티커 목록, ① · ② · ③ 의 수 — 상한 전). (순수 함수)"""
@@ -14876,7 +14908,7 @@ def us_size_order(want, cache, caps, today, per_run=US_SIZE_PER_RUN, tries=US_SI
         if us_size_tries(e) >= tries:
             if stale:
                 weekly.append(t)
-        elif e.get("due") or not us_size_seen(e):
+        elif e.get("due") or not us_size_seen(e) or us_size_reask(e):
             first.append(t)
         elif stale:
             later.append(t)
@@ -14962,6 +14994,7 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
             g = fetch(t)
             if g is not None and hasattr(g, "index") and not getattr(g, "empty", True):
                 e = us_size_entry(g, prev, today)       # 표를 읽다 멈추면 그 회사만 오류 (리뷰 2026-11-24 N2)
+                e["alt"] = True                         # 대신 쓰는 줄(US_SIZE_ALT)도 물은 답 (us_size_reask 가 다시 받지 않아요)
         except Exception as ex:
             e, err = None, ex
         with lock:
@@ -14985,10 +15018,15 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     else:
         res = {}
     errs = collections.Counter(e for st, e in res.values() if st == "err")
+    lost = {key: [] for key, _r in US_SIZE_ROWS}         # 2026-12-13: 답은 왔는데 그 줄이 없어 보관본의 좋은 값을 지운 회사 (크게 세어요)
     for t, (st, e) in res.items():
         if st in ("err", "empty"):
             cache[t] = us_size_entry(None, cache.get(t), today)     # 예전 값 그대로 · 이어서 받지 못한 수 +1 · 다음 실행에서 다시
         elif st == "ok":
+            prev = cache.get(t) if isinstance(cache.get(t), dict) else {}
+            for key, _r in US_SIZE_ROWS:
+                if us_size_val_ok(prev.get(key)) and e.get(key) is None:
+                    lost[key].append(t)
             cache[t] = e
     for t in [t for t, e in cache.items() if not (isinstance(e, dict) and gate_iso_day(e.get("at")) is not None
                                                   and (today - gate_iso_day(e["at"])).days <= US_SIZE_PRUNE_DAYS)]:
@@ -15000,12 +15038,17 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     why_t = {key: collections.defaultdict(list) for key, _r in US_SIZE_ROWS}
     blank = {key: {} for key, _r in US_SIZE_ROWS}
     filled = collections.Counter()
+    rev_src = collections.Counter()                     # 채운 qrev 가 어느 줄에서 왔는지 (TotalRevenue · 대신 쓴 줄)
     for rec, fc in rows:
         f, why = us_size_fields(cache.get(rec["t"]), fc, us_px_date, tries=tries)
         rec.update(f)
         for key, w in why.items():
             if w is None:
                 filled[key] += 1
+                if key in US_SIZE_ALT:
+                    ers = (cache.get(rec["t"]) or {}).get("rs")
+                    used = ers.get(key) if isinstance(ers, dict) else None
+                    rev_src[used if isinstance(used, str) else dict(US_SIZE_ROWS)[key]] += 1
                 continue
             if w == "wait" and rec["t"] in skipped:
                 w = skipped[rec["t"]]                                # 오늘 차례였는데 시간 상한 · 거절로 받지 못함
@@ -15018,19 +15061,28 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     no_data = {key: sum(why_n[key].values()) for key, _r in US_SIZE_ROWS}
     pending = sorted(t for t in want if us_size_pending(cache.get(t), tries))     # 0 이어야 앱이 최소 크기를 켜요
     gave_up = sorted(t for t in want if us_size_tries(cache.get(t)) >= tries)
-    rec_out = {"v": 1, "unit": "USD", "src": "yahoo quarterly statements (TotalRevenue, CommonStockEquity)", "maxAge": US_SIZE_MAX_AGE_DAYS,
+    rec_out = {"v": 1, "unit": "USD", "src": "yahoo quarterly statements (TotalRevenue, else OperatingRevenue; CommonStockEquity)", "maxAge": US_SIZE_MAX_AGE_DAYS,
                "n": len(rows), "usd": len(want), "qrev": filled["qrev"], "qeq": filled["qeq"], "noData": no_data, "pending": len(pending),
                "why": {key: dict(why_n[key]) for key, _r in US_SIZE_ROWS}, "blank": blank,
                "cached": sum(1 for t in want if isinstance(cache.get(t), dict)), "perRun": per_run, "tries": tries, "gaveUp": len(gave_up),
                "asked": len(ask), "req": run["req"], "ok": st_n["ok"], "empty": st_n["empty"], "err": st_n["err"],
-               "time": st_n["time"], "stop": run["stop"], "stopKind": run["kind"], "kept": kept}
-    loud = bool(st_n["err"] or st_n["empty"] or st_n["time"] or run["stop"]) or any(w not in ("fcur", "wait") for key in why_n for w in why_n[key])
+               "time": st_n["time"], "stop": run["stop"], "stopKind": run["kind"], "kept": kept,
+               "qrevSrc": dict(rev_src), "lost": {key: len(ts) for key, ts in lost.items()}}
+    loud = (bool(st_n["err"] or st_n["empty"] or st_n["time"] or run["stop"]) or any(w not in ("fcur", "wait") for key in why_n for w in why_n[key])
+            or any(lost.values()))
     log(f"{'  !! ' if loud else '· '}미국 회사 크기 (최근 분기 매출 qrev · 자본 qeq · 달러): 회사 {len(rows):,}곳 중 재무제표 통화가 달러 {len(want):,}곳 "
         f"(보관본에 있음 {rec_out['cached']:,}) · 매출 {filled['qrev']:,} · 자본 {filled['qeq']:,} 채움 · 오늘 받을 곳 {len(ask):,} / 상한 {per_run:,} "
         f"(처음 · 지난번 실패 {n_first:,} + {US_SIZE_FRESH_DAYS}일 지남 {n_later:,} + {tries}번 이어서 받지 못해 7일에 한 번 {n_weekly:,}) → "
         f"요청 {run['req']:,} · 받음 {st_n['ok']:,} · 빈 답 {st_n['empty']:,} · 오류 {st_n['err']:,}"
         + (f" ({', '.join(f'{k} {n}' for k, n in errs.most_common())})" if errs else "")
         + f" · 받지 못해 보관본 값 그대로 {kept:,}")
+    alt_n = sum(n for r, n in rev_src.items() if r != dict(US_SIZE_ROWS)["qrev"])
+    log(f"· 미국 qrev 출처 (채운 {filled['qrev']:,}곳): " + (" · ".join(f"{r} {n:,}" for r, n in rev_src.most_common()) or "없음")
+        + (f" — {alt_n:,}곳은 TotalRevenue 줄이 없거나 더 낡아 대신 쓴 줄 (US_SIZE_ALT · 기타 수익이 큰 회사는 TotalRevenue 와 조금 달라요)" if alt_n else ""))
+    if any(lost.values()):
+        log("  !! 미국 회사 크기: 답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사 — " + " · ".join(
+            f"{key} {len(ts):,}곳 ({', '.join(sorted(ts)[:US_SIZE_SHOW])}{f' 외 {len(ts) - US_SIZE_SHOW}곳' if len(ts) > US_SIZE_SHOW else ''})"
+            for key, ts in lost.items() if ts) + " · 한꺼번에 많으면 야후가 줄을 바꾼 것일 수 있어요 (2026-12-08 TotalRevenue 처럼 · usSize.lost)")
     if run["stop"]:
         log(f"  !! 미국 회사 크기: 이 단계를 멈췄어요 — {run['stop']} · 받지 못한 {st_n['stop']:,}곳은 다음 실행이 받아요 "
             "(가격 · 다른 단계는 이미 끝났어요 · 영향 없음)")
@@ -22452,7 +22504,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                        "keep 비우지 않음 · own 비우고 새 줄) · kept = 스위치 keep 이라 비우지 않은 칸 [티커, 칸, 이유] · sp500 = {n S&P 500 목록 "
                        "크기, inList 오늘 미국 목록과 겹침, ok 믿었는지 (400곳 아래면 본사 나라 규칙을 쓰지 않은 날)}"),
          "usExtraMissing": "손으로 더한 미국 종목(EXTRA_US) 중 오늘 목록에 없는 티커 → 빠진 이유",
-         "qrev": ("미국 회사 · 달러 (정수) · 가장 최근 분기의 매출 (야후 분기 손익계산서 TotalRevenue) · qrevD = 그 분기 말 날짜 · 재무제표 통화가 "
+         "qrev": ("미국 회사 · 달러 (정수) · 가장 최근 분기의 매출 (야후 분기 손익계산서 TotalRevenue · 그 줄이 없거나 더 낡았으면 OperatingRevenue · 2026-12-13) · "
+                  "qrevD = 그 분기 말 날짜 · 재무제표 통화가 "
                   "달러인 회사만 (달러가 아니거나 모르면 빈 칸) · ETF · 펀드는 칸 없음 · 분기 말이 usPxDate 보다 200일 넘게 앞이면 빈 칸 · 원으로 "
                   "바꾸는 것은 앱이 fx 로 (v19.5b 후속 · 종목 순위의 미국 최소 크기)"),
          "qeq": ("미국 회사 · 달러 (정수) · 가장 최근 분기 말의 자본 (야후 분기 재무상태표 CommonStockEquity · 보통주 몫 · 음수 = 자본잠식도 "
@@ -22469,7 +22522,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "gaveUp 그만큼 이어서 받지 못한 회사 · asked 오늘 받을 곳 · req 보낸 요청 (회사마다 한 번 · 429 면 yfinance 가 몇 번 더) · ok 받음 · "
                     "empty 빈 답 · err 오류 · time 시간 상한에 걸린 곳 · stop 멈춘 까닭 (없으면 빈 값) · stopKind 429 (야후 거절) · empty (처음 받지 "
                     "못한 회사의 빈 답 · 오류가 이어짐) · kept 받지 못해 보관본 값 · stopped 이 단계가 오류로 멈추거나 돌지 못한 까닭 (notRun: 실행이 맨 "
-                    "끝까지 가지 못함 · 그날은 모든 행이 빈 칸)"),
+                    "끝까지 가지 못함 · 그날은 모든 행이 빈 칸) · qrevSrc 채운 qrev 가 온 줄별 수 (TotalRevenue · 그 줄이 없거나 더 낡아 대신 쓴 OperatingRevenue · "
+                    "2026-12-13) · lost 칸마다 답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사 수 (한꺼번에 많으면 야후가 줄을 바꾼 것일 수 있어요)"),
          "usSrc": ("미국 종가의 출처 기록 (2026-11-20 · Jack: 야후 종가가 없는 미국 종목도 마지막 확인 종가로): own {v · max 나이 상한 (그 종가 뒤 미국 "
                    "거래일) · n 실은 수 · codes 마지막 확인 종가(pxc)로 실은 티커 · same 지난 발행본이 같은 usPxDate 라 그날 종가와 d1 을 그대로 실은 티커 "
                    "(pxd 없음) · from (머지 확인) codes · same 의 행마다 야후가 준 것 {티커: bar 시계열은 있고 기준일 봉만 없음 · empty 쓸 수 있는 가격이 "
