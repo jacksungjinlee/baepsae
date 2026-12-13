@@ -29,9 +29,11 @@ has the event: the same whole share count → the typed count is taken out of th
 `nodoc`, `unread`, `gone`, `cr` or none, a mark alone, a holding over 2+ such days, a day after the price date, or when another share
 class of the company (same first five characters) has a `manual`/`odd` entry or a `nodoc`/`unread`/`gone`/`cr` reason within 10 days
 (한화 000880 / 00088K, 2026-08-25); since the round-1 review also never for a holding sold out, while another portfolio holds the
-stock (C: the broker app shows one total), or while a split of the stock is dated more than 10 days after the day. A later verdict
+stock (C: the broker app shows one total), or while a split of the stock is dated more than 10 days after the day; in those two cases
+a typed count already in use keeps its lines but loses the button to change it (round 2). A later verdict
 that the question does not fit leaves the holding out again with its old line. A typed count stands for every split of its stock from
-10 days before the day to the day it was typed (a DART row dated in between never stacks on it); 빼기 and the two-tab merge move a
+10 days before the day to the day it was typed (a DART row dated in between never stacks on it); only a row within 10 days of the day
+confirms it (round 2: a row further on may be another event's); 빼기 and the two-tab merge move a
 stock's typed counts into its history entry with its records, so a sale at the typed count stays readable.
 On the 12-12 publish (pxDate 12-11): 402 of 441 listed days (312 of 343 stocks) are ones the question fits. 나중에 할게요 is kept on
 the device (`<store key>.later`), so the card does not open by itself again; a button by the row's 기록 reopens it.
@@ -41,8 +43,9 @@ number the records cannot take; shows `askErr` meanwhile) and `share.askReopen` 
 in `v18.3-new-strings-pending.md`; the PR must not merge before (2). **Revert cost:** an earlier 2.0 ignores `counts` (the holding is
 left out again); a portfolio with a sale only the typed count allows is set aside by it, with its backup kept.
 Round-1 fresh-eyes review: 3 blockers (a lookbehind regex that old Safari cannot parse; 빼기 refused after a sale at the typed count;
-an agreeing count refused after a sale), 3 shoulds and nits, all fixed with tests. **Next:** a round-2 review of the fixes, Jack's
-answers, then ready-for-review.
+an agreeing count refused after a sale), 3 shoulds and nits, all fixed with tests. Round-2 review: no blocker; one should (the change
+button under a later split, where every save was refused) and four nits, fixed with tests. **Next:** Jack's answers (A, B, C and the two labels), then
+ready-for-review.
 
 **Small 무상증자 become rows when DART has the filing (#240, branch `claude/kr-bonus-small`, 2026-12-14, Jack's answer 12b; `fetch_data.py`,
 `validate_data.py` (the receipt rule and one warn-only note), `tools/kr_bonus_seed.py --small`, new `data/kr_bonus_seed_small.csv`,

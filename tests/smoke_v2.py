@@ -3550,7 +3550,15 @@ def scene_share_count(R, files, width):
         floor_ok(page, f"{S} 회사 페이지")
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "다시 열어도: 5주 그대로 (카드는 단추로만 · 칸에 5 · 포커스는 칸에, 닫으면 단추로) · 홈의 가진 종목 줄과 회사 페이지의 내 포트폴리오 줄에도 그 줄", again)
+        page.evaluate(f"location.hash = '#stocks/{SC_IMP[0]}'")                            # 아직 적지 않은 포트폴리오 (하이닉스): 빼고 계산한 줄 그대로
+        page.wait_for_function("(h) => location.hash === h", arg=f"#stocks/{SC_IMP[0]}")
+        co_wait(page)
+        i = page.locator('[data-ui-v2="co-held-row"][data-deck-id="daski"]')
+        i.wait_for(state="visible")
+        assert i.locator('[data-ui-v2="sp-no-held"]').count() == 1 and i.locator('[data-ui-v2="share-after"]').count() == 0
+        assert page.locator('[data-ui-v2="co-held-row"][data-deck-id="dask"]').count() == 0 and page.locator('[data-ui-v2="share-ask"]').count() == 0
+        R.collect(page)
+    R.check(page, S, "다시 열어도: 5주 그대로 (카드는 단추로만 · 칸에 5 · 포커스는 칸에, 닫으면 단추로) · 홈의 가진 종목 줄과 회사 페이지의 내 포트폴리오 줄에도 그 줄 · 아직 적지 않은 포트폴리오의 하이닉스 줄은 빼고 계산한 줄 그대로", again)
 
     def later():
         go(page, "portfolio")
@@ -3643,6 +3651,34 @@ def scene_share_count(R, files, width):
         R.check(page, S, "다른 수일 때 단추로 카드를 열면 본문이 '서로 달라요' 줄 · 칸에 5 · 확인한 수(2)를 적고 Enter 면 적은 수는 빠지고 2주로", fix)
         ctx.close()
         srv.shutdown()
+
+    # 같은 수로 확인 · 적은 수로 판 기록 (그날 뒤에 3주): 그 매도는 data.json 의 분할이 기록에 저장돼야 읽혀요. 같은 방문에서 분할을 먼저 저장하고
+    # 적은 수를 빼요 — "but stays" 경고 없이 (#244 2차 리뷰: 전에는 그 방문 내내 남았어요)
+    store = sc_store(files, counts=typed)
+    for dk in store["decks"]:
+        if dk["id"] == "dask":
+            dk["sales"] = [{"t": SP_T, "date": "2026-10-28", "qty": 3, "price": 30000, "ccy": "KRW"}]
+    said = ("window.__said = []; for (const k of ['warn', 'info']) { const f = console[k]; console[k] = function (...a) {"
+            " window.__said.push(a.map(String).join(' ')); return f.apply(this, a); }; }")
+    srv, ctx, page, _ = R.open(build_site(sc_files(files, split=5)), width, init=seed(store) + said, device=dev)
+
+    def sold_typed():
+        wait_ready(page)
+        go(page, "portfolio")
+        d = deck(page, "dask")
+        d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
+        page.wait_for_function("() => { const s = JSON.parse(localStorage.getItem('baepsae2.v1') || '{}'); const d = (s.decks || []).find((x) => x.id === 'dask'); return !!d && !('counts' in d); }")
+        st = page.evaluate("() => JSON.parse(localStorage.getItem('baepsae2.v1')).decks.find((x) => x.id === 'dask').splits || null")
+        assert st == [{"t": SP_T, "date": SP_DAY, "r": 5}], st
+        assert d.locator('[data-ui-v2="share-after"], [data-ui-v2="share-differ"], [data-ui-v2="share-ask"], [data-ui-v2="share-ask-open"]').count() == 0
+        assert d.locator('[data-ui-v2="deck-value"]').inner_text() == man(2 * sam + 2 * kia)                # 1주 × 5 − 3주 = 2주
+        logs = page.evaluate("() => window.__said")
+        assert not any("but stays" in m for m in logs), [m for m in logs if "share count" in m]
+        assert sum("taken out of the records" in m and SP_T in m for m in logs) == 1, [m for m in logs if "share count" in m]
+        R.collect(page)
+    R.check(page, S, "같은 수로 확인 · 적은 수로 판 기록: 같은 방문에서 분할을 기록에 저장하고 적은 수는 빠져요 (경고 없음) · 2주로 합계", sold_typed)
+    ctx.close()
+    srv.shutdown()
 
 
 def scene_no_holding(R, files, width):

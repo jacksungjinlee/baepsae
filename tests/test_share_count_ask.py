@@ -569,27 +569,70 @@ def test_no_question_when_another_portfolio_holds_it_or_it_is_sold_out_or_a_late
     assert out["soldOut"] is None
     assert out["splitFar"] is None and out["ratioSplit"] == {"why": "split"}
     assert out["ratioSplitAfterTyping"] == 5                            # a split after the day typed is a later event: not refused
-    assert out["typed"] == [{"kind": "entered", "day": "2026-03-02", "n": 50}, {"kind": "entered", "day": "2026-03-02", "n": 50, "shared": True}]
+    assert out["typed"] == [{"kind": "entered", "day": "2026-03-02", "n": 50}, {"kind": "entered", "day": "2026-03-02", "n": 50, "locked": "other"}]
 
 
 def test_a_dart_row_dated_after_the_event_window_never_stacks_on_the_typed_ratio():
-    """The event window (round-1 nit): a typed entry stands for every split of its stock up to the day it was typed."""
+    """The event window (round-1 nit): a typed entry stands for every split of its stock up to the day it was typed. Round 2: only a
+    row within 10 days of the day (the pipeline's same-event window) confirms it; a row dated further on, before the typing day, may be
+    another event's (published after the count was typed): never read on top of the typed ratio, never DART's count for this day."""
     out = run("""
     const e = { t: '099990', date: '2026-03-02', n: 50, r: 5, at: '2026-11-01', ts: 1000 };
     const d = { ...deckOf([buy('099990', 10, 50000, '2026-01-05')], [], { id: 'b1' }), counts: [e] };
     const at = (date, r) => withView(d, [{ t: '099990', date, r }]);
     const q = (x) => [H.heldQty(x).get('099990'), H.countsState(x).map((s) => [s.use, s.dart])];
+    const both = (r) => withView(d, [{ t: '099990', date: '2026-03-04', r }, { t: '099990', date: '2026-04-20', r: 2 }]);
+    const st = (x) => H.countsState(x).map((s) => [s.use, s.dart, s.dartN, s.typedN]);
     out = {
-      late5: q(at('2026-04-20', 5)),      // DART's row 49 days after the day, before the typing day: the same event, agreeing
-      late4: q(at('2026-04-20', 4)),      // the same, disagreeing: the typed count, never 50 x 4
+      late5: q(at('2026-04-20', 5)),      // a row 49 days after the day, before the typing day: not DART's count for this day
+      late4: q(at('2026-04-20', 4)),      // the same: the typed count, never 50 x 4
+      edge: [q(at('2026-03-12', 4)), q(at('2026-03-13', 4))],   // 10 days after the day confirms it; 11 days does not
       after: q(at('2026-11-20', 2)),      // a split after the typing day: a later event, read on top (50 x 2)
       store: [L.splitsToStore(at('2026-04-20', 4), '099990'), L.splitsToStore(at('2026-11-20', 2), '099990')],
+      // DART's row for the day and another event's row before the typing day: the typed ratio covers both, DART's count reads both
+      // (x5: 10 x 5 x 2 = 100, a mismatch with the typed 50 · x2.5: 50, they agree)
+      both: [st(both(5)), H.heldQty(both(5)).get('099990'), st(both(2.5)), H.heldQty(both(2.5)).get('099990')],
     };
     """)
-    assert out["late5"] == [50, [[False, True]]]
-    assert out["late4"] == [50, [[True, True]]]
+    assert out["late5"] == [50, [[True, False]]]
+    assert out["late4"] == [50, [[True, False]]]
+    assert out["edge"] == [[50, [[True, True]]], [50, [[True, False]]]]
     assert out["after"] == [100, [[True, False]]]
     assert out["store"][0] is None and out["store"][1] == [{"t": "099990", "date": "2026-11-20", "r": 2}]
+    assert out["both"][0] == [[True, True, 100, 50]] and out["both"][1] == 50
+    assert out["both"][2] == [[False, True, 50, 50]] and out["both"][3] == 50
+
+
+def test_no_change_card_while_a_later_split_would_refuse_every_count():
+    """Round-2 review (S): a typed count in use, DART later confirms another count, and a split of the stock is dated more than 10 days
+    after the day: every save would be refused (held.typedRatio "split"), so the change card is not offered (as the question is not);
+    the after-entry and mismatch lines stay."""
+    out = run("""
+    set({ v: 2, nofile: [], hold: HOLD.filter((x) => x[0] !== '099990'), out: [] });
+    const ctx = ctxOf();
+    const e = { t: '099990', date: '2026-03-02', n: 50, r: 5, at: '2026-06-01', ts: 1000 };
+    const d0 = { ...deckOf([buy('099990', 10, 50000, '2026-01-05')], [], { id: 'b1' }), counts: [e] };
+    const x = withView(d0, [{ t: '099990', date: '2026-03-02', r: 4 }, { t: '099990', date: '2026-09-01', r: 2 }]);
+    const only = withView(d0, [{ t: '099990', date: '2026-03-02', r: 4 }]);
+    const ask = { isOpen: () => true, focusOn: () => false, open: () => {}, close: () => {}, later: () => {} };
+    const row = (deck) => QV.countRow({ deck, t: '099990', ctx, can: true, ask, data: storeOf([deck]), setStoreData: () => {} });
+    const rx = row(x), ro = row(only);
+    out = {
+      view: Q.countView(x, '099990', ctx, [x]), qty: H.heldQty(x).get('099990'),
+      row: [rx.card === null, rx.button === null, text(renderToStaticMarkup(h('div', null, rx.note)))],
+      only: [ro.cv, ro.card !== null],
+      saves: ['80', '100', '40'].map((s) => Q.countSave(storeOf([x]), 'b1', '099990', '2026-03-02', s, TODAY, 1).err || null),
+      ratio: H.typedRatio(x, '099990', '2026-03-02', 80, TODAY),
+    };
+    set(undefined);
+    """)
+    assert out["view"] == {"kind": "differ", "day": "2026-03-02", "n": 50, "dartN": 40, "locked": "split"}
+    assert out["qty"] == 100                                           # 50 typed, then the later 1:2
+    assert out["row"][0] is True and out["row"][1] is True            # no card, no change button
+    assert SPEC["after"].replace("{n}", "50") in out["row"][2]
+    assert SPEC["differ"].replace("{n}", "40").replace("{m}", "50") in out["row"][2]
+    assert out["only"] == [{"kind": "differ", "day": "2026-03-02", "n": 50, "dartN": 40}, True]   # without the later split: it opens
+    assert out["saves"] == ["fit", "fit", "fit"] and out["ratio"] == {"why": "split"}   # what the hidden card would have said
 
 
 # ---------------- the screen ----------------

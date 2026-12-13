@@ -568,13 +568,17 @@ export function App({ source }) {
   // data.json's split gives the same whole share count, the screens already read the records with it (held.js splitsOf), and the typed count
   // is taken out of the records (lots.withoutAgreedCounts: only when the portfolio then reads back), said once in the console. Only when the
   // records can be written; a save that is refused is not tried again in this visit. A count that differs stays (the screens say so).
+  // It reads the records with the splits the effect above is storing in this same render (lots.withStoredSplitsChecked, the same refusals
+  // skipped): a sale the typed count allowed needs data.json's split stored before the entry can go (round-2 review: without it the entry
+  // was said to stay, and was not tried again in this visit).
   const countsTried = useRef(new Set());
   useEffect(() => {
     if (load.status !== "ok" || !store.writable || store.locked) return;
     const today = todayKst();
     const key = (x) => `${x.id}|${x.t}|${x.date}|${x.n}`;
     const tried = countsTried.current;
-    const r = withoutAgreedCounts(view.data, today);
+    const skipSplit = (x) => splitsTried.current.has(`${x.id}|${x.t}|${x.date}|${x.r}`);
+    const r = withoutAgreedCounts(withStoredSplitsChecked(view.data, today, skipSplit).data, today);
     for (const x of r.kept) {
       if (tried.has(key(x))) continue;
       tried.add(key(x));
@@ -586,7 +590,7 @@ export function App({ source }) {
     console.info("[v2] share counts typed by the user, now confirmed by data.json's splits with the same count, taken out of the records: "
       + mine.map((x) => `${x.id} ${x.t} ${x.date} (${x.n})`).join(", "));
     setStoreData((cur) => {
-      const n = withoutAgreedCounts(withDataSplits(cur, splitList, today), today);
+      const n = withoutAgreedCounts(withStoredSplitsChecked(withDataSplits(cur, splitList, today), today, skipSplit).data, today);
       return n.removed.length ? n.data : null;
     });
   }, [view, load.status]);
