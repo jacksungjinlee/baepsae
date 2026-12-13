@@ -225,7 +225,15 @@ def test_only_the_company_page_summary_shows_it():
                 if "<SmallFitNote" in src or "smallFitText(" in src:
                     uses[rel] = src.count("<SmallFitNote") + src.count("smallFitText(")
     assert reads == {"src/v2/fixnote.jsx": 2}, reads
-    assert uses == {"src/v2/fixnote.jsx": 1, "src/v2/company.jsx": 2}, uses
+    assert uses == {"src/v2/fixnote.jsx": 1, "src/v2/company.jsx": 3}, uses
+    # company.jsx: drawn twice (the Fit card and its sheet); read once more, only to know whether this line explains a "–" row
+    # (say-why 23, Jack 2026-12-13: fitDashShown), which draws nothing of it
+    with open(os.path.join(ROOT, "src", "v2", "company.jsx"), encoding="utf-8") as fh:
+        co_src = fh.read()
+    fit = co_src.split("function Fit(", 1)[1].split("\n}\n", 1)[0]
+    dash = co_src.split("export function fitDashShown(", 1)[1].split("\n}\n", 1)[0]
+    assert co_src.count("<SmallFitNote") == fit.count("<SmallFitNote") == 2
+    assert co_src.count("smallFitText(") == dash.count("smallFitText(") == 1
 
 
 def test_the_card_and_its_sheet_each_judge_their_own_rows():

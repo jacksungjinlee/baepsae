@@ -13,6 +13,35 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,
+#242; 2.0 company page + copy + tests, Jack's approved wording only, no gate change; live once merged):** (44) the 실적 tab of a Korean
+company says "같은 업종에 비교할 회사가 5곳이 안 돼요." in the 업종 comparison card's place when fewer than 5 companies of its group have
+growth on the same basis (company.js `growthVsIndFew`; 16 pages on the 12-11 data, all in groups of 12 or more, so "비교할" carries the
+meaning); (46) 가치 자세히's 업종 지도 says "ROE가 같은 업종 회사들보다 너무 높거나 낮아 추세선과 비교하지 않았어요." in the sentence's
+place when the company's ROE is outside its peers' range (`roePbrMap` pos "out", 246 pages); (23) 내 기준과 맞는 정도 says
+"자료가 없는 칸은 –로 표시했어요." once under its rows, in the card and in its sheet, when a row reads "–" and none of that section's own
+lines says why (company.jsx `fitDashShown`; 189 cards, 332 sheets); (48) the 8-card sheet says "같은 업종 회사가 5곳이 안 돼 업종 안 순위는
+매기지 않았어요." in the 업종 안에서 switch's place when the stock's industry group has fewer than 5 companies (no page today; not for the
+15 company pages with no industry group, where it would not be true). Rows 5, 22 and 29 already say the same thing in earlier
+approved wording (kept; Jack can swap the words) and 23's 우선주 line is identical. **Open for Jack (spec ≠ code):** row 46's first
+line ("같은 업종 회사가 5곳이 안 돼 지도를 그리지 않았어요.") fits no page: the map is left out on 42 pages, all in groups of 5 or more
+companies counting the company itself, as the app counts them elsewhere ("업종 {n}개 회사 중 PBR 위치"): 17 have exactly 4 other
+companies, 25 have 5 or more but fewer than 5 with a usable ROE and PBR. Rows 35 (점검 tables) and 52 (시장 tiles) of the "–" line go
+with batches C and D.
+
+**3 more hand-confirmed Korean splits (#245, 2026-12-14; fifth batch after #227, #231, #233 and #237; pipeline table + its test +
+RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
+dry runs judged three events that had been waiting for DART ("이 실행이 새로 판정 3건") and would put them in `nofile` at Tuesday's
+publish: 서울식품공업 004410 2017-10-25 ×25 and 대창솔루션 096350 2018-08-24 ×5 (액면분할; `gone`: DART no longer serves the last
+correction, read on its web viewer) and 네오이뮨텍 950220 2026-06-10 ×1/5 (a 5:1 주식병합 of a US company listed as KDRs, with the
+matching KDR 병합; `unread`: the par value is in US dollars). All three changed every holder's shares by one ratio with nothing else on
+the day, so all three are `KR_SPLIT_OVERRIDES` rows with evidence (none left out; 2.0's line for each is true). **Users see:** a 2.0
+holding bought before 950220's merge is converted (10 → 2) instead of left out, and its numbers stay shown (the live 12-12 publish never blanked them; without this row the next publish would have, through `spNo`); 004410 and
+096350 holdings convert too, and count once their later events (2026-05-21 ×1/10, 2025-10-27 ×1/5, DART-confirmed in the dry runs)
+publish. Rebuilt offline from the 12-12 publish: `splits` 437 → 440, `hold` 983 → 980, `wait` 301 → 298, `nofile` unchanged (5), no
+stock entry differs; gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 36 rows. DART: 16 OpenDART calls.
+**Next:** any further event a DART-on run moves into `nofile` gets the same hand check; 나노 187790 waits for Jack's wording.
+
 **Say-why lines, batch A (Jack's answers of 12-13, § 4, audit rows 8 to 13; branch `claude/v2-saywhy-a`, 2026-12-14, #241; 2.0
 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** the November audit was re-measured on
 today's code and the 12-11 data first (rows already handled: 3, 4, 6 missing inputs, 23 (우선주), 42 and 49; rows 5, 22 and 29 have
