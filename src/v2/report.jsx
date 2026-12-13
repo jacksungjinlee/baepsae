@@ -377,8 +377,9 @@ function Y2022({ st, load }) {
       {sentence && <p data-ui-v2="y2022-line" style={tx(SIZE.sm, WEIGHT.semi, COLOR.ink, { marginTop: SPACE(3) })}>{sentence}</p>}
       {!est.ok && est.why === "half" && <Note>{C.plan.riskHalf}</Note>}
       {!est.ok && est.why === "none" && <Note>{C.plan.riskNone}</Note>}
-      {/* left out, each kind with its own line: no data at all (added by name: no 2022 price), and in the data without a
-          usable β (#83's line, with their share) */}
+      {/* left out, each kind with its own line: no data at all (added by name: no 2022 price, the names); in the data, a Korean or US
+          stock without a usable β (noBeta: Jack's line, say-why 33) and an ETF or fund with no 2022 figure (noFig: #83's line), each
+          with its share (pf.range2022) */}
       {est.ok && est.noPrice.length > 0 && <Note data-ui-v2="y2022-out">{fill(C.rpt.y2022Out, { n: est.noPrice.length, names: est.noPrice.join(", ") })}</Note>}
       {/* say-why 33 (Jack, 2026-12-13): the Korean or US stocks left out have no beta or one whose error is missing or above 0.5 (pf.range2022
           noBetaShare): his line. #248 review B1: an ETF or fund with no 2022 figure (noFigShare) keeps the line it had, with its own share */}

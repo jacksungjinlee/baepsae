@@ -16,7 +16,8 @@ import React, { useMemo } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, TOUCH, CHART } from "../ui/tokens.js";
 import { Amount, priceColor } from "../ui/components.jsx";
 import { IconChip } from "../ui/icons.jsx";
-import { C, fill, mdText, todayKst, staleText, exactWon } from "./format.js";
+import { C, fill, mdText, todayKst, staleText, todayStaleText, exactWon } from "./format.js";
+import { staleWordsLate } from "../data.js";
 import { Page, Card, AppBar, LoadFail, Footer, Note, OwnCloseNote, tx, tap } from "./ui.jsx";
 import { ownCloses } from "./stocklist.js";
 import { todayCtx } from "./rules.js";
@@ -107,9 +108,11 @@ function LossCard({ ls, stale, load, byT, nameOf }) {
         <Head icon="deck">{C.tax.lossTitle}</Head>
         {/* late data (the daily check ran on an older close, rules.js checkState): the date line's stale words, as 내 수익 says
             them, never "…오늘은 점검하지 않았어요" while 홈 says it checked (review, 2026-11-19); still no number. #248 review S1: on
-            stale data too, since this screen still shows the 양도소득 and 배당 amounts above (today.stale's "…금액 계산도 하지
-            않았어요" would not be true here) */}
-        <Note tone="watch" data-ui-v2="tax-stale" data-late={stale.late ? "1" : undefined} style={{ marginTop: 0 }}>{staleText(stale.days)}</Note>
+            stale data from n = 2 too ("{n}일째 갱신이 멈췄어요"), since this screen still shows the 양도소득 and 배당 amounts above
+            (today.stale's "…금액 계산도 하지 않았어요" would not be true here). #248 round 2 NIT 1: n <= 1 (or no n) on stale data
+            keeps main's line (today.staleLate), which Jack did not change */}
+        <Note tone="watch" data-ui-v2="tax-stale" data-late={stale.late ? "1" : undefined} style={{ marginTop: 0 }}>
+          {!stale.late && staleWordsLate(stale.days) ? todayStaleText(stale.days) : staleText(stale.days)}</Note>
       </Card>
     );
   }

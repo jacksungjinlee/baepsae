@@ -31,7 +31,8 @@ one copy key with #242's line, `co.fit.dash`); (36) 내 포트폴리오 · 코�
 a portfolio bought before that shows it); (38) when a held stock in today's data has no price, 홈's card stays and names it ("{names}의
 오늘 가격이 없어 평가 금액을 계산하지 못했어요.", before: the card was left out), as 포트폴리오 does for both kinds; (40) the stale line
 reads "…오늘은 점검도, 금액 계산도 하지 않았어요" where the amounts are hidden (홈, 포트폴리오, 내 수익); 연말에 확인할 숫자 still shows its
-amounts, so its loss card keeps the date line's stale words (review S1). "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" on a 가진 종목
+amounts, so on stale data from n = 2 its loss card now says the date line's stale words ("{n}일째 갱신이 멈췄어요", review S1;
+before: the old today.stale line); n ≤ 1 and late data say what they said on main. "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" on a 가진 종목
 portfolio's tiles no longer counts a rule whose own reason line shows (review: a missing price made it say the rules had no data). Already handled: 29 (Jack's 11-14 wording), 34 and 37 (not in his table), 39 (the lot
 maths is live). **Open for Jack:** row 30 is not built: the old sentence "{names} 가격은 {md} 종가예요." now shows only for a US stock
 whose own latest bar is older without a carry (no `pxc`: a halt or no trade; 0 on the 12-11 data), which Jack decided on 11-20 to keep
