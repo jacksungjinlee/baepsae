@@ -3984,6 +3984,35 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     052420 → 0.1429주 across 2018 ×1/7 and 2026 ×1/10) and one bought on the day is not converted by it. On the 12-09 publish's
     rebuild only 013700 is fully converted; the other three stay left out with #213's line until their later events publish. The
     gate adds no FAIL and no warning.
+    **4 more fixed rows (2026-12-13, fourth batch, same procedure, same test file; #237):** the DART-on runs of the 12-11
+    (second) and 12-12 publishes judged five events that had been waiting for DART (`splitsKr.hold` `wait`) and put them in
+    `nofile`; they were read the same way on 12-13. All five changed every holder's shares by the same ratio; four are rows:
+    중앙에너비스 000440 2018-12-06 ×5 (the last [기재정정] only corrected the 명의개서정지 dates), 와이어블 065530 2018-05-08 ×10
+    (then 한국전파기지국; the last [기재정정] moved the listing date 05-25 → 05-08; a later [첨부정정] only attached the board
+    minutes) and 보락 002760 2017-05-11 ×5 (the last [기재정정] moved it 05-10 → 05-11 for the 5월 9일 election holiday):
+    액면분할, `gone` because OpenDART serves the original 주식분할결정 but not the last [기재정정], read on DART's web viewer, each
+    approved at the meeting, Yahoo records the same ratios. 페이퍼코리아 001020 2017-09-27 ×1/10: 감자결정 20170705000398
+    (OpenDART, no correction) says '10 대 1 무상감자 (주식병합)', 감자비율 90%; the reader's `cr` is a misread (its pattern does
+    not parse '10 대 1'); the largest holder ((주)버추얼텍 외 1인) went from 36,716,270 shares (대량보유 20170728000416) to
+    3,671,627 (최대주주변경 20171011800106, before its 제3자배정 dilution), the same ×0.1 as everyone; the 주주배정 유상증자 decided
+    the same day listed on 2017-12-28 and changes only subscribers' counts. Rebuilt offline from the 12-12 publish (pxDate 12-11)
+    on `main` (d2538279, with #229): 4 more rows, `nofile` 10 → 6, `splitsKr.hold` unchanged (991), `wait` 308 → 304, no stock
+    entry differs. Through 2.0's modules a holding of 10 bought the day before each event becomes 50 (000440), 100 (065530), 50
+    (002760) and 0.0667 (001020, with its published 2020-03-24 ×1/3 and 2026-05-28 ×1/5); one bought on the day is not converted
+    by it. The gate adds no FAIL and no warning. Two tests that used 000440 as their example of a seed event no table covers
+    (`tests/test_kr_split_seed_carry.py`, which `tests/test_kr_hold_odd.py` reuses) now use 000050 (one seed line, in no table,
+    not in the `odd` seed).
+    **나노 187790 2018-03-06 ×2/5: confirmed by hand, held for wording (Jack asked 12-14).** Two decisions listed on the same day
+    after one halt (2018-01-29 ~ 03-05): a 5:1 주식병합 (주식병합결정 20171113900248, last [기재정정] 20171123900236 with the
+    listing date 03-06; 100원 → 500원, 39,269,856 → 7,853,971, approved 2017-12-29, 20171229900307) and a 무상증자 of one new
+    share per post-merge share to every holder on 2018-02-13 (무상증자결정 20171113000183, [기재정정] 20171123000088 and
+    20180208000241: 7,851,267 new shares; the company's 2,704 treasury shares get none; 거래정지해제 20180305900493). Every
+    holder's count went ×1/5 × 2 = ×2/5; listed count 15,705,238 = 7,853,971 + 7,851,267; base 2,990 = 1,195 ÷ 0.4; Yahoo records
+    1:5 and 2:1. It is not a row: the table holds one ratio per (code, date), and 2.0 would show the net ×0.4 as "주식 2.5주가
+    1주로 합쳐졌어요", which is not what happened, against the rule that the screen says what happened. So it stays in `nofile`
+    (`gone`; a 2.0 holding bought before it stays left out with #213's line) until Jack approves a line for a same-day 병합 and
+    무상증자. Then it can become the row above (rc 20171123900236, evidence close 1,195 · base 2,990 · shares 39,269,856 →
+    15,705,238), with that wording.
   - Everything else is left out and named by code in `splitsKr.out` (detail in the log only): `nodoc` no decision (company
     splits: 삼성바이오로직스 2025-11-24), `diff` no decision lists that day (동국홀딩스 001230 2026-05-29: DART 5:1, market
     ÷ 4.48), `shr` a decision for that day whose ratio the share count does not fit, `px` one whose ratio the base price does
