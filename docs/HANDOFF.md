@@ -14,7 +14,7 @@ dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and
 out) is no.**
 
 **Say-why lines, batch C (Jack's answers of 12-13, § 4, audit rows 26 to 40, the portfolio screens; branch `claude/v2-saywhy-c`,
-2026-12-14, #PRNUM; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (26) 홈's portfolio
+2026-12-14, #248; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (26) 홈's portfolio
 card says why "오늘" is missing in its place: "어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요." with a dollar-priced holding, "오늘
 등락률이 없는 종목이 있어 오늘 변화는 계산하지 않았어요." with a holding that has no change today or was added by name (home.js `dayWhy`;
 no line for records that cannot be placed); (27) a 가진 종목 portfolio without 원금 · 수익 because a holding has no 평균 단가 says so on
