@@ -307,19 +307,48 @@ out.shown = one({ ok: true, ret: 0.05, mine: 0.1, flows: 0 });
 
 
 def test_the_report_marks_its_dashes_once_per_section():
+    # #242's rule for say-why 23, here for 35: the line shows under a section's "–" only when no line of that section says why.
+    # 포트폴리오 전체로 보면: the 내 기준 tile under its rows says why when it can (noScore, or noPrice while the weights wait for a
+    # missing price); on an older close the price reason is not shown (late), so the rows are not explained and the line shows.
     got = run(r"""
-const rep = (d, deck) => renderToStaticMarkup(h(RP.Report, { load: mkLoad(d), deck }));
-const plain = rep(DATA, deckOf([['005930', 10, null], ['005380', 5, null]], { value: 3 }));
+const rep = (d, deck, fresh) => renderToStaticMarkup(h(RP.Report, { load: { ...mkLoad(d), ...(fresh ? { fresh } : {}) }, deck }));
+const sec = (html, id) => { const i = html.indexOf('data-ui-v2="' + id + '"'); const j = html.indexOf('data-ui-v2="report-', i + 1); return html.slice(i, j < 0 ? undefined : j); };
+const fitTile = (html) => tagged(sec(html, 'report-whole'), 'pf-rule-unknown');
+const two = () => deckOf([['005930', 10, null], ['005380', 5, null]], { value: 3 });
+const plain = rep(DATA, two());
 const blank = clone(DATA); blank.stocks.find((s) => s.t === '005380').vz = null;
-const one = rep(blank, deckOf([['005930', 10, null], ['005380', 5, null]], { value: 3 }));
+const one = rep(blank, two());
 const none = clone(DATA); for (const t of ['005930', '005380']) none.stocks.find((s) => s.t === t).vz = null;
 const all = rep(none, deckOf([['005930', 10, null], ['005380', 5, null]], { value: 3, div: 2 }));
-out = { plain: tagged(plain, 'rpt-dash'), one: tagged(one, 'rpt-dash'), all: tagged(all, 'rpt-dash'),
+const nopx = clone(DATA); nopx.stocks.find((s) => s.t === '005380').price = null;
+const px = rep(nopx, two());
+const STALE = { md: null, days: 2, stale: true };
+const pxStale = rep(nopx, two(), STALE);
+const allStale = rep(none, deckOf([['005930', 10, null], ['005380', 5, null]], { value: 3, div: 2 }), STALE);
+out = { plain: tagged(plain, 'rpt-dash'), one: tagged(one, 'rpt-dash'), all: tagged(all, 'rpt-dash'), allFit: fitTile(all),
+  px: tagged(px, 'rpt-dash'), pxFit: fitTile(px), pxWholeDash: count(sec(px, 'report-whole'), '–'),
+  pxStale: tagged(pxStale, 'rpt-dash'), pxStaleFit: fitTile(pxStale), pxStaleTiles: tagged(pxStale, 'pf-rule-unknown'),
+  allStale: tagged(allStale, 'rpt-dash'), allStaleFit: fitTile(allStale),
+  fn: [RP.wholeDashShown(null), RP.wholeDashShown({ stats: { cards: [], avg: {} }, rules: [] })],
   dashes: [count(plain, '–'), count(one, '–') - count(one, 'rpt-dash'), count(all, '–')] };
 """)
     assert got["plain"] == [], got["plain"]                             # no "–" anywhere: no line
     assert got["one"] == [{"text": DASH, "why": None, "sec": "bystock"}], got["one"]
-    assert [(x["text"], x["sec"]) for x in got["all"]] == [(DASH, "whole"), (DASH, "bystock"), (DASH, "sandbox")], got["all"]
+    # every holding without a 가치 number: the 내 기준 tile says why under 포트폴리오 전체로 보면, so the line is only where nothing does
+    assert got["allFit"] == [{"text": NO_SCORE, "why": "noScore", "sec": None}], got["allFit"]
+    assert [(x["text"], x["sec"]) for x in got["all"]] == [(DASH, "bystock"), (DASH, "sandbox")], got["all"]
+    # a holding without today's price: every 기준 reads "–" (no weights), and the tile's price reason says why
+    assert got["pxWholeDash"] >= 1, got["pxWholeDash"]
+    assert got["pxFit"] == [{"text": NO_PRICE_RULE, "why": "noPrice", "sec": None}], got["pxFit"]
+    assert [x["sec"] for x in got["px"]] == [], got["px"]
+    # the same on an older close: no 오늘 reason in any tile (say-why 32), so the "–" rows get the line
+    assert got["pxStaleFit"] == [{"text": UNKNOWN, "why": None, "sec": None}], got["pxStaleFit"]
+    assert all(x["text"] == UNKNOWN and x["why"] is None for x in got["pxStaleTiles"]) and len(got["pxStaleTiles"]) >= 3, got["pxStaleTiles"]
+    assert [(x["text"], x["sec"]) for x in got["pxStale"]] == [(DASH, "whole")], got["pxStale"]
+    # noScore is not about today: it still shows on an older close, and still explains the rows
+    assert got["allStaleFit"] == [{"text": NO_SCORE, "why": "noScore", "sec": None}], got["allStaleFit"]
+    assert [x["sec"] for x in got["allStale"]] == ["bystock", "sandbox"], got["allStale"]
+    assert got["fn"] == [False, False], got["fn"]
 
 
 def test_the_2022_line_names_beta_and_its_error():

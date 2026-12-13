@@ -22,14 +22,15 @@ no line for records that cannot be placed); (27) a 가진 종목 portfolio witho
 turned into shares at that day's close, in its quantity's place; (32) 한 종목 · 한 업종 · 내 기준 tiles that read 확인하지 못했어요 say why (a
 holding without today's price, no industry group, or a chosen 기준 no holding has a number on: pf.js `pfState` why; in the tile on
 포트폴리오 and 점검, once under the tiles on 홈); (33) the 2022 line's partial note names beta and its error (the yearly swing keeps its
-own); (35) 점검 says "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–"; (36) 내 포트폴리오 · 코스피 says "같은 기간
+own); (35) 점검 says "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–" no line of
+that section explains (#242's rule for 23: under 포트폴리오 전체로 보면 the 내 기준 tile's reason does); (36) 내 포트폴리오 · 코스피 says "같은 기간
 코스피 기록이 없어 비교하지 못했어요." when KOSPI's own record does not cover the dates (macro.json starts 2023-12-12 on the 12-11 data, so
 a portfolio bought before that shows it); (38) when a held stock in today's data has no price, 홈's card stays and names it ("{names}의
 오늘 가격이 없어 평가 금액을 계산하지 못했어요.", before: the card was left out), as 포트폴리오 does for both kinds; (40) the stale line
 reads "…오늘은 점검도, 금액 계산도 하지 않았어요". Already handled: 29 (Jack's 11-14 wording), 34 and 37 (not in his table), 39 (the lot
 maths is live). **Open for Jack:** row 30 is not built: the old sentence "{names} 가격은 {md} 종가예요." now shows only for a US stock
 whose own latest bar is older without a carry (no `pxc`: a halt or no trade; 0 on the 12-11 data), which Jack decided on 11-20 to keep
-"as before"; the carried stocks already use #159's wording. Row 32's price reason and row 38's line are not shown on an older close
+"as before"; the carried stocks already use #159's wording. Row 32's price reason (홈, 포트폴리오, 점검) and row 38's line are not shown on an older close
 (they speak of today). **Next:** batch D (data and source rows 14–21, 25, 43, 49–57, 59, 60).
 
 **3 more hand-confirmed Korean splits (#245, 2026-12-14; fifth batch after #227, #231, #233 and #237; pipeline table + its test +

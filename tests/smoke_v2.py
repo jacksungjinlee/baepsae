@@ -8586,9 +8586,11 @@ def no_claim_pf(page, head, md):
 
 def dash_notes(page):
     """say-why 35 (Jack, 2026-12-13): 점검의 '–' 칸 밑에 '자료가 없는 칸은 –로 표시했어요.' — 그 칸이 있는 부분(전체 · 종목별 · 비중을
-    바꿔 보면)마다 한 번, 없는 부분엔 없어요. -> 줄이 나온 부분들."""
+    바꿔 보면)마다 한 번, 없는 부분엔 없어요. 그 부분의 다른 줄이 이유를 말하면(#242의 say-why 23 규칙: 전체로 보면의 내 기준 칸이
+    '기준 점수를 매길 종목이 없어 …' 같은 이유를 보일 때) 이 줄은 없어요. -> 줄이 나온 부분들."""
     rep = page.locator('[data-ui-v2="report"]')
-    has = {"whole": rep.locator("[data-report-card]:not([data-avg])").count() > 0,
+    whole_why = rep.locator('[data-ui-v2="report-whole"] [data-ui-v2="pf-rule-unknown"][data-why]').count() > 0
+    has = {"whole": rep.locator("[data-report-card]:not([data-avg])").count() > 0 and not whole_why,
            "bystock": rep.locator('[data-report-row] [data-dot="blank"]').count() > 0,
            "sandbox": any("–" in t for t in rep.locator("[data-sandbox-card]").all_inner_texts())}
     for sec, want in has.items():
