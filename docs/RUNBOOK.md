@@ -688,57 +688,102 @@ the switch off contributes nothing. Entries of stocks no longer published are dr
 round 2).** Once a
 switched-on run has published, the repaired stocks are out of `krSeries.jump` in the last successful publish. Anything that then puts
 them all back at once — reverting #224 as one PR, turning `KR_PX_REPAIR_ON` off, or a bug that makes the repair raise for every table
-stock — puts 10 stocks (the 12-08 publish; up to 12) back into `krSeries.jump` in one run, and the FAIL row "새로 생긴 과거 주가 기록
-오류 종목 수 (10종목 이상이면 실패)" (`PX_BAD_NEW_FAIL`) stops the publish.
+stock — puts 10 stocks (the 12-08 publish; up to 11, since 110790's event has left the three-year window) back into
+`krSeries.jump` in one run, and the FAIL row "새로 생긴 과거 주가 기록 오류 종목 수 (10종목 이상이면 실패)" (`PX_BAD_NEW_FAIL`) stops
+the publish.
 
-**Revert or fix forward? (#224 review round 2 and the review of the 12-13 changes; Jack's yes of 2026-12-13; CLAUDE.md "After every merge", step 3, says revert
-right away when something is wrong.)** Jack, 2026-12-13 (verbatim): "fixing forward after the first publish is fine, but only if
-the fix lands the same KST day. If the site shows wrong prices and you can't fix it that day, revert as usual."
+**Revert or fix forward? (#224 review round 2 and the reviews of the 12-13 changes; Jack's yes of 2026-12-13; CLAUDE.md "After every
+merge", step 3, says revert right away when something is wrong.)** Jack, 2026-12-13 (verbatim): "fixing forward after the first
+publish is fine, but only if the fix lands the same KST day. If the site shows wrong prices and you can't fix it that day, revert as
+usual."
 
-**One cap for every removal: at most 7 table stocks off per successful publish.** `PX_BAD_NEW_FAIL` fails when 10 or more stocks are
+**When a change reaches the site.** Only at the next successful publish. After merging a fix, a removal or a revert, the session
+starts a manual run on `main` right away (`dart=cache`, `timer` off; never a second full-DART run in a KST day). The hold step
+(`tools/publish_hold.py` `same_day_decision`) then decides:
+- **Primary-source day** (the last publish's `pxSrc.px` is `listing`): the manual run publishes ("같은 기준일 · 1차 출처 — 예전 그대로 발행해요"), so
+  the change lands the same KST day.
+- **Backup day** (`pxSrc.px` is `daum+yahoo`, `PX_SRC_FB`): a run with the same price date publishes only if it confirms more closes
+  than the last publish (or brings a newer US date); otherwise it is held as "same". That can't be counted on, so **on a backup day
+  the wrong prices stay on the site until the next new-date publish (normally the next morning), whatever path is taken: fix
+  forward, removal or revert.** Jack's same-day condition can't be met on such a day. Tell him so right away, and still take the
+  fastest path below.
+- A KST day can have two successful publishes (`data`: 12-09 at 00:51 and 06:41, 12-11 at 01:00 and 06:33; a late run, then the
+  morning run), so the cap below counts publishes, not days.
+
+**One cap for every removal: at most 7 − K stocks off per successful publish.** `PX_BAD_NEW_FAIL` fails when 10 or more stocks are
 in today's `krSeries.jump` but not in the last *successful* publish's, so 9 is the most one publish can take; a normal day adds 0–2
-newly broken stocks of its own, and 7 leaves room for them (10 − 1 − 2). A held or failed run doesn't move that baseline, so the cap
-counts per successful publish, never per run. A dry run on the removal's branch shows the margin ("새로 N종목": N must stay under
-10). A Korea day has one successful publish (a later start finds today's data published and stops), so more than 7 takes more than
-one day.
+newly broken stocks of its own, and 7 leaves room for them (10 − 1 − 2). A held or failed run doesn't move that baseline.
+- **K** = stocks already taken off the table that the last successful publish has not counted yet: still carried or reused on a
+  backup day (in `pxSrc.own`), or left out of the publish after 5 trading days without a confirmed close. Each one turns up as new
+  the publish its own close comes back, which can be the same publish as the next batch. Check: removed stocks not in `krSeries.jump`
+  of data.json on `data` (ignore one whose event has left the window, like 110790):
+  `git show origin/data:data.json | python3 -c "import json,sys; d=json.load(sys.stdin); print(sorted(set(sys.argv[1].split(',')) - {j[0] for j in d['krSeries']['jump']}))" 003060,007460`
+- Example (the 11 stocks the table can still repair): 7 off, 4 of them carried that day (009310 and the three KONEX stocks), so 3
+  count. At the next publish the other 4 off, the 4 coming back and a normal day's 2 make 10: FAIL, and FAIL again on every run until
+  a PR fixes it. With K, the second batch is at most 7 − 4 = 3 (3 + 4 + 2 = 9, PASS), and the last one comes off after that.
+- A dry run of the removal's branch shows the margin ("새로 N종목": N must stay under 10) only against the real last publish. The gate
+  compares with the branch's own data.json (`--prev-ref` defaults to `HEAD`), so merge `main` into the branch first, or start the dry
+  run with `prev_ref` = `data`.
 
 **The tests a removal changes (Jack's yes needed; asked 2026-12-14).** Taking a stock off `KR_PX_REPAIRS` fails tests in
-`tests/test_kr_px_repair.py` that check the table as it is (simulated on this branch: each of the 12 stocks off in turn and the
+`tests/test_kr_px_repair.py` that use the table as it is (simulated on this branch: each of the 12 stocks off in turn and the
 switch off, in the two repair test files; the whole suite with the table emptied fails nothing else, and no other test names the
 table or the switch):
 - every removal: `test_table_entries_are_well_formed` (the count line: 13 entries, 12 stocks), the removed entry's own
   `test_each_table_entry_fits_the_real_naver_bars` case(s), and the `rep_rows` tests `test_record_when_off` and
-  `test_record_when_on_and_loud_skips` (they read every entry and count them);
+  `test_record_when_on_and_loud_skips` (they read every entry);
 - by stock: `test_known_values` (001465, 003060, 012170, 425040, 472850), `test_one_stocks_repair_error_rehides_only_that_stock`
-  (001465, 003060, 007460), `test_a_repair_whose_mark_cannot_be_made_is_not_done` (003060, 007460), `test_konex_limit_is_used`
-  (311060);
+  (001465, 003060, 007460), `test_a_repair_whose_mark_cannot_be_made_is_not_done` (003060, 007460; the "never a repaired number
+  without its line" test), `test_konex_limit_is_used` (311060);
 - switching `KR_PX_REPAIR_ON` off: `test_switch_is_on_with_jacks_two_lines` (the pin).
-Changing what these expect is a category-2 test edit (CLAUDE.md), allowed only under Jack's yes. Asked 2026-12-14: "When a repaired
-stock shows wrong prices and comes off the repair table (or the switch goes off), may its own test cases, the table-count line and
-the switch pin change in the same PR, without asking you first?" **Jack's answer: (pending).** Until he answers, #224 does not merge.
-Under a yes, a removal PR changes only the removed stock's own cases and the counts that include it (and the pin, for the switch-off),
-names each under 안전 규칙 변경, and never restructures the tests.
 
-(a) **Before the first switched-on publish lands** (the first daily run after the merge that publishes; until then
-data.json on the `data` branch carries no `pxAdj` mark), a one-PR revert of #224 is safe and is the normal CLAUDE.md revert: the
-last successful publish still has these stocks in `krSeries.jump`, so nothing re-enters it, and `main`'s app reads that data as it
-does today. (b) **After it, fix forward only when the fix lands the same KST day:** a code fix, or taking up to 5 wrong entries off
-the table (inside the cap, with the test edits above). Anything bigger is not a fix forward: it is the way out below. (c) **If the
-site shows wrong prices and the fix can't land that KST day, take the affected stocks off the repair table right away.** This is how
-"revert as usual" is done after the first switched-on publish without tripping a safety check.
+003060 and 007460 are a pair (two 에이프로젠 companies, the same 15:1 merge, both re-listed 2026-05-08), so a wrong factor there likely
+takes both off together, and the two behaviour tests above use exactly those two.
 
-- Remove them from `KR_PX_REPAIRS` in a PR, **at most 7 per successful publish** (the cap above), with the test edits above.
-- **More than 7 wrong at once:** 7 now and the rest after the next successful publish, so getting them all off takes more than one
-  publish (more than one day). That part of Jack's same-day condition can't be met without loosening the stop row, which is never
-  done; it goes to Jack in the day's update.
+What may change under Jack's yes, and nothing else: the removed entry's own fit and value checks (its
+`test_each_table_entry_fits_the_real_naver_bars` case and its lines in `test_known_values`), the table counts in
+`test_table_entries_are_well_formed`, and, for the switch-off, the pin. The other five (`test_one_stocks_repair_error_rehides_only_that_stock`,
+`test_a_repair_whose_mark_cannot_be_made_is_not_done`, `test_konex_limit_is_used`, and the two `rep_rows` tests) keep every check:
+they get a test-local copy of the original entries and pass it as `table=` (`kr_px_repair_step`, `kr_px_repair` and
+`kr_px_adj_step` all take it; the mark itself, `kr_px_adj_events`, reads no table). Checked on a scratch copy of this branch: with
+003060, 007460 and 311060 off, and with the table emptied and the switch off, only the checks named here failed, and the five passed
+with every assertion. (Changing only the counts would not do for the `rep_rows` tests: their 11-21 jump list still names the removed
+stock, so the log would name it under "아직 확인하지 않은 움직임" and their check that this never appears would fail too.)
+
+Asked 2026-12-14: "When a repaired stock shows wrong prices and comes off the repair table (or the switch goes off), may these test
+lines change in the same PR, without asking you first: the removed entry's own fit and value checks, the table's entry and stock
+counts, and the switch pin? The other tests that use these stocks keep every check by using their own copy of the original
+entries." **Jack's answer: (pending).** Until he answers, #224 does not merge. Under a yes, a removal PR changes only those lines,
+adds the copy where a test needs it, names each change under 안전 규칙 변경, and never restructures the tests. On a no, every removal
+PR waits for his yes before it merges, so the wrong prices stay on the site until he answers.
+
+(a) **Before the first switched-on publish lands** (the first daily run after the merge that publishes; until then data.json on the
+`data` branch carries no `pxAdj` mark), a one-PR revert of #224 is safe and is the normal CLAUDE.md revert: the last successful
+publish still has these stocks in `krSeries.jump`, so nothing re-enters it, and `main`'s app reads that data as it does today.
+Before relying on it, check that no daily run is in progress: a run that checked out `main` before the revert merged runs #224's
+code and can still publish switched-on data after it. If one is running, look again once it has ended; if it published (`pxAdj` in
+data.json on `data`), (a) no longer applies.
+(b) **After it, fix forward only when the fix lands the same KST day** (a primary-source day, with the manual run above): a code fix,
+or taking the wrong stocks off the table (inside the cap, with the test edits above). Anything bigger is not a fix forward: it is the
+way out below.
+(c) **If the site shows wrong prices and the fix can't land that KST day, take the affected stocks off the repair table right
+away.** This is how "revert as usual" is done after the first switched-on publish without tripping a safety check.
+
+- Remove them from `KR_PX_REPAIRS` in a PR, **at most 7 − K per successful publish** (the cap above), with the test edits above,
+  then start the manual run.
+- **More wrong than the cap allows:** the rest come off after the next successful publish, so getting them all off takes more than
+  one publish. That part of Jack's same-day condition can't be met without loosening the stop row, which is never done; tell Jack.
+- **On a backup day nothing lands that KST day** (above): tell Jack right away that the wrong prices stay until the next new-date
+  publish.
 - Those stocks go back to Naver's series, back into `krSeries.jump`, and back to blanked numbers with the existing pxBad line, as
   before #224: no code revert and no gate change.
-- **Except on a backup day** (`PX_SRC_FB`): a stock whose own close isn't confirmed that day is carried or reused from the last
-  publish (`kr_own_close_carry`, for up to `KR_OWN_CLOSE_MAX_DAYS` = 5 trading days) with its repaired numbers and its `pxAdj` line
-  (`KR_OWN_KEYS` holds `pxAdj`), so the removal doesn't reach that stock's screen until its own close comes back: the line stays, and
-  so do the wrong prices. The KONEX table stocks (227420, 311060, 331660) are the likely ones. After the removal's publish, check
-  `pxSrc.own` (`codes` carried, `reuse.codes` reused) and the removed stocks' `pxAdj` in data.json on `data`, and tell Jack which
-  removed stocks are still carried:
+- **Except a stock carried on a backup day** (`PX_SRC_FB`): a stock whose own close isn't confirmed that day is carried or reused
+  from the last publish (`kr_own_close_carry`, for up to `KR_OWN_CLOSE_MAX_DAYS` = 5 trading days) with its repaired numbers and its
+  `pxAdj` line (`KR_OWN_KEYS` holds `pxAdj`), so the removal doesn't reach that stock's screen until its own close comes back: the
+  line stays, and so do the wrong prices. The likely ones: the KONEX table stocks (227420, 311060, 331660) and 009310 (halted;
+  carried on the 12-08 publish, a backup day). After the removal's publish, check `pxSrc.own` (`codes` carried, `reuse.codes`
+  reused) and the removed stocks' `pxAdj` in data.json on `data`, and tell Jack which removed stocks are still carried (they are
+  in K):
   `git show origin/data:data.json | python3 -c "import json,sys; d=json.load(sys.stdin); print((d.get('pxSrc') or {}).get('own')); print([s['t'] for s in d['stocks'] if s.get('pxAdj')])"`.
 - Tell Jack right away.
 - Never a one-step code revert after the first switched-on publish. The next run would put every repaired stock back into
@@ -751,25 +796,25 @@ product rule (every adjusted number says why), so it is Jack's call, never an au
 
 **The way out of the feature after the first switched-on publish** (the staged plan; the only way out, which (c) starts), without
 changing any gate threshold:
-1. Remove entries from `KR_PX_REPAIRS` in a PR, **at most 7 stocks per successful publish** (the cap above), with the test edits
-   above. Each removed stock goes back to Naver's series, back into `krSeries.jump`, and its numbers are hidden with the pxBad line
-   as before; its repair line goes away the same run (except a carried stock on a backup day, (c)).
-2. Repeat after each successful publish until the table is empty (two publishes for today's 10).
+1. Remove entries from `KR_PX_REPAIRS` in a PR, **at most 7 − K stocks per successful publish** (the cap above), with the test
+   edits above. Each removed stock goes back to Naver's series, back into `krSeries.jump`, and its numbers are hidden with the pxBad
+   line as before; its repair line goes away the same run (except a carried stock on a backup day, (c)).
+2. Repeat after each successful publish until the table is empty (at least two publishes for today's 10).
 3. Wait for a successful publish whose data.json on `data` has no stock with `pxAdj` (the second line of the check in (c) prints `[]`). An empty table
    is not enough while a carried stock still has its mark.
 4. Only then switch `KR_PX_REPAIR_ON` off and revert the code (app and pipeline). Before that publish, a reverted app (`main`'s app
    ignores `pxAdj`) would show repaired numbers with no line, and `main`'s `KR_OWN_KEYS` has no `pxAdj`, so a backup day would carry
    a stock's repaired numbers without its mark.
-- To undo one wrong entry fast, remove just that entry (1 stock).
+- To undo one wrong entry fast, remove just that entry (1 stock, or the pair 003060 · 007460).
 - Never touch `PX_BAD_NEW_FAIL`, the pxBad FAIL row or the must-have rows for this.
 - **If a run stops on that row anyway, every later run stops too, and the site stays stale.** The row compares today with the last
   *successful* publish, which still has the stocks repaired, so the same 10 count as new on every run. Nothing fixes itself: this is
   an emergency (CLAUDE.md). Fix the code (when a bug makes the repair raise for every table stock, editing the table changes
-  nothing), put the entries back, or stage the removal by hand as above (at most 7 off against the last successful publish), in a
-  PR, then run again.
+  nothing), put the entries back, or stage the removal by hand as above (at most 7 − K off against the last successful publish), in
+  a PR, then run again.
 Checked on the 12-08 data with a simulation (switch-on copy vs real publish, `check_px_bad`): switch-on day "새로 0종목" PASS;
-5 removed "새로 5종목" PASS; the other 5 the next day "새로 5종목" PASS; switch off with the table empty "새로 0종목" PASS; all 10 at
-once "새로 10종목" FAIL, and FAIL again on the next run against the same last publish.
+5 removed "새로 5종목" PASS; the other 5 at the next publish "새로 5종목" PASS; switch off with the table empty "새로 0종목" PASS; all
+10 at once "새로 10종목" FAIL, and FAIL again on the next run against the same last publish.
 A failure inside one stock's repair is contained: `kr_px_repair_step` catches it, that stock alone keeps Naver's series (hidden as
 before, skip `err`, loud log line), and every other table stock is still repaired (tested).
 
