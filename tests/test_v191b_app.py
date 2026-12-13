@@ -599,5 +599,7 @@ def test_build_and_plan_wide_cells_and_no_partial_line_under_the_wide_line():
     src = open(os.path.join(ROOT, "src", "v2", "build.jsx"), encoding="utf-8").read()
     assert "wideOf(m) ? <span data-ui-v2=\"y2022-wide\">{C.plan.y2022Wide}</span>" in src      # 그 칸에만
     plan = open(os.path.join(ROOT, "src", "v2", "plan.jsx"), encoding="utf-8").read()
-    # say-why 33 (Jack, 2026-12-13): the same condition; the 2022 line's partial note is his beta wording (plan.riskPartialBeta)
-    assert "{!(yv && yv.wide) && partial(y2022.missing, C.plan.riskPartialBeta)}" in plan
+    # say-why 33 (Jack, 2026-12-13): the same condition; the 2022 line's partial note is his beta wording (plan.riskPartialBeta) for the
+    # stocks without a usable beta, and the line from before (plan.riskPartial) for an ETF or fund with no 2022 figure (#248 review B1)
+    assert "{!(yv && yv.wide) && partial(y2022.missingBeta, C.plan.riskPartialBeta)}" in plan
+    assert "{!(yv && yv.wide) && partial(y2022.missingOther)}" in plan

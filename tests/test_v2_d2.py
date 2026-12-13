@@ -151,9 +151,11 @@ def test_limits_keep_the_later_save_across_two_copies_and_a_records_file():
 
 def test_the_2022_estimate_names_only_holdings_with_no_2022_price():
     """v19.3d2 review: of the holdings the 2022 estimate leaves out, only those with no data at all (added by name with an
-    amount) are "2022년 주가가 없는 종목" (noPrice). Holdings in the data left out for another reason (no β, a β error above
-    0.5, a fund with no 2022 figure — QQQ · SCHD · KODEX 200 · 맥쿼리인프라 on real data) go to noBeta and its share (#83's line).
-    A listing after 2022 with a β is estimated like any other (어떻게 계산했나요 says so)."""
+    amount) are "2022년 주가가 없는 종목" (noPrice). Holdings in the data left out for another reason go to one of two lists, each
+    with its share: a Korean or US stock with no β or a β error missing or above 0.5 to noBeta (say-why 33, Jack's line); an ETF
+    or fund with no 2022 figure (QQQ · SCHD · KODEX 200 · 맥쿼리인프라 on real data) to noFig (#83's line, as before; #248 review
+    B1: an ETF with a good β never gets Jack's beta line). A listing after 2022 with a β is estimated like any other (어떻게
+    계산했나요 says so)."""
     got = run("""const RR = { kr: -0.249, usWon: -0.147, etf: { '114260': -0.0246 } };
       const S2 = [kr('000010', '가나전자', 'semi', '반도체'), { ...kr('000020', '상장이후', 'semi_eq', '반도체 장비'), listed: '2024-03-02' },
         { ...kr('005935', '가나전자우', 'semi', '반도체'), betaSE: null }, { ...kr('000030', '큰오차', 'elec_parts', '전자부품'), betaSE: 0.8 },
@@ -162,21 +164,27 @@ def test_the_2022_estimate_names_only_holdings_with_no_2022_price():
         { ...kr('114260', 'KODEX 국고채3년', null, null), etf: true }];
       const deck = (rows, named = []) => ({ ...deckOf(rows), imported: [...deckOf(rows).imported, ...named] });
       const nm = (nk, won) => ({ nk, ccy: 'KRW', amountWon: won, date: T, unscored: true });
-      const est = (d) => { const e = P.range2022(P.pfRows(d, { ...ctxOf(S2), fx: 1300 }), RR); return { ok: e.ok, out: e.out, noPrice: e.noPrice, noBeta: e.noBeta, share: Math.round((e.noBetaShare || 0) * 1000) / 1000 }; };
+      const est = (d) => { const e = P.range2022(P.pfRows(d, { ...ctxOf(S2), fx: 1300 }), RR); return { ok: e.ok, out: e.out, noPrice: e.noPrice, noBeta: e.noBeta, share: Math.round((e.noBetaShare || 0) * 1000) / 1000,
+        noFig: e.noFig, figShare: Math.round((e.noFigShare || 0) * 1000) / 1000 }; };
       out = {
         named: est(deck([['000010', 100], ['000020', 100]], [nm('비상장 회사', 1000000)])),
         data: est(deck([['000010', 2000], ['005935', 100], ['000030', 100], ['069500', 100], ['088980', 100], ['QQQ', 2], ['114260', 100]])),
         both: est(deck([['000010', 400], ['005935', 100]], [nm('비상장 회사', 1000000)])),
       };""")
     # only name-added rows: the new line names them; nothing in the data is left out (the listing after 2022 is estimated)
-    assert got["named"] == {"ok": True, "out": ["비상장 회사"], "noPrice": ["비상장 회사"], "noBeta": [], "share": 0}
+    assert got["named"] == {"ok": True, "out": ["비상장 회사"], "noPrice": ["비상장 회사"], "noBeta": [], "share": 0, "noFig": [], "figShare": 0}
     # in the data, no usable β or no 2022 figure: never "2022년 주가가 없는"; the cushion ETF with a real 2022 result stays in
     d = got["data"]
-    assert d["ok"] and d["noPrice"] == [] and d["noBeta"] == ["가나전자우", "큰오차", "KODEX 200", "맥쿼리인프라", "Invesco QQQ"], d
-    left = 4 * 100 * 10000 + 2 * 500 * 1300                                # 1주 10,000원 × 100주씩 넷, QQQ 2주 × $500 × 1,300원
-    assert d["share"] == round(left / (2000 * 10000 + 100 * 10000 + left), 3), d
+    assert d["ok"] and d["noPrice"] == [] and d["out"] == ["가나전자우", "큰오차", "KODEX 200", "맥쿼리인프라", "Invesco QQQ"], d
+    # #248 review B1: the two stocks without a usable β (Jack's line) apart from the ETFs and the fund with no 2022 figure (the
+    # line they had), each with its own share; QQQ has a good β (1.1, error 0.05) and still never gets the beta line
+    assert d["noBeta"] == ["가나전자우", "큰오차"] and d["noFig"] == ["KODEX 200", "맥쿼리인프라", "Invesco QQQ"], d
+    beta = 2 * 100 * 10000                                                 # 1주 10,000원 × 100주씩 둘
+    fig = 2 * 100 * 10000 + 2 * 500 * 1300                                 # 100주씩 둘, QQQ 2주 × $500 × 1,300원
+    total = 2000 * 10000 + 100 * 10000 + beta + fig
+    assert d["share"] == round(beta / total, 3) and d["figShare"] == round(fig / total, 3), d
     # both kinds: each its own list (two lines on the screen)
-    assert got["both"]["noPrice"] == ["비상장 회사"] and got["both"]["noBeta"] == ["가나전자우"]
+    assert got["both"]["noPrice"] == ["비상장 회사"] and got["both"]["noBeta"] == ["가나전자우"] and got["both"]["noFig"] == []
     assert got["both"]["share"] == round(1000000 / (5000000 + 1000000), 3)
 
 

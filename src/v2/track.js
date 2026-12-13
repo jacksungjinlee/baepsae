@@ -6,7 +6,7 @@
 // Everything here reads the daily evaluation from rules.js (evaluateDeck): its weights and targets, its statuses and its
 // "ok: false" when the data is stale or failed. Nothing is computed from stale or failed data, and nothing is estimated:
 // a number whose input is missing is left out (ok: false), never filled in.
-import { num, hasGroup, universe, priceWon, todayD1 } from "./engine.js";
+import { num, hasGroup, universe, priceWon, todayD1, isUsdPrice } from "./engine.js";
 import { NO_NEW_MONEY } from "./rules.js";
 import { pfRows } from "./pf.js";
 import { ledger, recordSets, kospiMirror } from "./lots.js";
@@ -260,8 +260,11 @@ export function indexSince(deck, idx, pxDate, valueOf = null) {
 // is over what was at stake in the change (dayshare.dayTotal). A stock whose records cannot be placed (dayshare.DAY_WHY) leaves 오늘 out
 // (null), said once in the console with the reason, never a guess. Without deck (hand-made evaluations, older callers) every
 // share counts at its d1, with exactly the arithmetic of before; so does a deck whose shares were all held over the change.
+// #248 review (NIT 1): "a US stock" is the data's own currency (engine.isUsdPrice, as 가진 종목 portfolios read pf.usdOf), not the
+// listing's class: a won-priced KRX listing the data files as "us" (379800 KODEX 미국S&P500: its price and d1 are in won) no longer
+// blanks 오늘. byT: the data's stocks by code (ctx.byT); without it, the class and code alone (isUsdPrice's own fallback).
 // -> { pct, amount (won), mixed (some shares were bought on or after the price date) } | null
-export function deckDayMove(de, deck = null, pxDate = de ? de.pxDate : null) {
+export function deckDayMove(de, deck = null, pxDate = de ? de.pxDate : null, byT = null) {
   if (!de || !de.ok || !de.weights || !(de.weights.ok || de.weights.paused) || !de.holdings.length) return null;
   // v19.0c: missing from today's data, left out like every other total; #186 follow-up: so is a holding bought before a split no filing
   // confirms (rules.js de.spl: its count is on the old basis)
@@ -276,7 +279,8 @@ export function deckDayMove(de, deck = null, pxDate = de ? de.pxDate : null) {
     // a holding made without dv (older callers) reads d1 as before
     const d1 = num("dv" in x ? x.dv : x.d1);
     const v = num(x.value);                           // null >= 0 is true in JavaScript: test the value itself
-    if (d1 == null || x.cls === "us" || v == null || v < 0 || d1 <= -100) return null;
+    const usd = isUsdPrice((byT && byT.get(x.t)) || { t: x.t, cls: x.cls });
+    if (d1 == null || usd || v == null || v < 0 || d1 <= -100) return null;
     if (!deck) { rows.push({ d1, held: v, on: 0, onCost: 0, after: 0 }); continue; }
     const px = num(x.px) > 0 ? x.px : x.qty > 0 ? v / x.qty : null;
     const share = dayShare(ledger(deck, x.t), px, d1, pxDate);
@@ -289,8 +293,8 @@ export function deckDayMove(de, deck = null, pxDate = de ? de.pxDate : null) {
   return dayTotal(rows);
 }
 // The same move in % only (older callers and tests).
-export function deckDayChange(de, deck = null, pxDate = de ? de.pxDate : null) {
-  const m = deckDayMove(de, deck, pxDate);
+export function deckDayChange(de, deck = null, pxDate = de ? de.pxDate : null, byT = null) {
+  const m = deckDayMove(de, deck, pxDate, byT);
   return m ? m.pct : null;
 }
 

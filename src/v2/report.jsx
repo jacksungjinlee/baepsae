@@ -382,8 +382,10 @@ function Y2022({ st, load }) {
       {/* left out, each kind with its own line: no data at all (added by name: no 2022 price), and in the data without a
           usable β (#83's line, with their share) */}
       {est.ok && est.noPrice.length > 0 && <Note data-ui-v2="y2022-out">{fill(C.rpt.y2022Out, { n: est.noPrice.length, names: est.noPrice.join(", ") })}</Note>}
-      {/* say-why 33 (Jack, 2026-12-13): the holdings left out have no beta or one whose error is above 0.5 (pf.range2022 noBetaShare) */}
-      {est.ok && est.noBetaShare > 1e-9 && C.plan.riskPartialBeta && <Note data-ui-v2="y2022-partial">{fill(C.plan.riskPartialBeta, { pct: missingPct(est.noBetaShare) })}</Note>}
+      {/* say-why 33 (Jack, 2026-12-13): the Korean or US stocks left out have no beta or one whose error is missing or above 0.5 (pf.range2022
+          noBetaShare): his line. #248 review B1: an ETF or fund with no 2022 figure (noFigShare) keeps the line it had, with its own share */}
+      {est.ok && est.noBetaShare > 1e-9 && C.plan.riskPartialBeta && <Note data-ui-v2="y2022-partial" data-kind="beta">{fill(C.plan.riskPartialBeta, { pct: missingPct(est.noBetaShare) })}</Note>}
+      {est.ok && est.noFigShare > 1e-9 && <Note data-ui-v2="y2022-partial" data-kind="fig">{fill(C.plan.riskPartial, { pct: missingPct(est.noFigShare) })}</Note>}
       <div style={{ marginTop: SPACE(2) }}>
         <Collapsible title={C.rpt.how}>
           <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{C.rpt.y2022How} {C.rpt.y2022Band}</p>

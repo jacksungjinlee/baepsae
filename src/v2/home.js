@@ -68,21 +68,21 @@ export function gainOf(per, usdToday = false) {
   return { n, cost, value, gain: value - cost, ret: value / cost - 1, usdToday: !!usdToday };
 }
 
-// say-why 26 (Jack, 2026-12-13): why 오늘 is left out (day null), for the line in its place (home2.jsx MoneyCard): "usd" when a
-// holding is priced in dollars (pf.usdOf: the data's own currency; its change is in dollars and yesterday's rate is not in the data),
-// else "d1" when a holding has no change today (no d1, the -100% guard) or is a row added by name with an amount (frozen: it never
-// moves). null for any other reason (a holding whose records cannot be placed, dayshare.DAY_WHY: said in the console only; a won-priced
-// KRX listing a built portfolio's check reads as "us"): no line, since neither of Jack's lines would be true. items: [{ s, d1, frozen }]
-// over the holdings 오늘 is made from (no stock missing from the data, none left out for a split).
+// say-why 26 (Jack, 2026-12-13): why 오늘 is left out (day null), for the line in its place (home2.jsx MoneyCard): "d1" when a holding
+// has no change today (no d1, the -100% guard) or is a row added by name with an amount (frozen: it never moves), and nothing else
+// keeps 오늘 out. #248 review B2: a holding priced in dollars (pf.usdOf: the data's own currency) keeps 오늘 out too, but Jack's line for
+// it ("어제 환율 자료가 없어 …") is not true (macro.json fxHist has yesterday's rate), so with one there is no line at all, as on main
+// (a question for Jack). null also for any other reason (a holding whose records cannot be placed, dayshare.DAY_WHY: said in the
+// console only). items: [{ s, d1, frozen }] over the holdings 오늘 is made from (no stock missing from the data, none left out for a split).
 export function dayWhy(items) {
-  if ((items || []).some((x) => x && x.s && usdOf(x.s))) return "usd";
+  if ((items || []).some((x) => x && x.s && usdOf(x.s))) return null;
   if ((items || []).some((x) => x && (x.frozen || num(x.d1) == null || x.d1 <= -100))) return "d1";
   return null;
 }
 
 // The money card of one portfolio. deck: stored · de: evaluateDeck for it · ctx: rules.todayCtx.
 // -> { ok: false, why, absent, spl, noPx (say-why 38: only when there is one) } | { ok: true, value, day: { pct, amount } | null, dayWhy (only when day is null and there is a
-//    reason: "usd" | "d1"), gain: gainOf | null, absent, spl }
+//    reason: "d1"), gain: gainOf | null, absent, spl }
 //   spl (#186 follow-up; Jack, 2026-12-03, answer 9; only when there is one): held stocks bought before a split no filing confirms, left
 //   out of every number here (track.js deckMoney), named under the card with his line.
 export function homeMoney(deck, de, ctx) {
@@ -100,7 +100,7 @@ export function homeMoney(deck, de, ctx) {
   } else {
     // a built portfolio: the same rule over its daily check's values (track.deckDayMove with its records). With every share held
     // over the change, the amount is worked out exactly as before (from the % and the value), so no rounding tie moves.
-    const dm = deckDayMove(de, deck, ctx.pxDate);
+    const dm = deckDayMove(de, deck, ctx.pxDate, ctx.byT || null);
     const gone = new Set([...(de.absent || []), ...(de.spl || [])]);
     items = (de.holdings || []).filter((x) => !gone.has(x.t) && x.qty !== 0)
       .map((x) => ({ s: ctx.byT ? ctx.byT.get(x.t) || null : null, d1: "dv" in x ? x.dv : x.d1, frozen: false }));

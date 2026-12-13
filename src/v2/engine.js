@@ -982,12 +982,16 @@ export const usDividendCounted = (rows) => rows.some((r) => r.s && r.s.cls === "
 // (the single number as before).
 export function estimate2022(rows, R = R2022) {
   const exact = EXACT_DATA;
-  let won = 0, known = 0, total = 0, wSmall = 0, wBig = 0;
+  let won = 0, known = 0, total = 0, wSmall = 0, wBig = 0, betaOut = 0;
   for (const r of rows) {
     if (!(r.shares > 0)) continue;
     const s = r.s;
     total += r.cost;
     let ret = null, ends = null;
+    // say-why 33 (Jack, 2026-12-13; #248 review B1): a Korean or US stock (not an ETF or fund) left out because it has no beta, or
+    // (exact data) no beta error or one above 0.5: its share (missingBeta) gets Jack's line; everything else left out (an ETF or fund
+    // without its own 2022 figure, another kind of listing) keeps the line it had (missingOther)
+    let noBeta = false;
     if (s.cls === "kr" || s.cls === "us") {
       const b = num(s.beta);
       const band = exact ? betaBand(s) : null;
@@ -996,8 +1000,9 @@ export function estimate2022(rows, R = R2022) {
         ret = m * b;
         if (band) ends = [m * band.lo, m * band.hi];
       } else if (R.etf && R.etf[s.t] != null) ret = R.etf[s.t];
+      else if (!s.etf && !s.fund) noBeta = true;
     } else if (R.etf && R.etf[s.t] != null) ret = R.etf[s.t];
-    if (ret == null || !Number.isFinite(ret)) continue;
+    if (ret == null || !Number.isFinite(ret)) { if (noBeta) betaOut += r.cost; continue; }
     if (!ends) ends = [ret, ret];
     if (!ends.every(Number.isFinite)) continue;
     won += ret * r.cost;
@@ -1009,7 +1014,9 @@ export function estimate2022(rows, R = R2022) {
   const missing = total > 0 ? 1 - known / total : 0;
   if (overHalf(missing)) return { ok: false, half: true, missing };
   const scale = total / known;
-  return { ok: true, won: (won / known) * total, missing, ...(exact ? { band: { small: wSmall * scale, big: wBig * scale, base: total } } : {}) };
+  const missingBeta = total > 0 ? Math.min(missing, betaOut / total) : 0;
+  return { ok: true, won: (won / known) * total, missing, missingBeta, missingOther: Math.max(0, missing - missingBeta),
+    ...(exact ? { band: { small: wSmall * scale, big: wBig * scale, base: total } } : {}) };
 }
 
 // What the 2022 line shows with a band (Part O.1), in won and as rates of the whole amount. Each end rounded to a whole %:

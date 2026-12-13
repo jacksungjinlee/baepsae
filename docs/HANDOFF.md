@@ -32,24 +32,41 @@ the 주주환원 준비 중 card has no approved line. **Next:** rows 6, 7 (US/E
 
 **Say-why lines, batch C (Jack's answers of 12-13, § 4, audit rows 26 to 40, the portfolio screens; branch `claude/v2-saywhy-c`,
 2026-12-14, #248; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (26) 홈's portfolio
-card says why "오늘" is missing in its place: "어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요." with a dollar-priced holding, "오늘
-등락률이 없는 종목이 있어 오늘 변화는 계산하지 않았어요." with a holding that has no change today or was added by name (home.js `dayWhy`;
-no line for records that cannot be placed); (27) a 가진 종목 portfolio without 원금 · 수익 because a holding has no 평균 단가 says so on
+card says why "오늘" is missing in its place: "오늘 등락률이 없는 종목이 있어 오늘 변화는 계산하지 않았어요." with a holding that has no
+change today or was added by name (home.js `dayWhy`; no line for records that cannot be placed). Jack's dollar line ("어제 환율 자료가
+없어 …") is not shipped: macro.json `fxHist` has yesterday's rate, so it would not be true (fresh-eyes review B2); a dollar-priced holding
+shows the card as before, and whether to compute 오늘 from fxHist is a question for Jack. A built portfolio now reads a holding's currency
+from the data, so 379800 (won-priced, filed as US) no longer leaves 오늘 out; (27) a 가진 종목 portfolio without 원금 · 수익 because a holding has no 평균 단가 says so on
 포트폴리오; (28) 포트폴리오 만들기 4단계's 준비 중 sentence now says 공개매수·합병 are not checked yet; (31) a row put in by amount says it was
 turned into shares at that day's close, in its quantity's place; (32) 한 종목 · 한 업종 · 내 기준 tiles that read 확인하지 못했어요 say why (a
 holding without today's price, no industry group, or a chosen 기준 no holding has a number on: pf.js `pfState` why; in the tile on
-포트폴리오 and 점검, once under the tiles on 홈); (33) the 2022 line's partial note names beta and its error (the yearly swing keeps its
-own); (35) 점검 says "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–" no line of
+포트폴리오 and 점검, once under the tiles on 홈); (33) the 2022 line's partial note names beta and its error for Korean and US stocks without a usable beta; an ETF or fund
+without a 2022 figure (SPY, QQQ …) keeps the line it had, with its own share (review B1; the yearly swing keeps its own); (35) 점검 says "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–" no line of
 that section explains (#242's rule for 23: under 포트폴리오 전체로 보면 the 내 기준 tile's reason does;
 one copy key with #242's line, `co.fit.dash`); (36) 내 포트폴리오 · 코스피 says "같은 기간
 코스피 기록이 없어 비교하지 못했어요." when KOSPI's own record does not cover the dates (macro.json starts 2023-12-12 on the 12-11 data, so
 a portfolio bought before that shows it); (38) when a held stock in today's data has no price, 홈's card stays and names it ("{names}의
 오늘 가격이 없어 평가 금액을 계산하지 못했어요.", before: the card was left out), as 포트폴리오 does for both kinds; (40) the stale line
-reads "…오늘은 점검도, 금액 계산도 하지 않았어요". Already handled: 29 (Jack's 11-14 wording), 34 and 37 (not in his table), 39 (the lot
+reads "…오늘은 점검도, 금액 계산도 하지 않았어요" where the amounts are hidden (홈, 포트폴리오, 내 수익); 연말에 확인할 숫자 still shows its
+amounts, so its loss card keeps the date line's stale words (review S1). "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" on a 가진 종목
+portfolio's tiles no longer counts a rule whose own reason line shows (review: a missing price made it say the rules had no data). Already handled: 29 (Jack's 11-14 wording), 34 and 37 (not in his table), 39 (the lot
 maths is live). **Open for Jack:** row 30 is not built: the old sentence "{names} 가격은 {md} 종가예요." now shows only for a US stock
 whose own latest bar is older without a carry (no `pxc`: a halt or no trade; 0 on the 12-11 data), which Jack decided on 11-20 to keep
 "as before"; the carried stocks already use #159's wording. Row 32's price reason (홈, 포트폴리오, 점검) and row 38's line are not shown on an older close
-(they speak of today). **Next:** batch D (data and source rows 14–21, 25, 43, 49–57, 59, 60).
+(they speak of today). Also open for Jack: row 26's dollar line (not shipped, see above). **Next:** batch D (data and source rows 14–21, 25, 43, 49–57, 59, 60).
+
+**1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
+RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
+dry run 49152438277 judged one more event that had been waiting for DART ("이 실행이 새로 판정 1건") and would put it in `nofile` at the
+next publish: 경남스틸 039240 2018-05-02 ×5 (액면분할 500원 → 100원, 5,000,000 → 25,000,000 shares; `gone`: DART no longer serves
+either [기재정정], read on its web viewer; base 2,160 = 10,800 ÷ 5; Yahoo 5:1). It changed every holder's shares by one ratio with
+nothing else on the day, so it is a `KR_SPLIT_OVERRIDES` row with evidence. **Later events:** the only later share change, 2022-01-25
+25,000,000 → 26,979,604, is (주)포스코's 전환사채 conversion (holders' counts unchanged); DART lists no 주요사항보고서 since 2018-05-03
+and no 2026 split, merge or stock-dividend filing. **Users see:** a 2.0 holding bought before 2018-05-02 is converted (10 → 50) and
+counted instead of left out. Rebuilt offline from the 12-12 publish: `splits` 440 → 441, `hold` 979 → 978, `wait` 298 → 297, `nofile`
+unchanged (5), no stock entry differs; gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 37 rows. DART: 11
+OpenDART calls. **Next:** any further event a DART-on run moves into `nofile` gets the same hand check; 나노 187790 waits for Jack's
+wording.
 
 **Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,
 #242; 2.0 company page + copy + tests, Jack's approved wording only, no gate change; live once merged):** (44) the 실적 tab of a Korean
