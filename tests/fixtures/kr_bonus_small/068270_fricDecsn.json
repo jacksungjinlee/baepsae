@@ -1,0 +1,27 @@
+{
+"status": "000",
+"message": "정상",
+"list": [
+{
+"rcept_no": "20250528000411",
+"corp_cls": "Y",
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"bddd": "2025년 05월 26일",
+"od_a_at_t": "8",
+"od_a_at_b": "0",
+"adt_a_atn": "-",
+"nstk_ostk_cnt": "8,494,384",
+"nstk_estk_cnt": "-",
+"fv_ps": "1,000",
+"bfic_tisstk_ostk": "222,425,958",
+"bfic_tisstk_estk": "-",
+"nstk_asstd": "2025년 06월 10일",
+"nstk_ascnt_ps_ostk": "0.04",
+"nstk_ascnt_ps_estk": "-",
+"nstk_dividrk": "2025년 01월 01일",
+"nstk_dlprd": "-",
+"nstk_lstprd": "2025년 07월 25일"
+}
+]
+}
