@@ -464,6 +464,9 @@ def test_a_sale_at_the_typed_count_then_remove_sell_and_remove_and_two_tabs():
       // 내 수익 and the 코스피 comparison read the history entry with its typed count: the stock is not left out after 빼기
       spOut: [...T.spOut(out1.decks[0], ctx)],
       file: !!St.parseImport(St.exportText(out1), TODAY, false),
+      // revert cost: the earlier app (main c5f29b6e) reads the entry without its counts and sets that portfolio aside (kept), as for a
+      // portfolio's own sale at the typed count (test_the_earlier_app_reads_a_store_with_typed_counts)
+      old: (() => { const r = Old.checkStore(JSON.parse(JSON.stringify(out1)), TODAY); return [r.data.decks.length, r.problems.length]; })(),
     };
     """)
     one = {"t": "099990", "sales": 1, "counts": [{"t": "099990", "date": "2026-03-02", "n": 50, "r": 5, "at": "2026-12-10", "ts": 1000}]}
@@ -478,6 +481,7 @@ def test_a_sale_at_the_typed_count_then_remove_sell_and_remove_and_two_tabs():
     assert out["otherStock"] == "history:a share count of another stock"
     assert out["badCount"] and out["badCount"].startswith("history[1].counts:")
     assert out["spOut"] == [] and out["file"] is True
+    assert out["old"] == [0, 1]
 
 
 def test_typing_the_dart_count_after_a_sale_keeps_the_entry_the_records_need():
@@ -554,6 +558,9 @@ def test_no_question_when_another_portfolio_holds_it_or_it_is_sold_out_or_a_late
       splitNear: v(later('2026-03-12'), [later('2026-03-12')]), splitFar: v(later('2026-03-13'), [later('2026-03-13')]),
       ratioSplit: H.typedRatio(later('2026-03-13'), '099990', '2026-03-02', 100, TODAY),
       ratioSplitAfterTyping: H.typedRatio(later('2026-12-12'), '099990', '2026-03-02', 50, '2026-12-11').r,
+      // a typed count already in use: its lines stay, and the card to change it is not offered while another portfolio holds the stock
+      typed: (() => { const e = H.typedRatio(mine, '099990', '2026-03-02', 50, TODAY).entry; const d = { ...mine, counts: [e] };
+        return [v(d, [d]), v(d, [d, other([buy('099990', 5, 10000, '2026-05-04')])])]; })(),
     };
     """)
     assert out["alone"] == {"kind": "ask", "day": "2026-03-02"}
@@ -562,6 +569,7 @@ def test_no_question_when_another_portfolio_holds_it_or_it_is_sold_out_or_a_late
     assert out["soldOut"] is None
     assert out["splitFar"] is None and out["ratioSplit"] == {"why": "split"}
     assert out["ratioSplitAfterTyping"] == 5                            # a split after the day typed is a later event: not refused
+    assert out["typed"] == [{"kind": "entered", "day": "2026-03-02", "n": 50}, {"kind": "entered", "day": "2026-03-02", "n": 50, "shared": True}]
 
 
 def test_a_dart_row_dated_after_the_event_window_never_stacks_on_the_typed_ratio():

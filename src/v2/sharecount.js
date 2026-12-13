@@ -24,12 +24,16 @@ export function parseCount(text) {
   return Number.isSafeInteger(n) ? n : null;
 }
 
+// Does another portfolio of the store (decks) hold any of t now?
+const heldElsewhere = (deck, t, decks) => Array.isArray(decks) && decks.some((d) => d && d.id !== deck.id && (heldUnits(d).get(t) || 0) >= 0.5);
 // What a holding of t in this portfolio shows (deck: as the screens read it, with data.json's splits; ctx: rules.js todayCtx; decks: every
 // portfolio of the store, as the screens read them):
 //   { kind: "ask", day }                      the question (the day {date} names), when no typed count stands for that day yet
-//   { kind: "entered", day, n }               a typed count is in use and the holding counts with it: the after-entry line
-//   { kind: "differ", day, n, dartN }         the same, and DART has since confirmed the change with another whole share count
+//   { kind: "entered", day, n, shared? }      a typed count is in use and the holding counts with it: the after-entry line
+//   { kind: "differ", day, n, dartN, shared? } the same, and DART has since confirmed the change with another whole share count
 //                                             (dartN: held.js decide's dartShown): the mismatch line too
+//                                             shared: another portfolio holds the stock now, so the card to change the count is
+//                                             not offered (the broker app's total would hold those shares too; the lines stay)
 //   null                                      none of these (a US stock, a stock not in today's data, or a holding left out for a
 //                                             day the question does not fit: it keeps today's line)
 // The question is not asked (the holding keeps today's line) when:
@@ -52,13 +56,14 @@ export function countView(deck, t, ctx, decks = null) {
     if (!mine.length) return null;
     const differ = mine.find((x) => x.dart && x.dartN != null && x.typedN != null && x.dartN !== x.typedN);
     const e = differ || mine[mine.length - 1];
-    return differ ? { kind: "differ", day: e.c.date, n: e.c.n, dartN: e.dartShown } : { kind: "entered", day: e.c.date, n: e.c.n };
+    const v = differ ? { kind: "differ", day: e.c.date, n: e.c.n, dartN: e.dartShown } : { kind: "entered", day: e.c.date, n: e.c.n };
+    return heldElsewhere(deck, t, decks) ? { ...v, shared: true } : v;
   }
   if (!Array.isArray(decks)) return null;
   const day = spAskDay(deck, t, s, co, ctx.pxDate);
   if (!day) return null;
   if (!((heldUnits(deck).get(t) || 0) >= 0.5)) return null;
-  if (decks.some((d) => d && d.id !== deck.id && (heldUnits(d).get(t) || 0) >= 0.5)) return null;
+  if (heldElsewhere(deck, t, decks)) return null;
   if (splitAfter(deck, t, day)) return null;
   if (recordSets(deck).some((set) => set.history && set.t === t && spSet(set, ctx))) return null;
   return { kind: "ask", day };

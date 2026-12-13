@@ -132,7 +132,7 @@ export function countRow({ deck, t, ctx, can, ask, data, setStoreData, preview =
   const cv = deck && ctx ? countView(deck, t, ctx, data && Array.isArray(data.decks) ? data.decks : []) : null;
   if (!cv) return { cv: null, note: null, card: null, button: null };
   const k = askKey(deck.id, t, cv.day);
-  const canAsk = can && !preview;
+  const canAsk = can && !preview && !cv.shared;
   const open = canAsk && ask.isOpen(k, cv.kind);
   const onSave = (text) => {
     const today = todayKst();
