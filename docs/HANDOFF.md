@@ -34,11 +34,13 @@ publish is fine, but only if the fix lands the same KST day. If the site shows w
 usual."):** until the first switched-on publish lands (the first daily run after the merge that publishes; data.json on `data` has no
 `pxAdj` mark before it), a one-PR revert is the normal CLAUDE.md revert and is safe. After it, fix forward only when the fix lands the
 same KST day (a code fix, or remove at most 5 table stocks per Korea day, then switch off once the table is empty; simulated on the
-12-08 data: 5 out "새로 5종목" PASS, all 10 "새로 10종목" FAIL). If the site shows wrong prices and the fix can't land that day, revert
-as usual and tell Jack at once: that revert puts every repaired stock back into `krSeries.jump` in one run, so with 10 or more
-`PX_BAD_NEW_FAIL` stops that publish and every later one (it compares with the last successful publish), and meanwhile the reverted
-app (`main`'s code) shows the switched-on files' repaired numbers on every screen with no line: a stale-data emergency, never fixed by
-loosening the row. An app-only revert also shows the repaired numbers everywhere with no line, so it is Jack's call. Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
+12-08 data: 5 out "새로 5종목" PASS, all 10 "새로 10종목" FAIL). If the site shows wrong prices and the fix can't land that day,
+"revert as usual" is done without tripping a safety check: take the affected stocks off the repair table right away, at most 9 per
+run (fewer if other stocks newly broke that day), so `PX_BAD_NEW_FAIL` (10 or more) never stops the publish; if all 10 are wrong, 9
+now and the last one on the next run. They go back to blanked numbers with the existing pxBad line, as before #224, with no code revert
+and no gate change; revert the rest of #224's code only once fewer than 10 stocks could re-enter `krSeries.jump` at once; tell Jack
+right away. A one-step code revert after that publish would stop every publish (`PX_BAD_NEW_FAIL`, against the last successful
+publish) and meanwhile show the switched-on files' repaired numbers with no line on `main`'s app. An app-only revert also shows the repaired numbers everywhere with no line, so it is Jack's call. Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
 `tests/test_kr_px_repair_app.py` (new, both apps) and smoke_app `scene_px_adj` ("고친주가": a planted mark when the day's data has none,
 no stock named). **Not covered (no approved wording), so the repaired numbers read "–" there:** 2.0 홈, 내 기준으로 찾기, 종목 순위, 포트폴리오 risk,
 만들기 pick cards, the 추세 · 저변동 기준, 매수 계획; old-app 시장 지도, screener, collapsed 종목 고르기 rows, 내 포트폴리오 진단 σ · β; the

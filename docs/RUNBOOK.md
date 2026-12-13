@@ -699,11 +699,22 @@ data.json on the `data` branch carries no `pxAdj` mark), a one-PR revert of #224
 last successful publish still has these stocks in `krSeries.jump`, so nothing re-enters it, and `main`'s app reads that data as it
 does today. (b) **After it, fix forward, but only when the fix lands the same KST day:** a code fix, or the staged plan below
 (remove at most 5 table stocks per Korea day, then switch off). (c) **If the site shows wrong prices and the fix can't land that KST
-day, revert as usual** (the normal one-PR revert of #224, then tell Jack). Know what that revert does after a switched-on publish:
-the next run puts every repaired stock back into `krSeries.jump` at once, so with 10 or more (the 12-08 publish has 10)
-`PX_BAD_NEW_FAIL` stops that publish and every later one (below), and while the publish is stopped the site keeps serving the
-switched-on files, which the reverted app (`main`'s code knows nothing of `pxAdj`) shows with their repaired numbers on every screen
-and no line. That is a stale-data emergency (CLAUDE.md): report it to Jack right away; never loosen the row.
+day, take the affected stocks off the repair table right away.** This is how "revert as usual" is done after the first switched-on
+publish without tripping a safety check.
+
+- Remove them from `KR_PX_REPAIRS` in a PR, **at most 9 per run**, so `PX_BAD_NEW_FAIL` (10 or more newly broken stocks in one run)
+  never stops the publish. The row counts every newly broken stock, so if other stocks broke that day too, take that many fewer.
+- If all 10 are wrong, take 9 now and the last one on the next run.
+- Those stocks go back to Naver's series, back into `krSeries.jump`, and back to blanked numbers with the existing pxBad line, as
+  before #224: no code revert and no gate change.
+- Revert the rest of #224 (its code) only once fewer than 10 stocks could re-enter `krSeries.jump` at once (fewer than 10 left in
+  the table).
+- Tell Jack right away.
+- Never a one-step code revert after the first switched-on publish. The next run would put every repaired stock back into
+  `krSeries.jump` at once, so with 10 or more (the 12-08 publish has 10) `PX_BAD_NEW_FAIL` stops that publish and every later one
+  (below). Meanwhile the site keeps serving the switched-on files, which the reverted app (`main`'s code knows nothing of `pxAdj`)
+  shows with their repaired numbers on every screen and no line: both disasters at once. Never loosen the row.
+
 (d) **An app-only revert** (`src/` and the built pages back to `main`'s, the pipeline left on) has the same problem from the next page load: repaired numbers on every screen with no line. That breaks a locked
 product rule (every adjusted number says why), so it is Jack's call, never an automatic step.
 
