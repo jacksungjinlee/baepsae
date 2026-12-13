@@ -31,6 +31,20 @@ ratio: the same scan can collect 주식배당결정 filings, and the filing-anch
 two decimals (11 of the 93 rows round, e.g. 025320 x 0.023 shows 0.02; the conversion itself is exact); 유한양행우's 8 issues cannot be
 built (Daum's share count never moves); 348210's 12-07 filing gives a record date a year before its listing (a person should look).
 
+**주식배당 converted by the filing's exact ratio (12c, branch `claude/kr-stock-dividend`, draft PR on top of #240, 2026-12-14; `fetch_data.py`,
+`validate_data.py`, new `data/kr_sdiv_seed.csv`, `src/v2/splitline.js` + `records.jsx`, tests, RUNBOOK; waits on Jack's Q1 and Q2):** about
+280 주식배당 since 2016 (셀트리온 ×1.05 a year, DI동일, 메디톡스 …) were on no list, so 2.0 counted a holding bought before one at the old
+share number with no line. Now each becomes a row r = 1 + x (x = 1주당 배당주식수 as filed) on its 배당락 day, with a receipt the gate
+re-checks (filing numbers tie out, the 배당락 base drop = the filing's m, the new shares listed = the filing's count). Past events come from
+the seed (280 events in 93 stocks, each filing read from DART once, no daily DART); new ones from the list files' base resets, asked on
+DART inside the 무상증자 budget (at most 30 calls a run, after the big 무상증자 and 12b's scan, same 600 s), converted once their new
+shares list (about April for a December one). 18 events stay without a row (listed in the PR; 12a "no": not put on the hold list).
+HLB 2022, 도이치모터스 2020 and 위즈코프 2017 leave the hold list and convert. **Waiting on Jack:** Q1 the line `rec.sdiv` (null until then,
+so a converted 주식배당 shows no line: the split and 무상증자 lines never show for it) and Q2 (category 2) the splits gate row accepting
+an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple fractions). Both switches (`KR_SDIV_ROWS_ON`,
+`KR_SDIV_EXACT_ON`) are on in the PR as a yes would have them; a no turns one off in one line. **Next:** merge #240's final head and
+main into it, a `dry_run`, then Jack's answers.
+
 **2.0 dark-mode fixes (Jack's decisions of 12-13, section 3 of his answers; branch `claude/v2-dark-fixes`, 2026-12-13,
 #234; 2.0 screens + colour tokens + tests + v19.6 Part D, no new wording, no gate change; live once merged):** one rule, Jack's:
 in dark the thing the eye should land on (data, the selected item, the main button) is the brightest thing in its group, tracks and

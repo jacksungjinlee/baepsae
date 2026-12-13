@@ -1119,6 +1119,7 @@ export const C = {
     split: "{date}에 주식 1주가 {r}주로 나뉘었어요. 그 전 기록은 나뉜 기준으로 맞춰 계산했어요.",
     merge: "{date}에 주식 {r}주가 1주로 합쳐졌어요. 그 전 기록은 합친 기준으로 맞춰 계산했어요.",
     bonus: "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.",   // chat (Jack, 2026-12-03, answer 8) — #205: a 무상증자 row of data.json splits ({date} = the 권리락 day, {x} = r − 1, at most two decimals; src/v2/splitline.js)
+    sdiv: null,   // 12c (2026-12-14): waits for Jack's yes (12c Q1) — docs/tasks/v18.3-new-strings-pending.md. A 주식배당 row of data.json splits (told by its receipt, kind "sdiv"); until then no line (src/v2/splitline.js)
     del: "지우기",                                                 // 85 — 기록 목록의 지우기 버튼
     delAria: "{date} {kind} 지우기",                                // 그 버튼의 이름(읽기 도우미): 날짜 · 기록 종류(csv.kinds) · 85 — 새 낱말 없음
     // v19.6a — Jack 이 2026-11-13 에 승인한 줄 (docs/tasks/v18.3-approved-in-chat.md)
