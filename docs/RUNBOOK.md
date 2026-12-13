@@ -4093,6 +4093,46 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     entry put in `nofile` as the next publish would have it, `main` keeps it (6) and this branch takes it out (5). The gate adds no
     FAIL and no warning. Through 2.0's modules, 10 shares bought the day before: left out on `main` (#213's line); on this branch
     50, counted (92,600원 at 1,852원); 10 bought on the day stay 10.
+    **3 more fixed rows (2026-12-14, seventh batch, same procedure, same test file; #250; Jack 12-13 "old splits by hand: yes"):**
+    the 12-14 dry run 49164534390 (`dart=cache`) judged three events that had been waiting for DART (`splitsKr.hold` `wait`) and
+    would put them in `nofile` at the next publish ("이 실행이 새로 판정 3건"). Read the same way on 12-14 (14 OpenDART calls, 21
+    filings on DART's web viewer; Daum's unadjusted rows = the seed's; Yahoo). All three changed every holder's shares by one ratio,
+    with no other decision listed on the day, so all three are rows and none is left out: 흥국에프엔비 189980 2019-10-18 ×5
+    (액면분할 500원 → 100원, 7,341,291 → 36,706,455; `gone`: OpenDART serves the original 주식분할결정 20190731900177 (listing
+    2019-11-04) but not its [기재정정] 20190916900248, read on the web viewer, which moved the schedule for the new electronic
+    securities system: listing 11-04 → 10-18, halt 09-27 ~ 10-17; approved at the 2019-09-16 임시주주총회, whose only other item
+    was the matching par-value change to the articles; base 1,705 = 8,520 ÷ 4.997; Yahoo 5:1) and 헝셩그룹 900270 2026-03-20 ×1/10
+    and 2026-08-25 ×1/5. 900270 is a Hong Kong company whose no-par ordinary shares are listed on KOSDAQ directly (보통주, 주식병합
+    (무액면주식) 주권 변경상장), not as KDRs, so unlike 950220 no DR ratio is involved. It is `unread` because the form's '1주당 가액'
+    is the capital per share converted to won and rounded (523 → 5,236 and 5,377 → 26,879), which is not a clean fraction; the
+    filings say 10:1 and 5:1, and the share counts are exact (244,047,040 → 24,404,704 and 25,561,441 → 5,112,288; fractions under
+    one share paid in cash, as for every merge). The two merges are separate events, each decided, approved, halted and listed on its
+    own, so they are two rows: 주식병합결정 20251217900149 and [기재정정] 20260123900339 (meeting 01-26 → 02-09, listing 03-10 →
+    03-20), approved at the 2026-02-09 임시주주총회 (other items: the articles and a board mandate to issue securities), halted
+    02-23 ~ 03-19, base 1,381 for a close of 138; then 주식병합결정 20260601900511, [기재정정] 20260624900501 (adds the 1,156,737
+    shares of the 2026-06-04 bond conversion, listed 07-03) and [기재정정] 20260824900226 (only the per-share capital typo; listing
+    date unchanged), approved at the 2026-07-08 임시주주총회 together with a 제3자배정 유상증자 of 5,600,000 shares (paid 07-27,
+    listed 09-04; only the subscriber's count changes), halted 07-22 ~ 08-24, base 2,100 = 420 × 5. A holding from before March
+    goes 10 → 1 → 0.2. 2.0's lines are true: "주식 1주가 5주로 나뉘었어요", "주식 10주가 1주로 합쳐졌어요" and "주식 5주가 1주로
+    합쳐졌어요". **Later events:** 189980's five listed-share increases (2020-09-21 ~ 2022-12-20) are conversions of its
+    제2회차 전환사채 at 1,428원 (전환청구권행사 20201202900368, [기재정정] 20201207900544, and 20211213900471; the last, 140,056
+    shares, is the bond's remainder), which do not change existing holders' counts. OpenDART's 주요사항보고서 list (type B) for
+    2019-10-19 ~ 2026-12-13 has no 무상증자, 유상증자, 감자 or 합병 decision, and its exchange-filing list (type I) for the same
+    dates has no split, merge or stock-dividend decision. Daum shows one other base shift, 0.19% on 2024-12-13, with no share change
+    and no filing behind it (Daum's own close for 12-12 is 1,574; a Yahoo close of 1,571 was read but not saved). 900270's increases between and after the merges
+    (07-03, 09-04, 09-23, 10-15, 10-30) are bond conversions and 제3자배정 issues (only the new holders' counts change); Daum's
+    11-10 base shift likewise has no share change and no filing behind it (a Yahoo 11-09 close of 1,754 was read but not saved). **A third merge is decided but has not
+    happened:** 2:1 주식병합결정 20261209900261 (meeting 2026-12-24, halt 2027-01-07 ~ 02-03, listing 2027-02-04). It is not a row;
+    when it lists, the daily run finds it as a market candidate and asks DART (its per-share capital 6,220 → 12,440 is exactly ×2,
+    so the reader should read it; if it lands in `nofile`, it gets this check). 900270's two events are inside the 3-year window:
+    the live 12-12 publish had not blanked its numbers (both events were still `wait`), the next publish would have (`spNo`), and
+    with the rows they stay shown; Naver's adjusted series, which the pipeline reads, has both merges applied (6,905 on 2026-02-20 =
+    138 × 50.04; 2,100 before 08-25 = 420 × 5). Rebuilt offline from the 12-12 publish (pxDate 12-11) on `main` (84d35753): 3 more
+    rows (`splits` 441 → 444), `splitsKr.hold` 978 → 975 (exactly the three `wait` entries), `wait` 297 → 294, `nofile` unchanged
+    (5), no stock entry differs; with the three put in `nofile` as the next publish would have them, `main` keeps them (8) and this
+    branch takes them out (5). The gate adds no FAIL and no warning. Through 2.0's modules: 10 shares of 189980 bought the day
+    before → 50, counted; 10 of 900270 bought the day before 03-20 → 0.2, bought on 03-20 or the day before 08-25 → 2, bought on
+    08-25 → 10; on `main` each of these but the last is left out with #213's line.
   - Everything else is left out and named by code in `splitsKr.out` (detail in the log only): `nodoc` no decision (company
     splits: 삼성바이오로직스 2025-11-24), `diff` no decision lists that day (동국홀딩스 001230 2026-05-29: DART 5:1, market
     ÷ 4.48), `shr` a decision for that day whose ratio the share count does not fit, `px` one whose ratio the base price does
