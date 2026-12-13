@@ -4960,12 +4960,33 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     costs 1 call, a 주식배당 2 (up to 5 when DART does not serve a correction); a normal run has none; the last days of December
     bring about 15–30 events (17 in 2025), about 40–70 calls over two or three runs; about 150–200 calls a year. A December 주식배당 thus
     converts only at its listing (about April); until then its 배당락 is an unpaired 권리락 in the list files, so the 12-08 rule
-    (unchanged) keeps holdings bought before it on the hold list (`reset`, up to 120 days), and that entry drops once the row publishes. **Switches:** `KR_SDIV_ROWS_ON`
-    (fetch_data; off: no row is published, verdicts and decisions are kept, held `off`) and `KR_SDIV_EXACT_ON` (validate_data;
-    Jack's Q2: the splits FAIL row accepts a ratio that is not a simple fraction, e.g. ×1.0644504, only with exactly one good `sdiv`
-    receipt; off: only simple ratios such as ×1.05 = 21:20 publish, the rest held `exact`). **Gate:** the Korean splits row warns
-    (never fails) on a malformed `splitsKr.sdiv`, a seed that could not be read, failed DART reads, held `dup` / `near` / `rc` and rows
-    published while the switch is off; notes new rows, waiting decisions and dropped ones. **The app:** `splitline.js` tells an sdiv
+    (unchanged) keeps holdings bought before it on the hold list (`reset`, up to 120 days), and that entry drops once the row publishes.
+    **Switches (both in `validate_data.py`, both OFF until Jack's yes; `tests/test_kr_sdiv.py` pins them off):**
+    `KR_SDIV_ROWS_ON` (Q1) makes the pipeline publish confirmed rows and makes the gate's receipt check (`kr_split_receipt_ok`, the
+    `bad_chk` warning and the blank row's count of bad new rows) and the pipeline's re-check (`kr_split_rc_pass`) read a kind `sdiv`
+    receipt with the 주식배당 checks; off: no row, verdicts and decisions kept (held `off`), and an `sdiv` receipt passes neither check
+    (as on main). `KR_SDIV_EXACT_ON` (Q2) covers only the splits FAIL row's ratio rule: a ratio that is not a simple fraction, e.g.
+    ×1.0644504, passes only with exactly one good `sdiv` receipt; off: the pipeline publishes only simple ratios such as ×1.05 = 21:20 and
+    holds the rest `exact`. With both off the step's output equals main's except `splitsKr.sdiv` (12-11 data: splits 437, hold 982,
+    nofile 5, all identical; `splitsKr.sdiv` 1.3 KB). **Turning on is easy; turning off after rows have published is not a clean undo:**
+    2.0 stores every published split row in the user's portfolio for good (`lots.js` withStoredSplits), so a published 주식배당
+    conversion stays on users' phones whatever the switches say. Off later: `KR_SDIV_ROWS_ON` → no new rows; published rows stay
+    (dropping one fails '주식 분할 목록'); the gate warns `!! 스위치 KR_SDIV_ROWS_ON 이 꺼졌는데 실린 주식배당 줄 N` and lists their
+    receipts as not passing (warnings only; the publish goes on). `KR_SDIV_EXACT_ON` → new non-simple rows are held again; rows already
+    published (not new today and, in the publish gate, in the previous publish at the same ratio) keep passing on their receipts, so
+    the publish never stops (`kr_sdiv_exact`). A real undo needs a `SPLIT_OVERRIDES` line with ratio None for each row (an `out` row in
+    `splitsInfo.fixed`: 2.0 then removes the stored split unless later records need it) — up to 280 lines, for Jack to decide.
+    **Two-way 'between' rule (#243 review S3):** a new split or 무상증자 row of a stock dated after a published 주식배당 row's 배당락 and
+    on or before its listing (`kr_sdiv_windows` / `kr_sdiv_in_window`) is not published either: the two ratios could multiply. A
+    무상증자 is held `sdiv` in `splitsKr.bonus` (a big one goes on the hold list as `bheld`; a small one does not, 12a "no"), a split goes
+    on the hold list as `held` (`splitsKr.held` keeps only fraction rows); a non-seed candidate is kept in the queue so the next run
+    holds it again from the cached verdict; all are listed in `splitsKr.sdiv.block` and logged loudly with counts. A 주식배당 that is not
+    published yet needs nothing here: it is the one held (`near`) when its window holds another row. Nothing happens while no 주식배당
+    row is published (switches off). **Gate:** the Korean splits row warns (never fails) on a malformed `splitsKr.sdiv`, a seed that
+    could not be read, failed DART reads, a trigger dropped from the queue, held `dup` / `near` / `rc`, rows held by the 'between'
+    rule (`block`) and rows published while the switch is off; notes new rows, waiting decisions, queued triggers and the held count
+    by reason (`heldWhy`, every held event, not only the 30 listed). A decision whose listing is found but held (`off` / `exact`) is
+    kept until a switch publishes it; above `KR_SDIV_DEC_MAX` (200) the oldest are dropped with a loud log line. **The app:** `splitline.js` tells an sdiv
     row apart (`sdivRows`, like `bonusRows`) so it never shows the split or 무상증자 line; its own line `rec.sdiv` waits for Jack (Q1)
     and is null until then, so a converted 주식배당 shows the new count with no line. **Hold list:** the hand-entered hold-seed lines
     of HLB 2022-12-28, 도이치모터스 2020-12-29 and 위즈코프 2017-12-27 drop once their rows publish (holdings bought before them are

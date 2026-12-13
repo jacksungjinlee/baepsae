@@ -2,8 +2,10 @@
 """한국 주식배당을 공시의 정확한 배율로 (12c · 2026-12-14 · 새 시험 파일).
 
 Jack, 2026-12-13 (그대로): "12a no. 12b yes. 12c yes, after b." — 12c 로 물은 것: "Convert 주식배당 by the exact ratio in the company's filing?"
-Jack 의 답을 기다리는 둘 (이 PR 은 "yes" 인 것처럼 켜 두었어요 · 답 전에는 합치지 않아요):
-- Q1 (범주 1): 기록 시트의 줄 rec.sdiv — 그동안 src/copy/v2.js 에서 null (docs/tasks/v18.3-new-strings-pending.md) · 주식배당 줄에는 아무 줄도 없어요.
+Jack 의 답을 기다리는 둘 — 두 스위치는 꺼진 채로 실려요 (#243 리뷰 B1 · test_switches_ship_off_until_jacks_yes 가 지켜요). 이 파일의 다른 시험은 "yes"
+인 것처럼 둘을 켜고 봐요 (아래 _switches_on):
+- Q1 (범주 1): 기록 시트의 줄 rec.sdiv — 그동안 src/copy/v2.js 에서 null (docs/tasks/v18.3-new-strings-pending.md) · 주식배당 줄에는 아무 줄도 없어요
+  (KR_SDIV_ROWS_ON: 파이프라인이 주식배당 줄을 싣고, 관문 · 다시 보기가 "sdiv" 영수증을 주식배당의 확인으로 봐요).
 - Q2 (범주 2): 관문 '주식 분할 목록 (splits)' 이 깨끗한 분수가 아닌 주식배당 배율을 그 줄의 주식배당 영수증 하나로 받아요 (KR_SDIV_EXACT_ON).
 
 여기서 보는 것:
@@ -60,6 +62,27 @@ class Log:
 @pytest.fixture(autouse=True)
 def _quiet(monkeypatch):
     return Log(monkeypatch)
+
+
+PIN = "test_switches_ship_off_until_jacks_yes"
+
+
+@pytest.fixture(autouse=True)
+def _switches_on(request, monkeypatch):
+    """이 파일의 시험은 Jack 의 "yes" 뒤처럼 두 스위치를 켜고 봐요 (fetch_data 는 validate_data 에서 값을 불러 둘 다 바꿔요) — 꺼진 것을 지키는 시험만 빼요."""
+    if request.node.name == PIN or request.node.name.startswith("test_off_"):
+        return
+    for mod in (F, V):
+        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", True)
+        monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", True)
+
+
+def test_switches_ship_off_until_jacks_yes():
+    # #243 리뷰 B1: Jack 의 Q1 (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 과 Q2 (관문이 깨끗하지 않은 주식배당 배율을 영수증으로 받음 — 범주 2) 에 "yes" 가
+    # 오기 전에는 둘 다 꺼요. 켠 채로 실리면 2.0 이 주식배당 줄을 사용자 포트폴리오에 저장해 (lots.js withStoredSplits) 줄 없이 바뀐 주식 수를 보이고,
+    # 되돌리기 어려워요. 켜는 것은 Jack 의 답을 받은 PR 에서 이 시험과 함께 바꿔요
+    assert V.KR_SDIV_ROWS_ON is False and V.KR_SDIV_EXACT_ON is False
+    assert F.KR_SDIV_ROWS_ON is False and F.KR_SDIV_EXACT_ON is False
 
 
 def doc(rc):
@@ -304,6 +327,124 @@ def test_same_day_and_in_between_rows_are_held_for_a_person():
     # 오늘 목록에 없는 종목 · 그 종목의 가격 날짜 앞 사건은 싣지 않아요
     rows, info = run(bundle([e]), kr=kr_rows("005930"))
     assert CEL not in {x[0] for x in rows} and info["sdiv"]["new"] == []
+
+
+def test_off_with_both_switches_off_no_sdiv_row_publishes_and_the_hold_list_keeps_its_lines():
+    """#243 리뷰 B1: 실리는 그대로 (둘 다 꺼짐) — 주식배당 줄 · 영수증 없음 · 결정은 'off' 로 남고 · 보유 종목 빼기 목록의 시드 셋은 그대로 (main 과 같아요)."""
+    keys = [("028300", "2022-12-28"), ("067990", "2020-12-29"), ("038620", "2017-12-27")]
+    codes = [k[0] for k in keys] + [CEL]
+    seed = [SEED_BY[k] for k in keys] + [SEED_BY[(CEL, CEL_D)]]
+    rows, info = F.kr_splits_fields(None, kr_rows(*codes), [], None, TODAY, seed=[], px_date="2026-12-11", bseed=[],
+                                    oseed=F.load_kr_hold_odd(today=TODAY), sdiv=bundle(seed))
+    assert rows == [] and info["new"] == [] and info["rows"] == [] and info["sdiv"]["new"] == [] and info["sdiv"]["on"] is False
+    assert {x[3] for x in info["sdiv"]["held"]} == {"off"} and info["sdiv"]["heldWhy"] == {"off": 4}
+    assert set(keys) <= {(x[0], x[1]) for x in info["hold"]}
+
+
+def test_off_sdiv_receipts_pass_only_while_rows_are_on(monkeypatch):
+    """#243 리뷰 S2: 종류 "sdiv" 영수증은 KR_SDIV_ROWS_ON 일 때만 주식배당의 확인으로 (꺼져 있으면 main 처럼 받지 않아요 · 관문 · 다시 보기 같은 값)."""
+    good = SEED_BY[(CEL, CEL_D)]["rec"]
+    assert V.kr_sdiv_receipt_ok(good) and F.kr_sdiv_rc_pass(good)                       # 주식배당의 확인 자체는 스위치와 상관없어요
+    assert not V.kr_split_receipt_ok(good) and not F.kr_split_rc_pass(good)
+    for mod in (F, V):
+        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", True)
+    assert V.kr_split_receipt_ok(good) and F.kr_split_rc_pass(good)
+
+
+def test_off_exact_switch_keeps_only_rows_already_published():
+    """#243 리뷰 S1: KR_SDIV_EXACT_ON 이 꺼져도 이미 실린 줄 (오늘 새 줄이 아니고 · 직전 발행본에 같은 배율) 은 그 영수증으로 받아요 — 2.0 이 이미
+    저장했어요 · 끈 뒤에도 발행이 멈추지 않게. 새 줄 · 직전 발행본에 없거나 배율이 다른 줄은 예전처럼 실패."""
+    t = kr_code()
+    good = sdiv_rc(t)
+    rep, row = gate(t, [good])                                                                 # 오늘 새 줄
+    assert row[3] == "FAIL" and ODD in row[1]
+    cur, prev, final = K.gate_pair(new_kr=(("005930", "2018-05-04", 50.0), (t, "2026-03-26", 1.0644504)),
+                                   prev_kr=(("005930", "2018-05-04", 50.0), (t, "2026-03-26", 1.0644504)))
+    cur["data"]["splitsKr"]["rows"] = [x for x in cur["data"]["splitsKr"]["rows"] if x[0] != t] + [good]
+    assert T196.row(T196.check(cur, prev, final), SPL)[3] == "PASS"                          # 이미 실린 줄
+    prev["data"]["splits"] = [x if x[0] != t else [t, x[1], 1.0644] for x in prev["data"]["splits"]]
+    assert T196.row(T196.check(cur, prev, final), SPL)[3] == "FAIL"                          # 직전 발행본의 배율과 달라요
+    data = {"splitsKr": {"rows": [good], "new": []}}
+    assert V.kr_sdiv_exact(data, {"splits": [[t, "2026-03-26", 1.0644504]]}) == {(t, "2026-03-26"): 1.0644504}
+    assert V.kr_sdiv_exact(data, {"splits": []}) == {} and V.kr_sdiv_exact(data, {}) == {}
+    assert V.kr_sdiv_exact(data) == {(t, "2026-03-26"): 1.0644504}                           # 사이트 점검 · bootstrap (직전 발행본 없음): 새 줄이 아니면
+    assert V.kr_sdiv_exact({"splitsKr": {"rows": [good], "new": [[t, "2026-03-26", 1.0644504]]}}) == {}
+    assert V.kr_sdiv_exact({"splitsKr": {"rows": [good]}}) == {}                               # new 가 없으면 받지 않아요
+
+
+def test_sdiv_windows_read_only_published_rows_with_an_sdiv_receipt():
+    w = sdiv_rc(CEL, d="2024-12-27")
+    rows = [[CEL, "2024-12-27", w[2]], ["005930", "2018-05-04", 50.0]]
+    rec = {(CEL, "2024-12-27"): w, ("005930", "2018-05-04"): ["005930", "2018-05-04", 50.0, "fixed", "SPLIT_OVERRIDES", "fixed"]}
+    win = F.kr_sdiv_windows(rows, rec)
+    assert win == {CEL: [("2024-12-27", "2025-01-21")]}
+    assert F.kr_sdiv_windows(rows[1:], rec) == {} and F.kr_sdiv_windows(rows, {}) == {}
+    bad = list(w[:6]) + [{**w[6], "dl": "2024-12-01"}]
+    assert F.kr_sdiv_windows(rows, {(CEL, "2024-12-27"): bad}) == {}
+    xs = [[CEL, "2024-12-27", 2.0], [CEL, "2024-12-28", 2.0], [CEL, "2025-01-21", 1.5], [CEL, "2025-01-22", 1.5], ["000020", "2025-01-02", 2.0]]
+    assert F.kr_sdiv_in_window(xs, win) == [[CEL, "2024-12-28", 2.0], [CEL, "2025-01-21", 1.5]]
+    assert F.kr_sdiv_in_window(xs, {}) == []
+
+
+def test_a_new_split_inside_a_published_sdiv_window_is_held_for_a_person(monkeypatch, _quiet):
+    """#243 리뷰 S3: '사이의 다른 줄' 의 반대쪽 — 실린 주식배당 줄의 배당락 ~ 상장 사이에 오늘 새 분할 줄이 오면 싣지 않고 (두 배율이 겹칠 수 있어요)
+    보유 종목 빼기 목록 'held' · 후보는 이어 둬요 · splitsKr.sdiv.block · 크게. 창 밖이면 예전 그대로 실려요."""
+    monkeypatch.setattr(F, "KR_SPLIT_OVERRIDES", {k: v for k, v in F.KR_SPLIT_OVERRIDES.items() if k[0] != "035720"})
+    t = "035720"                                                                              # 카카오 2021-04-15 5:1 (진짜 원문 픽스처)
+    for d0, inside in (("2021-03-30", True), ("2021-03-01", False)):                          # 창 (배당락, 배당락 + 25일]
+        w = sdiv_rc(t, d=d0)
+        prev = {"splits": [[t, d0, w[2]]], "splitsKr": {"rows": [w]}}
+        rows, info = F.kr_splits_fields(prev, K.kr_rows(t), [K.cand(t, "krx")], K.kakao_dart(), K.TODAY, seed=[], bseed=[], sdiv=bundle())
+        if inside:
+            assert rows == [[t, d0, w[2]]] and info["new"] == [] and info["held"] == []
+            assert info["sdiv"]["block"] == [[t, "2021-04-15", 5.0, "split"]] and info["sdiv"]["blockN"] == 1
+            assert any(x[0] == t and x[2] == "held" for x in info["hold"])
+            assert any(x[0] == t and x[1] == "2021-04-15" for x in info["pend"])
+            assert _quiet.has("실린 주식배당 줄의 배당락 ~ 상장 사이라 싣지 않은 새 줄 1", "분할 1")
+            name, ok, warn, val = kr_row(info, rows)
+            assert ok and warn and "실린 주식배당의 배당락 ~ 상장 사이라 싣지 않은 새 줄 1" in val, val
+        else:
+            assert sorted(rows) == sorted([[t, d0, w[2]], [t, "2021-04-15", 5.0]]) and info["sdiv"]["block"] == []
+    # 실린 줄이 주식배당이 아니면 (영수증 종류 split) 예전 그대로 — 이 규칙은 주식배당 창만
+    prev = {"splits": [[t, "2021-03-30", 2.0]], "splitsKr": {"rows": [[t, "2021-03-30", 2.0, "fixed", "SPLIT_OVERRIDES", "fixed"]]}}
+    rows, info = F.kr_splits_fields(prev, K.kr_rows(t), [K.cand(t, "krx")], K.kakao_dart(), K.TODAY, seed=[], bseed=[], sdiv=bundle())
+    assert [t, "2021-04-15", 5.0] in rows
+
+
+def test_a_new_bonus_inside_a_published_sdiv_window_is_held_for_a_person(monkeypatch):
+    e = SEED_BY[(CEL, CEL_D)]                                                                  # 배당락 2024-12-27 ~ 상장 2025-04-16
+    rows0, info0 = run(bundle([e]))
+    prev = next_prev(rows0, info0)
+    big = {"t": CEL, "d": "2025-02-03", "close": 30000.0, "base": 20000.0, "dl": "2025-02-20", "sa": 1000.0, "sb": 1000.0, "n1": "2025-02-04",
+           "n2": "2025-02-05", "src": "krx"}
+    small = {**big, "t": "000020", "d": "2025-02-03", "base": 29000.0, "sm": "20250110000001"}
+    out = {"t": "000020", "d": "2025-06-02", "src": "krx"}
+    b_rows = [[CEL, "2025-02-03", 1.5], ["000020", "2025-02-03", 1.03], ["000020", "2025-06-02", 2.0]]
+    sm_w = sdiv_rc("000020", d="2025-01-20", rc="20250105000001")                              # 000020 의 실린 주식배당 창 (2025-01-20, 2025-02-14]
+    prev["splits"].append(["000020", "2025-01-20", sm_w[2]])
+    prev["splitsKr"]["rows"].append(sm_w)
+    assert F.kr_bonus_is_small(small) and not F.kr_bonus_is_small(big)
+
+    def fake_bonus(btodo, baway, client, cmap, today, can_call, per_run, used, upto, show, keep_from, clock=None, max_sec=None):
+        recs = [[x[0], x[1], x[2], "bonus", "20250115000001", "fric", {"rule": "bonus", "dx": x[1]}] for x in b_rows]
+        info = {"v": 1, "on": True, "src": "dart", "new": sorted(b_rows), "held": [], "heldN": 0, "rec": [], "out": [], "outN": 0, "fail": [],
+                "failN": 0, "wait": 0, "calls": 0, "cap": per_run, "pend": [], "_hold": []}
+        return 0, [list(x) for x in b_rows], recs, info, {(c["t"], c["d"]): c for c in (big, small, out)}
+    monkeypatch.setattr(F, "_kr_bonus_fields", fake_bonus)
+    real = F.kr_split_rc_pass
+    monkeypatch.setattr(F, "kr_split_rc_pass", lambda x: True if len(x) > 3 and x[3] == "bonus" else real(x))   # 가짜 무상증자 영수증 (확인은 다른 시험)
+    rows, info = run(bundle([e]), kr=kr_rows(CEL, "000020"), prev=prev)
+    assert ["000020", "2025-06-02", 2.0] in rows and [CEL, "2025-02-03", 1.5] not in rows and ["000020", "2025-02-03", 1.03] not in rows
+    b = info["bonus"]
+    assert sorted(x[:2] + [x[3]] for x in b["held"]) == [["000020", "2025-02-03", "sdiv"], [CEL, "2025-02-03", "sdiv"]] and b["heldN"] == 2
+    assert b["new"] == [["000020", "2025-06-02", 2.0]]
+    assert {(x[0], x[1]) for x in b["pend"]} == {(CEL, "2025-02-03"), ("000020", "2025-02-03")}    # 날수와 상관없이 이어 둬요
+    hold = {(x[0], x[1], x[2]) for x in info["hold"]}
+    assert (CEL, "2025-02-03", "bheld") in hold and not any(x[0] == "000020" and x[2] == "bheld" for x in hold)   # 작은 것은 12a "no"
+    assert sorted(info["sdiv"]["block"]) == [["000020", "2025-02-03", 1.03, "bonus"], [CEL, "2025-02-03", 1.5, "bonus"]]
+    assert {(x[0], x[1]) for x in info["rows"]} >= {(CEL, CEL_D), ("000020", "2025-06-02")}
+    assert not {(x[0], x[1]) for x in info["rows"]} & {(CEL, "2025-02-03"), ("000020", "2025-02-03")}
+    assert "sdiv" in F.KR_BONUS_HELD_WHY and "sdiv" in F.KR_BONUS_PEOPLE
 
 
 def test_a_row_the_recheck_refuses_is_held_rc_and_blanks_that_stock(monkeypatch):

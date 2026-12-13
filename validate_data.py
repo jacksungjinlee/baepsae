@@ -4246,7 +4246,9 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
     th = (f"[코드, 날짜, 배율] · splitsFrom = {SPLITS_FROM} · {SPLITS_FROM} ≤ 날짜 ≤ 오늘 · 배율 {SPLIT_R[0]:g}~{SPLIT_R[1]:g}, 1 아님, 기약분수 "
           f"p/q 의 min(p, q) ≤ {SPLIT_SIMPLE_MAX} (splitsInfo.fixed 의 줄은 그 배율 그대로 · 한국 무상증자 줄은 splitsKr.rows 의 그 줄 무상증자 영수증이 세 "
           "확인을 지나고 배율이 같을 때만 그 정확한 배율 — Jack 2026-12-03 답 3 · 한국 주식배당 줄도 그 줄 주식배당 영수증이 kr_sdiv_receipt_ok 를 지날 때 — "
-          f"12c, Jack 의 답을 기다려요 · 스위치 KR_SDIV_EXACT_ON {'켬' if KR_SDIV_EXACT_ON else '끔'}) · 같은 종목·날짜 한 번 · 새 줄은 오늘 목록의 종목 · "
+          f"12c, Jack 의 답을 기다려요 · 스위치 KR_SDIV_EXACT_ON {'켬' if KR_SDIV_EXACT_ON else '끔 — 이미 실린 줄만 (오늘 새 줄 아님 · 직전 발행본에 같은 배율)'}) · "
+          "같은 종목·날짜 한 번 · "
+          "새 줄은 오늘 목록의 종목 · "
           f"꼭 있어야 할 분할 {len(MUST_SPLITS)}건 · splitsAsOf 있고 오늘 뒤 아님 ({SPLIT_FRESH_MAX_DAYS}일 넘게 오래면 큰 경고 · 없음 · 지난 발행본에서 이음 · 읽지 못한 종목 · "
           f"야후와 다름 · 지운 고정 줄 · {SPLIT_NEAR_DAYS}일 안에 둘 · 오늘 목록에서 빠짐(첫날) · 미국 기준일 뒤 날짜면 경고 · "
           "직전 발행본에 있었는데 빠지면 실패)")
@@ -4260,7 +4262,7 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
     except Exception:
         bonus_exact = {}
     try:                                    # 2026-12-14 (12c · Jack 의 답을 기다려요 · KR_SDIV_EXACT_ON): 확인을 지난 주식배당 영수증의 정확한 배율 (멈추면 없이)
-        bonus_exact = {**kr_sdiv_exact(data), **bonus_exact}
+        bonus_exact = {**kr_sdiv_exact(data, pdata), **bonus_exact}
     except Exception:
         pass
     if sp is None:
@@ -4467,11 +4469,20 @@ KR_SDIV_RC_DD_TOL = 0.03
 KR_SDIV_RC_REC_DAYS = 15
 KR_SDIV_RC_LIST_SPAN = 160
 KR_SDIV_RC_FILE_BACK = 90
-# 같은 날 (12c · Jack 의 답을 기다려요 — 범주 2, 물은 것: "may '주식 분할 목록' accept a 주식배당 row's exact ratio (e.g. ×1.02, ×1.0644504) when its receipt
-# passes the 주식배당 checks, as it does for 무상증자 since 12-03?"): 켜면 아래 '주식 분할 목록 (splits)' 실패 줄이 깨끗한 분수가 아닌 주식배당 배율을 그 영수증
-# 하나로 받아요 (kr_sdiv_exact). Jack 이 "no" 라고 하면 이 한 줄을 False 로 — 파이프라인 (fetch_data) 도 이 값을 읽어 깨끗하지 않은 배율의 주식배당 줄을
-# 싣지 않고 'exact' 로 남겨요 (발행이 멈추지 않게).
-KR_SDIV_EXACT_ON = True
+# 두 스위치 — Jack 의 "yes" 전에는 둘 다 꺼요 (#243 리뷰 B1: 켠 채로 실리면 2.0 이 그 줄을 사용자 포트폴리오에 저장해요 · 되돌리기 어려워요). 꺼져 있으면
+# 관문 · 파이프라인 모두 main 과 같아요 (splitsKr.sdiv 상태만 더해요 · tests/test_kr_sdiv.py 가 꺼진 것을 지켜요).
+# KR_SDIV_ROWS_ON (12c Q1 · 범주 1: 2.0 기록 시트의 주식배당 줄 rec.sdiv 를 Jack 이 승인하면 켜요 — 그 줄 없이 바뀐 주식 수를 보이면 '고치거나 숨긴 수는 왜인지
+# 한 줄로' 규칙에 어긋나요): 켜면 파이프라인 (fetch_data 가 이 값을 읽어요) 이 확인을 지난 주식배당 줄을 싣고, 관문 · 다시 보기가 종류 "sdiv" 영수증을 주식배당의
+# 확인 (kr_sdiv_receipt_ok) 으로 봐요. 꺼져 있으면 새 주식배당 줄은 없고 (splitsKr.sdiv.held 'off') "sdiv" 영수증은 main 처럼 받지 않아요.
+# 실린 뒤에 끄면: 새 줄만 멈춰요 — 실린 줄은 남아요 (실린 줄이 빠지면 '주식 분할 목록' 이 실패하고, 2.0 은 이미 사용자 포트폴리오에 저장했어요). 되돌리려면 줄마다
+# SPLIT_OVERRIDES 의 배율 None 줄 (splitsInfo.fixed 'out') — 2.0 이 저장한 것을 빼요 (그 뒤 기록에 필요한 것은 남겨요) · RUNBOOK '주식배당'.
+KR_SDIV_ROWS_ON = False
+# KR_SDIV_EXACT_ON (12c Q2 · 범주 2, 물은 것: "may '주식 분할 목록' accept a 주식배당 row's exact ratio (e.g. ×1.02, ×1.0644504) when its receipt passes the
+# 주식배당 checks, as it does for 무상증자 since 12-03?"): 켜면 아래 '주식 분할 목록 (splits)' 실패 줄이 깨끗한 분수가 아닌 주식배당 배율을 그 영수증 하나로
+# 받아요 (kr_sdiv_exact). 이 스위치는 그 실패 줄의 배율 규칙만 다뤄요 (영수증의 갈래는 KR_SDIV_ROWS_ON). 꺼져 있으면 파이프라인 (fetch_data 가 이 값을 읽어요)
+# 이 깨끗하지 않은 배율의 새 주식배당 줄을 싣지 않고 'exact' 로 남겨요 (깨끗한 배율 ×1.05 = 21:20 같은 줄은 실려요). 실린 뒤에 끄면: 직전 발행본에 있던
+# 주식배당 줄은 그 영수증으로 계속 받아요 (2.0 이 저장했어요 · 발행이 멈추지 않게) — 새 줄만 막아요.
+KR_SDIV_EXACT_ON = False
 # ── 2026-11-27 (Jack 답 11, 그대로: "A split without a filing stops the publish only for a must-have stock (삼성전자, NAVER, 카카오) or when many
 # appear in one run. Any other stock gets its affected numbers blanked with '주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워
 # 두었어요.'") — 발행을 막는 새 줄 둘 (Jack 이 승인한 범주 2) + 비움이 맞는지 보는 경고 줄 하나. data.json splitsKr.nofile = 주식 수가 정확히 n:1 ·
@@ -4621,7 +4632,7 @@ def _check_kr_splits(rep, data, today, rule):
 def _kr_sdiv_warns(info, today, warns, notes, name):
     """splitsKr.sdiv (주식배당 · 2026-12-14 · 12c) → 경고 · 알림을 더하고 '확인할 것' 줄을 돌려줘요 (경고만 · 실패 없음). 없는 파일 (12c 전) 은 그대로.
     경고: 모양이 틀림 · 오류로 멈춤 · 시드를 읽지 못함 (줄 하나라도 틀리면 파일 전체) · 조회 실패 · 묻지 못하고 버린 배당락 후보 (wqDrop) · 최근 30일 공시를 읽고도 버린 결정 · 같은 날이나
-    상장까지 다른 줄이 있어 싣지 않음 · 스위치가 꺼졌는데 실린 줄. 알림: 오늘 새 줄 · 상장을 기다리는 결정 · 한도로 묻지 못한 배당락 · 스위치로 싣지 않은 수."""
+    상장까지 다른 줄이 있어 싣지 않음 · 실린 주식배당 창 안이라 싣지 않은 분할 · 무상증자 줄 (block · #243 리뷰 S3) · 스위치가 꺼졌는데 실린 줄. 알림: 오늘 새 줄 · 상장을 기다리는 결정 · 한도로 묻지 못한 배당락 · 스위치로 싣지 않은 수."""
     sd = info.get("sdiv")
     if sd is None:
         return []
@@ -4629,7 +4640,7 @@ def _kr_sdiv_warns(info, today, warns, notes, name):
         warns.append("주식배당 기록(splitsKr.sdiv)의 모양이 틀렸어요")
         return []
     ok_row = lambda x: isinstance(x, list) and len(x) >= 3 and isinstance(x[0], str) and isinstance(x[1], str)     # noqa: E731
-    lst = {k: [x for x in sd.get(k) if ok_row(x)] if isinstance(sd.get(k), list) else [] for k in ("new", "held", "gone", "fail", "dec", "wq")}
+    lst = {k: [x for x in sd.get(k) if ok_row(x)] if isinstance(sd.get(k), list) else [] for k in ("new", "held", "gone", "fail", "dec", "wq", "block")}
     odd_n = sum(len(sd.get(k)) for k in lst if isinstance(sd.get(k), list)) - sum(len(v) for v in lst.values())
     if odd_n:
         warns.append(f"주식배당 기록(splitsKr.sdiv)에 모양이 틀린 줄 {odd_n}")
@@ -4650,6 +4661,11 @@ def _kr_sdiv_warns(info, today, warns, notes, name):
     if look:
         warns.append(f"확인했지만 같은 날이나 상장까지 다른 줄이 있거나 다시 보기가 거절해 싣지 않은 주식배당 {len(look)}: "
                      + ", ".join(f"{name(x)} ({x[3]})" for x in look[:KR_SPLIT_SHOW]) + " (사람이 보세요)")
+    if lst["block"]:                       # #243 리뷰 S3: 실린 주식배당 창 (배당락 ~ 상장) 안이라 싣지 않은 분할 · 무상증자 줄
+        n_blk = max(int(json_num(sd.get("blockN")) or 0), len(lst["block"]))
+        warns.append(f"!! 실린 주식배당의 배당락 ~ 상장 사이라 싣지 않은 새 줄 {n_blk}: "
+                     + ", ".join(f"{name(x)} ({x[3] if len(x) > 3 else '?'})" for x in lst["block"][:KR_SPLIT_SHOW])
+                     + " (두 배율이 겹칠 수 있어요 · 보유 종목 빼기 목록에 넣었어요 — 공시를 사람이 보세요)")
     on_rows = [f"{x[0]} {x[1]}" for x in (info.get("rows") if isinstance(info.get("rows"), list) else []) if isinstance(x, list) and len(x) >= 4 and x[3] == "sdiv"]
     if on_rows and sd.get("on") is not True:
         warns.append(f"!! 스위치 KR_SDIV_ROWS_ON 이 꺼졌는데 실린 주식배당 줄 {len(on_rows)}: " + ", ".join(on_rows[:KR_SPLIT_SHOW]))
@@ -4662,12 +4678,16 @@ def _kr_sdiv_warns(info, today, warns, notes, name):
         notes.append(f"주식배당 확인 기다림 {int(json_num(sd.get('wait')) or 0):,} (실행당 DART 한도 · 무상증자 확인이 먼저) · 다음 실행에 이어 둔 배당락 "
                      f"후보 {len(lst['wq']):,}")
     other = [x for x in lst["held"] if not (len(x) >= 4 and x[3] in ("dup", "near", "rc"))]
-    if other:
-        why = collections.Counter(x[3] if len(x) >= 4 and isinstance(x[3], str) else "?" for x in other)
-        n_all = int(json_num(sd.get("heldN")) or 0)
-        notes.append(f"확인했지만 싣지 않은 주식배당 {max(n_all, len(lst['held'])) - len(look) if n_all else len(other)} (" + " · ".join(f"{k} {v}" for k, v in sorted(why.items()))
-                     + " · off: 스위치 KR_SDIV_ROWS_ON 이 꺼져 있어요 · exact: 깨끗하지 않은 배율인데 KR_SDIV_EXACT_ON 이 꺼져 있어요)")
+    hw = sd.get("heldWhy")                 # #243 리뷰 NIT: 까닭별 수는 모든 줄로 (held 는 30줄뿐이에요) — 없거나 모양이 틀리면 30줄로
+    hw = {k: int(json_num(v)) for k, v in hw.items() if isinstance(k, str) and json_num(v) is not None} if isinstance(hw, dict) else None
+    if other or hw:
+        why = {k: v for k, v in (hw.items() if hw else collections.Counter(x[3] if len(x) >= 4 and isinstance(x[3], str) else "?" for x in other).items())
+               if k not in ("dup", "near", "rc")}
+        if why:
+            notes.append(f"확인했지만 싣지 않은 주식배당 {sum(why.values())} (" + " · ".join(f"{k} {v}" for k, v in sorted(why.items()))
+                         + " · off: 스위치 KR_SDIV_ROWS_ON 이 꺼져 있어요 · exact: 깨끗하지 않은 배율인데 KR_SDIV_EXACT_ON 이 꺼져 있어요)")
     return ([f"주식배당 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in lst["held"]]
+            + [f"주식배당 창 안이라 싣지 않은 줄 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in lst["block"]]
             + [f"주식배당 공시를 읽고도 버림 {name(x)} ({x[2]})" for x in lst["gone"]] + [f"주식배당 조회 실패 {name(x)} ({x[2]})" for x in lst["fail"]])
 
 
@@ -4717,6 +4737,7 @@ def _kr_bonus_warns(info, today, warns, notes, name):
         why = collections.Counter(x[3] for x in held if len(x) >= 4 and isinstance(x[3], str))
         notes.append(f"확인했지만 싣지 않은 무상증자 {n_held} (" + " · ".join(f"{k} {v}" for k, v in sorted(why.items())) + " · off: 스위치 KR_BONUS_ROWS_ON 이 꺼져 있어요 · "
                      "tau: 자기주식 몫이 커서 사람이 봐요 · rc: 싣는 영수증이 세 확인과 맞지 않아 사람이 봐요 · dup: 같은 종목 · 같은 날의 분할 줄이 있어 사람이 봐요 · "
+                     "sdiv: 실린 주식배당의 배당락 ~ 상장 사이라 사람이 봐요 · "
                      "odd: 깨끗하지 않은 배율 (2026-12-03 전 · 이제는 Jack 답 3 으로 실어요))")
     return ([f"무상증자 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in held if len(x) >= 3]
             + [f"무상증자 공시로 확인하지 못함 {name(x)} ({x[2] if len(x) > 2 and isinstance(x[2], str) else '?'})" for x in out]
@@ -4750,7 +4771,9 @@ def kr_split_receipt_ok(x):
     if isinstance(x, (list, tuple)) and len(x) >= 4 and x[3] == "bonus":
         return kr_bonus_receipt_ok(x)
     if isinstance(x, (list, tuple)) and len(x) >= 4 and x[3] == "sdiv":
-        return kr_sdiv_receipt_ok(x)      # 2026-12-14 (12c): 주식배당 영수증은 주식배당의 확인으로만 (분할 규칙으로는 지나지 않아요 · 줄의 날짜는 배당락 날)
+        # 2026-12-14 (12c): 주식배당 영수증은 주식배당의 확인으로만 (분할 규칙으로는 지나지 않아요 · 줄의 날짜는 배당락 날) — KR_SDIV_ROWS_ON 일 때만
+        # (#243 리뷰 S2: 꺼져 있으면 main 처럼 받지 않아요 · main 은 분할 규칙으로 봐서 dl ≠ 배당락 날이라 늘 False 였어요)
+        return bool(KR_SDIV_ROWS_ON) and kr_sdiv_receipt_ok(x)
     if len(x) == 6 and x[4] == "SPLIT_OVERRIDES":
         return True
     r = json_num(x[2])
@@ -4850,13 +4873,27 @@ def kr_sdiv_receipt_ok(x):
     return abs(px / m - 1) <= min(KR_SDIV_RC_PX_TOL, (m - 1) / 2) and abs(shr / m - 1) <= KR_SDIV_RC_SHR_TOL and abs(dd - 1) <= KR_SDIV_RC_DD_TOL
 
 
-def kr_sdiv_exact(data):
+def kr_sdiv_exact(data, pdata=None):
     """2026-12-14 (12c · Jack 의 답을 기다려요 — 범주 2 · 위 KR_SDIV_EXACT_ON): '주식 분할 목록 (splits)' 실패 줄이 깨끗한 분수가 아닌 배율을 받는 두째
     경우 → {(코드, 날짜): 영수증의 배율}. kr_bonus_exact 와 같은 모양: splitsKr.rows 에 그 줄 (한국 코드 · 같은 날짜) 의 영수증이 하나뿐이고, 종류가
-    주식배당 ("sdiv") 이고, kr_sdiv_receipt_ok 를 지날 때만. 스위치가 꺼져 있으면 빈 표 (그 줄은 예전처럼 실패). 배율이 같은지는 부르는 쪽이 봐요. (순수 함수)"""
-    if not KR_SDIV_EXACT_ON:
-        return {}
+    주식배당 ("sdiv") 이고, kr_sdiv_receipt_ok 를 지날 때만. 배율이 같은지는 부르는 쪽이 봐요. (순수 함수)
+    스위치가 꺼져 있으면 (#243 리뷰 S1: 실린 뒤에 꺼도 발행이 멈추지 않게 — 2.0 이 이미 사용자 포트폴리오에 저장했어요) 이미 실린 줄만: 오늘 새 줄
+    (splitsKr.new) 이 아니고, 직전 발행본 pdata 가 있으면 (발행 관문) 그 splits 에 같은 배율로 있던 줄 · pdata 가 없으면 (사이트 점검 · bootstrap) 새 줄이
+    아닌 것만으로. 새 줄 · 처음 보는 줄은 예전처럼 실패 · splitsKr.new 가 목록이 아니거나 직전 발행본에 splits 가 없으면 빈 표."""
     info = data.get("splitsKr") if isinstance(data, dict) else None
+    was = None
+    if not KR_SDIV_EXACT_ON:
+        new0 = info.get("new") if isinstance(info, dict) else None
+        if not isinstance(new0, list):
+            return {}
+        new0 = {(y[0], y[1]) for y in new0 if isinstance(y, list) and len(y) >= 2 and isinstance(y[0], str) and isinstance(y[1], str)}
+        if pdata is not None:
+            ps = pdata.get("splits") if isinstance(pdata, dict) else None
+            if not isinstance(ps, list):
+                return {}
+            was = {(y[0], y[1]): json_num(y[2]) for y in ps if isinstance(y, list) and len(y) >= 3 and isinstance(y[0], str) and isinstance(y[1], str)}
+        else:
+            was = "old"
     rows = info.get("rows") if isinstance(info, dict) else None
     out, seen = {}, collections.Counter()
     for x in rows if isinstance(rows, list) else []:
@@ -4867,7 +4904,8 @@ def kr_sdiv_exact(data):
                 and _iso_day(x[1]) and x[3] == "sdiv" and seen[(x[0], x[1])] == 1):
             continue
         r = json_num(x[2])
-        if r is not None and kr_sdiv_receipt_ok(x):
+        if r is not None and kr_sdiv_receipt_ok(x) and (was is None or ((x[0], x[1]) not in new0
+                                                                         and (was == "old" or same_ratio(was.get((x[0], x[1])), r)))):
             out[(x[0], x[1])] = r
     return out
 
