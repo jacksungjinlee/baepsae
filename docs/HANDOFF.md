@@ -13,8 +13,8 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
-**Say-why lines, batch D (Jack's answers of 12-13, § 4, audit rows 41 to 60; branch `claude/v2-saywhy-d`, 2026-12-14, #PRNUM,
-stacked on #248; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (43) a stock with a
+**Say-why lines, batch D (Jack's answers of 12-13, § 4, audit rows 41 to 60; branch `claude/v2-saywhy-d`, 2026-12-14, #PRNUM;
+2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (43) a stock with a
 price but no 52-week range (no low and high, or the two equal) says "52주 주가 기록이 모자라 범위를 그리지 않았어요." in the bar's place
 (company.js `rangeShortOf`; 0 pages on the 12-11 data; not for a stock with no trade today); (47) a Korean 실적 tile that shows the
 amount because the operating profit two years ago was a loss says "2년 전이 적자라 금액으로 보여 드려요." under it (228 pages); (49) the US
