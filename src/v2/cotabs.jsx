@@ -36,7 +36,7 @@ import { Icon, IconChip } from "../ui/icons.jsx";
 import { StatusChip, Segmented, Amount, Button } from "../ui/components.jsx";
 import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOwnCloseLine, tx, tap, useMode } from "./ui.jsx";
-import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, annualRows, yoy, decompose, pbrStrip, indMedian,
+import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
   divBlankKind, divSmallView } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
@@ -183,7 +183,10 @@ function Decomp({ co, s }) {
 function GrowthVs({ load, s, co }) {
   const E = C.co.earn;
   const v = useMemo(() => growthVsInd(s, co, load.data.stocks, load.coByT), [load, s, co]);
+  const few = useMemo(() => !v && growthVsIndFew(s, co, load.data.stocks, load.coByT), [v, load, s, co]);
   const label = v ? (v.basis === "y2" ? C.pick.receipt.growthKr : v.basis === "y1" ? C.pick.receipt.growthKr1y : null) : null;
+  // say-why 44 (Jack, 2026-12-13): the comparison is left out because fewer than 5 peers' growth stands on the same basis: why, in its place
+  if (few && E.vsFew) return <Card data-ui-v2="co-growth-few"><Note style={{ marginTop: 0 }}>{E.vsFew}</Note></Card>;
   if (!v || !all(E.vs[v.rule], E.mine, E.ind, label)) return null;
   const mx = Math.max(Math.abs(v.mine), Math.abs(v.med), 1e-9);
   const bar = (x, dark) => (
@@ -617,6 +620,8 @@ function Scatter({ s, group }) {
         <div>{M.x}</div><div>{M.y}</div><div>{M.line}</div>
       </div>
       {M[m.pos] && <p style={tx(SIZE.xs, WEIGHT.semi, COLOR.ink, { marginTop: SPACE(2) })}>{M[m.pos]}</p>}
+      {/* say-why 46 (Jack, 2026-12-13): the company's ROE lies outside the peers' ROE range, so no sentence: why, in its place */}
+      {m.pos === "out" && M.outWhy && <Note data-ui-v2="co-map-out">{M.outWhy}</Note>}
       <EpsFixNote s={s} show={epsFixFor(s)} />
     </Card>
   );
