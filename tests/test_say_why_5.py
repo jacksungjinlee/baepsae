@@ -13,7 +13,8 @@
   '확인하지 못했어요'; 홈: once per reason under the tiles). Not the price reason on an older close.
 - 33: under the 2022 line (매수 계획 · 점검) '일부 종목(비중 {pct}%)은 베타가 없거나 오차가 너무 커요. 위험 수치는 나머지 종목으로
   계산했어요.'; under the yearly swing the volatility line stays.
-- 35: 점검: '자료가 없는 칸은 –로 표시했어요.' once under each section that shows a "–" (전체 · 종목별 · 비중을 바꿔 보면).
+- 35: 점검: '자료가 없는 칸은 –로 표시했어요.' once under each section that shows a "–" no line of that section explains (전체 ·
+  종목별 · 비중을 바꿔 보면; #242's rule for 23), with the company page's copy key (co.fit.dash: one line for 23, 35 and 52).
 - 36: 내 포트폴리오 · 코스피 cannot be shown because KOSPI's record does not cover the dates (track.indexSince noIndex · end ·
   start): '같은 기간 코스피 기록이 없어 비교하지 못했어요.'; never for another reason.
 - 38: no value because a held stock in today's data has no price today: '{names}의 오늘 가격이 없어 평가 금액을 계산하지 못했어요.'
@@ -54,7 +55,7 @@ OLD_EVENT = "공개매수·합병 같은 일이 걸린 종목은 어떤 방식�
 UNKNOWN = "확인하지 못했어요"
 NEW = {("home", "dayUsd"): DAY_USD, ("home", "dayNoD1"): DAY_D1, ("deck", "noAvg"): NO_AVG, ("build", "s4", "eventNote"): EVENT,
        ("deck", "byAmount"): BY_AMOUNT, ("pfr", "noPrice"): NO_PRICE_RULE, ("pfr", "noInd"): NO_IND, ("pfr", "noScore"): NO_SCORE,
-       ("plan", "riskPartialBeta"): BETA, ("rpt", "dash"): DASH, ("deck", "vsNoIdx"): VS_NO_IDX, ("deck", "noPrice"): NO_PRICE,
+       ("plan", "riskPartialBeta"): BETA, ("co", "fit", "dash"): DASH, ("deck", "vsNoIdx"): VS_NO_IDX, ("deck", "noPrice"): NO_PRICE,
        ("today", "stale"): STALE}
 _B = {}
 
@@ -146,6 +147,9 @@ def test_the_lines_are_jacks_words_and_recorded():
         line = next((x for x in doc.splitlines() if s in x), None)
         assert line is not None and "Jack, 2026-12-13" in line, s
     assert "–" in DASH and "\u2013" in DASH                             # the en dash the cells show (report.jsx "–")
+    # 23, 35 and 52 are one approved line: 점검 reads the company page's key, so the words exist once
+    assert "C.co.fit.dash" in read("src/v2/report.jsx") and "C.rpt.dash" not in read("src/v2/report.jsx")
+    assert "dash" not in run("out = Object.keys(C2.rpt);")
     assert '"–"' in read("src/v2/report.jsx") and "–</span>" in read("src/v2/report.jsx")
 
 

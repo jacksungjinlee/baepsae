@@ -189,9 +189,10 @@ function Whole({ st, late = false }) {
 
 // say-why 35 (Jack, 2026-12-13): "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–" (a number the data does not
 // have: 포트폴리오 전체로 보면, 종목별로 보면, 비중을 바꿔 보면) and where no line of that section says why (the rule of say-why 23 on
-// the company page, company.jsx fitDashShown), never where none shows. sec names the section for the tests.
+// the company page, company.jsx fitDashShown), never where none shows. One approved line for rows 23, 35 and 52 in Jack's table, so
+// the same copy key as the company page (co.fit.dash). sec names the section for the tests.
 function DashNote({ show, sec }) {
-  return show && C.rpt.dash ? <Note data-ui-v2="rpt-dash" data-sec={sec}>{C.rpt.dash}</Note> : null;
+  return show && C.co.fit.dash ? <Note data-ui-v2="rpt-dash" data-sec={sec}>{C.co.fit.dash}</Note> : null;
 }
 
 // 포트폴리오 전체로 보면: its "–" rows are the chosen 기준 with no average (pf.js averages null). The 내 기준 tile under them says why

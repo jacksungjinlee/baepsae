@@ -8597,7 +8597,7 @@ def dash_notes(page):
         loc = rep.locator(f'[data-ui-v2="rpt-dash"][data-sec="{sec}"]')
         assert loc.count() == (1 if want else 0), (sec, want, loc.count())
         if want:
-            assert loc.inner_text() == C["rpt"]["dash"], loc.inner_text()
+            assert loc.inner_text() == C["co"]["fit"]["dash"], loc.inner_text()       # 23 · 35 · 52 는 한 줄 (co.fit.dash)
     assert rep.locator('[data-ui-v2="rpt-dash"]').count() == sum(has.values())
     return sorted(k for k, v in has.items() if v)
 

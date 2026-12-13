@@ -23,7 +23,8 @@ turned into shares at that day's close, in its quantity's place; (32) 한 종목
 holding without today's price, no industry group, or a chosen 기준 no holding has a number on: pf.js `pfState` why; in the tile on
 포트폴리오 and 점검, once under the tiles on 홈); (33) the 2022 line's partial note names beta and its error (the yearly swing keeps its
 own); (35) 점검 says "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–" no line of
-that section explains (#242's rule for 23: under 포트폴리오 전체로 보면 the 내 기준 tile's reason does); (36) 내 포트폴리오 · 코스피 says "같은 기간
+that section explains (#242's rule for 23: under 포트폴리오 전체로 보면 the 내 기준 tile's reason does;
+one copy key with #242's line, `co.fit.dash`); (36) 내 포트폴리오 · 코스피 says "같은 기간
 코스피 기록이 없어 비교하지 못했어요." when KOSPI's own record does not cover the dates (macro.json starts 2023-12-12 on the 12-11 data, so
 a portfolio bought before that shows it); (38) when a held stock in today's data has no price, 홈's card stays and names it ("{names}의
 오늘 가격이 없어 평가 금액을 계산하지 못했어요.", before: the card was left out), as 포트폴리오 does for both kinds; (40) the stale line
