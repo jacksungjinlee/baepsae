@@ -4093,7 +4093,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     entry put in `nofile` as the next publish would have it, `main` keeps it (6) and this branch takes it out (5). The gate adds no
     FAIL and no warning. Through 2.0's modules, 10 shares bought the day before: left out on `main` (#213's line); on this branch
     50, counted (92,600원 at 1,852원); 10 bought on the day stay 10.
-    **3 more fixed rows (2026-12-14, seventh batch, same procedure, same test file; #NNN; Jack 12-13 "old splits by hand: yes"):**
+    **3 more fixed rows (2026-12-14, seventh batch, same procedure, same test file; #250; Jack 12-13 "old splits by hand: yes"):**
     the 12-14 dry run 49164534390 (`dart=cache`) judged three events that had been waiting for DART (`splitsKr.hold` `wait`) and
     would put them in `nofile` at the next publish ("이 실행이 새로 판정 3건"). Read the same way on 12-14 (14 OpenDART calls, 21
     filings on DART's web viewer; Daum's unadjusted rows = the seed's; Yahoo). All three changed every holder's shares by one ratio,
