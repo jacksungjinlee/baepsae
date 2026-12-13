@@ -4516,7 +4516,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     event becomes a row `[code, A, r]` in `splits`, with its receipt (kind `bonus`) in `splitsKr.rows`. The 2.0 기록 sheet tells a
     무상증자 row from a split by that receipt (`src/v2/splitline.js`: same code, date and ratio, kind `bonus`) and shows `C.rec.bonus`,
     Jack's words of 2026-12-03 (answer 8): "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰
-    계산했어요." ({date} = A in `rec.split`'s form, {x} = r − 1 with at most two decimals: 0.3 for ×1.3, 1 for ×2). It never says
+    계산했어요." ({date} = A in `rec.split`'s form, {x} = r − 1 with at most two decimals: 0.3 for ×1.3, 1 for ×2; below 0.1, three
+    significant digits with no trailing zeros since #240, so a small 무상증자's 0.023 reads "0.023", not "0.02"). It never says
     "1주가 …주로 나뉘었어요" for a bonus row; a split or merge keeps `rec.split` / `rec.merge`. The old app (`baepsae.html`) never
     reads `splits`, so it shows no line and no adjustment for a 무상증자 (as for every split). **To turn it off:** set
     `KR_BONUS_ROWS_ON = False` in `fetch_data.py` (a PR). New confirmations are then held in `bonus.held` (`off`) with their
@@ -4764,7 +4765,11 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     (`kr_bonus_checks`): m must be over 1.015 instead of over 1.10. These checks always compare against a DART 무상증자 decision, so
     the line is one number there; a candidate without `sm` still had to move over 10% in the market rule first, and px and shr still
     hold m to ± 1%; (3) the gate's receipt rule (`kr_bonus_receipt_ok`, mirrored by `kr_bonus_rc_pass`): a 무상증자 receipt whose fifth
-    field is a DART receipt number is accepted with m over 1.015; one without (`-`) still needs over 1.10. **Unchanged:**
+    field is a DART receipt number is accepted with m over 1.015; one without (`-`) still needs over 1.10. The receipt matters to the
+    stopping "주식 분할 목록 (splits)" row only for a ratio that is not a clean fraction (46 of the 93 seed rows, e.g. ×1.02 or
+    ×1.0209218, accepted through `kr_bonus_exact`); a clean small ratio (×1.05 = 21:20, ×1.1, ×1.0625: 47 of the 93) passes that row
+    as a simple ratio with no receipt at all, as every clean ratio always has, so for those only the warn rows (the change row's "!!"
+    and "한국 주식 분할") look at the receipt (#240 review). **Unchanged:**
     `SHARE_SAME` and `KR_BONUS_RC_MOVE` stay 0.10 and so does every rule that sees no filing: the market-only pairing
     (`kr_bonus_pairs`, `kr_bonus_cands`), the 권리락 resets, the hold list's resets, the splits. 1.5%, not lower: px and shr hold m to
     ± 1%, so an m of 1.0101 or less would match a day on which nothing moved (px = shr = 1); the smallest real values since 2016 are m
@@ -4800,9 +4805,16 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     (bigger ones are left to the market rule). Once the listing date has passed, the next run reads Daum's last 90 trading days of
     that stock, finds the 권리락 day from the record date (`kr_bonus_small_day`) and builds the candidate (`kr_bonus_small_cands`,
     no DART); from there it is an ordinary candidate (three checks, `pend` while waiting). A decision that still cannot be built 40
-    days after its listing date is dropped with a loud line naming it (the event then stays without a row, as before). The mark moves
-    only past a piece read in full; a failed call, a 9th page or the per-run limit (min(무상증자 budget, 20)) stops it there (logged,
-    next run resumes). **Calls:** a normal day about 1–2 list pages a run plus one read per new decision (about 25 B001 filings a day
+    days after its listing date is dropped with a loud line naming it (the event then stays without a row, as before). The scan does
+    not write a decision it would drop (#240 review): one with m ≤ 1.015 (the three checks refuse it) or whose listing date is already
+    more than 40 days ago; it counts them (`small.tiny`, `small.old`) and names them in its log line, and such a later decision still
+    removes the company's earlier written one. When a later decision replaces an earlier written one for the same stock (a
+    correction), the log line names both receipt numbers. The mark moves only past a piece read in full; a failed call, a 9th page,
+    the per-run limit (min(무상증자 budget, 20)) or the 무상증자 time cap stops it there (logged, next run resumes). **Budget and time
+    (#240 review):** the scan runs before the bonus loop, so it keeps up while the seeds use the whole budget for some weeks after
+    the merge; on a day `kr_bonus_day_cap` cuts the budget (DART calls over 10,000 that day), the scan gets at most a fifth of the
+    cut budget (`KR_BONUS_SCAN_CUT_SHARE`; under 5 calls it rests, logged) and the big events get the rest. Its time counts inside
+    the 무상증자 time cap of 600 seconds: it stops when the cap is reached, and the bonus loop gets only what is left. **Calls:** a normal day about 1–2 list pages a run plus one read per new decision (about 25 B001 filings a day
     market-wide, a few 무상증자 a week), then about 2 per candidate in the bonus loop; a catch-up after a long gap or a lost state
     reads 150 days in about 16 pieces (1–3 pages each), so up to 20 calls a run for 2–4 runs. The first runs after the merge also ask
     the 108 seed events (about 216 calls: about 3 runs of the 100-call budget, after today's candidates and the first seed, before

@@ -638,3 +638,88 @@ def test_the_scan_runs_only_from_the_daily_step_and_skips_konex(log):
     assert [p["corp_code"] for ep, p in cl.calls if ep != "list.json"] == ["C1"]
     assert info["bonus"]["small"]["dec"] == [["111110", "20261210000001", "2026-12-24", "2027-01-15"]] and info["bonus"]["small"]["to"] == "2026-12-12"
     assert info["bonus"]["calls"] == len(cl.calls)
+
+
+# ── 6. #240 리뷰 (1차): 공시 찾기의 몫 · 시간 · 적지 않는 결정 · 2.0 의 {x} ─────────────────────────────────────────────────────────
+
+def test_on_a_cut_day_the_scan_gets_a_fifth_and_its_time_counts_inside_the_bonus_cap(log, monkeypatch):
+    """NIT 2: 오늘 DART 호출이 많아 무상증자 한도가 줄어든 날 (kr_bonus_day_cap) 은 공시 찾기가 그 한도의 1/5 까지만 (10 → 2회 · 4 → 0회, 쉬어요) —
+    큰 무상증자 확인이 먼저예요. 공시 찾기의 시간은 무상증자 시간 상한 (600초) 안에서 같이 세요: 한 호출에 250초가 걸리면 공시 찾기는 두 토막에서
+    멈추고, 큰 후보의 확인은 남은 시간이 없어 묻지 않고 기다려요."""
+    kr = K.kr_rows("111110")
+    cmap = {"111110": "C1"}
+    prev = {"splitsKr": {"bonus": {"small": {"to": "2026-10-01", "since": "2026-10-01", "dec": [], "seen": []}}}}
+    monkeypatch.setattr(F, "kr_bonus_day_cap", lambda *a, **k: 10)
+    cl = Dart()
+    _rows, info = F.kr_splits_fields(prev, kr, [], cl, TODAY, seed=[], cmap=cmap, px_date="2026-12-11", bseed=[], bsmall=F.kr_prev_bonus_small(prev))
+    assert [ep for ep, _p in cl.calls] == ["list.json"] * 2 and info["bonus"]["small"]["calls"] == 2 and info["bonus"]["small"]["to"] == "2026-10-19"
+    assert info["bonus"]["cap"] == 10 and log.has("!!", "한도가 10회로 줄어 공시 찾기는 2회까지만")
+    monkeypatch.setattr(F, "kr_bonus_day_cap", lambda *a, **k: 4)
+    cl = Dart()
+    _rows, info = F.kr_splits_fields(prev, kr, [], cl, TODAY, seed=[], cmap=cmap, px_date="2026-12-11", bseed=[], bsmall=F.kr_prev_bonus_small(prev))
+    assert cl.calls == [] and info["bonus"]["small"]["to"] == "2026-10-01" and log.has("줄어든 한도 4회는 큰 무상증자 확인에")
+    # 시간: 시계가 부를 때마다 250초씩 가요 (보통 날의 한도 100)
+    monkeypatch.undo()
+    log = K.Log(monkeypatch)
+    big = dict(F.load_kr_bonus_seed()[0])
+    kr2 = K.kr_rows("111110", big["t"])
+    cmap2 = {"111110": "C1", big["t"]: "C9"}
+    ticks = iter(range(0, 10 ** 6, 250))
+    cl = Dart()
+    _rows, info = F.kr_splits_fields(prev, kr2, [], cl, TODAY, seed=[], cmap=cmap2, px_date="2026-12-11", bseed=[big], bsmall=F.kr_prev_bonus_small(prev),
+                                     bonus_clock=lambda: next(ticks))
+    assert [ep for ep, _p in cl.calls] == ["list.json"] * 2 and all("corp_code" not in p for _ep, p in cl.calls)
+    assert info["bonus"]["small"]["to"] == "2026-10-19" and info["bonus"]["wait"] == 1 and info["bonus"]["new"] == []
+    assert log.has("멈춤: 무상증자 시간 상한 600초") and log.has("!!", "시간 상한")
+
+
+def test_the_scan_skips_decisions_it_would_drop_and_logs_a_replaced_one(log):
+    """NIT 4: 공시 찾기가 1.5% 이하인 결정 · 상장예정일 뒤 40일이 이미 지난 결정은 적지 않아요 (세어 남겨요 · 다음 실행이 '버림 … 사람이 보세요' 로 크게
+    남기지 않게) · 그런 늦은 결정도 같은 종목의 앞 결정은 지워요. NIT 3: 같은 종목의 앞 결정을 더 늦은 결정으로 바꾸면 남겨요."""
+    corp_of = {"C1": ["111110"], "C2": ["222220"], "C4": ["333330"]}
+    fl = [filing("20261202000100", "C1", "주요사항보고서(무상증자결정)"), filing("20261202000200", "C2", "주요사항보고서(무상증자결정)"),
+          filing("20261203000300", "C4", "주요사항보고서(무상증자결정)"), filing("20261204000400", "C1", "[기재정정]주요사항보고서(무상증자결정)")]
+    decs = {"20261202000100": ("fricDecsn.json", dec_row("20261202000100", "C1", 0.05, 5e4, 1e6, "2026-12-24", "2027-01-15")),
+            "20261202000200": ("fricDecsn.json", dec_row("20261202000200", "C2", 0.01, 1e4, 1e6, "2026-12-24", "2027-01-15")),
+            "20261203000300": ("fricDecsn.json", dec_row("20261203000300", "C4", 0.05, 5e4, 1e6, "2026-09-01", "2026-09-20")),
+            "20261204000400": ("fricDecsn.json", dec_row("20261204000400", "C1", 0.03, 3e4, 1e6, "2026-12-24", "2027-01-15"))}
+    st = {"to": "2026-12-01", "dec": [["222220", "20261120000001", "2026-12-20", "2027-01-10"]], "seen": []}
+    used, st2, rec = F.kr_bonus_scan(Dart(filings=fl, decs=decs), corp_of, TODAY, st, 100)
+    assert st2["dec"] == [["111110", "20261204000400", "2026-12-24", "2027-01-15"]]
+    assert rec["tiny"] == 1 and rec["old"] == 1 and rec["found"] == 2 and used == 2 + 4
+    assert log.has("적지 않은 결정 2", "1.5% 이하 1", "상장 뒤 40일 지남 1", "222220 ×1.0100", "333330 ×1.0500 상장 2026-09-20")
+    assert log.has("같은 종목의 앞 결정을 더 늦은 결정으로 바꿈 2", "111110 20261202000100 → 20261204000400",
+                   "222220 20261120000001 → 20261202000200 (늦은 결정은 적지 않아요)")
+    out = F.kr_bonus_small_out(st2, rec, TODAY)
+    assert out["tiny"] == 1 and out["old"] == 1
+    got, keep, n = F.kr_bonus_small_cands(st2, "2026-12-11", TODAY, fetch=lambda c, k: 1 / 0)
+    assert got == [] and keep == st2["dec"] and "gone" not in n and not log.has("버림")
+
+
+def ratio_texts(xs):
+    data = {"xs": xs}
+    if "p" in ON._B and not os.path.isdir(ON._B["p"]):
+        ON._B.pop("p")
+    try:
+        return ON.node("""
+          const old = (r) => Number(r).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+          out = data.xs.map((x) => [S.ratioText(x), old(x)]);
+        """, data)
+    finally:
+        if "p" in ON._B:
+            shutil.rmtree(ON._B.pop("p"), ignore_errors=True)
+
+
+@ON.need_node
+def test_the_app_writes_a_small_x_with_three_significant_digits_and_every_other_ratio_as_before():
+    """#240 리뷰 SHOULD 2 (2.0 · src/v2/splitline.js ratioText · 숫자 꼴이지 새 문구가 아니에요): 0.1 아래는 유효숫자 셋 · 끝의 0 없이 (0.023 은 예전
+    '0.02' 대신 '0.023') · 0.1 이상은 글자까지 예전 그대로 (2,000개 · 분할 · 병합 · 큰 무상증자의 수)."""
+    small = [(0.0217391, "0.0217"), (0.05, "0.05"), (0.0175, "0.0175"), (0.023, "0.023"), (1.04 - 1, "0.04"), (0.015, "0.015"), (0.0999, "0.0999"),
+             (0.0209218, "0.0209"), (0.0588235, "0.0588"), (0.0869867, "0.087"), (1.0499999 - 1, "0.05")]
+    rnd = random.Random(240)
+    big = [0.1, 1.1 - 1, 0.3, 0.5, 1, 1.5, 2, 4, 10, 0.6616554, 1234.5, 0.1003501, 0.1006894] + [round(rnd.uniform(0.1, 50), rnd.randint(0, 8)) for _ in range(2000)]
+    big = [x for x in big if x >= 0.1]
+    got = ratio_texts([x for x, _ in small] + big)
+    assert [g[0] for g in got[:len(small)]] == [t for _, t in small]
+    assert all(new == old for new, old in got[len(small):]), [x for x, g in zip(big, got[len(small):]) if g[0] != g[1]][:5]
+    assert len(got) - len(small) == len(big) >= 2000

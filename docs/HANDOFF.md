@@ -14,22 +14,26 @@ dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and
 out) is no.**
 
 **Small 무상증자 become rows when DART has the filing (#240, branch `claude/kr-bonus-small`, 2026-12-14, Jack's answer 12b; `fetch_data.py`,
-`validate_data.py` (the receipt rule and one warn-only note), `tools/kr_bonus_seed.py --small`, new `data/kr_bonus_seed_small.csv`, tests,
-RUNBOOK; no screen change, no new wording; live from the first DART-on run after it merges):** a 무상증자 of 10% or less (유한양행's,
+`validate_data.py` (the receipt rule and one warn-only note), `tools/kr_bonus_seed.py --small`, new `data/kr_bonus_seed_small.csv`,
+`src/v2/splitline.js` (the number format of a small {x}), tests, RUNBOOK; no new wording; live from the first DART-on run after it merges):** a 무상증자 of 10% or less (유한양행's,
 한미약품's, JW's yearly issues, 셀트리온 2025-06-09 ×1.04) never became a row, so 2.0 counted a holding bought before one at the old
 share number with no line. Now a candidate that carries the receipt number of its own DART 무상증자 decision (`sm`) is judged with a
 1.5% line instead of 10% in the record loader, DART's three checks and the gate's receipt rule (only for a receipt with a DART
 receipt number); everything that sees no filing keeps 10%. The new seed has 108 events in 40 stocks (2016-02 to 2026-03); offline on
 the 12-11 publish they give 93 rows and 15 `tau` holds (τ over 5%: 유한양행's eight, 삼일제약, 보령, 위즈코프 ×3, 프로텍, 하이로닉), 0 out;
 every row passes the gate. The daily run finds new ones from DART's market-wide filing list (`kr_bonus_scan`, inside #228's
-100-call budget: about 1–3 calls a normal run, up to 20 on a catch-up) and builds them from Daum once they list. While a small event
+100-call budget: about 1–3 calls a normal run, up to 20 on a catch-up, at most a fifth of the budget on a day the DART day cap cuts it,
+its time inside the 600-second cap; it skips decisions it would later drop) and builds them from Daum once they list. 2.0 writes an {x}
+below 0.1 with three significant digits (0.023, not 0.02; every value of 0.1 or more reads as before; 10 of the 93 lines still round,
+e.g. 0.0209218 → 0.0209; the conversion is exact). While a small event
 waits, or is confirmed but held for a person (`tau`), it is not put on the hold list (12a "no", the later and narrower answer for small
 issues, wins over the 12-03 `bheld` rule here): those holdings keep the old count until a person checks them (유한양행's eight are the
 main case); a big event's `tau` is still `bheld`. The first runs after the merge spend about
 216 calls on the seed (about 3 runs). RUNBOOK 'Korean stock splits' → 무상증자 → **Small 무상증자**. **Next:** 12c (주식배당 by exact
-ratio: the same scan can collect 주식배당결정 filings, and the filing-anchored builder fits them); 2.0 shows the line's {x} with at most
-two decimals (11 of the 93 rows round, e.g. 025320 x 0.023 shows 0.02; the conversion itself is exact); 유한양행우's 8 issues cannot be
-built (Daum's share count never moves); 348210's 12-07 filing gives a record date a year before its listing (a person should look).
+ratio: the same scan can collect 주식배당결정 filings, and the filing-anchored builder fits them); 유한양행우's 8 issues cannot be
+built (Daum's share count never moves); 348210's 12-07 filing gives a record date a year before its listing (a person should look);
+review follow-ups: m is written with 6 decimals, so a receipt at the gate's τ floor can be refused (safe side; 291 of 2,000 in a
+synthetic run), and a 10-day piece with more than 800 filings stops the scan at that piece every run.
 
 **2.0 dark-mode fixes (Jack's decisions of 12-13, section 3 of his answers; branch `claude/v2-dark-fixes`, 2026-12-13,
 #234; 2.0 screens + colour tokens + tests + v19.6 Part D, no new wording, no gate change; live once merged):** one rule, Jack's:

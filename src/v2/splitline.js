@@ -11,7 +11,12 @@ const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 // A ratio as the approved lines write it: "2", "1.5", "0.3" (no trailing zeros), at most two decimals ("0.66" for 0.6616554).
-export const ratioText = (r) => Number(r).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+// Below 0.1 (a small 무상증자's {x}, #240 review: two decimals showed 0.023 as "0.02"): three significant digits, no trailing zeros
+// ("0.0217" for 0.0217391, "0.05", "0.0175"). Every value of 0.1 or more reads exactly as before.
+export const ratioText = (r) => {
+  const n = Number(r);
+  return n > 0 && n < 0.1 ? n.toLocaleString("ko-KR", { maximumSignificantDigits: 3 }) : n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+};
 
 // data.json splitsKr.rows receipts of a 무상증자: [{ t, date, r }]. Rows of another kind, or not of the receipt's shape, are left out
 // (such a row reads as a split or merge, as every row did before #205).
