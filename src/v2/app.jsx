@@ -34,7 +34,7 @@ import { Editor } from "./editor.jsx";
 import { emptyDraft, pending as editPending } from "./edit.js";
 import { BottomSheet, Button } from "../ui/components.jsx";
 import { isImported } from "./pf.js";
-import { dataSplits, withDataSplits, storedNotInData, withStoredSplitsChecked, outSplits, withoutOutSplits } from "./lots.js";
+import { dataSplits, withDataSplits, storedNotInData, withStoredSplitsChecked, outSplits, withoutOutSplits, withoutAgreedCounts } from "./lots.js";
 import { withOfficialRates } from "./records.js";
 import { UNIT } from "./held.js";
 import { companySub, CO_MORE, editSub, parseHash, WATCH_SUB, TODAY_SUB } from "./routes.js";
@@ -562,6 +562,32 @@ export function App({ source }) {
     setStoreData((cur) => {
       const n = withStoredSplitsChecked(withDataSplits(cur, splitList, today), today, skip);
       return n.added.length ? n.data : null;
+    });
+  }, [view, load.status]);
+  // 지금 가진 주식 수를 알려 주세요 (Jack, jack_1213 section 5): a share count the user typed is used only until DART confirms the change. Once
+  // data.json's split gives the same whole share count, the screens already read the records with it (held.js splitsOf), and the typed count
+  // is taken out of the records (lots.withoutAgreedCounts: only when the portfolio then reads back), said once in the console. Only when the
+  // records can be written; a save that is refused is not tried again in this visit. A count that differs stays (the screens say so).
+  const countsTried = useRef(new Set());
+  useEffect(() => {
+    if (load.status !== "ok" || !store.writable || store.locked) return;
+    const today = todayKst();
+    const key = (x) => `${x.id}|${x.t}|${x.date}|${x.n}`;
+    const tried = countsTried.current;
+    const r = withoutAgreedCounts(view.data, today);
+    for (const x of r.kept) {
+      if (tried.has(key(x))) continue;
+      tried.add(key(x));
+      console.warn(`[v2] ${x.id}: the share count typed for ${x.t} on ${x.date} (${x.n}) agrees with data.json's split but stays (${x.why})`);
+    }
+    const mine = r.removed.filter((x) => !tried.has(key(x)));
+    if (!mine.length) return;
+    for (const x of mine) tried.add(key(x));
+    console.info("[v2] share counts typed by the user, now confirmed by data.json's splits with the same count, taken out of the records: "
+      + mine.map((x) => `${x.id} ${x.t} ${x.date} (${x.n})`).join(", "));
+    setStoreData((cur) => {
+      const n = withoutAgreedCounts(withDataSplits(cur, splitList, today), today);
+      return n.removed.length ? n.data : null;
     });
   }, [view, load.status]);
   // #117: an "out" row of data.json splitsInfo.fixed (ratio null) says a split was wrong. Each stored split it names is taken

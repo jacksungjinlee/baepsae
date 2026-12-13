@@ -22,6 +22,7 @@ import { signedPct } from "./deckcalc.js";
 import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { heldUnits } from "./held.js";
 import { RecordButton } from "./records.jsx";
+import { HeldCountNote } from "./sharecount.jsx";
 import { lateSay } from "./tradedays.js";
 
 const pct = (w) => Math.round(w * 100);
@@ -145,7 +146,10 @@ function WeightBar({ w, shade }) {
 // today: no line about today's rate or today's data and none of the numbers only they explain (with a stock missing from the
 // data: no value and no 원금 · 수익; with dollar costs at today's rate: no 원금 · 수익), no day's change on the rows and no
 // no-trade line, no 포트폴리오에서 빼기 (its reason is the missing line). The rule head and the weights stay.
-export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore, onRules, onRecord = null, footer = null, home = false, pxDate = null, late = false, aged = null }) {
+// countRowOf (포트폴리오 only): (t) -> sharecount.countRow's { note, card, button } (지금 가진 주식 수를 알려 주세요, jack_1213 section 5).
+// countCtx (홈): rules.js todayCtx, for the lines of a typed count in use (sharecount.jsx HeldCountNote).
+export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore, onRules, onRecord = null, footer = null, home = false, pxDate = null, late = false, aged = null,
+  countRowOf = null, countCtx = null }) {
   const m = late && m0 && m0.absent && m0.absent.length ? { ok: false } : m0;
   const moneyLine = !!(m && m.ok && m.cost != null && !(late && m.usdToday));
   if (m !== m0) lateSay(`${deck.id}: the value, money put in and return are left out (${m0.absent.map((a) => a.t).join(", ")} missing from the data; the line that says so speaks of today's data)`);
@@ -192,6 +196,7 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
         const sub = r.frozen ? fill(C.app.asOf, { md: mdText(r.date) })
           : r.byAmount ? null : a ? fill(C.deck.holding, { qty: qtyText(r.qty), price: money(a.avg, a.ccy) }) : fill(C.plan.shares, { n: qtyText(r.qty) });
         const open = r.t && !r.absent && openStock && isCompany(byT && byT.get(r.t)) ? () => openStock(r.t) : undefined;
+        const cr = r.t && !r.absent && countRowOf ? countRowOf(r.t) : { note: null, card: null, button: null };
         return (
           <div key={r.key} data-pf-holding={r.key} data-weight={r.w != null ? Math.round(r.w * 1000) / 10 : undefined}>
             <ListRow title={r.nk} sub={sub} value={r.w != null ? `${pct(r.w)}%` : r.spl ? <SpDash t={r.t} /> : null} change={!late && !r.absent && r.s ? (r.s.d1 ?? null) : null} onClick={open}
@@ -202,12 +207,16 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
             {/* 2026-11-20 (Jack, a): left out past the age limit of its last confirmed close: his line under the row */}
             {r.absent && <KrAgedLine aged={aged} t={r.t} style={{ marginTop: SPACE(1) }} />}
             <SpHeldNote show={!!r.spl} t={r.t} style={{ marginTop: SPACE(1) }} />
+            {cr.note}
+            {!countRowOf && countCtx && r.t && !r.absent && <HeldCountNote deck={deck} t={r.t} ctx={countCtx} style={{ marginTop: SPACE(1) }} />}
+            {cr.card}
             {/* Jack, 2026-12-07 (answer 3 on #213): a row bought before a split no filing confirms (pf.js spl: its weight rules cannot be
                 checked) gets the missing row's 포트폴리오에서 빼기 too, the same removal (also on an older close: its line does not speak of
                 today's data) */}
-            {((r.absent && onRemove && !late) || (r.spl && onRemove) || (onRecord && r.t)) && (
+            {((r.absent && onRemove && !late) || (r.spl && onRemove) || (onRecord && r.t) || cr.button) && (
               <div data-ui-v2="row-actions" style={{ display: "flex", gap: SPACE(2), flexWrap: "wrap", padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
                 {onRecord && r.t && <RecordButton name={r.nk} onClick={() => onRecord(r.t, r.nk)} />}
+                {cr.button}
                 {((r.absent && !late) || r.spl) && onRemove && (
                   <div data-ui-v2="missing-remove">
                     <Button kind="secondary" onClick={() => onRemove(r.t, r.absent ? "absent" : "spl")} style={{ width: "auto", padding: `0 ${SPACE(4)}px` }}>{C.missing.remove}</Button>

@@ -59,18 +59,137 @@ const dayNo = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
 export const sameSplit = (a, b) => !!a && !!b && a.t === b.t && Math.abs(a.r - b.r) < 1e-9 && Math.abs(dayNo(a.date) - dayNo(b.date)) <= SAME_SPLIT_DAYS;
 export const okSplit = (s) => !!s && typeof s === "object" && typeof s.t === "string" && s.t.length > 0 && typeof s.date === "string" && SPLIT_DATE.test(s.date)
   && isNum(s.r) && s.r > 0 && s.r !== 1 && s.r <= 1000 && s.r >= 0.001;
-// Every split of the record set, one per (stock, date), oldest first. Map t -> [{ date, r }].
-export function splitsOf(recs) {
-  const m = new Map();
+// The stored and data.json splits of the record set, one per (stock, date) and event: [{ t, date, r }] in the order met.
+function baseSplits(recs) {
   const kept = [];
   for (const s of [...(recs && Array.isArray(recs.splits) ? recs.splits : []), ...(recs && Array.isArray(recs[VIEW_SPLITS]) ? recs[VIEW_SPLITS] : [])]) {
     if (!okSplit(s) || kept.some((k) => (k.t === s.t && k.date === s.date) || sameSplit(k, s))) continue;
     kept.push(s);
+  }
+  return kept;
+}
+const toMap = (list) => {
+  const m = new Map();
+  for (const s of list) {
     if (!m.has(s.t)) m.set(s.t, []);
-    m.get(s.t).push({ date: s.date, r: s.r });
+    m.get(s.t).push(s.typed ? { date: s.date, r: s.r, typed: true, n: s.n, at: s.at } : { date: s.date, r: s.r });
   }
   for (const l of m.values()) l.sort((a, b) => (a.date < b.date ? -1 : 1));
   return m;
+};
+// Every split of the record set, one per (stock, date), oldest first. Map t -> [{ date, r }], and (a share count the user typed,
+// below) [{ date, r, typed: true, n, at }].
+// A typed count in use (countsState) stands for its event: a stored or data.json split of that stock within SAME_SPLIT_DAYS days
+// of its date is not applied, so the event never counts twice. r may be 1 (the records already matched the broker app): factor 1.
+export function splitsOf(recs) {
+  const st = decide(recs);
+  return toMap(st.used.length ? withTyped(st.base, st.used) : st.base);
+}
+
+// ---------------- share counts the user typed (Jack's share-count follow-up, 2026-12-13: jack_1213 section 5) ----------------
+// A holding bought before a Korean share-count change DART has not confirmed is left out of the totals (spheld.js). 포트폴리오 asks
+// for the share count the user's broker app shows now (sharecount.jsx), and the answer is kept with the portfolio's records (store.js
+// `counts`, one entry per stock and event):
+//   { t, date, n, r, at, ts? }
+//     t     the stock code
+//     date  the event's day (the first day on the new count, as spheld.js lists it)
+//     n     the whole shares the user typed (what the broker app showed on `at`)
+//     r     new shares per old share the records are read with from `date` on, worked out once from n when it was typed
+//           (typedRatio below): splitsOf reads the entry like a split, so a record dated before `date` is read x r and its money is
+//           unchanged (원금 stays the same; 평균 단가 = 원금 / the new count)
+//     at    the day it was typed (KST), on or after `date`
+//     ts    when it was saved (ms), so two tabs' copies merge by the later one
+// The entry is used only until DART confirms the event (splitsOf: data.json's split row then wins when it gives the same whole share
+// count on `at`; otherwise the typed count stays in use and the screens say the two differ).
+// store.js checks the stored entries with its own copy of okCount (tests/test_v2_split_round.py bundles store.js with an older held.js
+// that has none of this; tests/test_share_count_ask.py checks the two agree).
+export const COUNT_MAX = 9e11;                 // whole shares (the units counted here stay safe integers: 9e11 x 10,000 < 2^53)
+export const COUNT_R_MIN = 0.001;              // the range okSplit allows a split's ratio
+export const COUNT_R_MAX = 1000;
+export const COUNT_KEYS = ["t", "date", "n", "r", "at", "ts"];
+export const realDay = (x) => typeof x === "string" && SPLIT_DATE.test(x) && !Number.isNaN(Date.parse(x + "T00:00:00Z"))
+  && new Date(x + "T00:00:00Z").toISOString().slice(0, 10) === x;
+const countDayNo = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
+// A readable entry (the shape above; ts optional). The store adds its own checks (no other key, not after today, a time).
+export const okCount = (c) => !!c && typeof c === "object" && !Array.isArray(c) && typeof c.t === "string" && c.t.length > 0
+  && realDay(c.date) && realDay(c.at) && c.at >= c.date && Number.isInteger(c.n) && c.n >= 1 && c.n <= COUNT_MAX
+  && typeof c.r === "number" && Number.isFinite(c.r) && c.r >= COUNT_R_MIN && c.r <= COUNT_R_MAX;
+const nearDay = (a, b) => Math.abs(countDayNo(a) - countDayNo(b)) <= SAME_SPLIT_DAYS;
+// The valid entries of recs.counts, the first per stock and event (two of one stock within SAME_SPLIT_DAYS days are one event),
+// oldest first. Only a portfolio's own records carry them (a history entry has none: lots.js recordSets).
+export function countsOf(recs) {
+  const out = [];
+  for (const c of recs && Array.isArray(recs.counts) ? recs.counts : []) {
+    if (!okCount(c) || out.some((k) => k.t === c.t && nearDay(k.date, c.date))) continue;
+    out.push(c);
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+// The base splits with these typed entries standing for their events.
+const withTyped = (base, used) => [...base.filter((s) => !used.some((c) => c.t === s.t && nearDay(c.date, s.date))),
+  ...used.map((c) => ({ t: c.t, date: c.date, r: c.r, typed: true, n: c.n, at: c.at }))];
+// Whole shares of t held on `day` (records dated on or before it; an undated imported row too), read with the splits sp and
+// brought back to that day's share basis, rounded down (a merge's part of a share is paid in cash: a broker app never shows it).
+function countOn(recs, t, day, sp) {
+  let x = 0;
+  for (const e of events(recs, t, sp)) if (!e.date || e.date <= day) x += e.x;
+  const sh = x / splitFactor(sp, t, day) / UNIT;
+  return Number.isFinite(sh) ? Math.floor(sh + 1e-6) : null;
+}
+// Which typed entries are in use, oldest first. An entry is set aside only when DART has confirmed its event (a stored or data.json
+// split of the stock within SAME_SPLIT_DAYS days of its date) and that split gives the same whole share count on the day it was
+// typed (the records with the split instead of the typed ratio, rounded down) -> data.json's split applies and the entry can go
+// (lots.js withoutAgreedCounts). Disagreeing, the typed count stays in use until the user types one that agrees (jack_1213 5).
+// -> { base, used: [entry], state: [{ c, use, dart (a split confirms the event), dartN (its whole share count on c.at, or null) }] }
+function decide(recs) {
+  const base = baseSplits(recs);
+  const cs = countsOf(recs);
+  const used = [], state = [];
+  for (const c of cs) {
+    const dart = base.some((s) => s.t === c.t && nearDay(s.date, c.date));
+    const dartN = dart ? countOn(recs, c.t, c.at, toMap(withTyped(base, used))) : null;
+    const use = !(dart && dartN === c.n);
+    if (use) used.push(c);
+    state.push({ c, use, dart, dartN });
+  }
+  return { base, used, state };
+}
+// The typed entries of the record set and what is done with each (decide above), for the screens (sharecount.js).
+export const countsState = (recs) => decide(recs).state;
+
+// The ratio a typed count n of stock t gives the event on `date` (typed on `at`): the broker app shows the whole holding, so
+// n x UNIT = A x r + B, where A is the units of the records dated before `date` (held.js splitDateOf) and B those dated on or
+// after it, up to `at`, both on `at`'s share basis, read with every other split and typed count (this event's own taken off).
+// -> { r, entry: { t, date, n, r, at }, agree (DART's split gives n: no entry is needed) } or { why }:
+//   "n" not a whole number from 1 to COUNT_MAX · "date" · "none" nothing held over the day · "after" a record dated after `at` ·
+//   "below" n is not more than the shares recorded from `date` on · "range" r outside COUNT_R_MIN..COUNT_R_MAX (or the count does
+//   not come back as n) · "sold" a sale recorded after `date` then takes the holding below 0
+export function typedRatio(recs, t, date, n, at) {
+  if (!Number.isInteger(n) || n < 1 || n > COUNT_MAX) return { why: "n" };
+  if (typeof t !== "string" || !realDay(date) || !realDay(at) || at < date) return { why: "date" };
+  const others = (recs && Array.isArray(recs.counts) ? recs.counts : []).filter((c) => !(c && c.t === t && typeof c.date === "string" && realDay(c.date) && nearDay(c.date, date)));
+  const rest = { ...recs, counts: others };
+  const st = decide(rest);
+  const sp = toMap(withTyped(st.base, st.used).filter((s) => !(s.t === t && nearDay(s.date, date))));
+  let A = 0, B = 0, after = false;
+  for (const e of events(rest, t, sp)) {
+    if (e.date && e.date > at) { after = true; continue; }
+    if (splitDateOf(e.r, rest) < date) A += e.x; else B += e.x;
+  }
+  if (after) return { why: "after" };
+  const f = splitFactor(sp, t, at);
+  A /= f; B /= f;
+  if (!(A >= 0.5)) return { why: "none" };
+  if (!(n * UNIT - B >= 0.5)) return { why: "below" };
+  const r = (n * UNIT - B) / A;
+  if (!(Number.isFinite(r) && r >= COUNT_R_MIN && r <= COUNT_R_MAX)) return { why: "range" };
+  const entry = { t, date, n, r, at };
+  const trial = { ...rest, counts: [...others, entry] };
+  const withIt = toMap(withTyped(st.base.filter((s) => !(s.t === t && nearDay(s.date, date))), [...st.used, entry]));
+  if (countOn(trial, t, at, withIt) !== n) return { why: "range" };
+  if (belowZero(trial)) return { why: "sold" };
+  const mine = decide(trial).state.find((x) => x.c === entry);
+  return { r, entry, agree: !!mine && !mine.use };
 }
 // The factor a record of stock t dated `date` is read with: the product of r over its splits dated after it (1: none).
 // Dates on both sides are US trading dates (#117 RUNBOOK): a split's date is the first US trading day on the new count, and a
@@ -151,9 +270,8 @@ function count(list) {
 // undated imported rows first, then by date; on one date imported, then purchases, then sales.
 // v19.6a: units at today's share basis (splits above), counted as count() says. -> [{ t, date, kind (0 imported · 1
 // purchase · 2 sale), x (exact units), u (the whole units it counts for; a sale below 0), r (the record) }]
-function events(recs, t) {
+function events(recs, t, sp = splitsOf(recs)) {
   const out = [];
-  const sp = splitsOf(recs);
   const add = (list, kind, units) => {
     for (const r of Array.isArray(list) ? list : []) {
       if (!r || typeof r.t !== "string" || (t != null && r.t !== t)) continue;

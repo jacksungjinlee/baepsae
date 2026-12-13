@@ -34,6 +34,15 @@
 //            stores a split (from data.json splits) together with a record of that stock, so the store's own check (no sale
 //            below 0 shares) reads the records exactly as the screens do and a sale of the new share count is never refused.
 //            One per stock and date.
+//   counts   [{ t, date, n, r, at, ts? }] (Jack's share-count follow-up, jack_1213 section 5; held.js): the share count the user
+//            typed for a holding bought before a Korean share-count change DART has not confirmed (n whole shares on `at`, the day
+//            typed), with the ratio r worked out from it once (held.js typedRatio). held.js reads an entry like a split on `date`
+//            (records stay as typed; 원금 stays the same) until DART confirms the event with the same whole share count. One per stock
+//            and event (two of one stock within SAME_SPLIT_DAYS days are refused), not after today; ts the time it was saved (ms),
+//            so two copies keep the later one. The store's check reads it with the records (no sale below 0 shares of the typed
+//            count is refused). Not a version-2-only part (the earlier apps keep a portfolio's fields they do not know: they read
+//            the holding as before, left out of the totals; a sale only the typed count allows makes such an app set that
+//            portfolio aside, kept as a backup, as for any record it cannot read).
 //   changes  [{ id?, at, kind, t?, nk?, reason? }] the change log of 종목 바꾸기 (v19.7a, Part A): at the date (KST), kind "add"
 //            · "remove" · "targets" (a later version's kind is kept, not shown), t / nk the stock, reason the 빼기 chip (thesis
 //            · rule · better · other), id a random id (two tabs' entries of the same day stay two). The app keeps the newest
@@ -99,7 +108,17 @@
 // aside with a console message naming it (portfolio, part, row, stock, reason), the other portfolios stay readable, and
 // the first write keeps the stored text under a backup key, so nothing is ever lost.
 import { okAssume } from "./dcf.js";
-import { okUnits, belowZero, importedUnits, UNIT, okSplit, splitsOf, splitFactor, splitDateOf, toUnits } from "./held.js";
+import { okUnits, belowZero, importedUnits, UNIT, okSplit, splitsOf, splitFactor, splitDateOf, toUnits, SAME_SPLIT_DAYS } from "./held.js";
+// held.js okCount (a share count the user typed, the `counts` part above), spelled here for the same reason as fracHeld below: this file
+// is read with held.js of 511fd6f, which has none of it, and some tests copy only store.js, held.js and dcf.js (a second tab of this
+// app). tests/test_share_count_ask.py checks the two agree.
+const COUNT_KEYS = ["t", "date", "n", "r", "at", "ts"];
+const countDay = (x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x + "T00:00:00Z"))
+  && new Date(x + "T00:00:00Z").toISOString().slice(0, 10) === x;
+const countDayNo = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
+const okCount = (c) => !!c && typeof c === "object" && !Array.isArray(c) && typeof c.t === "string" && c.t.length > 0
+  && countDay(c.date) && countDay(c.at) && c.at >= c.date && Number.isInteger(c.n) && c.n >= 1 && c.n <= 9e11
+  && typeof c.r === "number" && Number.isFinite(c.r) && c.r >= 0.001 && c.r <= 1000;
 // held.js fracHeld, spelled with the parts held.js has had since v19.6a: tests/test_v2_split_round.py reads this file with main's held.js of
 // 511fd6f, which has no fracHeld (tests/test_kr_split_fractions.py checks the two give the same answer). The exact units of each record on
 // the date's basis, summed before rounding (review #186 round 1, Opus S4).
@@ -292,12 +311,12 @@ function recordsProblem(x, today, holds, prefix = "") {
   // 2026-11-27 (Jack, answer 11): a Korean sale of part of a share, when the stored splits left the holding with that part on the sale date
   // (held.js fracHeld, read without this sale: what was held when it was made)
   const partOk = (s) => fracHeld({ imported: imp, purchases: lists.purchases || [], sales: (lists.sales || []).filter((y) => y !== s),
-    splits: x.splits, createdAt: x.createdAt }, s.t, s.date);
+    splits: x.splits, counts: x.counts, createdAt: x.createdAt }, s.t, s.date);
   for (let i = 0; i < (lists.sales || []).length; i++) { const p = saleProblem(lists.sales[i], i, today, holds, byAmountT, prefix + "sales", partOk); if (p) return p; }
   for (let i = 0; i < (lists.divs || []).length; i++) { const p = divProblem(lists.divs[i], i, today, holds, prefix + "divs"); if (p) return p; }
   const ip = idsProblem(lists, prefix);
   if (ip) return ip;
-  const low = belowZero({ imported: imp, purchases: lists.purchases || [], sales: lists.sales || [], splits: x.splits, createdAt: x.createdAt });
+  const low = belowZero({ imported: imp, purchases: lists.purchases || [], sales: lists.sales || [], splits: x.splits, counts: x.counts, createdAt: x.createdAt });
   if (low) return bad(prefix + "sales", null, low.t, `sold more than held (${low.date || "undated"})`);
   return null;
 }
@@ -350,6 +369,23 @@ function splitsProblem(l, today) {
   return null;
 }
 
+// The share counts the user typed (counts, see the top of this file). A stock the portfolio no longer holds may keep one (as a split);
+// withoutHolding and unionDeck drop it with the holding.
+function countsProblem(l, today) {
+  if (!Array.isArray(l)) return bad("counts", null, null, "not a list");
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i];
+    if (!plainObj(c) || !okStockCode(c.t) || !okCount(c) || (today && c.at > today) || (c.ts != null && !okTs(c.ts))
+      || Object.keys(c).some((k) => !COUNT_KEYS.includes(k))) {
+      return bad("counts", i, c && c.t, "not a share count (code, event day, whole shares from 1, ratio, the day typed not after today)");
+    }
+    if (l.slice(0, i).some((y) => y.t === c.t && Math.abs(countDayNo(y.date) - countDayNo(c.date)) <= SAME_SPLIT_DAYS)) {
+      return bad("counts", i, c.t, "two share counts for one event");
+    }
+  }
+  return null;
+}
+
 // v19.7a: the change log (see the top of this file). A kind or reason this version does not know is a short name, kept and
 // not shown (so a later version's entry never sets a portfolio aside).
 export const CHANGES_MAX = 200;
@@ -393,6 +429,7 @@ export function deckProblem(x, today) {
   }
   const holds = (t) => x.holdings.some((h) => h.t === t);
   if (x.splits != null) { const p = splitsProblem(x.splits, today); if (p) return p; }
+  if (x.counts != null) { const p = countsProblem(x.counts, today); if (p) return p; }
   if (x.kind != null && x.kind !== "imported") return bad("kind", null, null, "unknown kind");
   if (x.imported != null && x.kind !== "imported") return bad("imported", null, null, "imported rows belong to an imported portfolio only");
   if (x.kind === "imported") {
@@ -880,6 +917,7 @@ export function withoutHolding(data, deckId, t, today = null, ts = null, reason 
   const next = { ...deck, holdings: deck.holdings.filter((h) => h.t !== t), purchases: rest(deck.purchases),
     ...(Array.isArray(deck.confirms) ? { confirms: rest(deck.confirms) } : {}),
     ...(Array.isArray(deck.imported) ? { imported: rest(deck.imported) } : {}),
+    ...(Array.isArray(deck.counts) ? { counts: rest(deck.counts) } : {}),
     ...(Array.isArray(deck.sales) ? { sales: rest(deck.sales) } : {}),
     ...(Array.isArray(deck.divs) ? { divs: rest(deck.divs) } : {}) };
   if (isDate(today)) {
@@ -893,6 +931,23 @@ export function withoutHolding(data, deckId, t, today = null, ts = null, reason 
     next.history = [...(Array.isArray(deck.history) ? deck.history : []), { t, nk: h.nk, out, ...(isDate(today) ? { ts: okTs(ts) ? ts : Date.now() } : {}), ...(h.cls ? { cls: h.cls } : {}),
       ...(imp ? { imported: imp } : {}), purchases: of(deck.purchases), sales, divs, ...(isStr(reason, 20) ? { reason } : {}) }];
   }
+  return { ...data, decks: data.decks.map((d) => (d.id === deckId ? next : d)) };
+}
+
+// The share-count follow-up (jack_1213 section 5): the store with one typed count saved for a holding of one portfolio (entry: held.js
+// typedRatio's, { t, date, n, r, at }; it replaces the stock's entry for the same event), or (entry null) with that event's entry taken
+// out (date: the event's day). Pure: the caller saves it. null when the deck, the holding or the result is not valid (nothing saved,
+// said in the console).
+export function withCount(data, deckId, t, date, entry, today, ts = null) {
+  const deck = data && Array.isArray(data.decks) ? data.decks.find((d) => d && d.id === deckId) : null;
+  if (!deck || typeof t !== "string" || typeof date !== "string" || !deck.holdings.some((h) => h && h.t === t)) return null;
+  const near = (c) => plainObj(c) && c.t === t && isDate(c.date) && Math.abs(countDayNo(c.date) - countDayNo(date)) <= SAME_SPLIT_DAYS;
+  const kept = (Array.isArray(deck.counts) ? deck.counts : []).filter((c) => !near(c));
+  const counts = entry ? [...kept, { t: entry.t, date: entry.date, n: entry.n, r: entry.r, at: entry.at, ts: okTs(ts) ? ts : Date.now() }] : kept;
+  const { counts: _c, ...plain } = deck;
+  const next = counts.length ? { ...plain, counts } : plain;
+  const p = deckProblem(next, today);
+  if (p) { console.warn("[v2] share count not saved: " + problemText(next, p)); return null; }
   return { ...data, decks: data.decks.map((d) => (d.id === deckId ? next : d)) };
 }
 
@@ -1175,6 +1230,19 @@ function unionDeck(cur, other) {
     const cs = Array.isArray(cur.splits) ? cur.splits : [];
     out.splits = [...cs, ...(Array.isArray(other.splits) ? other.splits : []).filter((s) => !cs.some((y) => plainObj(y) && plainObj(s) && y.t === s.t && y.date === s.date))];
   }
+  // the share counts the user typed: one per stock and event, the later save (ts) winning; a stock neither copy holds any more keeps none
+  // (below, after the removals)
+  if (Array.isArray(cur.counts) || Array.isArray(other.counts)) {
+    const all = [...(Array.isArray(cur.counts) ? cur.counts : []), ...(Array.isArray(other.counts) ? other.counts : [])].filter(plainObj);
+    const sameEvent = (a, b) => a.t === b.t && isDate(a.date) && isDate(b.date) && Math.abs(countDayNo(a.date) - countDayNo(b.date)) <= SAME_SPLIT_DAYS;
+    const tsOf = (c) => (okTs(c.ts) ? c.ts : 0);
+    const kept = [];
+    for (const c of all) {
+      const i = kept.findIndex((k) => sameEvent(k, c));
+      if (i < 0) kept.push(c); else if (tsOf(c) > tsOf(kept[i])) kept[i] = c;
+    }
+    out.counts = kept;
+  }
   // the same stock taken out in both copies (on another day): one entry, the current copy's
   if (Array.isArray(out.history)) {
     const mine = new Set((cur.history || []).map(entryKey)), n = (cur.history || []).length;
@@ -1231,6 +1299,11 @@ function unionDeck(cur, other) {
         ...(imp ? { imported: imp } : {}), purchases: of("purchases"), sales, divs }];
     }
     for (const k of ["purchases", "imported", "confirms", "sales", "divs"]) if (Array.isArray(out[k])) out[k] = out[k].filter((x) => !(plainObj(x) && x.t === r.t));
+  }
+  // a typed share count goes with its holding (as withoutHolding)
+  if (Array.isArray(out.counts)) {
+    out.counts = out.counts.filter((c) => plainObj(c) && out.holdings.some((h) => h.t === c.t));
+    if (!out.counts.length) delete out.counts;
   }
   return out;
 }

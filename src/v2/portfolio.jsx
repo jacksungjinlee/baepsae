@@ -32,6 +32,7 @@ import { EpsOwnersNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { RecordButton, RecordFlow, startFlow } from "./records.jsx";
 import { hasTempRate } from "./records.js";
 import { Icon } from "../ui/icons.jsx";
+import { useAskOpen, countRow } from "./sharecount.jsx";
 
 // The held quantity (held.js: the one rule every screen uses) and the 평균 단가 (v19.6a: the moving average of the lots,
 // pf.avgOf, so a sale never changes it and a purchase after a sale averages with what is left). The row writes the quantity
@@ -89,6 +90,8 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
   const [importBad, setImportBad] = useState(false);
   const [importCap, setImportCap] = useState(0);        // v19.6c [Q6]: 관심 종목 the last records file brought that did not fit (30)
   const decks = store.data.decks;
+  // 지금 가진 주식 수를 알려 주세요 (Jack, jack_1213 section 5): which question cards are open (sharecount.jsx)
+  const ask = useAskOpen(store.key);
   // The daily rule check: nothing is computed from stale or failed data (ev.ok false, ev.why says why). Then the screen
   // says so (the stale line, or the load-failure message), so a held stock without a chip never reads as "fine".
   const ctx = useMemo(() => todayCtx(load), [load]);
@@ -168,7 +171,8 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
       {load.status === "ok" && decks.some((d) => hasTempRate(d)) && C.rec.rateTemp && <Note data-ui-v2="pf-rate-temp">{C.rec.rateTemp}</Note>}
       {decks.map((d) => {
         if (isImported(d)) return <ImportedCard key={d.id} deck={d} ev={ev} ctx={ctx} load={load} openStock={openStock} onRemove={(t, why) => onRemove(d.id, t, why)} onRules={onRules ? () => onRules(d.id) : null} late={late}
-          onRecord={canRecord ? (t, nk) => setFlow(startFlow([d.id], t, nk)) : null} onReturns={onReturns && hasRecords(d) ? () => onReturns(d.id) : null} />;
+          onRecord={canRecord ? (t, nk) => setFlow(startFlow([d.id], t, nk)) : null} onReturns={onReturns && hasRecords(d) ? () => onReturns(d.id) : null}
+          countRowOf={(t) => countRow({ deck: d, t, ctx, can: canRecord && ev.ok, ask, data: store.data, setStoreData, preview: store.preview })} />;
         const ts = [...heldQty(d).keys()];
         const de = ev.ok ? ev.decks.find((x) => x.id === d.id) : null;
         const names = new Map(d.holdings.map((h) => [h.t, h.nk]));
@@ -216,15 +220,21 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               // (also on an older close: the paused line and Jack's line both show then, and neither speaks of today's data)
               const spOut = !gone && !!(x && x.spl) && paused;
               const rec = record(d.id, t, h.nk);
+              // 지금 가진 주식 수를 알려 주세요 (jack_1213 section 5): the question under a holding left out for a share-count change it fits, or
+              // the lines of a typed count in use (sharecount.jsx); fresh data and records that can be written for the question
+              const cr = !gone && x ? countRow({ deck: d, t, ctx, can: canRecord && ev.ok, ask, data: store.data, setStoreData, preview: store.preview })
+                : { note: null, card: null, button: null };
               return <HoldingRow key={t} t={t} title={h.nk} sub={a ? fill(C.deck.holding, { qty: qtyText(a.qty), price: money(a.avg, a.ccy) }) : null}
                 onOpen={!gone && openStock && load.status === "ok" && isCompany(load.byT.get(t)) ? () => openStock(t) : undefined}
                 x={x} names={names} onConfirm={(item, answer) => onConfirm(d.id, item, answer)} change={ret}
                 value={!gone && x && x.spl && ret == null ? <SpDash t={t} style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2)} /> : null}
-                extra={!gone && x && x.spl ? <SpHeldNote t={t} style={{ marginTop: SPACE(1) }} />
+                extra={!gone && x && x.spl ? <><SpHeldNote t={t} style={{ marginTop: SPACE(1) }} />{cr.card}</>
+                  : !gone && x && (cr.note || cr.card) ? <>{m.ok && <WeightLine x={x} />}{cr.note}{cr.card}</>
                   : !gone && m.ok && x ? <WeightLine x={x} /> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : null}
-                action={(gone && !late) || spOut || rec ? (
+                action={(gone && !late) || spOut || rec || cr.button ? (
                   <div data-ui-v2="row-actions" style={{ display: "flex", gap: SPACE(2), flexWrap: "wrap", padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
                     {rec && <RecordButton name={h.nk} onClick={rec} />}
+                    {cr.button}
                     {gone && !late && <RemoveButton onClick={() => onRemove(d.id, t)} />}
                     {spOut && <RemoveButton onClick={() => onRemove(d.id, t, "spl")} />}
                   </div>
@@ -299,10 +309,10 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
 
 // v19.3d (v19.3 F.1): a portfolio made with 가진 종목 넣기. Its four portfolio rules instead of 확인 필요 for every stock;
 // on stale or failed data no number and no rule (the screen's own line says why).
-function ImportedCard({ deck, ev, ctx, load, openStock, onRemove, onRules, onRecord, onReturns, late = false }) {
+function ImportedCard({ deck, ev, ctx, load, openStock, onRemove, onRules, onRecord, onReturns, late = false, countRowOf = null }) {
   const de = ev.ok ? ev.decks.find((x) => x.id === deck.id) : null;
   const st = useMemo(() => pfState(deck, ctx, load.status === "ok" ? load.data.stocks : []), [deck, ctx, load]);
   const m = de && de.ok ? deckMoney(deck, de, ctx) : { ok: false };
   return <ImportedDeck deck={deck} st={st} m={m} openStock={openStock} byT={ctx.byT} onRemove={onRemove} onRules={onRules} onRecord={onRecord} aged={ctx.aged}
-    footer={onReturns ? <ReturnsLink onClick={onReturns} /> : null} pxDate={load.status === "ok" ? load.data.pxDate : null} late={late} />;
+    footer={onReturns ? <ReturnsLink onClick={onReturns} /> : null} pxDate={load.status === "ok" ? load.data.pxDate : null} late={late} countRowOf={countRowOf} />;
 }

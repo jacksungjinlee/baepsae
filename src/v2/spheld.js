@@ -33,9 +33,16 @@
 // that is #213's. Only holdings: the stock's own numbers are blanked by the pipeline from nofile alone (fetch_data.py mark_split_nofile).
 // A file without the list (published before it) reads nofile and the marks as before, quietly; a list that is not a list is said in the console.
 //
+// The share-count follow-up (Jack, jack_1213 section 5): a holding of a stock whose only unconfirmed day the records held shares over is one
+// the user can be asked about (spAskDay: a clean-ratio split, merge or 무상증자 DART has not confirmed yet, spAskable) gets 포트폴리오's
+// question (sharecount.jsx). The answer is a typed count (held.js counts), read like a split (held.js splitsOf: typed). A day a typed count
+// stands for no longer leaves the holding out (spHeldDays), as long as that day can still be asked about: if the pipeline later reads the
+// event as one the question does not fit (no filing at all, a person-checked spin-off, ...), the holding is left out again with the line it
+// had, and the typed count stays stored (the store's check still reads it).
+//
 // Only the exports held.js has had since 511fd6f are imported here (tests/test_v2_split_round.py bundles today's pf.js and track.js with
 // that held.js).
-import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf, VIEW_SPLITS } from "./held.js";
+import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf, VIEW_SPLITS, SAME_SPLIT_DAYS } from "./held.js";
 import { spNoDate } from "./fix.js";
 
 const warned = new Set();
@@ -67,14 +74,15 @@ export function readNofile(data) {
 }
 
 // ---------------- data.json splitsKr.hold (the hold list) ----------------
-// -> { by: Map(code -> [day]) (a day that cannot be read is "", as in readNofile), why: null | "none" (no splitsKr, or no hold: a file published
-//   before the list, read quietly) | "notList" (hold is not a list), bad: entries with no code (skipped), unread: [codes with a day that cannot be
-//   read] }. The third field (the source list) is the pipeline's; the app does not need it. Never throws.
+// -> { by: Map(code -> [day]) (a day that cannot be read is "", as in readNofile), src: [{ t, day, kind }] (the third field, the pipeline's
+//   source list fetch_data.py KR_HOLD_SRC: what the share-count question reads, spAskable; "" when it is not a short name), why: null | "none"
+//   (no splitsKr, or no hold: a file published before the list, read quietly) | "notList" (hold is not a list), bad: entries with no code
+//   (skipped), unread: [codes with a day that cannot be read] }. Never throws.
 export function readHold(data) {
-  const by = new Map(), unread = [];
+  const by = new Map(), unread = [], src = [];
   const info = data && typeof data === "object" && !Array.isArray(data) ? data.splitsKr : undefined;
-  if (!info || typeof info !== "object" || Array.isArray(info) || !("hold" in info)) return { by, why: "none", bad: 0, unread };
-  if (!Array.isArray(info.hold)) return { by, why: "notList", bad: 0, unread };
+  if (!info || typeof info !== "object" || Array.isArray(info) || !("hold" in info)) return { by, src, why: "none", bad: 0, unread };
+  if (!Array.isArray(info.hold)) return { by, src, why: "notList", bad: 0, unread };
   let bad = 0;
   for (const x of info.hold) {
     const t = Array.isArray(x) && typeof x[0] === "string" && x[0].trim() !== "" ? x[0] : null;
@@ -84,11 +92,37 @@ export function readHold(data) {
     const list = by.get(t) || [];
     if (!list.includes(day)) list.push(day);
     by.set(t, list);
+    src.push({ t, day, kind: typeof x[2] === "string" && x[2].length <= 20 ? x[2] : "" });
   }
-  return { by, why: null, bad, unread };
+  return { by, src, why: null, bad, unread };
+}
+
+// ---------------- what DART said about an event (the share-count question, spAskable) ----------------
+// The reason codes of the events DART could not confirm: data.json splitsKr.out ([code, date, why]: a split or merge, fetch_data.py
+// KR_SPLIT_OUT_WHY), splitsKr.bonus.out ([code, date, why, listing day]: a 무상증자, KR_BONUS_OUT_WHY) and splitsKr.nofile ([code, date, ratio,
+// why(, price day)]: a clean-ratio event no filing confirms; its day as readNofile gives it). -> [{ t, day, from: "split" | "bonus", why }]; an
+// entry that cannot be read is skipped (the question then has less to go on, so it asks less: spAskable needs a reason for out and bout).
+// Never throws.
+export function readWhy(data) {
+  const out = [];
+  const info = data && typeof data === "object" && !Array.isArray(data) ? data.splitsKr : undefined;
+  if (!info || typeof info !== "object" || Array.isArray(info)) return out;
+  const take = (list, from, dayOf) => {
+    for (const x of Array.isArray(list) ? list : []) {
+      if (!Array.isArray(x) || typeof x[0] !== "string" || x[0].trim() === "") continue;
+      const day = dayOf(x);
+      if (day) out.push({ t: x[0], day, from, why: typeof x[from === "nofile" ? 3 : 2] === "string" ? x[from === "nofile" ? 3 : 2] : "" });
+    }
+  };
+  const d1 = (x) => (typeof x[1] === "string" && SP_DAY.test(x[1]) ? x[1] : null);
+  take(info.out, "split", d1);
+  take(info.bonus && typeof info.bonus === "object" && !Array.isArray(info.bonus) ? info.bonus.out : null, "bonus", d1);
+  take(info.nofile, "nofile", (x) => { const d = d1(x); return d == null ? null : typeof x[4] === "string" && SP_DAY.test(x[4]) && x[4] > d ? x[4] : d; });
+  return out.map((x) => (x.from === "nofile" ? { ...x, from: "split" } : x));
 }
 
 let nofileBy = new Map();
+let askSrc = [];                 // readHold src, then readWhy's reasons (kind "why:split" / "why:bonus"): the load on screen's (setNofile)
 // The list of the load on screen (load.js resolveLoad and keepGlobals, as fix.js setEpsBasis): data = data.json (null: no load, as before
 // any load). Without a readable list the holdings are checked against the stocks' own marks only (#213), said in the console: no list
 // means no stock to tie a blank to, and leaving every Korean holding out would put Jack's line on stocks that had no such event. Said for
@@ -106,6 +140,7 @@ export function setNofile(data, { preview = false, quiet = false } = {}) {
     by.set(t, list);
   }
   nofileBy = by;
+  askSrc = [...h.src, ...readWhy(data).map((x) => ({ t: x.t, day: x.day, kind: "why:" + x.from, why: x.why }))];
   if (data && !preview && !quiet) {
     if (r.why) {
       console.warn(`[v2] data.json ${r.why === "none" ? "has no splitsKr" : r.why === "noList" ? "has no splitsKr.nofile" : "has a splitsKr.nofile that is not a list"}: `
@@ -140,6 +175,43 @@ export function spDays(t, s, co) {
   return out;
 }
 
+// ---------------- can the user be asked for the share count (Jack, jack_1213 section 5)? ----------------
+// The question fits a clean-ratio split, merge or 무상증자 that DART has not confirmed yet: the broker app's count then gives the ratio, and
+// 원금 stays the same. It does not fit an event where the holder got something besides a new share count (a spin-off's new company, a
+// 유상감자's cash) or where today's price is not on the new count yet, and the app sees only the pipeline's list:
+//   asked     wait, fail, held (a split or merge with a filing to read or read but not published) · bwait, bfail, bheld (a 무상증자)
+//   asked     out and bout only when DART's reason is that the filing's numbers differ from the market's (KR_SPLIT_OUT_WHY diff, shr, px, rc ·
+//             KR_BONUS_OUT_WHY diff, px, shr): a filing for that event exists
+//   not asked any other kind (manual and odd: person-checked events that include 인적분할 and 유상감자 · dq: the day is the price date, not the
+//             event's · reset: the holder's count has not changed yet · late, blate: today's price is on the old count · pend, bpend: not in
+//             today's list), and any event with another reason (nodoc: no filing at all, which can be a 인적분할 such as 207940 on 2025-11-24 ·
+//             unread, gone, cr, nocorp, pages, err) or none
+// A day is asked about when every entry of the stock within SAME_SPLIT_DAYS days of it is asked (the hold list, its reasons and nofile), and
+// no other share class of the company (a code with the same first five characters, e.g. 000880 and 00088K) has a manual or odd entry, or a
+// nodoc, unread, gone or cr reason, within those days: 한화 000880 on 2026-08-25 (nofile, unread) was the day its preferred share 00088K
+// went through a person-checked spin-off. A day no entry names (a mark alone) is not asked about.
+const ASK_KIND = new Set(["wait", "fail", "held", "bwait", "bfail", "bheld"]);
+const ASK_WHY = { split: new Set(["diff", "shr", "px", "rc"]), bonus: new Set(["diff", "px", "shr"]) };
+const NEEDS_WHY = { out: "split", bout: "bonus" };
+const CLASS_NO = new Set(["manual", "odd"]);
+const CLASS_NO_WHY = new Set(["nodoc", "unread", "gone", "cr"]);
+const nearDay = (a, b) => Math.abs(Date.parse(a + "T00:00:00Z") - Date.parse(b + "T00:00:00Z")) / 86400000 <= SAME_SPLIT_DAYS;
+export function spAskable(t, day) {
+  if (typeof t !== "string" || typeof day !== "string" || !SP_DAY.test(day)) return false;
+  const mine = askSrc.filter((x) => x.t === t && x.day !== "" && nearDay(x.day, day));
+  if (!mine.length || askSrc.some((x) => x.t === t && x.day === "")) return false;
+  const ok = (x) => {
+    if (x.kind.startsWith("why:")) return ASK_WHY[x.kind.slice(4)].has(x.why);
+    if (ASK_KIND.has(x.kind)) return true;
+    const from = NEEDS_WHY[x.kind];
+    return !!from && mine.some((y) => y.kind === "why:" + from);
+  };
+  if (!mine.every(ok)) return false;
+  const cls = t.slice(0, 5);
+  return !askSrc.some((x) => x.t !== t && x.t.length === t.length && x.t.slice(0, 5) === cls && x.day !== "" && nearDay(x.day, day)
+    && (CLASS_NO.has(x.kind) || (x.kind.startsWith("why:") && CLASS_NO_WHY.has(x.why))));
+}
+
 // Did the records of t hold shares over `date` (YYYY-MM-DD, the first day on the new count)? The records whose split date (held.js
 // splitDateOf: their own date; an undated imported row, the day the portfolio was made) is before that day, each at today's share basis
 // of the splits the records are read with (held.js splitFactor), summed exactly: at least half a unit (1/20,000 share) left -> true.
@@ -163,7 +235,9 @@ export function heldOver(recs, t, date) {
 // The days of spDays the records of t held shares over (heldOver, one day at a time): [""] when a day cannot be read (every holding of
 // the stock, said in the console), [] when none. recs: the records (a portfolio, or one history entry with the portfolio's createdAt and
 // splits: lots.js recordSets) · s: today's data.json row · co: its corp.json row.
-export function spHeldDays(recs, t, s, co) {
+// The share-count question: a day a typed count stands for (held.js splitsOf: a typed entry within SAME_SPLIT_DAYS days) no longer counts
+// while it can be asked about (spAskable); spHeldRaw gives the days before that.
+export function spHeldRaw(recs, t, s, co) {
   const ds = spDays(t, s, co);
   if (ds.includes("")) {
     if (spNoDate(s, co) === "") {
@@ -174,6 +248,21 @@ export function spHeldDays(recs, t, s, co) {
     return [""];
   }
   return ds.filter((d) => heldOver(recs, t, d));
+}
+export function spHeldDays(recs, t, s, co) {
+  const raw = spHeldRaw(recs, t, s, co);
+  if (!raw.length || raw[0] === "") return raw;
+  const typed = (splitsOf(recs).get(t) || []).filter((x) => x && x.typed);
+  return typed.length ? raw.filter((d) => !(typed.some((x) => nearDay(x.date, d)) && spAskable(t, d))) : raw;
+}
+// The day the user can be asked about for this record set of t: the only day it holds shares over that no typed count stands for, when that
+// day can be asked about (spAskable) and is not after today's price date (pxDate: data.json's; the price must be on the new count). null:
+// none (no such day, two or more, one that cannot be read, or one the question does not fit: the holding stays left out with its line).
+export function spAskDay(recs, t, s, co, pxDate) {
+  if (!s || s.cls !== "kr") return null;
+  const left = spHeldDays(recs, t, s, co);
+  if (left.length !== 1 || left[0] === "" || !spAskable(t, left[0])) return null;
+  return typeof pxDate === "string" && SP_DAY.test(pxDate) && left[0] <= pxDate ? left[0] : null;
 }
 
 // Is this holding of t one whose value and gain are blanked (and left out of the totals)? The records held shares over a day of spDays.
