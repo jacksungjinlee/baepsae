@@ -76,19 +76,20 @@ export function wonOfUsd(load, usd) {
   return fill(C.app.about, { x: fill(C.app.won, { n: nf(Math.round((usd * fx) / 100) * 100) }) });
 }
 // US_HEAD2: "약 445,900원 · 12월 11일 환율 1,327.7원" (the rate with one decimal, as the sentence it replaces). say-why 49 (Jack,
-// 2026-12-13): the rate's own date (data.json fxDate) is in the line. Without a readable fxDate the line is not shown (the header
-// keeps "약 445,900원", wonOfUsd), said once in the console: a rate is never shown without its date.
+// 2026-12-13): the rate's own date (data.json fxDate) is in the line. Without a readable fxDate (#251 review N2) the line main showed,
+// "약 445,900원 · 환율 1,327.7원" (co.usWonNoDate, Jack 2026-11-06), never a broken date; said once in the console.
 const FX_SAID = new Set();
 export function wonLineUsd(load, usd) {
   const fx = load.data.fx;
   if (!C.co.usWon || !(typeof fx === "number" && fx > 0) || !(typeof usd === "number" && Number.isFinite(usd))) return null;
+  const won = fill(C.app.won, { n: nf(Math.round((usd * fx) / 100) * 100) }), rate = nf(Math.round(fx * 10) / 10, 1);
   const md = mdText(load.data.fxDate);
   if (!md) {
     const key = String(load.data.fxDate);
-    if (!FX_SAID.has(key)) { FX_SAID.add(key); console.warn(`[v2] US header: the won line with the rate is left out (data.json fxDate ${JSON.stringify(load.data.fxDate)} cannot be read as a date); only the won amount shows`); }
-    return null;
+    if (!FX_SAID.has(key)) { FX_SAID.add(key); console.warn(`[v2] US header: data.json fxDate ${JSON.stringify(load.data.fxDate)} cannot be read as a date; the won line shows the rate without its date, as before`); }
+    return C.co.usWonNoDate ? fill(C.co.usWonNoDate, { won, fx: rate }) : null;
   }
-  return fill(C.co.usWon, { won: fill(C.app.won, { n: nf(Math.round((usd * fx) / 100) * 100) }), md, fx: nf(Math.round(fx * 10) / 10, 1) });
+  return fill(C.co.usWon, { won, md, fx: rate });
 }
 // The rate's own date under a US price, "원화는 {md} 환율 {fx}원으로 바꾼 값이에요.", or null. Without US_HEAD2 (or without
 // its one line) always, as before. With it, whenever the rate is from another day than the price date the header shows

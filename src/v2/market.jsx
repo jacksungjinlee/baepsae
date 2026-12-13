@@ -1,13 +1,15 @@
 // 시장 tab (v19.0c, Jack's choice for step 1: the plan's question 2). Four tiles — 코스피, S&P 500 (level and change from
-// macro.json idxHist), 국고채 3년 and 원/달러 (level only: the data has no daily change for them, so none is shown) — each
+// macro.json idxHist), 국고채 3년 and 원/달러 (level only, no change shown) — each
 // with its own content date; a value that is missing or cannot be dated shows "–". When macro.json did not load, the
 // approved load-failure line is shown above the tiles (원/달러 still comes from data.json). Two buttons open the old app's
 // full screens (금리·원자재, 공시·수급: ./baepsae.html?from=app#macro · #disc, routes.js OLD_LINKS, read once by src/shell.jsx); the preview page has
 // none. MarketTiles is also 홈's 시장 한눈에. No 뱁이 here: the tiles are numbers.
 // PC (v19.0d, board PcMarket): two columns, the tiles on the left and the two buttons on the right (the preview page,
 // without the buttons: the four tiles in one row). In 홈's narrow side column the tiles stack (cols 1).
-// Say-why (Jack, 2026-12-13, his answers § 4): a "–" tile says why under it (row 52, market.noData), and 국고채 3년 · 원/달러 say
-// in the change's place that the data has no daily change for them (row 53, market.noDay), on 시장 and 홈 alike. The general "–"
+// Say-why (Jack, 2026-12-13, his answers § 4): a "–" tile says why under it (row 52, market.noData), and 국고채 3년 says in the
+// change's place that there is no daily change (row 53, market.noDay), on 시장 and 홈 alike: macro.json's curve has only now · ago
+// and monthly points for it. Not 원/달러 (#251 review B1): macro.json fxHist has yesterday's rate, so the line would be untrue; the
+// tile shows the level only, as before (whether to compute its day change from fxHist is a question for Jack). The general "–"
 // line (co.fit.dash, rows 23 · 35 · 52) follows #242's rule: under the tiles only while a "–" tile shows no line of its own.
 import React, { useEffect } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH } from "../ui/tokens.js";
@@ -29,8 +31,9 @@ function valueText(x) {
   return fill(C.app.won, { n: nf(x.value, 1) });
 }
 
-// The data has no daily change for these two tiles (stocklist.marketTiles: change always null).
-const NO_DAY = new Set(["kr3y", "usdkrw"]);
+// The tile whose data has no daily change (row 53): 국고채 3년 (macro.json's curve: now · ago and monthly points only). Never 원/달러:
+// stocklist.marketTiles shows no change for it, but macro.json fxHist has a daily series (#251 review B1).
+const NO_DAY = new Set(["kr3y"]);
 const noDataShown = (x) => x.value == null && !!C.market.noData;
 
 // One tile: name, value, today's change (indices only), its own date.

@@ -215,6 +215,7 @@ export const C = {
     usCloseTime: "{date} 종가 (미국 시간)",   // chat (2026-11-06: v19.3 Appendix 1 '회사 · 미국') — v19.3e 보드 CoSummaryUS: usClose 대신 (스위치 US_HEAD2)
     // say-why 49 (Jack, 2026-12-13): 환율의 날짜를 함께 (예전: "약 {won} · 환율 {fx}원", chat 2026-11-06). {md} = 환율 날짜 (data.json fxDate)
     usWon: "약 {won} · {md} 환율 {fx}원",          // chat (Jack, 2026-12-13, his answers § 4: say-why 49) — v19.3e: $ 가격 밑 한 줄 (스위치 US_HEAD2, fxWon 줄 대신)
+    usWonNoDate: "약 {won} · 환율 {fx}원",   // chat (2026-11-06: v19.3 Appendix 1 '회사 · 미국') — #251 리뷰 N2: data.json fxDate 를 날짜로 읽을 수 없을 때만 (main 의 줄 그대로, 날짜 없이)
     fxWon: "원화는 {md} 환율 {fx}원으로 바꾼 값이에요.",     // chat (2026-11-05: PR #36 「새 문구」 그대로) — 미국 종목 $ 가격 밑 원화의 근거
     lo: "52주 최저 {x}",        // chat (2026-11-05: PR #36 「새 문구」 그대로) — 52주 범위 막대 왼쪽
     hi: "52주 최고 {x}",        // chat (2026-11-05: PR #36 「새 문구」 그대로) — 52주 범위 막대 오른쪽

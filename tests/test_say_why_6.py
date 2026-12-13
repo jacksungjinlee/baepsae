@@ -7,10 +7,11 @@
 - 47: the Korean 실적 tile showing the amount because two years ago was a loss (this year is not one): '2년 전이 적자라 금액으로 보여
   드려요.' under its number. Not when this year is a loss too, not when two years ago was exactly 0.
 - 49: the US won line names the rate's date: '약 {won} · {md} 환율 {fx}원' ({md} = data.json fxDate); without a readable fxDate the
-  line is left out (the header keeps '약 {won}').
+  line main showed, '약 {won} · 환율 {fx}원' (co.usWonNoDate, Jack 2026-11-06), never a broken date (#251 review N2).
 - 51: 점검 says '회사마다 사업보고서 연도가 달라요.' under its date line when the Korean holdings' report years differ.
 - 52: a 시장 tile with "–" says '자료를 받지 못했어요' under it; the general "–" line (co.fit.dash) follows #242's rule (only while a
-  "–" tile says nothing of its own). 53: 국고채 3년 · 원/달러 say '하루 변화 자료는 없어요.' in the change's place.
+  "–" tile says nothing of its own). 53: 국고채 3년 says '하루 변화 자료는 없어요.' in the change's place (macro.json's curve has only
+  now · ago and monthly points for it). Never 원/달러 (#251 review B1): macro.json fxHist has yesterday's rate.
 - 54: each 준비 중 빼기 switch: '아직 자료가 없어 켤 수 없어요.'. 55: the 배당 성장 card: '배당 증가율 자료가 아직 없어요.' (주주환원: none).
 - 56: the not-ready block of 포트폴리오 만들기 and 가진 종목 넣기: '필요한 데이터가 아직 다 들어오지 않았어요.'.
 - 57: 가진 종목 넣기, under a stock with no price today: '오늘 가격이 없는 종목은 넣을 수 없어요.'.
@@ -47,7 +48,7 @@ NO_PRICE = "오늘 가격이 없는 종목은 넣을 수 없어요."
 PREVIEW_DISC = "미리 보기에는 공시가 없어요."
 RECENT_GONE = "오늘 데이터에 없는 종목은 빼고 보여 드려요."
 DASH = "자료가 없는 칸은 \u2013로 표시했어요."
-OLD_US_WON = "약 {won} · 환율 {fx}원"
+OLD_US_WON = "약 {won} · 환율 {fx}원"      # Jack, 2026-11-06: kept as co.usWonNoDate, only for a fxDate that cannot be read
 NEW = {("co", "rangeShort"): RANGE, ("co", "tiles", "opLossAgo"): LOSS_AGO, ("co", "usWon"): US_WON, ("rpt", "years"): YEARS,
        ("market", "noData"): NO_DATA, ("market", "noDay"): NO_DAY, ("build", "s3", "pendingWhy"): PENDING_WHY,
        ("build", "s1", "divGrowthWhy"): DIV_GROWTH, ("app", "dataNotReady"): NOT_READY, ("imp", "noPrice"): NO_PRICE,
@@ -147,20 +148,26 @@ def test_the_lines_are_jacks_words_and_recorded():
     for k, s in NEW.items():
         key = ".".join(k)
         assert key in rows and rows[key][1] == s and rows[key][2].startswith("Jack, 2026-12-13"), key
-    # the old won line is replaced, not kept beside the new one
-    assert OLD_US_WON not in doc.split("## v19.0 approvals")[0].replace("Replaces \"" + OLD_US_WON + "\"", "")
+    # the old won line is kept under its own key for an unreadable fxDate only (#251 review N2), with its 11-06 approval
+    assert rows["co.usWonNoDate"][1] == OLD_US_WON and rows["co.usWonNoDate"][2].startswith("Jack, 2026-11-06"), rows["co.usWonNoDate"]
+    assert got_old(OLD_US_WON) == ["co.usWonNoDate"]
     src = read("src/copy/v2.js")
     for k, v in NEW.items():                                     # each key carries its approval in the copy file, on its own line
         line = next(x for x in src.splitlines() if f'{k[-1]}: {json.dumps(v, ensure_ascii=False)},' in x)
         assert "chat (Jack, 2026-12-13, his answers § 4: say-why" in line, k
 
 
-def test_built_once_into_the_app_and_the_old_won_line_gone():
+def got_old(s):
+    # the copy keys whose value is s (src/copy/v2.js, one key per line)
+    return [m.group(1) and "co." + m.group(1) for m in re.finditer(r'^\s+(\w+): ' + re.escape(json.dumps(s, ensure_ascii=False)) + ",", read("src/copy/v2.js"), re.M)]
+
+
+def test_built_once_into_the_app_and_the_old_won_line_kept_once():
     for page in ("app.html", "app-preview.html"):
         html = read(page)
         for s in NEW.values():
             assert html.count(json.dumps(s, ensure_ascii=False)) == 1, (page, s)
-        assert json.dumps(OLD_US_WON, ensure_ascii=False) not in html, page
+        assert html.count(json.dumps(OLD_US_WON, ensure_ascii=False)) == 1, page      # co.usWonNoDate only
         assert html.count(json.dumps(DASH, ensure_ascii=False)) == 1, page    # row 52 reuses the one co.fit.dash
 
 
@@ -235,8 +242,10 @@ out = { line: CF.wonLineUsd(LOAD, s.price), won: won(LOAD), fx: fxl(LOAD), md: C
     wonv = int(round(got["price"] * got["fxv"] / 100) * 100)
     exp = US_WON.replace("{won}", f"{wonv:,}원").replace("{md}", md).replace("{fx}", f"{round(got['fxv'], 1):,.1f}")
     assert got["line"] == exp and got["won"] == [exp] and got["fx"] == [], got
-    # no readable rate date: the line with the rate is left out, the header keeps the won amount alone, said once in the console
-    assert got["bad"][0] == [f"약 {wonv:,}원"] and got["bad"][1] == [] and got["bad"][2] is None, got["bad"]
+    # no readable rate date (#251 review N2): main's line, the rate without its date, never a broken date; said once in the console
+    old = OLD_US_WON.replace("{won}", f"{wonv:,}원").replace("{fx}", f"{round(got['fxv'], 1):,.1f}")
+    assert got["bad"][0] == [old] and got["bad"][1] == [] and got["bad"][2] == old, got["bad"]
+    assert "어제" not in old and "{md}" not in got["bad"][0][0]
     assert got["warned"] == 1, got["warned"]
     # a rate from another day than the price: its date in the line, and the old sentence under it as before (a question for Jack)
     assert got["other"][0][0].endswith(" 환율 " + f"{round(got['fxv'], 1):,.1f}원") and " 29일 환율 " in got["other"][0][0], got["other"]
@@ -265,15 +274,22 @@ const per = (html) => Object.fromEntries(['kospi', 'sp500', 'kr3y', 'usdkrw'].ma
 const keep = C2.market.noData; C2.market.noData = undefined;
 const bare = tiles({ ...LOAD, macro: null });
 C2.market.noData = keep;
-out = { all: per(all), noMacro: per(noMacro), dash: [ui(all, 'market-dash'), ui(noMacro, 'market-dash'), tagged(bare, 'market-dash')],
+const noFxHist = (() => { const m = clone(LOAD.macro || {}); delete m.fxHist; return tiles({ ...LOAD, macro: m }); })();
+const fxOnly = { all: per(all).usdkrw, noMacro: per(noMacro).usdkrw, noFxHist: per(noFxHist).usdkrw, side: per(tiles(LOAD, 1)).usdkrw };
+out = { all: per(all), noMacro: per(noMacro), fxOnly, dash: [ui(all, 'market-dash'), ui(noMacro, 'market-dash'), tagged(bare, 'market-dash')],
   css: [css(noMacro, 'tile-no-data'), css(all, 'tile-no-day')] };
 """)
     a, n = got["all"], got["noMacro"]
     assert a["kospi"] == [[], [], 1] and a["sp500"] == [[], [], 1], a        # the indices: today's change, no line
-    assert a["kr3y"] == [[], [NO_DAY], 0] and a["usdkrw"] == [[], [NO_DAY], 0], a
+    assert a["kr3y"] == [[], [NO_DAY], 0], a
+    # 원/달러 never gets the line (#251 review B1: macro.json fxHist has yesterday's rate): its level only, as on main
+    assert a["usdkrw"] == [[], [], 0], a
     # macro.json did not load: the three tiles from it read "–" and say why; 원/달러 comes from data.json and keeps its value
     assert n["kospi"] == [[NO_DATA], [], 0] and n["sp500"] == [[NO_DATA], [], 0] and n["kr3y"] == [[NO_DATA], [], 0], n
-    assert n["usdkrw"] == [[], [NO_DAY], 0], n
+    assert n["usdkrw"] == [[], [], 0], n
+    for k, v in got["fxOnly"].items():
+        assert v == [[], [], 0], (k, v)
+    assert 'const NO_DAY = new Set(["kr3y"]);' in read("src/v2/market.jsx")
     # #242's rule: the general "–" line only while a "–" tile says nothing of its own
     assert got["dash"] == [0, 0, [DASH]], got["dash"]
     for c in got["css"]:
