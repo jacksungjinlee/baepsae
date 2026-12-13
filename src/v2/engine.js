@@ -315,8 +315,11 @@ export const divNcYear = (s, co, i) => divShareChanged(s, co) && (dps3aOf(s, co)
 export const divNcVsLastYear = (s, co) => divNcYear(s, co, 0) || divNcYear(s, co, 1);
 // 배당 삭감, the #241 follow-up: the cut check reads two years at a time, so a Korean stock whose history is not
 // comparable as a whole (divSt nc · nd) still gets a real result for a pair of years that can honestly be compared:
-//   (b) both years on today's share basis (dps3a[i] and dps3a[i + 1] present): the uneven change was in another year (HMM 600 → 700,
-//       효성 3,000 → 5,000, OCI 2,200 → 0 on the 12-11 data);
+//   (b) both years on today's share basis (dps3a[i] and dps3a[i + 1] present) AND both as the report gave them: that year's factor
+//       (dpsF) exactly 1, or the year paid 0. The uneven change was in another year (HMM 600 → 700, 효성 3,000 → 5,000, OCI 2,200 → 0
+//       on the 12-11 data). A year recalculated for a split or bonus issue (dpsF not 1, e.g. 탑런토탈솔루션's 100 → 50 after a 1:1
+//       무상증자) is never compared here: the 배당 삭감 rule has no line saying a figure was recalculated (#249 review, SHOULD 2), so
+//       that pair stays 준비 중 as before;
 //   (a) the later year paid nothing (dps3 and dps3a both 0: the 사업보고서's table says "-") after a year that paid more than 0 as
 //       reported (dps3[i + 1] > 0): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0). The earlier year is the report's own
 //       figure (won per share of that year), never converted; raw: true marks it.
@@ -336,8 +339,10 @@ export function divCutPairs(s, co = null) {
   const a = dps3aOf(s, co);
   const r = three(s && Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null);
   if (!a || !r) return null;
+  const F = three(s && Array.isArray(s.dpsF) ? s.dpsF : co && Array.isArray(co.dpsF) ? co.dpsF : null) || [null, null, null];
+  const asReported = (j) => a[j] != null && ((a[j] === 0 && r[j] === 0) || F[j] === 1);   // never a recalculated figure
   return [0, 1].map((i) => {
-    if (a[i] != null && a[i + 1] != null) return { a: Math.round(a[i + 1]), b: Math.round(a[i]) };
+    if (asReported(i) && asReported(i + 1)) return { a: Math.round(a[i + 1]), b: Math.round(a[i]) };
     if (a[i] === 0 && r[i] === 0 && r[i + 1] != null && r[i + 1] > 0) return { a: Math.round(r[i + 1]), b: 0, raw: true };
     return null;
   });
@@ -1234,8 +1239,8 @@ export function ruleBook(s, co, points, targetW) {
   // (rules.js evalDiv) runs it once a later file can compare (not comparable that day -> 준비 중). Older files: the report's
   // own per-share figures, as before. The daily check compares only years inside today's report, so every baseline reads
   // the same way.
-  // #241 follow-up: an nc · nd history whose report year and last year are both on today's share basis (divCutPairs
-  // (b): the uneven change was two years back) is the "today" rule on those years (dps3a, whole won, a blank year stays blank),
+  // #241 follow-up: an nc · nd history whose report year and last year are both on today's share basis as the report gave
+  // them (divCutPairs (b): factor 1 or 0, the uneven change was two years back) is the "today" rule on those years (dps3a, whole won, a blank year stays blank),
   // shown and checked like a comparable one, because the daily check compares exactly these two years. A payer this year is
   // never case (a) (that needs this year at 0, and a stock paying nothing gets no rule).
   const raw = num(s.dps);

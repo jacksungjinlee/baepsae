@@ -34,7 +34,7 @@
 //   the split-checked history on today's share basis (dps3a): the rule is checked on it whenever today's history is
 //   comparable (engine.krDivHistory: divSt same · adj · zero). Not comparable today (nc · nd, or no dps3a) -> 준비 중 as
 //   above (never a guessed cut), a confirmed cut still 규칙 깨짐; unless every pair of years the check reads can honestly be
-//   compared (#241 follow-up, engine.divCutPairs: both years on today's share basis, or a cut to 0 on any basis). Answers
+//   compared (#241 follow-up, engine.divCutPairs: both years as reported and unchanged on today's share basis, or a cut to 0 on any basis). Answers
 //   keep their key { t, fy, a, b }: for a stock with no share change (same) dps3a is dps3, so earlier answers still match;
 //   after a split the numbers differ and a drop that is still there is asked about again (an answer about the old numbers
 //   never clears new ones).
@@ -340,7 +340,8 @@ const isYear = (y) => Number.isInteger(y);
 // after purchase (then 규칙 깨짐 as always: the sell condition fired on their own answer).
 // Exact data (v19.1b): today's comparable history (dps3a) instead; not comparable today -> as with the switch off.
 // #241 follow-up: a history not comparable as a whole (divSt nc · nd) is still checked when every pair of years
-// the check reads can honestly be compared (engine.divCutPairs: both years on today's share basis, or a cut to 0, which is a
+// the check reads can honestly be compared (engine.divCutPairs: both years as reported and unchanged on today's share basis
+// (never a recalculated year), or a cut to 0, which is a
 // cut on any share basis): this report against last year always (the shown 주당 {a}원 -> {b}원), and last year against the
 // year before when last year is after the purchase report too. Only on a report from the purchase year or later; anything
 // else stays 준비 중 as before (never a guessed cut, and never "자료를 받지 못해": the data came, it just cannot be compared).

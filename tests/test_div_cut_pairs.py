@@ -4,7 +4,10 @@
 The cut check (rules.js evalDiv) compares this report with last year, and last year with the year before when last year is after
 the purchase report too. A Korean stock whose history is not comparable as a whole (data.json divSt nc · nd) used to stay 준비 중
 even when the years the check reads could be compared. Now (engine.divCutPairs) a pair of years is compared when:
-- (b) both years are on today's share basis (dps3a[i] and dps3a[i + 1] present): HMM 600 → 700, OCI 2,200 → 0 on the 12-11 data;
+- (b) both years are on today's share basis (dps3a[i] and dps3a[i + 1] present) as the report gave them (that year's dpsF exactly
+  1, or the year paid 0): HMM 600 → 700, OCI 2,200 → 0 on the 12-11 data. A year recalculated for a split or bonus issue (dpsF not
+  1: 탑런토탈솔루션's 100 → 50 after a 1:1 무상증자) is never compared, because the rule has no line saying a figure was recalculated
+  (#249 review, SHOULD 2): that pair stays 준비 중 as before;
 - (a) the later year paid nothing (dps3 and dps3a both 0) after a year that paid more than 0 as reported (dps3[i + 1] > 0): a cut to
   0 is a cut on any share basis (삼성SDI 1,000 → 0). The earlier year is shown as the report gave it.
 Every pair the check needs must compare, on a report from the purchase year or later; otherwise 준비 중 exactly as before (with
@@ -94,7 +97,7 @@ OCI = kr("456040", nk="OCI", dps=0.0, dy=0.0, dps3=[0.0, 2200.0, 2000.0], dps3a=
 WOOJIN = kr("457550", nk="우진엔텍", dps=150.0, dy=1.0, dps3=[150.0, 200.0, 330.0], dps3a=[150.0, 200.0, None], dpsF=[1.0, 1.0, None],
             divSt="nc", dyt=1.1)
 TOPRUN = kr("336680", nk="탑런토탈솔루션", dps=75.0, dy=0.5, dps3=[75.0, 100.0, 350.0], dps3a=[75.0, 50.0, None], dpsF=[1.0, 2.0, None],
-            divSt="nc", dyt=0.6)                    # 2025 1-for-1 무상증자: last year 100 per old share = 50 per today's share, a raise
+            divSt="nc", dyt=0.6)                    # 2025 1-for-1 무상증자: last year 100 per old share = 50 per today's share (recalculated)
 SFA = kr("056190", nk="SFA", dps=950.0, dy=3.0, dps3=[950.0, 270.0, 870.0], dps3a=[950.0, 270.0, None], dpsF=[1.0, 1.0, None], divSt="nd", dyt=3.2)
 HANWHA = kr("012450", nk="한화에어로스페이스", dps=7000.0, dy=0.7, dps3=[7000.0, 3500.0, 1800.0], dps3a=[7000.0, None, 1800.0],
             dpsF=[1.0, None, 1.0], divSt="nc", dyt=1.03)  # this year paid, last year not on today's basis: not comparable
@@ -131,14 +134,14 @@ out.deck = { status: x.status, codes: x.reasons.map((r) => r.code), drop: count(
 def test_two_years_on_todays_basis_are_compared():
     got = run("""
 out = Object.fromEntries(Object.entries({ HMM, OCI, WOOJIN, TOPRUN, SFA }).map(([k, s]) => [k, brief(ev(s))]));
-out.split = brief(ev({ ...HMM, dps3a: [333, 333.33, null] }));                    // whole won, as for same · adj: no 333.33 → 333 drop
+out.split = brief(ev({ ...HMM, dps3: [333, 333.33, 700], dps3a: [333, 333.33, null] }));   // whole won, as for same · adj: no 333.33 → 333 drop
 out.htmlHmm = ((r) => [WHY, GEN, '주당 600원 → 700원'].map((l) => count(rulesHtml(HMM, r), l)))(ev(HMM));
 """.replace("WHY", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GEN", json.dumps(GENERIC, ensure_ascii=False)),
               HMM=HMM, OCI=OCI, WOOJIN=WOOJIN, TOPRUN=TOPRUN, SFA=SFA)
     assert got["HMM"] == ["ok", False, [600, 700], []]
     assert got["OCI"] == ["check", False, [2200, 0], [[2025, 2200, 0, None]]]
     assert got["WOOJIN"] == ["check", False, [200, 150], [[2025, 200, 150, None]]]
-    assert got["TOPRUN"] == ["ok", False, [50, 75], []]           # today's basis (50 → 75), never the raw 100 → 75
+    assert got["TOPRUN"] == ["pending", False, None, []]          # last year was recalculated (dpsF 2): not compared, as on main
     assert got["SFA"] == ["ok", False, [270, 950], []]            # nd too
     assert got["split"] == ["ok", False, [333, 333], []]
     assert got["htmlHmm"] == [0, 0, 1]
@@ -146,7 +149,7 @@ out.htmlHmm = ((r) => [WHY, GEN, '주당 600원 → 700원'].map((l) => count(ru
 
 def test_every_pair_the_check_needs_must_compare_on_a_current_report():
     got = run("""
-const nd3 = { ...HMM, divSt: 'nd', dps3: [700, 600, 650], dps3a: [700, 600, 650] };
+const nd3 = { ...HMM, divSt: 'nd', dps3: [700, 600, 650], dps3a: [700, 600, 650], dpsF: [1, 1, 1] };
 out = {
   sdiTwoBack: brief(ev(SDI, 2023)),            // 2024 vs 2023 is needed too and cannot be compared: 준비 중, with #241's line
   skiTwoBack: brief(ev(SKI, 2023)),            // 2,000 (raw) → 0 compares, but 0 → 2,000 two years back is not read: 준비 중
@@ -217,12 +220,13 @@ const ctx = E.cautionContext([]);
 const book = (s) => E.ruleBook(s, null, { stable: 0 }, 0.1).find((x) => x.id === 'divCut') || null;
 const caut = (s) => { const c = E.cautions(s, null, ctx); return [c.ran.includes('div'), c.items.filter((x) => x.code === 'divDrop')]; };
 out = { hmm: book(HMM), woojin: book(WOOJIN), toprun: book(TOPRUN), hanwha: book(HANWHA), sdi: book(SDI), oci: book(OCI), mark3: book({ ...HMM, dvLine: 3 }),
-  same: book(SAME), caut: Object.fromEntries(Object.entries({ SDI, HMM, OCI, WOOJIN, HANWHA, SAME, mark3: { ...SDI, dvLine: 3 } }).map(([k, s]) => [k, caut(s)])) };
+  same: book(SAME), caut: Object.fromEntries(Object.entries({ SDI, HMM, OCI, WOOJIN, HANWHA, TOPRUN, SAME, mark3: { ...SDI, dvLine: 3 } }).map(([k, s]) => [k, caut(s)])) };
 """, HMM=HMM, WOOJIN=WOOJIN, TOPRUN=TOPRUN, HANWHA=HANWHA, SDI=SDI, OCI=OCI, SAME=SAME)
     assert got["hmm"] == {"id": "divCut", "kind": "sell", "check": "checked", "input": "dps", "baseline": 700, "since": 2025, "dps": 700,
                           "prev": 600, "dps3": [700, 600, None], "streak": 1, "fy": 2025, "droppedBefore": False, "basis": "today"}
     assert got["woojin"]["droppedBefore"] is True and got["woojin"]["prev"] == 200 and got["woojin"]["dps"] == 150
-    assert got["toprun"]["prev"] == 50 and got["toprun"]["dps"] == 75 and got["toprun"]["basis"] == "today"
+    assert got["toprun"]["comparable"] is False and got["toprun"]["basis"] == "report"   # a recalculated year: 준비 중, as on main
+    assert got["toprun"]["prev"] == 100 and got["toprun"]["dps"] == 75                     # (the report's own figures)
     # not comparable this year and last: kept as before (comparable: false → 매수 계획 준비 중 with #241's line)
     assert got["hanwha"]["comparable"] is False and got["hanwha"]["basis"] == "report"
     assert got["mark3"]["comparable"] is False
@@ -231,5 +235,41 @@ out = { hmm: book(HMM), woojin: book(WOOJIN), toprun: book(TOPRUN), hanwha: book
     c = got["caut"]
     assert c["SDI"] == [True, [{"code": "divDrop", "a": 1000, "b": 0}]] and c["OCI"] == [True, [{"code": "divDrop", "a": 2200, "b": 0}]]
     assert c["WOOJIN"] == [True, [{"code": "divDrop", "a": 200, "b": 150}]] and c["HMM"] == [True, []]
-    assert c["HANWHA"] == [False, []] and c["mark3"] == [False, []]
+    assert c["HANWHA"] == [False, []] and c["mark3"] == [False, []] and c["TOPRUN"] == [False, []]
     assert c["SAME"] == [True, [{"code": "divDrop", "a": 400, "b": 80}]]
+
+
+def test_a_recalculated_year_is_never_compared_without_a_line():
+    """#249 review, SHOULD 2: the 배당 삭감 rule shows "주당 {a}원 → {b}원" with no line saying a figure was recalculated for a share
+    count change, so a pair of years is compared on today's basis only when both are as the report gave them (dpsF exactly 1, or a
+    year that paid 0). Locked rule: every adjusted number says why; until a line exists, such a pair stays 준비 중 as on main."""
+    got = run("""
+const html = (s, r) => text(rulesHtml(s, r));
+const cases = {
+  toprun: TOPRUN,                                                                                // last year ×2 (a 1:1 무상증자)
+  thisYear: { ...HMM, dps3: [300, 600, 700], dps3a: [600, 600, null], dpsF: [0.5, 1, null] },   // this year ×0.5 (a 2:1 병합)
+  small: { ...HMM, dps3: [700, 624, 700], dps3a: [700, 600, null], dpsF: [1, 1.04, null] },     // a 4% 무상증자 is recalculated too
+  noF: { ...HMM, dpsF: undefined },                                                              // no factors at all: never assumed 1
+};
+out = {};
+for (const [k, s] of Object.entries(cases)) {
+  const r = ev(s);
+  const h0 = html(s, r);
+  out[k] = [brief(r), E.divCutPairs(s), (E.ruleBook(s, null, { stable: 0 }, 0.1).find((x) => x.id === 'divCut') || {}).basis ?? null,
+    E.cautions(s, null, E.cautionContext([])).ran.includes('div'), count(h0, GEN), (h0.match(/주당 [0-9,]+원 → [0-9,]+원/g) || []).length];
+}
+// two years back recalculated: bought on last year's report only this report vs last year is read (compared); bought two reports
+// back, last year vs the year before is needed too and is not compared
+const twoBack = { ...HMM, dps3: [700, 600, 700], dps3a: [700, 600, 350], dpsF: [1, 1, 2] };
+out.twoBack = [brief(ev(twoBack, 2024)), brief(ev(twoBack, 2023)), E.divCutPairs(twoBack)];
+// a cut to 0 after a recalculated year: case (a), shown as the report gave it (100 → 0), never the recalculated 50
+const zeroAfter = { ...TOPRUN, dps: 0, dps3: [0, 100, 350], dps3a: [0, 50, null], dpsF: [null, 2, null] };
+out.zeroAfter = [brief(ev(zeroAfter)), E.divCutPairs(zeroAfter)];
+""".replace("GEN", json.dumps(GENERIC, ensure_ascii=False)), TOPRUN=TOPRUN, HMM=HMM)
+    for k in ("toprun", "thisYear", "small", "noF"):
+        assert got[k] == [["pending", False, None, []], [None, None], "report", False, 1, 0], (k, got[k])
+    assert got["twoBack"][0] == ["ok", False, [600, 700], []]
+    assert got["twoBack"][1] == ["pending", False, None, []]
+    assert got["twoBack"][2] == [{"a": 600, "b": 700}, None]
+    assert got["zeroAfter"][0] == ["check", False, [100, 0], [[2025, 100, 0, None]]]
+    assert got["zeroAfter"][1] == [{"a": 100, "b": 0, "raw": True}, None]

@@ -17,23 +17,26 @@ out) is no.**
 2.0 rule check + tests, no wording, no gate or pipeline change; live once merged):** the cut check compares this report with last year
 (and last year with the year before when both are after the purchase report). A Korean stock whose history is not comparable as a whole
 (`divSt` "nc" or "nd") used to stay 준비 중 even when those years could be compared. Now (`engine.divCutPairs`) a pair of years is compared
-when (b) both are on today's share count (`dps3a`), or (a) the later year paid 0 (`dps3` and `dps3a` both 0) after a year that paid more
+when (b) both are on today's share count (`dps3a`) as the report gave them (that year's `dpsF` exactly 1, or the year paid 0: a
+year recalculated for a split or bonus issue is never compared, #249 review SHOULD 2, because the rule has no line saying so; 탑런토탈솔루션's
+100 → 50 after its 1:1 무상증자 stays 준비 중), or (a) the later year paid 0 (`dps3` and `dps3a` both 0) after a year that paid more
 than 0 as reported: a cut to 0 is a cut on any share basis, and the earlier year is shown as the report gave it. Every pair the check
 needs must compare, on a report from the purchase year or later; otherwise 준비 중 exactly as before (with #241's line where it applied).
 Never compared: marks 3 and 4, the #241 unsure list (divCheck proof.failT · proof.dataT · why.failT · raw.contra · prefOnly · dpsBad),
 우선주, US stocks, files before exact data; a blank year is never read as 0, and a company that has not filed this year's report still has
 last year's `fy`. The rule book (매수 계획) and 후보 고르기's 배당 감소 caution read the same pair. **On the 12-11 data, through 2.0's
-modules:** a holding bought on last year's report (what the check gives once next year's reports arrive) changes for 56 stocks: 30 from
+modules:** a holding bought on last year's report (what the check gives once next year's reports arrive) changes for 55 stocks: 30 from
 준비 중 to 확인 필요 (23 cuts to 0 on any basis, the 10 "nc" ones that showed the row-9 line among them: 삼성SDI 1,000 → 0, SK이노베이션
 2,000 → 0, 한화솔루션 300 → 0 …, and 13 "nd" such as AK홀딩스 400 → 0; OCI 2,200 → 0, 이닉스 and 신흥에스이씨 to 0 on today's basis;
-에코프로에이치엔 300 → 200, 우진엔텍 200 → 150, 디앤디플랫폼리츠 139 → 126, 신한알파리츠 175 → 173) and 26 from 준비 중 to 괜찮아요 (HMM 600 →
-700, 효성 3,000 → 5,000 …); a holding bought on today's report (every 2.0 holding saved so far) and 매수 계획 change for 31 payers (준비 중 → the
-rule with its numbers; the 4 smaller cuts show as the pre-purchase 확인 필요 pair on 매수 계획); 후보 고르기 names 배당 as checked for 90
+에코프로에이치엔 300 → 200, 우진엔텍 200 → 150, 디앤디플랫폼리츠 139 → 126, 신한알파리츠 175 → 173) and 25 from 준비 중 to 괜찮아요 (HMM 600 →
+700, 효성 3,000 → 5,000 …); a holding bought on today's report (every 2.0 holding saved so far) and 매수 계획 change for 30 payers (준비 중 → the
+rule with its numbers; the 4 smaller cuts show as the pre-purchase 확인 필요 pair on 매수 계획); 후보 고르기 names 배당 as checked for 89
 more stocks, 30 of them with the 배당 감소 caution. The row-9 line still shows for 37 held-last-year cases and 38 on 매수 계획 (this year
 or last year really not on today's basis, e.g. 한화에어로스페이스). Test edit (listed in the PR): `tests/test_say_why_3.py`'s HMM · OCI ·
 삼성SDI-like rows now expect the compared results (they pinned the old 준비 중, marked "not compared yet: follow-up"). **Next:** the
 company page's 배당 tile and tab still read only whole-history comparability (`company.js divKr`: nc · nd → 배당을 줘요 with #241's
-years line); a pair-wise trend there would be a separate change.
+years line, "주식 수가 바뀐 해가 있어 해마다 배당을 비교하지 않았어요.", with no bars, on 26 of the 30 payers the rule now checks);
+a pair-wise trend there would be a separate change and needs Jack's wording (#249 review SHOULD 1, asked).
 
 **Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,
 #242; 2.0 company page + copy + tests, Jack's approved wording only, no gate change; live once merged):** (44) the 실적 tab of a Korean
