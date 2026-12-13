@@ -42,7 +42,7 @@ nothing else on the day, so it is a `KR_SPLIT_OVERRIDES` row with evidence. **La
 and no 2026 split, merge or stock-dividend filing. **Users see:** a 2.0 holding bought before 2018-05-02 is converted (10 → 50) and
 counted instead of left out. Rebuilt offline from the 12-12 publish: `splits` 440 → 441, `hold` 979 → 978, `wait` 298 → 297, `nofile`
 unchanged (5), no stock entry differs; gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 37 rows. DART: 11
-OpenDART calls. **Next:** any further event a DART-on run moves into `nofile` gets the same hand check; 나노 187790 waits for Jack's
+OpenDART calls. **Next:** any further event a DART-on run moves into `nofile` gets the same hand check (12-14 dry run 49164534390 judged three more: 흥국에프엔비 189980 2019-10-18, 900270 2026-03-20 and 2026-08-25 → batch 7); 나노 187790 waits for Jack's
 wording.
 
 **Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,
