@@ -13,6 +13,24 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**3 more hand-confirmed Korean splits (#NNN, 2026-12-14; seventh batch after #227, #231, #233, #237, #245 and #246; pipeline table +
+its test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):**
+the 12-14 dry run 49164534390 judged three events that had been waiting for DART ("이 실행이 새로 판정 3건") and would put them in
+`nofile` at the next publish: 흥국에프엔비 189980 2019-10-18 ×5 (액면분할 500원 → 100원; `gone`: DART no longer serves the
+[기재정정] with the final listing date, read on its web viewer) and 헝셩그룹 900270 2026-03-20 ×1/10 and 2026-08-25 ×1/5 (two separate
+주식병합 of a Hong Kong company whose no-par shares are listed directly, not as KDRs, so no DR ratio is involved; `unread`: the form's
+'1주당 가액' is the capital per share in won, rounded, so its ratio is not clean; the filings say 10:1 and 5:1 and the share counts are
+exact). All three changed every holder's shares by one ratio with nothing else on the day (900270's 제3자배정 issues and bond
+conversions only add new holders' shares), so all three are `KR_SPLIT_OVERRIDES` rows with evidence. **Later events:** 189980's later
+share changes are all bond conversions; DART lists no later 주요사항 decision (무상증자, 유상증자, 감자, 합병) and no split, merge or
+stock-dividend exchange filing. 900270 decided a third merge (2:1) on 2026-12-09, listing 2027-02-04: not a row now; the daily run
+will find it when it lists. **Users see:** a 2.0 holding of 189980 bought before 2019-10-18 is converted (10 → 50) and counted; one of
+900270 bought before 03-20 becomes 0.2 and one bought before 08-25 becomes 2, counted instead of left out; 900270's numbers stay shown
+(the next publish would have blanked them; Naver's adjusted series has both merges applied). Rebuilt offline from the 12-12 publish:
+`splits` 441 → 444, `hold` 978 → 975, `wait` 297 → 294, `nofile` unchanged (5), no stock entry differs; gate: no new FAIL or warning.
+`tests/test_kr_split_hand_checked.py` pins 40 rows. DART: 14 OpenDART calls. **Next:** any further event a DART-on run moves into
+`nofile` gets the same hand check; 나노 187790 waits for Jack's wording.
+
 **1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
 RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
 dry run 49152438277 judged one more event that had been waiting for DART ("이 실행이 새로 판정 1건") and would put it in `nofile` at the
