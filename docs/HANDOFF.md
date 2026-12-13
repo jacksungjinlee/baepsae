@@ -5,13 +5,32 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-13 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-14 KST — read this first)
 
 **Jack's answers of 12-13 (all 14 questions; file relayed from the design chat): work continuously until Wednesday 12-16 21:00 KST
 or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (#232 → #228 → #229 → #224 → #222), then 12b (small
 무상증자 become exact rows, DART-confirmed only, daily run included) and 12c (주식배당 by the filing's ratio), the split hand-checks, the
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
+
+**Say-why lines, batch A (Jack's answers of 12-13, § 4, audit rows 8 to 13; branch `claude/v2-saywhy-a`, 2026-12-14, #PRNUM; 2.0
+screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** the November audit was re-measured on
+today's code and the 12-11 data first (rows already handled: 3, 4, 5, 6 missing inputs, 22, 23, 29, 42 and 49; the inventory is with
+the session lead). This batch: (8) the count of rules not checked now reads "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" on
+홈, 포트폴리오, 오늘 and 왜 움직였나; (9) a rule that is never checked says why under its name instead of "아직 자동으로 확인할 수
+없어요": the three 공시 rules "이 공시는 아직 자동으로 읽지 못해요.", CET1 and 지급여력비율 "이 비율은 아직 데이터에 없어요.", and
+배당 삭감 when a Korean holding's share count changed unevenly (data.json `divSt` "nc") "주식 수가 바뀌어 작년 배당과 비교할 수
+없어요." (포트폴리오, 다시 볼 조건, 왜 움직였나, 매수 계획); (10, 12) a Korean payer whose yield is hidden with no pipeline reason
+line and `divSt` "nc" (6 stocks on the 12-11 data: 한화, 현대지에프홀딩스, 동아지질, 코메론, 토비스, 지구홀딩스) gets the short line in
+the 요약 tile and the long one in the 배당 tab, 관심 종목, 두 종목 비교 and 후보 고르기's 근거 수치 (which now also shows the existing
+`dvLine` lines in the 배당수익률 row's place); (11) a payer whose yield shows but whose years are not compared because of `divSt` "nc"
+(51 stocks) says so under 배당을 줘요; (13) 연 배당금 (매수 계획, 점검) names the "nc" stocks it left out on their own line, the others
+keep the old line. **Open for Jack (spec ≠ code):** `divSt` "nd" (the pipeline could not derive the factor: missing capital or par
+value, two candidate factors, an unread preferred class) is not proven to be a share-count change, so it gets none of these lines
+(on the 12-11 data: 20 hidden yields, of which 19 already carry a pipeline line and 1, 성우테크론, has none; 10 payers whose years are
+not compared; in 연 배당금 they keep the old line). The US source premise: the app has no SEC data yet (US PBR, growth and dividend come from Yahoo), so rows 15–16 (US) would
+name 야후 파이낸스 and the SEC "coming later" lines stay true. **Next:** batches B (rows 5, 22, 23, 29, 44, 46, 48), C (portfolio rows
+26–40), D (data and source rows 14–21, 25, 43, 49–57, 59, 60).
 
 **2.0 dark-mode fixes (Jack's decisions of 12-13, section 3 of his answers; branch `claude/v2-dark-fixes`, 2026-12-13,
 #234; 2.0 screens + colour tokens + tests + v19.6 Part D, no new wording, no gate change; live once merged):** one rule, Jack's:

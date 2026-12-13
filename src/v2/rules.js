@@ -50,7 +50,7 @@
 //   and the backstop: data.js freshness) or failed data computes no status at all: the output says
 //   why. A rule this version cannot read is treated as not checked (준비 중), never as passed; a rule book with no rule
 //   that could be checked at all is 확인 필요, never 할 일 없음.
-import { num, isFin, priceWon, fyOf, fellTwice, KR_DIV_TREND, exactData, krDivHistory, todayD1, valueD1 } from "./engine.js";
+import { num, isFin, priceWon, fyOf, fellTwice, KR_DIV_TREND, exactData, krDivHistory, todayD1, valueD1, divStOf } from "./engine.js";
 import { STALE_DAYS, daysSince, ownCloseDate, ownCarried, backstopFirst, samePublish, kstDate } from "../data.js";
 import { lateDays, LATE_CHECK_DAYS, tradingDaysAfter, lateSay } from "./tradedays.js";
 import { sameConfirm, planWLimit, planWOk, PLANW_MAX_X } from "./store.js";
@@ -348,7 +348,9 @@ function evalDiv(r, h, s, co, deck, trend) {
   // nothing and is "missing" below, as with the switch on)
   const hist = exact && s ? krDivHistory(s, co) : null;
   if ((exact && s && !hist) || (!exact && !trend && kr)) {
-    if (!drops.length) return pendingOf(r);
+    // say-why 9 (Jack, 2026-12-13): not comparable today because the share count changed unevenly (divSt nc) -> nc, so the screen
+    // says so (daily.jsx: plan.rules.whyDivNc); any other reason keeps the generic 준비 중 line
+    if (!drops.length) return { ...pendingOf(r), ...(exact && s && divStOf(s, co) === "nc" ? { nc: true } : {}) };
     drops.sort((x, y) => y.fy - x.fy);
     const fy = s ? fyOf(s, co) : null;
     return { ...out, result: "broken", missing: false, fy, now: null, newer: fy != null && fy > r.since, drops };

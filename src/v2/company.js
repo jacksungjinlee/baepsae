@@ -240,9 +240,29 @@ const DIV_HIDDEN_LINE = { 1: "shareHidden", 2: "rightsHidden", 3: "dataHidden", 
 // and 두 종목 비교's 배당수익률 cell (compare.jsx data-blank) share these (say-why N-01 · N-02, 2026-11-22). The 배당 tab keeps its
 // own co- marks (cotabs.jsx HID_UI).
 export const DIV_HIDDEN_UI = { shareHidden: "div-share-hidden", rightsHidden: "div-rights-hidden", dataHidden: "div-data-hidden",
-  missingHidden: "div-missing-hidden" };
+  missingHidden: "div-missing-hidden", shareChanged: "div-nc-hidden" };
+// say-why 10 (Jack, 2026-12-13): the 요약 배당 tile's short form of a hidden-yield line, where Jack gave one (company.jsx tileViews).
+// Every other place uses the long line, co.div[key]: the 배당 tab, 후보 고르기 근거 수치, 관심 종목 (watch.jsx) and 두 종목 비교
+// (compare.jsx). -> the copy key under C.co.div.
+const DIV_TILE_LINE = { shareChanged: "shareChangedTile" };
+export const divTileKey = (key) => (key && DIV_TILE_LINE[key]) || key;
+// say-why 10 · 12 (Jack, 2026-12-13): a Korean payer whose yield is hidden with no pipeline mark (no dvLine) but whose share count
+// changed unevenly (data.json divSt "nc": the pipeline's own word for a rights issue, merger or spin-off sized change, fetch_data.py
+// div_basis) -> "shareChanged" (co.div.shareChanged; the 요약 tile has its short form, co.div.shareChangedTile: divTileKey). Only for nc, where
+// the line's "the share count changed" is literally true: divSt "nd" (the factor could not be derived,
+// e.g. missing capital or par value) gets no line (say-why inventory 2026-12-13: spec ≠ code, for Jack). A pipeline mark always wins.
+export const divNcHidden = (s, co = null) => {
+  if (!exactData() || !s || s.cls !== "kr" || divStOf(s, co) !== "nc") return false;
+  const st = krDivState(s, co);
+  return !!st && !st.zero && st.y == null;
+};
+// say-why 11 (Jack, 2026-12-13): a Korean payer whose yield shows but whose years are not compared (no bars, no trend: divKr rule
+// "pays") because its share count changed unevenly in one of the report's years (divSt "nc"). Not for nd (as above).
+export const divYearsNc = (s, co, r) => !!r && r.rule === "pays" && r.yieldPct != null && exactData() && !!s && s.cls === "kr"
+  && divStOf(s, co) === "nc";
 export function divHiddenLine(s, co = null) {
-  if (!exactData() || !s || s.cls !== "kr" || typeof s.dvLine !== "number") return null;
+  if (!exactData() || !s || s.cls !== "kr") return null;
+  if (typeof s.dvLine !== "number") return divNcHidden(s, co) ? "shareChanged" : null;
   const key = DIV_HIDDEN_LINE[s.dvLine];
   if (!key) return null;
   const st = krDivState(s, co);

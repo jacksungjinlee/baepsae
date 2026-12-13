@@ -16,7 +16,7 @@ import { writeStore, recordId } from "./store.js";
 import { usdOf } from "./pf.js";
 import { rateFor, rateEnv, rateRefusal, recordToday, ratePart, DATE_FROM } from "./records.js";
 import { dataSplits, splitSince } from "./lots.js";
-import { KR_DIV_TREND, exactData, usDividendCounted } from "./engine.js";
+import { KR_DIV_TREND, exactData, usDividendCounted, uncheckedLines, divStOf } from "./engine.js";
 import { epsFixFor } from "./fix.js";
 import { EpsFixNote } from "./fixnote.jsx";
 
@@ -139,11 +139,12 @@ function Summary({ r }) {
       {div.unknown > 0 && <div data-ui-v2="div-unknown" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(C.plan.divUnknown, { n: div.unknown })}</div>}
       {/* Korean holdings whose dividend the company page does not trust (engine.annualDividend unchecked): left out of the
           total and named, never silently (Jack, 2026-11-05). Long lists wrap; a name is never cut. */}
-      {div.unchecked.length > 0 && (
-        <div data-ui-v2="div-unchecked" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { overflowWrap: "anywhere" })}>
-          {fill(C.plan.divUnchecked, { n: div.unchecked.length, names: div.unchecked.map((x) => x.nk || x.t).join(", ") })}
+      {/* say-why 13 (Jack, 2026-12-13): the ones whose share count changed unevenly get their own line (engine.uncheckedLines) */}
+      {uncheckedLines(div.unchecked).filter((x) => C.plan[x.key]).map((x) => (
+        <div key={x.key} data-ui-v2={x.key === "divUncheckedNc" ? "div-unchecked-nc" : "div-unchecked"} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { overflowWrap: "anywhere" })}>
+          {fill(C.plan[x.key], { n: x.n, names: x.names })}
         </div>
-      )}
+      ))}
       {y2022.ok && (
         <div data-ui-v2="y2022" data-band={yv ? (yv.wide ? "wide" : yv.parts.length > 1 ? "range" : "one") : ""}>
           <div style={{ marginTop: SPACE(3), ...tx(SIZE.xs, WEIGHT.bold, COLOR.text2) }}>{C.plan.y2022}</div>
@@ -195,7 +196,7 @@ function PlanRow({ x }) {
 
 // ---------------- 내 투자 규칙 ---------------- (rulesFor: deckcalc.js, shared with the daily-check tests)
 
-function RuleList({ rules, name, s }) {
+function RuleList({ rules, name, s, co = null }) {
   const R = C.plan.rules;
   const line = (x) => {
     const src = x.fy ? fill(C.app.reportYear, { year: x.fy }) : null;
@@ -204,20 +205,22 @@ function RuleList({ rules, name, s }) {
       // hide a split (engine.js KR_DIV_TREND). The saved rule keeps its baseline for when the switch is on. v19.1b data
       // (exactData): the rule book is checked on a comparable, split-checked history (dps3a), so it shows as checked; one
       // saved while the history is not comparable (comparable: false, engine.ruleBook) shows as 준비 중 until it is.
-      case "divCut": return x.check === "pending" || x.comparable === false || !(KR_DIV_TREND || exactData()) ? <RuleLine key={x.id} name={R.divCut} pending />
+      // say-why 9 (Jack, 2026-12-13): not comparable because the share count changed unevenly (divSt nc) -> its reason line
+      case "divCut": return x.check === "pending" || x.comparable === false || !(KR_DIV_TREND || exactData())
+        ? <RuleLine key={x.id} name={R.divCut} pending why={x.comparable === false && exactData() && divStOf(s, co) === "nc" ? R.whyDivNc : undefined} />
         // 사기 전에 이미 줄었으면 '팔 때'처럼 읽히지 않게, 승인된 확인 필요 문장 한 쌍으로 보여요 (스펙 규칙 4)
         : x.droppedBefore ? <RuleLine key={x.id} name={R.dividend} now={fill(C.pick.caution.divDrop, { name, a: nf(Math.round(x.prev)), b: nf(Math.round(x.dps)) })}
             note={divDropBody()} limit={R.divLimit} source={src} />
         : <RuleLine key={x.id} name={R.dividend} now={fill(R.dpsChange, { a: nf(Math.round(x.prev)), b: nf(Math.round(x.dps)) })} limit={R.divLimit} source={src} />;
-      case "audit": return <RuleLine key={x.id} name={R.audit} pending />;
-      case "acquisition": return <RuleLine key={x.id} name={R.acquisition} pending />;
-      case "embezzle": return R.embezzle ? <RuleLine key={x.id} name={R.embezzle} pending /> : null;
+      case "audit": return <RuleLine key={x.id} name={R.audit} pending why={R.whyDisc} />;
+      case "acquisition": return <RuleLine key={x.id} name={R.acquisition} pending why={R.whyDisc} />;
+      case "embezzle": return R.embezzle ? <RuleLine key={x.id} name={R.embezzle} pending why={R.whyDisc} /> : null;
       case "debtCeiling": return x.check === "pending" ? <RuleLine key={x.id} name={R.debt} pending />
         : <RuleLine key={x.id} name={R.debt} now={fill(R.now, { x: nf(Math.round(x.debt)) })} limit={fill(R.over, { x: x.limit })} source={src} />;
       case "roeFloor": return R.roeLimit ? <RuleLine key={x.id} name={R.roe} now={fill(R.now, { x: p1(x.roe) })} limit={fill(R.roeLimit, { x: x.floor })} source={src} /> : null;
       case "opDecline": return R.opLimit ? <RuleLine key={x.id} name={R.opProfit} now={opAmounts(x.op)} limit={R.opLimit} source={src} /> : null;
-      case "cet1": return <RuleLine key={x.id} name={R.cet1} pending />;
-      case "kics": return <RuleLine key={x.id} name={R.kics} pending />;
+      case "cet1": return <RuleLine key={x.id} name={R.cet1} pending why={R.whyRatio} />;
+      case "kics": return <RuleLine key={x.id} name={R.kics} pending why={R.whyRatio} />;
       default: return null;
     }
   };
@@ -268,7 +271,7 @@ function Rules({ load, rows, st, ds }) {
                 <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>
                   {why ? why : <CardScores list={b} />}
                 </div>
-                <RuleList rules={rulesFor(load, x, st, ds)} name={x.s.nk} s={x.s} />
+                <RuleList rules={rulesFor(load, x, st, ds)} name={x.s.nk} s={x.s} co={(load.coByT && load.coByT.get(x.t)) || null} />
               </div>
             </Collapsible>
           );

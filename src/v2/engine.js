@@ -902,7 +902,9 @@ export function annualDividend(rows, fx, coByT = null) {
       if (d == null) unknown++;
       else if (EXACT_DATA) {
         if (st.zero) { /* pays nothing (배당이 없어요 on the company page): 0원 */ }
-        else if (fy == null || st.now == null) unchecked.push({ t: s.t, nk: s.nk });     // the company page shows no yield either
+        // the company page shows no yield either. nc (say-why 13, Jack 2026-12-13): the share count changed unevenly (divSt nc),
+        // the one case the screens name with "주식 수가 바뀌어 …" (plan.divUncheckedNc); the rest keep plan.divUnchecked
+        else if (fy == null || st.now == null) unchecked.push({ t: s.t, nk: s.nk, ...(fy != null && divStOf(s, co) === "nc" ? { nc: true } : {}) });
         else won += st.now * r.shares;
       }
       else if (d === 0 && dpsAgrees(s)) { /* pays nothing (배당이 없어요 on the company page): 0원, whatever the report year */ }
@@ -920,6 +922,16 @@ export function annualDividend(rows, fx, coByT = null) {
 // dividend rate made into a year (dy x cost), not the past year, and 매수 계획 says so (rpt.divUs) only then: a bought
 // (shares > 0) US company share (cls "us") whose dy is known. A US stock with no dy is counted by `unknown` instead (0원,
 // its own line); bond and gold ETFs (cls bond · metal) are not US stocks.
+// say-why 13 (Jack, 2026-12-13): annualDividend's unchecked list as the lines under 연 배당금, in this order: the stocks whose share
+// count changed unevenly (nc: plan.divUncheckedNc), then the others (plan.divUnchecked). -> [{ key, n, names }] (0, 1 or 2 lines).
+// names: company names (code when there is none), ", " between them, as before.
+export function uncheckedLines(unchecked) {
+  const xs = Array.isArray(unchecked) ? unchecked : [];
+  const nameOf = (x) => x.nk || x.t;
+  return [["divUncheckedNc", xs.filter((x) => x.nc)], ["divUnchecked", xs.filter((x) => !x.nc)]]
+    .filter(([, g]) => g.length).map(([key, g]) => ({ key, n: g.length, names: g.map(nameOf).join(", ") }));
+}
+
 export const usDividendCounted = (rows) => rows.some((r) => r.s && r.s.cls === "us" && r.shares > 0 && num(r.s.dy) != null);
 
 // "2022년처럼 떨어지면": market's 2022 won return x beta per stock; cushion ETFs their own 2022 return.

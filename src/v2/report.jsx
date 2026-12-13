@@ -20,7 +20,7 @@ import { Card, LoadFail, Note, OwnCloseNote, CardPic, tx, useHeld } from "./ui.j
 import { ownCloses } from "./stocklist.js";
 import { ownCarried } from "../data.js";
 import { CoMark } from "./logo.jsx";
-import { CARDS, POINTS_TOTAL } from "./engine.js";
+import { CARDS, POINTS_TOTAL, uncheckedLines } from "./engine.js";
 import { CARD_PICS, dotColor } from "./pictures.js";
 import { Slot } from "./build.jsx";
 import { RuleTile, groupName } from "./pfview.jsx";
@@ -376,7 +376,10 @@ function Dividends({ st, load }) {
       {d.us && <Note data-ui-v2="report-div-us">{C.rpt.divUs}</Note>}
       {d.usGone > 0 && <Note data-ui-v2="report-div-us-gone">{fill(C.rpt.divUsGone, { n: d.usGone })}</Note>}
       {d.unknown > 0 && <Note>{fill(C.plan.divUnknown, { n: d.unknown })}</Note>}
-      {d.unchecked.length > 0 && <Note>{fill(C.plan.divUnchecked, { n: d.unchecked.length, names: d.unchecked.map((x) => x.nk).join(", ") })}</Note>}
+      {/* say-why 13 (Jack, 2026-12-13): the ones whose share count changed unevenly get their own line (engine.uncheckedLines) */}
+      {uncheckedLines(d.unchecked).filter((x) => C.plan[x.key]).map((x) => (
+        <Note key={x.key} data-ui-v2={x.key === "divUncheckedNc" ? "report-div-unchecked-nc" : "report-div-unchecked"}>{fill(C.plan[x.key], { n: x.n, names: x.names })}</Note>
+      ))}
     </Section>
   );
 }
