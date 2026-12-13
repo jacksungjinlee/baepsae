@@ -861,7 +861,7 @@ export function DivTab({ load, s }) {
         {/* v19.1b data (Jack, PR #68 B3): the figure above was recalculated for a share count change; say what the report says */}
         {showDps && r.adjFrom != null && Dv.adjNote && <Note data-ui-v2="co-dps-adj">{fill(Dv.adjNote, { x: nf(r.adjFrom) })}</Note>}
         {bars && <Bars rows={bars} fmt={(v) => nf(v)} />}
-        {/* say-why 11 (Jack, 2026-12-13): a yield but no bars or trend, because the share count changed unevenly in one of the years */}
+        {/* say-why 11 (Jack, 2026-12-13): a yield but no bars or trend, because a year could not be put on today's share count (divShareChanged) */}
         {!us && !bars && divYearsNc(s, co, r) && Dv.yearsNc && <Note data-ui-v2="co-div-years-nc">{Dv.yearsNc}</Note>}
         {/* v19.1b data (Jack, PR #68 2022/bars): an earlier bar was recalculated for a share count change */}
         {adjYears.length > 0 && Dv.barsAdjNote && <Note data-ui-v2="co-bars-adj">{fill(Dv.barsAdjNote, { years: adjYears.join("·") })}</Note>}

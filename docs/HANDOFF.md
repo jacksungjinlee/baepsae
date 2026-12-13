@@ -35,7 +35,7 @@ value, two candidate factors, an unread preferred class) is not proven to be a s
 not compared; in 연 배당금 they keep the old line). The US source premise: the app has no SEC data yet (US PBR, growth and dividend come from Yahoo), so rows 15–16 (US) would
 name 야후 파이낸스 and the SEC "coming later" lines stay true. **Next:** batch B (#242: rows 23, 44, 46,
 48), then C (portfolio rows 26–40) and D (data and source rows 14–21, 25, 43, 49–57, 59, 60) after #241 and #242 are through review.
-Follow-up (not in #241): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0, 12 such stocks), and the cut check could run on any
+Follow-up (not in #241): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0; 10 "nc" stocks get the row-9 line with this year at 0, 23 counting "nd"), and the cut check could run on any
 two comparable years.
 
 **Small 무상증자 become rows when DART has the filing (#240, branch `claude/kr-bonus-small`, 2026-12-14, Jack's answer 12b; `fetch_data.py`,

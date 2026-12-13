@@ -957,8 +957,8 @@ export function annualDividend(rows, fx, coByT = null) {
 // dividend rate made into a year (dy x cost), not the past year, and 매수 계획 says so (rpt.divUs) only then: a bought
 // (shares > 0) US company share (cls "us") whose dy is known. A US stock with no dy is counted by `unknown` instead (0원,
 // its own line); bond and gold ETFs (cls bond · metal) are not US stocks.
-// say-why 13 (Jack, 2026-12-13): annualDividend's unchecked list as the lines under 연 배당금, in this order: the stocks whose share
-// count changed unevenly (nc: plan.divUncheckedNc), then the others (plan.divUnchecked). -> [{ key, n, names }] (0, 1 or 2 lines).
+// say-why 13 (Jack, 2026-12-13): annualDividend's unchecked list as the lines under 연 배당금, in this order: the stocks divNcYear(0) counts as a share
+// count change (plan.divUncheckedNc), then the others (plan.divUnchecked). -> [{ key, n, names }] (0, 1 or 2 lines).
 // names: company names (code when there is none), ", " between them, as before.
 export function uncheckedLines(unchecked) {
   const xs = Array.isArray(unchecked) ? unchecked : [];

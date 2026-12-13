@@ -139,7 +139,7 @@ function Summary({ r }) {
       {div.unknown > 0 && <div data-ui-v2="div-unknown" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(C.plan.divUnknown, { n: div.unknown })}</div>}
       {/* Korean holdings whose dividend the company page does not trust (engine.annualDividend unchecked): left out of the
           total and named, never silently (Jack, 2026-11-05). Long lists wrap; a name is never cut. */}
-      {/* say-why 13 (Jack, 2026-12-13): the ones whose share count changed unevenly get their own line (engine.uncheckedLines) */}
+      {/* say-why 13 (Jack, 2026-12-13): the ones divNcYear(0) counts as a share-count change get their own line (engine.uncheckedLines) */}
       {uncheckedLines(div.unchecked).filter((x) => C.plan[x.key]).map((x) => (
         <div key={x.key} data-ui-v2={x.key === "divUncheckedNc" ? "div-unchecked-nc" : "div-unchecked"} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { overflowWrap: "anywhere" })}>
           {fill(C.plan[x.key], { n: x.n, names: x.names })}

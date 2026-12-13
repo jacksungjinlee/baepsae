@@ -376,7 +376,7 @@ function Dividends({ st, load }) {
       {d.us && <Note data-ui-v2="report-div-us">{C.rpt.divUs}</Note>}
       {d.usGone > 0 && <Note data-ui-v2="report-div-us-gone">{fill(C.rpt.divUsGone, { n: d.usGone })}</Note>}
       {d.unknown > 0 && <Note>{fill(C.plan.divUnknown, { n: d.unknown })}</Note>}
-      {/* say-why 13 (Jack, 2026-12-13): the ones whose share count changed unevenly get their own line (engine.uncheckedLines) */}
+      {/* say-why 13 (Jack, 2026-12-13): the ones divNcYear(0) counts as a share-count change get their own line (engine.uncheckedLines) */}
       {uncheckedLines(d.unchecked).filter((x) => C.plan[x.key]).map((x) => (
         <Note key={x.key} data-ui-v2={x.key === "divUncheckedNc" ? "report-div-unchecked-nc" : "report-div-unchecked"}>{fill(C.plan[x.key], { n: x.n, names: x.names })}</Note>
       ))}
