@@ -13,6 +13,7 @@ import { epsFixFor } from "./fix.js";
 import { EpsFixNote, UnitChkNote, FcurTotNote } from "./fixnote.jsx";
 import { fcurTotOf } from "./fcur.js";
 import { priceMd } from "./cofmt.js";
+import { divHiddenLine, divSmallView } from "./company.js";
 
 export function Pick({ load, builder, setBuilder }) {
   const st = builder.settings;
@@ -159,6 +160,11 @@ export function Receipts({ s, co, c, st, load }) {
   // v19.1b data: the verified today's-close yield dyt)
   const y = s.cls === "kr" ? krYieldToday(s) : num(s.dy);
   const fy = s.cls === "kr" ? fyOf(s, co) : null;
+  // say-why 12 (Jack, 2026-12-13): a Korean payer's 배당수익률 row left out because its yield could not be checked says why in the
+  // row's place, with the company page's line for the same reason (company.js divHiddenLine: the pipeline's mark, or an uneven share
+  // count change, co.div.shareChanged). Not for a 차등배당 company the company page shows with its 소액주주 yield (divSmallView).
+  const hidKey = s.cls === "kr" && y == null && fy != null && !divSmallView(s, co) ? divHiddenLine(s, co) : null;
+  const hidText = hidKey && C.co.div[hidKey] ? C.co.div[hidKey] : null;
   // Korean growth is labelled by how it was actually calculated (engine.growthBasis); no label = the row is hidden.
   const gb = s.cls === "kr" ? growthBasis(s, co) : null;
   const growth = num(s.g3), growthLabel = s.cls === "us" ? R.growthUs : gb === "y2" ? R.growthKr : gb === "y1" ? R.growthKr1y : null;
@@ -169,6 +175,7 @@ export function Receipts({ s, co, c, st, load }) {
       ))}
       {pbr != null && <Row k="PBR" v={fill(R.times, { x: nf(pbr, 2) })} />}
       {y != null && (s.cls === "us" || fy != null) && <Row k={R.yield} v={`${p1(y)}%`} />}
+      {hidText && <div data-ui-v2="receipt-div-hidden" data-key={hidKey} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{hidText}</div>}
       {roe != null && (s.cls === "us" || fy != null) && <Row k="ROE" v={`${p1(roe)}%`} />}
       {debt != null && s.cls === "kr" && fy != null && <Row k={R.debt} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}
       {debt != null && s.cls === "us" && R.debtUs && <Row id="debt-us" k={R.debtUs} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}

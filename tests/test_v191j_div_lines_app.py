@@ -104,7 +104,8 @@ def test_the_mark_picks_the_line():
       out.old = CODES.map((t) => K.divHiddenLine(LOAD.byT.get(t), C(t)));
       E.setDataShape(DATA);
       out.copy = [C2.co.div.shareHidden, C2.co.div.rightsHidden, C2.co.div.dataHidden, C2.co.div.missingHidden];""".replace("CODES", json.dumps(CODES)))
-    assert got["key"] == ["shareHidden", "rightsHidden", "dataHidden", None, None, None, None, "missingHidden"]   # 표시 없음 · 수익률 · 모르는 값 · 미국은 줄 없음
+    # 신한지주 (표시 없음, hide() 의 divSt nc): say-why 10 의 줄 (Jack, 2026-12-13) · 수익률 · 모르는 값 · 미국은 줄 없음
+    assert got["key"] == ["shareHidden", "rightsHidden", "dataHidden", "shareChanged", None, None, None, "missingHidden"]
     assert got["one"] == [True, False, False, False, False, False, False, False]                 # #130 의 판단 그대로 (줄 1 만)
     assert got["noCo"] == "rightsHidden" and got["old"] == [None] * 8 and got["copy"] == [L1, L2, L3, L4]
 
@@ -123,7 +124,8 @@ def test_each_line_sits_in_the_tile_and_under_the_tab_head_once_and_never_two():
     assert t[2][0] == "배당을 줘요" and t[2][1] is None and t[2][2:] == [L3, "div-data-hidden"]
     assert t[0][2:] == [L1, "div-share-hidden"]                                                         # #130 의 줄 그대로
     assert t[7][0] == "배당을 줘요" and t[7][1] is None and t[7][2:] == [L4, "div-missing-hidden"]          # Jack 2026-11-19
-    assert all(t[i][2] is None for i in (3, 4, 5, 6))
+    assert t[3][2:] == ["주식 수가 바뀌어 수익률은 확인하지 못했어요", "div-nc-hidden"]                        # 표시 없는 nc: say-why 10 (Jack, 2026-12-13)
+    assert all(t[i][2] is None for i in (4, 5, 6))
     assert t[4][1]                                                                                      # 수익률이 보이는 칸은 그대로 숫자
     own = {0: 0, 1: 1, 2: 2, 7: 3}
     for i, (summary, tab) in enumerate(got["page"]):

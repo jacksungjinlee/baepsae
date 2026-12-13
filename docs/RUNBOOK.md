@@ -4066,8 +4066,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     the 제3자배정 유상증자 decided on 06-10 does not change holders' counts; base 2,505 = 501 × 5; listed KDRs 167,639,400 →
     33,527,880 = the seed; Yahoo 1:5). 2.0's line for each is true: "주식 1주가 25주로 나뉘었어요", "1주가 5주로", and for
     950220 "주식 5주가 1주로 합쳐졌어요" (what is listed and held is the KDR, which 2.0 treats as the stock everywhere; every
-    holder's KDRs went 5 → 1). 950220's event is inside the 3-year window, so its numbers blanked by `spNo` come back once the row
-    publishes. Rebuilt offline from the 12-12 publish (pxDate 12-11) on `main` (c7e74b4f): 3 more rows (`splits` 437 → 440),
+    holder's KDRs went 5 → 1). 950220's event is inside the 3-year window, so without the row the next publish would blank its numbers
+    through `spNo` (the live 12-12 publish had not); with it they stay shown. Rebuilt offline from the 12-12 publish (pxDate 12-11) on `main` (c7e74b4f): 3 more rows (`splits` 437 → 440),
     `splitsKr.hold` 983 → 980 (exactly the three `wait` entries), `wait` 301 → 298, `nofile` unchanged (5: the three were still
     `wait` in that publish), no stock entry differs; the gate adds no FAIL and no warning. Through 2.0's modules 10 shares bought the
     day before each event: 950220 → 2 (counts); 004410 → 250 and 096350 → 50 but still left out, by their later events (004410
