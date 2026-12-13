@@ -979,8 +979,20 @@ def test_override_table_pins():
         ("RYAAY", "2024-09-30"): 2.5, ("HLT", "2017-01-04"): 1 / 3, ("DD", "2019-06-03"): 1 / 3, ("WTW", "2016-01-05"): 1 / 2.649,
         ("TRI", "2018-11-27"): 0.9079, ("TRI", "2023-06-23"): 0.963957, ("CBSH", "2016-11-30"): 1.05, ("CBSH", "2017-11-29"): 1.05,
         ("CBSH", "2019-12-02"): 1.05, ("CBSH", "2022-12-01"): 1.05, ("CBSH", "2023-12-01"): 1.05, ("HON", "2026-06-29"): 0.5,
-        ("UL", "2025-12-09"): 8 / 9}                                      # 2026-11-14: 유니레버 8:9 주식 병합 (EXTRA_US 에 더한 UL · 리뷰 B1)
+        ("UL", "2025-12-09"): 8 / 9,                                      # 2026-11-14: 유니레버 8:9 주식 병합 (EXTRA_US 에 더한 UL · 리뷰 B1)
+        # 2026-12-13 (Jack 답 · 12-09 질문 7 · 12-10 질문 14): 주주의 주식 수가 그대로인 한국 시드의 두 사건 (줄 없음 · nofile · 보유 종목 빼기 목록에서 빼요)
+        ("005070", "2018-05-16"): None, ("156100", "2016-11-30"): None,
+        # 2026-12-14 (12-10 질문 13 · 리뷰): 코넥스 이전상장 197140 은 KR_HOLD_NO_EFFECT 에도 있어요 (시드의 깨끗한 9/8 이라 nofile 에 들 수 있어서)
+        ("197140", "2018-09-07"): None}
     assert not any(t == "FERG" for t, _ in F.SPLIT_OVERRIDES)            # 2018 엔 미국 상장이 아니었어요
+
+
+def test_override_notes_pass_the_gates_word_check():
+    """2026-12-14 (리뷰): SPLIT_OVERRIDES 의 글은 data.json splitsInfo.fixed 에 그대로 실려요 (배율 None 인 한국 줄도) — 관문의 '글자에
+    nan·None·null·undefined 없음' 확인 (V.BAD_WORD) 을 모든 줄이 지나요."""
+    assert F.SPLIT_OVERRIDES
+    for k, (_r, note) in F.SPLIT_OVERRIDES.items():
+        assert isinstance(note, str) and note.strip() and not V.BAD_WORD.search(note), k
 
 
 def test_tolerance_pins():

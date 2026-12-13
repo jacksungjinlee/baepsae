@@ -78,8 +78,9 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
         same morning: open the named companies on the site, and if dollar amounts show as won, revert or fix the
         pipeline and start a run by hand.
       - Branch dry runs with DART off fail this row too, like the other DART rows (expected).
-      - When the gate's "previous publication" moves off `main` (v17.6 3b), the new source must include `corp.json`,
-        or every run fails on this row (loudly, but it holds the publish).
+      - Since v17.6 3b the gate's "previous publication" is the `data` branch commit the run received at its start
+        (`--prev-ref` that commit; "The previous publish" under "How the pieces fit"). That commit always has
+        `corp.json`: a tip without all four files stops the run before it collects anything.
     - The old app has 75 built-in stocks (`src/detail.jsx` `BASE_STOCKS`); the gate guarantees that 17 of them are in
       the data, and guarantees a beta and volatility for none of the US ones one by one. Since 2026-11-13 the gate
       fails when fewer than 95% of all US stocks have a beta, or a volatility, and warns below 97% (rows "미국 beta 채움"
@@ -1058,7 +1059,9 @@ trading day has no final file:
 - **`d1`** (before #163: blank for every stock, so "필수 종목 d1" failed and nothing published). Now (`fetch_data.kr_d1_base_day`): a
   stock gets `d1` = today's official close ÷ the last publish's close − 1 only when KRX's own base price in today's final file
   (Close − Changes, the relation the "KRX 기준가 연결" check uses) equals, to the won, the close in the last publish (the data.json
-  the run starts from, the same file the gate reads with `git show HEAD:data.json`). Two independent sources: KRX's base price and
+  the run starts from: since v17.6 3b the `data` branch commit that 직전 발행본 받기 (`tools/prev_data.sh`) recorded in
+  `prev-data.sha`, the same file the gate reads with `git show <that commit>:data.json` through `--prev-ref`; before 3b,
+  `HEAD:data.json`). Two independent sources: KRX's base price and
   a close we already confirmed from two sources. The last publish counts only when its pxDate is the previous KOSPI trading day and
   its price source is the volunteer list or Daum × Yahoo; a row counts only when it is a confirmed close of that day (a row with its
   own price date `pxd`, a carried close, or a no-trade row does not). The ±30% and no-trade rules are unchanged. Every other stock
@@ -1337,14 +1340,15 @@ kept only where the two agree to the won (#137). Price dates 11-17 to 11-19 were
 
 **One decision per run** (`tools/publish_hold.py`, step "발행 판단 (2차 출처 날 확인 비율 바닥 · 같은 날 다시 발행은 더 나을 때만)", id
 `hold`, right after the data step and before the gate; at any time of day). **"The last publish" is the file the site shows: the
-`data` branch's `data.json`** (read the same way as `already_published.py`; `main` only before the `data` branch exists). Main's
-`HEAD` is used only to tell whether this is a same-day run when the `data` branch can't be read, and to spot a half-finished publish
-(below). Before the third review it compared with main's `HEAD`: when "커밋 & 푸시" succeeded but "data 브랜치에 올리기" failed, the
-next run looked "same, not better" (healthy), closed the alarm and left the site a day behind.
+`data` branch's `data.json`.** Since v17.6 3b it is exactly the commit the run received at its start (step "직전 발행본 받기",
+`$RUNNER_TEMP/prev-data.sha`, passed as `--prev-ref`), the same commit the gate compares with and the only parent the publish step
+accepts. `main` has no data files and is not read. (Between #161's third review and 3b it read the `data` branch itself and looked at
+main's `HEAD` to spot a half-finished publish; before the third review it compared with main's `HEAD`, and when "커밋 & 푸시"
+succeeded but "data 브랜치에 올리기" failed, the next run looked "same, not better", closed the alarm and left the site a day behind.)
 1. **Dates never go back.** If this run's Korean price date or US price date is earlier than the last publish's, it does not publish
    (warning "발행 보류 (날짜가 뒤로 감)"). Example: a delayed 08:17 start running at about 10:15, inside Yahoo's 10:00–10:40 gap, gets a
    US date one day older while the Korean date stays. A US date going back is a neutral hold. A **Korean** date going back also fails
-   the gate row "pxDate 가 뒤로 가지 않음" (the gate compares with main's `HEAD`), so that run ends red and the watchdog alarms.
+   the gate row "pxDate 가 뒤로 가지 않음" (the gate compares with the same `data` branch commit), so that run ends red and the watchdog alarms.
 2. **Coverage floor (backup days).** Coverage = KOSPI/KOSDAQ closes confirmed by both sources (plus closes re-used from an earlier
    publish of the same day) ÷ the day's KOSPI/KOSDAQ list: (`pxSrc.fb.conf` − KONEX `fb.knx.kept` + `pxSrc.own.reuse.kk`) ÷
    (`fb.n` − `fb.mkt`), used only when the record adds up; carried closes (`pxd`, #159) never count. Below `COVERAGE_FLOOR_PCT`
@@ -1370,20 +1374,22 @@ next run looked "same, not better" (healthy), closed the alarm and left the site
    - When the US date is newer, US stocks that left the list (an S&P 500 change, a carry past 5 US trading days) are not a loss
      (otherwise US prices would stall through Korean holidays such as 설 and 추석; the gate's US count rows still apply). Funds
      (including US-listed fund rows such as 379800 KODEX 미국S&P500), gold and bond rows are a fixed list and still count.
-   - **Half-finished publish:** if main's `HEAD` `data.json` is a newer publish than the `data` branch's (`publishedAt` later; the last
-     "data 브랜치에 올리기" failed), a run that would be "같은 날 · 더 낫지 않음" publishes instead (loud), so the `data` branch push repairs
-     the site. A run that loses something is still held. An older or unreadable `HEAD` (a dry run on a branch with a stale
-     `data.json`, a manual run queued behind a live run) changes nothing.
+   - **Half-finished publish (before v17.6 3b only):** when the daily run committed to `main` first, a failed "data 브랜치에 올리기"
+     could leave main's `HEAD` newer than the site; a run that would be "같은 날 · 더 낫지 않음" then published to repair it. Since 3b
+     nothing is committed to `main`, so a failed publish step leaves no half: the `data` branch, the site and the next run's comparison
+     all stay on the last publish. The code path remains only for a hand run without `--prev-ref`, and finds no `data.json` on `main`.
 4. **When it can't decide:**
    - Today's file unreadable → no hold (warning; the gate fails on that file anyway).
    - Today's coverage can't be computed (the record doesn't add up) → the floor is skipped but the same-day rule still applies (a
      same-day file that loses stocks is held); if nothing is held, it publishes with a warning.
-   - No previous file to compare (a `bootstrap` run, or a dry run whose compare commit wasn't fetched) → floor only (warning).
-   - **Can't decide on a same-day run** (kind `stop`): the decision crashed, or the `data` branch couldn't be read, and today's file
-     has the same Korean date as the last publish (or main's `HEAD` when the `data` branch is unreadable), or it can't tell. Exception:
-     an unreadable `data` branch on a Korean-holiday morning (same Korean date as `HEAD`, newer US date) compares with `HEAD` instead. The script
-     writes `hold=true`, ends with exit code 3, and the step fails: the gate, the screen check and both publish steps are skipped, the
-     run is red and the watchdog alarms (not neutral). The next run tries again.
+   - No previous file to compare (a `bootstrap` run started with no `data` branch, `--no-prev`) → floor only (warning). Since v17.6 3b a
+     run whose previous publish (or a dry run's compare commit) can't be fetched stops at "직전 발행본 받기" before it collects anything.
+   - **Can't decide on a same-day run** (kind `stop`): the decision crashed and today's file has the same Korean date as the last
+     publish, or it can't tell. The script writes `hold=true`, ends with exit code 3, and the step fails: the gate, the screen check and
+     the publish step are skipped, the run is red and the watchdog alarms (not neutral). The next run tries again. (Before v17.6 3b
+     the step also read the `data` branch itself and stopped the same way when it couldn't; since 3b the run already holds the
+     commit it compares with, and a `data` branch that can't be read stops the run at "직전 발행본 받기" instead. If the recorded
+     commit itself can't be read, the decision falls back to the floor only and the gate's "직전 발행본 읽기" row stops the publish.)
    - A crash on the day's first run (a new Korean date) → no hold (warning), as before: the gate and the screen check decide. If the
      script can't start at all (exit code other than 0 or 3), the step also falls back to no hold.
 
@@ -1490,9 +1496,9 @@ What the other pieces see:
   and the dates equal the live file's): that step is skipped and the run counts like a successful run, so **an alarm opened by a red
   later run closes at the next healthy run** ("정상화됐어요"). Runs from before this marker count as neutral.
 - **Deploy:** deploys only after "data 브랜치에 올리기" succeeded, so a run that did not publish deploys nothing.
-- **09:13 check:** it finds publishes by "커밋 & 푸시". Its prompt will be updated in the build session after this merges; until then it
-  does not know about holds (it may report "data not in" on a held morning without saying why). After the update it reports the
-  floor, dates-back and lost-stock warnings; the same-day and quiet notices are normal.
+- **09:13 check:** since v17.6 3b the only publishing step is "data 브랜치에 올리기" ("커밋 & 푸시" is gone); the check finds
+  publishes by that step and reads data.json from the live site (its prompt already did both when checked on 2026-12-08, so 3b
+  needs no change to it). It reports the floor, dates-back and lost-stock warnings; the same-day and quiet notices are normal.
 - **Gate:** the rows that compare with the last publish pass a same-day republish unchanged (pxDate is not earlier; the KR count change
   is small; same-date prices don't move; `tests/test_publish_hold.py`, also with a re-use record and KONEX rows). No gate row changed.
 
@@ -3421,9 +3427,16 @@ replays (`fake get`) cover the rest.
   that is wrong; a plain revert hides those portfolios until the count is back. The app's automatic split save never stores
   a split main's count would refuse; only a record the user saves (above) does.
 - **Bad data** (the numbers are wrong and the gate missed it): Claude reverts the last commit on the `data` branch
-  (and, until v17.6 part 3b, the same data commit on `main`), then starts **Actions → Deploy → Run workflow**. Users get
+  (since v17.6 3b there is no data commit on `main` to revert), then starts **Actions → Deploy → Run workflow**. Users get
   the previous day's data back within about 15 minutes (a deploy started by hand runs the deploy check). Ask: "뱁새 어제
-  데이터로 되돌려 줘."
+  데이터로 되돌려 줘." A daily run that was already running compared today's files with the bad tip, so its publish step
+  refuses the reverted tip ("data 브랜치 끝이 이 실행이 비교한 직전 발행본과 달라요", red run, nothing written); the next run
+  compares with the reverted tip and publishes normally. That one red run is expected.
+  **Rule: roll back bad data only with a revert commit on `data`, never a force push or a reset**, above all while a run may
+  be active. After a revert, a run that started before it refuses to upload, ends red, and the next run starts from the
+  reverted state. After a force reset to an older commit, that run's upload would be a fast-forward on top of it, which git
+  accepts: the publish step looks at the tip twice (at the start and right before pushing) and refuses, but nothing covers the
+  last seconds before the push.
 
 ## Where to look
 
@@ -3448,8 +3461,9 @@ replays (`fake get`) cover the rest.
   the daily run writes to it, and only after the publication gate and (since 2026-11-12) the screen check passed: each
   leaves a fingerprint (sha256) of the four files it checked, and the upload refuses any file that doesn't match either
   one. It never force-pushes. A run that does not publish (below the backup-day coverage floor, or a same-day run that is not
-  better: "Backup days: coverage floor and same-day updates", since #161) writes nothing to `main` or `data`.
-  The first daily run after v17.6 creates the branch by itself.
+  better: "Backup days: coverage floor and same-day updates", since #161) writes nothing.
+  Since v17.6 3b it is the data's only home: `main` has no data files (their history stays in `main`'s history), and the daily
+  run starts from the `data` tip and publishes only on top of it ("The previous publish" below).
 - **Deploy** builds the pages from `main`, takes the four files from `data`, runs the gate's `--live` check on exactly the
   folder it is about to publish (and, when the code changes, the three real-data checks: "The deploy check" above), and
   only then publishes. It runs after every merge to `main` and after every daily run
@@ -3481,11 +3495,32 @@ replays (`fake get`) cover the rest.
   Since 2026-11-12 Deploy also leaves out the development folders and files the site never reads (`tests/`, `tools/`,
   `data/`, `styleguide/` and the build and pipeline files at the top; the two lists are in `tools/assemble_site.py`) and
   refuses to publish if one gets in. A branch deploy would serve them again, including the test data under `tests/`.
-- Until v17.6 part 3b, the daily run still also commits the data to `main`, so the site works either way.
+- **The previous publish (직전 발행본, since v17.6 3b).** Before it collects anything, the daily run's step "직전 발행본 받기"
+  (`tools/prev_data.sh`, no token: the repository is public) reads the `data` branch tip, writes its four files into the
+  workspace and records the commit in `$RUNNER_TEMP/prev-data.sha`. That one commit is "the previous publish" everywhere in the
+  run: `fetch_data.py` reads the files (disclosure history, listing fallbacks, carried fields, same-day re-runs), the hold
+  decision and the gate compare with it (`--prev-ref`), and "data 브랜치에 올리기" publishes only on top of it
+  (`tools/push_data_branch.sh`: if the tip changed during the run, it writes nothing and the run ends red with
+  "data 브랜치에 올리지 않음"; the next run compares with the new tip). What stops a run, before any download:
+  - **No `data` branch, or its tip lacks one of the four files or has an empty one:** "직전 발행본 없음" (red). Do not start a
+    bootstrap run to make it green: first find out why the branch or file is gone (a revert, a deleted branch). If the branch is
+    gone, push its last good commit back as a new `data` branch; if the branch is there with a bad or empty file, add a revert
+    commit on top (never a force push or reset, see "Roll back"). Then rerun. **bootstrap=true** (manual
+    run only, never on a timer) is only for a repository that never had a `data` branch: it goes on without the previous
+    files (warning "직전 발행본 없이 실행 (bootstrap)"), and the gate skips its comparison rows. One time only.
+  - **The remote can't be read three times** (network or GitHub outage): red; the next scheduled run tries again.
+  - **`fetch_data.py` started by the daily workflow with the files missing** (for example a run created before 3b merged that
+    still uses the old workflow file but checks out the new `main`): "직전 발행본 파일이 작업 폴더에 없어요", red, before any
+    download (`fetch_data.prev_files_guard`). Merge 3b when no daily run is waiting or running to avoid it.
+  - A branch dry run with `prev_ref` compares with that commit instead of the tip (refused on `main`).
+  - Tests that read the current publish (`tests/test_preview.py`'s real names, `tests/test_kr_two_source.py` and others) need the
+    four files in the checkout: CI's checks job runs the same `tools/prev_data.sh` right before pytest. In a session, run
+    `bash tools/prev_data.sh <file>` in the checkout (it writes the four files; `.gitignore` keeps them out of commits), or copy
+    them in from a `data` branch clone.
 - **The write token (since 2026-11-13, #113).** The daily run's checkouts no longer leave GitHub's write token in a file
-  every later step could read (the credentials file the checkout's git settings point to). git gets it only in the two
-  publishing steps ("커밋 & 푸시", "data 브랜치에 올리기"), through `tools/git_token_auth.sh`, after the step's receipt
-  checks (the data step's gate fingerprint is checked again inside `push_data_branch.sh`). The script runs only on a
+  every later step could read (the credentials file the checkout's git settings point to). git gets it only in the
+  publishing step ("data 브랜치에 올리기"; before v17.6 3b also "커밋 & 푸시"), through `tools/git_token_auth.sh`, after the step's
+  receipt checks (the gate fingerprint is checked again inside `push_data_branch.sh`). The script runs only on a
   GitHub Actions runner. Its log lines:
   - "· 토큰 확인됨: GitHub 이 받아 줬어요" — normal.
   - "!! GITHUB_TOKEN 이 이 단계의 환경에 없어요" (the workflow file lost the step's `env`) or "… 공백이 있어요" (a broken
@@ -3494,9 +3529,8 @@ replays (`fake get`) cover the rest.
     line just above it. A token problem shows "could not read Username" / "terminal prompts disabled", "Authentication
     failed", "error: 401" or "error: 403" (revert, below). The network or a GitHub outage shows "Could not resolve
     host", "Failed to connect", "timed out", the 60-second limit, or "error: 5xx" (don't revert; the next scheduled run
-    or a rerun publishes). "unable to access" appears in both, so read the rest of that line. If
-    "커밋 & 푸시" passed and "data 브랜치에 올리기" failed, `main` has the day's data and the site doesn't yet; the next
-    run (or a rerun) uploads it.
+    or a rerun publishes). "unable to access" appears in both, so read the rest of that line. Since v17.6 3b a failed
+    "data 브랜치에 올리기" leaves nothing half-done: no data went anywhere, and the next run (or a rerun) publishes.
   - A scheduled run uses the workflow file of the commit it was created on but checks out the latest `main`, so the
     first run that proves #113 is one created after its merge commit (its "커밋 & 푸시" log shows "토큰 확인됨").
   - If a publish fails with a token problem right after #113 merged: revert #113 as a whole (never only
@@ -3746,9 +3780,10 @@ replays (`fake get`) cover the rest.
   the older files; running Deploy once more published them.
 - A new paid logo run needs Jack's yes: after this run he moves logo.dev back to the free plan. Never delete the
   logo.dev account, because its terms cover the logos we host.
-- GitHub switches off scheduled workflows in public repositories after 60 days without repository activity. The daily
-  data commits count as activity; on the 1st of every month the watchdog also switches both scheduled workflows back on
-  through GitHub's API. If GitHub Actions stops completely, healthchecks.io is the alarm.
+- GitHub switches off scheduled workflows in public repositories after 60 days without repository activity. Since v17.6 3b
+  the daily data commits land only on the `data` branch, so don't count on them as activity; on the 1st of every month the
+  watchdog switches both scheduled workflows back on through GitHub's API, which keeps them running. If GitHub Actions stops
+  completely, healthchecks.io is the alarm.
 
 ## Known limits: 종목 바꾸기 in two tabs (v19.7a)
 
@@ -3958,7 +3993,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     ×0.788492 of their shares plus cash, so the list's 4/5 is not the holders' ratio; 감자결정 20170627000260, last [기재정정]
     20180131000086; Yahoo 0.7885:1) and 엘앤케이바이오 156100 2016-11-30 (a KONEX→KOSDAQ move with a public offering of
     1,053,690 new shares at 15,000원; holders' counts did not change; the 기준가 15,750원 = 105% of the offer price only happens
-    to fit 9/8; Yahoo records no split), the same kind as 에브리봇. Rebuilt offline from the 12-09 publish: 6 new rows, `nofile`
+    to fit 9/8; Yahoo records no split), the same kind as 에브리봇 (156100 leaves `nofile` with #238 through a `SPLIT_OVERRIDES` row with
+    ratio `None`, on Jack's yes of 12-13: see **The hold list**). Rebuilt offline from the 12-09 publish: 6 new rows, `nofile`
     11 → 5, `splitsKr.hold` unchanged, `wait` 391 → 385 (their seed candidates no longer wait for DART); through 2.0's modules a
     holding bought the day before each event is converted (900300 10 → 0.2주 across 2026-06-24 and 10 → 0.02주 across both,
     025620 10 → 0.5주, 010100 10 → 50주, 013520 and 009780 10 → 100주) and one bought on the day is unchanged; the gate adds no
@@ -3984,6 +4020,35 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     052420 → 0.1429주 across 2018 ×1/7 and 2026 ×1/10) and one bought on the day is not converted by it. On the 12-09 publish's
     rebuild only 013700 is fully converted; the other three stay left out with #213's line until their later events publish. The
     gate adds no FAIL and no warning.
+    **4 more fixed rows (2026-12-13, fourth batch, same procedure, same test file; #237):** the DART-on runs of the 12-11
+    (second) and 12-12 publishes judged five events that had been waiting for DART (`splitsKr.hold` `wait`) and put them in
+    `nofile`; they were read the same way on 12-13. All five changed every holder's shares by the same ratio; four are rows:
+    중앙에너비스 000440 2018-12-06 ×5 (the last [기재정정] only corrected the 명의개서정지 dates), 와이어블 065530 2018-05-08 ×10
+    (then 한국전파기지국; the last [기재정정] moved the listing date 05-25 → 05-08; a later [첨부정정] only attached the board
+    minutes) and 보락 002760 2017-05-11 ×5 (the last [기재정정] moved it 05-10 → 05-11 for the 5월 9일 election holiday):
+    액면분할, `gone` because OpenDART serves the original 주식분할결정 but not the last [기재정정], read on DART's web viewer, each
+    approved at the meeting, Yahoo records the same ratios. 페이퍼코리아 001020 2017-09-27 ×1/10: 감자결정 20170705000398
+    (OpenDART, no correction) says '10 대 1 무상감자 (주식병합)', 감자비율 90%; the reader's `cr` is a misread (its pattern does
+    not parse '10 대 1'); the largest holder ((주)버추얼텍 외 1인) went from 36,716,270 shares (대량보유 20170728000416) to
+    3,671,627 (최대주주변경 20171011800106, before its 제3자배정 dilution), the same ×0.1 as everyone; the 주주배정 유상증자 decided
+    the same day listed on 2017-12-28 and changes only subscribers' counts. Rebuilt offline from the 12-12 publish (pxDate 12-11)
+    on `main` (d2538279, with #229): 4 more rows, `nofile` 10 → 6, `splitsKr.hold` unchanged (991), `wait` 308 → 304, no stock
+    entry differs. Through 2.0's modules a holding of 10 bought the day before each event becomes 50 (000440), 100 (065530), 50
+    (002760) and 0.0667 (001020, with its published 2020-03-24 ×1/3 and 2026-05-28 ×1/5); one bought on the day is not converted
+    by it. The gate adds no FAIL and no warning. Two tests that used 000440 as their example of a seed event no table covers
+    (`tests/test_kr_split_seed_carry.py`, which `tests/test_kr_hold_odd.py` reuses) now use 000050 (one seed line, in no table,
+    not in the `odd` seed).
+    **나노 187790 2018-03-06 ×2/5: confirmed by hand, held for wording (Jack asked 12-14).** Two decisions listed on the same day
+    after one halt (2018-01-29 ~ 03-05): a 5:1 주식병합 (주식병합결정 20171113900248, last [기재정정] 20171123900236 with the
+    listing date 03-06; 100원 → 500원, 39,269,856 → 7,853,971, approved 2017-12-29, 20171229900307) and a 무상증자 of one new
+    share per post-merge share to every holder on 2018-02-13 (무상증자결정 20171113000183, [기재정정] 20171123000088 and
+    20180208000241: 7,851,267 new shares; the company's 2,704 treasury shares get none; 거래정지해제 20180305900493). Every
+    holder's count went ×1/5 × 2 = ×2/5; listed count 15,705,238 = 7,853,971 + 7,851,267; base 2,990 = 1,195 ÷ 0.4; Yahoo records
+    1:5 and 2:1. It is not a row: the table holds one ratio per (code, date), and 2.0 would show the net ×0.4 as "주식 2.5주가
+    1주로 합쳐졌어요", which is not what happened, against the rule that the screen says what happened. So it stays in `nofile`
+    (`gone`; a 2.0 holding bought before it stays left out with #213's line) until Jack approves a line for a same-day 병합 and
+    무상증자. Then it can become the row above (rc 20171123900236, evidence close 1,195 · base 2,990 · shares 39,269,856 →
+    15,705,238), with that wording.
   - Everything else is left out and named by code in `splitsKr.out` (detail in the log only): `nodoc` no decision (company
     splits: 삼성바이오로직스 2025-11-24), `diff` no decision lists that day (동국홀딩스 001230 2026-05-29: DART 5:1, market
     ÷ 4.48), `shr` a decision for that day whose ratio the share count does not fit, `px` one whose ratio the base price does
@@ -4175,22 +4240,47 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     reset entry within ±10 days of one counts as the same event; an `odd` entry leaves only on its own days, below). **Events that do not change holders' share counts**
     (`KR_HOLD_NO_EFFECT`, since 2026-12-09) are left off too: a KONEX stock's move to KOSDAQ with a public offering gives the new
     shares to new investors, but the seed rule saw a share and base move and DART has no split filing, so the seed candidate stayed
-    in `out` for good. Six are in the table, each with its DART evidence (유상증자결정 일반공모 with its new-share count, 증권발행실적보고서,
+    in `out` for good. Thirteen are in the table, each with its DART evidence (유상증자결정 일반공모 with its new-share count, 증권발행실적보고서,
     the KONEX 상장폐지결정 (코스닥시장 이전상장)) and Daum's share counts: 126340 비나텍 2020-09-23, 211050 인카금융서비스 2022-02-16,
-    232680 라온로보틱스 2021-06-17, 314130 지놈앤컴퍼니 2020-12-23, 228760 지노믹트리 2019-03-27, 101360 에코앤드림 2020-07-30.
+    232680 라온로보틱스 2021-06-17, 314130 지놈앤컴퍼니 2020-12-23, 228760 지노믹트리 2019-03-27, 101360 에코앤드림 2020-07-30, and
+    since 2026-12-13 (Jack's yes to the 12-10 question 13) the seven the 12-09 audit found still waiting for DART: 063760 이엘피
+    2017-04-06, 123010 MSDI 2016-07-20, 186230 그린플러스 2019-08-07, 197140 디지캡 2018-09-07, 225220 제놀루션 2020-07-24, 277880
+    티에스아이 2020-07-22, 393210 토마토시스템 2023-04-27 (since #229 each of the seven also has a later 무상증자 from the 2016 seed
+    waiting for DART, `bwait`, so a holding bought before the move stays left out until DART confirms that 무상증자). **Three
+    `SPLIT_OVERRIDES` rows with ratio `None` (#238; Jack's yes to the 12-09 question 7 and the 12-10 questions 13 and 14)**: an
+    override, so the event is never asked of DART, never becomes a row, and leaves `nofile` and the hold list as `fixed`; the row is
+    also published in `splitsInfo.fixed` (so its note must pass the gate's word check, no nan · None · null · undefined, which a test
+    checks for every row), where 2.0 only uses it to take out a stored split of that stock on that day, and there is none. They are
+    005070 코스모신소재 2018-05-16 (the same board
+    meeting's 5:1 주식병합, 감자결정 20180212000262, and 1:5 주식분할, 주식분할결정 20180212800559, both listed on 05-16, so holders kept
+    their count apart from fractions under 5 shares paid in cash; the seed's ×5/4 and Daum's ×1.1763 include converted shares listed
+    the same day) and 156100 엘앤케이바이오 2016-11-30 (a KONEX move with a public offering of 1,053,690 shares, the exact rise in
+    listed shares; it was in `nofile` because its 기준가 happened to fit 9/8; later on DART: no 무상증자 or 감자 decision in its
+    주요사항보고서 list (2016-11 to 2026-12) and no 주식분할결정, 주식병합결정 or 주식배당결정 in its exchange-disclosure list (type I,
+    2016-11-01 to 2026-12-13, 236 filings); the first publish without it warns once in **공시로 확인하지 못한 분할 기록 이어짐**,
+    "까닭 없이 사라진 줄 1: 156100 2016-11-30", expected: that row counts only a `splits` row as a reason; its 2020-05-06 `odd` line,
+    #232 `unclear`, is a separate entry and stays: that rise is converted preferred shares), and 197140 디지캡 2018-09-07, which is
+    also in `KR_HOLD_NO_EFFECT`: its seed line fits a clean 9/8 like 156100's (shares ×1.1197, close 15,000 → base 13,250,
+    `kr_split_market_whole` 1.125), so a DART `nodoc` answer would put it into `nofile`, which `KR_HOLD_NO_EFFECT` does not touch,
+    and 2.0 would leave its holdings out again (found in #238's review). **Rule:** a `KR_HOLD_NO_EFFECT` entry whose seed line has a
+    clean ratio also needs a `None` row; `tests/test_kr_hold_odd.py` checks every entry.
     `kr_hold_no_effect_ok` checks the constants (shares rose more than 10%, the offering's new shares are more than 90% of the rise
     and no more than all of it); an entry that fails is not used and the run says so loudly (the holdings stay left out, the safe
     side). **Clearing a false positive** (an entry that leaves holdings out although holders' share counts did not change): 1. find
     the event's filings on DART (공시 목록 for the company, a few months before the date) and Daum's unadjusted rows around the day;
     2. clear it only when a filing shows what happened and that holders kept their shares (a public offering, a listing transfer, a
     conversion, a cancellation of treasury shares alone), never on the price pattern alone; 3. add `(code, date): (shares before,
-    after, new shares, evidence text with the rcept_no of each filing and "다음 일별 시세 <KST date>")` to `KR_HOLD_NO_EFFECT` (or a
-    new table for another kind of evidence) in its own PR with a test that ties the numbers to the seed; 4. an event that did change
+    after, new shares, evidence text with the rcept_no of each filing and "다음 일별 시세 <KST date>")` to `KR_HOLD_NO_EFFECT` (or, for
+    another kind of evidence or an event in `nofile`, a `SPLIT_OVERRIDES` row with ratio `None` and the receipts in its note, as for
+    005070, 156100 and 197140 above; both when a no-effect entry's seed line has a clean ratio) in its own PR with a test that ties
+    the numbers to the seed; 4. an event that did change
     holders' counts but no list has goes into the `odd` seed with `tools/kr_hold_seed.py` (below), or into `KR_HOLD_MANUAL` the same
-    way when Daum's row has no base to record. **Known false positives that stay on the list:** 005070
-    코스모신소재 2018-05-16 (×1.1763, not a KONEX move; not checked against DART) and every 무상증자 held for the treasury-share τ review (`bheld`:
+    way when Daum's row has no base to record. **Known false positives that stay on the list:** 156100 엘앤케이바이오 2020-05-06
+    (`odd`, `unclear`, from #232: the rise is 1,426,531 common shares from converted preferred shares, OpenDART 증자(감자)현황 2020 half
+    year, listed after the 2019-06-03 → 2020-04-29 halt; holders kept their count; not cleared, reported to Jack 2026-12-13) and every 무상증자 held for the treasury-share τ review (`bheld`:
     003690 코리안리's two and, since 12-09, 192080 더블유게임즈 2024-01-17; DART confirmed them, so the screen's "공시로 확인하지 못한"
     is inaccurate for them, reported to Jack; the 2016 seed adds about 40 more as DART reaches them, **The 2016 seed** below).
+    005070 코스모신소재 2018-05-16 was one until #238 (cleared above).
     The day is the first day on the new count (a halted pair's later day, as `mark_split_nofile` gives the mark).
     **Events on no list (`odd`, since 2026-12-09, `data/kr_hold_seed.csv`).** The 12-09 audit read Daum's unadjusted daily rows for
     every stock in that day's list (2016-01-01 to 2026-12-08) and found 131 events that changed holders' share counts and were on no
