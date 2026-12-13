@@ -5,13 +5,29 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-13 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-14 KST — read this first)
 
 **Jack's answers of 12-13 (all 14 questions; file relayed from the design chat): work continuously until Wednesday 12-16 21:00 KST
 or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (#232 → #228 → #229 → #224 → #222), then 12b (small
 무상증자 become exact rows, DART-confirmed only, daily run included) and 12c (주식배당 by the filing's ratio), the split hand-checks, the
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
+
+**Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,
+#PRNUM; 2.0 company page + copy + tests, Jack's approved wording only, no gate change; live once merged):** (44) the 실적 tab of a Korean
+company says "같은 업종에 비교할 회사가 5곳이 안 돼요." in the 업종 comparison card's place when fewer than 5 companies of its group have
+growth on the same basis (company.js `growthVsIndFew`; 16 pages on the 12-11 data, all in groups of 12 or more, so "비교할" carries the
+meaning); (46) 가치 자세히's 업종 지도 says "ROE가 같은 업종 회사들보다 너무 높거나 낮아 추세선과 비교하지 않았어요." in the sentence's
+place when the company's ROE is outside its peers' range (`roePbrMap` pos "out", 246 pages); (23) 내 기준과 맞는 정도 says
+"자료가 없는 칸은 –로 표시했어요." once under its rows, in the card and in its sheet, when a row reads "–" and none of that section's own
+lines says why (company.jsx `fitDashShown`; 189 cards, 332 sheets); (48) the 8-card sheet says "같은 업종 회사가 5곳이 안 돼 업종 안 순위는
+매기지 않았어요." in the 업종 안에서 switch's place when the stock's industry group has fewer than 5 companies (no page today; not for the
+15 company pages with no industry group, where it would not be true). Rows 5, 22 and 29 already say the same thing in earlier
+approved wording (kept; Jack can swap the words) and 23's 우선주 line is identical. **Open for Jack (spec ≠ code):** row 46's first
+line ("같은 업종 회사가 5곳이 안 돼 지도를 그리지 않았어요.") fits no page: the map is left out on 42 pages, all in groups of 5 or more
+companies counting the company itself, as the app counts them elsewhere ("업종 {n}개 회사 중 PBR 위치"): 17 have exactly 4 other
+companies, 25 have 5 or more but fewer than 5 with a usable ROE and PBR. Rows 35 (점검 tables) and 52 (시장 tiles) of the "–" line go
+with batches C and D.
 
 **2.0 dark-mode fixes (Jack's decisions of 12-13, section 3 of his answers; branch `claude/v2-dark-fixes`, 2026-12-13,
 #234; 2.0 screens + colour tokens + tests + v19.6 Part D, no new wording, no gate change; live once merged):** one rule, Jack's:

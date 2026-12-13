@@ -26,7 +26,7 @@ import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
-  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divSmallView } from "./company.js";
+  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divSmallView, smallRowsBlank } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
 import { limitPct } from "./pfview.jsx";
@@ -39,11 +39,11 @@ import { shownName } from "./legacy.js";
 import { withNote, noteOf, NOTE_MAX } from "./store.js";
 import { CO_TABS } from "./routes.js";
 import { isCompany } from "./stocklist.js";
-import { todayD1, isPreferred } from "./engine.js";
+import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, prefFitText } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -540,6 +540,16 @@ function RankRow({ id, r, mine, basis }) {
     </div>
   );
 }
+// say-why 23 (Jack, 2026-12-13): "자료가 없는 칸은 –로 표시했어요." once under a section's rows when one of them reads "–" and no
+// line of that section says why (the 우선주, 차등배당, currency, PBR 0, foreign-numbers, 공시 단위 and price-history lines below each
+// explain their own rows: the same tests their notes use; 차등배당 by company.js smallRowsBlank, the test under SmallFitNote's words).
+// s: the data.json row · co: its corp.json row · rows: the section's rows as shown. -> true when the line shows.
+export function fitDashShown(s, co, rows) {
+  if (!s || prefFitText(s)) return false;
+  const said = (r) => smallRowsBlank(s, co, [r]) || fcurRowsBlank(s, [r]) || pbrZeroRowsBlank(s, [r]) || fgnRowsBlank(s, [r])
+    || unitRowsBlank(s, co, [r]) || pxBadRowsBlank(s, co, [r]);
+  return (rows || []).some((r) => r && r.blank === true && !said(r));
+}
 function Fit({ load, s, store, wide }) {
   const F = C.co.fit;
   const [open, setOpen] = useState(false);
@@ -579,6 +589,7 @@ function Fit({ load, s, store, wide }) {
       {!pref && unitRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <UnitChkNote s={s} co={co} />}
       {/* 2026-11-14 evening (Jack): a 낮은 변동성 · 추세 row blank because of an old bad day (the 52주 range shows): the short line, once */}
       {!pref && pxBadRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
+      {F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id))) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}
       {(note || where(mk, "market")) && <Note>{[note, where(mk, "market")].filter(Boolean).map((x, i) => <span key={i}>{i ? " " : ""}{x}</span>)}</Note>}
       {F.all && F.sheet && (
         <div style={{ marginTop: SPACE(3) }}>
@@ -588,6 +599,9 @@ function Fit({ load, s, store, wide }) {
       <BottomSheet open={open} title={F.sheet || ""} onClose={() => setOpen(false)} closeLabel={C.app.close} shift={wide ? SIDE_W : 0}>
         <div data-ui-v2="co-fit-sheet" data-scope={cur === ind ? "ind" : "market"}>
           {indOk && <Segmented label={F.sheet} value={scope} onChange={setScope} options={[{ value: "market", label: F.market }, { value: "ind", label: F.ind }]} />}
+          {/* say-why 48 (Jack, 2026-12-13): no 업종 안에서 switch because the industry group has fewer than 5 companies: why, in its place
+              (not for a stock with no industry group at all, where the line would not be true) */}
+          {ind.few && hasGroup(s) && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}
           <div style={{ marginTop: SPACE(2) }}>{RANK_CARDS.map((id) => <RankRow key={id} id={id} r={cm.get(id)} mine={mine.picked && mine.ids.includes(id)} basis />)}</div>
           {pref && <PrefFitNote s={s} />}
           <SmallFitNote s={s} co={co} rows={cur.rows} />
@@ -597,6 +611,7 @@ function Fit({ load, s, store, wide }) {
           {fgnRowsBlank(s, cur.rows) && <FgnCutNote s={s} fields={["pbr", "dy"]} />}
           {!pref && unitRowsBlank(s, co, cur.rows) && <UnitChkNote s={s} co={co} />}
           {!pref && pxBadRowsBlank(s, co, cur.rows) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
+          {F.dash && fitDashShown(s, co, cur.rows) && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}
           {where(cur, cur === ind ? "ind" : "market") && <Note>{where(cur, cur === ind ? "ind" : "market")}</Note>}
           {lineDate(load, s) && <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
         </div>

@@ -17931,6 +17931,130 @@ def scene_small_fit(R, files, width, dark=False):
     srv.shutdown()
 
 
+# ── say-why 4 (Jack, 2026-12-13, § 4 rows 23 · 44 · 46 · 48): 업종 비교 · 업종 지도 · 순위 칸의 '–' · 업종 안 순위가 없는 이유 ──
+def scene_say_why_4(R, files, width, dark=False):
+    """회사 페이지의 네 줄 (시험 데이터, 종목은 데이터의 모양으로 골라요: 업종 회사 수 · 성장률 기준 · ROE 범위 · 빈 순위 칸):
+    한화에어로스페이스 (방산 4개 회사) 의 '기준 카드 8개 모두 보기' 시트: '업종 안에서' 고르기 자리에 '같은 업종 회사가 5곳이 안 돼 …' 한 번 (순위 줄들 위) ·
+    삼성전자는 고르기가 있고 그 줄 없음 · LIG디펜스앤에어로스페이스 실적 탭: 업종 비교 카드 자리에 '같은 업종에 비교할 회사가 5곳이 안 돼요.' 한 번 ·
+    삼성전자 실적 탭은 업종 비교 카드 그대로 · SK하이닉스 가치 자세히: ROE 가 업종 범위 밖이라 업종 지도 밑에 그 이유 한 번 (추세선 문장 없음) ·
+    삼성전자 지도는 문장 그대로 · 삼성전기 요약: 배당 줄이 '–' 이고 다른 줄이 없어 '자료가 없는 칸은 –로 표시했어요.' 카드에 한 번 · 시트에 한 번 (줄들 밑) ·
+    12px 이상 · 화면의 작은 회색 (밝게 · 어둡게) · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"say-why 4 {width}{' 어두운' if dark else ''}"
+    F, E_, M = C["co"]["fit"], C["co"]["earn"], C["co"]["map"]
+    assert (F["dash"], F["indFew"], E_["vsFew"], M["outWhy"]) == (
+        "자료가 없는 칸은 –로 표시했어요.", "같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지 않았어요.",
+        "같은 업종에 비교할 회사가 5곳이 안 돼요.", "ROE가 같은 업종 회사들보다 너무 높거나 낮아 추세선과 비교하지 않았어요.")
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(files), width, init=theme, path="/app.html?dev=1#stocks/012450")
+
+    def look(loc, where):
+        fg, bg, size = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert size >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, size)
+
+    def common(where):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        R.collect(page)
+
+    def go(h):
+        co_hash(page, h)
+        t = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"], [data-ui-v2=\"co-value-more\"]');"
+                               " return !!e && (e.dataset.t === t || !e.dataset.t); }", arg=t)
+
+    def sheet_of(t):
+        go(f"#stocks/{t}")
+        fit = page.locator('[data-ui-v2="co-fit"]')
+        fit.wait_for(state="visible")
+        fit.get_by_role("button", name=F["all"]).click()
+        sh = page.locator('[data-ui-v2="co-fit-sheet"]')
+        sh.wait_for(state="visible")
+        return sh
+
+    def close(sh):
+        page.keyboard.press("Escape")
+        sh.wait_for(state="detached")
+
+    def ind_few():
+        sh = sheet_of("012450")
+        one = sh.locator('[data-ui-v2="co-fit-ind-few"]')
+        assert one.count() == 1 and one.inner_text().strip() == F["indFew"], one.count()
+        assert sh.locator('[data-ui="segmented"]').count() == 0 and sh.inner_text().count(F["indFew"]) == 1
+        rows = sh.locator('[data-ui-v2="rank-row"]')
+        assert one.bounding_box()["y"] + one.bounding_box()["height"] <= min(rows.nth(i).bounding_box()["y"] for i in range(rows.count())) + 0.5
+        look(one, "업종 회사 5곳 미만 시트")
+        common("한화에어로스페이스 시트")
+        close(sh)
+        sh = sheet_of("005930")
+        assert sh.locator('[data-ui="segmented"]').count() == 1 and sh.locator('[data-ui-v2="co-fit-ind-few"]').count() == 0
+        assert F["indFew"] not in page.locator("main").inner_text()
+        close(sh)
+    R.check(page, S, "기준 카드 시트: 방산(4개 회사)은 '업종 안에서' 자리에 그 줄 한 번 · 삼성전자는 고르기 그대로", ind_few)
+
+    def growth_few():
+        go("#stocks/079550/earn")
+        card = page.locator('[data-ui-v2="co-growth-few"]')
+        card.wait_for(state="visible")
+        assert card.count() == 1 and card.inner_text().strip() == E_["vsFew"] and page.locator("main").inner_text().count(E_["vsFew"]) == 1
+        look(card.locator("div").first, "실적 탭 업종 비교 자리")
+        common("LIG디펜스앤에어로스페이스 실적 탭")
+        go("#stocks/005930/earn")
+        page.locator('[data-ui-v2="co-earn"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-growth-few"]').count() == 0 and E_["vsFew"] not in page.locator("main").inner_text()
+        assert any(page.locator("main").inner_text().count(E_["vs"][k]) == 1 for k in ("faster", "slower", "similar"))
+    R.check(page, S, "실적 탭: 같은 기준의 업종 회사가 5곳이 안 되면 업종 비교 자리에 그 줄 한 번 · 삼성전자는 비교 카드 그대로", growth_few)
+
+    def map_out():
+        go("#stocks/000660/value-more")
+        mp = page.locator('[data-ui-v2="co-map"]')
+        mp.wait_for(state="visible")
+        assert mp.get_attribute("data-pos") == "out", mp.get_attribute("data-pos")
+        one = mp.locator('[data-ui-v2="co-map-out"]')
+        assert one.count() == 1 and one.inner_text().strip() == M["outWhy"] and page.locator("main").inner_text().count(M["outWhy"]) == 1
+        assert not any(M[k] in mp.inner_text() for k in ("below", "above", "near"))
+        look(one, "업종 지도")
+        common("SK하이닉스 가치 자세히")
+        go("#stocks/005930/value-more")
+        mp = page.locator('[data-ui-v2="co-map"]')
+        mp.wait_for(state="visible")
+        assert mp.get_attribute("data-pos") in ("below", "above", "near") and M[mp.get_attribute("data-pos")] in mp.inner_text()
+        assert page.locator('[data-ui-v2="co-map-out"]').count() == 0 and M["outWhy"] not in page.locator("main").inner_text()
+    R.check(page, S, "업종 지도: ROE 가 업종 범위 밖이면 문장 자리에 그 이유 한 번 · 삼성전자는 문장 그대로", map_out)
+
+    def dash():
+        go("#stocks/009150")
+        fit = page.locator('[data-ui-v2="co-fit"]')
+        fit.wait_for(state="visible")
+        one = fit.locator('[data-ui-v2="co-fit-dash"]')
+        div = fit.locator('[data-ui-v2="rank-row"][data-card="div"]')
+        assert div.get_attribute("data-side") == "blank" and div.inner_text().strip().endswith("–"), div.inner_text()
+        assert one.count() == 1 and one.inner_text().strip() == F["dash"] and fit.inner_text().count(F["dash"]) == 1
+        box = div.bounding_box()
+        assert one.bounding_box()["y"] >= box["y"] + box["height"] - 0.5
+        look(one, "카드")
+        common("삼성전기 요약")
+        fit.get_by_role("button", name=F["all"]).click()
+        sh = page.locator('[data-ui-v2="co-fit-sheet"]')
+        sh.wait_for(state="visible")
+        one = sh.locator('[data-ui-v2="co-fit-sheet-dash"]')
+        rows = sh.locator('[data-ui-v2="rank-row"]')
+        assert one.count() == 1 and one.inner_text().strip() == F["dash"] and sh.inner_text().count(F["dash"]) == 1
+        assert one.bounding_box()["y"] > max(rows.nth(i).bounding_box()["y"] for i in range(rows.count()))
+        look(one, "시트")
+        common("삼성전기 시트")
+        close(sh)
+        go("#stocks/005930")
+        page.locator('[data-ui-v2="co-fit"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-fit-dash"]').count() == 0 and F["dash"] not in page.locator("main").inner_text()
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "내 기준과 맞는 정도: '–' 칸의 이유가 없을 때 그 줄 한 번 (카드 · 시트, 줄들 밑) · 삼성전자는 없음", dash)
+    ctx.close()
+    srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -18154,7 +18278,9 @@ def main():
                    lambda: scene_kospi_flow(R, files, 390, dark=True),
                    lambda: scene_watch_small(R, files, 390), lambda: scene_watch_small(R, files, 1280),     # 관심 종목 소액주주 배당수익률 (Jack 11-27, 14)
                    lambda: scene_small_fit(R, files, 390), lambda: scene_small_fit(R, files, 320),         # 차등배당 회사의 배당 순위 줄 (Jack 12-07, 8)
-                   lambda: scene_small_fit(R, files, 390, dark=True), lambda: scene_small_fit(R, files, 320, dark=True)):
+                   lambda: scene_small_fit(R, files, 390, dark=True), lambda: scene_small_fit(R, files, 320, dark=True),
+                   lambda: scene_say_why_4(R, files, 390), lambda: scene_say_why_4(R, files, 320),         # say-why 23 · 44 · 46 · 48 (Jack 12-13)
+                   lambda: scene_say_why_4(R, files, 390, dark=True)):
             try:
                 fn()
             except Exception as e:

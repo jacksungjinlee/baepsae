@@ -7,7 +7,7 @@
 // "업종" is the `ind` group (hasGroup: never "other" / "etc" / missing) inside the same market, as 왜 움직였나 uses.
 // Units: corp.json op / ni / rev are 억원; KR prices are 원; US prices are $ (data.json units).
 import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
-  krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand } from "./engine.js";
+  krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand, isPreferred } from "./engine.js";
 import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
@@ -500,6 +500,13 @@ export function growthVsInd(s, co, stocks, coByT) {
   if (vals.length < GROUP_MIN) return null;
   const med = round(median(vals), 1), mine = round(g, 1);
   return { basis, mine, med, n: vals.length, rule: mine > med + GROWTH_SAME ? "faster" : mine < med - GROWTH_SAME ? "slower" : "similar" };
+}
+// say-why 44 (Jack, 2026-12-13): the comparison above is left out only because fewer than GROUP_MIN peers' growth stands on the
+// company's own basis (the company has its growth, its basis and an industry group; not a 우선주, whose page shows no figures).
+// -> true then (co.earn.vsFew where the card would be). No group, no growth or no basis of its own: false (not this reason).
+export function growthVsIndFew(s, co, stocks, coByT) {
+  if (!s || s.cls !== "kr" || isPreferred(s) || !hasGroup(s) || !growthBasis(s, co) || num(s.g3) == null) return false;
+  return !growthVsInd(s, co, stocks, coByT);
 }
 
 // Annual figures oldest first for the bars and the table: [{ year, rev, op, ni }] (억원), null when any year is missing.
