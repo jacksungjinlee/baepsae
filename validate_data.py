@@ -4442,7 +4442,8 @@ KR_BONUS_RC_PX_TOL = 0.01
 KR_BONUS_RC_SHR_TOL = 0.01
 KR_BONUS_RC_TAU_AUTO = 0.05          # 파이프라인 fetch_data.KR_BONUS_TREASURY_MAX 와 같은 선
 KR_BONUS_RC_TAU_FLOOR = -1e-5         # 2차 리뷰 S1: 자동으로 확인한 줄은 τ ≥ 0 (파이프라인 KR_BONUS_TAU_MIN −1e-6 · 영수증의 m 이 6자리로 반올림돼 −1e-5 까지)
-KR_BONUS_READ_MIN = 3                 # 파이프라인 fetch_data.KR_BONUS_READ_MIN 과 같은 수 (2차 리뷰 S3: 채우는 동안 한 실행의 무상증자 판정은 3 ~ 4건)
+KR_BONUS_READ_MIN = 3                 # 파이프라인 fetch_data.KR_BONUS_READ_MIN 과 같은 수 (2차 리뷰 S3: 채우는 동안 한 실행의 무상증자 판정은 3 ~ 4건이었어요 ·
+#                                       #228 부터 자기 한도로 많아야 약 49건 · 오늘 DART 호출이 많은 날은 예전처럼 몇 건 — 3건은 그대로)
 KR_BONUS_RC_HOLIDAY_DAYS = 15
 KR_BONUS_RC_LIST_SPAN = 120           # 공시의 상장예정일 dl 은 권리락 날 dx 뒤 이 날수 안 (2026-12-03 이름만 붙였어요 — 값 · 뜻 그대로 · 파이프라인 kr_bonus_rc_pass 가 같은 수)
 KR_BONUS_RC_MOVE = 0.10               # 회사 배율 m 이 1 에서 이만큼 넘게 (fetch_data.SHARE_SAME 과 같은 수 · 2026-12-03 이름만 · 값 그대로)
@@ -5150,9 +5151,14 @@ KR_HOLD_ROW = "보유 종목 빼기 목록 (splitsKr.hold · 경고만)"
 KR_HOLD_SRC_KO = {"wait": "분할 확인 기다림", "late": "분할 가격 날짜 뒤", "fail": "분할 조회 실패", "held": "분할 보류", "out": "분할 확인 못함",
                   "pend": "분할 · 오늘 목록에 없음", "bwait": "무상증자 확인 기다림", "blate": "무상증자 가격 날짜 뒤", "bfail": "무상증자 조회 실패",
                   "bheld": "무상증자 보류", "bout": "무상증자 확인 못함", "bpend": "무상증자 · 오늘 목록에 없음", "dq": "주식 수 아직 못 봄",
-                  "reset": "상장 기다리는 권리락", "manual": "사람이 확인한 표"}
+                  "reset": "상장 기다리는 권리락", "manual": "사람이 확인한 표", "odd": "목록 밖 사건 (시드)"}
 KR_HOLD_RULE = ("경고만 (실패 없음 — 발행을 막을지는 Jack 이 정해요 · 범주 2): 목록이 아님 · 모양이 틀린 줄 · 같은 줄 두 번 · 실린 분할 줄과 같은 사건 · "
                 "파이프라인이 목록의 일부를 만들지 못한 날 (holdErr) 은 노랗게 · 목록이 없는 파일 (이 PR 전) 은 통과 · RUNBOOK '한국 주식 분할' Holdings")
+# 2026-12-09 (리뷰 SHOULD 3): holdErr 만 보는 줄을 따로 둬요 — 위 줄은 필수 종목 (012450 한화에어로스페이스 · 시드의 인적분할) 경고로 매일 노래서 holdErr 의
+# 경고가 그 안에 묻혀요. 이 줄도 경고만 (실패 없음 · 멈춰도 경고 · 발행을 막는 줄은 범주 2). 위 줄의 holdErr 경고 글은 그대로 둬요.
+KR_HOLD_ERR_ROW = "보유 종목 빼기 목록 · 오늘 만들지 못한 몫 (splitsKr.holdErr · 경고만)"
+KR_HOLD_ERR_RULE = ("경고만 (실패 없음): 파이프라인이 오늘 보유 종목 빼기 목록의 일부 (분할 · 무상증자 쪽 · 시드의 odd 줄 …) 를 만들지 못해 지난 발행본의 줄로 "
+                    "잇거나 그 몫 없이 실은 날 (holdErr) 은 노랗게 · 목록이 없는 파일은 통과 · RUNBOOK '한국 주식 분할' Holdings")
 
 
 def kr_hold_list(info):
@@ -5179,11 +5185,30 @@ def kr_hold_list(info):
 
 
 def check_kr_split_hold(rep, data):
-    """2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold) — 경고만. 어떤 값이 와도 멈추지 않아요 (멈추면 그 줄의 경고)."""
+    """2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold) — 경고만. 어떤 값이 와도 멈추지 않아요 (멈추면 그 줄의 경고). 2026-12-09: holdErr 만 보는 줄
+    (KR_HOLD_ERR_ROW) 도 여기서 따로 (그 줄도 경고만 · 멈추면 그 줄의 경고)."""
     try:
         _check_kr_split_hold(rep, data)
     except Exception as e:
         rep.add(KR_HOLD_ROW, True, f"!! 확인하다 멈췄어요 ({type(e).__name__}: {str(e)[:120]}) — splitsKr.hold 를 보세요", KR_HOLD_RULE, warn=True)
+    try:
+        _check_kr_hold_err(rep, data)
+    except Exception as e:
+        rep.add(KR_HOLD_ERR_ROW, True, f"!! 확인하다 멈췄어요 ({type(e).__name__}: {str(e)[:120]}) — splitsKr.holdErr 를 보세요", KR_HOLD_ERR_RULE, warn=True)
+
+
+def _check_kr_hold_err(rep, data):
+    """splitsKr.holdErr 만 봐요 (경고만 · 통과 줄은 ok=True 로만 · 실패는 없어요): 칸이 있고 참이면 경고 · 없거나 거짓이면 통과."""
+    info = data.get("splitsKr") if isinstance(data, dict) else None
+    if not isinstance(info, dict) or ("hold" not in info and "holdErr" not in info):
+        rep.add(KR_HOLD_ERR_ROW, True, ("splitsKr 없음" if not isinstance(info, dict) else "splitsKr.hold 없음 (2026-12-08 전 형식)") + " — 확인할 것이 없어요",
+                KR_HOLD_ERR_RULE)
+        return
+    if info.get("holdErr"):
+        rep.add(KR_HOLD_ERR_ROW, True, "!! 파이프라인이 오늘 목록의 일부를 만들지 못해 지난 발행본의 줄로 잇거나 그 몫 없이 실었어요 (holdErr · 그 사건 전에 산 "
+                "보유 종목이 옛 주식 수로 세어질 수 있어요 · 실행 기록의 '보유 종목 빼기 목록' 줄을 보세요)", KR_HOLD_ERR_RULE, warn=True)
+        return
+    rep.add(KR_HOLD_ERR_ROW, True, "오늘 목록을 모두 만들었어요 (holdErr 없음)", KR_HOLD_ERR_RULE)
 
 
 def _check_kr_split_hold(rep, data):
