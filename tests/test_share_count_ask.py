@@ -25,7 +25,7 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None or not os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "esbuild")), reason="node · esbuild 가 없어요")
 MODS = {"H": "src/v2/held.js", "S": "src/v2/spheld.js", "St": "src/v2/store.js", "L": "src/v2/lots.js", "Q": "src/v2/sharecount.js",
         "QV": "src/v2/sharecount.jsx", "P": "src/v2/pf.js", "T": "src/v2/track.js", "R": "src/v2/rules.js",
-        "E": "src/v2/engine.js", "CP": "src/copy/v2.js"}
+        "E": "src/v2/engine.js", "CP": "src/copy/v2.js", "Ed": "src/v2/edit.js", "R2": "src/v2/records.js"}
 OLD = os.path.join(ROOT, "tests", "fixtures", "old_client_c5f29b6e")
 _B = {}
 
@@ -76,7 +76,7 @@ def _cleanup():
 #   가나전자 099990 · 2026-03-02 분할 · 병합 후보 (wait)          다라화학 099980 · 아무 사건 없음
 #   마바산업 099970 · 두 날 (2025-05-02 bwait · 2026-04-01 wait)   사아바이오 099960 · 2026-06-01 manual (사람이 확인: 인적분할일 수 있어요)
 HELP = r"""
-const { H, S, St, L, Q, QV, P, T, R, E, CP, Old, OldH } = B; const C = CP.C;
+const { H, S, St, L, Q, QV, P, T, R, E, CP, Ed, R2, Old, OldH } = B; const C = CP.C;
 const warns = []; console.warn = (m) => warns.push(String(m)); console.info = () => {}; console.log = () => {};
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k),
@@ -252,7 +252,7 @@ def test_the_question_day_one_day_only_not_after_the_price_date_and_the_typed_co
     const day = (x, t) => S.spAskDay(x, t, ctx.byT.get(t), null, PX);
     const e = H.typedRatio(d, '099990', '2026-03-02', 50, TODAY).entry;
     const typed = { ...d, counts: [{ ...e, ts: 1 }] };
-    const view = (x) => Q.countView(x, '099990', ctx);
+    const view = (x) => Q.countView(x, '099990', ctx, [x]);
     // the pipeline later reads the event as one the question does not fit (no filing at all): left out again
     const later = () => { set({ v: 2, nofile: [], hold: [['099990', '2026-03-02', 'out']], out: [['099990', '2026-03-02', 'nodoc']] }); const r = [S.spHeld(typed, '099990', GA, null), view(typed)]; set(undefined); return r; };
     out = {
@@ -269,6 +269,7 @@ def test_the_question_day_one_day_only_not_after_the_price_date_and_the_typed_co
       outOfTotals: [...T.spOut(d, ctx)].sort(), outOfTotalsTyped: [...T.spOut(typed, ctx)].sort(),
       // a history entry of the stock that held shares over the day keeps it out whatever is typed: no question
       history: view({ ...d, history: [{ t: '099990', nk: '가나전자', out: '2026-06-01', purchases: [buy('099990', 3, 50000, '2026-01-05')], sales: [sell('099990', 3, 9000, '2026-06-01')], divs: [] }] }),
+      noDecks: Q.countView(d, '099990', ctx),
     };
     """)
     assert out["one"] == "2026-03-02" and out["two"] is None and out["manual"] is None and out["none"] is None
@@ -281,6 +282,7 @@ def test_the_question_day_one_day_only_not_after_the_price_date_and_the_typed_co
     assert out["later"] == [True, None]                              # back out with today's line; the typed count stays stored
     assert out["outOfTotals"] == ["099960", "099970", "099990"] and out["outOfTotalsTyped"] == ["099960", "099970"]
     assert out["history"] is None
+    assert out["noDecks"] is None                                    # 홈 and the company page (no store passed): never the question
 
 
 def test_saving_from_the_screen_and_later():
@@ -417,6 +419,169 @@ def test_the_earlier_app_reads_a_store_with_typed_counts():
     assert out["now"] == [["q", "s"], 0]
     assert out["then"][0] == ["q"] and len(out["then"][1]) == 1 and "sold more than held" in out["then"][1][0]
     assert out["keeps"] is True and out["heldThen"] == 10
+
+
+# ---------------- round-1 review (#244): B2 · B3 · S4 · S5 · S6 · the event window ----------------
+
+def test_a_sale_at_the_typed_count_then_remove_sell_and_remove_and_two_tabs():
+    """B2: 빼기 · 팔고 빼기 · two tabs after a sale at the typed count. The history entry carries the stock's typed counts."""
+    out = run("""
+    set(undefined);
+    const ctx = ctxOf();
+    const e = { t: '099990', date: '2026-03-02', n: 50, r: 5, at: '2026-12-10', ts: 1000 };
+    const two = (sales, more = {}) => ({ ...deckOf([buy('099990', 10, 50000, '2026-01-05'), buy('099980', 1, 100000, '2026-01-05')], sales, { id: 'b1' }),
+      counts: [e], ...more });
+    const all50 = storeOf([two([sell('099990', 50, 9000, '2026-12-11')])]);
+    const part20 = storeOf([two([sell('099990', 20, 9000, '2026-12-11')])]);
+    const out1 = St.withoutHolding(all50, 'b1', '099990', TODAY, 5000);
+    const out2 = St.withoutHolding(part20, 'b1', '099990', TODAY, 5000);
+    const load = { data: { fx: 1400 }, byT: ctx.byT };
+    const sr = Ed.sellAndRemove(all50, 'b1', '099990', { reason: 'thesis', raise: 100, load, today: TODAY, ts: 6000 });
+    // two tabs: one sold 20 at the typed count, the other took the stock out before any sale (a removal mark, no history entry)
+    const sold = storeOf([two([sell('099990', 20, 9000, '2026-12-11')])]);
+    const gone = St.withoutHolding(storeOf([two([])]), 'b1', '099990', TODAY, 9000);
+    const mAB = St.mergeTabs(sold, gone, TODAY), mBA = St.mergeTabs(gone, sold, TODAY);
+    // one tab sold 50 and took it out (history with counts), the other still holds it with the typed count
+    const mCD = St.mergeTabs(storeOf([two([])]), out1, TODAY), mDC = St.mergeTabs(out1, storeOf([two([])]), TODAY);
+    const hist = (s) => (s.decks[0].history || []).map((h) => ({ t: h.t, sales: (h.sales || []).length, counts: h.counts || null }));
+    // a dividend deleted from such a history entry (records.withoutRecord) reads the entry with its counts
+    const withDiv = { ...out1.decks[0], history: [{ ...out1.decks[0].history[0], divs: [{ t: '099990', amount: 1000, ccy: 'KRW', date: '2026-12-12' }] }] };
+    const del = R2.withoutRecord(storeOf([withDiv]), 'b1', { list: 'divs', entry: 0, index: 0, rec: withDiv.history[0].divs[0] }, TODAY);
+    // what the earlier rule did: the history entry without its counts is refused
+    const bare = { ...out1.decks[0], history: out1.decks[0].history.map(({ counts, ...h }) => h) };
+    const bad = (h) => { const q = St.deckProblem({ ...out1.decks[0], history: [h] }, TODAY); return q ? q.part + ':' + q.why : null; };
+    const h0 = out1.decks[0].history[0];
+    out = {
+      out1: [St.validStore(out1, TODAY), hist(out1), out1.decks[0].counts || null],
+      out2: [St.validStore(out2, TODAY), hist(out2)],
+      sr: [sr.ok, sr.ok && St.validStore(sr.data, TODAY), sr.ok && hist(sr.data)],
+      mAB: [St.validStore(mAB, TODAY), hist(mAB), mAB.decks[0].counts || null, mAB.decks[0].holdings.map((h) => h.t)],
+      mBA: [St.validStore(mBA, TODAY), hist(mBA)],
+      mCD: [St.validStore(mCD, TODAY), hist(mCD), mCD.decks[0].counts || null], mDC: [St.validStore(mDC, TODAY), hist(mDC)],
+      del: del.ok && St.validStore(del.data, TODAY),
+      bare: (() => { const q = St.deckProblem(bare, TODAY); return q && q.why; })(),
+      otherStock: bad({ ...h0, counts: [{ ...e, t: '099980' }] }), badCount: bad({ ...h0, counts: [{ ...e, n: 0 }] }),
+      // 내 수익 and the 코스피 comparison read the history entry with its typed count: the stock is not left out after 빼기
+      spOut: [...T.spOut(out1.decks[0], ctx)],
+      file: !!St.parseImport(St.exportText(out1), TODAY, false),
+    };
+    """)
+    one = {"t": "099990", "sales": 1, "counts": [{"t": "099990", "date": "2026-03-02", "n": 50, "r": 5, "at": "2026-12-10", "ts": 1000}]}
+    assert out["out1"] == [True, [one], []]                               # the portfolio keeps none of it (an empty list, as before)
+    assert out["out2"] == [True, [one]]
+    assert out["sr"] == [True, True, [one]]
+    assert out["mAB"] == [True, [one], None, ["099980"]]                   # the merge's history entry takes the typed count with the sale
+    assert out["mBA"] == [True, [one]]
+    assert out["mCD"] == [True, [one], None] and out["mDC"] == [True, [one]]
+    assert out["del"] is True
+    assert out["bare"] == "sold more than held (2026-12-11)"              # without its counts the entry reads 10 shares sold as 50
+    assert out["otherStock"] == "history:a share count of another stock"
+    assert out["badCount"] and out["badCount"].startswith("history[1].counts:")
+    assert out["spOut"] == [] and out["file"] is True
+
+
+def test_typing_the_dart_count_after_a_sale_keeps_the_entry_the_records_need():
+    """B3: typed 50, sold 30, DART x4 (40) -> the broker shows 10; typing 10 agrees with DART but the stored records need the entry."""
+    out = run("""
+    set({ v: 2, nofile: [], hold: HOLD.filter((x) => x[0] !== '099990'), out: [] });   // DART confirmed: the event left the hold list
+    const ctx = ctxOf();
+    const e = { t: '099990', date: '2026-03-02', n: 50, r: 5, at: '2026-11-01', ts: 1000 };
+    const stored = { ...deckOf([buy('099990', 10, 50000, '2026-01-05')], [sell('099990', 30, 9000, '2026-12-11')], { id: 'b1' }), counts: [e] };
+    const dart = [{ t: '099990', date: '2026-03-02', r: 4 }];
+    const view = storeOf([withView(stored, dart)]);
+    const before = Q.countView(view.decks[0], '099990', ctx, view.decks);
+    const r = Q.countSave(view, 'b1', '099990', '2026-03-02', '10', TODAY, 7000);
+    const applied = Q.countApply(storeOf([stored]), 'b1', '099990', '2026-03-02', r, TODAY, 7000);
+    const after = withView(applied.decks[0], dart);
+    // the app then stores data.json's split (the entry agrees: not in use) and takes the entry out
+    const sp = L.withStoredSplitsChecked(storeOf([after]), TODAY);
+    const clean = L.withoutAgreedCounts(sp.data, TODAY);
+    out = {
+      before, err: r.err || null, agree: r.agree, kept: r.kept, valid: St.validStore(r.next, TODAY),
+      applied: [St.validStore(applied, TODAY), applied.decks[0].counts.map((c) => [c.n, c.r])],
+      screen: [H.heldQty(after).get('099990'), Q.countView(after, '099990', ctx, [after])],
+      stored: sp.added.map((x) => [x.t, x.date, x.r]), cleaned: [clean.removed.length, clean.data.decks[0].counts || null, St.validStore(clean.data, TODAY),
+        H.heldQty(clean.data.decks[0]).get('099990')],
+      warned: warns.filter((w) => w.includes('share count not saved')),
+    };
+    set(undefined);
+    """)
+    assert out["before"] == {"kind": "differ", "day": "2026-03-02", "n": 50, "dartN": 40}
+    assert out["err"] is None and out["agree"] is True and out["kept"] is True and out["valid"] is True
+    assert out["applied"] == [True, [[10, 4]]]                            # (10 + 30) / 10: the same ratio as DART's
+    assert out["screen"] == [10, None]                                    # DART's split reads 10 shares: no line
+    assert out["stored"] == [["099990", "2026-03-02", 4]] and out["cleaned"] == [1, None, True, 10]
+    assert out["warned"] == []                                            # the first try without the entry is quiet
+
+
+def test_a_record_added_later_before_the_typing_day_is_no_mismatch_by_itself():
+    """S4: DART's count and the typed ratio's are read on the same records."""
+    out = run("""
+    set({ v: 2, nofile: [], hold: HOLD.filter((x) => x[0] !== '099990'), out: [] });
+    const ctx = ctxOf();
+    const e = { t: '099990', date: '2026-03-02', n: 50, r: 5, at: '2026-11-01', ts: 1000 };
+    // 3 shares bought on 2026-05-04 (after the day, before the typing day), recorded only after the count was typed
+    const d = { ...deckOf([buy('099990', 10, 50000, '2026-01-05'), buy('099990', 3, 10000, '2026-05-04')], [], { id: 'b1' }), counts: [e] };
+    const st = (x) => H.countsState(x).map((s) => [s.use, s.dartN, s.typedN, s.dartShown]);
+    const x5 = withView(d, [{ t: '099990', date: '2026-03-02', r: 5 }]), x4 = withView(d, [{ t: '099990', date: '2026-03-02', r: 4 }]);
+    out = { x5: [st(x5), Q.countView(x5, '099990', ctx, [x5]), H.heldQty(x5).get('099990')],
+      x4: [st(x4), Q.countView(x4, '099990', ctx, [x4]), H.heldQty(x4).get('099990')] };
+    set(undefined);
+    """)
+    assert out["x5"] == [[[False, 53, 53, 50]], None, 53]                 # both x5: DART's row, no line (it said 53 vs 50 before)
+    assert out["x4"][0] == [[True, 43, 53, 40]] and out["x4"][2] == 53     # x4: the typed count stays
+    assert out["x4"][1] == {"kind": "differ", "day": "2026-03-02", "n": 50, "dartN": 40}   # 40 vs the typed 50, the same records
+
+
+def test_no_question_when_another_portfolio_holds_it_or_it_is_sold_out_or_a_later_split():
+    """S5 (a choice for Jack) · S6 · the event window: when the question is not asked."""
+    out = run("""
+    set(undefined);
+    const ctx = ctxOf();
+    const mine = deckOf([buy('099990', 10, 50000, '2026-01-05')], [], { id: 'b1' });
+    const other = (purchases, sales = []) => deckOf(purchases, sales, { id: 'b2' });
+    const v = (d, decks) => Q.countView(d, '099990', ctx, decks);
+    const soldOut = deckOf([buy('099990', 10, 50000, '2026-01-05')], [sell('099990', 10, 9000, '2026-06-01')], { id: 'b1' });
+    const later = (date) => withView(mine, [{ t: '099990', date, r: 2 }]);
+    out = {
+      alone: v(mine, [mine]),
+      otherOver: v(mine, [mine, other([buy('099990', 5, 50000, '2026-01-05')])]),
+      otherAfter: v(mine, [mine, other([buy('099990', 5, 10000, '2026-05-04')])]),         // bought after the day: the broker total holds it too
+      otherSold: v(mine, [mine, other([buy('099990', 5, 50000, '2026-01-05')], [sell('099990', 5, 9000, '2026-05-04')])]),
+      otherStock: v(mine, [mine, other([buy('099980', 1, 100000, '2026-01-05')])]),
+      soldOut: v(soldOut, [soldOut]),
+      // a split of the stock 11 days or more after the day: the count would hold that one too
+      splitNear: v(later('2026-03-12'), [later('2026-03-12')]), splitFar: v(later('2026-03-13'), [later('2026-03-13')]),
+      ratioSplit: H.typedRatio(later('2026-03-13'), '099990', '2026-03-02', 100, TODAY),
+      ratioSplitAfterTyping: H.typedRatio(later('2026-12-12'), '099990', '2026-03-02', 50, '2026-12-11').r,
+    };
+    """)
+    assert out["alone"] == {"kind": "ask", "day": "2026-03-02"}
+    assert out["otherOver"] is None and out["otherAfter"] is None
+    assert out["otherSold"] == {"kind": "ask", "day": "2026-03-02"} and out["otherStock"] == {"kind": "ask", "day": "2026-03-02"}
+    assert out["soldOut"] is None
+    assert out["splitFar"] is None and out["ratioSplit"] == {"why": "split"}
+    assert out["ratioSplitAfterTyping"] == 5                            # a split after the day typed is a later event: not refused
+
+
+def test_a_dart_row_dated_after_the_event_window_never_stacks_on_the_typed_ratio():
+    """The event window (round-1 nit): a typed entry stands for every split of its stock up to the day it was typed."""
+    out = run("""
+    const e = { t: '099990', date: '2026-03-02', n: 50, r: 5, at: '2026-11-01', ts: 1000 };
+    const d = { ...deckOf([buy('099990', 10, 50000, '2026-01-05')], [], { id: 'b1' }), counts: [e] };
+    const at = (date, r) => withView(d, [{ t: '099990', date, r }]);
+    const q = (x) => [H.heldQty(x).get('099990'), H.countsState(x).map((s) => [s.use, s.dart])];
+    out = {
+      late5: q(at('2026-04-20', 5)),      // DART's row 49 days after the day, before the typing day: the same event, agreeing
+      late4: q(at('2026-04-20', 4)),      // the same, disagreeing: the typed count, never 50 x 4
+      after: q(at('2026-11-20', 2)),      // a split after the typing day: a later event, read on top (50 x 2)
+      store: [L.splitsToStore(at('2026-04-20', 4), '099990'), L.splitsToStore(at('2026-11-20', 2), '099990')],
+    };
+    """)
+    assert out["late5"] == [50, [[False, True]]]
+    assert out["late4"] == [50, [[True, True]]]
+    assert out["after"] == [100, [[True, False]]]
+    assert out["store"][0] is None and out["store"][1] == [{"t": "099990", "date": "2026-11-20", "r": 2}]
 
 
 # ---------------- the screen ----------------

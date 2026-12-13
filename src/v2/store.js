@@ -26,8 +26,10 @@
 //            unless the stock was imported by amount (then it can only be sold all at once, v19.6 A.2) or a stored split left the
 //            holding with part of a share on the sale date (held.js fracHeld, Jack 2026-11-27: the part the company pays out in cash).
 //   divs     [{ t, amount, ccy, date, fx? }] 배당 받았어요 (v19.6a), after tax, in the stock's currency.
-//   history  [{ t, nk, out, cls?, imported?, purchases?, sales?, divs? }] records of a stock taken out of the portfolio
-//            (v19.6 A.3): they need no matching holding, and a later dividend of that stock goes into its entry.
+//   history  [{ t, nk, out, cls?, imported?, purchases?, sales?, divs?, counts? }] records of a stock taken out of the portfolio
+//            (v19.6 A.3): they need no matching holding, and a later dividend of that stock goes into its entry. counts: the share
+//            counts the user typed for that stock (the `counts` part below, all of entry.t), moved with its records (round-1 review
+//            B2: a sale at the typed count stays readable after 빼기 and 팔고 빼기).
 //   limits   { stock?, ind? } the two concentration rules' limits in % (defaults 30 and 35, pf.js), when the user changed them.
 //   splits   [{ t, date, r }] (v19.6a, A.6): the stock splits this portfolio's records are read with (held.js): from date on,
 //            one old share of t is r new ones; records dated before it stay as typed and are read at the new basis. The app
@@ -333,7 +335,13 @@ function historyProblem(hs, today, splits = null, createdAt = null) {
     if (h.reason != null && !isStr(h.reason, 20)) return bad("history", i, h.t, "reason is not a short name");   // v19.7a
     for (const k of ["purchases", "sales", "divs"]) if (h[k] != null && !Array.isArray(h[k])) return bad("history", i, h.t, k + " is not a list");
     if (h.imported != null && !plainObj(h.imported)) return bad("history", i, h.t, "imported is not one row");
-    const recs = { purchases: h.purchases || [], sales: h.sales || [], divs: h.divs || [], imported: h.imported ? [h.imported] : [], splits, createdAt };
+    if (h.counts != null) {
+      const p = countsProblem(h.counts, today, `history[${i + 1}].`);
+      if (p) return p;
+      if (h.counts.some((c) => c.t !== h.t)) return bad("history", i, h.t, "a share count of another stock");
+    }
+    const recs = { purchases: h.purchases || [], sales: h.sales || [], divs: h.divs || [], imported: h.imported ? [h.imported] : [], splits,
+      ...(h.counts != null ? { counts: h.counts } : {}), createdAt };
     const p = recordsProblem(recs, today, (t) => t === h.t, `history[${i + 1}].`);
     if (p) return p;
   }
@@ -369,18 +377,18 @@ function splitsProblem(l, today) {
   return null;
 }
 
-// The share counts the user typed (counts, see the top of this file). A stock the portfolio no longer holds may keep one (as a split);
-// withoutHolding and unionDeck drop it with the holding.
-function countsProblem(l, today) {
-  if (!Array.isArray(l)) return bad("counts", null, null, "not a list");
+// The share counts the user typed (counts, see the top of this file; a history entry's too, prefix "history[i].").
+// withoutHolding and unionDeck move a stock's entries into the history entry they make for it, or drop them with the holding.
+function countsProblem(l, today, prefix = "") {
+  if (!Array.isArray(l)) return bad(prefix + "counts", null, null, "not a list");
   for (let i = 0; i < l.length; i++) {
     const c = l[i];
     if (!plainObj(c) || !okStockCode(c.t) || !okCount(c) || (today && c.at > today) || (c.ts != null && !okTs(c.ts))
       || Object.keys(c).some((k) => !COUNT_KEYS.includes(k))) {
-      return bad("counts", i, c && c.t, "not a share count (code, event day, whole shares from 1, ratio, the day typed not after today)");
+      return bad(prefix + "counts", i, c && c.t, "not a share count (code, event day, whole shares from 1, ratio, the day typed not after today)");
     }
     if (l.slice(0, i).some((y) => y.t === c.t && Math.abs(countDayNo(y.date) - countDayNo(c.date)) <= SAME_SPLIT_DAYS)) {
-      return bad("counts", i, c.t, "two share counts for one event");
+      return bad(prefix + "counts", i, c.t, "two share counts for one event");
     }
   }
   return null;
@@ -913,7 +921,7 @@ export function withoutHolding(data, deckId, t, today = null, ts = null, reason 
   if (!deck || typeof t !== "string" || !deck.holdings.some((h) => h && h.t === t)) return null;
   const of = (list) => (Array.isArray(list) ? list.filter((r) => r && r.t === t) : []);
   const rest = (list) => list.filter((r) => !(r && r.t === t));
-  const sales = of(deck.sales), divs = of(deck.divs);
+  const sales = of(deck.sales), divs = of(deck.divs), counts = of(deck.counts);
   const next = { ...deck, holdings: deck.holdings.filter((h) => h.t !== t), purchases: rest(deck.purchases),
     ...(Array.isArray(deck.confirms) ? { confirms: rest(deck.confirms) } : {}),
     ...(Array.isArray(deck.imported) ? { imported: rest(deck.imported) } : {}),
@@ -929,7 +937,7 @@ export function withoutHolding(data, deckId, t, today = null, ts = null, reason 
     const imp = of(deck.imported)[0];
     const out = isDate(today) ? today : [...sales, ...divs].reduce((a, r) => (r.date > a ? r.date : a), "0000-00-00");
     next.history = [...(Array.isArray(deck.history) ? deck.history : []), { t, nk: h.nk, out, ...(isDate(today) ? { ts: okTs(ts) ? ts : Date.now() } : {}), ...(h.cls ? { cls: h.cls } : {}),
-      ...(imp ? { imported: imp } : {}), purchases: of(deck.purchases), sales, divs, ...(isStr(reason, 20) ? { reason } : {}) }];
+      ...(imp ? { imported: imp } : {}), purchases: of(deck.purchases), sales, divs, ...(counts.length ? { counts } : {}), ...(isStr(reason, 20) ? { reason } : {}) }];
   }
   return { ...data, decks: data.decks.map((d) => (d.id === deckId ? next : d)) };
 }
@@ -937,8 +945,8 @@ export function withoutHolding(data, deckId, t, today = null, ts = null, reason 
 // The share-count follow-up (jack_1213 section 5): the store with one typed count saved for a holding of one portfolio (entry: held.js
 // typedRatio's, { t, date, n, r, at }; it replaces the stock's entry for the same event), or (entry null) with that event's entry taken
 // out (date: the event's day). Pure: the caller saves it. null when the deck, the holding or the result is not valid (nothing saved,
-// said in the console).
-export function withCount(data, deckId, t, date, entry, today, ts = null) {
+// said in the console unless quiet: the caller then tries another way and says what it did, sharecount.countSave).
+export function withCount(data, deckId, t, date, entry, today, ts = null, quiet = false) {
   const deck = data && Array.isArray(data.decks) ? data.decks.find((d) => d && d.id === deckId) : null;
   if (!deck || typeof t !== "string" || typeof date !== "string" || !deck.holdings.some((h) => h && h.t === t)) return null;
   const near = (c) => plainObj(c) && c.t === t && isDate(c.date) && Math.abs(countDayNo(c.date) - countDayNo(date)) <= SAME_SPLIT_DAYS;
@@ -947,7 +955,7 @@ export function withCount(data, deckId, t, date, entry, today, ts = null) {
   const { counts: _c, ...plain } = deck;
   const next = counts.length ? { ...plain, counts } : plain;
   const p = deckProblem(next, today);
-  if (p) { console.warn("[v2] share count not saved: " + problemText(next, p)); return null; }
+  if (p) { if (!quiet) console.warn("[v2] share count not saved: " + problemText(next, p)); return null; }
   return { ...data, decks: data.decks.map((d) => (d.id === deckId ? next : d)) };
 }
 
@@ -1292,15 +1300,15 @@ function unionDeck(cur, other) {
     // its own records go with it, as 빼기 does (withoutHolding): with a sale or dividend still in the lists (one copy had
     // them, the other took the stock out), they move into a history entry, so nothing is dropped and the merge stays valid
     const of = (k) => (Array.isArray(out[k]) ? out[k].filter((x) => plainObj(x) && x.t === r.t) : []);
-    const sales = of("sales"), divs = of("divs");
+    const sales = of("sales"), divs = of("divs"), counts = of("counts");
     if (sales.length || divs.length) {
       const imp = of("imported")[0];
       out.history = [...(Array.isArray(out.history) ? out.history : []), { t: r.t, nk: h.nk, out: r.at, ts: r.ts, ...(h.cls ? { cls: h.cls } : {}),
-        ...(imp ? { imported: imp } : {}), purchases: of("purchases"), sales, divs }];
+        ...(imp ? { imported: imp } : {}), purchases: of("purchases"), sales, divs, ...(counts.length ? { counts } : {}) }];
     }
     for (const k of ["purchases", "imported", "confirms", "sales", "divs"]) if (Array.isArray(out[k])) out[k] = out[k].filter((x) => !(plainObj(x) && x.t === r.t));
   }
-  // a typed share count goes with its holding (as withoutHolding)
+  // a typed share count goes with its holding (as withoutHolding: into the history entry made just above, else away)
   if (Array.isArray(out.counts)) {
     out.counts = out.counts.filter((c) => plainObj(c) && out.holdings.some((h) => h.t === c.t));
     if (!out.counts.length) delete out.counts;

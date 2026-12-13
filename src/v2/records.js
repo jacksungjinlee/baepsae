@@ -364,7 +364,7 @@ export function withoutRecord(data, deckId, item, today) {
     if (!l) return { ok: false, why: "gone" };
     const ne = { ...e, [item.list]: l };
     if (belowZero({ imported: ne.imported ? [ne.imported] : [], purchases: ne.purchases || [], sales: ne.sales || [], splits: deck.splits,
-      [VIEW_SPLITS]: deck[VIEW_SPLITS], createdAt: deck.createdAt })) return { ok: false, why: "below" };
+      [VIEW_SPLITS]: deck[VIEW_SPLITS], ...(Array.isArray(ne.counts) ? { counts: ne.counts } : {}), createdAt: deck.createdAt })) return { ok: false, why: "below" };
     next = { ...deck, history: deck.history.map((x, j) => (j === item.entry ? ne : x)) };
   }
   const p = deckProblem(stripView(next), today);

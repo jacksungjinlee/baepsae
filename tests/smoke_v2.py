@@ -3386,17 +3386,19 @@ def scene_sp_old(R, files, width, hold=False):
 
 
 SC_MAN = ("005380", "현대차", "2026-10-21")     # 사람이 확인하는 사건 (hold 'manual': 인적분할 · 유상감자일 수 있어요) — 지어낸 날짜
+SC_IMP = ("000660", "SK하이닉스", "2026-10-22")  # 넣은 포트폴리오에만 있는 종목의 확인을 기다리는 사건 (hold 'wait') — 지어낸 날짜
 
 
 def sc_files(files, split=None):
-    """지금 가진 주식 수를 알려 주세요 (Jack, 12-13 정리 5번): 기아(000270)에 DART 확인을 기다리는 분할 후보 한 건 (splitsKr.hold 'wait',
-    SP_DAY) 과 현대차에 사람이 확인하는 사건 한 건 (manual). split: 그 사건을 DART 가 확인한 뒤의 파일 (기아의 hold 는 없고 data.json
-    splits 에 [기아, SP_DAY, split] 한 줄 · 현대차의 manual 은 그대로). 특정 종목의 실제 데이터에 기대지 않아요 (시험 데이터에 지어낸 사건)."""
+    """지금 가진 주식 수를 알려 주세요 (Jack, 12-13 정리 5번): 기아(000270)와 SK하이닉스(000660)에 DART 확인을 기다리는 분할 후보 한 건씩
+    (splitsKr.hold 'wait', SP_DAY · SC_IMP) 과 현대차에 사람이 확인하는 사건 한 건 (manual). split: 기아의 사건을 DART 가 확인한 뒤의 파일
+    (기아의 hold 는 없고 data.json splits 에 [기아, SP_DAY, split] 한 줄 · 하이닉스의 wait 와 현대차의 manual 은 그대로). 특정 종목의 실제
+    데이터에 기대지 않아요 (시험 데이터에 지어낸 사건)."""
     f = clone(files)
     for x in f["data.json"]["stocks"] + f["corp.json"]["companies"]:
-        if x.get("t") in (SP_T, SC_MAN[0]):
+        if x.get("t") in (SP_T, SC_MAN[0], SC_IMP[0]):
             assert "spNo" not in x, x
-    hold = ([] if split else [[SP_T, SP_DAY, "wait"]]) + [[SC_MAN[0], SC_MAN[2], "manual"]]
+    hold = ([] if split else [[SP_T, SP_DAY, "wait"]]) + [[SC_IMP[0], SC_IMP[2], "wait"], [SC_MAN[0], SC_MAN[2], "manual"]]
     f["data.json"]["splitsKr"] = {"v": 2, "nofile": [], "nofileN": 0, "runNew": [], "hold": hold}
     if split:
         f["data.json"]["splits"] = list(f["data.json"].get("splits") or []) + [[SP_T, SP_DAY, split]]
@@ -3404,7 +3406,8 @@ def sc_files(files, split=None):
 
 
 def sc_store(files, counts=None):
-    """그 사건 전에 산 기아 1주 (10만원) 와 삼성전자 2주 · 넣은 포트폴리오 (만든 날이 그 사건 전, 기아 3주) · 그 전에 산 현대차 (manual).
+    """그 사건 전에 산 기아 1주 (10만원) 와 삼성전자 2주 · 넣은 포트폴리오 (만든 날이 그 사건 전, SK하이닉스 3주: 다른 포트폴리오가 기아를
+    가지면 증권사 앱의 수가 둘을 합한 수라 묻지 않아요 — #244 1차 리뷰 S5) · 그 전에 산 현대차 (manual).
     counts: 만든 포트폴리오에 적어 둔 주식 수 (store.js counts)."""
     by = {x["t"]: x for x in files["data.json"]["stocks"]}
     sam = round(by["005930"]["price"])
@@ -3413,8 +3416,8 @@ def sc_store(files, counts=None):
         ask["counts"] = counts
     man_ = _deck("dman", "사람 확인 포트폴리오", [(*SAMSUNG, 0.5, [], 1, sam), (SC_MAN[0], SC_MAN[1], 0.5, [], 1, 280000)])
     imp = {"id": "daski", "name": "넣은 주식 수 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
-           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": SP_T, "nk": SP_NK, "cls": "kr"}], "purchases": [],
-           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": SP_T, "nk": SP_NK, "ccy": "KRW", "qty": 3}]}
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": SC_IMP[0], "nk": SC_IMP[1], "cls": "kr"}], "purchases": [],
+           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": SC_IMP[0], "nk": SC_IMP[1], "ccy": "KRW", "qty": 3}]}
     return {"v": 2, "decks": [ask, man_, imp]}
 
 
@@ -3462,8 +3465,10 @@ def scene_share_count(R, files, width):
         assert card.locator('[data-ui-v2="share-ask-later"]').inner_text() == A["askLater"]
         assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_built           # 적기 전: 빼고 계산한 줄 그대로
         assert d.locator('[data-ui-v2="share-after"]').count() == 0
-        i = deck(page, "daski")                                                              # 넣은 포트폴리오에도 같은 카드
-        i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="share-ask"]').wait_for(state="visible")
+        i = deck(page, "daski")                                                              # 넣은 포트폴리오에도 같은 카드 (하이닉스)
+        ic = i.locator(f'[data-pf-holding="{SC_IMP[0]}"] [data-ui-v2="share-ask"]')
+        ic.wait_for(state="visible")
+        assert ic.locator('[data-ui-v2="share-ask-body"]').inner_text() == fillp(A["askBody"], date=fillp(C["app"]["md"], m=int(SC_IMP[2][5:7]), d=int(SC_IMP[2][8:10])))
         m = deck(page, "dman")                                                               # 사람이 확인하는 사건: 묻지 않아요
         assert m.locator('[data-ui-v2="sp-no-line"]').inner_text() == fillp(SP_LEFT, n=1, names=f"{SC_MAN[1]} 28만원")
         assert m.locator('[data-ui-v2="share-ask"], [data-ui-v2="share-ask-open"]').count() == 0
@@ -3471,7 +3476,7 @@ def scene_share_count(R, files, width):
         floor_ok(page, f"{S} 카드")
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "포트폴리오: 확인을 기다리는 분할 전에 산 기아 줄에 Jack 의 카드 (제목 · 날짜 넣은 본문 · 칸 · 두 단추) · 넣은 포트폴리오에도 · 사람이 확인하는 사건 (manual) 은 묻지 않아요", portfolio)
+    R.check(page, S, "포트폴리오: 확인을 기다리는 분할 전에 산 기아 줄에 Jack 의 카드 (제목 · 날짜 넣은 본문 · 칸 · 두 단추) · 넣은 포트폴리오의 하이닉스에도 · 사람이 확인하는 사건 (manual) 은 묻지 않아요", portfolio)
 
     def wrong():
         card = deck(page, "dask").locator('[data-ui-v2="share-ask"]')
@@ -3521,8 +3526,10 @@ def scene_share_count(R, files, width):
         card = d.locator('[data-ui-v2="share-ask"]')
         card.wait_for(state="visible")
         assert card.get_attribute("data-kind") == "entered" and card.locator("input").input_value() == "5"
-        card.locator('[data-ui-v2="share-ask-later"]').click()
+        page.wait_for_function("() => !!document.activeElement && document.activeElement.tagName === 'INPUT' && !!document.activeElement.closest('[data-ui-v2=\"share-ask\"]')")
+        card.locator('[data-ui-v2="share-ask-later"]').click()                               # 단추로 연 카드: 칸에 포커스 · 닫으면 단추로
         card.wait_for(state="detached")
+        page.wait_for_function("() => !!document.activeElement && !!document.activeElement.querySelector('[data-ui-v2=\"share-ask-open\"]')")
         if C["home"]["held"]:                                                                # 홈의 가진 종목 줄에도 그 줄
             go(page, "home")
             at(page, "home")
@@ -3538,13 +3545,12 @@ def scene_share_count(R, files, width):
         r.wait_for(state="visible")
         assert r.locator('[data-ui-v2="share-after"]').inner_text() == fillp(A["after"], n="5")
         assert r.locator('[data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"]').count() == 0 and r.locator('[data-ui-v2="co-held-value"]').count() == 1
-        i = page.locator('[data-ui-v2="co-held-row"][data-deck-id="daski"]')                   # 아직 적지 않은 포트폴리오: 빼고 계산한 줄 그대로
-        assert i.locator('[data-ui-v2="sp-no-held"]').count() == 1 and i.locator('[data-ui-v2="share-after"]').count() == 0
+        assert page.locator('[data-ui-v2="co-held-row"][data-deck-id="daski"]').count() == 0
         assert page.locator('[data-ui-v2="share-ask"]').count() == 0
         floor_ok(page, f"{S} 회사 페이지")
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "다시 열어도: 5주 그대로 (카드는 단추로만 · 칸에 5) · 홈의 가진 종목 줄과 회사 페이지의 내 포트폴리오 줄에도 그 줄", again)
+    R.check(page, S, "다시 열어도: 5주 그대로 (카드는 단추로만 · 칸에 5 · 포커스는 칸에, 닫으면 단추로) · 홈의 가진 종목 줄과 회사 페이지의 내 포트폴리오 줄에도 그 줄", again)
 
     def later():
         go(page, "portfolio")
@@ -3602,8 +3608,9 @@ def scene_share_count(R, files, width):
             assert d.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-dash"], [data-ui-v2="weights-paused"]').count() == 0
             assert d.locator('[data-ui-v2="deck-value"]').inner_text() == man(2 * sam + 5 * kia)
             assert d.locator('[data-ui-v2="weight"]').count() == 2
-            i = deck(page, "daski")                                                          # 넣은 포트폴리오: 확인된 비율로 (묻지 않아요)
-            assert i.locator('[data-ui-v2="share-ask"], [data-ui-v2="share-ask-open"], [data-ui-v2="sp-no-line"]').count() == 0
+            i = deck(page, "daski")                                                          # 넣은 포트폴리오: 하이닉스의 질문은 그대로
+            i.locator(f'[data-pf-holding="{SC_IMP[0]}"] [data-ui-v2="share-ask"]').wait_for(state="visible")
+            assert i.locator(f'[data-pf-holding="{SP_T}"]').count() == 0 and i.locator('[data-ui-v2="sp-no-line"]').count() == 1
             assert deck(page, "dman").locator('[data-ui-v2="sp-no-line"]').count() == 1
             floor_ok(page, f"{S} 확인 ×{ratio}")
             no_hscroll(page, width)
@@ -3626,14 +3633,14 @@ def scene_share_count(R, files, width):
             floor_ok(page, f"{S} 다른 수 카드")
             R.collect(page)
             card.locator("input").fill("2")
-            card.locator('[data-ui-v2="share-ask-save"]').click()
+            card.locator("input").press("Enter")                                             # Enter 로도 저장
             card.wait_for(state="detached")
             assert d.locator('[data-ui-v2="share-after"], [data-ui-v2="share-differ"], [data-ui-v2="share-ask-open"]').count() == 0
             assert d.locator('[data-ui-v2="deck-value"]').inner_text() == man(2 * sam + 2 * kia)
             assert sc_counts(page, "dask") is None
             no_hscroll(page, width)
             R.collect(page)
-        R.check(page, S, "다른 수일 때 단추로 카드를 열면 본문이 '서로 달라요' 줄 · 칸에 5 · 확인한 수(2)를 적으면 적은 수는 빠지고 2주로", fix)
+        R.check(page, S, "다른 수일 때 단추로 카드를 열면 본문이 '서로 달라요' 줄 · 칸에 5 · 확인한 수(2)를 적고 Enter 면 적은 수는 빠지고 2주로", fix)
         ctx.close()
         srv.shutdown()
 

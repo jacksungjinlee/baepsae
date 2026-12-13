@@ -9,7 +9,7 @@
 // the value, 비중, 수익 and the 코스피 comparison. It is used only until DART confirms the change: then data.json's split applies when it
 // gives the same whole share count (the entry is taken out, lots.js withoutAgreedCounts), and otherwise the holding says the two differ
 // and keeps the typed count until the user types one that agrees.
-import { countsState, typedRatio } from "./held.js";
+import { countsState, typedRatio, heldUnits, splitAfter } from "./held.js";
 import { spHeldDays, spAskDay, spSet } from "./spheld.js";
 import { recordSets } from "./lots.js";
 import { withCount } from "./store.js";
@@ -24,16 +24,24 @@ export function parseCount(text) {
   return Number.isSafeInteger(n) ? n : null;
 }
 
-// What a holding of t in this portfolio shows (deck: as the screens read it, with data.json's splits; ctx: rules.js todayCtx):
+// What a holding of t in this portfolio shows (deck: as the screens read it, with data.json's splits; ctx: rules.js todayCtx; decks: every
+// portfolio of the store, as the screens read them):
 //   { kind: "ask", day }                      the question (the day {date} names), when no typed count stands for that day yet
 //   { kind: "entered", day, n }               a typed count is in use and the holding counts with it: the after-entry line
 //   { kind: "differ", day, n, dartN }         the same, and DART has since confirmed the change with another whole share count
-//                                             (dartN): the mismatch line too
+//                                             (dartN: held.js decide's dartShown): the mismatch line too
 //   null                                      none of these (a US stock, a stock not in today's data, or a holding left out for a
 //                                             day the question does not fit: it keeps today's line)
-// A history entry of the stock (its records moved there by 빼기) that held shares over the day keeps the stock out of 내 수익 and the
-// 코스피 comparison whatever is typed (track.spOut), so the question is not asked then.
-export function countView(deck, t, ctx) {
+// The question is not asked (the holding keeps today's line) when:
+//   - a history entry of the stock (its records moved there by 빼기) held shares over the day without a typed count for it: it keeps
+//     the stock out of 내 수익 and the 코스피 comparison whatever is typed here (track.spOut);
+//   - the holding is sold out (round-1 review S6: the true answer, 0, is not a count the question takes);
+//   - another portfolio holds the stock now (round-1 review S5, a choice for Jack: the broker app shows one total for every portfolio,
+//     so the count typed here would hold the other portfolio's shares too);
+//   - a split of the stock is dated more than SAME_SPLIT_DAYS days after the day (held.splitAfter: the count would hold that second
+//     event too).
+// decks null (홈 and the company page, which show the lines only): the question is never asked.
+export function countView(deck, t, ctx, decks = null) {
   const s = deck && ctx && ctx.byT ? ctx.byT.get(t) : null;
   if (!s || s.cls !== "kr" || typeof t !== "string") return null;
   const co = ctx.coByT ? ctx.coByT.get(t) || null : null;
@@ -42,19 +50,25 @@ export function countView(deck, t, ctx) {
     if (!Array.isArray(deck.counts) || !deck.counts.some((c) => c && c.t === t)) return null;
     const mine = countsState(deck).filter((x) => x.use && x.c.t === t);
     if (!mine.length) return null;
-    const differ = mine.find((x) => x.dart && x.dartN != null && x.dartN !== x.c.n);
+    const differ = mine.find((x) => x.dart && x.dartN != null && x.typedN != null && x.dartN !== x.typedN);
     const e = differ || mine[mine.length - 1];
-    return differ ? { kind: "differ", day: e.c.date, n: e.c.n, dartN: e.dartN } : { kind: "entered", day: e.c.date, n: e.c.n };
+    return differ ? { kind: "differ", day: e.c.date, n: e.c.n, dartN: e.dartShown } : { kind: "entered", day: e.c.date, n: e.c.n };
   }
+  if (!Array.isArray(decks)) return null;
   const day = spAskDay(deck, t, s, co, ctx.pxDate);
   if (!day) return null;
+  if (!((heldUnits(deck).get(t) || 0) >= 0.5)) return null;
+  if (decks.some((d) => d && d.id !== deck.id && (heldUnits(d).get(t) || 0) >= 0.5)) return null;
+  if (splitAfter(deck, t, day)) return null;
   if (recordSets(deck).some((set) => set.history && set.t === t && spSet(set, ctx))) return null;
   return { kind: "ask", day };
 }
 
 // Saving what was typed: data the store as the screens read it, text the field's text, today the KST date, ts the time (ms).
-// -> { next (the store to save), n, agree (DART's split already gives n: the entry is taken out, not saved), entry (what is saved, or
-//   null) } or { err }:
+// -> { next (the store to save), n, agree (DART's split already gives n), entry (held.js typedRatio's), kept (the entry is saved: always
+//   when not agree; when agree, only if the store would not read back without it, round-1 review B3: a sale at the typed count the
+//   stored records cannot read without it. The screens then read DART's split, which gives the same count, and lots.js
+//   withoutAgreedCounts takes the entry out once data.json's split is stored) } or { err }:
 //   "min" not a whole number of 1 or more (the spec's line: 주식 수는 1주 이상으로 적어 주세요.) ·
 //   "fit" a number the records cannot take (held.js typedRatio: no more than the shares recorded on or after the day, a ratio out of
 //   range, a later sale then below 0, ...) or a store that would not read back (store.withCount)
@@ -67,17 +81,29 @@ export function countSave(data, deckId, t, day, text, today, ts = null) {
   if (r.why) {
     console.warn(`[v2] ${deckId}: share count of ${t} for ${day} not saved (${r.why === "n" ? "not a whole number from 1" : r.why === "below"
       ? "not more than the shares recorded on or after that day" : r.why === "range" ? "the ratio it gives is out of range" : r.why === "sold"
-      ? "a later sale would then go below 0" : r.why === "none" ? "nothing held over that day" : r.why}): ${n}`);
+      ? "a later sale would then go below 0" : r.why === "none" ? "nothing held over that day" : r.why === "split"
+      ? "a split of the stock is dated after that event" : r.why}): ${n}`);
     return { err: "fit" };
   }
-  const next = withCount(data, deckId, t, day, r.agree ? null : r.entry, today, ts);
-  if (!next) return { err: "fit" };
-  return { next, n, agree: !!r.agree, entry: r.agree ? null : r.entry };
+  const put = (cur) => {
+    if (!r.agree) { const x = withCount(cur, deckId, t, day, r.entry, today, ts); return x ? { x, kept: true } : null; }
+    const x = withCount(cur, deckId, t, day, null, today, ts, true);
+    if (x) return { x, kept: false };
+    const y = withCount(cur, deckId, t, day, r.entry, today, ts);
+    return y ? { x: y, kept: true } : null;
+  };
+  const got = put(data);
+  if (!got) return { err: "fit" };
+  return { next: got.x, n, agree: !!r.agree, entry: r.entry, kept: got.kept };
 }
 // The same answer put on the records as they are when the save applies (app.jsx setStoreData's function form: the stored records,
 // without data.json's splits): the ratio stays the one worked out on the screen's reading (countSave, with data.json's splits of the
-// stock's earlier events). null: nothing to save (said by store.withCount).
-export const countApply = (cur, deckId, t, day, saved, today, ts = null) => withCount(cur, deckId, t, day, saved.entry, today, ts);
+// stock's earlier events). An answer that agrees with DART takes the entry out, or keeps it when the records would not read back without
+// it (as countSave). null: nothing to save (said by store.withCount).
+export function countApply(cur, deckId, t, day, saved, today, ts = null) {
+  if (!saved.agree) return withCount(cur, deckId, t, day, saved.entry, today, ts);
+  return withCount(cur, deckId, t, day, null, today, ts, true) || withCount(cur, deckId, t, day, saved.entry, today, ts);
+}
 
 // 나중에 할게요: the question is not opened by itself again for that portfolio, stock and day on this device (it stays one tap away,
 // sharecount.jsx). Kept beside the records (store key + ".later": { "deckId|t|day": date }), never in the records or a records file;
