@@ -713,3 +713,26 @@ def test_an_unreadable_split_seed_keeps_todays_odd_entries_beside_the_carried_sp
     assert odd_of(sk["hold"]) == want_odd
     assert [x for x in sk["hold"] if x[2] in F.KR_HOLD_SEED] == split_side
     assert sk["hold"] == h1
+
+
+# ── 7. 코넥스 → 코스닥 이전상장 일곱 (wait · out 으로 남았던 것 · KR_HOLD_NO_EFFECT · Jack 2026-12-13 답: 12-10 질문 13 yes) ─────────────────
+
+KONEX7 = {("063760", "2017-04-06"): 800000, ("123010", "2016-07-20"): 700000, ("186230", "2019-08-07"): 700000, ("197140", "2018-09-07"): 360000,
+          ("225220", "2020-07-24"): 800000, ("277880", "2020-07-22"): 1385000, ("393210", "2023-04-27"): 860000}
+
+
+def test_the_seven_konex_moves_waiting_for_dart_leave_the_list(log):
+    """분할 시드 후보로 DART 확인을 기다리던 (wait) 코넥스 → 코스닥 이전상장 일곱: 공모 신주는 새 투자자의 것이라 주주의 주식 수는 그대로예요 (DART
+    유상증자결정 [기재정정] · 증권발행실적보고서 · 코넥스 상장폐지결정). 표의 주식 수는 분할 시드의 줄과 같고 공모 수가 늘어난 주식의 90% 넘게 · 그 이하.
+    목록에서 빠져요 (noeffect) · 같은 종목의 다른 날 wait 줄 (123010 의 셋) 은 남아요."""
+    seed = {(c["t"], c["d"]): c for c in F.load_kr_split_seed()}
+    for k, n in KONEX7.items():
+        sa, sb, n2, why = F.KR_HOLD_NO_EFFECT[k]
+        assert (seed[k]["sa"], seed[k]["sb"]) == (sa, sb) and n2 == n and F.kr_hold_no_effect_ok(sa, sb, n), k
+        assert "코넥스 → 코스닥 이전상장" in why and "유상증자결정 [기재정정]" in why and "증권발행실적보고서" in why and "상장폐지결정" in why, k
+    assert set(KONEX7) <= F.kr_hold_no_effect()[0]
+    cands = [seed[k] for k in KONEX7] + [c for c in seed.values() if c["t"] == "123010" and c["d"] != "2016-07-20"]
+    _rows, info = F.kr_splits_fields(None, K.kr_rows(*{t for t, _ in KONEX7}), [], None, TODAY, seed=cands, px_date=PX, bseed=[])
+    left = [x for x in info["hold"] if x[2] == "wait"]
+    assert not [x for x in left if (x[0], x[1]) in KONEX7] and [x[0] for x in left] == ["123010"] * (len(cands) - 7)
+    assert log.has("보유 종목 빼기 목록", "noeffect 7")

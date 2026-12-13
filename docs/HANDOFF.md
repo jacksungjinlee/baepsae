@@ -13,6 +13,26 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**Nine Korean share events cleared from the left-out lists (branch `claude/kr-hold-clear-mistakes`, 2026-12-13; pipeline tables +
+tests + RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: yes to the 12-09 question 7 and
+the 12-10 questions 13 and 14):** each one is an event where every holder kept the same share count, so a 2.0 holding bought before
+it was left out by mistake. (1) The seven KONEX→KOSDAQ moves with a public offering the 12-09 audit found still waiting for DART join
+`KR_HOLD_NO_EFFECT` (13 entries; each checked by `kr_hold_no_effect_ok` against the seed's share counts): 063760 이엘피 2017-04-06,
+123010 MSDI 2016-07-20, 186230 그린플러스 2019-08-07, 197140 디지캡 2018-09-07, 225220 제놀루션 2020-07-24, 277880 티에스아이
+2020-07-22, 393210 토마토시스템 2023-04-27. (2) 005070 코스모신소재 2018-05-16 (one board's 5:1 주식병합 and 1:5 주식분할, both listed
+on 05-16) and 156100 엘앤케이바이오 2016-11-30 (a KONEX move with an offering; it was in `nofile`) are `SPLIT_OVERRIDES` rows with
+ratio `None` and the DART receipts in the note: never asked of DART, never a row, out of `nofile` and the hold list (`fixed`).
+Rebuilt offline from the 12-12 publish (pxDate 12-11): `hold` 569 → 561 (exactly those 8), `nofile` 10 → 9 (156100), `wait` 308 → 306,
+no stock entry differs; through 2.0's modules, 10 shares bought the day before each event now count (e.g. 005070 345,000원) instead
+of the left-out line. **Still left out:** 엘앤케이바이오 holdings bought before 2020-05-06, by #232's `odd` line `unclear` for that
+day; DART shows that rise was converted preferred shares (holders' counts unchanged), so it is a false positive too, reported to Jack.
+Tests: `tests/test_kr_split_hold.py` pins 13 no-effect entries (was 6, approved), uses 036630 세종텔레콤 2022-05-25 as its "stays on
+the list" example instead of 005070 (approved) and checks the two override rows through the pipeline; `tests/test_kr_hold_odd.py`
+checks the seven; `tests/test_kr_split_hand_checked.py` keeps four left-out events (156100 moved to `CLEARED`);
+`tests/test_v196a_fxhist_splits.py`'s override pin lists the two new rows. **Next:** clear 156100 2020-05-06 if Jack says yes; the
+first publish after the merge warns once in "공시로 확인하지 못한 분할 기록 이어짐 (경고만)" ("까닭 없이 사라진 줄 1: 156100 2016-11-30";
+that row counts only `splits` rows as a reason; offline gate on the rebuild: the same 2 offline-only FAILs as `main`, this one new WARN).
+
 **Korean share events on no list leave holdings out too (`odd`, #232, merged 2026-12-13 on Jack's answer 11 of 12-13; PR 1 of 2;
 pipeline + seed + tool + tests + one new warn-only gate row + RUNBOOK, no screen, wording or gate-threshold change; live from the next
 publish):** a read-only scan of Daum's unadjusted daily rows for every stock on the 12-09 publish (2016-01-01 to 2026-12-08) found 131
