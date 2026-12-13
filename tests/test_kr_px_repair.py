@@ -85,9 +85,10 @@ def test_switch_is_on_with_jacks_two_lines():
     """KR_PX_REPAIR_ON 은 켜져 있어요 (#182 켜는 PR): 고친 과거 주가로 만든 숫자는 화면이 그 까닭을 한 줄로 말해요 (CLAUDE.md "Every adjusted …
     number says what happened and why"). 그 두 줄 (주식 수 사건 · 무상증자) 은 Jack 이 승인한 문구 그대로 2.0 (src/copy/v2.js co.pxAdj) 과
     예전 뱁새 (src/fixnote.jsx FIX_PX_ADJ_SHARE · FIX_PX_ADJ_BONUS) 에 있어요 (Jack, 2026-12-13: 그의 두 줄 · 이 핀 · 되돌리기 계획). 켠 발행
-    뒤에 한 번에 끄면 고친 종목이 한꺼번에 다시 숨겨져 '새로 생긴 과거 주가 기록 오류 종목 수' 줄 (10종목) 이 발행을 막아요: 그날 안에 고칠
-    수 있으면 표의 사건을 하루에 5종목 이하씩 빼고, 그날 고치지 못하고 가격이 틀리면 그 종목을 바로 표에서 빼요 (한 실행에 9종목 이하 · 관문을
-    건드리지 않는 '평소처럼 되돌리기' · RUNBOOK "Revert or fix forward?")."""
+    뒤에 한 번에 끄면 고친 종목이 한꺼번에 다시 숨겨져 '새로 생긴 과거 주가 기록 오류 종목 수' 줄 (10종목) 이 발행을 막아요: 표에서 빼는 것은
+    성공한 발행 한 번에 7종목 이하, 그날 고치지 못하고 가격이 틀리면 그 종목을 바로 표에서 빼요 (관문을 건드리지 않는 '평소처럼 되돌리기'),
+    스위치를 끄는 것은 표가 비고 pxAdj 없는 발행이 성공한 뒤에만. 그때 이 핀을 바꾸는 것은 Jack 의 답 (2026-12-14 물음) 이 있어야 해요
+    (RUNBOOK "Revert or fix forward?")."""
     from copytrace import chat_approved, copy_strings
     assert F.KR_PX_REPAIR_ON is True
     ok = chat_approved()
