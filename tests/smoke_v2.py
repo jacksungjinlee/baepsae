@@ -3272,13 +3272,15 @@ def scene_sp_held(R, files, width):
 SP_OLD_DAY = "2019-05-07"          # 시험 데이터의 기아에 시계열보다 옛, 표시(spNo) 없는 '공시로 확인하지 못한 분할' 한 건 (지어낸 날짜 · #213 후속)
 
 
-def sp_old_files(files):
-    """기아(000270)에 spNo 는 달지 않고 data.json splitsKr.nofile 에만 옛 사건 한 줄 (파이프라인이 시계열 앞의 사건에 그렇게 실어요)."""
+def sp_old_files(files, hold=False):
+    """기아(000270)에 spNo 는 달지 않고 data.json splitsKr.nofile 에만 옛 사건 한 줄 (파이프라인이 시계열 앞의 사건에 그렇게 실어요).
+    hold (보유 종목 빼기 목록 · 2026-12-08): 그 사건이 nofile 이 아니라 splitsKr.hold 에만 (DART 확인을 기다리는 분할 후보 — 2.0 은 nofile 과 똑같이 빼요)."""
     f = clone(files)
     for x in f["data.json"]["stocks"] + f["corp.json"]["companies"]:
         if x.get("t") == SP_T:
             assert "spNo" not in x, x
-    f["data.json"]["splitsKr"] = {"v": 2, "nofile": [[SP_T, SP_OLD_DAY, 5.0, "gone"]], "nofileN": 1, "runNew": []}
+    f["data.json"]["splitsKr"] = ({"v": 2, "nofile": [], "nofileN": 0, "runNew": [], "hold": [[SP_T, SP_OLD_DAY, "wait"]]} if hold else
+                                  {"v": 2, "nofile": [[SP_T, SP_OLD_DAY, 5.0, "gone"]], "nofileN": 1, "runNew": []})
     return f
 
 
@@ -3299,12 +3301,13 @@ def sp_old_store(files):
     return {"v": 2, "decks": [old, new, imp]}, 2 * by["005930"]["price"]
 
 
-def scene_sp_old(R, files, width):
+def scene_sp_old(R, files, width, hold=False):
     """#213 후속: 표시(spNo)가 없는 옛 '공시로 확인하지 못한 분할' (data.json splitsKr.nofile 에만) 전에 산 보유 종목도 #213 과 똑같이 — 포트폴리오 두
     종류 · 홈: 그 줄에 "–" 와 그 밑에 Jack 의 줄, 합계에서 빼고 #213 의 새 줄, 비중 멈춤과 그 줄의 포트폴리오에서 빼기. 그날 산 포트폴리오는 그대로.
-    목록이 없는 파일 (시험 데이터 그대로): 같은 저장본이 예전처럼 세어지고 (비울 종목을 몰라요) console 에 한 번 말해요. 새 문구 없음."""
-    S = f"옛 분할 전 보유 {width}"
-    f = sp_old_files(files)
+    목록이 없는 파일 (시험 데이터 그대로): 같은 저장본이 예전처럼 세어지고 (비울 종목을 몰라요) console 에 한 번 말해요. 새 문구 없음.
+    hold (2026-12-08): 같은 사건이 splitsKr.hold 에만 있어도 화면이 똑같아요 (보유 종목 빼기 목록 · 목록이 없는 파일 몫은 nofile 쪽에서 봤어요)."""
+    S = f"옛 분할 전 보유{' (hold)' if hold else ''} {width}"
+    f = sp_old_files(files, hold=hold)
     store, value = sp_old_store(files)
     left_built = fillp(SP_LEFT, n=1, names=f"{SP_NK} 10만원")
     left_imp = fillp(SP_LEFT, n=1, names=SP_NK)
@@ -3358,6 +3361,8 @@ def scene_sp_old(R, files, width):
     ctx.close()
     srv.shutdown()
 
+    if hold:
+        return
     # 목록이 없는 파일 (시험 데이터 그대로 · 옛 파일): 같은 저장본이 예전처럼 세어지고 console 에 한 번 말해요 (멈추지 않아요).
     # 읽을 때마다 한 번이라 (resolveLoad), 처음 연 페이지의 읽기가 끝난 뒤에 듣기 시작해요 (그 줄이 다시 읽은 페이지 몫에 섞이지 않게).
     srv, ctx, page, _ = R.open(build_site(files), width, init=init)
@@ -18031,6 +18036,7 @@ def main():
                       lambda: scene_missing(R, files, width), lambda: scene_no_holding(R, files, width),
                       lambda: scene_sp_held(R, files, width),         # #186 후속 (Jack 2026-12-03 답 9): 공시로 확인하지 못한 분할 전에 산 보유 종목
                       lambda: scene_sp_old(R, files, width),          # #213 후속: 표시 없는 옛 분할 (splitsKr.nofile) 전에 산 보유 종목도
+                      lambda: scene_sp_old(R, files, width, hold=True),  # 2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold) 의 사건 전에 산 보유 종목도
                       lambda: scene_v191b(R, files, width),           # v19.1b: divCheck 가 있는 파일 (분할 확인 배당 · 베타 범위 · 2022년 범위)
                       lambda: scene_own_dates(R, files, width),       # v19.1c: 미국 종목의 자기 가격 날짜 (pxd)
                       lambda: scene_stale_after(R, files, width),     # v19.1c: 늦음 경고 시각 (staleAfter)
