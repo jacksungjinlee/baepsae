@@ -137,8 +137,9 @@ VISUAL = r"""(exempt) => {
       && k[0].dataset.layer === 'fill' && k[1].dataset.layer === 'line' && !svg.querySelector('[stroke]') && !svg.hasAttribute('stroke');
     out.icons.push([svg.dataset.icon, ok, k[0] ? k[0].getAttribute('fill') : '', k[1] ? k[1].getAttribute('fill') : '']);
     // v19.6d: the colours actually painted (the page's colour sheet paints the two layers for the screen mode in use). Jack
-    // (2026-12-13): an icon on a light face ([data-light-face], tokens.js LIGHT_FACE) keeps the light table in both modes.
-    if (k.length === 2 && shown(svg)) out.painted.push([svg.dataset.icon, getComputedStyle(k[0]).fill, getComputedStyle(k[1]).fill, !!svg.closest('[data-light-face]')]);
+    // (2026-12-13): the arrow on the 처음부터 직접 만들기 card's main button sits on a light face (tokens.js LIGHT_FACE) and keeps the
+    // light table in both modes. Only there: a light face anywhere else is judged like every other icon (test_v196d_dark.py pins it).
+    if (k.length === 2 && shown(svg)) out.painted.push([svg.dataset.icon, getComputedStyle(k[0]).fill, getComputedStyle(k[1]).fill, !!svg.closest('[data-ui-v2="start-blank"] [data-light-face]')]);
   }
   // v19.6d: on the dark screen every 뱁이 picture sits on the light chip (#F5F3EF); on the light screen there is no chip
   for (const img of document.querySelectorAll('img[src*="baepi-"]')) if (shown(img)) out.mascotChip.push([img.getAttribute('src'), getComputedStyle(img).backgroundColor]);
@@ -169,7 +170,8 @@ def visual_problems(v):
     if icons:
         bad.append(("Phosphor 두 층 · 표의 색이 아닌 아이콘", icons[:4]))
     # v19.6d: the painted colours are the table of the screen mode in use (light: the same as the attributes; dark: Part D).
-    # Jack (2026-12-13): an icon on a light face (4th item true) is judged by the light table in both modes, and only by it.
+    # Jack (2026-12-13): an icon on the start card's light face (4th item true; the page script sets it only inside
+    # [data-ui-v2="start-blank"]) is judged by the light table in both modes, and only by it.
     theme = v.get("theme", "light")
     painted = [i for i in v.get("painted", []) if (i[1], i[2]) not in ICON_RGB.get("light" if len(i) > 3 and i[3] else theme, set())]
     if painted:

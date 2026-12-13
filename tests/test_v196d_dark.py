@@ -268,7 +268,7 @@ def test_avoid_pairs_are_kept_per_palette():
 
 def test_home_rules_band_tiles_read_in_both_palettes():
     """홈 남색 띠의 규칙 칸은 반투명이에요 (home2.jsx): 그 위의 글 (이름 onPrimary2 · 확인하지 못했어요 onPrimary3 · 깨진 규칙의 숫자
-    highlight) 이 두 모드 모두 4.5:1 이상. '!' 동그라미의 글(watch)도 highlightBg 위에서."""
+    highlight) 이 두 모드 모두 4.5:1 이상. '!' 동그라미의 글(onHighlight)도 highlightBg 위에서 (Jack 2026-12-13 부터 watch 가 아니에요)."""
     src = read("src/v2/home2.jsx")
     hero = src.split("function HeroTile(", 1)[1].split("\nfunction ", 1)[0]
     m = re.search(r'background: broken \? "(rgba\([^"]+\))" : "(rgba\([^"]+\))"', hero)
@@ -348,6 +348,38 @@ def test_dark_main_button_switch_badge_and_letter_tile():
     css = t["css"]
     face = re.search(r"\[data-light-face\]\{([^}]*)\}", css).group(1)
     assert all(f"--bs-{k}:{light[k]};" in face + ";" for k in light) and css.count("[data-light-face]") == 1
+
+
+def test_light_face_only_on_the_start_card():
+    """Jack (2026-12-13) approved a light face (the light colours kept in dark mode) for two things on the 처음부터 직접 만들기 card
+    only: its fanned picture tiles and the arrow on its main button. The screen check (visualcheck.py) lets an icon keep the light
+    table only there. A third use anywhere in src/ fails here, so the exemption can't spread without a new decision."""
+    spread = re.compile(r"\{\s*\.\.\.\s*LIGHT_FACE\s*\}")
+    uses, named, literal = [], [], []
+    for d, _, files in os.walk(os.path.join(ROOT, "src")):
+        for name in files:
+            if not name.endswith((".js", ".jsx", ".html")):
+                continue
+            rel = os.path.relpath(os.path.join(d, name), ROOT).replace(os.sep, "/")
+            text = read(rel)
+            uses += [rel] * len(spread.findall(text))
+            if "LIGHT_FACE" in text:
+                named.append(rel)
+            if "data-light-face" in text:
+                literal.append(rel)
+    assert uses == ["src/v2/build.jsx", "src/v2/build.jsx"], uses
+    assert sorted(named) == ["src/ui/tokens.js", "src/v2/build.jsx"], named
+    assert literal == ["src/ui/tokens.js"], literal
+    build = read("src/v2/build.jsx")
+    fan = build.split("function Fan(", 1)[1].split("\nfunction ", 1)[0]
+    start = build.split("function StepStart2(", 1)[1].split("\nfunction ", 1)[0]
+    assert len(spread.findall(fan)) == 1 and 'data-ui-v2="start-fan" {...LIGHT_FACE}' in fan
+    assert len(spread.findall(start)) == 1
+    assert '<span {...LIGHT_FACE} style={{ display: "inline-flex" }}><Icon name="chevronRight" size={16} tone="on" /></span>' in start
+    assert start.index('data-ui-v2="start-blank"') < start.index("<Fan />") < start.index("{...LIGHT_FACE}")   # both inside the card
+    # the screen check exempts an icon only on the start card's light face
+    vc = read("tests/visualcheck.py")
+    assert vc.count("[data-light-face]") == 1 and "svg.closest('[data-ui-v2=\"start-blank\"] [data-light-face]')" in vc
 
 
 def test_coin_flow_arrow_is_capped():
