@@ -5,11 +5,17 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-09 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-13 KST — read this first)
 
-**Korean share events on no list leave holdings out too (`odd`, branch `claude/kr-hold-odd-events`, 2026-12-09; PR 1 of 2; pipeline +
-seed + tool + tests + one new warn-only gate row + RUNBOOK, no screen, wording or gate-threshold change; live from the next publish once
-merged):** a read-only scan of Daum's unadjusted daily rows for every stock on the 12-09 publish (2016-01-01 to 2026-12-08) found 131
+**Jack's answers of 12-13 (all 14 questions; file relayed from the design chat): work continuously until Wednesday 12-16 21:00 KST
+or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (#232 → #228 → #229 → #224 → #222), then 12b (small
+무상증자 become exact rows, DART-confirmed only, daily run included) and 12c (주식배당 by the filing's ratio), the split hand-checks, the
+dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
+out) is no.**
+
+**Korean share events on no list leave holdings out too (`odd`, #232, merged 2026-12-13 on Jack's answer 11 of 12-13; PR 1 of 2;
+pipeline + seed + tool + tests + one new warn-only gate row + RUNBOOK, no screen, wording or gate-threshold change; live from the next
+publish):** a read-only scan of Daum's unadjusted daily rows for every stock on the 12-09 publish (2016-01-01 to 2026-12-08) found 131
 events that changed holders' share counts and were on no list (63 인적분할 such as LG 2021-05-27, 한화에어로스페이스 2024-09-27, 에코프로
 2021-05-28; 37 회생 or workout 감자, often 차등감자 plus 출자전환; 24 감자 or merges with odd ratios or in stocks the split seed never read;
 7 splits combined with another change), in 111 stocks; 24 are from 2026. A 2.0 holding bought before one counted at the old count with
