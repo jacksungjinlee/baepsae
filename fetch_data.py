@@ -17767,7 +17767,7 @@ KR_SPLIT_SHR_TOL = SHARE_SAME   # 기준가로 본 배율과 상장주식수의 
 KR_SPLIT_EXACT_TOL = 0.01       # 상장주식수가 정확히 n:1 · 1:n 인지 (± 1% · 병합의 단주)
 KR_SPLIT_DART_TOL = 1e-6        # 공시의 배율(액면가의 비 · 감자 글의 비)을 깨끗한 분수로 맞출 때
 KR_SPLIT_CR_RT_TOL = 0.5        # 감자비율(%) 과 감자 글의 배율이 맞는지 (± 0.5%p)
-KR_SPLIT_DART_PER_RUN = 50      # 한 실행의 새 DART 호출 상한 (브리프 2026-11-23: "at most 50 a run")
+KR_SPLIT_DART_PER_RUN = 75      # 한 실행의 새 DART 호출 상한 (브리프 2026-11-23: "at most 50 a run" → Jack 2026-12-13 의 Q9 답: 75 · 기다리는 시드를 약 4주 → 2주에)
 KR_SPLIT_LIST_PAGES = 5         # 수시공시 목록 100건짜리 쪽 수 상한 — 넘으면 그 후보는 '목록이 너무 길어요'(pages)로 남겨요 (사람이 봐요)
 KR_SPLIT_DOCS_MAX = 3           # 목록의 분할 · 병합 결정 원문은 새것부터 이만큼
 KR_SPLIT_ONE_MAX = KR_SPLIT_LIST_PAGES + KR_SPLIT_DOCS_MAX + 3   # 후보 하나가 쓸 수 있는 호출 수 (+ 감자 목록 2쪽 + 감자 결정 1) — 남은 한도가 이보다 적으면 다음 실행
@@ -18701,7 +18701,7 @@ KR_BONUS_LIST_BACK = 200        # 권리락 날 앞 이 날수부터 공시를 �
 KR_BONUS_LIST_AFTER = 30        # 상장일 뒤 정정 공시까지
 KR_BONUS_LIST_PAGES = 2         # 주요사항보고서(B001) 목록 100건짜리 쪽 수 상한 (넘으면 'pages')
 KR_BONUS_ONE_MAX = KR_BONUS_LIST_PAGES + 2   # 후보 하나의 호출 수 상한 (목록 + fricDecsn + pifricDecsn)
-# 무상증자 확인의 실행당 새 DART 호출 상한 (2026-12-09 · Jack 의 Q1): 분할의 KR_SPLIT_DART_PER_RUN (50) 과 따로 세요 — 예전에는 분할이 남긴 호출만 써서
+# 무상증자 확인의 실행당 새 DART 호출 상한 (2026-12-09 · Jack 의 Q1): 분할의 KR_SPLIT_DART_PER_RUN (75 · 2026-12-13 전 50) 과 따로 세요 — 예전에는 분할이 남긴 호출만 써서
 # (#205 리뷰 B1) 한 실행에 6 ~ 8회 (판정 3 ~ 4건) 였어요. 분할 루프는 그대로 먼저 돌고 (같은 호출 · 같은 차례 · 같은 멈춤), 무상증자는 그 뒤 이 한도로
 # 0 부터 세요. 같은 실행 조건 (can_call: dart=cache · 빈 보관본으로 시작하지 않음 · no_call 아님) · 하루 한도 (상태 020 등 DART_FATAL · 연결 끊김) 에서
 # 멈추는 것도 분할과 같아요. 무상증자 판정은 nofile · runNew ('한 실행에 16건' 실패 줄) 에 들지 않아요 (_kr_bonus_fields)

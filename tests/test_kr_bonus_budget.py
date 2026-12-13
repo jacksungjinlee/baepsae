@@ -31,6 +31,14 @@ PX = "2026-11-27"
 BONUS_EPS = ("fricDecsn.json", "pifricDecsn.json")
 
 
+@pytest.fixture(autouse=True)
+def _split_budget_of_these_scenes(monkeypatch):
+    """2026-12-13 (Jack 의 Q9 답): 진짜 분할 한도는 이제 75 예요. 이 파일의 장면은 '분할이 한도 50 중 40 을 쓰고 10 개가 기다리는 날' 로 짜여 있고
+    보는 것은 무상증자 한도예요 (분할 한도가 아니에요). 장면과 기대값을 한 글자도 바꾸지 않으려고 여기서만 50 으로 둬요. 진짜 75 는
+    tests/test_kr_split_budget75.py 가 봐요."""
+    monkeypatch.setattr(F, "KR_SPLIT_DART_PER_RUN", 50)
+
+
 def is_bonus_call(call):
     ep, p = call
     return ep in BONUS_EPS or (ep == "list.json" and p.get("pblntf_detail_ty") == "B001")

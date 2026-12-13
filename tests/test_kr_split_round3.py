@@ -45,7 +45,7 @@ def test_a_broken_reader_warns_loudly_without_stopping_and_says_unread(monkeypat
     said = []
     monkeypatch.setattr(F, "gh_warning", lambda title, text: said.append((title, text)))
     monkeypatch.setattr(F, "kr_split_dart", unread_dart)
-    monkeypatch.setattr(F, "KR_SPLIT_DART_PER_RUN", F.KR_SPLIT_ONE_MAX + 2 * 11)        # 실제 한도 50 에서 읽지 못하는 병합이면 13 ~ 15 사건쯤 (broken.py)
+    monkeypatch.setattr(F, "KR_SPLIT_DART_PER_RUN", F.KR_SPLIT_ONE_MAX + 2 * 11)        # 2026-12-13 전 한도 50 에서 읽지 못하는 병합이면 13 ~ 15 사건쯤 (broken.py · 75 면 약 1.5배)
     _rows, info = F.kr_splits_fields(None, R2.KR, [], K.FakeDart(), TODAY, seed=R2.SEED, cmap=R2.CMAP)
     n = info["read"]["n"]
     assert n == 12

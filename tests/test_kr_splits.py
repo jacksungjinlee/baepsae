@@ -183,7 +183,7 @@ def test_a_real_split_end_to_end_kakao(monkeypatch):
     assert c.calls[0][1]["pblntf_detail_ty"] == "I001" and c.calls[0][1]["last_reprt_at"] == "Y"
     assert c.calls[0][1]["bgn_de"] == "20200927" and c.calls[0][1]["end_de"] == "20210515"           # 200일 앞 ~ 30일 뒤
     assert c.entries["00258801|krsplit|v2|2021-04-15"]["d"]["v"] == "ok"                              # 판정은 보관본에 (v2)
-    assert log.has("한국 주식 분할: 1건 (새로 1 · 지난 발행본 0)", "035720", "5:1 분할", "DART 새 호출 2회 (한도 50)")
+    assert log.has("한국 주식 분할: 1건 (새로 1 · 지난 발행본 0)", "035720", "5:1 분할", "DART 새 호출 2회 (한도 75)")
     # 다음 실행: 지난 발행본에 실렸으니 다시 묻지 않고 그대로 이어요
     prev = {"splits": rows, "splitsKr": info}
     rows2, info2 = F.kr_splits_fields(prev, kr_rows("035720"), [], c, TODAY, seed=[cand("035720")])

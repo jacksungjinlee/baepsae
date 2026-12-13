@@ -84,6 +84,9 @@ def since_publish(cur, prev):
 @pytest.mark.parametrize("share, stopped", [(0.25, {1, 2, 3}), (0.25, {2, 3, 4, 5}), (0.3, {1, 2})])
 def test_runs_that_do_not_publish_never_add_up_to_a_fail(monkeypatch, share, stopped):
     K.Log(monkeypatch)
+    # 2026-12-13 (Jack 의 Q9 답): 진짜 한도는 75 예요. 이 장면은 '세는 법' (발행하지 못한 실행의 판정이 쌓이지 않는지) 을 보고, 그 수는 한도 50 에서
+    # 짰어요 — 50 으로 둬요. 75 에서 '없음' 이 1/4 인 실행은 이 줄이 실패해요: Jack 이 받아들인 위험이에요 (test_kr_split_budget75.py 가 봐요)
+    monkeypatch.setattr(F, "KR_SPLIT_DART_PER_RUN", 50)
     monkeypatch.setattr(F, "kr_split_dart", fake_dart(share))
     client = K.FakeDart()                      # 보관본 (entries) 은 실행마다 이어져요 — 발행하지 못해도 저장돼요
     prev, today, worst = None, TODAY, 0

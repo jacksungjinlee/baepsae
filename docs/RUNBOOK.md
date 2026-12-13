@@ -4047,12 +4047,20 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     (`update-data.yml` `DART 캐시 저장`, `if: always()`), so counting "new since the last publish" added up the verdicts of runs
     that did not publish and, after one FAIL, failed every run after it. A file with `nofile` but no `runNew` list FAILs (the
     count is unknown); a carried `splitsKr` (`kr_splits_carry`) has `runNew: []`.
-    The threshold comes from an offline backfill simulation (no DART calls; the 586 seed events, 50 calls a run, each event
+    The threshold comes from an offline backfill simulation (no DART calls; the 586 seed events, 50 calls a run, the budget then, each event
     given a fixed random "no filing" with probability p; the first run with no `splitsKr` in the previous publish): the most new
     entries in one run were 1 · 6 · 9 · 12 · 15 for p = 0 · 0.1 · 0.2 · 0.3 · 0.5 (first run 1 · 3 · 6 · 8 · 12), and 16–30 per
     run (first run 26) when every lookup answers "no" because no filing exists (1–2 calls each). So half the filings missing does
-    not stop the backfill. **A broken document reader is not stopped by this row** (review round 3, S1): when a filing exists and
-    we fail to read it, a split costs 2 calls and a merge 3–4, so a run asks only 13–20 events. Simulated (Fable's `broken.py`,
+    not stop the backfill. **At 75 calls a run (since 2026-12-13, Jack's answer 9)** a run asks about 1.5 times as many events, so a
+    run with many "no filing" answers reaches 16 sooner (`tests/test_kr_split_budget75.py`, the same scene as
+    `test_kr_split_round2.py`): with 1 in 5 answers "no" every run passes (at most 14 new), with 1 in 4 the first run FAILs with 17
+    and the next run passes. The publishes of 12-07 to 12-11 answered "no" to about 16% of lookups (21 of 131) and added 0–5 new a
+    run at 50, so about 0–8 at 75. Jack accepted this risk (about 1 run in 100; 150 a run would have been about 1 in 3). A FAIL clears
+    itself on the next run (the way out below, case a).
+    **A broken document reader is not stopped by this row** (review round 3, S1): when a filing exists and
+    we fail to read it, a split costs 2 calls and a merge 3–4, so a run asks only 13–20 events (at 50 calls a run; about 1.5 times
+    that at 75, so from 2026-12-13 a fully broken reader is likelier to FAIL this row, which stops the publish, instead of only
+    blanking up to 15 stocks a run under the yellow row below). Simulated (Fable's `broken.py`,
     no DART calls): every lookup `unread` → 5 of 41 runs stop, 36 pass with 10–18 new each, and all 546 records publish over the
     backfill; only the merge reading broken → no run stops in 41, 375 records. The first run after merge with the reader broken
     (`first.py`): 15 lookups, 14 new, PASS, and in-series stocks such as LS ELECTRIC, 에이피알 and 에코프로 are blanked. A partly
@@ -4071,7 +4079,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     company splits or 무상증자, a market-wide event), nothing is wrong — the next run clears the row by itself, because those
     verdicts are now cached and no longer this run's own, and it publishes them (their stocks are blanked with Jack's line);
     (b) if the decisions exist and our reading missed them (a changed DART form, the 감자 path broken), fix the reading in a PR
-    and bump `KR_SPLIT_TAG` in it, so the cached wrong verdicts are asked again with the fixed code (still at most 50 calls a
+    and bump `KR_SPLIT_TAG` in it, so the cached wrong verdicts are asked again with the fixed code (still at most 75 calls a
     run, so it is not a full-DART run; the backfill simply restarts). Until that PR merges,
     the next run would publish the wrong verdicts as blanks (numbers hidden with Jack's line, never wrong numbers shown); to
     keep them out, merge the fix before the next scheduled start. Never raise `KR_SPLIT_NOFILE_RUN_FAIL` or clear the cache by
@@ -4425,7 +4433,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
   switch off again holds such events (`held`, logged `확인했지만 싣지 않은 몫이 남는 사건`); rows already published are always
   carried.
 - **DART calls.** Only in DART-on runs that are not full-DART (`dart=cache`, a cache that was not empty at start, and not a
-  rerun for the same price date that skips DART, `no_call`), at most `KR_SPLIT_DART_PER_RUN` = 50 new calls a run (무상증자 lookups
+  rerun for the same price date that skips DART, `no_call`), at most `KR_SPLIT_DART_PER_RUN` = 75 new calls a run (50 until
+  2026-12-13; Jack's answer 9 of 12-13 raised it so the waiting seed is asked in about 2 weeks instead of 4) (무상증자 lookups
   have their own 100 since #228, see 무상증자 → DART calls). Order:
   today's candidates (KRX lists, Daum), candidates carried from earlier runs (`splitsKr.pend`, so a new event is never lost
   after the KRX list window or the one Daum look: candidates with no verdict yet, held fraction rows so they publish when the
@@ -4562,14 +4571,15 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     verdict never enters `nofile` or `runNew`**, so the extra lookups cannot move the FAIL row "한 실행에 새로 생긴 … (16건 이상이면
     실패)". The log prints both budgets on one line after the bonus line, e.g.
     `· 한국 분할 · 무상증자 DART 새 호출 (두 한도는 따로 세요): 분할 40 / 한도 50회 · 무상증자 98 / 한도 100회 · 합 138 / 150회`
-    (`!!` and the reason when DART stopped during the step). At most 150 new calls a run from the two loops, about 300 a day on two
+    (`!!` and the reason when DART stopped during the step). At most 175 new calls a run from the two loops (150 before the split budget went to 75 on 2026-12-13), about 350 a day on two
     DART-on runs, against OpenDART's 20,000 a day (`DART_DAY_LIMIT`). The gate's text row is unchanged (it shows the split loop's
     calls/cap).
     - **Busy DART day (#228 review round 1, M1):** a full-DART day uses about 16,000 calls before any cache run, and the bonus
       lookups run before the disclosure step, so the extra calls of later cache runs could reach the daily limit (status 020 →
       `raise_if_fatal` → nothing publishes that KST day). So when today's DART count for this cache (`client.day_calls()`, the
       same count the late-filing window checks against `DART_LATE_DAY_STOP` = 10,000) is above 10,000 when the split loop has
-      finished, the bonus loop gets only main's share: what the split loop left of its 50 (`kr_bonus_day_cap`; never more than
+      finished, the bonus loop gets only main's share: what the split loop left of its budget (75 since 2026-12-13, 50 before;
+      `kr_bonus_day_cap`; never more than
       its own 100). The log says so loudly (`!! 한국 무상증자: 오늘 DART 호출이 많아 무상증자는 분할이 남긴 만큼만 물어요 — …` with the
       day's count, the split calls and the budget used), `bonus.cap` shows that budget, and the rest waits for the next run (not
       a verdict). If the count cannot be read, the same safe side, with its own loud line. At or below 10,000: the full 100. The
