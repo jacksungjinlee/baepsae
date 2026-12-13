@@ -287,6 +287,21 @@ def test_seed_rows_publish_with_their_receipts_and_stay_the_next_day():
     assert {(x[0], x[1]): x for x in info3["rows"]} == rec2
 
 
+def test_off_a_published_row_without_its_receipt_is_left_alone_as_on_main(_quiet):
+    """#243 2차 리뷰 N1: 스위치가 꺼져 있으면 시드의 주식배당과 같은 (코드, 날짜, 배율) 의 실린 줄에 영수증이 없어도 다시 붙이지 않아요 — main 처럼
+    (그 줄 · 영수증 · 다른 칸이 시드 없이 돌린 것과 같아요 · splitsKr.sdiv 만 더해요)."""
+    e = SEED_BY[("000230", "2018-12-27")]
+    assert e["rec"][2] == 1.05
+    for rec_rows in ([], [["000230", "2018-12-27", 1.05, "fixed", "SPLIT_OVERRIDES"]]):    # 영수증이 없거나 깨짐 (여섯 칸이 아님)
+        prev = {"splits": [["000230", "2018-12-27", 1.05]], "splitsKr": {"rows": rec_rows}}
+        rows, info = run(bundle([e]), prev=copy.deepcopy(prev))
+        rows0, info0 = run(bundle(), kr=kr_rows("000230"), prev=copy.deepcopy(prev))
+        assert rows == rows0 == [["000230", "2018-12-27", 1.05]]
+        assert not any(len(x) > 3 and x[3] == "sdiv" for x in info["rows"])
+        assert {k: v for k, v in info.items() if k != "sdiv"} == {k: v for k, v in info0.items() if k != "sdiv"}
+        assert not _quiet.has("영수증을 다시 붙임")
+
+
 def test_a_published_row_whose_receipt_was_lost_gets_the_seeds_receipt_back():
     e = SEED_BY[(CEL, CEL_D)]
     rows, info = run(bundle([e]))
@@ -411,7 +426,8 @@ def test_a_new_split_inside_a_published_sdiv_window_is_held_for_a_person(monkeyp
     assert [t, "2021-04-15", 5.0] in rows
 
 
-def test_a_new_bonus_inside_a_published_sdiv_window_is_held_for_a_person(monkeypatch):
+def bonus_in_window(monkeypatch):
+    """실린 주식배당 창 안의 무상증자 둘 (셀트리온 큰 것 · 000020 작은 것) 과 창 밖 하나를 주는 가짜 무상증자 단계 → 지난 발행본 (주식배당 줄 둘)."""
     e = SEED_BY[(CEL, CEL_D)]                                                                  # 배당락 2024-12-27 ~ 상장 2025-04-16
     rows0, info0 = run(bundle([e]))
     prev = next_prev(rows0, info0)
@@ -433,6 +449,11 @@ def test_a_new_bonus_inside_a_published_sdiv_window_is_held_for_a_person(monkeyp
     monkeypatch.setattr(F, "_kr_bonus_fields", fake_bonus)
     real = F.kr_split_rc_pass
     monkeypatch.setattr(F, "kr_split_rc_pass", lambda x: True if len(x) > 3 and x[3] == "bonus" else real(x))   # 가짜 무상증자 영수증 (확인은 다른 시험)
+    return e, prev, b_rows
+
+
+def test_a_new_bonus_inside_a_published_sdiv_window_is_held_for_a_person(monkeypatch):
+    e, prev, b_rows = bonus_in_window(monkeypatch)
     rows, info = run(bundle([e]), kr=kr_rows(CEL, "000020"), prev=prev)
     assert ["000020", "2025-06-02", 2.0] in rows and [CEL, "2025-02-03", 1.5] not in rows and ["000020", "2025-02-03", 1.03] not in rows
     b = info["bonus"]
@@ -444,7 +465,27 @@ def test_a_new_bonus_inside_a_published_sdiv_window_is_held_for_a_person(monkeyp
     assert sorted(info["sdiv"]["block"]) == [["000020", "2025-02-03", 1.03, "bonus"], [CEL, "2025-02-03", 1.5, "bonus"]]
     assert {(x[0], x[1]) for x in info["rows"]} >= {(CEL, CEL_D), ("000020", "2025-06-02")}
     assert not {(x[0], x[1]) for x in info["rows"]} & {(CEL, "2025-02-03"), ("000020", "2025-02-03")}
-    assert "sdiv" in F.KR_BONUS_HELD_WHY and "sdiv" in F.KR_BONUS_PEOPLE
+    assert "sdiv" in F.KR_BONUS_HELD_WHY and "sdiv" in F.KR_BONUS_PEOPLE and "blockErr" not in info["sdiv"]
+
+
+@pytest.mark.parametrize("where", ["windows", "unload"])
+def test_the_between_rule_failing_holds_nothing_that_day_and_says_so(monkeypatch, _quiet, where):
+    """#243 2차 리뷰 N3: 실린 주식배당 창 확인이 오류로 멈추면 그날은 아무것도 막지 않아요 — 바꾸던 것은 모두 되돌리고 (무상증자 상태 · 후보 · 영수증)
+    크게 남겨요 · 한국 분할 단계 전체가 지난 발행본 잇기 (kr_splits_carry) 로 넘어가지 않아요 · 관문이 경고해요."""
+    e, prev, b_rows = bonus_in_window(monkeypatch)
+
+    def boom(*a, **k):
+        raise RuntimeError("시험")
+    monkeypatch.setattr(F, "kr_sdiv_windows" if where == "windows" else "_kr_bonus_unload", boom)
+    rows, info = run(bundle([e]), kr=kr_rows(CEL, "000020"), prev=prev)
+    assert info["src"] != "err" and not info.get("holdErr")
+    assert all(x in rows for x in b_rows) and sorted(info["bonus"]["new"]) == sorted(b_rows)                  # 그대로 실어요
+    assert info["bonus"]["held"] == [] and info["bonus"]["pend"] == [] and not any(x[2] == "bheld" for x in info["hold"])
+    assert {(x[0], x[1]) for x in info["rows"]} >= {(x[0], x[1]) for x in b_rows}
+    assert info["sdiv"]["block"] == [] and info["sdiv"]["blockErr"] is True
+    assert _quiet.has("!!", "실린 주식배당 창 확인", "오류로 멈췄어요", "새 줄 3 중 하나도 막지 않고")
+    name, ok, warn, val = kr_row(info, rows)
+    assert ok and warn and "실린 주식배당 창 확인 (사이의 다른 줄) 이 오류로 멈춰" in val, val
 
 
 def test_a_row_the_recheck_refuses_is_held_rc_and_blanks_that_stock(monkeypatch):
@@ -824,6 +865,35 @@ def kr_row(info, rows=()):
     rep = Rep()
     V.check_kr_splits(rep, {"splits": [list(x) for x in rows], "splitsKr": info}, TODAY)
     return [x for x in rep.rows if x[0] == V.KR_SPLITS_ROW][0]
+
+
+def test_off_the_gate_lists_no_off_items_and_reads_sdiv_receipts_with_their_own_checks(monkeypatch):
+    """#243 2차 리뷰 N4 · N2: 스위치가 꺼져 있으면 'off' 로 싣지 않은 주식배당을 '확인할 것' 에 하나씩 늘어놓지 않아요 (알림의 수 한 줄만). 실린 주식배당 줄의
+    영수증은 스위치와 상관없이 주식배당의 확인으로 봐요 — 나중에 끈 날 '맞지 않는 영수증' 으로 부르지 않아요 (깨진 것은 그대로 불러요)."""
+    seed = [SEED_BY[(CEL, CEL_D)], SEED_BY[("000230", "2018-12-27")]]
+    rows, info = run(bundle(seed))
+    rep = Rep()
+    V.check_kr_splits(rep, {"splits": rows, "splitsKr": info}, TODAY)
+    val = [x for x in rep.rows if x[0] == V.KR_SPLITS_ROW][0][3]
+    items = [it for _t, its in rep.details for it in its]
+    assert "확인했지만 싣지 않은 주식배당 2 (off 2" in val and not any("(off)" in it for it in items), (val, items)
+    for mod in (F, V):
+        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", True)
+        monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", True)
+    rows, info = run(bundle(seed))
+    prev = next_prev(rows, info)
+    for mod in (F, V):
+        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", False)                                         # 실린 뒤에 끈 날
+    rows2, info2 = run(bundle(seed), prev=prev)
+    assert rows2 == rows
+    name, ok, warn, val = kr_row(info2, rows2)
+    assert ok and warn and "스위치 KR_SDIV_ROWS_ON 이 꺼졌는데 실린 주식배당 줄 2" in val and "맞지 않는 영수증" not in val, val
+    info3 = copy.deepcopy(info2)
+    for x in info3["rows"]:
+        if x[0] == CEL:
+            x[6]["px"] = round(x[6]["m"] * 1.03, 6)                                                    # 깨진 주식배당 영수증
+    name, ok, warn, val = kr_row(info3, rows2)
+    assert f"맞지 않는 영수증 1: {CEL} {CEL_D}" in val, val
 
 
 def test_gate_kr_row_warns_never_fails():

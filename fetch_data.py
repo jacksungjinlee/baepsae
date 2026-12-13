@@ -20419,8 +20419,10 @@ def _kr_sdiv_fields(sdiv, prev_rows, prev_rec, new, skip, client, cmap, today, c
             if (pr is not None and len(pr) >= 4 and pr[3] != "sdiv") \
                     or not any(x[0] == t and x[1] == d and _same_r(_kr_rc_num(x[2]), r) for x in prev_rows):
                 return "dup"                    # 같은 날의 다른 종류 줄 · 배율이 다른 줄
-            if pr is None or not kr_sdiv_rc_pass(pr):
-                recs.append(rec)                 # 실은 주식배당 줄의 영수증을 잃었거나 깨졌어요 — 같은 배율이면 시드 · 결정의 것을 다시 붙여요 (관문이 그 배율을 받게)
+            if KR_SDIV_ROWS_ON and (pr is None or not kr_sdiv_rc_pass(pr)):
+                # 실은 주식배당 줄의 영수증을 잃었거나 깨졌어요 — 같은 배율이면 시드 · 결정의 것을 다시 붙여요 (관문이 그 배율을 받게). 스위치가 켜져 있을
+                # 때만 (#243 2차 리뷰 N1: 꺼져 있으면 main 처럼 그 줄의 영수증을 건드리지 않아요)
+                recs.append(rec)
                 n["reRec"] += 1
             return "pub"
         if any(y[0] == t and y[1] == d for y in list(new) + rows):
@@ -21827,25 +21829,39 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     # 무상증자는 splitsKr.bonus held 'sdiv' (큰 것은 보유 종목 빼기 목록 bheld · 작은 것은 12a "no" 로 빼지 않아요) · 분할은 보유 종목 빼기 목록 'held'
     # (splitsKr.held 는 몫이 남는 줄만이라 거기에는 적지 않아요) · 시드가 아닌 후보는 이어 둬요 (다음 실행도 보관본의 판정으로 다시 서요) · 모두
     # splitsKr.sdiv.block 에 적어 관문이 경고해요. 실린 주식배당 줄이 없으면 (스위치가 꺼진 동안) 아무것도 하지 않아요
-    sd_blk, sd_hold = [], []
-    sd_win = kr_sdiv_windows(prev_rows, prev_rec)
-    for x in kr_sdiv_in_window(new, sd_win) if sd_win else []:
-        k = (x[0], x[1])
-        new = [y for y in new if (y[0], y[1]) != k]
-        recs = [y for y in recs if (y[0], y[1]) != k]
-        if k in b_keys:
-            b_keys.discard(k)
-            c = b_cand.get(k)
-            _kr_bonus_unload(b_info, [[x, b_rec_of.get(k), c, "sdiv"]], today)
-            if isinstance(b_info.get("_hold"), list) and not (isinstance(c, dict) and kr_bonus_is_small(c)):
-                b_info["_hold"].append(["bheld", x[0], x[1]])
-            sd_blk.append([x[0], x[1], x[2], "bonus"])
-        else:
-            c = cand_of.pop(k, None)
-            if isinstance(c, dict) and c.get("src") != "seed" and c not in pend_held:
-                pend_held.append(c)
-            sd_hold.append([x[0], x[1], x[2]])
-            sd_blk.append([x[0], x[1], x[2], "split"])
+    # #243 2차 리뷰 N3: 이 규칙이 멈추면 (오류) 오늘은 아무것도 막지 않아요 — 바꾸던 것을 모두 되돌리고 크게 남겨요 (splitsKr.sdiv.blockErr · 관문이 경고해요).
+    # 한국 분할 단계 전체가 kr_splits_carry 로 넘어가지 않게
+    sd_blk, sd_hold, sd_blk_err = [], [], None
+    snap = (list(new), list(recs), set(b_keys), copy.deepcopy(b_info), dict(cand_of), list(pend_held))
+    try:
+        sd_win = kr_sdiv_windows(prev_rows, prev_rec)
+        for x in kr_sdiv_in_window(new, sd_win) if sd_win else []:
+            k = (x[0], x[1])
+            new = [y for y in new if (y[0], y[1]) != k]
+            recs = [y for y in recs if (y[0], y[1]) != k]
+            if k in b_keys:
+                b_keys.discard(k)
+                c = b_cand.get(k)
+                _kr_bonus_unload(b_info, [[x, b_rec_of.get(k), c, "sdiv"]], today)
+                if isinstance(b_info.get("_hold"), list) and not (isinstance(c, dict) and kr_bonus_is_small(c)):
+                    b_info["_hold"].append(["bheld", x[0], x[1]])
+                sd_blk.append([x[0], x[1], x[2], "bonus"])
+            else:
+                c = cand_of.pop(k, None)
+                if isinstance(c, dict) and c.get("src") != "seed" and c not in pend_held:
+                    pend_held.append(c)
+                sd_hold.append([x[0], x[1], x[2]])
+                sd_blk.append([x[0], x[1], x[2], "split"])
+    except Exception as e:
+        n_new = len(snap[0])
+        new, recs, b_keys, b_info = snap[0], snap[1], snap[2], snap[3]
+        cand_of.clear()
+        cand_of.update(snap[4])
+        pend_held[:] = snap[5]
+        sd_blk_err = f"{type(e).__name__}: {str(e)[:120]}"
+        log(f"  !! 한국 주식배당 — 실린 주식배당 창 확인 (사이의 다른 줄) 이 오류로 멈췄어요 ({sd_blk_err}) — 오늘은 새 줄 {n_new:,} 중 하나도 막지 않고 "
+            f"그대로 실어요 (그 전에 찾은 {len(sd_blk):,} 도 되돌렸어요 · splitsKr.sdiv.blockErr · 관문이 경고해요 · 실린 주식배당 줄이 없으면 아무 일도 없어요)")
+        sd_blk, sd_hold = [], []
     if sd_blk:
         log(f"  !! 한국 주식배당 — 실린 주식배당 줄의 배당락 ~ 상장 사이라 싣지 않은 새 줄 {len(sd_blk):,} (분할 {sum(1 for y in sd_blk if y[3] == 'split'):,} · "
             f"무상증자 {sum(1 for y in sd_blk if y[3] == 'bonus'):,} · 두 배율이 겹칠 수 있어요 · 보유 종목 빼기 목록에 넣어요 · 공시를 사람이 보세요 · "
@@ -21877,6 +21893,8 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     if isinstance(sd_info, dict):
         sd_info["block"] = sd_blk[:KR_SDIV_KEEP]
         sd_info["blockN"] = len(sd_blk)
+        if sd_blk_err:
+            sd_info["blockErr"] = True
     elif sd_blk:
         log(f"  !! 한국 주식배당: 싣지 않은 새 줄 {len(sd_blk):,} 을 splitsKr.sdiv 에 적지 못했어요 (주식배당 상태가 없어요 · 위 로그를 보세요)")
     kr_dart_budget_log(client, can_call, split_used, per_run, (b_info.get("calls") if isinstance(b_info, dict) else None), b_cap, sdiv_used=sd_used)

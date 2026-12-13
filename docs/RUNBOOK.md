@@ -4995,8 +4995,9 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     nofile 5, all identical; `splitsKr.sdiv` 1.3 KB). **Turning on is easy; turning off after rows have published is not a clean undo:**
     2.0 stores every published split row in the user's portfolio for good (`lots.js` withStoredSplits), so a published 주식배당
     conversion stays on users' phones whatever the switches say. Off later: `KR_SDIV_ROWS_ON` → no new rows; published rows stay
-    (dropping one fails '주식 분할 목록'); the gate warns `!! 스위치 KR_SDIV_ROWS_ON 이 꺼졌는데 실린 주식배당 줄 N` and lists their
-    receipts as not passing (warnings only; the publish goes on). `KR_SDIV_EXACT_ON` → new non-simple rows are held again; rows already
+    (dropping one fails '주식 분할 목록'); the gate warns `!! 스위치 KR_SDIV_ROWS_ON 이 꺼졌는데 실린 주식배당 줄 N` (warning only; the
+    publish goes on; its receipts warning reads an `sdiv` receipt with the 주식배당 checks whatever the switch, so it names only a broken
+    one). While it is off the pipeline also never puts a receipt back on a published row that lost it (main leaves such a row alone). `KR_SDIV_EXACT_ON` → new non-simple rows are held again; rows already
     published (not new today and, in the publish gate, in the previous publish at the same ratio) keep passing on their receipts, so
     the publish never stops (`kr_sdiv_exact`). A real undo needs a `SPLIT_OVERRIDES` line with ratio None for each row (an `out` row in
     `splitsInfo.fixed`: 2.0 then removes the stored split unless later records need it) — up to 280 lines, for Jack to decide.
@@ -5004,12 +5005,16 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     on or before its listing (`kr_sdiv_windows` / `kr_sdiv_in_window`) is not published either: the two ratios could multiply. A
     무상증자 is held `sdiv` in `splitsKr.bonus` (a big one goes on the hold list as `bheld`; a small one does not, 12a "no"), a split goes
     on the hold list as `held` (`splitsKr.held` keeps only fraction rows); a non-seed candidate is kept in the queue so the next run
-    holds it again from the cached verdict; all are listed in `splitsKr.sdiv.block` and logged loudly with counts. A 주식배당 that is not
+    holds it again from the cached verdict; all are listed in `splitsKr.sdiv.block` and logged loudly with counts. If this check itself
+    fails, it holds nothing that day: everything it changed is put back, the log says so with `!!` and the gate warns (`blockErr`); the
+    rest of the Korean split step goes on. With rows on, it can hold a must-have stock's new split as `held` with a warning; it never
+    turns one into a `nofile` blank. A 주식배당 that is not
     published yet needs nothing here: it is the one held (`near`) when its window holds another row. Nothing happens while no 주식배당
     row is published (switches off). **Gate:** the Korean splits row warns (never fails) on a malformed `splitsKr.sdiv`, a seed that
     could not be read, failed DART reads, a trigger dropped from the queue, held `dup` / `near` / `rc`, rows held by the 'between'
-    rule (`block`) and rows published while the switch is off; notes new rows, waiting decisions, queued triggers and the held count
-    by reason (`heldWhy`, every held event, not only the 30 listed). A decision whose listing is found but held (`off` / `exact`) is
+    rule (`block`) or a failure of that rule (`blockErr`), and rows published while the switch is off; notes new rows, waiting
+    decisions, queued triggers and the held count by reason (`heldWhy`, every held event, not only the 30 listed; while the rows
+    switch is off the held `off` events are only counted there, not listed one by one). A decision whose listing is found but held (`off` / `exact`) is
     kept until a switch publishes it; above `KR_SDIV_DEC_MAX` (200) the oldest are dropped with a loud log line. **The app:** `splitline.js` tells an sdiv
     row apart (`sdivRows`, like `bonusRows`) so it never shows the split or 무상증자 line; its own line `rec.sdiv` waits for Jack (Q1)
     and is null until then, so a converted 주식배당 shows the new count with no line. **Hold list:** the hand-entered hold-seed lines

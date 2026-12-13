@@ -4584,7 +4584,10 @@ def _check_kr_splits(rep, data, today, rule):
     recent = [x for x in out if len(x) >= 2 and _iso_day(x[1]) and (today - _iso_day(x[1])).days <= KR_SPLIT_RECENT_DAYS]
     have = {(x[0], x[1]): json_num(x[2]) for x in rec if len(x) >= 3}
     no_rec = [f"{x[0]} {x[1]}" for x in rows if not same_ratio(have.get((x[0], x[1])), json_num(x[2]))]
-    bad_chk = [f"{x[0]} {x[1]}" for x in rec if len(x) >= 3 and isinstance(x[0], str) and not kr_split_receipt_ok(x)]
+    # #243 2차 리뷰 N2: 주식배당 영수증은 스위치와 상관없이 주식배당의 확인으로 봐요 (경고만 · KR_SDIV_ROWS_ON 을 나중에 끈 날 실린 줄의 영수증을 '맞지 않음'
+    # 으로 부르지 않게 — 그 줄은 아래 주식배당 경고 '스위치가 꺼졌는데 실린 줄' 이 말해요). 실린 주식배당 줄이 없으면 (main) 그대로예요
+    rc_ok = lambda x: kr_sdiv_receipt_ok(x) if len(x) >= 4 and x[3] == "sdiv" else kr_split_receipt_ok(x)     # noqa: E731
+    bad_chk = [f"{x[0]} {x[1]}" for x in rec if len(x) >= 3 and isinstance(x[0], str) and not rc_ok(x)]
     name = lambda x: " ".join(str(v) for v in x[:2])        # noqa: E731
     warns, notes = [], []
     if src not in ("dart", "cache", "off", "err"):
@@ -4661,6 +4664,8 @@ def _kr_sdiv_warns(info, today, warns, notes, name):
     if look:
         warns.append(f"확인했지만 같은 날이나 상장까지 다른 줄이 있거나 다시 보기가 거절해 싣지 않은 주식배당 {len(look)}: "
                      + ", ".join(f"{name(x)} ({x[3]})" for x in look[:KR_SPLIT_SHOW]) + " (사람이 보세요)")
+    if sd.get("blockErr"):                 # #243 2차 리뷰 N3: 그 확인이 오류로 멈춘 날 (오늘은 아무것도 막지 않았어요)
+        warns.append("!! 실린 주식배당 창 확인 (사이의 다른 줄) 이 오류로 멈춰 오늘은 새 줄을 막지 않았어요 (로그를 보세요)")
     if lst["block"]:                       # #243 리뷰 S3: 실린 주식배당 창 (배당락 ~ 상장) 안이라 싣지 않은 분할 · 무상증자 줄
         n_blk = max(int(json_num(sd.get("blockN")) or 0), len(lst["block"]))
         warns.append(f"!! 실린 주식배당의 배당락 ~ 상장 사이라 싣지 않은 새 줄 {n_blk}: "
@@ -4686,7 +4691,9 @@ def _kr_sdiv_warns(info, today, warns, notes, name):
         if why:
             notes.append(f"확인했지만 싣지 않은 주식배당 {sum(why.values())} (" + " · ".join(f"{k} {v}" for k, v in sorted(why.items()))
                          + " · off: 스위치 KR_SDIV_ROWS_ON 이 꺼져 있어요 · exact: 깨끗하지 않은 배율인데 KR_SDIV_EXACT_ON 이 꺼져 있어요)")
-    return ([f"주식배당 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in lst["held"]]
+    # #243 2차 리뷰 N4: 스위치 KR_SDIV_ROWS_ON 이 꺼져 있는 동안 'off' 줄 (모두 같은 까닭) 은 '확인할 것' 에 늘어놓지 않아요 — 위 알림의 수 한 줄로
+    off_quiet = lambda x: not KR_SDIV_ROWS_ON and len(x) > 3 and x[3] == "off"     # noqa: E731
+    return ([f"주식배당 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in lst["held"] if not off_quiet(x)]
             + [f"주식배당 창 안이라 싣지 않은 줄 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in lst["block"]]
             + [f"주식배당 공시를 읽고도 버림 {name(x)} ({x[2]})" for x in lst["gone"]] + [f"주식배당 조회 실패 {name(x)} ({x[2]})" for x in lst["fail"]])
 
