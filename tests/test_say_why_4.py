@@ -167,10 +167,15 @@ def test_the_fit_dash_line_needs_a_dash_no_other_reason_and_no_preferred():
       const L2 = JSON.parse(JSON.stringify(DATA)); const z = L2.stocks.find((s) => s.t === '005930'); z.pbrZero = 1;
       E.setDataShape(L2);
       out.zero = [CO.fitDashShown(z, O('005930'), [{ id: 'value', blank: true }]), CO.fitDashShown(z, O('005930'), [{ id: 'growth', blank: true }])];
-      E.setDataShape(DATA);""")
+      E.setDataShape(DATA);
+      // #242 review NIT: a US row blank because its statements are not in dollars counts as explained only when the currency line
+      // really shows (fixnote.fcurNoteText: a currency with a Korean name); with no name the line is not there, so the dash line is
+      const fc = (code) => { const x = JSON.parse(JSON.stringify(S('AAPL'))); x.fcur = code; x.per = null; x.pbr = null; x.dy = null; delete x.fcurTot; return x; };
+      out.fcur = [CO.fitDashShown(fc('JPY'), null, [{ id: 'value', blank: true }]), CO.fitDashShown(fc('XYZ'), null, [{ id: 'value', blank: true }])];""")
     assert got["rows"] == [8]
     assert got["shown"] == [True, False, False, False, True, False, False, True]   # 우선주: its own line · a NA row is not a dash
     assert got["zero"][1] is True
+    assert got["fcur"] == [False, True], got["fcur"]                   # JPY: the currency line says it · XYZ (no name): no line, so the dash
 
 
 def test_the_fit_dash_line_is_once_under_the_rows_in_the_card():

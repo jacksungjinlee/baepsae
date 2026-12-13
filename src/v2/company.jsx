@@ -43,7 +43,7 @@ import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, prefFitText, smallFitText } from "./fixnote.jsx";
+  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, prefFitText, smallFitText, fcurNoteText } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -542,12 +542,13 @@ function RankRow({ id, r, mine, basis }) {
 }
 // say-why 23 (Jack, 2026-12-13): "자료가 없는 칸은 –로 표시했어요." once under a section's rows when one of them reads "–" and no
 // line of that section says why (the 우선주, 차등배당, currency, PBR 0, foreign-numbers, 공시 단위 and price-history lines below each
-// explain their own rows: the same tests their notes use; 차등배당 by its line's own text helper, so a row counts as explained only
-// when that line really shows, words included). s: the data.json row · co: its corp.json row · rows: the section's rows as shown.
+// explain their own rows: the same tests their notes use; 차등배당 and the currency line by their own text helpers (smallFitText,
+// fixnote.fcurNoteText: #242 review NIT), so a row counts as explained only when that line really shows, words included).
+// s: the data.json row · co: its corp.json row · rows: the section's rows as shown.
 // -> true when the line shows.
 export function fitDashShown(s, co, rows) {
   if (!s || prefFitText(s)) return false;
-  const said = (r) => !!smallFitText(s, co, [r]) || fcurRowsBlank(s, [r]) || pbrZeroRowsBlank(s, [r]) || fgnRowsBlank(s, [r])
+  const said = (r) => !!smallFitText(s, co, [r]) || (fcurRowsBlank(s, [r]) && !!fcurNoteText(s)) || pbrZeroRowsBlank(s, [r]) || fgnRowsBlank(s, [r])
     || unitRowsBlank(s, co, [r]) || pxBadRowsBlank(s, co, [r]);
   return (rows || []).some((r) => r && r.blank === true && !said(r));
 }
