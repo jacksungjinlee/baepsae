@@ -3,11 +3,11 @@
 """
 뱁새 발행 관문 — validate_data.py (v17.5)
 ──────────────────────────────────────────────────────────────
-fetch_data.py 가 만든 네 파일을 검사해요. 하나라도 FAIL 이면 exit 1 → 워크플로가 커밋하지 않아요.
+fetch_data.py 가 만든 네 파일을 검사해요. 하나라도 FAIL 이면 exit 1 → 워크플로가 발행하지 않아요 (data 브랜치에 올리지 않아요).
 그러면 지난번 데이터가 날짜와 함께 그대로 남습니다.
 
-  python validate_data.py                     # 이번 파일 vs 직전 발행본(git HEAD)
-  python validate_data.py --prev-ref 7890e2b  # 직전 발행본 대신 특정 커밋과 비교 (시험용)
+  python validate_data.py                     # 이번 파일 vs git HEAD (v17.6 3b 부터 main 의 HEAD 에는 데이터가 없어요 → 읽지 못해 FAIL)
+  python validate_data.py --prev-ref 7890e2b  # 직전 발행본 커밋과 비교 (매일 실행: 처음에 받은 data 브랜치 끝 · 시험 실행: prev_ref)
   python validate_data.py --bootstrap         # 직전 발행본을 읽을 수 없을 때 '한 번만' (수동 입력으로만)
   python validate_data.py --live --dir DIR    # 사이트에 올라간 파일 점검 (비교 없이 절대 기준만, v17.6 감시용)
   BAEPSAE_DAUM_LIMIT_S=600 python validate_data.py --live --dir _site   # 배포 (deploy.yml) — 다음 확인 전체에 600초 한도 (Jack 2026-11-20 · 배포만)
@@ -4434,6 +4434,17 @@ KR_BONUS_READ_MIN = 3                 # 파이프라인 fetch_data.KR_BONUS_READ
 KR_BONUS_RC_HOLIDAY_DAYS = 15
 KR_BONUS_RC_LIST_SPAN = 120           # 공시의 상장예정일 dl 은 권리락 날 dx 뒤 이 날수 안 (2026-12-03 이름만 붙였어요 — 값 · 뜻 그대로 · 파이프라인 kr_bonus_rc_pass 가 같은 수)
 KR_BONUS_RC_MOVE = 0.10               # 회사 배율 m 이 1 에서 이만큼 넘게 (fetch_data.SHARE_SAME 과 같은 수 · 2026-12-03 이름만 · 값 그대로)
+# 2026-12-13 (Jack 답 12b, 그대로: "yes, including the daily run" — 물은 것: "Small 무상증자 (10% or less): may DART-confirmed ones become exact rows, so
+# those holdings are converted? That means lowering the 10% line in three places (the record loader, DART's three checks and the publish check's
+# receipt rule), only for events with a 무상증자 filing on DART, and changing two tests that pin it."): 영수증의 접수번호 (다섯째 칸) 가 DART 접수번호
+# (14자리) 인 무상증자 영수증만 m 이 1 에서 이만큼 넘으면 돼요 (KR_BONUS_RC_MOVE 대신 · 1.5% ~ 10% 도). 접수번호가 없는 영수증 ('-') 은 예전 선 그대로.
+# 1.5%: 세 확인의 ± 1% 가 '움직이지 않은 날' (px = shr = 1) 을 받지 않게 (m 이 1.0101 보다 커야 px 의 ± 1% 가 1 을 넘어요) — 2016 ~ 2026 의
+# 작은 무상증자 중 가장 작은 m 은 1.0194 (한미사이언스 2022-12 · 2%) · 기준가의 비는 1.0182 (한미약품 2022-12). 파이프라인 fetch_data.KR_BONUS_SMALL_MOVE 가 같은 수
+KR_BONUS_RC_SMALL_MOVE = 0.015
+KR_BONUS_RC_RCPT = re.compile(r"[0-9]{14}")   # DART 접수번호 14자리 (fetch_data._RCPT 와 같은 꼴 · ASCII 숫자만)
+# 같은 날 (12b "including the daily run"): 새 작은 무상증자는 매일 실행이 공시 목록부터 찾아요 (splitsKr.bonus.small · 읽은 끝 to). 그 읽은 끝이 이 날수보다
+# 오래거나 상태의 모양이 틀리면 '한국 주식 분할' 줄이 경고만 해요 (발행을 막지 않아요 · 파이프라인 fetch_data.KR_BONUS_SCAN_STALE 이 같은 수)
+KR_BONUS_SMALL_STALE = 7
 # ── 2026-11-27 (Jack 답 11, 그대로: "A split without a filing stops the publish only for a must-have stock (삼성전자, NAVER, 카카오) or when many
 # appear in one run. Any other stock gets its affected numbers blanked with '주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워
 # 두었어요.'") — 발행을 막는 새 줄 둘 (Jack 이 승인한 범주 2) + 비움이 맞는지 보는 경고 줄 하나. data.json splitsKr.nofile = 주식 수가 정확히 n:1 ·
@@ -4608,6 +4619,7 @@ def _kr_bonus_warns(info, today, warns, notes, name):
     on_rows = [f"{x[0]} {x[1]}" for x in (info.get("rows") if isinstance(info.get("rows"), list) else []) if isinstance(x, list) and len(x) >= 4 and x[3] == "bonus"]
     if on_rows and b.get("on") is not True:
         warns.append(f"!! 스위치가 꺼졌는데 실린 무상증자 줄 {len(on_rows)}: " + ", ".join(on_rows[:KR_SPLIT_SHOW]))
+    _kr_bonus_small_warns(b, today, warns)          # 2026-12-13 (Jack 답 12b): 작은 무상증자 공시 찾기 (경고만)
     taus = [x for x in held if len(x) >= 4 and x[3] == "tau"]
     if taus:
         notes.append(f"자기주식 몫이 {KR_BONUS_RC_TAU_AUTO:.0%} 넘거나 0 보다 작아 사람이 볼 무상증자 {len(taus)}: " + ", ".join(name(x) for x in taus[:KR_SPLIT_SHOW]))
@@ -4628,6 +4640,23 @@ def _kr_bonus_warns(info, today, warns, notes, name):
     return ([f"무상증자 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in held if len(x) >= 3]
             + [f"무상증자 공시로 확인하지 못함 {name(x)} ({x[2] if len(x) > 2 and isinstance(x[2], str) else '?'})" for x in out]
             + [f"무상증자 조회 실패 {name(x)}" for x in fail] + [f"세 확인이 맞지 않는 무상증자 영수증 {x}" for x in bad])
+
+
+def _kr_bonus_small_warns(b, today, warns):
+    """splitsKr.bonus.small (2026-12-13 Jack 답 12b · 작은 무상증자 공시 찾기의 상태 {to, since, dec, seen, …}) → 경고만 더해요 (실패 없음). 없으면
+    그대로 (그 전 파일). 모양이 틀림 · 읽은 끝 to (아직 없으면 상태를 처음 적은 날 since) 가 없거나 KR_BONUS_SMALL_STALE 일보다 오래 (새 작은 무상증자를
+    놓치고 있어요)."""
+    sm = b.get("small")
+    if sm is None:
+        return
+    to = _iso_day(sm.get("to")) if isinstance(sm, dict) else None
+    since = _iso_day(sm.get("since")) if isinstance(sm, dict) else None
+    if not isinstance(sm, dict) or not isinstance(sm.get("dec"), list) or not isinstance(sm.get("seen"), list) \
+            or (sm.get("to") is not None and to is None) or (sm.get("since") is not None and since is None):
+        warns.append("작은 무상증자 공시 찾기 상태(splitsKr.bonus.small)의 모양이 틀렸어요 (다음 실행이 처음부터 다시 읽어요)")
+    elif (to or since) is None or (today - (to or since)).days > KR_BONUS_SMALL_STALE:
+        warns.append(f"작은 무상증자 공시 찾기의 읽은 끝이 {sm.get('to') or '없음'} — {KR_BONUS_SMALL_STALE}일보다 오래예요 "
+                     "(새 작은 무상증자를 놓칠 수 있어요 · 로그를 보세요)")
 
 
 def kr_split_receipt_ok(x):
@@ -4662,7 +4691,7 @@ def kr_split_receipt_ok(x):
 def kr_bonus_receipt_ok(x, tau_max=KR_BONUS_RC_TAU_AUTO):
     """무상증자 영수증 한 줄 [코드, 권리락 날, r, "bonus", 접수번호, fric|pifric, {rule, dx, dl, dr, x, m, tau, px, shr}] (splitsKr.bonus.rec) 의 세 확인이
     맞는지 (순수 함수 · 경고에만): 공시 (dl 상장예정일이 권리락 날 dx = 줄의 날짜 뒤 120일 안 · dr 신주배정기준일이 dx 뒤 KR_BONUS_RC_HOLIDAY_DAYS 일 안 ·
-    dl 앞) · 공시의 수 (r = 1 + x · m 이 1 에서 10% 넘게 · 자기주식 몫 KR_BONUS_RC_TAU_FLOOR ~ tau_max — 'tau' 로 싣지 않은 줄은 1 까지) · px 권리락
+    dl 앞) · 공시의 수 (r = 1 + x · m 이 1 에서 10% 넘게 — 접수번호가 DART 접수번호면 1.5% 넘게 (kr_bonus_rc_move · Jack 답 12b) · 자기주식 몫 KR_BONUS_RC_TAU_FLOOR ~ tau_max — 'tau' 로 싣지 않은 줄은 1 까지) · px 권리락
     기준가의 비 = m ± 1% · shr 상장일 주식 수의 비 = m ± 1%."""
     c = x[6] if len(x) == 7 and isinstance(x[6], dict) else None
     r = json_num(x[2])
@@ -4672,12 +4701,19 @@ def kr_bonus_receipt_ok(x, tau_max=KR_BONUS_RC_TAU_AUTO):
     if dx is None or dl is None or dr is None or not (dx < dr <= dl) or (dl - dx).days > KR_BONUS_RC_LIST_SPAN or (dr - dx).days > KR_BONUS_RC_HOLIDAY_DAYS:
         return False
     xx, m, px, shr = (json_num(c.get(k)) for k in ("x", "m", "px", "shr"))
-    if any(v is None or v <= 0 for v in (xx, m, px, shr)) or abs(r - (1 + xx)) > 1e-6 * r or m <= 1 + KR_BONUS_RC_MOVE:
+    if any(v is None or v <= 0 for v in (xx, m, px, shr)) or abs(r - (1 + xx)) > 1e-6 * r or m <= 1 + kr_bonus_rc_move(x):
         return False
     tau = 1 - (m - 1) / xx
     if tau > tau_max + 1e-9 or (tau_max <= KR_BONUS_RC_TAU_AUTO and tau < KR_BONUS_RC_TAU_FLOOR) or tau <= -1:
         return False
     return abs(px / m - 1) <= KR_BONUS_RC_PX_TOL and abs(shr / m - 1) <= KR_BONUS_RC_SHR_TOL
+
+
+def kr_bonus_rc_move(x):
+    """무상증자 영수증 x 의 회사 배율 m 이 1 에서 넘어야 하는 몫 (순수 함수 · 2026-12-13 Jack 답 12b): 다섯째 칸이 DART 접수번호 (14자리 글자) 면
+    KR_BONUS_RC_SMALL_MOVE (1.5% · DART 에 무상증자 공시가 있는 사건), 아니면 KR_BONUS_RC_MOVE (10% · 예전 그대로)."""
+    rc = x[4] if isinstance(x, (list, tuple)) and len(x) > 4 else None
+    return KR_BONUS_RC_SMALL_MOVE if isinstance(rc, str) and KR_BONUS_RC_RCPT.fullmatch(rc) else KR_BONUS_RC_MOVE
 
 
 def kr_bonus_exact(data):
