@@ -4620,7 +4620,7 @@ def _check_kr_splits(rep, data, today, rule):
 
 def _kr_sdiv_warns(info, today, warns, notes, name):
     """splitsKr.sdiv (주식배당 · 2026-12-14 · 12c) → 경고 · 알림을 더하고 '확인할 것' 줄을 돌려줘요 (경고만 · 실패 없음). 없는 파일 (12c 전) 은 그대로.
-    경고: 모양이 틀림 · 오류로 멈춤 · 시드를 읽지 못함 (줄 하나라도 틀리면 파일 전체) · 조회 실패 · 최근 30일 공시를 읽고도 버린 결정 · 같은 날이나
+    경고: 모양이 틀림 · 오류로 멈춤 · 시드를 읽지 못함 (줄 하나라도 틀리면 파일 전체) · 조회 실패 · 묻지 못하고 버린 배당락 후보 (wqDrop) · 최근 30일 공시를 읽고도 버린 결정 · 같은 날이나
     상장까지 다른 줄이 있어 싣지 않음 · 스위치가 꺼졌는데 실린 줄. 알림: 오늘 새 줄 · 상장을 기다리는 결정 · 한도로 묻지 못한 배당락 · 스위치로 싣지 않은 수."""
     sd = info.get("sdiv")
     if sd is None:
@@ -4629,7 +4629,7 @@ def _kr_sdiv_warns(info, today, warns, notes, name):
         warns.append("주식배당 기록(splitsKr.sdiv)의 모양이 틀렸어요")
         return []
     ok_row = lambda x: isinstance(x, list) and len(x) >= 3 and isinstance(x[0], str) and isinstance(x[1], str)     # noqa: E731
-    lst = {k: [x for x in sd.get(k) if ok_row(x)] if isinstance(sd.get(k), list) else [] for k in ("new", "held", "gone", "fail", "dec")}
+    lst = {k: [x for x in sd.get(k) if ok_row(x)] if isinstance(sd.get(k), list) else [] for k in ("new", "held", "gone", "fail", "dec", "wq")}
     odd_n = sum(len(sd.get(k)) for k in lst if isinstance(sd.get(k), list)) - sum(len(v) for v in lst.values())
     if odd_n:
         warns.append(f"주식배당 기록(splitsKr.sdiv)에 모양이 틀린 줄 {odd_n}")
@@ -4639,6 +4639,9 @@ def _kr_sdiv_warns(info, today, warns, notes, name):
         warns.append("주식배당 시드(data/kr_sdiv_seed.csv)를 읽지 못함 (시드의 새 줄 없음)")
     if lst["fail"]:
         warns.append(f"주식배당 조회 실패 {len(lst['fail'])} (다음 실행에 다시)")
+    if int(json_num(sd.get("wqDrop")) or 0):
+        warns.append(f"DART 에 묻지 못하고 버린 주식배당 배당락 후보 {int(json_num(sd.get('wqDrop')) or 0):,} (이어 두는 수 상한 · 배당락 뒤 {KR_SDIV_RC_LIST_SPAN + 10}일 — "
+                     "그 사건은 예전처럼 줄 없이 옛 주식 수 · 무상증자 확인이 한도를 오래 다 썼어요)")
     recent = [x for x in lst["gone"] if len(x) >= 4 and _iso_day(x[3]) and (today - _iso_day(x[3])).days <= KR_SPLIT_RECENT_DAYS]
     if recent:
         warns.append(f"최근 {KR_SPLIT_RECENT_DAYS}일 공시를 읽고도 싣지 못한 주식배당 {len(recent)}: " + ", ".join(f"{name(x)} ({x[2]})" for x in recent[:KR_SPLIT_SHOW])
@@ -4655,8 +4658,9 @@ def _kr_sdiv_warns(info, today, warns, notes, name):
                      + (" …" if len(lst["new"]) > KR_SPLIT_SHOW else ""))
     if lst["dec"]:
         notes.append(f"새 주식 상장을 기다리는 주식배당 결정 {len(lst['dec'])}")
-    if int(json_num(sd.get("wait")) or 0):
-        notes.append(f"주식배당 확인 기다림 {int(json_num(sd.get('wait')) or 0):,} (실행당 DART 한도)")
+    if int(json_num(sd.get("wait")) or 0) or lst["wq"]:
+        notes.append(f"주식배당 확인 기다림 {int(json_num(sd.get('wait')) or 0):,} (실행당 DART 한도 · 무상증자 확인이 먼저) · 다음 실행에 이어 둔 배당락 "
+                     f"후보 {len(lst['wq']):,}")
     other = [x for x in lst["held"] if not (len(x) >= 4 and x[3] in ("dup", "near", "rc"))]
     if other:
         why = collections.Counter(x[3] if len(x) >= 4 and isinstance(x[3], str) else "?" for x in other)

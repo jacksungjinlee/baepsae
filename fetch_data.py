@@ -19986,6 +19986,8 @@ KR_SDIV_LIST_MIN = 20             # 배당락 날 뒤 이 날수가 지나야 �
 KR_SDIV_KEEP_DAYS = KR_SDIV_RC_LIST_SPAN + 10     # 배당락 날 뒤 이 날수가 지나도 상장을 찾지 못한 결정은 크게 남기고 버려요 (그 사건은 예전처럼 줄 없음)
 KR_SDIV_DEC_MAX = 200             # 적어 두는 결정 수 상한 (한 해 약 20 ~ 40건)
 KR_SDIV_KEEP = 30                 # data.json splitsKr.sdiv 의 held · gone · fail 에 싣는 줄 수 (최근 것부터)
+KR_SDIV_WQ_MAX = 300              # 묻지 못한 배당락 후보 (splitsKr.sdiv.wq) 를 이어 두는 수 상한 — 목록 파일의 창 (19거래일) 이 지나도 무상증자가 한도를
+                                  # 다 쓰는 동안 잃지 않게 (배당락 날 뒤 KR_SDIV_KEEP_DAYS 일까지 · 오래된 것부터 버려요 · 크게)
 KR_SDIV_HELD_WHY = {"off": "KR_SDIV_ROWS_ON 이 꺼져 있어 싣지 않아요", "exact": "깨끗한 분수가 아닌 배율인데 관문의 KR_SDIV_EXACT_ON 이 꺼져 있어요",
                     "dup": "같은 종목 · 같은 날의 다른 줄이 있어요", "near": "배당락 날 ~ 새 주식 상장일 사이에 그 종목의 다른 줄이 있어요 (곱하면 넘쳐요)",
                     "rc": "싣는 영수증이 관문의 확인과 맞지 않아요"}
@@ -20209,7 +20211,9 @@ def kr_prev_sdiv(prev):
         log(f"  !! 한국 주식배당: 지난 발행본의 적어 둔 결정 중 모양이 틀린 {bad}줄은 버렸어요 (그 사건은 예전처럼 줄 없이 옛 주식 수)")
     keep = lambda k: [list(x) for x in sd.get(k) if isinstance(x, list) and len(x) >= 3 and kr_split_code(x[0]) and _kr_day(x[1])] \
         if isinstance(sd.get(k), list) else []          # noqa: E731
-    return {"dec": dec[:KR_SDIV_DEC_MAX], "held": keep("held"), "gone": keep("gone")}
+    wq = [[x[0], x[1], float(x[2]), float(x[3])] for x in sd.get("wq") if isinstance(x, list) and len(x) == 4 and kr_split_code(x[0]) and _kr_day(x[1])
+          and (_fin(x[2]) or 0) > 0 and (_fin(x[3]) or 0) > 0] if isinstance(sd.get("wq"), list) else []
+    return {"dec": dec[:KR_SDIV_DEC_MAX], "held": keep("held"), "gone": keep("gone"), "wq": wq[-KR_SDIV_WQ_MAX:]}
 
 
 def kr_sdiv_daum_step(st, until, today, fetch=None, clock=time.monotonic, secs=KR_SPLIT_DAUM_SECS):
@@ -20333,9 +20337,9 @@ def kr_sdiv_carry(prev):
         st = kr_prev_sdiv(prev)
     except Exception as e:
         log(f"  !! 한국 주식배당: 지난 발행본의 상태도 잇지 못했어요 ({type(e).__name__}) — 적어 둔 결정이 빠져요 (그 사건은 예전처럼 줄 없음)")
-        st = {"dec": [], "held": [], "gone": []}
+        st = {"dec": [], "held": [], "gone": [], "wq": []}
     return {"v": 1, "on": KR_SDIV_ROWS_ON, "src": "err", "new": [], "held": st["held"][:KR_SDIV_KEEP], "gone": st["gone"][:KR_SDIV_KEEP],
-            "fail": [], "dec": st["dec"], "seed": 0, "trig": 0, "wait": 0, "calls": 0, "cap": KR_SDIV_DART_PER_RUN}
+            "fail": [], "dec": st["dec"], "wq": st.get("wq") or [], "seed": 0, "trig": 0, "wait": 0, "calls": 0, "cap": KR_SDIV_DART_PER_RUN}
 
 
 def _kr_sdiv_cached(v):
@@ -20362,7 +20366,10 @@ def _kr_sdiv_fields(sdiv, prev_rows, prev_rec, new, skip, client, cmap, today, c
     (Jack 답 12a "no": 보유 종목 빼기 목록에 넣지 않아요). DART 오류 · 한도 · 시간은 판정이 아니에요 (다음 실행에 · 목록 파일이 그 배당락을 다시 줘요)."""
     st = sdiv.get("st") if isinstance(sdiv.get("st"), dict) else {"dec": [], "held": [], "gone": []}
     seed = sdiv.get("seed") or []
-    trig = sdiv.get("trig") or []
+    trig_today = [list(x) for x in sdiv.get("trig") or []]
+    k_today = {(x[0], x[1]) for x in trig_today}
+    trig = trig_today + [list(x) for x in st.get("wq") or [] if (x[0], x[1]) not in k_today]     # 어제까지 묻지 못한 후보 (목록 파일의 창이 지나도)
+    wq, wq_old = [], 0
     rows, recs, held, fail, gone = [], [], [], [], []
     dec_keep = []
     n = collections.Counter()
@@ -20435,14 +20442,23 @@ def _kr_sdiv_fields(sdiv, prev_rows, prev_rec, new, skip, client, cmap, today, c
         if code in ("off", "exact"):
             dec_keep.append(x)                              # 스위치를 켜면 실리게 그대로 둬요
     old = {(x[0], x[1]) for x in list(st.get("held") or []) + list(st.get("gone") or [])}
-    for t, d, pc, base in trig:                             # 오늘 목록 파일의 배당락 후보 → DART (주식배당결정 공시)
+    for t, d, pc, base in trig:                             # 오늘 목록 파일의 배당락 후보 (+ 이어 둔 것) → DART (주식배당결정 공시)
         k = (t, d)
-        if k in seen or k in old or k in skip or k in pub or t not in cap_of or any(y[0] == t and y[1] == d for y in list(new) + rows):
+        if k in seen or k in old or k in skip or k in pub or any(y[0] == t and y[1] == d for y in list(new) + rows):
             continue
         seen.add(k)
+        if (today - dt.date.fromisoformat(d)).days > KR_SDIV_KEEP_DAYS:
+            wq_old += 1                                     # 상장을 찾을 수 있는 날도 지났어요 — 묻지 않고 버려요 (크게)
+            continue
+        if t not in cap_of:
+            wq.append([t, d, pc, base])                     # 오늘 발행하지 않는 종목 — 묻지 않고 이어 둬요 (다시 실리면 물어요)
+            n["away"] += 1
+            continue
         corp = cmap.get(t)
         if client is None or not corp:
             n["nocorp" if client is not None else "wait"] += 1
+            if client is None:
+                wq.append([t, d, pc, base])                 # 묻는 단계가 없는 부름 (시험) — 이어 둬요
             continue
         key = f"{corp}|{KR_SDIV_TAG}|{d}"
         with client.lock:
@@ -20451,6 +20467,7 @@ def _kr_sdiv_fields(sdiv, prev_rows, prev_rec, new, skip, client, cmap, today, c
         if v is None:
             if not can_call or getattr(client, "fatal", None) or getattr(client, "down", None) or used + KR_SDIV_ONE_MAX > cap or clock() > deadline:
                 n["wait"] += 1
+                wq.append([t, d, pc, base])                 # 판정이 아니에요 — 다음 실행에 (목록 파일의 창이 지나도 · splitsKr.sdiv.wq)
                 continue
             n0 = sum(client.status.values())
             try:
@@ -20460,6 +20477,7 @@ def _kr_sdiv_fields(sdiv, prev_rows, prev_rec, new, skip, client, cmap, today, c
             used += sum(client.status.values()) - n0
             if v is None:
                 fail.append([t, d, why[0] if why else "net"])
+                wq.append([t, d, pc, base])                 # 오류도 판정이 아니에요 — 다음 실행에 다시
                 continue
             with client.lock:
                 client.entries[key] = {"st": "000", "at": today.isoformat(), "d": v}
@@ -20479,8 +20497,12 @@ def _kr_sdiv_fields(sdiv, prev_rows, prev_rec, new, skip, client, cmap, today, c
     src = "off" if client is None else ("dart" if can_call else "cache")
     info = {"v": 1, "on": KR_SDIV_ROWS_ON, "exact": KR_SDIV_EXACT_ON, "src": src, "new": sorted(rows), "held": rec_(held)[:KR_SDIV_KEEP],
             "gone": rec_(gone)[:KR_SDIV_KEEP], "fail": rec_(fail)[:KR_SDIV_KEEP], "dec": sorted(dec_keep, key=lambda y: (y[1], y[0]))[-KR_SDIV_DEC_MAX:],
-            "heldN": len(held), "seed": len(seed), "trig": len(trig), "wait": n["wait"], "calls": used, "cap": cap,
-            "read": {"n": n["asked"], "no": n["no"]}}
+            "heldN": len(held), "seed": len(seed), "trig": len(trig_today), "wait": n["wait"], "calls": used, "cap": cap,
+            "read": {"n": n["asked"], "no": n["no"]}, "wq": sorted(wq, key=lambda y: (y[1], y[0]))[-KR_SDIV_WQ_MAX:]}
+    if len(wq) > KR_SDIV_WQ_MAX or wq_old:
+        log(f"  !! 한국 주식배당: 묻지 못한 배당락 후보 중 버린 것 — 수 상한 {KR_SDIV_WQ_MAX} 넘음 {max(0, len(wq) - KR_SDIV_WQ_MAX):,} · 배당락 뒤 "
+            f"{KR_SDIV_KEEP_DAYS}일 지남 {wq_old:,} (그 사건은 예전처럼 줄 없이 옛 주식 수 · 무상증자가 한도를 오래 다 썼어요)")
+        info["wqDrop"] = max(0, len(wq) - KR_SDIV_WQ_MAX) + wq_old
     if sdiv.get("seedErr"):
         info["seedErr"] = True
     if sdiv.get("daum"):
@@ -20489,8 +20511,8 @@ def _kr_sdiv_fields(sdiv, prev_rows, prev_rec, new, skip, client, cmap, today, c
     log(f"{'  !! ' if loud else '· '}한국 주식배당: 새 줄 {len(rows):,} (시드 {n['seed']:,} · 공시 {n['doc']:,}) · 이미 실음 {n['pub']:,}"
         + (f" (영수증을 다시 붙임 {n['reRec']:,})" if n["reRec"] else "")
         + f" · 시드 {len(seed):,}건" + (" (읽지 못함 — 시드의 새 줄 없음)" if sdiv.get("seedErr") else "")
-        + f" · 오늘 목록에 없는 종목 {n['away']:,} · 배당락 후보 {len(trig):,} → DART 새로 물음 {n['asked']:,} · 보관본 {n['cached']:,} · 주식배당결정 "
-        + f"{n['dec']:,} · 없음 {n['no']:,} · 기다림 {n['wait']:,} · DART 새 호출 {used:,} / {cap:,}회 · 상장을 기다리는 결정 {len(dec_keep):,}"
+        + f" · 오늘 목록에 없는 종목 {n['away']:,} · 배당락 후보 {len(trig_today):,} (+ 이어 둔 {len(trig) - len(trig_today):,}) → DART 새로 물음 {n['asked']:,} · 보관본 {n['cached']:,} · 주식배당결정 "
+        + f"{n['dec']:,} · 없음 {n['no']:,} · 기다림 {n['wait']:,} (다음 실행에 이어 둠 {len(info['wq']):,}) · DART 새 호출 {used:,} / {cap:,}회 · 상장을 기다리는 결정 {len(dec_keep):,}"
         + (f" · 싣지 않음 {len(held):,}: " + ", ".join(f"{show(x)} ({KR_SDIV_HELD_WHY.get(x[3], x[3])})" for x in rec_(held)[:KR_SPLIT_SHOW]) if held else "")
         + (f" · 확인이 맞지 않아 버린 결정 {n['bad']:,}" if n["bad"] else "")
         + (f" · 조회 실패 {len(fail):,} (다음 실행에): " + ", ".join(f"{show(x)} ({x[2]})" for x in fail[:KR_SPLIT_SHOW]) if fail else ""))

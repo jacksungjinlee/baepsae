@@ -523,6 +523,46 @@ def test_the_sdiv_budget_is_what_the_bonus_budget_leaves(monkeypatch):
     assert info["sdiv"]["cap"] == 4 and info["sdiv"]["wait"] == 1 and c.calls == []
 
 
+def test_a_trigger_the_budget_cannot_reach_is_carried_past_the_list_file_window(monkeypatch):
+    """무상증자가 한도를 다 쓴 실행: 묻지 못한 배당락 후보는 splitsKr.sdiv.wq 로 이어 둬요 — 목록 파일의 창 (19거래일) 이 지나 오늘 후보에 없어도
+    다음에 한도가 남는 실행이 물어요. 오류도 이어 둬요 · 배당락 뒤 KR_SDIV_KEEP_DAYS 일이 지나면 버려요 (크게 · 관문 경고)."""
+    monkeypatch.setattr(F, "kr_bonus_day_cap", lambda *a, **k: 0)                           # 무상증자 확인이 한도를 다 쓴 날
+    c = FakeDart()
+    rows, info = run(bundle(trig=[TRIG]), client=c, today=T2)
+    sd = info["sdiv"]
+    assert c.calls == [] and sd["wait"] == 1 and sd["wq"] == [TRIG] and sd["dec"] == []
+    prev = next_prev(rows, info)
+    st = F.kr_prev_sdiv(prev)
+    assert st["wq"] == [TRIG]
+    later = dt.date(2027, 2, 15)                                                              # 목록 파일에 그 배당락이 더는 없어요
+    rows, info = run({**bundle(), "st": st}, kr=kr_rows(SD_T), client=c, prev=prev, today=later)
+    assert c.calls == [] and info["sdiv"]["wq"] == [TRIG] and info["sdiv"]["trig"] == 0     # 아직 한도 없음: 그대로 이어요
+    monkeypatch.undo()
+    rows, info = run({**bundle(), "st": st}, kr=kr_rows(SD_T), client=c, prev=prev, today=later)
+    sd = info["sdiv"]
+    assert len(c.calls) == 3 and sd["dec"] == [dec_row()] and sd["wq"] == [] and sd["read"]["n"] == 1
+    # 오류: 이어 둬요 (판정이 아니에요)
+    c = FakeDart(fail=True)
+    rows, info = run(bundle(trig=[TRIG]), client=c, today=T2)
+    assert info["sdiv"]["fail"] == [[SD_T, SD_D, "net"]] and info["sdiv"]["wq"] == [TRIG]
+    # 배당락 뒤 KR_SDIV_KEEP_DAYS 일이 지나면 묻지 않고 버려요 (wqDrop · 관문 경고)
+    c = FakeDart()
+    old = dt.date.fromisoformat(SD_D) + dt.timedelta(days=F.KR_SDIV_KEEP_DAYS + 1)
+    rows, info = run({**bundle(), "st": {"dec": [], "held": [], "gone": [], "wq": [TRIG]}}, kr=kr_rows(SD_T), client=c, today=old)
+    assert c.calls == [] and info["sdiv"]["wq"] == [] and info["sdiv"]["wqDrop"] == 1
+    name, ok, warn, val = kr_row(info, rows)
+    assert ok and warn and "DART 에 묻지 못하고 버린 주식배당 배당락 후보 1" in val, val
+    # 이어 둔 것이 오늘 목록 파일에도 있으면 한 번만 · 모양이 틀린 줄은 읽을 때 버려요 · 묶음 없이 멈춘 날도 이어요
+    c = FakeDart()
+    rows, info = run({**bundle(trig=[TRIG]), "st": {"dec": [], "held": [], "gone": [], "wq": [TRIG]}}, client=c, today=T2)
+    assert len(c.calls) == 3 and info["sdiv"]["read"]["n"] == 1
+    bad = {"splitsKr": {"sdiv": {"wq": [TRIG, [SD_T, SD_D, None, 1.0], ["x", SD_D, 1.0, 1.0], [SD_T, SD_D, 1.0]]}}}
+    assert F.kr_prev_sdiv(bad)["wq"] == [TRIG]
+    assert F.kr_sdiv_carry({"splitsKr": {"sdiv": {"wq": [TRIG]}}})["wq"] == [TRIG]
+    rows, info = run({**bundle(), "st": {"dec": [], "held": [], "gone": [], "wq": [TRIG]}}, kr=kr_rows(CEL), client=c, today=T2)
+    assert info["sdiv"]["wq"] == [TRIG] and len(c.calls) == 3                               # 오늘 발행하지 않는 종목: 묻지 않고 이어 둬요
+
+
 def test_triggers_skip_bonus_candidates_published_rows_and_known_events():
     c = FakeDart()
     e = SEED_BY[(CEL, CEL_D)]
