@@ -1,0 +1,235 @@
+# -*- coding: utf-8 -*-
+"""배당 삭감, the #241 follow-up (branch claude/v2-div-cut-zero) — run in Node through the app's own modules.
+
+The cut check (rules.js evalDiv) compares this report with last year, and last year with the year before when last year is after
+the purchase report too. A Korean stock whose history is not comparable as a whole (data.json divSt nc · nd) used to stay 준비 중
+even when the years the check reads could be compared. Now (engine.divCutPairs) a pair of years is compared when:
+- (b) both years are on today's share basis (dps3a[i] and dps3a[i + 1] present): HMM 600 → 700, OCI 2,200 → 0 on the 12-11 data;
+- (a) the later year paid nothing (dps3 and dps3a both 0) after a year that paid more than 0 as reported (dps3[i + 1] > 0): a cut to
+  0 is a cut on any share basis (삼성SDI 1,000 → 0). The earlier year is shown as the report gave it.
+Every pair the check needs must compare, on a report from the purchase year or later; otherwise 준비 중 exactly as before (with
+"주식 수가 바뀌어 작년 배당과 비교할 수 없어요." where #241 put it). Never compared: a stock the pipeline doubts (dvLine 3 · 4,
+divCheck proof.failT · proof.dataT · why.failT · raw.contra · prefOnly · dpsBad), a 우선주, a US stock, files before exact data.
+The rule book (engine.ruleBook, what 매수 계획 shows) and 후보 고르기's 배당 감소 caution (engine.cautions) read the same pair.
+Same · adj · zero histories are untouched (a blank year there is still "자료를 받지 못해").
+"""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NODE = shutil.which("node")
+pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
+MODS = {"E": "src/v2/engine.js", "R": "src/v2/rules.js", "DY": "src/v2/daily.jsx", "CP": "src/copy/v2.js"}
+# approved lines (src/copy/v2.js), verbatim
+WHY_DIV_NC = "주식 수가 바뀌어 작년 배당과 비교할 수 없어요."
+GENERIC = "아직 자동으로 확인할 수 없어요"
+_B = {}
+
+
+def bundle_dir():
+    if "p" not in _B:
+        tmp = tempfile.mkdtemp(prefix="baepsae-divcut-")
+        entry = os.path.join(tmp, "entry.js")
+        with open(entry, "w", encoding="utf-8") as f:
+            f.write("".join(f"export * as {k} from {json.dumps(os.path.join(ROOT, v))};\n" for k, v in MODS.items()))
+        exe = os.path.join(ROOT, "node_modules", ".bin", "esbuild")
+        r = subprocess.run([exe, entry, "--bundle", "--format=esm", "--platform=node", "--jsx=automatic", "--loader:.js=jsx",
+                            "--charset=utf8", f"--outfile={tmp}/b.mjs", "--log-level=error",
+                            "--external:react", "--external:react-dom"], cwd=ROOT, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        os.symlink(os.path.join(ROOT, "node_modules"), os.path.join(tmp, "node_modules"))
+        _B["p"] = tmp
+    return _B["p"]
+
+
+@pytest.fixture(autouse=True, scope="module")
+def cleanup():
+    yield
+    if "p" in _B:
+        shutil.rmtree(_B.pop("p"), ignore_errors=True)
+
+
+HELPERS = """
+const ent = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
+const text = (html) => ent(html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '\\n'));
+const count = (html, s) => text(html).split(s).length - 1;
+const EXACT = { divCheck: { v: 1 } };
+E.setDataShape(EXACT);
+const rule = (since) => ({ id: 'divCut', kind: 'sell', check: 'checked', input: 'dps', since, fy: since });
+const ev = (s, since = 2024, confirms = [], co = null) => R.evalRule(rule(since), { t: s.t, cls: s.cls }, s, co, { confirms }, null);
+const brief = (r) => [r.result, !!r.nc, r.now ? [r.now.a, r.now.b] : null, (r.drops || []).map((d) => [d.fy, d.a, d.b, d.answer])];
+const rulesHtml = (s, r) => renderToStaticMarkup(h(DY.HoldingRules, { x: { t: s.t, unit: false, rules: [r] }, names: {} }));
+const ctxOf = (stocks) => ({ state: { ok: true }, byT: new Map(stocks.map((s) => [s.t, s])), coByT: new Map(), fx: 1400, pxDate: '2026-12-11' });
+"""
+
+
+def run(body, **data):
+    decl = "".join(f"const {k} = {json.dumps(v, ensure_ascii=False)};\n" for k, v in data.items())
+    code = ("import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h } from 'react';\n"
+            "const { E, R, DY, CP } = B; const C = CP.C;\n"
+            "console.warn = () => {}; console.info = () => {};\n" + decl + HELPERS + "let out;\n" + body + "\nconsole.log(JSON.stringify(out));")
+    r = subprocess.run([NODE, "--input-type=module", "-e", code], cwd=bundle_dir(), capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def kr(t, **kw):
+    s = {"t": t, "nk": "K" + t, "cls": "kr", "price": 10000.0, "etf": False, "val20": 100.0, "vol": 30.0, "beta": 1.0, "cap": 5.0,
+         "roe": 10.0, "debt": 80.0, "pbr": 1.0, "ind": "machine", "indName": "기계", "fy": 2025, "d1": 0.5}
+    s.update(kw)
+    return {k: v for k, v in s.items() if v is not None}
+
+
+# 12-11 data shapes (data.json rows as published, the fields the rule reads)
+SDI = kr("006400", nk="삼성SDI", dps=0.0, dy=0.0, dps3=[0.0, 1000.0, 1000.0], dps3a=[0.0, None, None], dpsF=[None, None, None], divSt="nc", dyt=0.0)
+SKI = kr("096770", nk="SK이노베이션", dps=0.0, dy=0.0, dps3=[0.0, 2000.0, 0.0], dps3a=[0.0, None, 0.0], dpsF=[None, None, None], divSt="nc", dyt=0.0)
+AK = kr("006840", nk="AK홀딩스", dps=0.0, dy=0.0, dps3=[0.0, 400.0, 200.0], dps3a=[0.0, None, None], dpsF=[None, None, None], divSt="nd", dyt=0.0)
+HMM = kr("011200", nk="HMM", dps=700.0, dy=3.4, dps3=[700.0, 600.0, 700.0], dps3a=[700.0, 600.0, None], dpsF=[1.0, 1.0, None], divSt="nc", dyt=2.94)
+OCI = kr("456040", nk="OCI", dps=0.0, dy=0.0, dps3=[0.0, 2200.0, 2000.0], dps3a=[0.0, 2200.0, None], dpsF=[None, 1.0, None], divSt="nc", dyt=0.0)
+WOOJIN = kr("457550", nk="우진엔텍", dps=150.0, dy=1.0, dps3=[150.0, 200.0, 330.0], dps3a=[150.0, 200.0, None], dpsF=[1.0, 1.0, None],
+            divSt="nc", dyt=1.1)
+TOPRUN = kr("336680", nk="탑런토탈솔루션", dps=75.0, dy=0.5, dps3=[75.0, 100.0, 350.0], dps3a=[75.0, 50.0, None], dpsF=[1.0, 2.0, None],
+            divSt="nc", dyt=0.6)                    # 2025 1-for-1 무상증자: last year 100 per old share = 50 per today's share, a raise
+SFA = kr("056190", nk="SFA", dps=950.0, dy=3.0, dps3=[950.0, 270.0, 870.0], dps3a=[950.0, 270.0, None], dpsF=[1.0, 1.0, None], divSt="nd", dyt=3.2)
+HANWHA = kr("012450", nk="한화에어로스페이스", dps=7000.0, dy=0.7, dps3=[7000.0, 3500.0, 1800.0], dps3a=[7000.0, None, 1800.0],
+            dpsF=[1.0, None, 1.0], divSt="nc", dyt=1.03)  # this year paid, last year not on today's basis: not comparable
+SAME = kr("126700", nk="하이비젼시스템", dps=80.0, dy=0.8, dps3=[80.0, 400.0, 500.0], dps3a=[80.0, 400.0, 500.0], dpsF=[1.0, 1.0, 1.0],
+          divSt="same", dyt=0.89)
+OTHER = kr("000200", dps=0.0, dps3=[0.0, 0.0, 0.0], dps3a=[0.0, 0.0, 0.0], divSt="zero", dyt=0.0)
+
+
+def test_a_cut_to_zero_is_a_cut_on_any_share_basis():
+    got = run("""
+const one = (s) => { const r = ev(s); const html = rulesHtml(s, r); return { r: brief(r), why: [WHY, GEN, '주당 ' + s.dps3[1].toLocaleString('en-US') + '원 → 0원'].map((l) => count(html, l)) }; };
+out = { sdi: one(SDI), ski: one(SKI), ak: one(AK),
+  cut: brief(ev(SDI, 2024, [{ t: SDI.t, rule: 'divCut', fy: 2025, a: 1000, b: 0, answer: 'cut' }])),
+  notCut: brief(ev(SDI, 2024, [{ t: SDI.t, rule: 'divCut', fy: 2025, a: 1000, b: 0, answer: 'notCut' }])),
+  pairs: [SDI, SKI, AK].map((s) => E.divCutPairs(s)) };
+// the whole flow: the deck's status and the 확인 필요 pair with its answer buttons (daily.jsx DividendAnswers)
+const deck = { id: 'd1', name: 'deck', createdAt: '2025-06-01', holdings: [SDI, OTHER].map((s) => ({ t: s.t, nk: s.nk, cls: s.cls, kind: 'core',
+  target: 0.5, rules: [rule(2024)] })), purchases: [SDI, OTHER].map((s) => ({ t: s.t, date: '2025-06-01', qty: 100, price: s.price, ccy: 'KRW' })) };
+const x = R.evaluateDeck(deck, ctxOf([SDI, OTHER])).holdings[0];
+const html = renderToStaticMarkup(h(DY.StatusLines, { x, names: new Map(), onConfirm() {} }));
+out.deck = { status: x.status, codes: x.reasons.map((r) => r.code), drop: count(html, '삼성SDI 배당이 줄었어요 · 주당 1,000원 → 0원'),
+  body: count(html, C.pick.caution.divDropBodyExact), cutBtn: count(html, C.daily.confirmCut), notBtn: count(html, C.daily.confirmNotCut) };
+""".replace("WHY", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GEN", json.dumps(GENERIC, ensure_ascii=False)),
+              SDI=SDI, SKI=SKI, AK=AK, OTHER=OTHER)
+    for k, a in (("sdi", 1000), ("ski", 2000), ("ak", 400)):        # nc, nc and nd: the same answer
+        assert got[k]["r"] == ["check", False, [a, 0], [[2025, a, 0, None]]], (k, got[k])
+        assert got[k]["why"] == [0, 0, 1], (k, got[k])              # the numbers, never a pending line
+    assert got["pairs"][0] == [{"a": 1000, "b": 0, "raw": True}, None]
+    assert got["pairs"][1] == [{"a": 2000, "b": 0, "raw": True}, None]   # last year (raw) vs two years ago (today's basis): never mixed
+    assert got["cut"][0] == "broken" and got["notCut"] == ["ok", False, [1000, 0], [[2025, 1000, 0, "notCut"]]]
+    assert got["deck"] == {"status": "check", "codes": ["divDrop"], "drop": 1, "body": 1, "cutBtn": 1, "notBtn": 1}
+
+
+def test_two_years_on_todays_basis_are_compared():
+    got = run("""
+out = Object.fromEntries(Object.entries({ HMM, OCI, WOOJIN, TOPRUN, SFA }).map(([k, s]) => [k, brief(ev(s))]));
+out.split = brief(ev({ ...HMM, dps3a: [333, 333.33, null] }));                    // whole won, as for same · adj: no 333.33 → 333 drop
+out.htmlHmm = ((r) => [WHY, GEN, '주당 600원 → 700원'].map((l) => count(rulesHtml(HMM, r), l)))(ev(HMM));
+""".replace("WHY", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GEN", json.dumps(GENERIC, ensure_ascii=False)),
+              HMM=HMM, OCI=OCI, WOOJIN=WOOJIN, TOPRUN=TOPRUN, SFA=SFA)
+    assert got["HMM"] == ["ok", False, [600, 700], []]
+    assert got["OCI"] == ["check", False, [2200, 0], [[2025, 2200, 0, None]]]
+    assert got["WOOJIN"] == ["check", False, [200, 150], [[2025, 200, 150, None]]]
+    assert got["TOPRUN"] == ["ok", False, [50, 75], []]           # today's basis (50 → 75), never the raw 100 → 75
+    assert got["SFA"] == ["ok", False, [270, 950], []]            # nd too
+    assert got["split"] == ["ok", False, [333, 333], []]
+    assert got["htmlHmm"] == [0, 0, 1]
+
+
+def test_every_pair_the_check_needs_must_compare_on_a_current_report():
+    got = run("""
+const nd3 = { ...HMM, divSt: 'nd', dps3: [700, 600, 650], dps3a: [700, 600, 650] };
+out = {
+  sdiTwoBack: brief(ev(SDI, 2023)),            // 2024 vs 2023 is needed too and cannot be compared: 준비 중, with #241's line
+  skiTwoBack: brief(ev(SKI, 2023)),            // 2,000 (raw) → 0 compares, but 0 → 2,000 two years back is not read: 준비 중
+  hmmTwoBack: brief(ev(HMM, 2023)),            // two years ago is not on today's basis: 준비 중 (the generic line)
+  both: brief(ev(nd3, 2023)),                  // both pairs on today's basis: both compared (650 → 600 in 2024)
+  sdiNow: brief(ev(SDI, 2025)),                // bought on this report: nothing newer to compare, the numbers shown
+  older: brief(ev(SDI, 2026)),                 // today's report is older than the purchase one: 준비 중 (never "자료를 받지 못해")
+  noFy: brief(ev({ ...SDI, fy: undefined })),
+};""", SDI=SDI, SKI=SKI, HMM=HMM)
+    assert got["sdiTwoBack"] == ["pending", True, None, []]
+    assert got["skiTwoBack"] == ["pending", True, None, []]
+    assert got["hmmTwoBack"] == ["pending", False, None, []]
+    assert got["both"] == ["check", False, [600, 700], [[2024, 650, 600, None]]]
+    assert got["sdiNow"] == ["ok", False, [1000, 0], []]
+    assert got["older"] == ["pending", True, None, []] and got["noFy"] == ["pending", True, None, []]
+
+
+def test_blank_years_and_a_paid_year_are_never_read_as_a_cut():
+    got = run("""
+out = {
+  lastBlank: brief(ev({ ...SDI, dps3: [0, null, 1000] })),                  // no row last year: not a payer as far as we know
+  thisBlank: brief(ev({ ...SDI, dps: undefined, dps3: [null, 1000, 1000], dps3a: [null, null, null] })),
+  zeroNotOnBasis: brief(ev({ ...SDI, dps3a: [null, null, null] })),          // the pipeline did not confirm this year's 0
+  rawNotZero: brief(ev({ ...SDI, dps3: [5, 1000, 1000] })),                  // dps3 and dps3a disagree about this year: never a 0
+  lastZero: brief(ev({ ...SDI, dps3: [0, 0, 1000], dps3a: [0, 0, null] })),   // 0 → 0: compared, no cut
+  hanwha: brief(ev(HANWHA)),                                                // a payer whose last year is not on today's basis
+  hanwhaPairs: E.divCutPairs(HANWHA),
+};""", SDI=SDI, HANWHA=HANWHA)
+    assert got["lastBlank"] == ["pending", True, None, []]
+    assert got["thisBlank"] == ["pending", True, None, []]
+    assert got["zeroNotOnBasis"] == ["pending", True, None, []]
+    assert got["rawNotZero"] == ["pending", True, None, []]
+    assert got["lastZero"] == ["ok", False, [0, 0], []]
+    assert got["hanwha"] == ["pending", True, None, []] and got["hanwhaPairs"] == [None, None]
+
+
+def test_what_the_pipeline_doubts_is_never_compared():
+    got = run("""
+const lists = { failT: { proof: { failT: [SDI.t] } }, dataT: { proof: { dataT: [SDI.t] } }, whyFail: { why: { failT: [SDI.t] } },
+  contra: { raw: { contra: { [SDI.t]: [2] } } }, prefOnly: { raw: { prefOnly: { [SDI.t]: [0] } } }, dpsBad: { raw: { dpsBad: { [SDI.t]: [1] } } } };
+out = { unsure: {}, marks: {} };
+for (const [k, c] of Object.entries(lists)) {
+  E.setDataShape({ divCheck: { v: 1, ...c } });
+  out.unsure[k] = [brief(ev(SDI)), brief(ev({ ...HMM, t: SDI.t })), E.divCutPairs(SDI), E.cautions(SDI, null, E.cautionContext([])).ran.includes('div')];
+}
+E.setDataShape(EXACT);
+for (const m of [1, 2, 3, 4]) out.marks[m] = [brief(ev({ ...SDI, dvLine: m }))[0], brief(ev({ ...HMM, dvLine: m }))[0]];
+out.pref = [brief(ev({ ...SDI, t: '006405' })).filter((x, i) => i !== 1), E.divCutPairs({ ...SDI, t: '006405' })];   // a 우선주 ticker
+const US = { t: 'XYZ', nk: 'XYZ', cls: 'us', price: 100, dy: 2.0, divSt: 'nc' };     // US rows carry no per-share history
+out.us = [E.divCutPairs({ ...SDI, t: 'XYZ', cls: 'us' }), R.evalRule(rule(2024), { t: 'XYZ', cls: 'us' }, US, null, { confirms: [] }, null).result];
+out.same = brief(ev({ ...SDI, divSt: 'same' }));                            // a comparable history: the old path ('자료를 받지 못해' for a blank year)
+E.setDataShape({});                                                          // a file before exact data: the switch, as before
+out.old = [brief(ev(SDI)), E.divCutPairs(SDI), E.ruleBook(HMM, null, { stable: 0 }, 0.1)[0].basis ?? null];
+E.setDataShape(EXACT);""", SDI=SDI, HMM=HMM)
+    for k, v in got["unsure"].items():
+        assert v[0] == ["pending", False, None, []] and v[1] == ["pending", False, None, []], (k, v)
+        assert v[2] is None and v[3] is False, (k, v)
+    assert got["marks"] == {"1": ["check", "ok"], "2": ["check", "ok"], "3": ["pending", "pending"], "4": ["pending", "pending"]}
+    assert got["pref"] == [["pending", None, []], None]                          # (the pipeline gives a 우선주 no history at all)
+    assert got["us"][0] is None and got["us"][1] == "missing"                  # US: never read pair by pair (unchanged)
+    assert got["same"] == ["missing", False, None, []]
+    assert got["old"] == [["pending", False, None, []], None, None]
+
+
+def test_the_rule_book_and_the_caution_read_the_same_pair():
+    got = run("""
+const ctx = E.cautionContext([]);
+const book = (s) => E.ruleBook(s, null, { stable: 0 }, 0.1).find((x) => x.id === 'divCut') || null;
+const caut = (s) => { const c = E.cautions(s, null, ctx); return [c.ran.includes('div'), c.items.filter((x) => x.code === 'divDrop')]; };
+out = { hmm: book(HMM), woojin: book(WOOJIN), toprun: book(TOPRUN), hanwha: book(HANWHA), sdi: book(SDI), oci: book(OCI), mark3: book({ ...HMM, dvLine: 3 }),
+  same: book(SAME), caut: Object.fromEntries(Object.entries({ SDI, HMM, OCI, WOOJIN, HANWHA, SAME, mark3: { ...SDI, dvLine: 3 } }).map(([k, s]) => [k, caut(s)])) };
+""", HMM=HMM, WOOJIN=WOOJIN, TOPRUN=TOPRUN, HANWHA=HANWHA, SDI=SDI, OCI=OCI, SAME=SAME)
+    assert got["hmm"] == {"id": "divCut", "kind": "sell", "check": "checked", "input": "dps", "baseline": 700, "since": 2025, "dps": 700,
+                          "prev": 600, "dps3": [700, 600, None], "streak": 1, "fy": 2025, "droppedBefore": False, "basis": "today"}
+    assert got["woojin"]["droppedBefore"] is True and got["woojin"]["prev"] == 200 and got["woojin"]["dps"] == 150
+    assert got["toprun"]["prev"] == 50 and got["toprun"]["dps"] == 75 and got["toprun"]["basis"] == "today"
+    # not comparable this year and last: kept as before (comparable: false → 매수 계획 준비 중 with #241's line)
+    assert got["hanwha"]["comparable"] is False and got["hanwha"]["basis"] == "report"
+    assert got["mark3"]["comparable"] is False
+    assert got["sdi"] is None and got["oci"] is None                       # pays nothing this year: no dividend-cut rule (as before)
+    assert got["same"]["basis"] == "today" and got["same"]["droppedBefore"] is True
+    c = got["caut"]
+    assert c["SDI"] == [True, [{"code": "divDrop", "a": 1000, "b": 0}]] and c["OCI"] == [True, [{"code": "divDrop", "a": 2200, "b": 0}]]
+    assert c["WOOJIN"] == [True, [{"code": "divDrop", "a": 200, "b": 150}]] and c["HMM"] == [True, []]
+    assert c["HANWHA"] == [False, []] and c["mark3"] == [False, []]
+    assert c["SAME"] == [True, [{"code": "divDrop", "a": 400, "b": 80}]]

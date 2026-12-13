@@ -13,6 +13,28 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**배당 삭감 compares what it honestly can (the #241 follow-up found by its two reviews; branch `claude/v2-div-cut-zero`, 2026-12-14;
+2.0 rule check + tests, no wording, no gate or pipeline change; live once merged):** the cut check compares this report with last year
+(and last year with the year before when both are after the purchase report). A Korean stock whose history is not comparable as a whole
+(`divSt` "nc" or "nd") used to stay 준비 중 even when those years could be compared. Now (`engine.divCutPairs`) a pair of years is compared
+when (b) both are on today's share count (`dps3a`), or (a) the later year paid 0 (`dps3` and `dps3a` both 0) after a year that paid more
+than 0 as reported: a cut to 0 is a cut on any share basis, and the earlier year is shown as the report gave it. Every pair the check
+needs must compare, on a report from the purchase year or later; otherwise 준비 중 exactly as before (with #241's line where it applied).
+Never compared: marks 3 and 4, the #241 unsure list (divCheck proof.failT · proof.dataT · why.failT · raw.contra · prefOnly · dpsBad),
+우선주, US stocks, files before exact data; a blank year is never read as 0, and a company that has not filed this year's report still has
+last year's `fy`. The rule book (매수 계획) and 후보 고르기's 배당 감소 caution read the same pair. **On the 12-11 data, through 2.0's
+modules:** a holding bought on last year's report (what the check gives once next year's reports arrive) changes for 56 stocks: 30 from
+준비 중 to 확인 필요 (23 cuts to 0 on any basis, the 10 "nc" ones that showed the row-9 line among them: 삼성SDI 1,000 → 0, SK이노베이션
+2,000 → 0, 한화솔루션 300 → 0 …, and 13 "nd" such as AK홀딩스 400 → 0; OCI 2,200 → 0, 이닉스 and 신흥에스이씨 to 0 on today's basis;
+에코프로에이치엔 300 → 200, 우진엔텍 200 → 150, 디앤디플랫폼리츠 139 → 126, 신한알파리츠 175 → 173) and 26 from 준비 중 to 괜찮아요 (HMM 600 →
+700, 효성 3,000 → 5,000 …); a holding bought on today's report (every 2.0 holding saved so far) and 매수 계획 change for 31 payers (준비 중 → the
+rule with its numbers; the 4 smaller cuts show as the pre-purchase 확인 필요 pair on 매수 계획); 후보 고르기 names 배당 as checked for 90
+more stocks, 30 of them with the 배당 감소 caution. The row-9 line still shows for 37 held-last-year cases and 38 on 매수 계획 (this year
+or last year really not on today's basis, e.g. 한화에어로스페이스). Test edit (listed in the PR): `tests/test_say_why_3.py`'s HMM · OCI ·
+삼성SDI-like rows now expect the compared results (they pinned the old 준비 중, marked "not compared yet: follow-up"). **Next:** the
+company page's 배당 tile and tab still read only whole-history comparability (`company.js divKr`: nc · nd → 배당을 줘요 with #241's
+years line); a pair-wise trend there would be a separate change.
+
 **Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,
 #242; 2.0 company page + copy + tests, Jack's approved wording only, no gate change; live once merged):** (44) the 실적 tab of a Korean
 company says "같은 업종에 비교할 회사가 5곳이 안 돼요." in the 업종 comparison card's place when fewer than 5 companies of its group have
@@ -64,7 +86,7 @@ value, two candidate factors, an unread preferred class) is not proven to be a s
 not compared; in 연 배당금 they keep the old line). The US source premise: the app has no SEC data yet (US PBR, growth and dividend come from Yahoo), so rows 15–16 (US) would
 name 야후 파이낸스 and the SEC "coming later" lines stay true. **Next:** batch B (#242: rows 23, 44, 46,
 48), then C (portfolio rows 26–40) and D (data and source rows 14–21, 25, 43, 49–57, 59, 60) after #241 and #242 are through review.
-Follow-up (not in #241): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0; 10 "nc" stocks get the row-9 line with this year at 0, 23 counting "nd"), and the cut check could run on any
+Follow-up (not in #241, done in `claude/v2-div-cut-zero`, above): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0; 10 "nc" stocks got the row-9 line with this year at 0, 23 counting "nd"), and the cut check runs on any
 two comparable years.
 
 **Small 무상증자 become rows when DART has the filing (#240, branch `claude/kr-bonus-small`, 2026-12-14, Jack's answer 12b; `fetch_data.py`,

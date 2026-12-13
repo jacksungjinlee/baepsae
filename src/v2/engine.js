@@ -313,6 +313,35 @@ export const divNcYear = (s, co, i) => divShareChanged(s, co) && (dps3aOf(s, co)
 // say-why 9: the 배당 삭감 rule compares this report with last year, so "주식 수가 바뀌어 작년 배당과 비교할 수 없어요." only when one
 // of those two years is the unreadable one. Both on today's basis (the change was two years back): not this reason (#241 review).
 export const divNcVsLastYear = (s, co) => divNcYear(s, co, 0) || divNcYear(s, co, 1);
+// 배당 삭감, the #241 follow-up: the cut check reads two years at a time, so a Korean stock whose history is not
+// comparable as a whole (divSt nc · nd) still gets a real result for a pair of years that can honestly be compared:
+//   (b) both years on today's share basis (dps3a[i] and dps3a[i + 1] present): the uneven change was in another year (HMM 600 → 700,
+//       효성 3,000 → 5,000, OCI 2,200 → 0 on the 12-11 data);
+//   (a) the later year paid nothing (dps3 and dps3a both 0: the 사업보고서's table says "-") after a year that paid more than 0 as
+//       reported (dps3[i + 1] > 0): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0). The earlier year is the report's own
+//       figure (won per share of that year), never converted; raw: true marks it.
+// Never for a stock whose dividend table the pipeline itself doubts: a mark other than 1 · 2 (dvLine 3: the table disagrees with
+// the share counts, which is how a 차등배당 company's 소액주주 figure shows; 4: the filings lack a piece) or DIV_UNSURE (a check that
+// failed, a table that was off, a year blanked as contradictory), as divShareChanged. Never a 우선주 (no dividend history) or a US
+// stock. A company that has not filed this year's report yet is not a 0: its report year (fy) is still last year's, and a blank
+// (dps3 null: no row in the table) is never read as 0.
+// -> [this report vs last year, last year vs two years ago], each { a: the earlier year, b: the later year } in whole won or null
+//    (that pair cannot be compared); null when this does not apply (not exact data, not Korean, a comparable history: krDivHistory).
+export function divCutPairs(s, co = null) {
+  if (!EXACT_DATA || !s || s.cls !== "kr" || isPreferred(s)) return null;
+  const st = divStOf(s, co);
+  if (st !== "nc" && st !== "nd") return null;
+  const ln = typeof s.dvLine === "number" ? s.dvLine : null;
+  if ((ln != null && ln !== 1 && ln !== 2) || DIV_UNSURE.has(s.t)) return null;
+  const a = dps3aOf(s, co);
+  const r = three(s && Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null);
+  if (!a || !r) return null;
+  return [0, 1].map((i) => {
+    if (a[i] != null && a[i + 1] != null) return { a: Math.round(a[i + 1]), b: Math.round(a[i]) };
+    if (a[i] === 0 && r[i] === 0 && r[i + 1] != null && r[i + 1] > 0) return { a: Math.round(r[i + 1]), b: 0, raw: true };
+    return null;
+  });
+}
 // Today's-close yield from the exact check (%): dyt when it is a number from 0 to 30 (DY_MAX), else null (not verified).
 export function dytOf(s) {
   const y = num(s && s.dyt);
@@ -1147,12 +1176,16 @@ export function cautions(s, co, ctx, trend = KR_DIV_TREND) {
   if (vol != null && p80 != null) { ran.push("vol"); if (vol > p80) items.push({ code: "volHigh", vol }); }
   // the Korean history may hide a split: with the switch off this check does not run (and is not named as run).
   // Exact data (v19.1b): the split-checked history on today's share basis (dps3a) when it is comparable (divSt same ·
-  // adj · zero), whatever the switch says; not comparable (nc · nd) -> the check does not run, never a guessed drop.
+  // adj · zero), whatever the switch says; not comparable (nc · nd) -> the check does not run, never a guessed drop,
+  // unless this report and last year can still be compared (#241 follow-up, divCutPairs: the same pair the daily check
+  // reads, so a fall before purchase shows here as the rule book's droppedBefore shows it on 매수 계획).
   const d3 = s.cls !== "kr" ? null : EXACT_DATA ? krDivHistory(s, co)
     : trend ? (Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null) : null;
-  if (d3 && num(d3[0]) != null && num(d3[1]) != null) {
+  const pair = d3 && num(d3[0]) != null && num(d3[1]) != null ? { a: d3[1], b: d3[0] }
+    : !d3 && s.cls === "kr" && EXACT_DATA ? (divCutPairs(s, co) || [null])[0] : null;
+  if (pair) {
     ran.push("div");
-    if (d3[0] < d3[1]) items.push({ code: "divDrop", a: d3[1], b: d3[0] });   // never 규칙 깨짐 on its own: 확인 필요
+    if (pair.b < pair.a) items.push({ code: "divDrop", a: pair.a, b: pair.b });   // never 규칙 깨짐 on its own: 확인 필요
   }
   return { items, ran };
 }
@@ -1201,9 +1234,15 @@ export function ruleBook(s, co, points, targetW) {
   // (rules.js evalDiv) runs it once a later file can compare (not comparable that day -> 준비 중). Older files: the report's
   // own per-share figures, as before. The daily check compares only years inside today's report, so every baseline reads
   // the same way.
+  // #241 follow-up: an nc · nd history whose report year and last year are both on today's share basis (divCutPairs
+  // (b): the uneven change was two years back) is the "today" rule on those years (dps3a, whole won, a blank year stays blank),
+  // shown and checked like a comparable one, because the daily check compares exactly these two years. A payer this year is
+  // never case (a) (that needs this year at 0, and a stock paying nothing gets no rule).
   const raw = num(s.dps);
   const rawD3 = Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null;
-  const hist = EXACT_DATA && s.cls === "kr" ? krDivHistory(s, co) : null;
+  const whole = EXACT_DATA && s.cls === "kr" ? krDivHistory(s, co) : null;
+  const pair0 = EXACT_DATA && s.cls === "kr" && !whole ? (divCutPairs(s, co) || [null])[0] : null;
+  const hist = whole || (pair0 && !pair0.raw ? dps3aOf(s, co).map((x) => (x == null ? null : Math.round(x))) : null);
   const flat = EXACT_DATA && s.cls === "kr" && !hist;                  // exact data, history not comparable today
   const d3 = EXACT_DATA && hist ? hist : rawD3;
   const dps = EXACT_DATA && hist ? hist[0] : raw;

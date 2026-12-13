@@ -317,7 +317,9 @@ def test_a_share_change_is_one_rule_that_leaves_out_marks_3_4_and_unsure_checks(
 
 def test_the_cut_rule_says_nc_only_when_this_or_last_year_is_unreadable():
     """BLOCKER 2 of the #241 review: an nc stock whose last two years are on today's basis (the change was two years back:
-    HMM 600 → 700, 효성 3,000 → 5,000, OCI 2,200 → 0 on the 12-11 data) keeps the generic line, not "작년 배당과 비교할 수 없어요"."""
+    HMM 600 → 700, 효성 3,000 → 5,000, OCI 2,200 → 0 on the 12-11 data) never gets "작년 배당과 비교할 수 없어요".
+    #241 follow-up (claude/v2-div-cut-zero): those two years are now compared (HMM: no cut; OCI-like: a cut to 0, 확인 필요), and so
+    is a cut to 0 whose last year is not on today's basis (삼성SDI-like); tests/test_div_cut_pairs.py has the rest."""
     got = run("""
       const set = (t, dps, a) => { const x = st(t); x.divSt = 'nc'; x.dps = dps; x.dps3 = a.map((v) => (v == null ? 1 : v)); x.dps3a = a;
         if (dps > 0 && x.price > 0) x.dyt = Math.round(a[0] / x.price * 10000) / 100; else if (dps === 0) x.dyt = 0; };
@@ -338,9 +340,9 @@ def test_the_cut_rule_says_nc_only_when_this_or_last_year_is_unreadable():
               .replace("WHY_DIV_NC_", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GENERIC_", json.dumps(GENERIC, ensure_ascii=False)))
     assert got["vs"] == [False, False, True, True]
     assert got["y"][0] == [False, False, True] and got["y"][1] == [False, False, True] and got["y"][2] == [False, True, True]
-    assert got["ev"][0] == ["pending", False, 0] and got["ev"][1] == ["pending", False, 0]   # generic 준비 중 (not compared yet: follow-up)
-    assert got["ev"][2] == ["pending", True, 0] and got["ev"][3] == ["pending", True, 0]
-    assert got["hmm"] == [0, 1] and got["oci"] == [0, 1]
+    assert got["ev"][0] == ["ok", False, 0] and got["ev"][1] == ["check", False, 1]           # compared now (#241 follow-up)
+    assert got["ev"][2] == ["check", False, 1] and got["ev"][3] == ["pending", True, 0]       # a cut to 0 is a cut on any basis
+    assert got["hmm"] == [0, 0] and got["oci"] == [0, 0]                                     # a checked rule: neither pending line
     assert got["years"] is True                                # its years are still not compared: the years line stays true
 
 
