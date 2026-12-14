@@ -331,13 +331,17 @@ export function PendingChip() {
   return <span data-ui-v2="pending"><StatusChip tone="neutral">{C.app.pending}</StatusChip></span>;
 }
 
-// A whole block that is 준비 중 (not one line of it): the hard-hat 뱁이 next to the 준비 중 chip, nothing else.
-export function PendingBlock(props) {
+// A whole block that is 준비 중 (not one line of it): the hard-hat 뱁이 next to the 준비 중 chip, nothing else. why (say-why 56,
+// Jack 2026-12-13): an approved line saying why it is not ready, under the chip (words only, never a number beside 뱁이).
+export function PendingBlock({ why = null, ...props }) {
   return (
     <Card {...props}>
       <div style={{ display: "flex", alignItems: "center", gap: SPACE(3) }}>
         <Mascot src={IMG.wip} alt={C.app.pendingAlt} size={64} />
-        <PendingChip />
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: SPACE(1), minWidth: 0 }}>
+          <PendingChip />
+          {why && <span data-ui-v2="pending-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { wordBreak: "keep-all" })}>{why}</span>}
+        </span>
       </div>
     </Card>
   );

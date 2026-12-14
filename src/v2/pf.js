@@ -436,7 +436,8 @@ export function moveWeight(weights, key, w) {
 export function reportDates(view, ctx, coByT) {
   const ys = new Set();
   for (const r of view.rows) if (r.s && r.s.cls === "kr" && isStockLike(r.s)) { const y = fyOf(r.s, coByT ? coByT.get(r.t) || null : null); if (y != null) ys.add(y); }
-  return { pxDate: ctx.pxDate || null, krYear: ys.size === 1 ? [...ys][0] : null, us: view.rows.some((r) => r.usd) };
+  // krYears: how many report years the Korean holdings use (say-why 51: more than one, the year piece is dropped and the line says why)
+  return { pxDate: ctx.pxDate || null, krYear: ys.size === 1 ? [...ys][0] : null, krYears: ys.size, us: view.rows.some((r) => r.usd) };
 }
 
 // ---------------- 가진 종목 넣기: search and paste ----------------

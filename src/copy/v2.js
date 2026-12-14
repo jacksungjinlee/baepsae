@@ -30,6 +30,8 @@ export const C = {
     loadFail: "데이터를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.", // v17.5 (T_LOAD_FAIL)
     loadFailAlt: "빠진 플러그를 든 뱁이",                            // chat (2026-11-04: v19.0b 불러오기 실패의 baepi-20-error)
     pendingAlt: "안전모를 쓰고 스패너를 든 뱁이",                     // chat (2026-11-04: v19.0b 통째로 준비 중인 칸의 baepi-21-wip)
+    // say-why 56: 포트폴리오 만들기 · 가진 종목 넣기가 데이터에 필요한 칸이 없어(load.missing) 통째로 준비 중일 때, 그 칸 안에 한 줄
+    dataNotReady: "필요한 데이터가 아직 다 들어오지 않았어요.",          // chat (Jack, 2026-12-13, his answers § 4: say-why 56)
     md: "{m}월 {d}일",                                             // 4 · 135 (날짜 부분)
     asOf: "{md} 기준",                                             // v17.5 (DateBadge)
     stale: "{n}일째 갱신이 멈췄어요",                               // v17.5 (DateBadge) — n ≥ 2 (예정일부터 센 날, data.js freshness)
@@ -127,6 +129,8 @@ export const C = {
     search: "회사 이름이나 종목코드로 찾기",   // chat (2026-11-04: v19.0c 문구 승인)
     noResult: "찾는 종목이 없어요. 다른 이름이나 코드로 찾아보세요.",   // chat (2026-11-04: v19.0c 문구 승인)
     recent: "최근 본 종목",   // chat (2026-11-04: v19.0c 문구 승인)
+    // say-why 60: 최근 본 종목 중 오늘 데이터에 없는 종목을 뺐을 때, 그 목록 밑에 한 줄
+    recentGone: "오늘 데이터에 없는 종목은 빼고 보여 드려요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 60)
     mine: "내 포트폴리오 종목",   // chat (2026-11-04: v19.0c 문구 승인)
     krOnly: "기업분석은 한국 상장 기업만 볼 수 있어요.",               // chat (2026-11-04: v19.0c 미국 종목을 눌렀을 때, Jack 의 문장)
   },
@@ -209,10 +213,17 @@ export const C = {
     back: "뒤로 가기",      // chat (2026-11-05: PR #36 「새 문구」 그대로) — 회사 페이지 뒤로 버튼의 이름(읽기 도우미용)
     usClose: "미국 {md} 종가",   // chat (2026-11-05: PR #36 「새 문구」 그대로) — 미국 종목 가격 옆 날짜
     usCloseTime: "{date} 종가 (미국 시간)",   // chat (2026-11-06: v19.3 Appendix 1 '회사 · 미국') — v19.3e 보드 CoSummaryUS: usClose 대신 (스위치 US_HEAD2)
-    usWon: "약 {won} · 환율 {fx}원",          // chat (2026-11-06: v19.3 Appendix 1 '회사 · 미국') — v19.3e: $ 가격 밑 한 줄 (스위치 US_HEAD2, fxWon 줄 대신)
+    // say-why 49 (Jack, 2026-12-13): 환율의 날짜를 함께 (예전: "약 {won} · 환율 {fx}원", chat 2026-11-06). {md} = 환율 날짜 (data.json fxDate)
+    usWon: "약 {won} · {md} 환율 {fx}원",          // chat (Jack, 2026-12-13, his answers § 4: say-why 49) — v19.3e: $ 가격 밑 한 줄 (스위치 US_HEAD2, fxWon 줄 대신)
+    usWonNoDate: "약 {won} · 환율 {fx}원",   // chat (2026-11-06: v19.3 Appendix 1 '회사 · 미국') — #251 리뷰 N2: data.json fxDate 를 날짜로 읽을 수 없을 때만 (main 의 줄 그대로, 날짜 없이)
     fxWon: "원화는 {md} 환율 {fx}원으로 바꾼 값이에요.",     // chat (2026-11-05: PR #36 「새 문구」 그대로) — 미국 종목 $ 가격 밑 원화의 근거
     lo: "52주 최저 {x}",        // chat (2026-11-05: PR #36 「새 문구」 그대로) — 52주 범위 막대 왼쪽
     hi: "52주 최고 {x}",        // chat (2026-11-05: PR #36 「새 문구」 그대로) — 52주 범위 막대 오른쪽
+    // say-why 43: 52주 범위 막대를 그릴 기록이 모자랄 때(최저 · 최고가 없거나 같음: 상장 첫날 같은), 막대 자리에. 오늘 거래가 없는
+    // 종목(engine.noTradeOf)에는 쓰지 않아요: 1년 내내 거래가 멈춘 종목은 기록이 모자라서 막대가 없는 게 아니에요 (그 종목은 "거래 없음" 줄)
+    rangeShort: "52주 주가 기록이 모자라 범위를 그리지 않았어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 43)
+    // say-why 59: 미리 보기(app-preview.html)의 한국 회사 페이지에는 공시 탭이 없어요: 탭 줄 밑에 한 줄
+    previewDisc: "미리 보기에는 공시가 없어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 59)
     // 공시 단위 확인 (Jack, 2026-11-13): 단위를 잘못 적은 재무제표로 계산된 한국 회사(data.json · corp.json unitChk)는 재무제표로 만든
     // 숫자(PER · PBR · EPS · BPS · ROE · 부채비율 · 실적 …)가 비어요. 그 숫자가 있을 자리에 영역마다 한 번 (src/repair.js unitHeld).
     unitChk: "공시 자료의 단위를 확인하고 있어서 이 숫자를 잠시 비워 두었어요.",   // chat (Jack, 2026-11-13: 그대로)
@@ -370,6 +381,8 @@ export const C = {
       },
       opChange: "영업이익 2년 새 {pct}", // chat (2026-11-05: PR #36 「새 문구」 그대로) — 실적 칸 숫자 (2년 전이 흑자일 때)
       opAmount: "영업이익 {x}", // chat (2026-11-05: PR #36 「새 문구」 그대로) — 실적 칸 숫자 (2년 전이 0 이하이거나 적자일 때, 금액)
+      // say-why 47: 올해는 적자가 아닌데 2년 전이 적자라 금액으로 보여 줄 때, 그 숫자 밑에 한 줄 (2년 전이 0 이면 적자가 아니라 없어요)
+      opLossAgo: "2년 전이 적자라 금액으로 보여 드려요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 47)
       pbr: "PBR {x}배 · 업종 {y}배",      // chat (2026-11-05: PR #36 「새 문구」 그대로) — 가치 칸 숫자
       usGrowth: "최근 분기 매출, 1년 전보다 {pct}", // chat (2026-11-05: Jack 승인) — 미국 실적 칸 · 미국 실적 탭의 숫자 (야후: 최근 분기 매출을 1년 전 같은 분기와 비교)
     },
@@ -668,6 +681,10 @@ export const C = {
     macro: "금리·원자재",                                          // chat (2026-11-03: v19.0 계획 질문 2, 예전 뱁새로 가는 버튼)
     disc: "공시·수급",                                             // chat (2026-11-03: v19.0 계획 질문 2, 예전 뱁새로 가는 버튼)
     oldNote: "금리·원자재와 공시·수급은 예전 뱁새에서 볼 수 있어요.",   // chat (2026-11-04: v19.0c 문구 승인)
+    // say-why 52: 값이 없거나 날짜를 알 수 없어 "–" 인 칸, 그 칸 안 "–" 밑에 · say-why 53: 국고채 3년 · 원/달러 칸(데이터에 하루
+    // 변화가 없어요), 변화 자리에
+    noData: "자료를 받지 못했어요",   // chat (Jack, 2026-12-13, his answers § 4: say-why 52)
+    noDay: "하루 변화 자료는 없어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 53)
   },
 
   // 오늘 데이터에 없는 종목 (v19.0c, Jack 의 설계): 줄 · 칩은 그대로, '포트폴리오에서 빼기'는 누를 때만. 합계는 그 종목을 빼고 계산.
@@ -711,6 +728,8 @@ export const C = {
     addAvg: "+ 평균 단가 넣기 (선택)",
     avg: "평균 단가 {price}",                                       // CSV 72 · v19.6 '팔았어요 head' 의 한 조각 (넣은 평균 단가 · 입력칸 앞)
     priceLine: "{date} 종가 · 미국 종목은 1달러 {fx}원으로 계산",
+    // say-why 57: 오늘 가격이 없는 종목의 줄 밑에 (그 줄이 있으면 '내 기준으로 점검하기'가 꺼져 있어요)
+    noPrice: "오늘 가격이 없는 종목은 넣을 수 없어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 57)
     check: "내 기준으로 점검하기",
     noStockLine: "{n}번째 줄은 종목을 찾지 못해 넣지 않았어요.",          // 그 줄은 아래에 회색으로
     noQtyLine: "{n}번째 줄은 수량을 읽지 못해 넣지 않았어요.",
@@ -731,6 +750,8 @@ export const C = {
   // 내 포트폴리오 점검 (v19.3d, v19.3 Part G · O.1, 보드 Report2) — chat (2026-11-06: v19.3 Appendix 1 '점검'). 연 배당 칸의 제목은
   // plan.div, '약 {x}' 는 app.about, '{기준} {n}점' 은 build.s1.slot 을 그대로 써요.
   rpt: {
+    // say-why 51: 한국 종목들의 사업보고서 연도가 서로 달라 '한국 {year}년 사업보고서' 조각이 빠질 때, 날짜 줄 밑에
+    years: "회사마다 사업보고서 연도가 달라요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 51)
     dates: "{date} 종가 · 한국 {year}년 사업보고서 · 미국 {fy} 회계연도",   // 있는 조각만 " · " 로 이어요 (미국 회계연도는 v19.2 전까지 없어요)
     stale: "데이터가 {n}일째 갱신되지 않았어요. {date} 종가 기준 결과예요.",
     head: "내 기준에 잘 맞는 종목 {a}개, 덜 맞는 종목 {b}개예요",
@@ -966,6 +987,8 @@ export const C = {
       remainWhy: "하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요.",
       slot: "{card} {n}점",                                        // 칸의 화면 읽기 이름 (그림만 있는 칸)
       pendingCard: "준비 중이에요",
+      // say-why 55: 준비 중인 배당 성장 카드, '준비 중이에요' 밑에 (주주환원 카드는 승인된 줄이 없어 그대로)
+      divGrowthWhy: "배당 증가율 자료가 아직 없어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 55)
       strictLabel: "얼마나 깐깐하게 고를까요?",                       // 173
       strictAria: "얼마나 깐깐하게 고를까요",                         // 174
       strict: { loose: "넉넉하게", normal: "보통", strict: "깐깐하게", very: "아주 깐깐하게" }, // 238-241
@@ -999,6 +1022,8 @@ export const C = {
       title: "빼고 싶은 종목이 있나요?",                              // 184
       body: "켜면 해당 종목은 후보에서 빠져요",                        // 185
       liquidity: "하루 평균 거래대금이 5억원보다 적은 종목은 항상 제외해요. 원하는 만큼 사고팔기 어렵기 때문이에요.", // 186
+      // say-why 54: 아직 만들지 않은 빼기 스위치(engine.EXCLUDE_PENDING), [준비 중] 옆에
+      pendingWhy: "아직 자료가 없어 켤 수 없어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 54)
       switches: {                                                  // 324-339
         warned: { name: "투자주의·관리종목 빼기", sub: "거래소가 주의·경고한 종목" },
         loss: { name: "적자 회사 빼기", sub: "최근 1년 영업손실" },

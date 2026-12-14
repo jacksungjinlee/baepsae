@@ -5077,7 +5077,10 @@ def scene_company(R, files, width):
         if us:                                                               # 미국: 1주 가격은 $ 먼저, 원은 작게 (Jack 결정 7)
             assert re.fullmatch(r"\$[\d,]+\.\d\d", price), price
             won = page.locator('[data-ui-v2="co-won"]').inner_text()
-            assert CO["usWon"] == "약 {won} · 환율 {fx}원" and re.fullmatch(r"약 [\d,]+원 · 환율 [\d,]+\.\d원", won), won
+            # say-why 49 (Jack, 2026-12-13): the rate's own date in the line ("약 {won} · {md} 환율 {fx}원")
+            fxd = f["data.json"]["fxDate"]
+            fxmd = f"{int(fxd[5:7])}월 {int(fxd[8:])}일"
+            assert CO["usWon"] == "약 {won} · {md} 환율 {fx}원" and re.fullmatch(r"약 [\d,]+원 · " + fxmd + r" 환율 [\d,]+\.\d원", won), won
             assert date == fillp(CO["usCloseTime"], date=md), date
         else:
             assert re.fullmatch(r"[\d,]+원", price) and page.locator('[data-ui-v2="co-won"]').count() == 0, price
@@ -9204,7 +9207,7 @@ def scene_v193e_company(R, files, width):
     재무 경고 칩은 돌았고 걸리지 않은 확인만(해당 없음 · 못 돌린 이자보상배율은 칩 없음) · 가진 포트폴리오가 하나면 '내 포트폴리오의
     {x}%' · 가치: '업종 {n}개 회사와 비교' 카드와 '업종 안 PBR 위치', 지금 가격이 가정하는 것은 순이익끼리(지난 2년 연평균, 둘 다 0보다
     클 때만, 매출 이름표 없음) · 배당: 동전 그림 '1년 동안 → 약 {x}', 배당성향 고리 '이익 100원 중 {x}원' · 오른 날의 업종 줄 ·
-    미국 머리줄 '{date} 종가 (미국 시간)' · '약 {won} · 환율 {fx}원'."""
+    미국 머리줄 '{date} 종가 (미국 시간)' · '약 {won} · {md} 환율 {fx}원' (say-why 49, Jack 2026-12-13: 환율의 날짜와 함께)."""
     S = f"v19.3e 회사 {width}"
     f = v191b_files(co_files(files))
     d = f["data.json"]
@@ -9409,10 +9412,11 @@ def scene_v193e_company(R, files, width):
         assert page.locator('[data-ui-v2="co-date"]').inner_text() == fillp(CO["usCloseTime"], date=md)
         won = int(js_round(by["AAPL"]["price"] * d["fx"] / 100, 0) * 100)
         fxs = f"{js_round(d['fx'], 1):,.1f}"
-        assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", fx=fxs)
+        fxmd = f"{int(d['fxDate'][5:7])}월 {int(d['fxDate'][8:])}일"
+        assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", md=fxmd, fx=fxs)
         assert page.locator('[data-ui-v2="co-fx"]').count() == 0
         R.collect(page)
-    R.check(page, S, "미국 머리줄: '{date} 종가 (미국 시간)' · '약 {won} · 환율 {fx}원'", us_head)
+    R.check(page, S, "미국 머리줄: '{date} 종가 (미국 시간)' · '약 {won} · {md} 환율 {fx}원'", us_head)
     ctx.close()
     srv.shutdown()
 
@@ -9428,7 +9432,7 @@ def scene_v193e_company(R, files, width):
         assert page.locator('[data-ui-v2="co-date"]').inner_text() == fillp(CO["usCloseTime"], date=md)
         won = int(js_round(by["AAPL"]["price"] * d["fx"] / 100, 0) * 100)
         fxs = f"{js_round(d['fx'], 1):,.1f}"
-        assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", fx=fxs)
+        assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", md=f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일", fx=fxs)
         line = page.locator('[data-ui-v2="co-fx"]')
         assert line.count() == 1 and line.get_attribute("data-fx-date") == fx_day
         assert line.inner_text() == fillp(CO["fxWon"], md=f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일", fx=fxs), line.inner_text()

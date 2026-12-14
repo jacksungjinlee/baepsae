@@ -105,6 +105,8 @@ function Headline({ st, deck, load, late = false }) {
       {dateLine.length > 0 && <div data-ui-v2="report-dates" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>
         {dateLine.map((x, i) => <span key={i}>{i ? " · " : ""}{x}</span>)}
       </div>}
+      {/* say-why 51 (Jack, 2026-12-13): the Korean holdings use more than one report year, so the date line names none: why, under it */}
+      {d.krYears > 1 && C.rpt.years && <div data-ui-v2="report-years" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { wordBreak: "keep-all" })}>{C.rpt.years}</div>}
       {/* the US close when it is another day (the approved app.usClose line); "미국 {fy} 회계연도" waits for v19.2's SEC data */}
       {d.us && usMd && <div data-ui-v2="report-us-date" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(C.app.usClose, { md: usMd })}</div>}
       {/* 2026-11-19 (Jack; review M2): a Korean stock at its last confirmed close (pxd) is weighed at that close in every card below
