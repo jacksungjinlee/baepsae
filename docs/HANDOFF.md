@@ -14,7 +14,7 @@ dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and
 out) is no.**
 
 **Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22, 29 and 49: his newer words in place of older approved
-lines; branch `claude/v2-saywhy-g`, 2026-12-14, #PRNUM; 2.0 screens + copy + tests, no gate change; HELD for Jack's yes, live once
+lines; branch `claude/v2-saywhy-g`, 2026-12-14, #255; 2.0 screens + copy + tests, no gate change; HELD for Jack's yes, live once
 merged):** each only where it is literally true, counts on the 12-11 data. (5) the 내 점수 meter says "거래대금이 하루 5억원보다 적은 종목과
 우선주는 처음부터 빼고 셌어요." ("처음부터" holds: engine.screen drops both before the 빼기 switches count anything). (6) "필요한 자료가 없어
 재무 경고 신호를 다 확인하지 못했어요." wherever "필요한 자료가 없어서 확인하지 못했어요." showed (회사 재무 경고 card 123 pages, 두 종목 비교
