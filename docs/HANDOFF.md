@@ -15,9 +15,10 @@ out) is no.**
 
 **Say-why lines, batch F (#252's round-2 notes; branch `claude/v2-saywhy-f`, 2026-12-14, #253; 2.0 company page + tests + docs, no
 new wording, no gate change; live once merged):** (19) "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요." now shows only when the whole
-company's 순이익 (corp.json `ni[0]`, the 실적 tab's) and the owners' share it would start from (`nio3[0]`) are both blank, the guard rows 20
+company's 순이익 (corp.json `ni[0]`, the 실적 tab's) and the start profit on EPS's basis (the owners' `nio3[0]` where EPS stands on it, otherwise `ni[0]` itself) are both blank, the guard rows 20
 and 21 got in #252; with only one blank there is no card, as for any other missing input (company.js `dcfNoNiOf`; still 27 pages on the
-12-11 data, 0 changed). **Known limit (row 16):** the app can't tell "the latest quarter's equity was never read" from "read at 0 or below
+12-11 data, 0 changed; no company has only one of the two blank today). If one turns up where the owners' share is blank but the 실적 tab
+shows the whole company's 순이익, it joins the open question for Jack on rows 20 and 21 (should the line name 지배주주 순이익?). **Known limit (row 16):** the app can't tell "the latest quarter's equity was never read" from "read at 0 or below
 with capital blank", because the pipeline writes no marker for it (corp.json `eq` is the 사업보고서's; BPS, `bpsIn`, debt ratio and ROE need
 an equity above 0, the 자본잠식 check needs capital). Today at most one page could be affected: 조광피혁 (004700), where the line is almost
 certainly true (years of profit). Fixing it needs a pipeline marker (a corp.json field for the quarter's equity), left for later.
