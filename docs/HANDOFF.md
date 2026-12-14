@@ -14,7 +14,7 @@ dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and
 out) is no.**
 
 **Say-why lines, batch E (Jack's answers of 12-13, § 4, audit rows 6, 7, 14 to 21, 24 and 25; branch `claude/v2-saywhy-e`, 2026-12-14,
-#PRNUM; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** each
+#252; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** each
 line only where it is true (company.js · pf.js), counts on the 12-11 data. (14) a 출렁임 tile with 자료가 없어요, and the 가치 tab where the
 출렁임 card would be: "주가 기록이 모자라 계산하지 못했어요." (no beta and no 1-year figures: 61 pages) or "오차가 너무 커서 보여 드리지
 않아요." (beta error above 0.5: 1); (15) "사업보고서에서 영업이익을 찾지 못했어요." on the 실적 tile, tab and 자세히 (26 Korean pages with a
