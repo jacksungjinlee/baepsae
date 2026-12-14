@@ -13,6 +13,18 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**Say-why lines, batch F (#252's round-2 notes; branch `claude/v2-saywhy-f`, 2026-12-14, #PRNUM; 2.0 company page + tests + docs, no
+new wording, no gate change; live once merged):** (19) "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요." now shows only when the whole
+company's 순이익 (corp.json `ni[0]`, the 실적 tab's) and the owners' share it would start from (`nio3[0]`) are both blank, the guard rows 20
+and 21 got in #252; with only one blank there is no card, as for any other missing input (company.js `dcfNoNiOf`; still 27 pages on the
+12-11 data, 0 changed). **Known limit (row 16):** the app can't tell "the latest quarter's equity was never read" from "read at 0 or below
+with capital blank", because the pipeline writes no marker for it (corp.json `eq` is the 사업보고서's; BPS, `bpsIn`, debt ratio and ROE need
+an equity above 0, the 자본잠식 check needs capital). Today at most one page could be affected: 조광피혁 (004700), where the line is almost
+certainly true (years of profit). Fixing it needs a pipeline marker (a corp.json field for the quarter's equity), left for later.
+**Open:** the "규칙이 {n}개" count (pfview.jsx `RulesHead`, home2.jsx `RulesHero`) still counts the 재무 경고 rule next to its 이자보상배율
+and 자료 lines: e.g. 삼성전기 alone, or 삼성전기 + AAPL, shows "필요한 자료가 없어서 확인하지 못했어요." and "자동으로 확인할 자료가 아직 없는 규칙이
+1개 있어요" (#252 changed only the US/ETF-only case). **Next:** the rest of Jack's 12-13 order (above).
+
 **Say-why lines, batch E (Jack's answers of 12-13, § 4, audit rows 6, 7, 14 to 21, 24 and 25; branch `claude/v2-saywhy-e`, 2026-12-14,
 #252; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** each
 line only where it is true (company.js · pf.js), counts on the 12-11 data. (14) a 출렁임 tile with 자료가 없어요, and the 가치 tab where the
