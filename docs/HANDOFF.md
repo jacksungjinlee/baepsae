@@ -24,10 +24,14 @@ the previous US close × that close's date's rate). Dates: today's close is `usP
 only Korean holidays lie between (the app's rate rule, Part I.1); today's rate must be data.json `fx` (so 오늘 = value now − value at the
 previous close). Records dated `usPxDate` count from their won cost; a dollar record on that date with no rate leaves 오늘 out (console
 line). Fallbacks: the previous close's rate missing → no 오늘 and Jack's row-26 line "어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요."
-(home.js `dayWhy` "fx"); today's rate not the history's last final row, or the US price date older than the rate's (a US holiday) → no
-오늘 and no line, as on main (no approved line fits; the console says why). The 12-11 data, AAPL 10주 + 005930 10주: 오늘 −124,614원
+(home.js `dayWhy` "fx"); today's rate not the history's last final row, or the rate and the US prices on different days (`usdDay`
+"date": the Bank of Korea's close not posted yet at publish, so the rate is a business day older, about 1 morning in 18
+(`validate_data.fx_close_floor`'s 5%), all day since no run follows for a late rate; or a US-holiday morning, about 9 a year) → no 오늘
+and no line, as on main (no approved line fits; the console says why). On a Korean holiday a mixed portfolio's 오늘 also adds the Korean
+holdings' last move again, as main does for won-only ones (`fxHist` has rows on some KRX holidays: 2026's 07-17, 08-17, 09-24, 09-25,
+10-05, 10-09; then the rate's move counts too). The 12-11 data, AAPL 10주 + 005930 10주: 오늘 −124,614원
 (−1.95%), shown "오늘 −12만원 (−2.0%)". **Open for Jack:** the US rows under 가진 종목 still show the dollar % (AAPL −0.8%) while 오늘 now
-includes the rate's move (no line says so; new wording would be needed); no line on a US-holiday morning. **Next:** Jack's yes, then
+includes the rate's move (no line says so; new wording would be needed); no line on the "date" days above (new wording needed). **Next:** Jack's yes, then
 merge (the edited tests are listed in the PR's 안전 규칙 변경).
 
 **Say-why lines, batch F (#252's round-2 notes; branch `claude/v2-saywhy-f`, 2026-12-14, #253; 2.0 company page + tests + docs, no
