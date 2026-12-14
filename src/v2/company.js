@@ -755,13 +755,15 @@ export function decompWhyOf(s, co, d) {
 }
 
 // 19 · 지금 가격이 가정하는 것 cannot be computed (r: impliedGrowth "notReady") because the 사업보고서's net income was not found:
-// corp.json ni[0] is blank (so dcfReady is false) or the start profit on EPS's basis is (owners' nio3). Not for a missing share count
-// or price, not without a report year.
+// corp.json ni[0] is blank (so dcfReady is false) and so is the start profit on EPS's basis (owners' nio3). Not for a missing share
+// count or price, not without a report year. #252 round 2 (batch F), the guard rows 20 and 21 have: both figures must be blank. With
+// only the owners' share blank, the 실적 tab still shows the whole company's 순이익 (ni[0]), so "순이익을 찾지 못해" would contradict it
+// (no card then, as for any other missing input); with only ni[0] blank, the owners' share was found.
 export function dcfNoNiOf(s, co, r) {
   if (!s || s.cls !== "kr" || !co || !r || r.why !== "notReady" || ownLine(s, co) || !reportYear(s, co)) return false;
   const b = epsBase(co, 0);
   if (!b || b.bad) return false;
-  return (Array.isArray(co.ni) ? num(co.ni[0]) : null) == null || b.ni == null;
+  return wholeNi(co, 0) == null && b.ni == null;
 }
 
 // 20 · the 지난 2년 실제 이익 bar is left out (pastNiGrowth null) while the card shows its rate (r.g), because the net income two years

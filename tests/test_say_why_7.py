@@ -464,3 +464,24 @@ def test_marks_are_12px_or_more_in_source():
             for hit in re.finditer(r'data-ui-v2="%s"' % re.escape(m), src):
                 line = src[src.rfind("\n", 0, hit.start()) + 1: src.find("\n", hit.end())]
                 assert "SIZE.xxs" not in line, (f, m, line)
+
+
+def test_implied_growth_row_19_needs_both_net_incomes_blank():
+    """Batch F (#252 round 2): row 19 says '사업보고서에서 순이익을 찾지 못해 …' only when the whole company's 순이익 (corp.json ni[0], the
+    실적 tab's) and the owners' share it would start from (epsIn b "o": nio3[0]) are both blank, the guard rows 20 and 21 have. With only
+    the owners' share blank, the 실적 tab still shows a 순이익: no line (and no card, as for any other missing input)."""
+    got = run("""
+      const one = (L) => { const html = page(L, '005930', 'value');
+        return { card: ui(html, 'co-dcf'), noNi: ui(html, 'co-dcf-no-ni'), n: count(html, C2.co.dcf.noNi) }; };
+      const own = (nio0, ni0, ready) => (o) => { o.epsIn = { ni: nio0, b: 'o', p: 'fy', sh: 5969782550 }; o.nio3 = [nio0, 344513.5, 154871.0];
+        o.ni = [ni0, 344513.5, 154871.0]; o.dcfReady = ready; };
+      out = { bothBlank: one(LOAD('005930', () => {}, own(null, null, false))),
+        ownBlankWholeShown: one(LOAD('005930', () => {}, own(null, 452068.0, true))),
+        ownBlankWholeLoss: one(LOAD('005930', () => {}, own(null, -100.0, true))),
+        wholeBlankOwnShown: one(LOAD('005930', () => {}, own(452068.0, null, false))),
+        todayBasisBlank: one(LOAD('005930', () => {}, (o) => { o.ni = [null, 344513.5, 154871.0]; o.dcfReady = false; })) };""")
+    for k in ("bothBlank", "todayBasisBlank"):
+        assert got[k] == {"card": 1, "noNi": 1, "n": 1}, (k, got[k])
+    # one of the two figures is there: "순이익을 찾지 못해" would not be true next to the 실적 tab; no card, as for any other missing input
+    for k in ("ownBlankWholeShown", "ownBlankWholeLoss", "wholeBlankOwnShown"):
+        assert got[k] == {"card": 0, "noNi": 0, "n": 0}, (k, got[k])
