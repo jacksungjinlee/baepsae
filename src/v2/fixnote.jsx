@@ -150,6 +150,13 @@ export function NoDataLine({ show = true, style }) {
   return text ? <span data-ui-v2="warn-nodata" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", marginTop: 2, ...style })}>{text}</span> : null;
 }
 
+// The reason inside a rule tile (phrasing content) when a holding is a US stock or an ETF, which the warn rule does not check yet
+// (pf.js rule "warn" usEtf · Jack 2026-12-13, say-why 7: his approved pfr.usEtf line).
+export function UsEtfLine({ show = true, style }) {
+  const text = show && C.pfr && C.pfr.usEtf ? C.pfr.usEtf : null;
+  return text ? <span data-ui-v2="warn-us-etf" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", marginTop: 2, ...style })}>{text}</span> : null;
+}
+
 // s: the data.json row · co: its corp.json row. data-cur: the code shown (tests).
 export function StmtCurNote({ s, co, style }) {
   const text = stmtCurText(s, co);

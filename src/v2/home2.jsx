@@ -59,7 +59,7 @@ import { MarketGlance, Hero, calmLine } from "./today.jsx";
 import { RankCard } from "./rank.jsx";
 import { discDate } from "./company.js";
 import { filingRows, filingsChecked, holdsKorean } from "./home.js";
-import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { watchHits } from "./watch.js";
 import { lateSay } from "./tradedays.js";
 import { WatchHitRows } from "./watch.jsx";
@@ -128,6 +128,8 @@ export function RulesHero({ block, many, narrow, late = false }) {
       <StmtCurLine cur={(st.rules.find((x) => x.id === "warn" && x.state === "unknown") || {}).stmtCur} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
       {/* 2026-11-14 (Jack): and when a Korean holding's checks could not run for lack of input (pf.js noData), the same way */}
       <NoDataLine show={st.rules.some((x) => x.id === "warn" && x.state === "unknown" && x.noData)} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
+      {/* say-why 7 (Jack, 2026-12-13): and when a holding is a US stock or an ETF, which the rule does not check yet (pf.js usEtf) */}
+      <UsEtfLine show={st.rules.some((x) => x.id === "warn" && x.state === "unknown" && x.usEtf)} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
       {line && <p data-ui-v2="home-broken" style={tx(SIZE.xs, WEIGHT.semi, COLOR.onPrimary2, { marginTop: SPACE(3) })}>{line}</p>}
       {/* the rules no line above explains (pfview.notCheckedN: a rule whose say-why 32 reason shows is not counted again) */}
       {notCheckedN(st, late) > 0 && <p data-ui-v2="home-not-checked" style={tx(SIZE.xs, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(2) })}>{fill(C.daily.notChecked, { n: notCheckedN(st, late) })}</p>}

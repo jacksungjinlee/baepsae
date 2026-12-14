@@ -10,8 +10,9 @@
   line main showed, '약 {won} · 환율 {fx}원' (co.usWonNoDate, Jack 2026-11-06), never a broken date (#251 review N2).
 - 51: 점검 says '회사마다 사업보고서 연도가 달라요.' under its date line when the Korean holdings' report years differ.
 - 52: a 시장 tile with "–" says '자료를 받지 못했어요' under it; the general "–" line (co.fit.dash) follows #242's rule (only while a
-  "–" tile says nothing of its own). 53: 국고채 3년 says '하루 변화 자료는 없어요.' in the change's place (macro.json's curve has only
-  now · ago and monthly points for it). Never 원/달러 (#251 review B1): macro.json fxHist has yesterday's rate.
+  "–" tile says nothing of its own). 53: 국고채 3년 says '하루 변화 자료는 없어요.' in the change's place (macro.json has the 3-year
+  rate only as now and a year ago, the curve's now · ago: no daily series). Never 원/달러 (#251 review B1): macro.json fxHist has
+  yesterday's rate.
 - 54: each 준비 중 빼기 switch: '아직 자료가 없어 켤 수 없어요.'. 55: the 배당 성장 card: '배당 증가율 자료가 아직 없어요.' (주주환원: none).
 - 56: the not-ready block of 포트폴리오 만들기 and 가진 종목 넣기: '필요한 데이터가 아직 다 들어오지 않았어요.'.
 - 57: 가진 종목 넣기, under a stock with no price today: '오늘 가격이 없는 종목은 넣을 수 없어요.'.
@@ -158,8 +159,10 @@ def test_the_lines_are_jacks_words_and_recorded():
 
 
 def got_old(s):
-    # the copy keys whose value is s (src/copy/v2.js, one key per line)
-    return [m.group(1) and "co." + m.group(1) for m in re.finditer(r'^\s+(\w+): ' + re.escape(json.dumps(s, ensure_ascii=False)) + ",", read("src/copy/v2.js"), re.M)]
+    # every copy key whose value is s, with its real section: a walk of src/copy/v2.js's C in Node (#251 round 2: no guessed prefix)
+    return run("const S = " + json.dumps(s, ensure_ascii=False) + "; const paths = [];"
+               " const walk = (o, p) => { for (const [k, v] of Object.entries(o)) { if (v === S) paths.push(p.concat(k).join('.'));"
+               " else if (v && typeof v === 'object') walk(v, p.concat(k)); } }; walk(C2, []); out = paths;")
 
 
 def test_built_once_into_the_app_and_the_old_won_line_kept_once():
@@ -234,7 +237,9 @@ const won = (L) => tagged(page('AAPL', L), 'co-won');
 const fxl = (L) => tagged(page('AAPL', L), 'co-fx');
 const n = WARN.length;
 const bad = fxd('어제');
-out = { line: CF.wonLineUsd(LOAD, s.price), won: won(LOAD), fx: fxl(LOAD), md: CP.C.app.md, fxDate: DATA.fxDate, fxv: DATA.fx, price: s.price,
+const badPage = page('AAPL', bad), goodPage = page('AAPL', LOAD);
+out = { leak: { bad: [count(badPage, '어제'), count(badPage, '{md}')], good: [count(goodPage, '어제'), count(goodPage, '{md}')] },
+  line: CF.wonLineUsd(LOAD, s.price), won: won(LOAD), fx: fxl(LOAD), md: CP.C.app.md, fxDate: DATA.fxDate, fxv: DATA.fx, price: s.price,
   bad: [won(bad), fxl(bad), CF.wonLineUsd(bad.data ? bad : bad, s.price)], warned: WARN.slice(n).filter((w) => w.includes('fxDate')).length,
   other: [won(fxd(DATA.usPxDate.slice(0, 8) + '29')), fxl(fxd(DATA.usPxDate.slice(0, 8) + '29'))] };
 """)
@@ -245,7 +250,8 @@ out = { line: CF.wonLineUsd(LOAD, s.price), won: won(LOAD), fx: fxl(LOAD), md: C
     # no readable rate date (#251 review N2): main's line, the rate without its date, never a broken date; said once in the console
     old = OLD_US_WON.replace("{won}", f"{wonv:,}원").replace("{fx}", f"{round(got['fxv'], 1):,.1f}")
     assert got["bad"][0] == [old] and got["bad"][1] == [] and got["bad"][2] == old, got["bad"]
-    assert "어제" not in old and "{md}" not in got["bad"][0][0]
+    # the unreadable fxDate never reaches the page, and no {md} is left anywhere on it (#251 round 2: a check that can fail)
+    assert got["leak"]["bad"] == got["leak"]["good"] and got["leak"]["good"][1] == 0, got["leak"]
     assert got["warned"] == 1, got["warned"]
     # a rate from another day than the price: its date in the line, and the old sentence under it as before (a question for Jack)
     assert got["other"][0][0].endswith(" 환율 " + f"{round(got['fxv'], 1):,.1f}원") and " 29일 환율 " in got["other"][0][0], got["other"]

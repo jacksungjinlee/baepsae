@@ -19,7 +19,7 @@ import { subjectParticle } from "./track.js";
 import { MissingNote, SpNote } from "./tracking.jsx";
 import { avgOf, CHIP_GROUP } from "./pf.js";
 import { signedPct } from "./deckcalc.js";
-import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { heldUnits } from "./held.js";
 import { RecordButton } from "./records.jsx";
 import { lateSay } from "./tradedays.js";
@@ -114,6 +114,8 @@ export function RuleTile({ r, late = false }) {
         {r.id === "warn" && r.state === "unknown" && <StmtCurLine cur={r.stmtCur} />}
         {/* 2026-11-14 (Jack): and when a Korean holding's checks could not run for lack of input (pf.js noData) */}
         <NoDataLine show={r.id === "warn" && r.state === "unknown" && !!r.noData} />
+        {/* say-why 7 (Jack, 2026-12-13): and when a holding is a US stock or an ETF, which this rule does not check yet (pf.js usEtf) */}
+        <UsEtfLine show={r.id === "warn" && r.state === "unknown" && !!r.usEtf} />
       </span>
     </div>
   );

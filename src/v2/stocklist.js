@@ -69,9 +69,11 @@ export function myStocks(decks, load) {
 
 // ---------------- 시장 tiles ----------------
 // 코스피 and S&P 500: the last close of macro.json idxHist and its change from the close before (two official closes in a
-// row); 국고채 3년: macro.json curve (level only); 원/달러: data.json fx (level only). macro.json has no daily change for the
-// last two, so none is shown, never made up. Each tile carries its own content date; a value without a date it can be
-// tied to is not shown either (value null: the screen shows "–"). why says what was missing (logged by the screen).
+// row); 국고채 3년: macro.json curve (level only: macro.json has the 3-year rate only as now and a year ago, no daily series, so
+// no change is shown, never made up); 원/달러: data.json fx (level only; macro.json fxHist does have a daily series, but no change
+// is shown, as before: whether to show it is a question for Jack, #251 review B1). Each tile carries its own content date; a
+// value without a date it can be tied to is not shown either (value null: the screen shows "–"). why says what was missing
+// (logged by the screen).
 export function marketTiles(load) {
   const ok = !!(load && load.status === "ok");
   const m = ok ? load.macro : null;
