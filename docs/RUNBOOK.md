@@ -4691,7 +4691,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     무상증자 row from a split by that receipt (`src/v2/splitline.js`: same code, date and ratio, kind `bonus`) and shows `C.rec.bonus`,
     Jack's words of 2026-12-03 (answer 8): "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰
     계산했어요." ({date} = A in `rec.split`'s form, {x} = r − 1 exactly as the row holds it, with no trailing zeros and up to 10
-    decimals: 0.3 for ×1.3, 1 for ×2, 0.023 for ×1.023, 0.0644504 for ×1.0644504. Before 2026-12-14 (#PR) it had at most two decimals,
+    decimals: 0.3 for ×1.3, 1 for ×2, 0.023 for ×1.023, 0.0644504 for ×1.0644504. Before 2026-12-14 (#257) it had at most two decimals,
     and three significant digits below 0.1 since #240, which still rounded 0.0209218 to "0.0209"). It never says
     "1주가 …주로 나뉘었어요" for a bonus row; a split or merge keeps `rec.split` / `rec.merge`, whose {r} (r, or 1 / r for a merge) is
     written the same exact way (`ratioText` in `src/v2/splitline.js`: ×1.025 reads "1.025", not "1.03"; a 1:3 merge reads "3"). The old app (`baepsae.html`) never
