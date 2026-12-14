@@ -13,13 +13,16 @@ import { C, fill, recDate } from "./format.js";
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-// A ratio as the approved lines write it: "2", "1.5", "0.3" (no trailing zeros), at most two decimals ("0.66" for 0.6616554).
-// Below 0.1 (a small 무상증자's {x}, #240 review: two decimals showed 0.023 as "0.02"; also a 주식배당's x, 12c: 0.025, 0.0644504): three
-// significant digits, no trailing zeros ("0.0217" for 0.0217391, "0.05", "0.0175"). Every value of 0.1 or more reads exactly as before.
-export const ratioText = (r) => {
-  const n = Number(r);
-  return n > 0 && n < 0.1 ? n.toLocaleString("ko-KR", { maximumSignificantDigits: 3 }) : n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
-};
+// A ratio as the approved lines write it, exactly as the row holds it: "2", "1.5", "0.3", "1.025", "1.0644504", "0.0644504" (no
+// trailing zeros, up to RATIO_PLACES decimals). The lines say "1주가 {r}주로", "{r}주가 1주로" and "1주당 {x}주", so the number has to be
+// the row's own. Until 2026-12-14 it was cut to two decimals (three significant digits below 0.1, #240), which would have shown a
+// split row of ×1.025 as "1.03" and a 무상증자 of ×1.0644504 as "0.0645". toFixed first takes off binary float noise, so a merge's
+// 1 / r (1 / (1/3) is 3.0000000000000004) reads "3" and a 무상증자's r − 1 (1.3 − 1 is 0.30000000000000004) reads "0.3". Every ratio
+// published up to 2026-12-14 reads as before except four US merges whose old text was rounded: UL 1.13 → 1.125 (9 shares into 8),
+// WTW 2.65 → 2.649, and TRI's two odd consolidations (1.1 → 1.1014428902, 1.04 → 1.037390672: 1 / 0.9079 and 1 / 0.963957 do not end,
+// so they show RATIO_PLACES decimals) — tests/test_v2_ratio_text.py.
+const RATIO_PLACES = 10;
+export const ratioText = (r) => Number(Number(r).toFixed(RATIO_PLACES)).toLocaleString("ko-KR", { maximumFractionDigits: RATIO_PLACES });
 
 // data.json splitsKr.rows receipts of a 무상증자: [{ t, date, r }]. Rows of another kind, or not of the receipt's shape, are left out
 // (such a row reads as a split or merge, as every row did before #205).
@@ -47,8 +50,8 @@ export const isSdiv = isBonus;
 // The line for split s of stock t, or null for none. bonus: bonusRows(data.json) · today: KST ("YYYY-MM-DD"), for the date's form
 // (recDate) · sdiv: sdivRows(data.json) (12c).
 //   주식배당  rec.sdiv ({x} = r − 1, as rec.bonus) — null (no line) while Jack's yes is pending; checked first, as a row can't be both
-//   무상증자  rec.bonus: "{date} 무상증자로 1주당 {x}주를 더 받았어요. …" ({x} = r − 1: 0.3 for ×1.3, 1 for ×2)
-//   split     rec.split ({r} = r) · merge rec.merge ({r} = 1 / r)
+//   무상증자  rec.bonus: "{date} 무상증자로 1주당 {x}주를 더 받았어요. …" ({x} = r − 1: 0.3 for ×1.3, 1 for ×2, 0.025 for ×1.025)
+//   split     rec.split ({r} = r: 1.025 for ×1.025) · merge rec.merge ({r} = 1 / r: 3 for ×1/3, 1.125 for ×8/9) — all through ratioText
 export function splitLine(s, t, bonus, today, sdiv) {
   const date = recDate(s.date, today);
   if (isSdiv(sdiv, t, s)) return C.rec.sdiv ? fill(C.rec.sdiv, { date, x: ratioText(s.r - 1) }) : null;
