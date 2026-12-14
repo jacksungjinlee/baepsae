@@ -276,7 +276,8 @@ export function pfState(deck, ctx, stocks) {
   // in won (each has its own line): the tile says "필요한 자료가 없어서 확인하지 못했어요." (co.warn.noData). US stocks, funds
   // and a file without flRan are not this case.
   // usEtf (Jack, 2026-12-13, say-why 7): an unknown holding that is a US stock or an ETF (usEtfOf; not a listed infrastructure fund
-  // or KRX 금현물): the tile says "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" (pfr.usEtf).
+  // or KRX 금현물): the tile says "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" (pfr.usEtf). usEtfOnly: every unknown holding is one
+  // (#252 review S2: that line is then the whole reason, so pfview.notCheckedN does not count the rule again).
   const flagged = [], unknown = [];
   let offN = 0, cur = null, unitN = 0, noDataN = 0, usEtfN = 0;
   for (const r of view.rows) {
@@ -297,7 +298,7 @@ export function pfState(deck, ctx, stocks) {
     }
   }
   rules.push({ id: "warn", state: flagged.length ? "broken" : unknown.length ? "unknown" : "ok", flagged, unknown, icrOff: offN > 0, stmtCur: cur, unit: unitN > 0,
-    noData: noDataN > 0, usEtf: usEtfN > 0 });
+    noData: noDataN > 0, usEtf: usEtfN > 0, usEtfOnly: unknown.length > 0 && usEtfN === unknown.length });
   const kept = rules.filter((x) => x.state === "ok").length;
   const checked = rules.filter((x) => x.state !== "unknown").length;
   return { ok: true, pxDate: ctx.pxDate || null, view, stats, ind, rules, kept, checked, unchecked: rules.length - checked,

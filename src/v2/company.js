@@ -723,11 +723,17 @@ export function opMissingOf(s, co, r) {
   return blank.every(Boolean) || blank.some((b, i) => b && blank.slice(i + 1).some((x) => !x));
 }
 
-// 16 (KR) · the 가치 tile reads 자료가 없어요 (r: valueTile "na": no PBR) because the report data has no equity at all (corp.json eq and
-// data.json bps blank), so no BPS could be made. Not when there is an equity figure (zero or below — 자본잠식 — or one the pipeline
-// made no BPS from): "자료가 없어" would not be true there.
+// 16 (KR) · the 가치 tile reads 자료가 없어요 (r: valueTile "na": no PBR) because the report data has no equity at all, so no BPS could be
+// made. Not when the pipeline read an equity figure anywhere (eqReadOf): zero or below — 자본잠식 — or one it made no BPS from, from the
+// 사업보고서 or the latest quarter's balance sheet (#252 review B1: 제일엠앤에스, whose quarterly equity is below its capital). "자료가
+// 없어" would not be true there.
+// eqReadOf: each field the pipeline writes only from an equity figure it read (fetch_data.py): corp.json eq (the 사업보고서's), data.json
+// bps (an equity above 0, latest quarter first), the 자본잠식 check in flRan (equity and capital read, latest quarter first: imp), debt
+// and roe (liabilities or net income over an equity above 0), bpsIn and roeIn (the DART re-read's equity).
+const eqReadOf = (s, co) => num(co.eq) != null || num(s.bps) != null || (Array.isArray(co.flRan) && co.flRan.includes("imp"))
+  || !!(co.fl && co.fl.imp) || num(co.debt) != null || num(s.debt) != null || num(co.roe) != null || num(s.roe) != null || !!co.bpsIn || !!co.roeIn;
 export function pbrMissingOf(s, co, r) {
-  return !!s && s.cls === "kr" && !!co && !!r && r.rule === "na" && !ownLine(s, co) && !s.pbrZero && num(co.eq) == null && num(s.bps) == null;
+  return !!s && s.cls === "kr" && !!co && !!r && r.rule === "na" && !ownLine(s, co) && !s.pbrZero && !eqReadOf(s, co);
 }
 
 // 17 · the 배당 tile reads 자료가 없어요 (r: divKr "na") because the latest 사업보고서's dividend per share is blank (data.json dps and
@@ -759,24 +765,33 @@ export function dcfNoNiOf(s, co, r) {
 }
 
 // 20 · the 지난 2년 실제 이익 bar is left out (pastNiGrowth null) while the card shows its rate (r.g), because the net income two years
-// back on the same basis is blank or a loss. Not for exactly 0 (neither).
+// back on the same basis is blank or a loss. Not for exactly 0 (neither). #252 review S1: the basis can be the owners' share (nio3)
+// while the 실적 tab shows the whole company's 순이익 (corp.json ni), so the line also needs the whole company's figure two years back to
+// be blank or a loss; where the two disagree (비츠로테크: owners −8.1억, whole 223.6억) there is no line.
+const noneOrLoss = (v) => v == null || v < 0;
+const wholeNi = (co, i) => (Array.isArray(co.ni) ? num(co.ni[i]) : null);
 export function dcfNoPastOf(co, r) {
   if (!co || !r || r.g == null || pastNiGrowth(co)) return false;
   const b = epsBase(co, 2);
-  return !!b && !b.bad && (b.ni == null || b.ni < 0);
+  return !!b && !b.bad && noneOrLoss(b.ni) && noneOrLoss(wholeNi(co, 2));
 }
 
 // 21 · a Korean payer with no 배당성향 (payout's exact rule): "loss" its net income on that basis is blank or below 0, "over" the cash
 // dividends are more than it (above 100%). null for exactly 0, no cash-dividend total, no report year, a file before exact data, or a
 // page that already says why (ownLine: the unit check has its own card there).
+// #252 review S1: the basis is the owners' share (nio3) for a group company, while the 실적 tab shows the whole company's 순이익
+// (corp.json ni[0]). The line shows only where that figure tells the same story: "loss" needs it blank or a loss too (현대제철: owners
+// −69.2억, whole 13.9억 — no line); "over" needs it above 0 and below the dividends too (신세계: dividends 455.9억, whole 646억 — no
+// line; a whole-company loss is the other story — no line).
 export function payoutWhyOf(s, co) {
   if (!s || s.cls !== "kr" || !co || !exactData() || ownLine(s, co)) return null;
   const po = payout(s, co);
   if (po && po.pct != null) return null;
-  if (po && po.out != null) return po.out > 100 ? "over" : null;
   const { cash, ni0, fy0, pays } = payoutIn(s, co);
+  const w0 = wholeNi(co, 0);
+  if (po && po.out != null) return po.out > 100 && w0 > 0 && cash > w0 ? "over" : null;
   if (!pays || !(cash > 0) || fy0 == null) return null;
-  return ni0 == null || ni0 < 0 ? "loss" : null;
+  return noneOrLoss(ni0) && noneOrLoss(w0) ? "loss" : null;
 }
 
 // ---------------- 공시 tab (KR, disc.json) ----------------

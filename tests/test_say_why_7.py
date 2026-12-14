@@ -9,20 +9,25 @@ Each line shows only where it is true (src/v2/company.js), next to the thing it 
   was filed but every operating-profit year is blank, or one is blank with an older one read. Not when only the oldest years are
   blank (a company younger than three reports), not without a report year, not for a 우선주 or a company with no statements.
 - 16 (KR): the 가치 tile and tab: '사업보고서 자료가 없어 PBR을 계산하지 못했어요.' when no PBR and no equity figure at all. Not for an
-  equity of 0 or below (자본잠식), not for a US stock.
+  equity of 0 or below (자본잠식), not where the pipeline read one from the latest quarter (the 자본잠식 check ran: #252 review B1,
+  제일엠앤에스) or made a debt ratio or ROE from one, not for a US stock.
 - 17: the 배당 tile and tab: '사업보고서에서 주당 배당을 찾지 못했어요.' when the report's dividend per share is blank (no mark of the
   pipeline's own: dvLine has its line).
 - 18: 주가는 무엇으로 움직였나's 자료가 없어요: '3년 주가 기록이 없어 나눠 볼 수 없어요.' (no 3-year price change) or '사업보고서 자료가
   모자라 나눠 볼 수 없어요.' (EPS now, the net income two years back or the share count blank). Not for a loss (its own line).
 - 19: 지금 가격이 가정하는 것 keeps its card when the 사업보고서's net income is blank: '사업보고서에서 순이익을 찾지 못해 이 계산은 빼
   두었어요.'. Not for another missing input (no card, as before).
-- 20: the card with its rate, without the 지난 2년 bar: '2년 전 순이익이 없거나 적자라 지난 2년과 비교하지 않았어요.'. Not for exactly 0.
-- 21: a payer with no 배당성향: '순이익이 없거나 적자라 배당성향을 계산하지 않았어요.' / '배당금이 순이익보다 많아 배당성향은 빼 두었어요.'.
+- 20: the card with its rate, without the 지난 2년 bar: '2년 전 순이익이 없거나 적자라 지난 2년과 비교하지 않았어요.'. Not for exactly 0,
+  and only when the whole company's 순이익 two years back (the 실적 tab's) is blank or a loss too (#252 review S1).
+- 21: a payer with no 배당성향: '순이익이 없거나 적자라 배당성향을 계산하지 않았어요.' / '배당금이 순이익보다 많아 배당성향은 빼 두었어요.',
+  only when the whole company's 순이익 (the 실적 tab's) tells the same story as the owners' share the ratio uses (#252 review S1).
 - 24: the 공시 tab with more than 10 reports: '가장 최근 10건만 보여 드려요.' under the list (DISC_ROWS 10).
 - 25: a US company: '재무 경고 신호와 공시는 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요.' where the 재무 경고 card would be, and '지금
   가격이 가정하는 것은 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요.' on the 가치 tab. Never on a Korean page.
 - 7: the 재무 경고 0개 rule tile (포트폴리오 and 홈) when a holding is a US stock or an ETF: '미국 종목과 ETF는 재무 경고를 아직 확인하지
-  않아요'. Not for a listed infrastructure fund or KRX 금현물 (not ETFs: fetch_data.py KR_LISTED_FUNDS · GOLD_SPOT).
+  않아요'. Not for a listed infrastructure fund or KRX 금현물 (not ETFs: fetch_data.py KR_LISTED_FUNDS · GOLD_SPOT). When every
+  unchecked holding is a US stock or an ETF, "규칙이 {n}개" does not count the rule again (#252 review S2); any other unchecked holding
+  still counts.
 """
 import json
 import os
@@ -237,16 +242,25 @@ def test_operating_profit_row_15():
 def test_pbr_row_16():
     got = run("""
       const one = (L, t) => { const T = tabs(L, t); return [ui(T.summary, 'tile-pbr-missing'), ui(T.value, 'co-pbr-missing'), count(all(T), C2.co.tiles.pbrMissing)]; };
-      const noPbr = (s) => { s.pbr = null; s.bps = null; };
-      out = { none: one(LOAD('005930', noPbr, (o) => { o.eq = null; }), '005930'),
-        impaired: one(LOAD('005930', noPbr, (o) => { o.eq = -1200; }), '005930'),
-        eqNoBps: one(LOAD('005930', noPbr, (o) => { o.eq = 1200; }), '005930'),
-        bpsOnly: one(LOAD('005930', (s) => { s.pbr = null; }, (o) => { o.eq = null; }), '005930'),
-        ok: one(LOAD('005930'), '005930'), us: one(LOAD('AAPL', noPbr), 'AAPL'), pref: one(LOAD('005935', noPbr, (o) => { o.eq = null; }), '005935') };
-      out.size = css(page(LOAD('005930', noPbr, (o) => { o.eq = null; }), '005930', 'value'), 'co-pbr-missing');""")
+      // no equity figure anywhere: no PBR, no BPS, no 사업보고서 equity, no debt ratio or ROE made from one, no 자본잠식 check run
+      const noPbr = (s) => { s.pbr = null; s.bps = null; s.roe = null; s.debt = null; };
+      const noEq = (o) => { o.eq = null; o.roe = null; o.debt = null; o.bps = null; o.flRan = ['cr', 'icr', 'l3']; o.fl = null; };
+      out = { none: one(LOAD('005930', noPbr, noEq), '005930'),
+        impaired: one(LOAD('005930', noPbr, (o) => { noEq(o); o.eq = -1200; }), '005930'),
+        eqNoBps: one(LOAD('005930', noPbr, (o) => { noEq(o); o.eq = 1200; }), '005930'),
+        bpsOnly: one(LOAD('005930', (s) => { noPbr(s); s.bps = 99090; }, noEq), '005930'),
+        // #252 review B1 (제일엠앤에스): the latest quarter's equity read, below its capital (flRan imp · fl.imp), the 사업보고서's blank
+        impQ: one(LOAD('005930', noPbr, (o) => { noEq(o); o.flRan = ['cr', 'icr', 'l3', 'imp']; o.fl = { imp: 1 }; }), '005930'),
+        impRan: one(LOAD('005930', noPbr, (o) => { noEq(o); o.flRan = ['cr', 'icr', 'l3', 'imp']; }), '005930'),
+        debt: one(LOAD('005930', noPbr, (o) => { noEq(o); o.debt = 30; }), '005930'),
+        roe: one(LOAD('005930', noPbr, (o) => { noEq(o); o.roe = 10.4; }), '005930'),
+        bpsIn: one(LOAD('005930', noPbr, (o) => { noEq(o); o.bpsIn = { eq: 1200, b: 'o', sh: 1 }; }), '005930'),
+        ok: one(LOAD('005930'), '005930'), us: one(LOAD('AAPL', noPbr), 'AAPL'), pref: one(LOAD('005935', noPbr, noEq), '005935') };
+      out.size = css(page(LOAD('005930', noPbr, noEq), '005930', 'value'), 'co-pbr-missing');""")
     assert got["none"] == [1, 1, 2], got["none"]
-    # an equity of 0 or below (자본잠식) or one the pipeline made no BPS from: "자료가 없어" would not be true; the US: spec ≠ code
-    for k in ("impaired", "eqNoBps", "bpsOnly", "ok", "us", "pref"):
+    # an equity figure was read somewhere (0 or below — 자본잠식 — from the 사업보고서 or the latest quarter, one the pipeline made no
+    # BPS from, or one a debt ratio or ROE was made from): "자료가 없어" would not be true; the US: spec ≠ code
+    for k in ("impaired", "eqNoBps", "bpsOnly", "impQ", "impRan", "debt", "roe", "bpsIn", "ok", "us", "pref"):
         assert got[k] == [0, 0, 0], (k, got[k])
     small_ok(got["size"])
 
@@ -287,12 +301,20 @@ def test_implied_growth_rows_19_and_20():
       const one = (L) => { const html = page(L, '005930', 'value');
         return { card: ui(html, 'co-dcf'), noNi: ui(html, 'co-dcf-no-ni'), noPast: ui(html, 'co-dcf-no-past'), past: ui(html, 'co-dcf-past'),
           n: count(html, C2.co.dcf.noNi) + count(html, C2.co.dcf.noPast), title: count(html, C2.co.dcf.title) }; };
+      const own = (nio3, ni) => (o) => { o.epsIn = { ni: nio3[0], b: 'o', p: 'fy', sh: 5969782550 }; o.nio3 = nio3; o.ni = ni; };
       out = { noNi: one(LOAD('005930', () => {}, (o) => { o.ni = [null, 344513.5, 154871.0]; o.dcfReady = false; })),
         notReady: one(LOAD('005930', () => {}, (o) => { o.dcfReady = false; })),
         noNiYear: one(LOAD('005930', (s) => { s.fy = null; }, (o) => { o.ni = [null, 344513.5, 154871.0]; o.dcfReady = false; o.fy = null; })),
         lossAgo: one(LOAD('005930', () => {}, (o) => { o.ni = [452068.0, 344513.5, -100]; })),
         blankAgo: one(LOAD('005930', () => {}, (o) => { o.ni = [452068.0, 344513.5, null]; })),
-        zeroAgo: one(LOAD('005930', () => {}, (o) => { o.ni = [452068.0, 344513.5, 0]; })), ok: one(LOAD('005930')) };
+        zeroAgo: one(LOAD('005930', () => {}, (o) => { o.ni = [452068.0, 344513.5, 0]; })), ok: one(LOAD('005930')),
+        // #252 review S1: on the owners' basis (epsIn b "o": nio3) the line needs the whole company's 순이익 two years back (ni[2], the
+        // 실적 tab's) blank or a loss too; 비츠로테크: owners −8.1억, whole 223.6억 — no line
+        ownLossWholeProfit: one(LOAD('005930', () => {}, own([452068.0, 344513.5, -100], [452068.0, 344513.5, 154871.0]))),
+        ownBlankWholeProfit: one(LOAD('005930', () => {}, own([452068.0, 344513.5, null], [452068.0, 344513.5, 154871.0]))),
+        ownLossWholeLoss: one(LOAD('005930', () => {}, own([452068.0, 344513.5, -100], [452068.0, 344513.5, -50]))),
+        ownBlankWholeBlank: one(LOAD('005930', () => {}, own([452068.0, 344513.5, null], [452068.0, 344513.5, null]))),
+        ownProfitWholeLoss: one(LOAD('005930', () => {}, own([452068.0, 344513.5, 154871.0], [452068.0, 344513.5, -50]))) };
       { const L = LOAD('005930', () => {}, (o) => { o.ni = [452068.0, 344513.5, -100]; }); out.size = [css(page(L, '005930', 'value'), 'co-dcf-no-past'),
         css(page(LOAD('005930', () => {}, (o) => { o.ni = [null, 344513.5, 154871.0]; o.dcfReady = false; }), '005930', 'value'), 'co-dcf-no-ni')]; }""")
     assert got["noNi"] == {"card": 1, "noNi": 1, "noPast": 0, "past": 0, "n": 1, "title": 1}, got["noNi"]
@@ -303,6 +325,12 @@ def test_implied_growth_rows_19_and_20():
         assert got[k]["card"] == 1 and got[k]["noPast"] == 1 and got[k]["past"] == 0 and got[k]["n"] == 1, (k, got[k])
     assert got["zeroAgo"]["noPast"] == 0 and got["zeroAgo"]["n"] == 0            # exactly 0 is neither "없거나" nor "적자"
     assert got["ok"]["past"] == 1 and got["ok"]["n"] == 0
+    # the owners' figure and the whole company's agree: the line; they disagree: the card without the bar and without the line
+    for k in ("ownLossWholeLoss", "ownBlankWholeBlank"):
+        assert got[k]["card"] == 1 and got[k]["noPast"] == 1 and got[k]["past"] == 0 and got[k]["n"] == 1, (k, got[k])
+    for k in ("ownLossWholeProfit", "ownBlankWholeProfit"):
+        assert got[k]["card"] == 1 and got[k]["noPast"] == 0 and got[k]["past"] == 0 and got[k]["n"] == 0, (k, got[k])
+    assert got["ownProfitWholeLoss"]["past"] == 1 and got["ownProfitWholeLoss"]["n"] == 0, got["ownProfitWholeLoss"]   # the bar, as before
     for st in got["size"]:
         small_ok(st)
 
@@ -320,12 +348,28 @@ def test_payout_row_21():
         noCash: one(LOAD('005930', () => {}, (o) => { o.ni = [-50000, 344513.5, 154871.0]; })),
         nonPayer: one(LOAD('005930', (s) => { s.dps = 0; s.dps3a = [0, 0, 0]; s.dps3 = [0, 0, 0]; delete s.dyt; s.dy = 0; }, (o) => { cash(0)(o); o.ni = [-50000, 1, 1]; })),
         us: [ui(page(LOAD('AAPL'), 'AAPL', 'div'), 'co-payout-why')] };
+      // #252 review S1: the ratio uses the owners' share (epsIn b "o": nio3[0]); the 실적 tab shows the whole company's 순이익 (ni[0])
+      const own = (nio0, ni0) => (o) => { cash(98000)(o); o.epsIn = { ni: nio0, b: 'o', p: 'fy', sh: 5969782550 }; o.nio3 = [nio0, 344513.5, 154871.0];
+        o.ni = [ni0, 344513.5, 154871.0]; };
+      Object.assign(out, {
+        overBoth: one(LOAD('005930', () => {}, own(50000, 60000))),          // dividends above both: the line
+        overWholeMore: one(LOAD('005930', () => {}, own(50000, 452068.0))),  // 신세계: dividends below the whole company's 순이익
+        overWholeLoss: one(LOAD('005930', () => {}, own(50000, -10))),       // the whole company made a loss: the other story
+        overWholeBlank: one(LOAD('005930', () => {}, own(50000, null))),
+        lossBoth: one(LOAD('005930', () => {}, own(-50000, -10))),           // both a loss: the line
+        lossBlankBoth: one(LOAD('005930', () => {}, own(null, null))),
+        lossWholeProfit: one(LOAD('005930', () => {}, own(-50000, 452068.0))),   // 현대제철: owners a loss, whole a profit
+        lossWholeZero: one(LOAD('005930', () => {}, own(-50000, 0))) });
       out.size = css(page(LOAD('005930', () => {}, (o) => { cash(98000)(o); o.ni = [-50000, 344513.5, 154871.0]; }), '005930', 'div'), 'co-payout-why-line');""")
     assert got["ring"][0] is None and got["ring"][1] == 1 and got["ring"][2:] == [0, 0], got["ring"]
     assert got["over"] == ["over", 0, 0, 1] and got["loss"] == ["loss", 0, 1, 0] and got["blank"] == ["loss", 0, 1, 0], got
     for k in ("zero", "noCash", "nonPayer"):
         assert got[k][0] is None and got[k][2:] == [0, 0], (k, got[k])
     assert got["us"] == [0]
+    assert got["overBoth"] == ["over", 0, 0, 1] and got["lossBoth"] == ["loss", 0, 1, 0] and got["lossBlankBoth"] == ["loss", 0, 1, 0], got
+    # the owners' share and the whole company's 순이익 tell different stories: no line (spec ≠ code, a question for Jack)
+    for k in ("overWholeMore", "overWholeLoss", "overWholeBlank", "lossWholeProfit", "lossWholeZero"):
+        assert got[k][0] is None and got[k][2:] == [0, 0], (k, got[k])
     small_ok(got["size"])
 
 
@@ -371,7 +415,21 @@ def test_warn_rule_row_7():
         return { state: r.state, usEtf: !!r.usEtf, tile: count(tile, C2.pfr.usEtf), hero: count(hero, C2.pfr.usEtf), size: css(tile, 'warn-us-etf') }; };
       out = { samUs: one(['005930', 'AAPL']), us: one(['AAPL']), usEtf: one(['005930', 'ARKK']), krEtf: one(['005930', '069500']),
         krUsEtf: one(['005930', '379800']), bond: one(['005930', '114260']), gold: one(['005930', '04020000']), sam: one(['005930']),
-        notEtf: [...P.NOT_ETF].sort(), isUsEtf: ['AAPL', 'ARKK', '069500', '379800', '114260', '132030', '04020000', '005930'].map((t) => P.usEtfOf(L.byT.get(t))) };""")
+        notEtf: [...P.NOT_ETF].sort(), isUsEtf: ['AAPL', 'ARKK', '069500', '379800', '114260', '132030', '04020000', '005930'].map((t) => P.usEtfOf(L.byT.get(t))) };
+      // #252 review S2: "규칙이 {n}개" (daily.notChecked, on 홈 and 포트폴리오) does not count the 재무 경고 rule again when every holding it
+      // could not check is a US stock or an ETF (its line says why); any other unchecked holding still counts. ok: 005930 with every check run.
+      const nc = (ts, checked) => { const d2 = clone(DATA0), c2 = clone(CORP0); if (checked) { const o = c2.companies.find((x) => x.t === '005930');
+          o.flRan = ['cr', 'icr', 'l3', 'imp']; o.fl = null; o.flNa = null; o.flWhy = null; }
+        const L2 = mk(d2, c2); const ctx2 = { state: { ok: true }, byT: L2.byT, coByT: L2.coByT, fx: 1400, pxDate: d2.pxDate };
+        const st = P.pfState(deckOf(ts), ctx2, d2.stocks); const r = st.rules.find((x) => x.id === 'warn');
+        const others = PV.notCheckedN({ rules: st.rules.filter((x) => x.id !== 'warn') }), n = PV.notCheckedN(st);
+        const line = (k) => k > 0 ? C2.daily.notChecked.replace('{n}', String(k)) : null;
+        const hero = renderToStaticMarkup(h(H2.RulesHero, { block: { st, deck: { id: 'd', name: 'p' } }, many: false, narrow: false }));
+        const head = renderToStaticMarkup(h(PV.RulesHead, { st, pxDate: d2.pxDate }));
+        return { state: r.state, usEtfOnly: !!r.usEtfOnly, n, others, heroLine: ui(hero, 'home-not-checked') ? count(hero, line(n)) : 0,
+          headLine: ui(head, 'pf-not-checked') ? count(head, line(n)) : 0, heroUs: count(hero, C2.pfr.usEtf), headUs: count(head, C2.pfr.usEtf) }; };
+      out.nc = { samOkUs: nc(['005930', 'AAPL'], true), us: nc(['AAPL'], false), usEtfOnly: nc(['005930', 'AAPL', 'ARKK', '069500'], true),
+        samOk: nc(['005930'], true), samUs: nc(['005930', 'AAPL'], false), goldUs: nc(['04020000', 'AAPL'], true) };""")
     for k in ("samUs", "us", "usEtf", "krEtf", "krUsEtf", "bond"):
         assert got[k]["state"] == "unknown" and got[k]["usEtf"] and got[k]["tile"] == 1 and got[k]["hero"] == 1, (k, got[k])
         small_ok(got[k]["size"])
@@ -384,6 +442,18 @@ def test_warn_rule_row_7():
     funds = re.search(r"^KR_LISTED_FUNDS = \{([^}]*)\}", src, re.M).group(1)
     gold = re.search(r'^GOLD_SPOT = "(\d+)"', src, re.M).group(1)
     assert got["notEtf"] == sorted(re.findall(r'"(\d{6})"\s*:', funds) + [gold]), got["notEtf"]
+    nc = got["nc"]
+    assert nc["samOk"]["state"] == "ok" and nc["samOk"]["n"] == nc["samOk"]["others"], nc["samOk"]
+    # only US stocks and ETFs unchecked: the rule's line shows (tile and 홈) and the count leaves the rule out
+    for k in ("samOkUs", "us", "usEtfOnly"):
+        x = nc[k]
+        assert x["state"] == "unknown" and x["usEtfOnly"] and x["n"] == x["others"] and x["heroUs"] == 1 and x["headUs"] == 1, (k, x)
+        assert x["heroLine"] == (1 if x["n"] else 0) and x["headLine"] == (1 if x["n"] else 0), (k, x)
+    # a Korean holding unchecked for a reason with no line, or KRX 금현물 (not an ETF): the rule still counts, as before
+    for k in ("samUs", "goldUs"):
+        x = nc[k]
+        assert x["state"] == "unknown" and not x["usEtfOnly"] and x["n"] == x["others"] + 1, (k, x)
+        assert x["heroLine"] == 1 and x["headLine"] == 1, (k, x)
 
 
 def test_marks_are_12px_or_more_in_source():

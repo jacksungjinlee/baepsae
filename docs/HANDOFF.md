@@ -18,20 +18,24 @@ out) is no.**
 line only where it is true (company.js · pf.js), counts on the 12-11 data. (14) a 출렁임 tile with 자료가 없어요, and the 가치 tab where the
 출렁임 card would be: "주가 기록이 모자라 계산하지 못했어요." (no beta and no 1-year figures: 61 pages) or "오차가 너무 커서 보여 드리지
 않아요." (beta error above 0.5: 1); (15) "사업보고서에서 영업이익을 찾지 못했어요." on the 실적 tile, tab and 자세히 (26 Korean pages with a
-report year); (16) "사업보고서 자료가 없어 PBR을 계산하지 못했어요." on the 가치 tile and tab (29: no equity figure at all); (17) "사업보고서에서
-주당 배당을 찾지 못했어요." on the 배당 tile and tab (8); (18) 주가는 무엇으로 움직였나 says "3년 주가 기록이 없어 나눠 볼 수 없어요." (121) or
-"사업보고서 자료가 모자라 나눠 볼 수 없어요." (29) under 자료가 없어요; (19) 지금 가격이 가정하는 것 keeps its card with "사업보고서에서 순이익을
-찾지 못해 이 계산은 빼 두었어요." (27); (20) "2년 전 순이익이 없거나 적자라 지난 2년과 비교하지 않았어요." in the 지난 2년 bar's place (175);
-(21) the 배당 tab says why there is no 배당성향 (148 blank or loss, 102 above 100%); (24) "가장 최근 10건만 보여 드려요." under the 공시 list
-(56); (25) US pages: "재무 경고 신호와 공시는 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요." where the 재무 경고 card would be and "지금 가격이
-가정하는 것은 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요." on the 가치 tab (768 each; still true: no SEC data in the app); (7) the 재무 경고
-0개 tile (포트폴리오, 홈) says "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" when a holding is a US stock or an ETF (not the listed
-infrastructure funds or KRX 금현물, which are not ETFs). Already handled: 6 (`co.warn.noData` and `co.warn.uncheckedN`, Jack 11-14).
-Not shipped (spec ≠ code): 15 and 16 for US stocks (recorded under "Approved but not shipped"). **Open for Jack:** row 6, swap to his new
-words?; row 7 for the infrastructure funds and KRX 금현물; row 14 for the 4 stocks halted all year and 에임드바이오 (1-year figures but no
-beta); row 15 for 11 companies younger than three reports; row 16 for 8 Korean companies with 자본잠식 or no BPS; rows 15 and 16 for US
-stocks (a pipeline mark for figures dropped as out of range, and words for a negative book value); the "규칙이 {n}개" count still counts
-the 재무 경고 rule beside its line, as with the 이자보상배율 and 자료 lines. **Next:** the rest of Jack's 12-13 order (above).
+report year); (16) "사업보고서 자료가 없어 PBR을 계산하지 못했어요." on the 가치 tile and tab (28: the pipeline read no equity figure at all,
+from the 사업보고서 or the latest quarter); (17) "사업보고서에서 주당 배당을 찾지 못했어요." on the 배당 tile and tab (8); (18) 주가는 무엇으로
+움직였나 says "3년 주가 기록이 없어 나눠 볼 수 없어요." (121) or "사업보고서 자료가 모자라 나눠 볼 수 없어요." (29) under 자료가 없어요; (19) 지금
+가격이 가정하는 것 keeps its card with "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요." (27); (20) "2년 전 순이익이 없거나 적자라 지난
+2년과 비교하지 않았어요." in the 지난 2년 bar's place (167); (21) the 배당 tab says why there is no 배당성향 (138 blank or loss, 89 above 100%).
+Rows 20 and 21 show only where the owners' share the ratio uses and the whole company's 순이익 on the 실적 tab tell the same story (#252
+review S1; 31 pages where they disagree get no line). (24) "가장 최근 10건만 보여 드려요." under the 공시 list (56); (25) US pages: "재무 경고
+신호와 공시는 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요." where the 재무 경고 card would be and "지금 가격이 가정하는 것은 미국 공시(SEC)
+자료를 더한 뒤에 보여 드려요." on the 가치 tab (768 each; still true: no SEC data in the app); (7) the 재무 경고 0개 tile (포트폴리오, 홈) says
+"미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" when a holding is a US stock or an ETF (not the listed infrastructure funds or KRX 금현물,
+which are not ETFs); when every unchecked holding is one, "규칙이 {n}개" no longer counts that rule too (#252 review S2). Already handled: 6
+(`co.warn.noData` and `co.warn.uncheckedN`, Jack 11-14). Not shipped (spec ≠ code): 15 and 16 for US stocks (recorded under "Approved but
+not shipped"). Known limit: row 15 names only 영업이익 where a whole year's column shows "–" (제너셈 2024). **Open for Jack:** row 6, swap to
+his new words?; row 7 for the infrastructure funds and KRX 금현물; row 14 for the 4 stocks halted all year, and for 에임드바이오 (its line
+would be true: 250 closes, one short of what the beta needs; left out as a single edge case); row 15 for 11 companies younger than three
+reports; row 16 for 9 Korean companies with 자본잠식; rows 15 and 16 for US stocks (a pipeline mark for figures dropped as out of range, and
+words for a negative book value); rows 20 and 21 where the owners' share and the whole company's 순이익 disagree (31 pages: should the line
+say 지배주주 순이익, or should 배당성향 use the 순이익 shown?). **Next:** the rest of Jack's 12-13 order (above).
 
 **Say-why lines, batch D (Jack's answers of 12-13, § 4, audit rows 41 to 60; branch `claude/v2-saywhy-d`, 2026-12-14, #251;
 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (43) a stock with a
