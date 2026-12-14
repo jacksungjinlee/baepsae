@@ -218,11 +218,15 @@ def test_aiwin_holdings_from_before_the_shared_ex_day_are_left_out_and_from_that
     """아이윈 090150 (2026-12-14 · data/kr_hold_seed.csv 의 bonus 줄): 무상증자 (1주당 1주) 와 주식배당 (1주당 0.1주) 의 권리락 · 배당락이 같은 날
     2021-12-29. 파이프라인이 시드에서 만든 그대로의 목록을 2.0 에 줘요. 2026-08-18 병합이 줄로 실린 뒤 (wait 이 빠져요): 하루 전에 산 기록은 빠지고 (#213 의 줄 ·
     이 줄이 없으면 실제의 절반쯤으로 줄도 없이 세어졌어요) · 그날 · 무상증자 상장 날에 산 기록은 세어요. 오늘 (병합이 DART 를 기다려요 · wait) 은 그 사이에 산
-    기록도 병합 줄로 빠져요 (이 줄이 오늘 바꾸는 것은 없어요) · 병합 날부터는 세어요. 시험의 값은 줄 (split 변환 없이) 의 빼기만 봐요."""
+    기록도 병합 줄로 빠져요 · 병합 날부터는 세어요. 오늘 바뀌는 기록은 하나: 2021-12-29 전에 사서 2026-08-18 전에 다 판 기록. main 의 목록 (wait 하나)
+    으로는 병합 날을 넘겨 가지지 않아 세어졌지만, 이 줄로 빠져요 — 산 10주는 그날 21주가 되어 판 21주와 다른 주식 수라, 세면 수익이 틀려요 (#232 가 승인한
+    빼기 그대로). 시험의 값은 줄 (split 변환 없이) 의 빼기만 봐요."""
     aw = [c for c in F.load_kr_hold_odd() if c["t"] == "090150"]
     after = F.kr_hold_odd_add([], None, {"090150": 1.0}, [["090150", "2026-08-18", 0.1]], [], aw)[0]
     today = F.kr_hold_odd_add([["090150", "2026-08-18", "wait"]], None, {"090150": 1.0}, [], [], aw)[0]
+    main = F.kr_hold_odd_add([["090150", "2026-08-18", "wait"]], None, {"090150": 1.0}, [], [], [])[0]     # 이 줄이 없는 main 의 오늘
     assert after == [["090150", "2021-12-29", "odd"]] and today == [["090150", "2021-12-29", "odd"], ["090150", "2026-08-18", "wait"]]
+    assert main == [["090150", "2026-08-18", "wait"]]
     got = run("""
       const AW = kr('090150', '아이윈', 5200, { ind: 'auto' });
       const ctx = ctxOf([AW, DA]);
@@ -233,8 +237,12 @@ def test_aiwin_holdings_from_before_the_shared_ex_day_are_left_out_and_from_that
         return { value: m.value ?? null, spl: m.spl ?? null, line: m.spl ? text(renderToStaticMarkup(h(TR.SpNote, { spl: m.spl, deckId: deck.id }))) : null }; };
       out = { after: ['2021-12-28', '2021-12-29', '2022-01-20', '2026-08-18'].map((d) => at(AFTER, d)),
         today: ['2021-12-28', '2021-12-29', '2026-08-17', '2026-08-18'].map((d) => at(TODAY, d)),
-        before: money(AFTER, '2021-12-28'), onDay: money(AFTER, '2021-12-29') };""", AFTER=after, TODAY=today)
+        before: money(AFTER, '2021-12-28'), onDay: money(AFTER, '2021-12-29'),
+        soldOut: [MAIN, TODAY, AFTER].map((hold) => { loadOf(dataOf({ v: 2, nofile: [], hold }, [AW, DA]));
+          return S.spHeld(recs([buy(AW.t, 10, 10000, '2021-06-01')], [sell(AW.t, 21, 6000, '2025-06-02')]), AW.t, AW, null); }) };""",
+              AFTER=after, TODAY=today, MAIN=main)
     assert got["after"] == [True, False, False, False] and got["today"] == [True, True, True, False]
+    assert got["soldOut"] == [False, True, True]          # 다 판 기록: main 의 목록은 세고 (병합 날에 가진 것이 없어요) · 이 줄이 있으면 빠져요 (2021-12-29 를 넘겨 가졌어요)
     assert got["before"]["spl"] == [{"t": "090150", "nk": "아이윈", "cls": "kr", "cost": 100000}] and got["before"]["value"] == 100000
     assert got["before"]["line"] == LEFT.replace("{n}", "1").replace("{names}", "아이윈 10만원")            # #213 의 줄 그대로
     assert got["onDay"] == {"value": 100000 + 10 * 5200, "spl": None, "line": None}

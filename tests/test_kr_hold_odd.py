@@ -388,7 +388,9 @@ def test_aiwin_shared_ex_day_is_one_bonus_line_with_the_filings_numbers():
     assert not T.paired_ok(AIWIN_ROWS, {**c, "base": 4955}) and not T.paired_ok(AIWIN_ROWS, {**c, "sb": 40626330})
     assert c["sb"] - c["sa"] == 16677159                                                           # fricDecsn nstk_ostk_cnt
     assert abs(c["close"] * c["sa"] / (c["sa"] + 16677159 + 1667715) - c["base"]) < 5                # 4,959.1 → 4,960
-    assert round(c["close"] / c["base"], 3) == 2.056 and 1 + 1 + 0.1 == 2.1                          # 주주는 ×2.1 (자기주식은 받지 않아 시장은 ×2.06)
+    assert round(c["close"] / c["base"], 3) == 2.056                                               # 시장은 ×2.06 (자기주식은 받지 않아요)
+    assert c["sa"] - 681234 == 16677159 and int(0.1 * (c["sa"] - 681234)) == 1667715                # 주주는 1주당 1 + 0.1 (×2.1): 줄의 증자 전 주식 수에서
+    #   공시의 자기주식 681,234 를 뺀 수 = 무상증자 새 주식 (1주당 1주) · 그 0.1 의 끝수 버림 = 주식배당 새 주식 (정정 20211224900781 의 배당주식총수)
     assert not [x for x in F.load_kr_sdiv_seed() if x["t"] == "090150"]
     bseed, _bad = F.load_kr_bonus_seeds(F.KR_BONUS_SEED_PATHS + (F.KR_BONUS_SEED_SMALL_PATH,))
     assert not [x for x in bseed if x["t"] == "090150"]
@@ -396,7 +398,7 @@ def test_aiwin_shared_ex_day_is_one_bonus_line_with_the_filings_numbers():
 
 def test_aiwin_entry_is_added_beside_todays_wait_and_stays_when_the_2026_merge_publishes(log):
     """아이윈의 줄 → 목록 [090150, 2021-12-29, odd] (빼는 날 = 권리락 · 배당락: 그 전에 산 보유 종목만 빠지고 그날 · 그 뒤에 산 것은 세어요). 오늘은
-    2026-08-18 병합 (분할 시드 · DART 를 기다려요 · wait) 이 더 뒤의 날이라 그 전에 산 것을 모두 빼요 · 병합이 줄로 실려도 (wait 이 빠져요) 이 줄은 남아요
+    2026-08-18 병합 (분할 시드 · DART 를 기다려요 · wait) 이 더 뒤의 날이라 그날까지 가진 것을 빼요 (그 전에 다 판 기록은 이 줄로만 빠져요) · 병합이 줄로 실려도 (wait 이 빠져요) 이 줄은 남아요
     (그 줄은 2021 의 몫을 몰라요 — 이 줄이 없으면 2021-12-29 전에 산 보유 종목이 실제의 절반쯤으로 줄도 없이 세어졌어요). 2021-12-29 그날의 줄 · nofile 이면
     빠지고 이름이 남아요."""
     aw = [x for x in SEED if x["t"] == "090150"]
