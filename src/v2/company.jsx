@@ -339,8 +339,9 @@ function Header({ load, s }) {
           Never for a stock the pipeline marked (pxBad · spNo, fix.pxBadFor): its blank range has another reason */}
       {pxBadFullFor(s, load.coByT.get(s.t) || null) ? <PxBadNote s={s} co={load.coByT.get(s.t) || null} style={{ marginTop: SPACE(3) }} />
         : rangeShortOf(s) && !pxBadFor(s, load.coByT.get(s.t) || null) && C.co.rangeShort ? <Note data-ui-v2="co-range-short" style={{ marginTop: SPACE(3) }}>{C.co.rangeShort}</Note> : <RangeBar s={s} />}
-      {/* say-why 22 (Jack, design chat 2026-11-08): a 우선주 page has no company numbers of its own; one line under the header, every tab */}
-      <PrefNote s={s} style={{ marginTop: SPACE(3) }} />
+      {/* say-why 22 (Jack, design chat 2026-11-08; words and link Jack 2026-12-13): a 우선주 page has no company numbers of its own; one
+          line under the header, every tab, opening the common share's page */}
+      <PrefNote s={s} byT={load.byT} style={{ marginTop: SPACE(3) }} />
     </section>
   );
 }
@@ -863,7 +864,9 @@ export function Company({ load, store, setStoreData, pad, code, ctab, disc, nav 
   if (ctab === "value-more" && C.co.valueMore.title) return <ValueMore load={load} s={s} store={store} setStoreData={setStoreData} pad={pad} onBack={nav.back} backLabel={backLabel} />;
   if (ctab === "earn-more" && C.co.earn.moreTitle && !usOf(s)) return <EarnMore load={load} s={s} pad={pad} onBack={nav.back} backLabel={backLabel} />;
   const shown = ctab === "value-more" ? "value" : ctab === "earn-more" ? "earn" : ctab;
-  return <CompanyPage load={load} s={s} store={store} setStoreData={setStoreData} pad={pad} ctab={shown} disc={disc} nav={nav} held={held} heldAll={heldAll}
+  // keyed by the code: the 우선주 line opens the common share's page from this one (say-why 22), and nothing typed or opened on one
+  // company's page (a memo draft, a sheet) may carry over to another's
+  return <CompanyPage key={s.t} load={load} s={s} store={store} setStoreData={setStoreData} pad={pad} ctab={shown} disc={disc} nav={nav} held={held} heldAll={heldAll}
     preview={preview} wide={wide} backLabel={backLabel} />;
 }
 

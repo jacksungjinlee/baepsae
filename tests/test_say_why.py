@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """say-why 두 줄 (Jack, 2026-11-08: 줄이거나 빼거나 어림한 숫자는 무엇을 왜 그랬는지 한 줄로 말해요).
 
-1. 포트폴리오 만들기 · 기준 단계 · 내 점수 칸 밑: '하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요.' (build.s1.remainWhy).
+1. 포트폴리오 만들기 · 기준 단계 · 내 점수 칸 밑: '거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요.' (build.s1.remainWhy;
+   Jack 2026-12-13, say-why 5. 예전: '하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요.', Jack 2026-11-08).
    이 줄이 참인지는 엔진이 정해요: 칸의 수(engine.meterCount, 점수 전 · 후 모두)는 하루 평균 거래대금이 5억원(LIQ_FLOOR_EOK) 밑인
    종목과 우선주(한국: 코드 끝이 0 이 아닌 종목 · 미국: 이름이나 코드로 알아본 우선주 · 예탁증서)를 세지 않아요. 바닥이 바뀌면
    이 검사가 걸려서 줄도 함께 고치게 돼요.
@@ -16,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from copytrace import copy_strings, read  # noqa: E402
 from test_v2_engine import run, kr, us, SET, NODE  # noqa: E402,F401
 
-WHY = "하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요."
+WHY = "거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요."
 DIV_US = "미국 종목은 최근 배당을 1년치로 환산한 값이에요."
 
 

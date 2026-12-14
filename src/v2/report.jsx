@@ -24,7 +24,7 @@ import { CARDS, POINTS_TOTAL, uncheckedLines } from "./engine.js";
 import { CARD_PICS, dotColor } from "./pictures.js";
 import { Slot } from "./build.jsx";
 import { RuleTile, groupName, unknownWhy } from "./pfview.jsx";
-import { pfState, range2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref } from "./pf.js";
+import { pfState, range2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref, unscoredPrefEtfOnly } from "./pf.js";
 import { missingPct } from "./deckcalc.js";
 
 const cardName = (id) => C.build.cards[id].name;
@@ -85,8 +85,12 @@ export function Report({ load, deck }) {
 // every holding the 기준 could not score is a 우선주 or an ETF-type listing (pf.unscoredAllPref); with a stock not in the data among
 // them (added by name), the general line as before (rpt.unscored). On since Jack's yes (2026-11-15), with the one existing-test edit
 // it needed: tests/smoke_v2.py scene_v193d (cards_and_report) now expects this line for an import whose only unscored stock is 삼성전자우.
+// say-why 29 (Jack, 2026-12-13): "기준 점수를 매길 수 없는 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." (rpt.unscoredPrefEtf) when every
+// one of them is literally a 우선주 or an ETF (pf.unscoredPrefEtfOnly); with a listed fund that is not an ETF or KRX 금현물 among them,
+// the "…처럼" line above.
 export const UNSCORED_PREF = true;       // Jack's yes, 2026-11-15 (with that one assertion edit)
-export const unscoredKey = (rows, stocks, on = UNSCORED_PREF) => (on && C.rpt.unscoredPref && unscoredAllPref(rows, stocks) ? "unscoredPref" : "unscored");
+export const unscoredKey = (rows, stocks, on = UNSCORED_PREF) => (!on || !C.rpt.unscoredPref || !unscoredAllPref(rows, stocks) ? "unscored"
+  : C.rpt.unscoredPrefEtf && unscoredPrefEtfOnly(rows, stocks) ? "unscoredPrefEtf" : "unscoredPref");
 
 function Headline({ st, deck, load, late = false }) {
   const d = reportDates(st.view, { pxDate: load.data.pxDate }, load.coByT);

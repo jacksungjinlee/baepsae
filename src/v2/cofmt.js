@@ -91,15 +91,19 @@ export function wonLineUsd(load, usd) {
   }
   return fill(C.co.usWon, { won, md, fx: rate });
 }
-// The rate's own date under a US price, "원화는 {md} 환율 {fx}원으로 바꾼 값이에요.", or null. Without US_HEAD2 (or without
-// its one line) always, as before. With it, whenever the rate is from another day than the price date the header shows
-// (closeLine: the US close, or the stock's own earlier close), so the won amount never reads as that day's rate.
+// The rate's own date under a US price, "원화는 {md} 환율 {fx}원으로 바꾼 값이에요.", or null. Only where it is the one line that
+// dates the rate: without US_HEAD2 (or without its line), as before. say-why 49 (Jack, 2026-12-13): the US_HEAD2 line "약 {won} ·
+// {md} 환율 {fx}원" names the rate's date itself (wonLineUsd: co.usWon whenever fxDate reads as a date, and this line needs that
+// too), so this sentence no longer comes under it, on a day the rate is from another day than the price either: the date once.
 export function fxDateLine(load, s) {
   const fx = load.data.fx, md = mdText(load.data.fxDate);
   if (!usOf(s) || !C.co.fxWon || !md || !(typeof fx === "number" && fx > 0) || !(typeof s.price === "number" && Number.isFinite(s.price))) return null;
+  if (US_HEAD2 && wonLineUsd(load, s.price) && wonLineDated()) return null;
   if (US_HEAD2 && wonLineUsd(load, s.price) && md === priceMd(load, s)) return null;
   return fill(C.co.fxWon, { md, fx: nf(Math.round(fx * 10) / 10, 1) });
 }
+// Whether wonLineUsd's line (with a readable fxDate) carries the rate's date: co.usWon has {md}.
+const wonLineDated = () => typeof C.co.usWon === "string" && C.co.usWon.includes("{md}");
 // The US 실적 figure says what it is (Jack, 2026-11-05): Yahoo's revenueGrowth is the latest quarter's revenue against the
 // same quarter a year before, never a yearly or 3-year rate. "최근 분기 매출, 1년 전보다 +16.4%" (pending: null until then, and
 // the number is left out with it, so it never shows without this label). g: a finite number, else null.

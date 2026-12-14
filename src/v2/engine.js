@@ -61,6 +61,14 @@ export const valueD1 = (s) => {
 export const hasGroup = (s) => typeof s.ind === "string" && s.ind.length > 0 && !NOT_GROUPS.includes(s.ind);
 export const isFin = (s) => hasGroup(s) && FINANCIAL_INDS.includes(s.ind);
 export const isPreferred = (s) => s.cls === "kr" && typeof s.t === "string" && !s.t.endsWith("0");  // KRX: common shares end in 0
+// The common share of a Korean preferred share (say-why 22, Jack 2026-12-13): the same code with its last character 0, the pair the
+// pipeline uses (fetch_data.py is_preferred · kr_ind_pref_copy: t[:5] + "0"), when that listing is in today's data and has a company
+// page (stocklist.isCompany's rule: a Korean or US listing that is not an ETF or fund). byT: data.json stocks by code. -> the row, or null.
+export const prefCommonOf = (s, byT) => {
+  if (!s || !isPreferred(s) || s.t.length !== 6 || !byT || typeof byT.get !== "function") return null;
+  const c = byT.get(s.t.slice(0, 5) + "0");
+  return c && (c.cls === "kr" || c.cls === "us") && c.etf !== true && !c.fund ? c : null;
+};
 export const isStockLike = (s) => (s.cls === "kr" || s.cls === "us") && !s.fund && s.etf !== true;
 export const inUniverse = (s) => isStockLike(s) && !isPreferred(s) && num(s.price) > 0;
 

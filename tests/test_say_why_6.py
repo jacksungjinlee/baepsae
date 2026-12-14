@@ -253,9 +253,10 @@ out = { leak: { bad: [count(badPage, '어제'), count(badPage, '{md}')], good: [
     # the unreadable fxDate never reaches the page, and no {md} is left anywhere on it (#251 round 2: a check that can fail)
     assert got["leak"]["bad"] == got["leak"]["good"] and got["leak"]["good"][1] == 0, got["leak"]
     assert got["warned"] == 1, got["warned"]
-    # a rate from another day than the price: its date in the line, and the old sentence under it as before (a question for Jack)
+    # a rate from another day than the price: its date in the line, and (Jack, 2026-12-13, row 49: "drop the older sentence wherever
+    # both show"; batch G) no "원화는 {md} 환율 …" sentence under it: the date once
     assert got["other"][0][0].endswith(" 환율 " + f"{round(got['fxv'], 1):,.1f}원") and " 29일 환율 " in got["other"][0][0], got["other"]
-    assert len(got["other"][1]) == 1 and got["other"][1][0].startswith("원화는 "), got["other"]
+    assert got["other"][1] == [], got["other"]
 
 
 def test_the_preview_says_it_has_no_disclosures():

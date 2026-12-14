@@ -242,7 +242,11 @@ export const C = {
     // 2026-11-14 (Jack: design chat 2026-11-08 say-why 22 · 42 · dart-gaps §9, relayed 2026-11-14 — 그대로). 우선주 회사 페이지(engine.isPreferred)는
     // 머리 밑에 한 줄 (모든 탭). 기준일에 거래가 없던 한국 종목(data.json noTrade)과 다른 이유로 오늘 등락률이 빈 한국 종목(d1 빈 칸 · d1Why)은
     // 오늘 등락률 자리에 한 줄: 회사 페이지 머리 · 홈 가진 종목 · 포트폴리오의 가진 종목 · 종목 목록 (fixnote.jsx DayNote). {md} = 가격 날짜 "11월 13일".
-    pref: "우선주라 회사 숫자는 보통주 페이지에서 볼 수 있어요.",   // chat (design chat 2026-11-08, say-why 22 · D5 — Jack 2026-11-14 전달)
+    // say-why 22 (Jack, 2026-12-13): '보통주 페이지' 가 그 보통주(코드 앞 5자리 + 0, 파이프라인과 같은 짝) 회사 페이지로 가는 링크예요 (fixnote.jsx
+    // PrefNote · prefLinkParts). 알려진 한계: 오늘 데이터에 그 보통주 회사 페이지가 없으면 링크 없이 줄만 예전처럼 보여요 (12-11 데이터 0곳).
+    // 예전: "우선주라 회사 숫자는 보통주 페이지에서 볼 수 있어요." (design chat 2026-11-08, Jack 2026-11-14 전달)
+    pref: "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 22)
+    prefLink: "보통주 페이지",   // co.pref 안의 링크가 걸리는 말 (그 줄의 일부 그대로, 새 말이 아니에요)
     noTrade: "{md} 거래 없음 (거래정지일 수 있어요)",              // chat (design chat 2026-11-08, dart-gaps §9 — Jack 2026-11-14 전달)
     d1Missing: "오늘 등락률은 받지 못했어요.",                     // chat (design chat 2026-11-08, say-why 42 — Jack 2026-11-14 전달)
     fundNote: "ETF·펀드는 회사 페이지가 없어요.",  // chat (2026-11-05: PR #36 「새 문구」 그대로) — 종목 목록에서 펀드를 눌렀을 때
@@ -415,8 +419,9 @@ export const C = {
       // 2026-11-14 (Jack 승인, 코디네이터 전달): 몇 가지 확인이 못 돌았을 때 — 걸린 경고 줄과 목록 밑, '확인한 재무 경고 신호는 없어요' 밑
       // ({k} = 돌지 않은 확인 수, warn.js unchecked). 이자보상배율 하나만 이자 줄이 없어 못 돌았으면 PR #68 의 noneSubNoIcr 가 대신해요 (둘 다는 아니에요)
       uncheckedN: "4가지 중 {k}가지는 필요한 자료가 없어서 확인하지 못했어요.",   // chat (2026-11-14: Jack 승인, 코디네이터 전달)
-      // 하나도 못 돌았을 때: 회사 페이지 '재무 경고' 카드 제목(rank.warn) 밑 (우선주 포함), 가진 종목 '재무 경고 0개 · 확인하지 못했어요' 칸 밑, 담기 시트
-      noData: "필요한 자료가 없어서 확인하지 못했어요.",   // chat (2026-11-14: Jack 승인, 코디네이터 전달)
+      // 하나도 못 돌았을 때: 회사 페이지 '재무 경고' 카드 제목(rank.warn) 밑 (우선주 포함), 가진 종목 '재무 경고 0개 · 확인하지 못했어요' 칸 밑
+      // (몇 가지 또는 모두 못 돈 회사가 있을 때), 담기 시트, 두 종목 비교의 재무 경고 칸. 예전: "필요한 자료가 없어서 확인하지 못했어요." (2026-11-14)
+      noData: "필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 6)
       usLater: "재무 경고 신호와 공시는 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 25) — 미국 회사 요약, 재무 경고 카드 자리
     },
     fit: {
@@ -779,6 +784,9 @@ export const C = {
     unscored: "기준 점수를 매길 수 없는 종목 {n}개({names})는 비중에만 넣었어요.",
     // 2026-11-14 (design chat 2026-11-08, say-why 29 · D5 — Jack 2026-11-14 전달): 점수가 없는 종목이 모두 우선주 · ETF · 펀드일 때 (report.jsx UNSCORED_PREF)
     unscoredPref: "우선주·ETF처럼 기준 점수가 없는 종목 {n}개({names})는 비중에만 넣었어요.",
+    // say-why 29 (Jack, 2026-12-13): 점수가 없는 종목이 모두 우선주(한국 engine.isPreferred · 미국 이름이나 코드로 알아본 우선주·예탁증서)나 ETF
+    // (pf.js prefEtfOnly: etf · fund 표시가 있고 NOT_ETF 가 아닌 것) 일 때만. 상장 인프라 · 부동산 펀드나 KRX 금현물이 끼면 '처럼' 줄(unscoredPref) 그대로
+    unscoredPrefEtf: "기준 점수를 매길 수 없는 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 29)
     mine: "내 기준",                                               // '내 기준 · {기준} {n}점 · …' 의 첫 조각
     whole: "포트폴리오 전체로 보면",
     avgTop: "평균 상위 {x}%",
@@ -1004,8 +1012,9 @@ export const C = {
       remain: "지금 기준이면 회사 {n}개가 남아요",
       remainNone: "지금 기준이면 남는 회사가 없어요",
       // say-why (Jack, 2026-11-08): 내 점수 칸 밑 한 줄. 이 수(engine.meterCount)는 하루 평균 거래대금 바닥(LIQ_FLOOR_EOK) 아래 종목과
-      // 우선주(engine.isPreferred · 미국 우선주·예탁증서)를 빼고 세요
-      remainWhy: "하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요.",
+      // 우선주(engine.isPreferred · 미국 우선주·예탁증서)를 빼고 세요. '처음부터': engine.screen 의 첫 두 단계(universe → 거래대금 바닥)에서
+      // 빠져서, 기준 · 빼기 · 깐깐함 앞이에요 (점수 전의 수에도 들지 않아요). 예전: "하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요." (Jack, 2026-11-08)
+      remainWhy: "거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 5)
       slot: "{card} {n}점",                                        // 칸의 화면 읽기 이름 (그림만 있는 칸)
       pendingCard: "준비 중이에요",
       // say-why 55: 준비 중인 배당 성장 카드, '준비 중이에요' 밑에 (주주환원 카드는 승인된 줄이 없어 그대로)

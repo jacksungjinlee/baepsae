@@ -13,6 +13,22 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22, 29 and 49: his newer words in place of older approved
+lines; branch `claude/v2-saywhy-g`, 2026-12-14, #PRNUM; 2.0 screens + copy + tests, no gate change; HELD for Jack's yes, live once
+merged):** each only where it is literally true, counts on the 12-11 data. (5) the 내 점수 meter says "거래대금이 하루 5억원보다 적은 종목과
+우선주는 처음부터 빼고 셌어요." ("처음부터" holds: engine.screen drops both before the 빼기 switches count anything). (6) "필요한 자료가 없어
+재무 경고 신호를 다 확인하지 못했어요." wherever "필요한 자료가 없어서 확인하지 못했어요." showed (회사 재무 경고 card 123 pages, 두 종목 비교
+cell, 담기 sheet, 재무 경고 0개 rule tile); the count line co.warn.uncheckedN keeps its words (92 pages). (22) a 우선주's line reads "우선주예요.
+회사 숫자는 보통주 페이지에서 볼 수 있어요." and its words "보통주 페이지" open the common share's company page (code with last character 0,
+the pipeline's pair) on the company page and the 관심 종목 card (59 of 59 우선주 pages link; 두 종목 비교 keeps the words without a link).
+**Known limit (row 22):** when the common share has no company page in today's data, the line shows without a link, exactly as main does;
+then the words claim a page 뱁새 doesn't have, as main's line already does (0 pages on the 12-11 data). (29) "기준 점수를 매길 수 없는
+우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." when every unscored holding is a 우선주 or an ETF (104 of 108 one-stock cases); with a listed
+fund that is not an ETF or KRX 금현물 (088980, 415640, 094800, 04020000) the older "…처럼" line stays. (49) a US page no longer adds
+"원화는 {md} 환율 {fx}원으로 바꾼 값이에요." under "약 {won} · {md} 환율 {fx}원", which dates the rate itself (0 today; 768 on a day the rate's
+date differs). The batch F **Open** note below now reads with row 6's new words. **Next:** Jack's yes or no; then the rest of his 12-13
+order (above).
+
 **Say-why lines, batch F (#252's round-2 notes; branch `claude/v2-saywhy-f`, 2026-12-14, #253; 2.0 company page + tests + docs, no
 new wording, no gate change; live once merged):** (19) "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요." now shows only when the whole
 company's 순이익 (corp.json `ni[0]`, the 실적 tab's) and the start profit on EPS's basis (the owners' `nio3[0]` where EPS stands on it, otherwise `ni[0]` itself) are both blank, the guard rows 20

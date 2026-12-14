@@ -180,6 +180,20 @@ export function unscoredAllPref(rows, stocks) {
   });
 }
 
+// say-why 29 (Jack, 2026-12-13): "기준 점수를 매길 수 없는 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." only where every one of them is
+// literally a 우선주 or an ETF: a Korean preferred share (engine.isPreferred), a US preferred or depositary share by name or ticker
+// (engine.usPreferredLike, the same rule the 2.0 universe leaves them out by), or an ETF (etf · fund in data.json) that is not one of
+// the listed funds that are not ETFs (NOT_ETF: the infrastructure and real-estate funds and KRX 금현물). With one of those among them,
+// unscoredAllPref still holds and the "…처럼" line stays (report.jsx unscoredKey).
+export function unscoredPrefEtfOnly(rows, stocks) {
+  if (!unscoredAllPref(rows, stocks)) return false;
+  const usPref = usPreferredLike(stocks || []);
+  return rows.every((r) => {
+    const s = r.s;
+    return isPreferred(s) || (s.cls === "us" && usPref.has(s.t)) || ((s.etf === true || !!s.fund) && !NOT_ETF.has(s.t));
+  });
+}
+
 // Weighted average 상위 % per chosen 기준 over the rows with a number on it (weights renormalised among them).
 // weights: Map key -> weight (default: each row's w). null for a 기준 no row has a number on.
 export function averages(rows, per, cards, weights = null) {
