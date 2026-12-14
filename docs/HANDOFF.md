@@ -13,6 +13,19 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**주식배당 switched on (12c, Q8a + Q8b; branch `claude/kr-sdiv-on`, 2026-12-14, #PR, a draft held for Jack's yes to question 8a and
+8b of the 12-14 update; `validate_data.py` (the two switches), `src/copy/v2.js` + `src/v2/splitline.js`, tests, docs; on once Jack
+says yes, the rows from the first publish after the merge):** turns on what #243 shipped off. `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON`
+are True (`tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins them; its `test_off_` tests still run the off path), and
+`rec.sdiv` is Jack's line (8a) 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」 with {x} the
+filing's 1주당 배당주식수 exactly as filed (`sdivText`, from the receipt's `x`; #243's `ratioText` would have rounded 41 of the 280,
+e.g. 0.0644504 as 0.0645). Offline on the 12-11 publication: the first run publishes the 280 seed rows (103 simple, 177 exact; 93
+stocks, no must-have stock; largest by market cap: 셀트리온 8 rows, 에코프로 4, HLB 1 (×1.0429778), ISC 3, SK가스 4), every receipt passes both checks,
+the hold list drops HLB 2022, 위즈코프 2017 and 도이치모터스 2020 and nothing else changes; the gate gives no new FAIL and one first-day
+warning ("주식 분할 목록 변화: 새 줄 정수 아닌 배율 280"). A 2016 셀트리온 holding of 100 shares reads 130.3173주 with 8 lines. Taking the
+rows back later needs one `SPLIT_OVERRIDES` None line each (RUNBOOK '주식배당' → Switches). **Next:** Jack's yes (the lead fills
+"(Jack's yes: date)" in the code comment, the approved record and the RUNBOOK at merge), then the first publish's check.
+
 **Say-why lines, batch F (#252's round-2 notes; branch `claude/v2-saywhy-f`, 2026-12-14, #253; 2.0 company page + tests + docs, no
 new wording, no gate change; live once merged):** (19) "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요." now shows only when the whole
 company's 순이익 (corp.json `ni[0]`, the 실적 tab's) and the start profit on EPS's basis (the owners' `nio3[0]` where EPS stands on it, otherwise `ni[0]` itself) are both blank, the guard rows 20
@@ -128,7 +141,7 @@ an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple f
 main's except `splitsKr.sdiv` (the decisions keep being read and kept). Jack's yes to Q1 turns on `KR_SDIV_ROWS_ON` with the line, his
 yes to Q2 `KR_SDIV_EXACT_ON`; without Q2 only simple ratios such as ×1.05 publish. Once rows have published, turning a switch off is not
 a clean undo: 2.0 has stored them in users' portfolios; each needs a `SPLIT_OVERRIDES` None line (RUNBOOK '주식배당' → Switches). A new
-split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** Jack's answers to Q1 and Q2 (asked in the 12-14 update, question 8) (a one-line PR each, plus the line for Q1).
+split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** the switch-on PR below (both switches and the line in one PR, on once Jack says yes to question 8a and 8b of the 12-14 update).
 
 **1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
 RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
