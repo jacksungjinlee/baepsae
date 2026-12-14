@@ -22,8 +22,9 @@ pairing never saw the 무상증자), so a 2.0 holding from before that day was h
 and would have counted at about half its real number, with no line, once that merge is confirmed. Now one `bonus` line (date, shares
 and receipt of the 무상증자 listing, price_date 2021-12-29) puts `[090150, 2021-12-29, odd]` on the hold list: holdings bought before
 2021-12-29 are left out with #213's line, from that day they count. Today the merge's `wait` already leaves out holdings still held on
-2026-08-18, so one case changes from the next publish: a holding bought before 2021-12-29 and fully sold before 2026-08-18 counted and
-is now left out too (its buys and sales are in different share counts; #232's approved rule). The seed now has 149 lines in 128 stocks
+2026-08-18 by 2.0's reckoning, which adds buys and sales at the old count. So one case changes from the next publish: a holding bought
+before 2021-12-29 whose recorded sales by 2026-08-18 reach its recorded buys (fully sold, or more than about half sold after the ×2.1)
+counted and is now left out too (its buys and sales are in different share counts; #232's approved rule). The seed now has 149 lines in 128 stocks
 (bonus 10). **Other candidates:** none. 12c looked at 298 주식배당 since 2016: its 280 seed lines and the 18 it left out. All 280 pass
 the loader's price check (the 배당락 base drop matches the 주식배당 alone), and so do 16 of the 18 (15 in 12c's proof file; 앤디포스
 2018 from its hold-seed line, 14,600 → 14,400 with x 0.015). The other two are 아이윈 (this line) and CJ 2018, paid in preferred shares
