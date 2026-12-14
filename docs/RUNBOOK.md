@@ -4694,9 +4694,11 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     event becomes a row `[code, A, r]` in `splits`, with its receipt (kind `bonus`) in `splitsKr.rows`. The 2.0 기록 sheet tells a
     무상증자 row from a split by that receipt (`src/v2/splitline.js`: same code, date and ratio, kind `bonus`) and shows `C.rec.bonus`,
     Jack's words of 2026-12-03 (answer 8): "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰
-    계산했어요." ({date} = A in `rec.split`'s form, {x} = r − 1 with at most two decimals: 0.3 for ×1.3, 1 for ×2; below 0.1, three
-    significant digits with no trailing zeros since #240, so a small 무상증자's 0.023 reads "0.023", not "0.02"). It never says
-    "1주가 …주로 나뉘었어요" for a bonus row; a split or merge keeps `rec.split` / `rec.merge`. The old app (`baepsae.html`) never
+    계산했어요." ({date} = A in `rec.split`'s form, {x} = r − 1 exactly as the row holds it, with no trailing zeros and up to 10
+    decimals: 0.3 for ×1.3, 1 for ×2, 0.023 for ×1.023, 0.0644504 for ×1.0644504. Before 2026-12-14 (#257) it had at most two decimals,
+    and three significant digits below 0.1 since #240, which still rounded 0.0209218 to "0.0209"). It never says
+    "1주가 …주로 나뉘었어요" for a bonus row; a split or merge keeps `rec.split` / `rec.merge`, whose {r} (r, or 1 / r for a merge) is
+    written the same exact way (`ratioText` in `src/v2/splitline.js`: ×1.025 reads "1.025", not "1.03"; a 1:3 merge reads "3"). The old app (`baepsae.html`) never
     reads `splits`, so it shows no line and no adjustment for a 무상증자 (as for every split). **To turn it off:** set
     `KR_BONUS_ROWS_ON = False` in `fetch_data.py` (a PR). New confirmations are then held in `bonus.held` (`off`) with their
     receipts in `bonus.rec`, no DART call is lost (verdicts stay cached), but **rows already published stay** (a published split
@@ -5094,7 +5096,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     it ships with #256 only after Jack's yes) shows above the stock's records: 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰
     계산했어요.」, {date} the 배당락 day, {x} the filing's 1주당 배당주식수 exactly as filed, from the receipt's `x` (`sdivText`, up to 12
     decimals, no trailing zeros: 0.05, 0.0644504, 명문제약 2016's 0.03552017938 whose row ratio is rounded to 1.035520179). `ratioText`
-    (the 무상증자 line's, three significant digits below 0.1) would round 41 of the 280 seed events (0.0644504 as 0.0645), so the
+    (the split, merge and 무상증자 lines'; exact since #257 but cut at 10 decimals) would read 명문제약's x as 0.0355201794, so the
     주식배당 line does not use it. **Hold list:** the hand-entered hold-seed lines
     of HLB 2022-12-28, 도이치모터스 2020-12-29 and 위즈코프 2017-12-27 drop once their rows publish (holdings bought before them are
     converted ×1.0429778, ×1.02 and ×1.05 instead of left out); 영풍 2024 and 앤디포스 2018 stay on it.

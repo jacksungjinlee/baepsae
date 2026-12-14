@@ -18,8 +18,8 @@ out) is no.**
 says yes, the rows from the first publish after the merge):** turns on what #243 shipped off. `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON`
 are True (`tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins them; its `test_off_` tests still run the off path), and
 `rec.sdiv` is the line asked as 8a (not answered yet; it stays in the pending-strings table) 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」 with {x} the
-filing's 1주당 배당주식수 exactly as filed (`sdivText`, from the receipt's `x`; #243's `ratioText` would have rounded 41 of the 280,
-e.g. 0.0644504 as 0.0645). Offline on the 12-11 publication: the first run publishes the 280 seed rows (103 simple, 177 exact; 93
+filing's 1주당 배당주식수 exactly as filed (`sdivText`, from the receipt's `x`, up to 12 decimals; #257's exact `ratioText` stops at 10,
+so 명문제약 2016's 0.03552017938 would read 0.0355201794). Offline on the 12-11 publication: the first run publishes the 280 seed rows (103 simple, 177 exact; 93
 stocks, no must-have stock; largest by market cap: 셀트리온 8 rows, 에코프로 4, HLB 1 (×1.0429778), ISC 3, SK가스 4), every receipt passes both checks,
 the hold list drops HLB 2022, 위즈코프 2017 and 도이치모터스 2020 and nothing else changes; the gate gives no new FAIL and one first-day
 warning ("주식 분할 목록 변화: 새 줄 정수 아닌 배율 280"). A 2016 셀트리온 holding of 100 shares reads 130.3173주 with 8 lines. Taking the
@@ -28,6 +28,16 @@ rows back later needs one `SPLIT_OVERRIDES` None line each (RUNBOOK '주식배�
 fail while `rec.sdiv` is in `src/copy/v2.js` but not in the approved record (#256 review B1). **Next:** Jack's yes to 8a and 8b. At
 merge, move the `rec.sdiv` row from `docs/tasks/v18.3-new-strings-pending.md` to `docs/tasks/v18.3-approved-in-chat.md`, its cell
 starting with the date of his yes, and fill the date-of-yes markers (listed in #256's After merge), then the first publish's check.
+
+**기록 sheet: share-change ratio shown exactly (branch `claude/v2-rec-ratio-exact`, 2026-12-14, #257; `src/v2/splitline.js` + tests + docs,
+no new wording, no gate change; live once merged):** the 기록 sheet's split, merge, 무상증자 (and later 주식배당) lines now write the ratio
+exactly as the row holds it (`ratioText`: no trailing zeros, up to 10 decimals, float noise taken off first), not cut to two decimals
+(three significant digits below 0.1 since #240). From Tuesday's DART-on publish, #240's small 무상증자 rows would otherwise have read
+rounded: 10 of its 93 lines (e.g. 0.0209218 as "0.0209"), and a ×1.025 split row as "1.03". A merge still writes 1 / r (1:3 reads
+"3", 2:3 reads "1.5"). Of the 433 rows published (the data branch and main's 20 publications back to 11-19; 45 distinct ratios), 429
+read as before and four US merges change from a rounded number to the exact one: UL 2025 1.13 → 1.125 (9 shares into 8), WTW 2016 2.65 →
+2.649, TRI 2018 1.1 → 1.1014428902 and TRI 2023 1.04 → 1.037390672 (1 / 0.9079 and 1 / 0.963957 do not end, so ten decimals).
+**Next:** after the merge, open a 기록 sheet with a split line on the live site (any held stock bought before its split).
 
 **Say-why lines, batch F (#252's round-2 notes; branch `claude/v2-saywhy-f`, 2026-12-14, #253; 2.0 company page + tests + docs, no
 new wording, no gate change; live once merged):** (19) "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요." now shows only when the whole
@@ -223,9 +233,9 @@ receipt number); everything that sees no filing keeps 10%. The new seed has 108 
 the 12-11 publish they give 93 rows and 15 `tau` holds (τ over 5%: 유한양행's eight, 삼일제약, 보령, 위즈코프 ×3, 프로텍, 하이로닉), 0 out;
 every row passes the gate. The daily run finds new ones from DART's market-wide filing list (`kr_bonus_scan`, inside #228's
 100-call budget: about 1–3 calls a normal run, up to 20 on a catch-up, at most a fifth of the budget on a day the DART day cap cuts it,
-its time inside the 600-second cap; it skips decisions it would later drop) and builds them from Daum once they list. 2.0 writes an {x}
-below 0.1 with three significant digits (0.023, not 0.02; every value of 0.1 or more reads as before; 10 of the 93 lines still round,
-e.g. 0.0209218 → 0.0209; the conversion is exact). While a small event
+its time inside the 600-second cap; it skips decisions it would later drop) and builds them from Daum once they list. 2.0 wrote an {x}
+below 0.1 with three significant digits (0.023, not 0.02), which still rounded 10 of the 93 lines (0.0209218 → 0.0209); since #257
+every {x} reads exactly as the row holds it, and the conversion was always exact. While a small event
 waits, or is confirmed but held for a person (`tau`), it is not put on the hold list (12a "no", the later and narrower answer for small
 issues, wins over the 12-03 `bheld` rule here): those holdings keep the old count until a person checks them (유한양행's eight are the
 main case); a big event's `tau` is still `bheld`. The first runs after the merge spend about
