@@ -13,6 +13,21 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**아이윈 090150's same-day 무상증자 + 주식배당 on the hold list (branch `claude/kr-hold-seed-aiwin`, 2026-12-14, #TBD; one line in
+`data/kr_hold_seed.csv` + tests + RUNBOOK, no screen, wording or gate change; live from the next publish once merged; covered by Jack's
+#232 yes):** found by #256's reviewer. On 2021-12-29 아이윈's 무상증자 (1 per share, 20211217000406, listed 2022-01-20) and 주식배당 (0.1 per
+share, 20211206900457, corrected 20211224900781, listed 2022-04-26) went ex on the same day (base 10,200 → 4,960, the two together;
+holders ×2.1). Neither had a row, a list entry or a seed line (12c left the 주식배당 out because the base drop is the pair's; the bonus
+pairing never saw the 무상증자), so a 2.0 holding from before that day was hidden only by the later `wait` entry of the 2026-08-18 merge
+and would have counted at about half its real number, with no line, once that merge is confirmed. Now one `bonus` line (date, shares
+and receipt of the 무상증자 listing, price_date 2021-12-29) puts `[090150, 2021-12-29, odd]` on the hold list: holdings bought before
+2021-12-29 are left out with #213's line, from that day they count (today the merge's `wait` still leaves out everything before
+2026-08-18, so nothing changes until it resolves). The seed now has 149 lines in 128 stocks (bonus 10). **Other candidates:** none; of
+the other 291 주식배당 decisions 12c read, 290 have a 배당락 base drop that matches the 주식배당 alone and CJ 2018 was paid in preferred shares
+(common counts unchanged); the four whose 무상증자 falls between the 배당락 and the listing (동양고속 2017, HLB테라퓨틱스 2022, 제놀루션 2022, 에이치피오 2023)
+have that 무상증자 in a bonus seed (its own row or entry), and their 주식배당 part keeps the old count under 12a. DART: 2 OpenDART calls.
+**Next:** after the merge, the next publish should show the `odd` entry for 090150 2021-12-29 beside its `wait` 2026-08-18.
+
 **기록 sheet: share-change ratio shown exactly (branch `claude/v2-rec-ratio-exact`, 2026-12-14, #257; `src/v2/splitline.js` + tests + docs,
 no new wording, no gate change; live once merged):** the 기록 sheet's split, merge, 무상증자 (and later 주식배당) lines now write the ratio
 exactly as the row holds it (`ratioText`: no trailing zeros, up to 10 decimals, float noise taken off first), not cut to two decimals

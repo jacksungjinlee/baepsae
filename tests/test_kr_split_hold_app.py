@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 
 import pytest
@@ -23,6 +24,8 @@ import pytest
 import test_kr_split_old_holdings as O
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+import fetch_data as F  # noqa: E402  (아이윈 시험: 시드의 줄 → 목록)
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None or not os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "esbuild")), reason="node · esbuild 가 없어요")
 HELD, LEFT = O.HELD, O.LEFT
@@ -209,6 +212,32 @@ def test_the_audit_examples_leave_out_a_holding_bought_the_day_before_and_keep_o
     want = [[t, d, True, d == "2023-11-20" and t == "003690"] for t, d, _s in AUDIT]   # 003690 의 첫 사건 날에 산 기록은 둘째 사건을 넘겨 가져요
     assert got["each"] == want, got["each"]
     assert got["between"] is True and got["afterBoth"] is False
+
+
+def test_aiwin_holdings_from_before_the_shared_ex_day_are_left_out_and_from_that_day_counted():
+    """아이윈 090150 (2026-12-14 · data/kr_hold_seed.csv 의 bonus 줄): 무상증자 (1주당 1주) 와 주식배당 (1주당 0.1주) 의 권리락 · 배당락이 같은 날
+    2021-12-29. 파이프라인이 시드에서 만든 그대로의 목록을 2.0 에 줘요. 2026-08-18 병합이 줄로 실린 뒤 (wait 이 빠져요): 하루 전에 산 기록은 빠지고 (#213 의 줄 ·
+    이 줄이 없으면 실제의 절반쯤으로 줄도 없이 세어졌어요) · 그날 · 무상증자 상장 날에 산 기록은 세어요. 오늘 (병합이 DART 를 기다려요 · wait) 은 그 사이에 산
+    기록도 병합 줄로 빠져요 (이 줄이 오늘 바꾸는 것은 없어요) · 병합 날부터는 세어요. 시험의 값은 줄 (split 변환 없이) 의 빼기만 봐요."""
+    aw = [c for c in F.load_kr_hold_odd() if c["t"] == "090150"]
+    after = F.kr_hold_odd_add([], None, {"090150": 1.0}, [["090150", "2026-08-18", 0.1]], [], aw)[0]
+    today = F.kr_hold_odd_add([["090150", "2026-08-18", "wait"]], None, {"090150": 1.0}, [], [], aw)[0]
+    assert after == [["090150", "2021-12-29", "odd"]] and today == [["090150", "2021-12-29", "odd"], ["090150", "2026-08-18", "wait"]]
+    got = run("""
+      const AW = kr('090150', '아이윈', 5200, { ind: 'auto' });
+      const ctx = ctxOf([AW, DA]);
+      const at = (hold, date) => { loadOf(dataOf({ v: 2, nofile: [], hold }, [AW, DA])); return S.spHeld(recs([buy(AW.t, 10, 10000, date)]), AW.t, AW, null); };
+      const money = (hold, date) => { loadOf(dataOf({ v: 2, nofile: [], hold }, [AW, DA]));
+        const deck = built([DA, AW], [buy(DA.t, 1, 90000, '2026-10-01'), buy(AW.t, 10, 10000, date)]);
+        const de = R.evaluateDeck(deck, ctx); const m = T.deckMoney(deck, de, ctx);
+        return { value: m.value ?? null, spl: m.spl ?? null, line: m.spl ? text(renderToStaticMarkup(h(TR.SpNote, { spl: m.spl, deckId: deck.id }))) : null }; };
+      out = { after: ['2021-12-28', '2021-12-29', '2022-01-20', '2026-08-18'].map((d) => at(AFTER, d)),
+        today: ['2021-12-28', '2021-12-29', '2026-08-17', '2026-08-18'].map((d) => at(TODAY, d)),
+        before: money(AFTER, '2021-12-28'), onDay: money(AFTER, '2021-12-29') };""", AFTER=after, TODAY=today)
+    assert got["after"] == [True, False, False, False] and got["today"] == [True, True, True, False]
+    assert got["before"]["spl"] == [{"t": "090150", "nk": "아이윈", "cls": "kr", "cost": 100000}] and got["before"]["value"] == 100000
+    assert got["before"]["line"] == LEFT.replace("{n}", "1").replace("{names}", "아이윈 10만원")            # #213 의 줄 그대로
+    assert got["onDay"] == {"value": 100000 + 10 * 5200, "spl": None, "line": None}
 
 
 def test_no_new_wording_and_the_old_app_never_reads_the_list():

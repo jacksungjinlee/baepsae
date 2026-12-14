@@ -4379,8 +4379,18 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     rights 권리락 of 2020-09-03, which leaves holders' counts alone, so it moved to the judged-no list) and 4 events nobody could judge
     (kept, the safe side: 003380 하림지주 2017-06-30 and 198940 한주라이트메탈 2023-01-19 are listings after years without trading whose
     earlier share counts changed, unknown how): 148 lines in 127 stocks (spin 66 · restructure 37 · reduce 17 · merge 8 · split 7 ·
-    bonus 9 · unclear 4). A line is code, date (the day the listed shares changed), price_date (the day the base moved when it is
-    another row, else empty), close (official close the trading day before the base day), base (the KRX base), shares before and
+    bonus 9 · unclear 4). **Since 2026-12-14 (#TBD): 149 lines in 128 stocks, bonus 10**, with 090150 아이윈 2021-12-29, a 무상증자
+    (1 new share per share, 주요사항보고서(무상증자결정) 20211217000406, 16,677,159 new shares listed 2022-01-20) and a 주식배당 (0.1 per
+    share, 주식배당결정 20211206900457, corrected 20211224900781, 1,667,715 new shares listed 2022-04-26) with the same 권리락/배당락
+    day (KRX notice 권배락(무상증자 및 배당) 20211228900755): the base 10,200 → 4,960 is the two together (10,200 × 17,358,393 ÷
+    (17,358,393 + 16,677,159 + 1,667,715) ≈ 4,959, one tick; holders ×2.1, the market ×2.06 as treasury shares get nothing). Neither
+    had a row or a list entry: 12c (`data/kr_sdiv_seed.csv`) left the 주식배당 out because the base drop is the pair's, and the bonus
+    pairing never saw the 무상증자. It was hidden only by the later `wait` entry of its 2026-08-18 merge; once that resolves, a holding
+    from before 2021-12-29 would have read about half its real count with no line. A check of every 주식배당 decision 12c read (292:
+    `kr_sdiv_seed` and the 18 it left out) found no other: 290 배당락 base drops match the 주식배당 alone, and CJ 2018 was paid in
+    preferred shares (common counts unchanged). A line is
+    code, date (the day the listed shares changed), price_date (the day the base moved when it is another row, else empty), close
+    (official close the trading day before the base day), base (the KRX base), shares before and
     after, kind, and the DART rcept_no where known (the first decision when there are corrections; 3 lines have none). For a
     주식배당 the price_date is the 배당락 (December) and the date is the listing the rule paired with it, often other new shares in the
     same week; 영풍's new shares listed on 2025-04-25, the day of its ×10 split row (that row knows nothing of the dividend), so its
@@ -4421,8 +4431,13 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     holders' counts changed → `--accept CODE:DATE:KIND[:RCEPT]` (writes the line from Daum's numbers and re-reads the file before
     replacing it; refuses a date that is not today's candidate or an event already listed); counts unchanged → a line in
     `tools/kr_hold_seed_no.csv` (code, date, verdict, note); unsure → `unclear` (the safe side). A 주식배당 whose two days are far apart
-    is written by hand (the tool checks such a `bonus` line against both of Daum's rows). `--all` also shows candidates outside the
-    halt rule; `--ignore-seed --halt 0 --all --bonus-seed <#229's data/kr_bonus_seed_2016.csv>` redoes the audit: the 197 candidates
+    is written by hand (the tool checks such a `bonus` line against both of Daum's rows). **Two events on one 권리락/배당락 day** (a
+    무상증자 and a 주식배당, as 아이윈 2021-12-29): one `bonus` line, since the list keeps one entry per (code, day) and a second line
+    would only count as `dup`. Its date, shares and rcept_no are those of one listing (the larger one, 아이윈's 무상증자), its price_date
+    the shared day, and its close and base that day's (both events together); the other filing goes in the seed header. Check that
+    the base matches both filings together and that neither event has a row, a list entry or another seed line. `--all` also
+    shows candidates outside the halt rule; `--ignore-seed --halt 0 --all --bonus-seed <#229's data/kr_bonus_seed_2016.csv>` redoes
+    the audit: the 197 candidates
     of 12-09 plus 13 `flat` ones (4 in the seed, 9 judged no). The tool also re-reads every seed line against Daum (12-09: 0 not
     found again, 0 with other numbers). **What the rule catches** (`kr_hold_odd_find`): listed shares moved 3% or more and the KRX
     base moved 0.5% or more from the previous close (on the same row, on a base-only row within 5 rows, or with the close beyond ±30%
