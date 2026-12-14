@@ -217,9 +217,9 @@ receipt number); everything that sees no filing keeps 10%. The new seed has 108 
 the 12-11 publish they give 93 rows and 15 `tau` holds (τ over 5%: 유한양행's eight, 삼일제약, 보령, 위즈코프 ×3, 프로텍, 하이로닉), 0 out;
 every row passes the gate. The daily run finds new ones from DART's market-wide filing list (`kr_bonus_scan`, inside #228's
 100-call budget: about 1–3 calls a normal run, up to 20 on a catch-up, at most a fifth of the budget on a day the DART day cap cuts it,
-its time inside the 600-second cap; it skips decisions it would later drop) and builds them from Daum once they list. 2.0 writes an {x}
-below 0.1 with three significant digits (0.023, not 0.02; every value of 0.1 or more reads as before; 10 of the 93 lines still round,
-e.g. 0.0209218 → 0.0209; the conversion is exact; since #257 every {x} reads exactly). While a small event
+its time inside the 600-second cap; it skips decisions it would later drop) and builds them from Daum once they list. 2.0 wrote an {x}
+below 0.1 with three significant digits (0.023, not 0.02), which still rounded 10 of the 93 lines (0.0209218 → 0.0209); since #257
+every {x} reads exactly as the row holds it, and the conversion was always exact. While a small event
 waits, or is confirmed but held for a person (`tau`), it is not put on the hold list (12a "no", the later and narrower answer for small
 issues, wins over the 12-03 `bheld` rule here): those holdings keep the old count until a person checks them (유한양행's eight are the
 main case); a big event's `tau` is still `bheld`. The first runs after the merge spend about

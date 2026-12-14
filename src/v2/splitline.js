@@ -17,12 +17,17 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // trailing zeros, up to RATIO_PLACES decimals). The lines say "1주가 {r}주로", "{r}주가 1주로" and "1주당 {x}주", so the number has to be
 // the row's own. Until 2026-12-14 it was cut to two decimals (three significant digits below 0.1, #240), which would have shown a
 // split row of ×1.025 as "1.03" and a 무상증자 of ×1.0644504 as "0.0645". toFixed first takes off binary float noise, so a merge's
-// 1 / r (1 / (1/3) is 3.0000000000000004) reads "3" and a 무상증자's r − 1 (1.3 − 1 is 0.30000000000000004) reads "0.3". Every ratio
+// 1 / r (1 / (1/49) is 49.00000000000001) reads "49" and a 무상증자's r − 1 (1.3 − 1 is 0.30000000000000004) reads "0.3". Every ratio
 // published up to 2026-12-14 reads as before except four US merges whose old text was rounded: UL 1.13 → 1.125 (9 shares into 8),
 // WTW 2.65 → 2.649, and TRI's two odd consolidations (1.1 → 1.1014428902, 1.04 → 1.037390672: 1 / 0.9079 and 1 / 0.963957 do not end,
-// so they show RATIO_PLACES decimals) — tests/test_v2_ratio_text.py.
+// so they are cut at RATIO_PLACES decimals, the only rounding left) — tests/test_v2_ratio_text.py. A nonzero number that would
+// read "0" at RATIO_PLACES (below 5e-11; no row can publish one) shows three significant digits instead, so no line says "1주당 0주".
 const RATIO_PLACES = 10;
-export const ratioText = (r) => Number(Number(r).toFixed(RATIO_PLACES)).toLocaleString("ko-KR", { maximumFractionDigits: RATIO_PLACES });
+export const ratioText = (r) => {
+  const n = Number(r);
+  const s = Number(n.toFixed(RATIO_PLACES)).toLocaleString("ko-KR", { maximumFractionDigits: RATIO_PLACES });
+  return (s === "0" || s === "-0") && n !== 0 && Number.isFinite(n) ? n.toLocaleString("ko-KR", { maximumSignificantDigits: 3 }) : s;
+};
 
 // data.json splitsKr.rows receipts of a 무상증자: [{ t, date, r }]. Rows of another kind, or not of the receipt's shape, are left out
 // (such a row reads as a split or merge, as every row did before #205).

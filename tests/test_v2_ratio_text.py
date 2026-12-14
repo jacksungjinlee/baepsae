@@ -9,6 +9,8 @@ float 찌꺼기 없이). 줄은 "1주가 {r}주로" · "{r}주가 1주로" · "1
      예전 글자가 반올림이던 미국 병합 넷만 빼고: UL 1.13 → 1.125 (9주 → 8주) · WTW 2.65 → 2.649 · TRI 1.1 → 1.1014428902 · 1.04 → 1.037390672.
   3. 파이프라인이 쓰는 모양의 배율 (r = round(1 + x, 7) · 깨끗한 분수 p/q) 은 글자가 정확히 그 수예요. 끝나지 않는 소수 (1 / 0.9079) 는
      소수 열째 자리까지.
+  4. 0 이 아닌 수가 열째 자리에서 "0" 이 되면 (5e-11 아래 · 실릴 수 있는 줄에는 없어요) 유효숫자 셋으로 보여요 — "1주당 0주" 줄은 없어요.
+     1 / (1/49) 처럼 float 찌꺼기가 있는 병합도 "49" 예요.
 숫자 꼴이지 새 문구가 아니에요 (줄의 글은 src/copy/v2.js 의 승인된 rec.split · rec.merge · rec.bonus 그대로)."""
 import json
 import os
@@ -163,3 +165,15 @@ def test_pipeline_shaped_ratios_read_exactly_with_no_float_noise():
     assert n_exact >= 100
     for s in got["split"] + got["x"] + got["merge"]:
         assert "e" not in s.lower() and "NaN" not in s and not (("." in s) and s.endswith("0")) and s not in ("", "0"), s
+
+
+@need_node
+def test_a_tiny_nonzero_ratio_never_reads_zero_and_float_noise_never_shows():
+    got = node("""
+      out = { tiny: [1e-12, 4e-11, -1e-12, 2e-10].map(S.ratioText), zero: S.ratioText(0),
+              noise: [1 / (1 / 49), 1 / (5 / 9), 1.3 - 1, 1 / (1 / 3)].map(S.ratioText) };
+    """, {})
+    assert got["tiny"] == ["0.000000000001", "0.00000000004", "-0.000000000001", "0.0000000002"]
+    assert all(t not in ("0", "-0") for t in got["tiny"])
+    assert got["zero"] == "0"
+    assert got["noise"] == ["49", "1.8", "0.3", "3"]
