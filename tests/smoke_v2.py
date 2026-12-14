@@ -2816,7 +2816,7 @@ def scene_market(R, files, width):
         assert page.locator(MASCOT_IN_MAIN).count() == 0
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "네 칸: 코스피 · S&P 500 수준과 변화 · 국고채 3년 · 원/달러 수준만 · 칸마다 날짜 · 예전 뱁새 두 버튼", tiles)
+    R.check(page, S, "네 칸: 코스피 · S&P 500 수준과 변화 · 국고채 3년 수준만 · 원/달러 수준(픽스처에 환율 이력 없음: 변화는 scene_fx_day) · 칸마다 날짜 · 예전 뱁새 두 버튼", tiles)
 
     def into_old_app():
         with page.expect_navigation():

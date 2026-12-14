@@ -263,6 +263,36 @@ out = { v, on: moneyOf(on, ctx).day, after: moneyOf(after, ctx).day, allAfter: m
     assert any("without a rate" in w and '"2026-12-11"' in w for w in got["warned"]), got["warned"]
 
 
+
+def test_on_a_korean_holiday_records_are_placed_against_the_us_price_date():
+    """#254 review S1: 2026-12-31, Korea closed and the US trading. pxDate (Korean close) 12-30, usPxDate 12-31, the rate 12-30's (ECOS has
+    no 12-31 row; both US closes take it). A 샀어요 AAPL record dated 12-31 is on the US price date: it counts in 오늘 from its own won
+    cost, on both paths (가진 종목: home.js dayStart; built: track.deckDayMove). Placed against the Korean pxDate instead, it would be a
+    record after the price date and left out of both ends (a different amount). The Korean holding adds its own last move (12-30 vs 12-29,
+    its d1), as main already does for a won-only portfolio on a Korean holiday."""
+    got = run("""
+const ecos = { asOf: '2026-12-30', final: true, rows: [['2026-12-28', 1400.0], ['2026-12-29', 1401.0], ['2026-12-30', 1402.0]] };
+const data = { ...DATA, pxDate: '2026-12-30', usPxDate: '2026-12-31', fx: 1402.0, fxDate: '2026-12-30',
+  stocks: DATA.stocks.map((s) => s.t === 'AAPL' ? { ...s, price: 340.0, d1: 1.0 } : s.t === '005930' ? { ...s, price: 180000.0, d1: 2.0 } : s) };
+const ctx = { ...R.todayCtx(loadOf(data, { fxHist: ecos }), Date.parse('2027-01-01T09:00:00+09:00')), state: { ok: true } };
+const rec = buy('AAPL', 2, 337, '2026-12-31', 1402);
+const impD = imp([['AAPL', 4], ['005930', 10]], [rec]);
+const builtD = built(['AAPL', '005930'], [buy('AAPL', 4, 300, '2026-11-02', 1400), buy('005930', 10, 150000, '2026-11-02'), rec]);
+const day = (d) => { const m = moneyOf(d, ctx); return m ? [m.value, m.day, m.dayWhy || null] : null; };
+out = { usd: ctx.usdDay, imp: day(impD), built: day(builtD), warned: warns.filter((w) => w.includes('left out')) };""", DATA=DATA)
+    assert got["usd"] == {"ok": True, "r1": 1402.0, "r0": 1402.0, "date": "2026-12-31", "prev": "2026-12-30", "r0Date": "2026-12-30"}, got["usd"]
+    now = 6 * 340.0 * 1402.0 + 10 * 180000.0
+    prev = 4 * 340.0 / 1.01 * 1402.0 + 2 * 337 * 1402 + 10 * 180000.0 / 1.02
+    for k in ("imp", "built"):
+        value, day, why = got[k]
+        assert abs(value - now) < 1e-6, (k, value, now)
+        assert why is None and day is not None, (k, got[k])
+        assert abs(day["amount"] - (now - prev)) < 1e-6 and abs(day["pct"] - (now / prev - 1) * 100) < 1e-9, (k, day, now - prev)
+    # the record counted: placed against the Korean 12-30 it would be after the price date, in neither end
+    wrong = (4 * 340.0 * 1402.0 + 10 * 180000.0) - (4 * 340.0 / 1.01 * 1402.0 + 10 * 180000.0 / 1.02)
+    assert abs((now - prev) - wrong) > 1000, (now - prev, wrong)
+    assert got["warned"] == [], got["warned"]
+
 def test_without_the_rates_today_is_left_out_and_said_only_when_true():
     got = run("""
 const d = imp([['AAPL', 10], ['005930', 10]]);
