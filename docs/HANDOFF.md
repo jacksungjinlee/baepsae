@@ -144,7 +144,7 @@ an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple f
 main's except `splitsKr.sdiv` (the decisions keep being read and kept). Jack's yes to Q1 turns on `KR_SDIV_ROWS_ON` with the line, his
 yes to Q2 `KR_SDIV_EXACT_ON`; without Q2 only simple ratios such as ×1.05 publish. Once rows have published, turning a switch off is not
 a clean undo: 2.0 has stored them in users' portfolios; each needs a `SPLIT_OVERRIDES` None line (RUNBOOK '주식배당' → Switches). A new
-split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** the switch-on PR below (both switches and the line in one PR, on once Jack says yes to question 8a and 8b of the 12-14 update).
+split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** the switch-on PR at the top of this section (#256; both switches and the line in one PR, on once Jack says yes to question 8a and 8b of the 12-14 update).
 
 **1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
 RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
