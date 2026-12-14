@@ -13,7 +13,7 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
-**주식배당 switched on (12c, Q8a + Q8b; branch `claude/kr-sdiv-on`, 2026-12-14, #PR, a draft held for Jack's yes to question 8a and
+**주식배당 switched on (12c, Q8a + Q8b; branch `claude/kr-sdiv-on`, 2026-12-14, #256, a draft held for Jack's yes to question 8a and
 8b of the 12-14 update; `validate_data.py` (the two switches), `src/copy/v2.js` + `src/v2/splitline.js`, tests, docs; on once Jack
 says yes, the rows from the first publish after the merge):** turns on what #243 shipped off. `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON`
 are True (`tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins them; its `test_off_` tests still run the off path), and
