@@ -13,12 +13,14 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
-**Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22, 29 and 49: his newer words in place of older approved
-lines; branch `claude/v2-saywhy-g`, 2026-12-14, #255; 2.0 screens + copy + tests, no gate change; HELD for Jack's yes, live once
+**Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22 and 29: his newer words in place of older approved lines,
+plus row 49's follow-up; branch `claude/v2-saywhy-g`, 2026-12-14, #255; 2.0 screens + copy + tests, no gate change; HELD for Jack's yes, live once
 merged):** each only where it is literally true, counts on the 12-11 data. (5) the 내 점수 meter says "거래대금이 하루 5억원보다 적은 종목과
 우선주는 처음부터 빼고 셌어요." ("처음부터" holds: engine.screen drops both before the 빼기 switches count anything). (6) "필요한 자료가 없어
 재무 경고 신호를 다 확인하지 못했어요." wherever "필요한 자료가 없어서 확인하지 못했어요." showed (회사 재무 경고 card 123 pages, 두 종목 비교
-cell, 담기 sheet, 재무 경고 0개 rule tile); the count line co.warn.uncheckedN keeps its words (92 pages). (22) a 우선주's line reads "우선주예요.
+cell, 담기 sheet, 재무 경고 0개 rule tile); the count line co.warn.uncheckedN keeps its words (92 pages). The words are Jack's; the
+placement is the session lead's and waits for his yes (12-15 update, question 16): the audit wrote row 6 for the case where some checks
+ran, under "확인한 재무 경고 신호는 없어요" (the alternative: the new line only there, keeping the 11-14 line where none ran). (22) a 우선주's line reads "우선주예요.
 회사 숫자는 보통주 페이지에서 볼 수 있어요."; the whole line is a button, its second sentence underlined, that opens the common share's
 company page (code with last character 0, the pipeline's pair) on the company page and the 관심 종목 card (59 of 59 우선주 pages link;
 두 종목 비교 keeps the words without a link). Only whole sentences are underlined: smoke_v2's visible-text check traces each piece on
@@ -28,7 +30,8 @@ then the words claim a page 뱁새 doesn't have, as main's line already does (0 
 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." when every unscored holding is a 우선주 or an ETF (104 of 108 one-stock cases); with a listed
 fund that is not an ETF or KRX 금현물 (088980, 415640, 094800, 04020000) the older "…처럼" line stays. (49) a US page no longer adds
 "원화는 {md} 환율 {fx}원으로 바꾼 값이에요." under "약 {won} · {md} 환율 {fx}원", which dates the rate itself (0 today; 768 on a day the rate's
-date differs). The batch F **Open** note below now reads with row 6's new words. **Next:** Jack's yes or no; then the rest of his 12-13
+date differs). Jack's 12-13 table gives only the won line's wording (#251); dropping the older sentence waits for his yes (12-15
+update, question 16), and the PR's three test edits for it remove an assertion that a line shows, so #255 merges only after that yes. **Next:** Jack's yes or no; then the rest of his 12-13
 order (above).
 
 **Say-why lines, batch F (#252's round-2 notes; branch `claude/v2-saywhy-f`, 2026-12-14, #253; 2.0 company page + tests + docs, no
@@ -41,8 +44,8 @@ with capital blank", because the pipeline writes no marker for it (corp.json `eq
 an equity above 0, the 자본잠식 check needs capital). Today at most one page could be affected: 조광피혁 (004700), where the line is almost
 certainly true (years of profit). Fixing it needs a pipeline marker (a corp.json field for the quarter's equity), left for later.
 **Open:** the "규칙이 {n}개" count (pfview.jsx `RulesHead`, home2.jsx `RulesHero`) still counts the 재무 경고 rule next to its 이자보상배율
-and 자료 lines: e.g. 삼성전기 alone, or 삼성전기 + AAPL, shows "필요한 자료가 없어서 확인하지 못했어요." and "자동으로 확인할 자료가 아직 없는 규칙이
-1개 있어요" (#252 changed only the US/ETF-only case). **Next:** the rest of Jack's 12-13 order (above).
+and 자료 lines: e.g. 삼성전기 alone, or 삼성전기 + AAPL, shows "필요한 자료가 없어서 확인하지 못했어요." (if Jack says yes to #255, "필요한 자료가
+없어 재무 경고 신호를 다 확인하지 못했어요.") and "자동으로 확인할 자료가 아직 없는 규칙이 1개 있어요" (#252 changed only the US/ETF-only case). **Next:** the rest of Jack's 12-13 order (above).
 
 **Say-why lines, batch E (Jack's answers of 12-13, § 4, audit rows 6, 7, 14 to 21, 24 and 25; branch `claude/v2-saywhy-e`, 2026-12-14,
 #252; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** each

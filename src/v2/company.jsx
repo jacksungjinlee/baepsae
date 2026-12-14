@@ -331,8 +331,9 @@ function Header({ load, s }) {
           its "{md} 종가", once on the page (every tab) */}
       <KrOwnCloseLine load={load} s={s} style={{ marginTop: SPACE(1) }} />
       {won && <div data-ui-v2="co-won" style={tx(SIZE.xs, WEIGHT.semi, COLOR.text2, { marginTop: 2 })}>{(US_HEAD2 && wonLineUsd(load, s.price)) || won}</div>}
-      {/* The rate's own date (cofmt.fxDateLine): always without US_HEAD2; with it, whenever the rate is from another day than
-          the price date in the header, so the won line never reads as that day's rate */}
+      {/* The rate's own date (cofmt.fxDateLine): only where it is the one line that dates the rate, i.e. without US_HEAD2 (or
+          without its dated line). With it, "약 {won} · {md} 환율 {fx}원" names the rate's date itself (batch G #255; dropping the
+          older sentence there waits for Jack's yes, 12-15 update, question 16) */}
       {won && fxDateLine(load, s) && <div data-ui-v2="co-fx" data-fx-date={load.data.fxDate} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{fxDateLine(load, s)}</div>}
       {/* 과거 주가 기록 오류 (data.json pxBad, Jack 2026-11-14): no 52주 bar; Jack's line in its place, once on the page (every tab) */}
       {/* say-why 43 (Jack, 2026-12-13): no bar because the 52-week record is too short (company.js rangeShortOf): his line in its place.
@@ -435,8 +436,9 @@ function Warnings({ load, s, wide }) {
   if (!w.flags.length) {
     // 2026-11-14 (Jack): no check could run (corp.json flRan []: no statements yet (KONEX, new listings), 우선주, statements
     // not in won (the currency line above the tiles says why)). Its own state, never '…없어요': the 재무 경고 chip's word
-    // (rank.warn) as the heading and Jack's line under it, "필요한 자료가 없어서 확인하지 못했어요." (co.warn.noData; it replaced this
-    // PR's placeholder pfr.unknown). Not for funds (no statements to check) or a file without flRan (nothing known).
+    // (rank.warn) as the heading and Jack's line under it (co.warn.noData; it replaced this PR's placeholder pfr.unknown): "필요한
+    // 자료가 없어서 확인하지 못했어요." (2026-11-14), in batch G (#255) Jack's 12-13 words "필요한 자료가 없어 재무 경고 신호를 다 확인하지
+    // 못했어요." (this placement waits for his yes, 12-15 update, question 16). Not for funds (no statements to check) or a file without flRan (nothing known).
     if (warnKind(s, w) === "unchecked" && all(C.rank.warn, W.noData)) {
       return (
         <Card data-ui-v2="co-warn-unchecked" style={{ display: "flex", gap: SPACE(3), alignItems: "center", padding: SPACE(4) }}>
@@ -864,8 +866,8 @@ export function Company({ load, store, setStoreData, pad, code, ctab, disc, nav 
   if (ctab === "value-more" && C.co.valueMore.title) return <ValueMore load={load} s={s} store={store} setStoreData={setStoreData} pad={pad} onBack={nav.back} backLabel={backLabel} />;
   if (ctab === "earn-more" && C.co.earn.moreTitle && !usOf(s)) return <EarnMore load={load} s={s} pad={pad} onBack={nav.back} backLabel={backLabel} />;
   const shown = ctab === "value-more" ? "value" : ctab === "earn-more" ? "earn" : ctab;
-  // keyed by the code: the 우선주 line opens the common share's page from this one (say-why 22), and nothing typed or opened on one
-  // company's page (a memo draft, a sheet) may carry over to another's
+  // keyed by the code: harmless, it matches the screen's own key (app.jsx remounts the screen per code through the error boundary's
+  // key), so the 우선주 line's link to the common share's page (say-why 22) changes nothing here
   return <CompanyPage key={s.t} load={load} s={s} store={store} setStoreData={setStoreData} pad={pad} ctab={shown} disc={disc} nav={nav} held={held} heldAll={heldAll}
     preview={preview} wide={wide} backLabel={backLabel} />;
 }

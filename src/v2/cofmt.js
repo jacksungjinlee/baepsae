@@ -92,13 +92,15 @@ export function wonLineUsd(load, usd) {
   return fill(C.co.usWon, { won, md, fx: rate });
 }
 // The rate's own date under a US price, "원화는 {md} 환율 {fx}원으로 바꾼 값이에요.", or null. Only where it is the one line that
-// dates the rate: without US_HEAD2 (or without its line), as before. say-why 49 (Jack, 2026-12-13): the US_HEAD2 line "약 {won} ·
-// {md} 환율 {fx}원" names the rate's date itself (wonLineUsd: co.usWon whenever fxDate reads as a date, and this line needs that
-// too), so this sentence no longer comes under it, on a day the rate is from another day than the price either: the date once.
+// dates the rate: without US_HEAD2 (or without its line), as before. The US_HEAD2 line "약 {won} · {md} 환율 {fx}원" (say-why 49,
+// Jack's 12-13 wording) names the rate's date itself (wonLineUsd: co.usWon whenever fxDate reads as a date, and this line needs that
+// too), so in batch G (#255) this sentence no longer comes under it, on a day the rate is from another day than the price either:
+// the date once. Jack's table gives only the won line's wording; dropping this sentence waits for his yes (12-15 update, question 16).
 export function fxDateLine(load, s) {
   const fx = load.data.fx, md = mdText(load.data.fxDate);
   if (!usOf(s) || !C.co.fxWon || !md || !(typeof fx === "number" && fx > 0) || !(typeof s.price === "number" && Number.isFinite(s.price))) return null;
   if (US_HEAD2 && wonLineUsd(load, s.price) && wonLineDated()) return null;
+  // unreachable while co.usWon carries {md} (the check above returns first); kept for a won line without the date
   if (US_HEAD2 && wonLineUsd(load, s.price) && md === priceMd(load, s)) return null;
   return fill(C.co.fxWon, { md, fx: nf(Math.round(fx * 10) / 10, 1) });
 }

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""say-why, batch G (Jack, 2026-12-13, his answers § 4, say-why audit rows 5, 6, 22, 29 and 49): his words in place of older
-approved lines, each only where it is literally true — run in Node.
+"""say-why, batch G (#255; Jack's answers of 2026-12-13, § 4, say-why audit rows 5, 6, 22, 29 and 49): his words in place of older
+approved lines, each only where it is literally true — run in Node. Two parts are the session lead's and wait for Jack's yes (12-15
+update, question 16): row 6's placement (where no check ran) and row 49's dropping of the older sentence.
 
 - 5: the 내 점수 meter's line, '거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요.' (build.s1.remainWhy). "처음부터" holds:
   engine.screen drops both in its first two steps (universe, then the trading-value floor), before any 빼기 switch counts them.
@@ -14,7 +15,8 @@ approved lines, each only where it is literally true — run in Node.
 - 29: '기준 점수를 매길 수 없는 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요.' (rpt.unscoredPrefEtf) when every unscored holding is
   literally a 우선주 or an ETF; with a listed fund that is not an ETF or KRX 금현물 among them, the "…처럼" line as before.
 - 49: under a US price, "원화는 {md} 환율 {fx}원으로 바꾼 값이에요." no longer comes under "약 {won} · {md} 환율 {fx}원", which names the
-  rate's date itself; it stays only where it is the one line that dates the rate.
+  rate's date itself; it stays only where it is the one line that dates the rate. Jack's table gives only the wording of the won line;
+  dropping it waits for Jack's yes (12-15 update, question 16).
 """
 import json
 import os

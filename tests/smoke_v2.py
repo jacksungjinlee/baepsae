@@ -9424,7 +9424,8 @@ def scene_v193e_company(R, files, width):
     srv.shutdown()
 
     # 환율이 머리줄의 가격 날짜와 다른 날 것이면: 그 날짜는 '약 {won} · {md} 환율 {fx}원' 이 말해요. '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.'는
-    # 그 밑에 다시 나오지 않아요 (Jack 2026-12-13, say-why 49: "drop the older sentence wherever both show"; 예전에는 보였어요)
+    # 그 밑에 다시 나오지 않아요 (batch G #255; 예전에는 보였어요). Jack 의 12-13 표는 그 줄의 말만 줬어요 (say-why 49): 이 줄을 빼는 건
+    # Jack 의 yes 를 기다려요 (12-15 update, question 16)
     fxo = clone(f)
     fx_day = (dt.date.fromisoformat(d["usPxDate"]) + dt.timedelta(days=1)).isoformat()
     fxo["data.json"]["fxDate"] = fx_day
@@ -9437,7 +9438,7 @@ def scene_v193e_company(R, files, width):
         won = int(js_round(by["AAPL"]["price"] * d["fx"] / 100, 0) * 100)
         fxs = f"{js_round(d['fx'], 1):,.1f}"
         assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", md=f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일", fx=fxs)
-        assert page.locator('[data-ui-v2="co-fx"]').count() == 0              # 예전: '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.' 한 줄 (Jack 2026-12-13, row 49)
+        assert page.locator('[data-ui-v2="co-fx"]').count() == 0              # 예전: '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.' 한 줄 (빼는 건 Jack 의 yes 를 기다려요: 12-15 Q16)
         assert page.locator('[data-ui-v2="co-head"]').inner_text().count(f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일 환율") == 1   # 환율 날짜는 한 번
         R.collect(page)
     R.check(page, S, "미국 머리줄: 환율 날짜가 가격 날짜와 다르면 그 날짜는 '약 {won} · {md} 환율 {fx}원' 에 한 번 (그 밑의 '원화는 …' 줄 없이)", us_head_fx_day)

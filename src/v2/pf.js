@@ -287,7 +287,8 @@ export function pfState(deck, ctx, stocks) {
   // (fixnote.jsx UnitChkLine), above the currency line.
   // noData (Jack, 2026-11-14): an unknown Korean company whose checks (some or all) could not run for lack of input (corp.json
   // flRan lists fewer than the checks that apply) — not one switched off (icrOff), held by the unit check or with statements not
-  // in won (each has its own line): the tile says "필요한 자료가 없어서 확인하지 못했어요." (co.warn.noData). US stocks, funds
+  // in won (each has its own line): the tile says co.warn.noData (2026-11-14 "필요한 자료가 없어서 확인하지 못했어요."; in batch G #255
+  // Jack's 12-13 words "필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요.", placement waiting for his yes, 12-15 Q16). US stocks, funds
   // and a file without flRan are not this case.
   // usEtf (Jack, 2026-12-13, say-why 7): an unknown holding that is a US stock or an ETF (usEtfOf; not a listed infrastructure fund
   // or KRX 금현물): the tile says "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" (pfr.usEtf). usEtfOnly: every unknown holding is one
