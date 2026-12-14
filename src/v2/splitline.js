@@ -6,7 +6,7 @@
 // split; the company issues new shares). Every other row keeps rec.split (r > 1) or rec.merge (r < 1), as before.
 // 12c (2026-12-14, Jack 12-13 "12c yes, after b"): a Korean 주식배당 row ([code, 배당락 day, 1 + x], x = the filing's new shares per share)
 // is told apart the same way, by its receipt (kind "sdiv"), and never gets rec.split or rec.bonus (neither is true for a 주식배당). Its own
-// line rec.sdiv waits for Jack (12c Q1; null in src/copy/v2.js, docs/tasks/v18.3-new-strings-pending.md): until then no line at all.
+// line is rec.sdiv (Jack, question 8a of the 12-14 update), with {x} the filing's 1주당 배당주식수 exactly as filed (sdivText, never rounded).
 // Pure, no React and no Korean (the words are in src/copy/v2.js). Unit tests: tests/test_kr_bonus_on.py, tests/test_kr_sdiv.py (through Node).
 import { C, fill, recDate } from "./format.js";
 
@@ -33,25 +33,37 @@ export function bonusRows(data) {
 // Is split s ({ date, r }) of stock t a 무상증자 row (a bonus receipt of the same stock, date and ratio)?
 export const isBonus = (bonus, t, s) => !!s && (bonus || []).some((b) => b.t === t && b.date === s.date && Math.abs(b.r - s.r) < 1e-9 * Math.max(1, b.r));
 
-// data.json splitsKr.rows receipts of a 주식배당 (12c): [{ t, date, r }], the same shape as bonusRows (kind "sdiv").
+// data.json splitsKr.rows receipts of a 주식배당 (12c): [{ t, date, r, x }], the shape of bonusRows (kind "sdiv") plus x, the filing's
+// 1주당 배당주식수 as the receipt carries it (its 7th cell's x, e.g. 0.0644504 or 0.03552017938, where r was rounded to 1.035520179) when it
+// is the row's ratio (|1 + x − r| ≤ 1e-9 · r, the gate's own check, validate_data.kr_sdiv_receipt_ok); otherwise r − 1.
 export function sdivRows(data) {
   const info = data && data.splitsKr && typeof data.splitsKr === "object" && !Array.isArray(data.splitsKr) ? data.splitsKr : null;
   const rows = info && Array.isArray(info.rows) ? info.rows : [];
   return rows.filter((x) => Array.isArray(x) && x.length >= 4 && x[3] === "sdiv" && typeof x[0] === "string" && x[0] && typeof x[1] === "string"
-    && DAY.test(x[1]) && isNum(x[2]) && x[2] > 1).map((x) => ({ t: x[0], date: x[1], r: x[2] }));
+    && DAY.test(x[1]) && isNum(x[2]) && x[2] > 1).map((x) => {
+    const c = x[6] && typeof x[6] === "object" && !Array.isArray(x[6]) ? x[6] : null;
+    const filed = c && isNum(c.x) && c.x > 0 && c.x <= 1 && Math.abs(1 + c.x - x[2]) <= 1e-9 * x[2] ? c.x : null;
+    return { t: x[0], date: x[1], r: x[2], x: filed != null ? filed : x[2] - 1 };
+  });
 }
+
+// A 주식배당's {x} exactly as filed (12c, question 8a: the line says "1주당 {x}주", so it must be the filing's number, not a rounding
+// of it): every decimal up to 12, no trailing zeros, so float noise in r − 1 never shows ("0.05", "0.025", "0.0644504", "0.3").
+// ratioText would write 41 of the 280 seed events rounded (0.0644504 as "0.0645").
+export const sdivText = (x) => Number(x).toLocaleString("ko-KR", { maximumFractionDigits: 12 });
 
 // Is split s of stock t a 주식배당 row (an sdiv receipt of the same stock, date and ratio)? Same test as isBonus.
 export const isSdiv = isBonus;
 
 // The line for split s of stock t, or null for none. bonus: bonusRows(data.json) · today: KST ("YYYY-MM-DD"), for the date's form
 // (recDate) · sdiv: sdivRows(data.json) (12c).
-//   주식배당  rec.sdiv ({x} = r − 1, as rec.bonus) — null (no line) while Jack's yes is pending; checked first, as a row can't be both
+//   주식배당  rec.sdiv ({x} = the filing's x, sdivText); checked first, as a row can't be both (no line if rec.sdiv were ever null)
 //   무상증자  rec.bonus: "{date} 무상증자로 1주당 {x}주를 더 받았어요. …" ({x} = r − 1: 0.3 for ×1.3, 1 for ×2)
 //   split     rec.split ({r} = r) · merge rec.merge ({r} = 1 / r)
 export function splitLine(s, t, bonus, today, sdiv) {
   const date = recDate(s.date, today);
-  if (isSdiv(sdiv, t, s)) return C.rec.sdiv ? fill(C.rec.sdiv, { date, x: ratioText(s.r - 1) }) : null;
+  const sd = (sdiv || []).find((b) => isSdiv([b], t, s));
+  if (sd) return C.rec.sdiv ? fill(C.rec.sdiv, { date, x: sdivText(sd.x) }) : null;
   if (isBonus(bonus, t, s)) return fill(C.rec.bonus, { date, x: ratioText(s.r - 1) });
   return s.r >= 1 ? fill(C.rec.split, { date, r: ratioText(s.r) }) : fill(C.rec.merge, { date, r: ratioText(1 / s.r) });
 }

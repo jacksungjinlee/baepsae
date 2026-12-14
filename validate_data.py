@@ -4246,7 +4246,7 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
     th = (f"[코드, 날짜, 배율] · splitsFrom = {SPLITS_FROM} · {SPLITS_FROM} ≤ 날짜 ≤ 오늘 · 배율 {SPLIT_R[0]:g}~{SPLIT_R[1]:g}, 1 아님, 기약분수 "
           f"p/q 의 min(p, q) ≤ {SPLIT_SIMPLE_MAX} (splitsInfo.fixed 의 줄은 그 배율 그대로 · 한국 무상증자 줄은 splitsKr.rows 의 그 줄 무상증자 영수증이 세 "
           "확인을 지나고 배율이 같을 때만 그 정확한 배율 — Jack 2026-12-03 답 3 · 한국 주식배당 줄도 그 줄 주식배당 영수증이 kr_sdiv_receipt_ok 를 지날 때 — "
-          f"12c, Jack 의 답을 기다려요 · 스위치 KR_SDIV_EXACT_ON {'켬' if KR_SDIV_EXACT_ON else '끔 — 이미 실린 줄만 (오늘 새 줄 아님 · 직전 발행본에 같은 배율)'}) · "
+          f"12c, Jack 의 질문 8b 'yes' · 스위치 KR_SDIV_EXACT_ON {'켬' if KR_SDIV_EXACT_ON else '끔 — 이미 실린 줄만 (오늘 새 줄 아님 · 직전 발행본에 같은 배율)'}) · "
           "같은 종목·날짜 한 번 · "
           "새 줄은 오늘 목록의 종목 · "
           f"꼭 있어야 할 분할 {len(MUST_SPLITS)}건 · splitsAsOf 있고 오늘 뒤 아님 ({SPLIT_FRESH_MAX_DAYS}일 넘게 오래면 큰 경고 · 없음 · 지난 발행본에서 이음 · 읽지 못한 종목 · "
@@ -4261,7 +4261,7 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
         bonus_exact = kr_bonus_exact(data)
     except Exception:
         bonus_exact = {}
-    try:                                    # 2026-12-14 (12c · Jack 의 답을 기다려요 · KR_SDIV_EXACT_ON): 확인을 지난 주식배당 영수증의 정확한 배율 (멈추면 없이)
+    try:                                    # 2026-12-14 (12c · Jack 의 질문 8b 'yes' · KR_SDIV_EXACT_ON): 확인을 지난 주식배당 영수증의 정확한 배율 (멈추면 없이)
         bonus_exact = {**kr_sdiv_exact(data, pdata), **bonus_exact}
     except Exception:
         pass
@@ -4469,20 +4469,21 @@ KR_SDIV_RC_DD_TOL = 0.03
 KR_SDIV_RC_REC_DAYS = 15
 KR_SDIV_RC_LIST_SPAN = 160
 KR_SDIV_RC_FILE_BACK = 90
-# 두 스위치 — Jack 의 "yes" 전에는 둘 다 꺼요 (#243 리뷰 B1: 켠 채로 실리면 2.0 이 그 줄을 사용자 포트폴리오에 저장해요 · 되돌리기 어려워요). 꺼져 있으면
-# 관문 · 파이프라인 모두 main 과 같아요 (splitsKr.sdiv 상태만 더해요 · tests/test_kr_sdiv.py 가 꺼진 것을 지켜요).
-# KR_SDIV_ROWS_ON (12c Q1 · 범주 1: 2.0 기록 시트의 주식배당 줄 rec.sdiv 를 Jack 이 승인하면 켜요 — 그 줄 없이 바뀐 주식 수를 보이면 '고치거나 숨긴 수는 왜인지
+# 두 스위치 — #243 은 둘 다 꺼서 실었어요 (#243 리뷰 B1: 켠 채로 실리면 2.0 이 그 줄을 사용자 포트폴리오에 저장해요 · 되돌리기 어려워요). Jack 이 12-14 의
+# 질문 8 (a · b) 에 "yes" (Jack's yes: date) 라고 해서 둘 다 켜요 (tests/test_kr_sdiv.py 가 켜진 것을 지켜요). 꺼져 있으면 관문 · 파이프라인 모두 #243 앞의
+# main 과 같아요 (splitsKr.sdiv 상태만 더해요).
+# KR_SDIV_ROWS_ON (12c Q1 = 질문 8a · 범주 1: 2.0 기록 시트의 주식배당 줄 rec.sdiv 를 Jack 이 승인해서 켜요 — 그 줄 없이 바뀐 주식 수를 보이면 '고치거나 숨긴 수는 왜인지
 # 한 줄로' 규칙에 어긋나요): 켜면 파이프라인 (fetch_data 가 이 값을 읽어요) 이 확인을 지난 주식배당 줄을 싣고, 관문 · 다시 보기가 종류 "sdiv" 영수증을 주식배당의
 # 확인 (kr_sdiv_receipt_ok) 으로 봐요. 꺼져 있으면 새 주식배당 줄은 없고 (splitsKr.sdiv.held 'off') "sdiv" 영수증은 main 처럼 받지 않아요.
 # 실린 뒤에 끄면: 새 줄만 멈춰요 — 실린 줄은 남아요 (실린 줄이 빠지면 '주식 분할 목록' 이 실패하고, 2.0 은 이미 사용자 포트폴리오에 저장했어요). 되돌리려면 줄마다
 # SPLIT_OVERRIDES 의 배율 None 줄 (splitsInfo.fixed 'out') — 2.0 이 저장한 것을 빼요 (그 뒤 기록에 필요한 것은 남겨요) · RUNBOOK '주식배당'.
-KR_SDIV_ROWS_ON = False
-# KR_SDIV_EXACT_ON (12c Q2 · 범주 2, 물은 것: "may '주식 분할 목록' accept a 주식배당 row's exact ratio (e.g. ×1.02, ×1.0644504) when its receipt passes the
+KR_SDIV_ROWS_ON = True
+# KR_SDIV_EXACT_ON (12c Q2 = 질문 8b · 범주 2 · Jack 의 "yes" 로 켜요, 물은 것: "may '주식 분할 목록' accept a 주식배당 row's exact ratio (e.g. ×1.02, ×1.0644504) when its receipt passes the
 # 주식배당 checks, as it does for 무상증자 since 12-03?"): 켜면 아래 '주식 분할 목록 (splits)' 실패 줄이 깨끗한 분수가 아닌 주식배당 배율을 그 영수증 하나로
 # 받아요 (kr_sdiv_exact). 이 스위치는 그 실패 줄의 배율 규칙만 다뤄요 (영수증의 갈래는 KR_SDIV_ROWS_ON). 꺼져 있으면 파이프라인 (fetch_data 가 이 값을 읽어요)
 # 이 깨끗하지 않은 배율의 새 주식배당 줄을 싣지 않고 'exact' 로 남겨요 (깨끗한 배율 ×1.05 = 21:20 같은 줄은 실려요). 실린 뒤에 끄면: 직전 발행본에 있던
 # 주식배당 줄은 그 영수증으로 계속 받아요 (2.0 이 저장했어요 · 발행이 멈추지 않게) — 새 줄만 막아요.
-KR_SDIV_EXACT_ON = False
+KR_SDIV_EXACT_ON = True
 # ── 2026-11-27 (Jack 답 11, 그대로: "A split without a filing stops the publish only for a must-have stock (삼성전자, NAVER, 카카오) or when many
 # appear in one run. Any other stock gets its affected numbers blanked with '주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워
 # 두었어요.'") — 발행을 막는 새 줄 둘 (Jack 이 승인한 범주 2) + 비움이 맞는지 보는 경고 줄 하나. data.json splitsKr.nofile = 주식 수가 정확히 n:1 ·
@@ -4881,7 +4882,7 @@ def kr_sdiv_receipt_ok(x):
 
 
 def kr_sdiv_exact(data, pdata=None):
-    """2026-12-14 (12c · Jack 의 답을 기다려요 — 범주 2 · 위 KR_SDIV_EXACT_ON): '주식 분할 목록 (splits)' 실패 줄이 깨끗한 분수가 아닌 배율을 받는 두째
+    """2026-12-14 (12c · 범주 2 · Jack 의 질문 8b 'yes' · 위 KR_SDIV_EXACT_ON): '주식 분할 목록 (splits)' 실패 줄이 깨끗한 분수가 아닌 배율을 받는 두째
     경우 → {(코드, 날짜): 영수증의 배율}. kr_bonus_exact 와 같은 모양: splitsKr.rows 에 그 줄 (한국 코드 · 같은 날짜) 의 영수증이 하나뿐이고, 종류가
     주식배당 ("sdiv") 이고, kr_sdiv_receipt_ok 를 지날 때만. 배율이 같은지는 부르는 쪽이 봐요. (순수 함수)
     스위치가 꺼져 있으면 (#243 리뷰 S1: 실린 뒤에 꺼도 발행이 멈추지 않게 — 2.0 이 이미 사용자 포트폴리오에 저장했어요) 이미 실린 줄만: 오늘 새 줄

@@ -97,7 +97,7 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
   // #205 (Jack, 2026-12-03, answer 8): a 무상증자 row of data.json splits is told by its receipt (splitsKr.rows, kind "bonus") and
   // gets its own line (splitline.js); every other split keeps the split or merge line
   const bonus = useMemo(() => bonusRows(load && load.status === "ok" ? load.data : null), [load]);
-  // 12c (2026-12-14): a 주식배당 row, told by its receipt (kind "sdiv"), never gets the split or 무상증자 line; its own line waits for Jack
+  // 12c (2026-12-14): a 주식배당 row, told by its receipt (kind "sdiv"), never gets the split or 무상증자 line; it gets rec.sdiv (question 8a)
   const sdiv = useMemo(() => sdivRows(load && load.status === "ok" ? load.data : null), [load]);
   const splitNotes = splits.map((s) => [s, splitLine(s, t, bonus, today, sdiv)]).filter(([, line]) => line);
   const del = (it) => {

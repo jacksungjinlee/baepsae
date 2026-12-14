@@ -2,11 +2,11 @@
 """한국 주식배당을 공시의 정확한 배율로 (12c · 2026-12-14 · 새 시험 파일).
 
 Jack, 2026-12-13 (그대로): "12a no. 12b yes. 12c yes, after b." — 12c 로 물은 것: "Convert 주식배당 by the exact ratio in the company's filing?"
-Jack 의 답을 기다리는 둘 — 두 스위치는 꺼진 채로 실려요 (#243 리뷰 B1 · test_switches_ship_off_until_jacks_yes 가 지켜요). 이 파일의 다른 시험은 "yes"
-인 것처럼 둘을 켜고 봐요 (아래 _switches_on):
-- Q1 (범주 1): 기록 시트의 줄 rec.sdiv — 그동안 src/copy/v2.js 에서 null (docs/tasks/v18.3-new-strings-pending.md) · 주식배당 줄에는 아무 줄도 없어요
+#243 은 두 스위치를 꺼서 실었어요 (#243 리뷰 B1). Jack 이 12-14 의 질문 8 의 둘에 "yes" (Jack's yes: date) 라고 해서 둘 다 켜요 —
+test_switches_are_on_after_jacks_yes 가 켜진 것을 지켜요. 이름이 test_off_ 로 시작하는 시험은 나중에 끈 날처럼 둘을 끄고 봐요 (아래 _off_tests_switch_off):
+- Q1 = 질문 8a (범주 1): 기록 시트의 줄 rec.sdiv 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」
   (KR_SDIV_ROWS_ON: 파이프라인이 주식배당 줄을 싣고, 관문 · 다시 보기가 "sdiv" 영수증을 주식배당의 확인으로 봐요).
-- Q2 (범주 2): 관문 '주식 분할 목록 (splits)' 이 깨끗한 분수가 아닌 주식배당 배율을 그 줄의 주식배당 영수증 하나로 받아요 (KR_SDIV_EXACT_ON).
+- Q2 = 질문 8b (범주 2): 관문 '주식 분할 목록 (splits)' 이 깨끗한 분수가 아닌 주식배당 배율을 그 줄의 주식배당 영수증 하나로 받아요 (KR_SDIV_EXACT_ON).
 
 여기서 보는 것:
 1. 공시 원문 읽기 (parse_kr_sdiv_doc): 진짜 원문 7개 (tests/fixtures/kr_sdiv · cp949 · utf-8 · 정정본) — x · D · N · B (자기주식을 뺀 대상) · 배당기준일 ·
@@ -17,7 +17,7 @@ Jack 의 답을 기다리는 둘 — 두 스위치는 꺼진 채로 실려요 (#
 4. 매일 실행: 시드의 줄 · 영수증 · 다음 실행에 그대로 (영수증 칸이 지워지지 않게) · 스위치 · 같은 날 · 사이의 다른 줄 · 다시 보기 거절 · 보유 종목 빼기 목록의
    주식배당 줄 셋이 빠짐 · 목록 파일의 배당락 후보 → DART (014 는 앞 판) → 적어 둔 결정 → 다음 일별 시세의 상장일 → 줄 · 한도 · 시간 · 보관본.
 5. 관문: 실패 줄이 받는 단 한 경우 · 경고 줄.
-6. 2.0 (splitline.js): 주식배당 줄은 분할 · 무상증자 줄이 아니에요 · rec.sdiv 가 null 인 동안 줄 없음 · ratioText (0.1 아래 세 자리) · 주식 수 × (1 + x).
+6. 2.0 (splitline.js): 주식배당 줄은 분할 · 무상증자 줄이 아니고 rec.sdiv 줄 ({x} 는 공시의 x 그대로 · sdivText) · ratioText (0.1 아래 세 자리) · 주식 수 × (1 + x).
 """
 import collections
 import copy
@@ -64,25 +64,22 @@ def _quiet(monkeypatch):
     return Log(monkeypatch)
 
 
-PIN = "test_switches_ship_off_until_jacks_yes"
-
-
 @pytest.fixture(autouse=True)
-def _switches_on(request, monkeypatch):
-    """이 파일의 시험은 Jack 의 "yes" 뒤처럼 두 스위치를 켜고 봐요 (fetch_data 는 validate_data 에서 값을 불러 둘 다 바꿔요) — 꺼진 것을 지키는 시험만 빼요."""
-    if request.node.name == PIN or request.node.name.startswith("test_off_"):
-        return
-    for mod in (F, V):
-        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", True)
-        monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", True)
+def _off_tests_switch_off(request, monkeypatch):
+    """test_off_ 로 시작하는 시험은 스위치를 나중에 끈 날처럼 둘 다 끄고 봐요 (fetch_data 는 validate_data 에서 값을 불러 둘 다 바꿔요 · 끈 길이 #243 앞의 main
+    과 같은지). 다른 시험은 실리는 그대로 (둘 다 켬 · 아래 test_switches_are_on_after_jacks_yes)."""
+    if request.node.name.startswith("test_off_"):
+        for mod in (F, V):
+            monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", False)
+            monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", False)
 
 
-def test_switches_ship_off_until_jacks_yes():
-    # #243 리뷰 B1: Jack 의 Q1 (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 과 Q2 (관문이 깨끗하지 않은 주식배당 배율을 영수증으로 받음 — 범주 2) 에 "yes" 가
-    # 오기 전에는 둘 다 꺼요. 켠 채로 실리면 2.0 이 주식배당 줄을 사용자 포트폴리오에 저장해 (lots.js withStoredSplits) 줄 없이 바뀐 주식 수를 보이고,
-    # 되돌리기 어려워요. 켜는 것은 Jack 의 답을 받은 PR 에서 이 시험과 함께 바꿔요
-    assert V.KR_SDIV_ROWS_ON is False and V.KR_SDIV_EXACT_ON is False
-    assert F.KR_SDIV_ROWS_ON is False and F.KR_SDIV_EXACT_ON is False
+def test_switches_are_on_after_jacks_yes():
+    # #243 은 둘 다 꺼서 실었어요 (리뷰 B1). Jack 이 질문 8a (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 와 8b (관문이 깨끗하지 않은 주식배당 배율을 그 줄의
+    # 영수증으로 받음 — 범주 2) 에 "yes" (Jack's yes: date) 라고 해서 둘 다 켜요. 실린 줄은 2.0 이 사용자 포트폴리오에 저장해요 (lots.js withStoredSplits) —
+    # 끄는 것은 RUNBOOK '주식배당' → Switches 를 보고 Jack 이 정해요 (실린 줄은 남아요)
+    assert V.KR_SDIV_ROWS_ON is True and V.KR_SDIV_EXACT_ON is True
+    assert F.KR_SDIV_ROWS_ON is True and F.KR_SDIV_EXACT_ON is True
 
 
 def doc(rc):
@@ -953,40 +950,69 @@ def _cleanup():
 
 
 BONUS = ["005380", "2026-10-15", 1.3, "bonus", "20260925000001", "fric", {"rule": "bonus"}]
-SDIV_LINE = "{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요."   # 12c Q1 의 제안 (Jack 의 답을 기다려요)
+SDIV_LINE = "{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요."   # 12c Q1 = 질문 8a (Jack 의 "yes")
 
 
 @need_node
-def test_an_sdiv_row_never_gets_the_split_or_bonus_line_and_has_no_line_while_pending():
+def test_an_sdiv_row_never_gets_the_split_or_bonus_line_and_gets_its_own_line():
+    """질문 8a 의 줄은 주식배당 줄에만 · {x} 는 공시의 1주당 배당주식수 그대로 (영수증의 x · 반올림하지 않아요 — ratioText 는 0.0644504 를 0.0645 로 써요) ·
+    배율이 9자리로 줄어든 명문제약 2016 (x 0.03552017938 · r 1.035520179) 도 공시의 수 · 영수증에 x 가 없거나 배율과 다르면 r − 1 (소수의 잡음 없이)."""
     data = {"splitsKr": {"rows": [sdiv_rc("068270", "2024-12-27", 0.05), sdiv_rc("000230", "2026-03-26", 0.0644504), sdiv_rc("001530", "2026-03-27", 0.025),
+                                  sdiv_rc("017180", "2016-12-28", 0.03552017938), sdiv_rc("002390", "2018-12-27", 0.3),
+                                  ["003000", "2019-12-27", 1.05, "sdiv", "20191210000001", "seed"],                   # 영수증의 일곱째 칸 없음
+                                  sdiv_rc("005000", "2020-12-28", 0.05)[:6] + [dict(sdiv_rc("005000", "2020-12-28", 0.05)[6], x=0.06)],   # 영수증의 x 가 배율과 달라요
                                   BONUS, ["000660", "2026-10-20", 2.0, "split", "20261001000001", "doc", {}]]}}
     got = node("""
       const bonus = S.bonusRows(data), sdiv = S.sdivRows(data);
       const L_ = (t, date, r) => S.splitLine({ date, r }, t, bonus, '2026-12-14', sdiv);
-      const pending = Fm.C.rec.sdiv;
-      const before = { cel: L_('068270', '2024-12-27', 1.05), bonus: L_('005380', '2026-10-15', 1.3), split: L_('000660', '2026-10-20', 2),
-                       noRc: L_('068270', '2024-12-28', 1.05), four: S.splitLine({ date: '2026-10-15', r: 1.3 }, '005380', bonus, '2026-12-14') };
-      Fm.C.rec.sdiv = %s;
-      const after = { cel: L_('068270', '2024-12-27', 1.05), odd: L_('000230', '2026-03-26', 1.0644504), di: L_('001530', '2026-03-27', 1.025),
-                      bonus: L_('005380', '2026-10-15', 1.3) };
-      out = { pending, before, after, n: sdiv.length, nb: bonus.length, none: S.sdivRows(null).length,
+      out = { line: Fm.C.rec.sdiv,
+              cel: L_('068270', '2024-12-27', 1.05), odd: L_('000230', '2026-03-26', 1.0644504), di: L_('001530', '2026-03-27', 1.025),
+              mm: L_('017180', '2016-12-28', 1.035520179), bk: L_('002390', '2018-12-27', 1.3), noC: L_('003000', '2019-12-27', 1.05),
+              mis: L_('005000', '2020-12-28', 1.05),
+              bonus: L_('005380', '2026-10-15', 1.3), split: L_('000660', '2026-10-20', 2), noRc: L_('068270', '2024-12-28', 1.05),
+              otherR: L_('068270', '2024-12-27', 1.1),
+              four: S.splitLine({ date: '2026-10-15', r: 1.3 }, '005380', bonus, '2026-12-14'),
+              n: sdiv.length, nb: bonus.length, none: S.sdivRows(null).length,
               bad: S.sdivRows({ splitsKr: { rows: [null, ['1', '2026-01-01', 0.9, 'sdiv'], ['1', 'x', 1.05, 'sdiv'], ['', '2026-01-01', 1.05, 'sdiv']] } }).length,
-              txt: [0.05, 0.0644504, 0.025, 0.0429778, 0.0516983, 0.1, 0.3, 0.6616554, 0.780175, 1, 2, 0.5].map(S.ratioText) };
-    """ % json.dumps(SDIV_LINE, ensure_ascii=False), data)
-    assert got["pending"] is None                                                             # Jack 의 답 전: null (docs/tasks/v18.3-new-strings-pending.md)
-    b = got["before"]
-    assert b["cel"] is None and b["split"].startswith("10월 20일에 주식 1주가 2주로") and b["noRc"].startswith("2024년 12월 28일에 주식 1주가 1.05주로")
-    assert b["bonus"] == b["four"] == "10월 15일 무상증자로 1주당 0.3주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요."
-    a = got["after"]
+              txt: [0.05, 0.0644504, 0.025, 0.0429778, 0.0516983, 0.1, 0.3, 0.6616554, 0.780175, 1, 2, 0.5].map(S.ratioText),
+              sx: [0.05, 0.0644504, 0.025, 0.03552017938, 0.3, 0.5, 1.05 - 1, 1.0644504 - 1, 1.3 - 1, 0.00877193, 1].map(S.sdivText) };
+    """, data)
+    assert got["line"] == SDIV_LINE                                                          # 실리는 줄 (질문 8a 그대로)
     fill = lambda **kw: SDIV_LINE.replace("{date}", kw["date"]).replace("{x}", kw["x"])  # noqa: E731
-    assert a["cel"] == fill(date="2024년 12월 27일", x="0.05") and a["odd"] == fill(date="3월 26일", x="0.0645") and a["di"] == fill(date="3월 27일", x="0.025")
-    assert a["bonus"] == b["bonus"]
-    assert got["n"] == 3 and got["nb"] == 1 and got["none"] == 0 and got["bad"] == 0
-    # ratioText: 0.1 아래는 세 자리 (0.025 가 0.03 이 되지 않게) · 0.1 부터는 예전 그대로 (소수 둘째 자리까지)
+    assert got["cel"] == fill(date="2024년 12월 27일", x="0.05") and got["odd"] == fill(date="3월 26일", x="0.0644504")
+    assert got["di"] == fill(date="3월 27일", x="0.025") and got["mm"] == fill(date="2016년 12월 28일", x="0.03552017938")
+    assert got["bk"] == fill(date="2018년 12월 27일", x="0.3")
+    assert got["noC"] == fill(date="2019년 12월 27일", x="0.05") and got["mis"] == fill(date="2020년 12월 28일", x="0.05")
+    assert got["bonus"] == got["four"] == "10월 15일 무상증자로 1주당 0.3주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요."
+    assert got["split"].startswith("10월 20일에 주식 1주가 2주로") and got["noRc"].startswith("2024년 12월 28일에 주식 1주가 1.05주로")
+    assert got["otherR"].startswith("2024년 12월 27일에 주식 1주가 1.1주로")                  # 배율이 다르면 그 주식배당의 줄이 아니에요
+    assert got["n"] == 7 and got["nb"] == 1 and got["none"] == 0 and got["bad"] == 0
+    # ratioText: 0.1 아래는 세 자리 (0.025 가 0.03 이 되지 않게) · 0.1 부터는 예전 그대로 (소수 둘째 자리까지) — 무상증자 · 분할 줄 (바뀌지 않았어요)
     assert got["txt"] == ["0.05", "0.0645", "0.025", "0.043", "0.0517", "0.1", "0.3", "0.66", "0.78", "1", "2", "0.5"]
+    assert got["sx"] == ["0.05", "0.0644504", "0.025", "0.03552017938", "0.3", "0.5", "0.05", "0.0644504", "0.3", "0.00877193", "1"]
     src = open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8").read()
-    assert "    sdiv: null,   // 12c" in src
-    assert f"| `rec.sdiv` | {SDIV_LINE} |" in open(os.path.join(ROOT, "docs", "tasks", "v18.3-new-strings-pending.md"), encoding="utf-8").read()
+    assert f'    sdiv: "{SDIV_LINE}",' in src
+    assert f"| `rec.sdiv` | {SDIV_LINE} |" in open(os.path.join(ROOT, "docs", "tasks", "v18.3-approved-in-chat.md"), encoding="utf-8").read()
+    assert "| `rec.sdiv` |" not in open(os.path.join(ROOT, "docs", "tasks", "v18.3-new-strings-pending.md"), encoding="utf-8").read()   # 기다리는 표에서 빠졌어요
+
+
+@need_node
+def test_every_seed_event_shows_its_filings_x_exactly():
+    """시드 280건 모두: 기록 시트의 줄이 그 공시의 1주당 배당주식수를 시드 파일에 적힌 그대로 보여요 (질문 8a 의 줄이 글자 그대로 맞게 · 반올림 없이)."""
+    with open(F.KR_SDIV_SEED_PATH, encoding="utf-8") as f:
+        lines = [ln.rstrip("\n").split(",") for ln in f if ln.strip() and not ln.startswith("#")]
+    head, body = lines[0], lines[1:]
+    filed = {(ln[head.index("code")], ln[head.index("date")]): ln[head.index("x")] for ln in body}
+    assert len(filed) == len(SEED) == 280
+    data = {"splitsKr": {"rows": [e["rec"] for e in SEED]}}
+    got = node("""
+      const sdiv = S.sdivRows(data);
+      out = data.splitsKr.rows.map((x) => [x[0], x[1], S.splitLine({ date: x[1], r: x[2] }, x[0], [], '2026-12-14', sdiv)]);
+    """, data)
+    assert len(got) == 280
+    for t, d, line in got:
+        x = filed[(t, d)]
+        assert "." in x and not x.endswith("0") and line is not None and f" 주식배당으로 1주당 {x}주를 더 받았어요. " in line, (t, d, x, line)
 
 
 @need_node
