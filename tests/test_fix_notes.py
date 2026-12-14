@@ -33,6 +33,7 @@ MODS = {"RP": "src/repair.js", "FX": "src/v2/fix.js", "FN": "src/v2/fixnote.jsx"
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "v2", "corp.json")
 EPS = "PER과 EPS는 계산 방법을 고치는 중이라 {date}에 바뀔 수 있어요."
 ICR = "이자보상배율은 계산 방법을 고치는 중이라 지금은 확인하지 않아요."
+US_ETF = "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요"     # Jack, 2026-12-13 (say-why 7, pfr.usEtf): a US stock or an ETF in the portfolio
 
 
 def fix_date():
@@ -206,8 +207,9 @@ def test_the_holdings_warning_tile_says_why_when_icr_is_off():
         ie: warn(KR1, CORPS.ie), on: warn(KR1, CORPS.on), noCorp: warn(KR1, []) };""", STOCKS=stocks, CORPS=corps)
     unknown = "확인하지 못했어요"
     assert got["off"] == {"state": "unknown", "icrOff": True, "tile": ["재무 경고 0개", unknown, ICR]}, got["off"]
-    assert got["offUs"]["state"] == "unknown" and got["offUs"]["icrOff"] is True and got["offUs"]["tile"][-1] == ICR   # 이유 하나는 말해요
-    assert got["us"] == {"state": "unknown", "icrOff": False, "tile": ["재무 경고 0개", unknown]}                         # 미국만: 이 줄이 아니에요
+    # say-why 7 (Jack, 2026-12-13): the US holding's reason follows the 이자보상배율 line
+    assert got["offUs"]["state"] == "unknown" and got["offUs"]["icrOff"] is True and got["offUs"]["tile"][2:] == [ICR, US_ETF]   # 이유 둘을 말해요
+    assert got["us"] == {"state": "unknown", "icrOff": False, "tile": ["재무 경고 0개", unknown, US_ETF]}                 # 미국만: 이 줄이 아니라 미국 · ETF 줄
     assert got["flag"]["state"] == "broken" and ICR not in got["flag"]["tile"]           # 걸린 경고가 있으면 확인하지 못했어요가 아니에요
     assert got["ie"]["icrOff"] is False and ICR not in got["ie"]["tile"]                 # 이자 비용 줄이 없는 것과는 다른 이유예요
     assert got["on"]["state"] == "ok" and ICR not in got["on"]["tile"]                   # 다시 켜지면 저절로 사라져요

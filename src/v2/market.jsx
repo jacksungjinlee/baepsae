@@ -7,8 +7,9 @@
 // PC (v19.0d, board PcMarket): two columns, the tiles on the left and the two buttons on the right (the preview page,
 // without the buttons: the four tiles in one row). In 홈's narrow side column the tiles stack (cols 1).
 // Say-why (Jack, 2026-12-13, his answers § 4): a "–" tile says why under it (row 52, market.noData), and 국고채 3년 says in the
-// change's place that there is no daily change (row 53, market.noDay), on 시장 and 홈 alike: macro.json's curve has only now · ago
-// and monthly points for it. Not 원/달러 (#251 review B1): macro.json fxHist has yesterday's rate, so the line would be untrue; the
+// change's place that there is no daily change (row 53, market.noDay), on 시장 and 홈 alike: macro.json has the 3-year rate only as
+// today's value and the value a year ago (curve now · ago), no daily series (its monthly series are the 10-year rate g10.kr and the
+// 10y−3y spread sprKr). Not 원/달러 (#251 review B1): macro.json fxHist has yesterday's rate, so the line would be untrue; the
 // tile shows the level only, as before (whether to compute its day change from fxHist is a question for Jack). The general "–"
 // line (co.fit.dash, rows 23 · 35 · 52) follows #242's rule: under the tiles only while a "–" tile shows no line of its own.
 import React, { useEffect } from "react";
@@ -31,7 +32,7 @@ function valueText(x) {
   return fill(C.app.won, { n: nf(x.value, 1) });
 }
 
-// The tile whose data has no daily change (row 53): 국고채 3년 (macro.json's curve: now · ago and monthly points only). Never 원/달러:
+// The tile whose data has no daily change (row 53): 국고채 3년 (macro.json's curve: now and a year ago only, no daily series). Never 원/달러:
 // stocklist.marketTiles shows no change for it, but macro.json fxHist has a daily series (#251 review B1).
 const NO_DAY = new Set(["kr3y"]);
 const noDataShown = (x) => x.value == null && !!C.market.noData;

@@ -33,6 +33,7 @@ MODS = {"L": "src/v2/load.js", "CO": "src/v2/company.jsx", "W": "src/v2/warn.js"
 COUNT = "4가지 중 {k}가지는 필요한 자료가 없어서 확인하지 못했어요."
 NO_DATA = "필요한 자료가 없어서 확인하지 못했어요."
 NO_STMT = "공시된 재무제표가 아직 없어서 계산할 수 없어요."
+US_ETF = "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요"     # Jack, 2026-12-13 (say-why 7, pfr.usEtf): a US stock or an ETF in the portfolio
 NO_ICR = "이자보상배율은 재무제표에서 이자 비용을 찾지 못해 확인하지 못했어요. 유동비율, 3년 연속 순손실, 자본잠식은 최근 공시로 확인했어요."
 _TMP = {}
 
@@ -188,9 +189,11 @@ def test_holdings_tile_says_no_data_only_for_korean_holdings_with_missing_checks
         return { state: r.state, noData: r.noData, tile: lines(renderToStaticMarkup(h(PV.RuleTile, { r }))) }; };
       out = { kia: warn(['000270']), chabi: warn(['0011T0']), bon: warn(['496320']), pref: warn(['005935']), samUs: warn(['005930', 'AAPL']),
         kiaUs: warn(['000270', 'AAPL']), usd: warn(['241560']), lnfKia: warn(['066970', '000270']), sam: warn(['005930']) };""", STOCKS=stocks, CORPS=corps)
-    for k in ("kia", "chabi", "bon", "pref", "kiaUs"):
+    for k in ("kia", "chabi", "bon", "pref"):
         assert got[k]["state"] == "unknown" and got[k]["noData"] is True and got[k]["tile"] == ["재무 경고 0개", "확인하지 못했어요", NO_DATA], (k, got[k])
-    assert got["samUs"]["tile"] == ["재무 경고 0개", "확인하지 못했어요"] and got["samUs"]["noData"] is False   # 미국 종목은 자료가 없어서가 아니에요
+    # say-why 7 (Jack, 2026-12-13): a US holding adds his US · ETF line after the Korean holding's reason
+    assert got["kiaUs"]["state"] == "unknown" and got["kiaUs"]["noData"] is True and got["kiaUs"]["tile"] == ["재무 경고 0개", "확인하지 못했어요", NO_DATA, US_ETF], got["kiaUs"]
+    assert got["samUs"]["tile"] == ["재무 경고 0개", "확인하지 못했어요", US_ETF] and got["samUs"]["noData"] is False   # 미국 종목은 자료가 없어서가 아니에요: 미국 · ETF 줄
     assert got["usd"]["noData"] is False and NO_DATA not in got["usd"]["tile"]          # 원화가 아닌 재무제표: 통화 줄이 말해요
     assert got["lnfKia"]["state"] == "broken" and NO_DATA not in got["lnfKia"]["tile"]  # 걸린 경고가 있으면 확인하지 못했어요가 아니에요
     assert got["sam"]["state"] == "ok"

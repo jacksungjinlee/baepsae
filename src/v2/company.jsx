@@ -25,7 +25,7 @@ import { StatusChip, Segmented, BottomSheet, Amount, Button } from "../ui/compon
 import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
-import { opLossAgoOf, rangeShortOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
+import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
   splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
@@ -96,6 +96,8 @@ export function tileViews(load, s) {
     // say-why 47 (Jack, 2026-12-13): the amount instead of the 2-year change because two years ago was a loss: why, under the number
     const e = out[out.length - 1];
     if (e && e.topic === "earn" && number && opLossAgoOf(r) && T().opLossAgo) { e.note = T().opLossAgo; e.noteUi = "earn-loss-ago"; }
+    // say-why 15 (Jack, 2026-12-13): 자료가 없어요 because the 사업보고서's operating profit was not found (company.js opMissingOf): why, under it
+    if (e && e.topic === "earn" && e.rule === "na" && opMissingOf(s, co, r) && T().opMissing) { e.note = T().opMissing; e.noteUi = "tile-op-missing"; }
   }
   // US statements not in dollars (data.json fcur, #114 review): the 가치 and 배당 tiles stay, as "–" with their number's label
   // ("PBR –", "배당수익률 –") and no picture, date or verdict; Tiles puts them last and the reason line right under them.
@@ -115,6 +117,8 @@ export function tileViews(load, s) {
     // #181 switch-on: a PBR converted from whole-company totals (data.json fcurTot) -> Tiles puts the converted line under the tiles
     const vt = out.find((x) => x.topic === "value");
     if (vt && vt.number && fcurTotOf(s).includes("pbr")) vt.conv = true;
+    // say-why 16 (Jack, 2026-12-13): 자료가 없어요 because the report data has no equity to make a BPS from (company.js pbrMissingOf)
+    if (vt && vt.rule === "na" && pbrMissingOf(s, co, r) && T().pbrMissing) { vt.note = T().pbrMissing; vt.noteUi = "tile-pbr-missing"; }
   }
   if (fcurDyBlank(s) && T().label.div && C.pick.receipt.yield) blankTile("div", C.pick.receipt.yield);
   else if (fgnBlank(s, "dy") && T().label.div && C.pick.receipt.yield) blankTile("div", C.pick.receipt.yield, "fgn");
@@ -141,6 +145,10 @@ export function tileViews(load, s) {
     } else if (hid && C.co.div[divTileKey(hid)]) {
       last.note = C.co.div[divTileKey(hid)];
       last.noteUi = DIV_HIDDEN_UI[hid];
+    } else if (last && last.topic === "div" && last.rule === "na" && !usOf(s) && dpsMissingOf(s, co, r) && T().dpsMissing) {
+      // say-why 17 (Jack, 2026-12-13): 자료가 없어요 because the 사업보고서's dividend per share was not found (company.js dpsMissingOf)
+      last.note = T().dpsMissing;
+      last.noteUi = "tile-dps-missing";
     }
   }
   if (pxBadFor(s, co) && T().label.risk) {
@@ -157,6 +165,11 @@ export function tileViews(load, s) {
     const number = r.rule === "na" ? null : riskBandText(s, r);
     add("risk", T().label.risk, r, r.rule === "na" ? na : T().risk[r.rule], number,
       { beta: r.beta ?? null, lo: r.band ? r.band.lo : null, hi: r.band ? r.band.hi : null }, { kind: "waves", rule: r.rule });
+    // say-why 14 (Jack, 2026-12-13): 자료가 없어요 because the price record is too short, or the beta's error too big (company.js riskWhyOf)
+    const rt = out[out.length - 1];
+    const why = rt && rt.topic === "risk" && rt.rule === "na" ? riskWhyOf(s, r) : null;
+    const whyText = why === "short" ? T().riskShort : why === "bigSe" ? T().riskBigSe : null;
+    if (whyText) { rt.note = whyText; rt.noteUi = why === "short" ? "tile-risk-short" : "tile-risk-big-se"; }
   }
   return out;
 }
@@ -393,6 +406,17 @@ function Warnings({ load, s, wide }) {
   const [open, setOpen] = useState(false);
   const w = useMemo(() => warnings(s, load.coByT.get(s.t) || null), [load, s]);
   const W = C.co.warn;
+  // say-why 25 (Jack, 2026-12-13): a US company has no 재무 경고 (and no 공시 tab) until US filings (SEC) are added; his line where the
+  // card would be (warn.warnings has nothing for a US stock: this card was empty for every US page before)
+  if (usOf(s)) {
+    if (!W.usLater) return null;
+    return (
+      <Card data-ui-v2="co-warn-us" style={{ display: "flex", gap: SPACE(3), alignItems: "center", padding: SPACE(4) }}>
+        <IconChip name="info" size={32} tone="risk" />
+        <Note data-ui-v2="co-warn-us-later" style={{ flex: 1, minWidth: 0, marginTop: 0 }}>{W.usLater}</Note>
+      </Card>
+    );
+  }
   // 공시 단위 확인 (Jack, 2026-11-13): no 재무 경고 is computed from statements read in the wrong unit (corp.json flRan []); the line
   // where the card would be, never "경고 신호는 없어요"
   if (unitHeldFor(s, load.coByT.get(s.t) || null) && C.co.unitChk) {

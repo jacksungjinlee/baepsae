@@ -209,6 +209,13 @@ export function dotOf(cell) {
 // The company page's own function (warn.js warnings), so the two screens always agree: "flag" when a check fired, "clear"
 // only when the company page says 재무 경고 신호는 없어요 (every check ran or does not apply), else "unknown" (US holdings,
 // funds, a check that did not run: the company page's partial line is not a full clear either).
+// say-why 7 (Jack, 2026-12-13): the listed funds that are not ETFs (fetch_data.py KR_LISTED_FUNDS: infrastructure and real-estate
+// funds, etf true in data.json; GOLD_SPOT: KRX 금현물, etf and fund true). "미국 종목과 ETF는 …" is not true for them, so their
+// 확인하지 못했어요 gets no line, as before. tests/test_say_why_7.py keeps this list equal to the pipeline's.
+export const NOT_ETF = new Set(["088980", "415640", "094800", "04020000"]);
+// A holding the warn rule never checks because it is a US stock or an ETF (warnOf "unknown" for every one of them).
+export const usEtfOf = (s) => !!s && (s.cls === "us" || ((s.etf === true || !!s.fund) && !NOT_ETF.has(s.t)));
+
 export function warnOf(s, co) {
   if (!s || s.etf === true || s.fund) return "unknown";
   const w = warnings(s, co);
@@ -268,14 +275,18 @@ export function pfState(deck, ctx, stocks) {
   // flRan lists fewer than the checks that apply) — not one switched off (icrOff), held by the unit check or with statements not
   // in won (each has its own line): the tile says "필요한 자료가 없어서 확인하지 못했어요." (co.warn.noData). US stocks, funds
   // and a file without flRan are not this case.
+  // usEtf (Jack, 2026-12-13, say-why 7): an unknown holding that is a US stock or an ETF (usEtfOf; not a listed infrastructure fund
+  // or KRX 금현물): the tile says "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" (pfr.usEtf). usEtfOnly: every unknown holding is one
+  // (#252 review S2: that line is then the whole reason, so pfview.notCheckedN does not count the rule again).
   const flagged = [], unknown = [];
-  let offN = 0, cur = null, unitN = 0, noDataN = 0;
+  let offN = 0, cur = null, unitN = 0, noDataN = 0, usEtfN = 0;
   for (const r of view.rows) {
     const co = r.t && ctx.coByT ? ctx.coByT.get(r.t) || null : null;
     const w = warnOf(r.s, co);
     if (w === "flag") flagged.push(r.nk);
     else if (w === "unknown") {
       unknown.push(r.nk);
+      if (usEtfOf(r.s)) usEtfN += 1;
       const off = r.s && r.s.cls === "kr" && icrOffShown(co);
       if (off) offN += 1;
       if (unitHeldFor(r.s, co)) unitN += 1;
@@ -287,7 +298,7 @@ export function pfState(deck, ctx, stocks) {
     }
   }
   rules.push({ id: "warn", state: flagged.length ? "broken" : unknown.length ? "unknown" : "ok", flagged, unknown, icrOff: offN > 0, stmtCur: cur, unit: unitN > 0,
-    noData: noDataN > 0 });
+    noData: noDataN > 0, usEtf: usEtfN > 0, usEtfOnly: unknown.length > 0 && usEtfN === unknown.length });
   const kept = rules.filter((x) => x.state === "ok").length;
   const checked = rules.filter((x) => x.state !== "unknown").length;
   return { ok: true, pxDate: ctx.pxDate || null, view, stats, ind, rules, kept, checked, unchecked: rules.length - checked,

@@ -2783,8 +2783,9 @@ def tile(page, i):
 
 
 def scene_market(R, files, width):
-    """시장 (Jack 승인: 네 칸 + 예전 뱁새로 가는 두 버튼): 코스피 · S&P 500 은 수준과 변화, 국고채 3년 · 원/달러는 수준만(데이터에 하루
-    변화가 없어서 지어내지 않아요) · 칸마다 자기 날짜 · 값이 없으면 '–' · macro.json 을 못 읽으면 실패 문구."""
+    """시장 (Jack 승인: 네 칸 + 예전 뱁새로 가는 두 버튼): 코스피 · S&P 500 은 수준과 변화, 국고채 3년 · 원/달러는 수준만(국고채 3년은
+    데이터에 하루 변화가 없어서 지어내지 않아요 · 원/달러는 macro.json fxHist 에 하루 값이 있지만 예전처럼 수준만, 하루 변화를 보일지는
+    Jack 에게 물을 일, #251 리뷰 B1) · 칸마다 자기 날짜 · 값이 없으면 '–' · macro.json 을 못 읽으면 실패 문구."""
     S = f"시장 {width}"
     f = clone(files)
     hist = f["macro.json"]["idxHist"]
@@ -8577,7 +8578,8 @@ def no_claim_pf(page, head, md):
     """가진 종목 포트폴리오 줄의 규칙 머리(pfview.jsx RulesHead: 포트폴리오 탭 · 스위치를 끈 홈)에서 아무 규칙도 확인하지 못했을 때: 네 칸
     모두 확인하지 못했어요 · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중 {k}개를 지키고 있어요' · ✓ 없음, '…규칙이 1개 있어요'만.
     #248 리뷰 (2026-12-14): 세 칸은 그 칸의 까닭('오늘 가격이 없는 종목이 있어 확인하지 못했어요', say-why 32)이 말하니 '자동으로 확인할 자료가
-    아직 없는 규칙' 수에서 빠져요 (pfview.notCheckedN) — 미국 종목 때문에 확인하지 못한 재무 경고 하나만 남아요 (전: 4개)."""
+    아직 없는 규칙' 수에서 빠져요 (pfview.notCheckedN) — 재무 경고 하나만 남아요 (전: 4개). 픽스처의 한국 회사들은 검사를 다 돌리지
+    못했어요(flRan 없음). 미국 종목 · ETF 만 확인하지 못했다면 그 칸의 줄(say-why 7)이 말하니 이것도 세지 않아요 (#252 리뷰 S2)."""
     st = head.locator('[data-ui-v2="pf-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
     assert st == ["stock:unknown", "ind:unknown", "fit:unknown", "warn:unknown"], st
     assert head.get_attribute("data-checked") == "0" and head.get_attribute("data-kept") == "0"
@@ -8652,7 +8654,7 @@ def scene_v193e_home(R, files, width):
         tiles = {t.get_attribute("data-rule"): t for t in hero.locator('[data-ui-v2="home-rule"]').all()}
         assert set(tiles) == {"stock", "ind", "fit", "warn"}, tiles.keys()
         st = {k: t.get_attribute("data-state") for k, t in tiles.items()}
-        assert st["warn"] == "unknown", st                                   # 미국 종목이 있어 재무 경고는 확인하지 못했어요
+        assert st["warn"] == "unknown", st                                   # 미국 종목 · 검사를 다 못 돌린 한국 회사(픽스처)가 있어 확인하지 못했어요
         assert tiles["warn"].locator('[data-ui-v2="home-rule-unknown"]').inner_text() == C["pfr"]["unknown"]
         for k, t in tiles.items():                                           # ✓ 는 지킨 규칙에만, 확인하지 못한 규칙에는 없어요
             assert t.locator(f'[aria-label="{C["daily"]["ok"]}"]').count() == (1 if st[k] == "ok" else 0), (k, st[k])
@@ -8779,7 +8781,8 @@ def scene_v193e_home(R, files, width):
     def nothing_checked():
         """아무 규칙도 확인하지 못한 가진 종목 포트폴리오 (네 칸 모두 확인하지 못했어요): '{date} 종가로 점검했어요' · '내 규칙 {n}개 중' ·
         ✓ · '오늘은 할 일이 없어요' 모두 없어요. '자동으로 확인할 자료가 아직 없는 규칙이 1개 있어요'만 (#248 리뷰: 까닭 줄이 말하는
-        세 칸은 세지 않아요 — 남는 건 미국 종목 때문에 확인하지 못한 재무 경고; 전: 4개)."""
+        세 칸은 세지 않아요 — 남는 건 재무 경고: 픽스처의 한국 회사들이 검사를 다 돌리지 못했어요(flRan 없음). 미국 종목 · ETF 만
+        확인하지 못했다면 say-why 7 의 줄이 말하니 그것도 세지 않아요, #252 리뷰 S2; 전: 4개)."""
         hero = page.locator('[data-ui-v2="home-rules"]')
         st = hero.locator('[data-ui-v2="home-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
         assert st == ["stock:unknown", "ind:unknown", "fit:unknown", "warn:unknown"], st

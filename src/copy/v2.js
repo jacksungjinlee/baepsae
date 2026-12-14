@@ -385,6 +385,13 @@ export const C = {
       opLossAgo: "2년 전이 적자라 금액으로 보여 드려요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 47)
       pbr: "PBR {x}배 · 업종 {y}배",      // chat (2026-11-05: PR #36 「새 문구」 그대로) — 가치 칸 숫자
       usGrowth: "최근 분기 매출, 1년 전보다 {pct}", // chat (2026-11-05: Jack 승인) — 미국 실적 칸 · 미국 실적 탭의 숫자 (야후: 최근 분기 매출을 1년 전 같은 분기와 비교)
+      // say-why 14 · 15 · 16 · 17 (batch E): 요약 칸이 '자료가 없어요' 일 때 그 밑에 한 줄 (같은 줄을 탭의 같은 자리에도). company.js riskWhyOf ·
+      // opMissingOf · pbrMissingOf · dpsMissingOf 가 정말 그 까닭일 때만 (페이지에 다른 줄이 이미 말하면 없음)
+      riskShort: "주가 기록이 모자라 계산하지 못했어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 14) — 출렁임: 베타도 낙폭도 없을 때 (250거래일보다 짧은 기록)
+      riskBigSe: "오차가 너무 커서 보여 드리지 않아요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 14) — 출렁임: 베타의 표준오차가 0.5 를 넘을 때
+      opMissing: "사업보고서에서 영업이익을 찾지 못했어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 15) — 실적 (한국): 사업보고서가 있는데 영업이익 해가 비었을 때
+      pbrMissing: "사업보고서 자료가 없어 PBR을 계산하지 못했어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 16) — 가치 (한국): 자본 숫자가 아예 없을 때
+      dpsMissing: "사업보고서에서 주당 배당을 찾지 못했어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 17) — 배당 (한국): 사업보고서가 있는데 주당 배당이 비었을 때
     },
     // 왜 움직였나 줄: why.together · daily.bigMove · why.c1Body · today.more 를 그대로 써요 (새 문구 없음)
     warn: {
@@ -410,6 +417,7 @@ export const C = {
       uncheckedN: "4가지 중 {k}가지는 필요한 자료가 없어서 확인하지 못했어요.",   // chat (2026-11-14: Jack 승인, 코디네이터 전달)
       // 하나도 못 돌았을 때: 회사 페이지 '재무 경고' 카드 제목(rank.warn) 밑 (우선주 포함), 가진 종목 '재무 경고 0개 · 확인하지 못했어요' 칸 밑, 담기 시트
       noData: "필요한 자료가 없어서 확인하지 못했어요.",   // chat (2026-11-14: Jack 승인, 코디네이터 전달)
+      usLater: "재무 경고 신호와 공시는 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 25) — 미국 회사 요약, 재무 경고 카드 자리
     },
     fit: {
       title: "내 기준과 맞는 정도",    // chat (2026-11-05: PR #36 「새 문구」 그대로) — 요약의 기준 카드 순위 칸
@@ -490,6 +498,9 @@ export const C = {
       basisQ: "지금 이익은 {y}년 {q}분기까지 최근 4개 분기, 3년 전 이익은 {fy}년 사업보고서 기준이에요.",   // chat (2026-11-05: PR #36 「새 문구」 그대로)
       basisY: "이익은 {fy}년과 {fyNow}년 사업보고서 기준이에요.",   // chat (2026-11-05: PR #36 「새 문구」 그대로)
       none: "적자인 해가 있어서 이익과 눈높이로 나눌 수 없어요.",     // chat (2026-11-05: PR #36 「새 문구」 그대로) — 실제로 적자인 해가 있을 때만 (자료가 없으면 tiles.na)
+      // say-why 18 (batch E): tiles.na 밑에 그 까닭 (company.js decompWhyOf)
+      noPrice: "3년 주가 기록이 없어 나눠 볼 수 없어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 18) — 3년 주가 변화(r36)가 없을 때 (500거래일 이하의 기록)
+      noReport: "사업보고서 자료가 모자라 나눠 볼 수 없어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 18) — 지금 EPS · 2년 전 순이익 · 주식 수 중 빈 것이 있을 때
     },
     value: {
       head: {
@@ -541,6 +552,10 @@ export const C = {
         higher: "지금 주가가 가정하는 이익 증가는 지난 2년보다 높아요.",
         similar: "지금 주가가 가정하는 이익 증가는 지난 2년과 비슷해요.",   // 3%p 안쪽
       },
+      // say-why 19 · 20 · 25 (batch E): company.js dcfNoNiOf · dcfNoPastOf, 미국 회사의 가치 탭
+      noNi: "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 19) — 카드는 남기고 그 안에
+      noPast: "2년 전 순이익이 없거나 적자라 지난 2년과 비교하지 않았어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 20) — '지난 2년 실제 이익' 막대 자리
+      usLater: "지금 가격이 가정하는 것은 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 25) — 미국 회사 가치 탭, 이 카드 자리
     },
     risk: {
       big: "시장보다 더 출렁이는 편이에요",      // chat (2026-11-05: PR #36 「새 문구」 그대로) — 가치 탭의 출렁임 줄
@@ -634,6 +649,9 @@ export const C = {
       payoutQ: "이익 중 얼마를 배당으로 줬나요?",
       payoutOf: "이익 100원 중 {x}원",
       payoutRest: "나머지 {y}원은 회사에 남았어요.",
+      // say-why 21 (batch E): 배당을 준 한국 회사의 배당성향이 없을 때, 그 카드 자리에 (company.js payoutWhyOf)
+      payoutLoss: "순이익이 없거나 적자라 배당성향을 계산하지 않았어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 21) — 그 사업보고서의 순이익이 비었거나 0보다 작을 때
+      payoutOver: "배당금이 순이익보다 많아 배당성향은 빼 두었어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 21) — 100% 를 넘을 때
     },
     disc: {
       // 임원·주요주주 특정증권등 소유상황보고서는 '보유 주식 수의 변동' 보고예요 (장내 매매 말고 증여 · 상속 · 주식 보상도 있어요).
@@ -652,6 +670,7 @@ export const C = {
       nps: "국민연금 지분 {rt}%",      // chat (2026-11-05: PR #36 「새 문구」 그대로)
       npsNote: "5% 이상 대량보유 보고 기준이에요.",  // chat (2026-11-05: PR #36 「새 문구」 그대로)
       source: "DART 공시 기준이에요.",   // chat (2026-11-05: PR #36 「새 문구」 그대로)
+      top10: "가장 최근 10건만 보여 드려요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 24) — 보고가 10건(cotabs DISC_ROWS)보다 많을 때 목록 밑
     },
   },
 
@@ -807,6 +826,8 @@ export const C = {
     noPrice: "오늘 가격이 없는 종목이 있어 확인하지 못했어요",          // chat (2026-12-13) — 오늘 데이터에 없거나 오늘 가격이 없는 종목이 있을 때 (세 칸)
     noInd: "업종 정보가 없어 확인하지 못했어요",                       // chat (2026-12-13) — 한 업종: 업종 정보가 있는 종목이 없을 때
     noScore: "기준 점수를 매길 종목이 없어 확인하지 못했어요",          // chat (2026-12-13) — 내 기준: 고른 기준에 숫자가 있는 종목이 없을 때
+    // say-why 7 (batch E): 재무 경고 0개가 '확인하지 못했어요' 인 까닭이 미국 종목이나 ETF 일 때, 그 칸 밑 (pf.js usEtf · 상장 인프라 펀드와 KRX 금현물은 ETF 가 아니라 없음)
+    usEtf: "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요",   // chat (Jack, 2026-12-13, his answers § 4: say-why 7)
   },
 
   // 내 규칙 정하기 (v19.3d2): 가진 종목 포트폴리오의 한 종목 · 한 업종 한도 — chat (2026-11-08: v19.3d2, 승인). 한도 이름은 pfr.stock ·
