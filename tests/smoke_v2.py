@@ -11328,6 +11328,62 @@ def scene_kr_bonus_line(R, files, width=390):
     srv.shutdown()
 
 
+
+def scene_kr_sdiv_line(R, files, width=390):
+    """12c switch-on (Jack, question 8a of the 12-14 update): a Korean 주식배당 row of data.json splits ([code, 배당락 day, 1 + x];
+    here 현대차 ×1.0644504 on 10-15 and 삼성전자 ×1.05 on 10-20, test rows) told by its receipt in splitsKr.rows (kind "sdiv") shows
+    rec.sdiv above the stock's records, word for word, with {x} the receipt's x exactly as filed ("0.0644504", never "0.0645"),
+    never the split or 무상증자 line; SK하이닉스 ×1.05 on 10-20 with a split receipt keeps rec.split. 5 shares bought before the
+    배당락 read 5.3223 and 10 read 10.5 (same won); no page errors, no sideways scroll, no 12px text."""
+    S = f"kr sdiv line {width}"
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splits"] = [["005380", "2026-10-15", 1.0644504], ["005930", "2026-10-20", 1.05], ["000660", "2026-10-20", 1.05]]
+    sdiv = lambda t, day, x: [t, day, round(1 + x, 9), "sdiv", "20260925000001", "seed", {"rule": "sdiv", "dx": day, "x": x}]  # noqa: E731
+    split = ["000660", "2026-10-20", 1.05, "split", "20261001000001", "doc", {"dl": "2026-10-20", "shr": 1.05, "px": 1.05, "rule": "split"}]
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [sdiv("005380", "2026-10-15", 0.0644504), sdiv("005930", "2026-10-20", 0.05), split]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    krw = lambda i, t, q, px: {"id": i, "t": t, "qty": q, "price": px, "date": "2026-10-01", "ccy": "KRW"}  # noqa: E731
+    deck = {"id": "dsdiv", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 1 / 3, "rules": band(1 / 3)}
+                         for t, nk in (("005380", "현대차"), ("005930", "삼성전자"), ("000660", "SK하이닉스"))],
+            "purchases": [krw("p1sdivaa", "005380", 5, 260000), krw("p2sdivaa", "005930", 10, 200000), krw("p3sdivaa", "000660", 10, 1300000)]}
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    R_ = C["rec"]
+    assert R_["sdiv"] == "{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.", R_["sdiv"]
+
+    def line(t):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sp = page.locator('[data-ui-v2="rec-split"]')
+        got = [sp.nth(i).inner_text() for i in range(sp.count())]
+        floor_ok(page, f"기록 시트 {t}")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-sdiv-{t}-{width}.png"), full_page=True)
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        return got
+
+    def check():
+        page.locator('[data-holding="005380"]').wait_for(state="visible")
+        assert "5.3223주" in page.locator('[data-holding="005380"]').inner_text()            # 5주 × 1.0644504 (넣은 돈 130만원 그대로)
+        assert "10.5주" in page.locator('[data-holding="005930"]').inner_text()               # 10주 × 1.05
+        got = line("005380")
+        assert got == [fillp(R_["sdiv"], date=mdtext("2026-10-15"), x="0.0644504")], got   # 공시의 x 그대로 (반올림한 0.0645 아님)
+        assert not any(w in got[0] for w in ("나뉘었어요", "합쳐졌어요", "무상증자"))
+        assert line("005930") == [fillp(R_["sdiv"], date=mdtext("2026-10-20"), x="0.05")]
+        assert line("000660") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="1.05")]   # 분할 영수증 · 같은 배율이어도 분할 줄
+    R.check(page, S, "주식배당 줄 (영수증 sdiv) 은 rec.sdiv 그대로 · {x} 는 공시의 x 그대로 · 분할 줄은 rec.split · 5주 → 5.3223주", check)
+    ctx.close()
+    srv.shutdown()
+
 def scene_split_round(R, files, width=390, app=None):
     """Track 2 audit 1.1 (2026-11-24) and #184 review round 1: a split whose ratio leaves a fraction of a 1/10,000 share
     (data.json's 듀폰 DD 1:3 · 유니레버 UL 8:9; here AMZN · MSFT · NVDA · AAPL 1:3 on 10-20, test rows) with records saved
@@ -18290,6 +18346,7 @@ def main():
                    lambda: scene_v196a_split_price(R, files, 390),                                          # v19.6a 리뷰 3차: 분할 사이의 빈 가격
                    lambda: scene_split_round(R, files, 390),                                                # audit 1.1: 1/10,000 주로 안 나뉘는 분할
                    lambda: scene_kr_bonus_line(R, files, 390),                                              # #205 무상증자 기록 줄 (Jack 12-03 답 8)
+                   lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당 기록 줄 (Jack 12-14 질문 8a)
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기
