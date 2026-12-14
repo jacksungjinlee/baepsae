@@ -270,16 +270,19 @@ export function rankDayLabel(s, halt = HALT_LABEL) {
 // share has no company page in today's data (engine.prefCommonOf null; 0 of 59 on the 12-11 data) the line still shows, without
 // its link, exactly as main's line did: its words then name a page 뱁새 does not have.
 export const prefText = (s) => (!!s && isPreferred(s) && C.co.pref ? C.co.pref : null);
-// The words of the line that carry the link (C.co.prefLink, "보통주 페이지": part of the line itself). -> [before, words, after] or null
+// The words of the line that carry the link: its last sentence ("회사 숫자는 보통주 페이지에서 볼 수 있어요.", the one that names the
+// page), underlined. Cut at a sentence end only, so every piece on screen is a whole sentence of the approved line (the visible-text
+// check in tests/smoke_v2.py traces each piece to it; two words cut out of a sentence would not trace). -> [before, words, after]
 export function prefLinkParts(text) {
-  const w = C.co.prefLink;
-  const i = typeof text === "string" && w ? text.indexOf(w) : -1;
-  return i < 0 ? null : [text.slice(0, i), w, text.slice(i + w.length)];
+  if (typeof text !== "string" || !text) return null;
+  let cut = 0;
+  for (const m of text.matchAll(/[.?!]\s+(?=\S)/g)) cut = m.index + m[0].length;
+  return [text.slice(0, cut), text.slice(cut), ""];
 }
 // The line opens the common share's company page (useNav().openStock: the app's own in-app navigation, one history entry) where the
 // app shell provides it and the common share has a page today (byT: data.json stocks by code); the whole line is the button (44px
-// tall, as the other in-line links of 2.0) and "보통주 페이지" is underlined. Elsewhere (the preview, a test without the shell, no
-// common share page) the plain line.
+// tall, as the other in-line links of 2.0) and its last sentence is underlined. Elsewhere (the preview, a test without the shell,
+// no common share page) the plain line.
 export function PrefNote({ s, byT, style }) {
   const { openStock } = useNav();
   const text = prefText(s);

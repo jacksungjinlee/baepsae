@@ -19,8 +19,10 @@ merged):** each only where it is literally true, counts on the 12-11 data. (5) t
 우선주는 처음부터 빼고 셌어요." ("처음부터" holds: engine.screen drops both before the 빼기 switches count anything). (6) "필요한 자료가 없어
 재무 경고 신호를 다 확인하지 못했어요." wherever "필요한 자료가 없어서 확인하지 못했어요." showed (회사 재무 경고 card 123 pages, 두 종목 비교
 cell, 담기 sheet, 재무 경고 0개 rule tile); the count line co.warn.uncheckedN keeps its words (92 pages). (22) a 우선주's line reads "우선주예요.
-회사 숫자는 보통주 페이지에서 볼 수 있어요." and its words "보통주 페이지" open the common share's company page (code with last character 0,
-the pipeline's pair) on the company page and the 관심 종목 card (59 of 59 우선주 pages link; 두 종목 비교 keeps the words without a link).
+회사 숫자는 보통주 페이지에서 볼 수 있어요."; the whole line is a button, its second sentence underlined, that opens the common share's
+company page (code with last character 0, the pipeline's pair) on the company page and the 관심 종목 card (59 of 59 우선주 pages link;
+두 종목 비교 keeps the words without a link). Only whole sentences are underlined: smoke_v2's visible-text check traces each piece on
+screen to a whole approved sentence, so two words cut out of one would fail it.
 **Known limit (row 22):** when the common share has no company page in today's data, the line shows without a link, exactly as main does;
 then the words claim a page 뱁새 doesn't have, as main's line already does (0 pages on the 12-11 data). (29) "기준 점수를 매길 수 없는
 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." when every unscored holding is a 우선주 or an ETF (104 of 108 one-stock cases); with a listed

@@ -7,8 +7,8 @@ approved lines, each only where it is literally true — run in Node.
 - 6: '필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요.' (co.warn.noData) wherever the older line showed: the company page's 재무
   경고 card when no check could run, the 담기 sheet's row, 두 종목 비교's 재무 경고 cell and the 재무 경고 0개 rule tile. The count line
   (co.warn.uncheckedN) keeps its own words.
-- 22: '우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요.' (co.pref), its words "보통주 페이지" (co.prefLink) opening the common share's
-  company page (engine.prefCommonOf: the code with its last character 0, the pipeline's pair) where the app shell gives a way to open
+- 22: '우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요.' (co.pref), the whole line a button with its last sentence underlined
+  (cut at a sentence end, so every piece on screen is a whole approved sentence), opening the common share's company page (engine.prefCommonOf: the code with its last character 0, the pipeline's pair) where the app shell gives a way to open
   one and that page is in today's data. Known limit (session lead, 12-14, option B): without that page the line shows without a link,
   exactly as main's line does (0 of 59 우선주 pages on the 12-11 data).
 - 29: '기준 점수를 매길 수 없는 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요.' (rpt.unscoredPrefEtf) when every unscored holding is
@@ -40,9 +40,9 @@ FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 METER = "거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요."
 NO_DATA = "필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요."
 PREF = "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요."
-PREF_LINK = "보통주 페이지"
+PREF_LINK = "회사 숫자는 보통주 페이지에서 볼 수 있어요."                 # the underlined sentence of PREF
 UNSC = "기준 점수를 매길 수 없는 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요."
-NEW = {("build", "s1", "remainWhy"): METER, ("co", "warn", "noData"): NO_DATA, ("co", "pref"): PREF, ("co", "prefLink"): PREF_LINK,
+NEW = {("build", "s1", "remainWhy"): METER, ("co", "warn", "noData"): NO_DATA, ("co", "pref"): PREF,
        ("rpt", "unscoredPrefEtf"): UNSC}
 # the lines they replace (gone from the app as whole lines)
 OLD = {"remainWhy": "하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요.", "noData": "필요한 자료가 없어서 확인하지 못했어요.",
@@ -133,14 +133,15 @@ def approved_rows():
 
 def test_the_lines_are_jacks_words_and_recorded():
     got = run("out = { v: " + json.dumps([list(k) for k in NEW]) + ".map((k) => k.reduce((a, x) => (a ? a[x] : undefined), C2)),"
-              " like: C2.rpt.unscoredPref, fxWon: C2.co.fxWon };")
+              " like: C2.rpt.unscoredPref, fxWon: C2.co.fxWon, keys: Object.keys(C2.co) };")
     assert got["v"] == list(NEW.values())
     assert got["like"] == LIKE and got["fxWon"] == FX_WON                     # kept, each where it is still the true line
     rows = approved_rows()
     for k, v in NEW.items():
         key = ".".join(k)
         assert key in rows and rows[key][0] == v and rows[key][1].startswith("Jack, 2026-12-13"), key
-    assert PREF_LINK in PREF and PREF.count(PREF_LINK) == 1                    # the link's words are the line's own, once
+    assert PREF.endswith(" " + PREF_LINK) and PREF.count(PREF_LINK) == 1        # the underlined words are the line's own last sentence
+    assert "prefLink" not in got.get("keys", [])
     src = read("src/copy/v2.js")
     for v in NEW.values():
         assert src.count(json.dumps(v, ensure_ascii=False)) == 1, v          # one key per line
@@ -229,7 +230,7 @@ def test_pref_row_22_line_and_link():
         assert x["n"] == 1 and x["text"] == [PREF] and x["link"] == 1 and x["under"] == PREF_LINK and x["h44"], (t, x)
         assert x["common"] == t[:5] + "0", (t, x)                              # the pipeline's pair (fetch_data.py: t[:5] + "0")
     assert got["commonOf"][:-1] == [t[:5] + "0" for t in got["prefs"][:-1]] and got["us"] is None
-    assert got["parts"] == ["우선주예요. 회사 숫자는 ", PREF_LINK, "에서 볼 수 있어요."]
+    assert got["parts"] == ["우선주예요. ", PREF_LINK, ""]                    # cut at the sentence end: each piece a whole sentence
     # outside the app shell (no way to open a page): the same line, no link
     assert got["plain"]["n"] == 1 and got["plain"]["text"] == [PREF] and got["plain"]["link"] == 0 and got["plain"]["common"] is None
     # no common share page in today's data: the line as on main, without a link (known limit, option B)

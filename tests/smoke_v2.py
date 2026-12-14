@@ -10332,7 +10332,7 @@ def scene_pref_notrade(R, files, width):
 
 
 def scene_pref_link(R, files, width):
-    """say-why 22 (Jack, 2026-12-13): 우선주 페이지 머리 밑 "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요." 의 '보통주 페이지' 가 그 보통주
+    """say-why 22 (Jack, 2026-12-13): 우선주 페이지 머리 밑 "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요." (뒤 문장에 밑줄) 줄이 그 보통주
     (코드 끝자리를 0 으로: 삼성전자우 → 삼성전자) 회사 페이지를 열어요 (기록 한 칸 · 요약부터 · 그 줄 없음). 줄 전체가 누르는 곳 (44px 이상) ·
     12px 이상 · 가로 스크롤 없음 · 뒤로 가면 우선주 페이지. 그 보통주가 오늘 데이터에 없으면 그 줄은 main 처럼 링크 없이 나와요 (알려진 한계,
     12-14 option B: 12-11 데이터에선 0곳)."""
@@ -10348,7 +10348,7 @@ def scene_pref_link(R, files, width):
         btn = line.locator('[data-ui-v2="co-pref-link"]')
         assert btn.count() == 1 and btn.get_attribute("type") == "button"
         under = btn.evaluate("(b) => [...b.querySelectorAll('span')].filter((x) => getComputedStyle(x).textDecorationLine.includes('underline')).map((x) => x.textContent)")
-        assert under == [C["co"]["prefLink"]] == ["보통주 페이지"], under
+        assert under == ["회사 숫자는 보통주 페이지에서 볼 수 있어요."] and C["co"]["pref"].endswith(" " + under[0]), under   # 뒤 문장에 밑줄
         box = btn.bounding_box()
         assert box["height"] >= 44 - 0.5 and box["x"] >= 0 and box["x"] + box["width"] <= width + 0.5, box
         assert float(btn.evaluate("(b) => getComputedStyle(b).fontSize").replace("px", "")) >= 12
