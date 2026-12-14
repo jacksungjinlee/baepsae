@@ -17,7 +17,7 @@ Jack 의 답을 기다리는 둘 — 두 스위치는 꺼진 채로 실려요 (#
 4. 매일 실행: 시드의 줄 · 영수증 · 다음 실행에 그대로 (영수증 칸이 지워지지 않게) · 스위치 · 같은 날 · 사이의 다른 줄 · 다시 보기 거절 · 보유 종목 빼기 목록의
    주식배당 줄 셋이 빠짐 · 목록 파일의 배당락 후보 → DART (014 는 앞 판) → 적어 둔 결정 → 다음 일별 시세의 상장일 → 줄 · 한도 · 시간 · 보관본.
 5. 관문: 실패 줄이 받는 단 한 경우 · 경고 줄.
-6. 2.0 (splitline.js): 주식배당 줄은 분할 · 무상증자 줄이 아니에요 · rec.sdiv 가 null 인 동안 줄 없음 · ratioText (0.1 아래 세 자리) · 주식 수 × (1 + x).
+6. 2.0 (splitline.js): 주식배당 줄은 분할 · 무상증자 줄이 아니에요 · rec.sdiv 가 null 인 동안 줄 없음 · ratioText (줄의 수 그대로 · 2026-12-14 부터) · 주식 수 × (1 + x).
 """
 import collections
 import copy
@@ -979,11 +979,11 @@ def test_an_sdiv_row_never_gets_the_split_or_bonus_line_and_has_no_line_while_pe
     assert b["bonus"] == b["four"] == "10월 15일 무상증자로 1주당 0.3주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요."
     a = got["after"]
     fill = lambda **kw: SDIV_LINE.replace("{date}", kw["date"]).replace("{x}", kw["x"])  # noqa: E731
-    assert a["cel"] == fill(date="2024년 12월 27일", x="0.05") and a["odd"] == fill(date="3월 26일", x="0.0645") and a["di"] == fill(date="3월 27일", x="0.025")
+    assert a["cel"] == fill(date="2024년 12월 27일", x="0.05") and a["odd"] == fill(date="3월 26일", x="0.0644504") and a["di"] == fill(date="3월 27일", x="0.025")
     assert a["bonus"] == b["bonus"]
     assert got["n"] == 3 and got["nb"] == 1 and got["none"] == 0 and got["bad"] == 0
-    # ratioText: 0.1 아래는 세 자리 (0.025 가 0.03 이 되지 않게) · 0.1 부터는 예전 그대로 (소수 둘째 자리까지)
-    assert got["txt"] == ["0.05", "0.0645", "0.025", "0.043", "0.0517", "0.1", "0.3", "0.66", "0.78", "1", "2", "0.5"]
+    # ratioText: 줄의 수 그대로 (2026-12-14 부터 · tests/test_v2_ratio_text.py — 전에는 0.1 아래 세 자리 · 0.1 부터 소수 둘째 자리까지)
+    assert got["txt"] == ["0.05", "0.0644504", "0.025", "0.0429778", "0.0516983", "0.1", "0.3", "0.6616554", "0.780175", "1", "2", "0.5"]
     src = open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8").read()
     assert "    sdiv: null,   // 12c" in src
     assert f"| `rec.sdiv` | {SDIV_LINE} |" in open(os.path.join(ROOT, "docs", "tasks", "v18.3-new-strings-pending.md"), encoding="utf-8").read()
