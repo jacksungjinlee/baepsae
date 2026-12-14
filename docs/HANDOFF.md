@@ -17,14 +17,17 @@ out) is no.**
 8b of the 12-14 update; `validate_data.py` (the two switches), `src/copy/v2.js` + `src/v2/splitline.js`, tests, docs; on once Jack
 says yes, the rows from the first publish after the merge):** turns on what #243 shipped off. `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON`
 are True (`tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins them; its `test_off_` tests still run the off path), and
-`rec.sdiv` is Jack's line (8a) 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」 with {x} the
+`rec.sdiv` is the line asked as 8a (not answered yet; it stays in the pending-strings table) 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」 with {x} the
 filing's 1주당 배당주식수 exactly as filed (`sdivText`, from the receipt's `x`; #243's `ratioText` would have rounded 41 of the 280,
 e.g. 0.0644504 as 0.0645). Offline on the 12-11 publication: the first run publishes the 280 seed rows (103 simple, 177 exact; 93
 stocks, no must-have stock; largest by market cap: 셀트리온 8 rows, 에코프로 4, HLB 1 (×1.0429778), ISC 3, SK가스 4), every receipt passes both checks,
 the hold list drops HLB 2022, 위즈코프 2017 and 도이치모터스 2020 and nothing else changes; the gate gives no new FAIL and one first-day
 warning ("주식 분할 목록 변화: 새 줄 정수 아닌 배율 280"). A 2016 셀트리온 holding of 100 shares reads 130.3173주 with 8 lines. Taking the
-rows back later needs one `SPLIT_OVERRIDES` None line each (RUNBOOK '주식배당' → Switches). **Next:** Jack's yes (the lead fills
-"(Jack's yes: date)" in the code comment, the approved record and the RUNBOOK at merge), then the first publish's check.
+rows back later needs one `SPLIT_OVERRIDES` None line each (RUNBOOK '주식배당' → Switches). CI is red on purpose until Jack's yes:
+`tests/copytrace.py` (through `tests/test_v2_app.py` and the screen checks) and `test_kr_sdiv.py::test_rec_sdiv_is_in_the_approved_record`
+fail while `rec.sdiv` is in `src/copy/v2.js` but not in the approved record (#256 review B1). **Next:** Jack's yes to 8a and 8b. At
+merge, move the `rec.sdiv` row from `docs/tasks/v18.3-new-strings-pending.md` to `docs/tasks/v18.3-approved-in-chat.md`, its cell
+starting with the date of his yes, and fill the date-of-yes markers (listed in #256's After merge), then the first publish's check.
 
 **Say-why lines, batch F (#252's round-2 notes; branch `claude/v2-saywhy-f`, 2026-12-14, #253; 2.0 company page + tests + docs, no
 new wording, no gate change; live once merged):** (19) "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요." now shows only when the whole

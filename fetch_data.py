@@ -121,7 +121,7 @@ from validate_data import KR_SPLIT_BLANK_REC, KR_SPLIT_BLANK_WHY, KR_SPLIT_BLANK
 # (영수증의 m 은 6자리로 반올림돼요 — 그래서 자기주식 몫의 아래 끝도 관문의 수 · 검사 코드는 따로)
 from validate_data import (KR_BONUS_RC_PX_TOL, KR_BONUS_RC_SHR_TOL, KR_BONUS_RC_TAU_AUTO, KR_BONUS_RC_TAU_FLOOR, KR_BONUS_RC_HOLIDAY_DAYS,
                            KR_BONUS_RC_LIST_SPAN, KR_BONUS_RC_MOVE, KR_BONUS_RC_SMALL_MOVE, KR_BONUS_SMALL_STALE)
-# 2026-12-14 (12c): 주식배당 영수증의 확인 (kr_sdiv_check · kr_sdiv_rc_pass) 도 관문 kr_sdiv_receipt_ok 와 같은 수 · 정확한 배율 스위치 (Jack 의 질문 8b 'yes')
+# 2026-12-14 (12c): 주식배당 영수증의 확인 (kr_sdiv_check · kr_sdiv_rc_pass) 도 관문 kr_sdiv_receipt_ok 와 같은 수 · 정확한 배율 스위치 (질문 8b · Jack 이 'yes' 라고 하면 켜요)
 from validate_data import (KR_SDIV_RC_TIE, KR_SDIV_RC_TAU, KR_SDIV_RC_X_MAX, KR_SDIV_RC_PX_TOL, KR_SDIV_RC_SHR_TOL, KR_SDIV_RC_DD_TOL, KR_SDIV_RC_REC_DAYS,
                            KR_SDIV_RC_LIST_SPAN, KR_SDIV_RC_FILE_BACK, KR_SDIV_EXACT_ON, KR_SDIV_ROWS_ON)
 # 2026-11-14 (Q5 리뷰 S1 · S2): 외국 회사 검사의 '맞춰 볼 값이 없음' 스위치와 그 사유 글, S&P 500 목록을 믿을 최소 겹침도 관문 파일에 있어요
@@ -20058,7 +20058,7 @@ def kr_prev_splits(prev):
 #     실행당 KR_SDIV_DART_PER_RUN · 무상증자의 시간 상한 KR_BONUS_DART_MAX_SEC 안) splitsKr.sdiv.dec 에 적어 둬요. 새 주식이 상장되면 (다음 일별 시세 ·
 #     실행당 KR_SDIV_DAUM_MAX) 같은 확인으로 줄 (src doc).
 # 싣는 스위치 KR_SDIV_ROWS_ON 은 관문 파일 (validate_data) 에 있어요 (위에서 불러요 · 관문의 영수증 갈래와 한 값): 2.0 기록 시트의 주식배당 줄 (src/copy/v2.js
-# rec.sdiv) 을 Jack 이 승인해서 (12c Q1 = 질문 8a) 켜요 — 꺼져 있으면 새 확인은 splitsKr.sdiv.held 'off' · 결정은 그대로 · RUNBOOK '주식배당'.
+# rec.sdiv) 을 Jack 이 승인하면 (12c Q1 = 질문 8a) 켜요 — 꺼져 있으면 새 확인은 splitsKr.sdiv.held 'off' · 결정은 그대로 · RUNBOOK '주식배당'.
 KR_SDIV_SEED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "kr_sdiv_seed.csv")
 KR_SDIV_SEED_HEAD = "code,date,record_date,list_date,x,div_shares,issued,base_shares,rcept_no,close,base,shares_before,shares_after"
 KR_SDIV_TAG = "krsdiv|v1"         # DART 캐시 항목 '{기업코드}|krsdiv|v1|{배당락 날}' = 판정 (분할 · 무상증자 항목과 따로)
@@ -22137,7 +22137,8 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     name = {s["t"]: s.get("nk") or "" for s in kr or [] if isinstance(s, dict)}
     show = lambda x: f"{x[0]} {name.get(x[0], '')} {x[1]}".replace("  ", " ")     # noqa: E731
     log(f"{'  !! ' if loud else '· '}한국 주식 분할: {len(rows):,}건 (새로 {len(new):,} · 지난 발행본 {len(prev_rows):,})"
-        + (" · 새 줄: " + ", ".join(f"{show(x)} {split_ratio_text(x[2])}" for x in new[:KR_SPLIT_SHOW]) if new else "")
+        + (" · 새 줄: " + ", ".join(f"{show(x)} {'주식배당 ×' + format(x[2], '.10g') if (x[0], x[1]) in s_keys else split_ratio_text(x[2])}"   # 12c: 주식배당 줄은 분할이라고 적지 않아요 (#256 리뷰 NIT 4 · 로그만)
+                                   for x in new[:KR_SPLIT_SHOW]) if new else "")
         + f" · 후보 {len(todo):,} (시드 {len(seed or []):,} · 오늘 찾음 {len(cands or []):,} · 이어 둠 {len(pend0):,}) · 판정 보관본 {cached:,}"
         + f" · DART 새 호출 {split_used:,}회 (한도 {per_run:,}"
         + {"dart": ")", "cache": " · 이번 실행은 새로 묻지 않아요: dart=full · 빈 보관본으로 시작 · 같은 기준일을 다시 돌며 DART 를 쉬는 실행)",

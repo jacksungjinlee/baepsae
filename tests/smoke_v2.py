@@ -11330,7 +11330,7 @@ def scene_kr_bonus_line(R, files, width=390):
 
 
 def scene_kr_sdiv_line(R, files, width=390):
-    """12c switch-on (Jack, question 8a of the 12-14 update): a Korean 주식배당 row of data.json splits ([code, 배당락 day, 1 + x];
+    """12c switch-on (the line asked as question 8a of the 12-14 update; held for Jack's yes): a Korean 주식배당 row of data.json splits ([code, 배당락 day, 1 + x];
     here 현대차 ×1.0644504 on 10-15 and 삼성전자 ×1.05 on 10-20, test rows) told by its receipt in splitsKr.rows (kind "sdiv") shows
     rec.sdiv above the stock's records, word for word, with {x} the receipt's x exactly as filed ("0.0644504", never "0.0645"),
     never the split or 무상증자 line; SK하이닉스 ×1.05 on 10-20 with a split receipt keeps rec.split. 5 shares bought before the
@@ -18346,7 +18346,7 @@ def main():
                    lambda: scene_v196a_split_price(R, files, 390),                                          # v19.6a 리뷰 3차: 분할 사이의 빈 가격
                    lambda: scene_split_round(R, files, 390),                                                # audit 1.1: 1/10,000 주로 안 나뉘는 분할
                    lambda: scene_kr_bonus_line(R, files, 390),                                              # #205 무상증자 기록 줄 (Jack 12-03 답 8)
-                   lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당 기록 줄 (Jack 12-14 질문 8a)
+                   lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당 기록 줄 (12-14 질문 8a 로 물은 줄)
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기

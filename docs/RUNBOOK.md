@@ -4395,7 +4395,11 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     entry on one of the line's own days (date, price_date, the entry's day; for `bonus` the entry's day only), never because of one a
     few days away, which may be another event (오리온홀딩스: a ×2 row a week after its 2017-07-07 spin-off would not drop it); each
     dropped line is named, code, day and reason, in a `!! … 어느 목록에도 없는 사건 (odd) 중 뺀 줄` log line, and stocks not in
-    today's list are only counted (`unlisted`). Today's entry with the same (code, day) from another source stays instead; entries on
+    today's list are only counted (`unlisted`). **Expected every run since the 주식배당 rows (12c):** that line names 028300
+    2022-12-28, 038620 2017-12-27 and 067990 2020-12-29, each `(row)`: they are 주식배당 events (HLB, 위즈코프, 도이치모터스) and their
+    rows, with `sdiv` receipts, now publish on the same day, so the seed lines drop. Do not delete those three seed lines: they put the
+    holdings back on the hold list if a 주식배당 row ever stops publishing. The line's "시드에서 지울지 사람이 보세요" does not apply to
+    them; it still does to any other code it names. Today's entry with the same (code, day) from another source stays instead; entries on
     other days are not compared. A day the list is carried (`kr_hold_carry`) handles the previous `odd` entries the same way, apart from
     the other sources: they are neither dropped as near-duplicates of another source's entry nor drop one. `odd` never resolves on its
     own, like `manual`: many of these events cannot be written as one ratio (the new company's shares in a spin-off, 차등감자). On the
@@ -5045,9 +5049,9 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     bring about 15–30 events (17 in 2025), about 40–70 calls over two or three runs; about 150–200 calls a year. A December 주식배당 thus
     converts only at its listing (about April); until then its 배당락 is an unpaired 권리락 in the list files, so the 12-08 rule
     (unchanged) keeps holdings bought before it on the hold list (`reset`, up to 120 days), and that entry drops once the row publishes.
-    **Switches (both in `validate_data.py`; #243 shipped them off; both ON once Jack says yes to question 8 of the 12-14 update,
-    8a and 8b (Jack's yes: date); `tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins them on, and its `test_off_`
-    tests still run the off path, as a later switch-off would):**
+    **Switches (both in `validate_data.py`; #243 shipped them off; #256 turns both on and merges only after Jack says yes to
+    question 8 of the 12-14 update, 8a and 8b (Jack's yes: date); `tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins
+    them on, its other tests set the switches themselves, and its `test_off_` tests run the off path, as a later switch-off would):**
     `KR_SDIV_ROWS_ON` (Q1) makes the pipeline publish confirmed rows and makes the gate's receipt check (`kr_split_receipt_ok`, the
     `bad_chk` warning and the blank row's count of bad new rows) and the pipeline's re-check (`kr_split_rc_pass`) read a kind `sdiv`
     receipt with the 주식배당 checks; off: no row, verdicts and decisions kept (held `off`), and an `sdiv` receipt passes neither check
@@ -5067,7 +5071,10 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     one). While it is off the pipeline also never puts a receipt back on a published row that lost it (main leaves such a row alone). `KR_SDIV_EXACT_ON` → new non-simple rows are held again; rows already
     published (not new today and, in the publish gate, in the previous publish at the same ratio) keep passing on their receipts, so
     the publish never stops (`kr_sdiv_exact`). A real undo needs a `SPLIT_OVERRIDES` line with ratio None for each row (an `out` row in
-    `splitsInfo.fixed`: 2.0 then removes the stored split unless later records need it) — up to 280 lines, for Jack to decide.
+    `splitsInfo.fixed`: 2.0 then removes the stored split unless later records need it) — up to 280 lines, for Jack to decide. Such an
+    undo changes the share count of holdings bought before it, so 2.0 shows `rec.splitFixed` above that stock's records in the 기록
+    sheet, for that visit ("주식 분할 정보가 바뀌어서 주식 수를 다시 계산했어요.", the line for any stored split row that changed or went
+    away), which says 주식 분할, not 주식배당; there is no 주식배당 version of that line (no code change for it in #256).
     **Two-way 'between' rule (#243 review S3):** a new split or 무상증자 row of a stock dated after a published 주식배당 row's 배당락 and
     on or before its listing (`kr_sdiv_windows` / `kr_sdiv_in_window`) is not published either: the two ratios could multiply. A
     무상증자 is held `sdiv` in `splitsKr.bonus` (a big one goes on the hold list as `bheld`; a small one does not, 12a "no"), a split goes
@@ -5083,8 +5090,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     decisions, queued triggers and the held count by reason (`heldWhy`, every held event, not only the 30 listed; while the rows
     switch is off the held `off` events are only counted there, not listed one by one). A decision whose listing is found but held (`off` / `exact`) is
     kept until a switch publishes it; above `KR_SDIV_DEC_MAX` (200) the oldest are dropped with a loud log line. **The app:** `splitline.js` tells an sdiv
-    row apart (`sdivRows`, like `bonusRows`) so it never shows the split or 무상증자 line; its own line `rec.sdiv` (Jack's yes to
-    question 8a) shows above the stock's records: 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰
+    row apart (`sdivRows`, like `bonusRows`) so it never shows the split or 무상증자 line; its own line `rec.sdiv` (asked as question 8a;
+    it ships with #256 only after Jack's yes) shows above the stock's records: 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰
     계산했어요.」, {date} the 배당락 day, {x} the filing's 1주당 배당주식수 exactly as filed, from the receipt's `x` (`sdivText`, up to 12
     decimals, no trailing zeros: 0.05, 0.0644504, 명문제약 2016's 0.03552017938 whose row ratio is rounded to 1.035520179). `ratioText`
     (the 무상증자 line's, three significant digits below 0.1) would round 41 of the 280 seed events (0.0644504 as 0.0645), so the

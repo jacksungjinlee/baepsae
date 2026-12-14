@@ -2,8 +2,9 @@
 """한국 주식배당을 공시의 정확한 배율로 (12c · 2026-12-14 · 새 시험 파일).
 
 Jack, 2026-12-13 (그대로): "12a no. 12b yes. 12c yes, after b." — 12c 로 물은 것: "Convert 주식배당 by the exact ratio in the company's filing?"
-#243 은 두 스위치를 꺼서 실었어요 (#243 리뷰 B1). Jack 이 12-14 의 질문 8 의 둘에 "yes" (Jack's yes: date) 라고 해서 둘 다 켜요 —
-test_switches_are_on_after_jacks_yes 가 켜진 것을 지켜요. 이름이 test_off_ 로 시작하는 시험은 나중에 끈 날처럼 둘을 끄고 봐요 (아래 _off_tests_switch_off):
+#243 은 두 스위치를 꺼서 실었어요 (#243 리뷰 B1). 이 PR (#256) 은 둘 다 켜요 — 12-14 업데이트의 질문 8 (a · b) 에 Jack 이 "yes" 라고 한 뒤에만
+머지해요 (Jack's yes: date). test_switches_are_on_after_jacks_yes 만 실리는 값을 봐요. 다른 시험은 스위치를 직접 정해요 (아래 _switches_on ·
+_off_tests_switch_off): 이름이 test_off_ 로 시작하면 나중에 끈 날처럼 둘 다 끄고, 나머지는 둘 다 켜고:
 - Q1 = 질문 8a (범주 1): 기록 시트의 줄 rec.sdiv 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」
   (KR_SDIV_ROWS_ON: 파이프라인이 주식배당 줄을 싣고, 관문 · 다시 보기가 "sdiv" 영수증을 주식배당의 확인으로 봐요).
 - Q2 = 질문 8b (범주 2): 관문 '주식 분할 목록 (splits)' 이 깨끗한 분수가 아닌 주식배당 배율을 그 줄의 주식배당 영수증 하나로 받아요 (KR_SDIV_EXACT_ON).
@@ -64,20 +65,33 @@ def _quiet(monkeypatch):
     return Log(monkeypatch)
 
 
+PIN = "test_switches_are_on_after_jacks_yes"      # 실리는 값을 보는 시험은 이것 하나뿐 (다른 시험은 아래 둘이 스위치를 정해요)
+
+
+def _set_switches(monkeypatch, on):
+    for mod in (F, V):                          # fetch_data 는 validate_data 에서 값을 불러요 — 둘 다 바꿔요
+        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", on)
+        monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", on)
+
+
+@pytest.fixture(autouse=True)
+def _switches_on(request, monkeypatch):
+    """켠 길의 시험은 두 스위치를 직접 켜고 봐요 (#243 처럼 · 실리는 값에 기대지 않아요). PIN 과 test_off_ 시험은 빼요."""
+    if request.node.name != PIN and not request.node.name.startswith("test_off_"):
+        _set_switches(monkeypatch, True)
+
+
 @pytest.fixture(autouse=True)
 def _off_tests_switch_off(request, monkeypatch):
-    """test_off_ 로 시작하는 시험은 스위치를 나중에 끈 날처럼 둘 다 끄고 봐요 (fetch_data 는 validate_data 에서 값을 불러 둘 다 바꿔요 · 끈 길이 #243 앞의 main
-    과 같은지). 다른 시험은 실리는 그대로 (둘 다 켬 · 아래 test_switches_are_on_after_jacks_yes)."""
+    """test_off_ 로 시작하는 시험은 스위치를 나중에 끈 날처럼 둘 다 끄고 봐요 (끈 길이 #243 앞의 main 과 같은지)."""
     if request.node.name.startswith("test_off_"):
-        for mod in (F, V):
-            monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", False)
-            monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", False)
+        _set_switches(monkeypatch, False)
 
 
 def test_switches_are_on_after_jacks_yes():
-    # #243 은 둘 다 꺼서 실었어요 (리뷰 B1). Jack 이 질문 8a (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 와 8b (관문이 깨끗하지 않은 주식배당 배율을 그 줄의
-    # 영수증으로 받음 — 범주 2) 에 "yes" (Jack's yes: date) 라고 해서 둘 다 켜요. 실린 줄은 2.0 이 사용자 포트폴리오에 저장해요 (lots.js withStoredSplits) —
-    # 끄는 것은 RUNBOOK '주식배당' → Switches 를 보고 Jack 이 정해요 (실린 줄은 남아요)
+    # #243 은 둘 다 꺼서 실었어요 (리뷰 B1). 이 PR 은 둘 다 켜요 — 질문 8a (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 와 8b (관문이 깨끗하지 않은 주식배당
+    # 배율을 그 줄의 영수증으로 받음 — 범주 2) 에 Jack 이 "yes" 라고 한 뒤에만 머지해요 (Jack's yes: date). 실린 줄은 2.0 이 사용자 포트폴리오에 저장해요
+    # (lots.js withStoredSplits) — 끄는 것은 RUNBOOK '주식배당' → Switches 를 보고 Jack 이 정해요 (실린 줄은 남아요)
     assert V.KR_SDIV_ROWS_ON is True and V.KR_SDIV_EXACT_ON is True
     assert F.KR_SDIV_ROWS_ON is True and F.KR_SDIV_EXACT_ON is True
 
@@ -254,6 +268,14 @@ def run(sdiv, kr=None, prev=None, client=None, px="2026-12-11", today=TODAY, bon
     codes = {e["t"] for e in sdiv.get("seed") or []} | {x[0] for x in sdiv["st"]["dec"]} | {x[0] for x in sdiv.get("trig") or []}
     return F.kr_splits_fields(prev, kr or kr_rows(*sorted(codes)), [], client, today, seed=[], px_date=px, bseed=[], sdiv=sdiv,
                               bonus_clock=bonus_clock)
+
+
+def test_the_run_log_names_a_new_sdiv_row_a_sdiv_not_a_split(_quiet):
+    """#256 리뷰 NIT 4: 실행 로그의 '한국 주식 분할: … 새 줄' 이 주식배당 줄을 '1.05:1 분할' 이 아니라 '주식배당 ×1.05' 로 적어요 (로그만 · 줄 · 영수증은 그대로)."""
+    rows, info = run(bundle([SEED_BY[(CEL, CEL_D)], SEED_BY[("028300", "2022-12-28")]]))
+    assert sorted(rows) == sorted([[CEL, CEL_D, 1.05], ["028300", "2022-12-28", SEED_BY[("028300", "2022-12-28")]["rec"][2]]])
+    assert _quiet.has("한국 주식 분할: 2건 (새로 2", "068270", "2024-12-27 주식배당 ×1.05", "028300", "2022-12-28 주식배당 ×1.0429778")
+    assert not _quiet.has("한국 주식 분할:", "1.05:1 분할")
 
 
 def next_prev(rows, info):
@@ -950,7 +972,7 @@ def _cleanup():
 
 
 BONUS = ["005380", "2026-10-15", 1.3, "bonus", "20260925000001", "fric", {"rule": "bonus"}]
-SDIV_LINE = "{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요."   # 12c Q1 = 질문 8a (Jack 의 "yes")
+SDIV_LINE = "{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요."   # 12c Q1 = 질문 8a 로 물은 줄 (아직 답 없음)
 
 
 @need_node
@@ -977,7 +999,7 @@ def test_an_sdiv_row_never_gets_the_split_or_bonus_line_and_gets_its_own_line():
               txt: [0.05, 0.0644504, 0.025, 0.0429778, 0.0516983, 0.1, 0.3, 0.6616554, 0.780175, 1, 2, 0.5].map(S.ratioText),
               sx: [0.05, 0.0644504, 0.025, 0.03552017938, 0.3, 0.5, 1.05 - 1, 1.0644504 - 1, 1.3 - 1, 0.00877193, 1].map(S.sdivText) };
     """, data)
-    assert got["line"] == SDIV_LINE                                                          # 실리는 줄 (질문 8a 그대로)
+    assert got["line"] == SDIV_LINE                                                          # 실리는 줄 (질문 8a 로 물은 그대로)
     fill = lambda **kw: SDIV_LINE.replace("{date}", kw["date"]).replace("{x}", kw["x"])  # noqa: E731
     assert got["cel"] == fill(date="2024년 12월 27일", x="0.05") and got["odd"] == fill(date="3월 26일", x="0.0644504")
     assert got["di"] == fill(date="3월 27일", x="0.025") and got["mm"] == fill(date="2016년 12월 28일", x="0.03552017938")
@@ -992,8 +1014,13 @@ def test_an_sdiv_row_never_gets_the_split_or_bonus_line_and_gets_its_own_line():
     assert got["sx"] == ["0.05", "0.0644504", "0.025", "0.03552017938", "0.3", "0.5", "0.05", "0.0644504", "0.3", "0.00877193", "1"]
     src = open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8").read()
     assert f'    sdiv: "{SDIV_LINE}",' in src
+
+
+def test_rec_sdiv_is_in_the_approved_record():
+    """기록 시트의 줄 rec.sdiv 는 승인 기록에 있고 기다리는 표에는 없어요. Jack 의 질문 8a 답이 오기 전에는 실패해요 (일부러 · #256 리뷰 B1: 승인 전에 승인을
+    적지 않아요). 머지할 때 줄을 기다리는 표에서 승인 기록으로 옮기면 (Jack 이 답한 날짜로) 지나요 — tests/copytrace.py 와 같은 이유로 빨개요."""
     assert f"| `rec.sdiv` | {SDIV_LINE} |" in open(os.path.join(ROOT, "docs", "tasks", "v18.3-approved-in-chat.md"), encoding="utf-8").read()
-    assert "| `rec.sdiv` |" not in open(os.path.join(ROOT, "docs", "tasks", "v18.3-new-strings-pending.md"), encoding="utf-8").read()   # 기다리는 표에서 빠졌어요
+    assert "| `rec.sdiv` |" not in open(os.path.join(ROOT, "docs", "tasks", "v18.3-new-strings-pending.md"), encoding="utf-8").read()
 
 
 @need_node

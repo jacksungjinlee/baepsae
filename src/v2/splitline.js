@@ -6,7 +6,8 @@
 // split; the company issues new shares). Every other row keeps rec.split (r > 1) or rec.merge (r < 1), as before.
 // 12c (2026-12-14, Jack 12-13 "12c yes, after b"): a Korean 주식배당 row ([code, 배당락 day, 1 + x], x = the filing's new shares per share)
 // is told apart the same way, by its receipt (kind "sdiv"), and never gets rec.split or rec.bonus (neither is true for a 주식배당). Its own
-// line is rec.sdiv (Jack, question 8a of the 12-14 update), with {x} the filing's 1주당 배당주식수 exactly as filed (sdivText, never rounded).
+// line is rec.sdiv (asked as question 8a of the 12-14 update; it ships only after Jack's yes), with {x} the filing's 1주당 배당주식수
+// exactly as filed (sdivText, never rounded).
 // Pure, no React and no Korean (the words are in src/copy/v2.js). Unit tests: tests/test_kr_bonus_on.py, tests/test_kr_sdiv.py (through Node).
 import { C, fill, recDate } from "./format.js";
 
@@ -47,7 +48,7 @@ export function sdivRows(data) {
   });
 }
 
-// A 주식배당's {x} exactly as filed (12c, question 8a: the line says "1주당 {x}주", so it must be the filing's number, not a rounding
+// A 주식배당's {x} exactly as filed (12c, the line asked as question 8a says "1주당 {x}주", so it must be the filing's number, not a rounding
 // of it): every decimal up to 12, no trailing zeros, so float noise in r − 1 never shows ("0.05", "0.025", "0.0644504", "0.3").
 // ratioText would write 41 of the 280 seed events rounded (0.0644504 as "0.0645").
 export const sdivText = (x) => Number(x).toLocaleString("ko-KR", { maximumFractionDigits: 12 });
