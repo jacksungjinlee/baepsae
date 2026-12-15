@@ -7,7 +7,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-15 KST — read this first)
 
-**CI test repair (branch `claude/test-hold-days`, 2026-12-15, #PRNUM; test only, no app, wording or gate change):** from the 12-15
+**CI test repair (branch `claude/test-hold-days`, 2026-12-15, #260; test only, no app, wording or gate change):** from the 12-15
 publish, `tests/test_kr_split_old_holdings.py::test_every_entry_of_the_repositorys_data_json` failed on `main` and on every PR: it
 read the published `splitsKr.nofile` and the stocks' `spNo` marks but not `splitsKr.hold`, which the app's `readHold` has joined to
 those days since #219's follow-up. 270660's new `bwait` day (2022-09-06, from #229's seed) is later than its `nofile` day (2021-07-28),
