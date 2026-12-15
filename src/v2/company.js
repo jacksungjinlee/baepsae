@@ -647,15 +647,17 @@ export function roePbrMap(s, group) {
   // co: the companies on the map for "{ind} {n}개 회사의 ROE와 PBR" (this company's other share class is the same company)
   return { pts: [...peers.map((p) => ({ ...p, mine: false })), { ...me, mine: true }], a, b, pos, n: n + 1, co: companyCount([...used, s]), range: [lo, hi] };
 }
-// say-why 46 (Jack, 2026-12-15, answer 9b): the map above is left out only because fewer than VALUE_MIN OTHER companies of the group have
-// both numbers the map uses (ROE and a PBR above 0, |ROE| <= 100%: roePbrMap's own peers), while the company has its own ROE and PBR
-// (without them the map is left out for another reason). Fewer listings means fewer companies too (two share classes of one company are
-// two listings), so "비교할 회사가 5곳이 안 돼" holds. Only for a Korean or US company in an industry group, never a 우선주 (no figures on
-// its page). -> true then (co.map.few where the map would be).
+// say-why 46 (Jack, 2026-12-15, answer 9b): the map above is left out because fewer than VALUE_MIN OTHER companies of the group have
+// both numbers (ROE and a PBR above 0), while the company has its own ROE and PBR (without them the map is left out for another
+// reason). No |ROE| cap here (#261 review B1): a peer the map leaves out only for its scale (|ROE| above 100%) is still a company with
+// both numbers, so where 5 or more have them the line would not be true (the map is then out with no line, as before; its wording waits
+// for Jack). The map's peers are a subset of these, so the line never shows with a map. Fewer listings means fewer companies too (two
+// share classes of one company are two listings), so "비교할 회사가 5곳이 안 돼" holds. Only for a Korean or US company in an industry
+// group, never a 우선주 (no figures on its page). -> true then (co.map.few where the map would be).
 export function roePbrMapFew(s, group) {
   if (!s || (s.cls !== "kr" && s.cls !== "us") || !hasGroup(s) || isPreferred(s)) return false;
   if (num(s.roe) == null || !(num(s.pbr) > 0)) return false;
-  const ok = (x) => x.t !== s.t && num(x.roe) != null && num(x.pbr) > 0 && Math.abs(num(x.roe)) <= 100;
+  const ok = (x) => x.t !== s.t && num(x.roe) != null && num(x.pbr) > 0;
   return (group || []).filter(ok).length < VALUE_MIN;
 }
 

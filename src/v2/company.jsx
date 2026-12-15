@@ -608,9 +608,6 @@ export function pageSaidRows(load, s) {
   for (const v of views) if (v.note && (TILE_SAYS[v.topic] || []).includes(v.noteUi)) ids.add(v.topic);
   return ids;
 }
-// say-why 48 (Jack, 2026-12-15, answer 9c): a company with no industry classification at all (data.json ind missing or empty) has no
-// 업종 안에서 ranking. Not for the catch-all groups (etc · other: the pipeline's "기타"), where "분류가 없어" may not be true.
-export const noIndOf = (s) => !!s && (s.cls === "kr" || s.cls === "us") && !(typeof s.ind === "string" && s.ind.length > 0);
 function Fit({ load, s, store, wide }) {
   const F = C.co.fit;
   const [open, setOpen] = useState(false);
@@ -664,8 +661,6 @@ function Fit({ load, s, store, wide }) {
           {/* say-why 48 (Jack, 2026-12-13): no 업종 안에서 switch because the industry group has fewer than 5 companies: why, in its place
               (not for a stock with no industry group at all, where the line would not be true) */}
           {ind.few && hasGroup(s) && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}
-          {/* say-why 48 (Jack, 2026-12-15, answer 9c): no switch because the company has no industry classification at all (noIndOf) */}
-          {ind.few && noIndOf(s) && !pref && F.noInd && <Note data-ui-v2="co-fit-no-ind" style={{ marginTop: 0 }}>{F.noInd}</Note>}
           <div style={{ marginTop: SPACE(2) }}>{RANK_CARDS.map((id) => <RankRow key={id} id={id} r={cm.get(id)} mine={mine.picked && mine.ids.includes(id)} basis />)}</div>
           {pref && <PrefFitNote s={s} />}
           <SmallFitNote s={s} co={co} rows={cur.rows} />

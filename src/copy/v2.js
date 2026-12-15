@@ -457,8 +457,6 @@ export const C = {
       // dash 는 say-why 35 의 점검 표(report.jsx DashNote)에도 같은 규칙으로 써요: Jack 의 표에서 23 · 35 · 52 는 한 줄이에요.
       dash: "자료가 없는 칸은 –로 표시했어요.",     // chat (2026-12-13)
       indFew: "같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지 않았어요.",     // chat (2026-12-13)
-      // say-why 48 (Jack, 2026-12-15, answer 9c): 업종 분류가 아예 없는 회사(data.json ind 가 없음)의 시트에서, indFew 와 같은 자리에
-      noInd: "업종 분류가 없어 업종 안 순위는 매기지 않았어요.",     // chat (Jack, 2026-12-15, answer 9c)
     },
     hold: {
       weight: "{name}의 {pct}",   // chat (2026-11-05: PR #36 「새 문구」 그대로) — 가진 종목일 때: 포트폴리오 이름과 지금 비중
@@ -621,8 +619,8 @@ export const C = {
       // say-why 46 (Jack, 2026-12-13): 이 회사의 ROE 가 같은 업종 회사들의 ROE 범위 밖이라 추세선과 비교하지 않을 때 (roePbrMap pos "out"),
       // below · above · near 문장 자리에 (작은 회색 줄)
       outWhy: "ROE가 같은 업종 회사들보다 너무 높거나 낮아 추세선과 비교하지 않았어요.",     // chat (2026-12-13)
-      // say-why 46 (Jack, 2026-12-15, answer 9b): 이 회사는 ROE 와 PBR 이 있는데, 같은 업종의 다른 회사 중 둘 다 있는 곳(|ROE| 100% 이하:
-      // 지도가 쓰는 회사)이 5곳이 안 돼 지도를 그리지 않을 때 (company.js roePbrMapFew), 지도 카드 자리에 제목과 함께
+      // say-why 46 (Jack, 2026-12-15, answer 9b): 이 회사는 ROE 와 PBR 이 있는데, 같은 업종의 다른 회사 중 둘 다 있는 곳이 5곳이 안 돼
+      // 지도를 그리지 않을 때 (company.js roePbrMapFew; ROE 범위로 빠진 회사도 셈에 넣어요), 지도 카드 자리에 제목과 함께
       few: "같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.",     // chat (Jack, 2026-12-15, answer 9b)
     },
     calc: {

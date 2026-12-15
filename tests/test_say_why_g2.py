@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
-"""say-why, batch G (Jack, 2026-12-15, his answers to the 12-14 question 9 b · c · e and the 12-15 questions 17, 18c and 19) — run in Node.
+"""say-why, batch G (Jack, 2026-12-15, his answers to the 12-14 question 9 b · e and the 12-15 questions 17, 18c and 19) — run in Node.
 
 Each line shows only where it is true, next to the thing it explains. Fixture data only (no stock or day of real data is needed):
 - 9 b (audit row 46): 가치 자세히, in the 업종 지도's place (its title kept): '같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.'
-  when fewer than 5 OTHER companies of the group have both numbers the map uses (ROE and a PBR above 0, |ROE| <= 100%) while the
-  company has its own ROE and PBR (company.js roePbrMapFew). Never with a map, never without the company's own numbers, never for a
-  우선주 or a company with no industry group.
-- 9 c (row 48): the 8-card sheet, where the 업종 안에서 switch would be: '업종 분류가 없어 업종 안 순위는 매기지 않았어요.' for a company
-  with no industry classification at all (company.jsx noIndOf). Not for the catch-all groups etc · other.
+  when fewer than 5 OTHER companies of the group have both numbers (ROE and a PBR above 0; a peer the map leaves out only for its
+  |ROE| above 100% still counts: #261 review B1) while the company has its own ROE and PBR (company.js roePbrMapFew). Never with a map,
+  never where 5 or more other companies have both numbers, never without the company's own numbers, never for a 우선주 or a company
+  with no industry group.
+- 9 c (row 48, '업종 분류가 없어 …') is not in this batch (#261 review B2: the app cannot tell a company with no classification from one
+  whose small group the pipeline dropped or whose Yahoo industry it does not map).
 - 9 e (row 23): the 내 기준 card's '자료가 없는 칸은 –로 표시했어요.' leaves out the rows 요약's tiles already explain in words
   (company.jsx pageSaidRows). The sheet keeps its own rule (it covers the tiles).
 - 18c · 19: the 가치 tile and tab: '순자산이 마이너스라 PBR을 계산하지 않았어요.' when there is no PBR because the equity is below zero:
@@ -34,11 +35,10 @@ MODS = {"E": "src/v2/engine.js", "K": "src/v2/company.js", "CO": "src/v2/company
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 # Jack, 2026-12-15, verbatim
 MAP = "같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요."
-NO_IND = "업종 분류가 없어 업종 안 순위는 매기지 않았어요."
 NEG = "순자산이 마이너스라 PBR을 계산하지 않았어요."
 INFRA = "인프라펀드와 금현물은 회사가 아니라서 PER·PBR이 없어요."
 DASH = "자료가 없는 칸은 –로 표시했어요."
-NEW = {("co", "map", "few"): MAP, ("co", "fit", "noInd"): NO_IND, ("co", "tiles", "pbrNeg"): NEG, ("co", "infraPbr"): INFRA}
+NEW = {("co", "map", "few"): MAP, ("co", "tiles", "pbrNeg"): NEG, ("co", "infraPbr"): INFRA}
 _B = {}
 
 
@@ -173,7 +173,10 @@ def test_the_map_few_line_9b_only_where_the_peers_are_too_few():
       out.helper = { four: pair(me, g(4)), five: pair(me, g(5)), farRoe: pair(me, g(4, [peer(8, 150)])), zeroPbr: pair(me, g(4, [peer(8, 8, 0)])),
         noPeerRoe: pair(me, g(4, [peer(8, null)])), meNoRoe: pair({ ...me, roe: null }, g(4)), meNoPbr: pair({ ...me, pbr: 0 }, g(4)),
         pref: K.roePbrMapFew({ ...me, t: 'X5' }, g(4)), etc: K.roePbrMapFew({ ...me, ind: 'etc' }, g(4)), fund: K.roePbrMapFew({ ...me, cls: 'bond' }, g(4)),
-        meFarRoe: pair({ ...me, roe: 150 }, g(4)) };""")
+        meFarRoe: pair({ ...me, roe: 150 }, g(4)),
+        // #261 review B1: 5 other companies with both numbers, one of them (or two) beyond the map's ±100% ROE: no map and no line
+        fiveOneFar: pair(me, g(4, [peer(8, 150)])), fiveTwoFar: pair(me, g(3, [peer(8, 150), peer(9, -220)])),
+        fourOneFar: pair(me, g(3, [peer(8, 150)])) };""")
     assert got["few"] == [1, 1, 1, 0, 1], got["few"]                 # the card with its title and the line, no map
     assert got["drawn"][:4] == [0, 0, 0, 1], got["drawn"]
     for k in ("noRoe", "noPbr", "usNoGroup", "usEtc"):
@@ -182,29 +185,14 @@ def test_the_map_few_line_9b_only_where_the_peers_are_too_few():
     small_ok(got["css"])
     h = got["helper"]
     assert h["four"] == [True, False] and h["five"] == [False, True]
-    # a peer the map cannot use (|ROE| above 100, PBR 0, no ROE) is not one to compare with
-    assert h["farRoe"] == [True, False] and h["zeroPbr"] == [True, False] and h["noPeerRoe"] == [True, False]
+    # a peer without both numbers (PBR 0, no ROE) is not one to compare with; a peer the map leaves out only for its |ROE| above 100%
+    # has both numbers, so it counts (#261 review B1): with 4 + that one there are 5, so no line (and no map: its wording waits for Jack)
+    assert h["farRoe"] == [False, False] and h["zeroPbr"] == [True, False] and h["noPeerRoe"] == [True, False]
+    assert h["fiveOneFar"] == [False, False] and h["fiveTwoFar"] == [False, False]
+    assert h["fourOneFar"] == [True, False]                          # 4 with both numbers, one of them far: fewer than 5, the line
     assert h["meNoRoe"] == [False, False] and h["meNoPbr"] == [False, False]
     assert h["pref"] is False and h["etc"] is False and h["fund"] is False
     assert h["meFarRoe"] == [True, False]                            # the company's own ROE does not matter for the count
-
-
-def test_the_no_industry_line_9c_only_without_any_classification():
-    got = run("""
-      const S = (t) => DATA0.stocks.find((x) => x.t === t);
-      const us = { ...S('AAPL') }; delete us.ind;
-      out = { noInd: [CO.noIndOf(us), CO.noIndOf({ ...us, ind: '' }), CO.noIndOf({ ...us, ind: 'etc' }), CO.noIndOf({ ...us, ind: 'other' }),
-                      CO.noIndOf(S('AAPL')), CO.noIndOf(S('005930')), CO.noIndOf({ cls: 'bond', t: '114260' }), CO.noIndOf(null)],
-        few: K.cardRanks(us, DATA0.stocks, 'ind').few === true, hasGroup: E.hasGroup(us) };""")
-    assert got["noInd"] == [True, True, False, False, False, False, False, False], got["noInd"]
-    assert got["few"] and got["hasGroup"] is False                   # the sheet has no 업종 안에서 switch there: the line takes its place
-    fit = read("src/v2/company.jsx").split("function Fit(", 1)[1].split("\n}\n", 1)[0]
-    few = '{ind.few && hasGroup(s) && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}'
-    line = '{ind.few && noIndOf(s) && !pref && F.noInd && <Note data-ui-v2="co-fit-no-ind" style={{ marginTop: 0 }}>{F.noInd}</Note>}'
-    sheet = fit.split("<BottomSheet", 1)[1]
-    assert sheet.count(line) == 1 and fit.count("F.noInd") == 2
-    i, j, k = sheet.index(few), sheet.index(line), sheet.index("RANK_CARDS.map(")
-    assert i < j < k and sheet[i + len(few):j].strip().startswith("{/*")      # right after the few line, before the rows
 
 
 def test_the_negative_equity_line_18c_19():
@@ -257,6 +245,10 @@ def test_the_card_dash_line_leaves_out_rows_the_tiles_explain_9e():
         ok: one(LOAD('005930'), '005930') };
       // a dividend per share not found (row 17's tile line): the 배당 row is explained by it
       out.dps = one(LOAD('005930', (s) => { s.dps = null; s.dps3a = [null, 361, 361]; s.dyt = null; s.dy = null; }), '005930');
+      // a hidden yield the pipeline marked (dvLine 4: the 배당 tile's own hidden-yield line): the 배당 row is explained by it (#261 review N1)
+      { const hid = (s) => { s.dps = null; s.dps3a = [null, null, null]; s.dps3 = [null, null, null]; delete s.dyt; s.dvLine = 4; };
+        out.hid = one(LOAD('005930', hid), '005930'); const html = page(LOAD('005930', hid), '005930');
+        out.hidTile = [ui(html, 'div-missing-hidden'), count(html, C2.co.div.missingHidden)]; }
       // no statements at all: the rows made from statements, never 낮은 변동성 · 추세 · 규모
       out.noStmt = [...CO.pageSaidRows(LOAD('0011T0', (s) => { s.fy = null; }, (o) => { o.fy = null; }), DATA0.stocks.find((x) => x.t === '0011T0'))].sort();
       { const L = mk(DATA0, CORP0); const seen = new Set();
@@ -269,6 +261,9 @@ def test_the_card_dash_line_leaves_out_rows_the_tiles_explain_9e():
     assert got["usNeg"]["blank"] == ["value"] and got["usNeg"]["page"] == ["value"] and got["usNeg"]["card"] == 0
     assert got["ok"]["blank"] == [] and got["ok"]["card"] == 0
     assert "div" in got["dps"]["blank"] and "div" in got["dps"]["page"] and got["dps"]["card"] == 0, got["dps"]
+    assert got["hidTile"][0] == 1 and got["hidTile"][1] >= 1, got["hidTile"]            # the tile says why the yield is hidden
+    assert "div" in got["hid"]["blank"] and "div" in got["hid"]["page"] and got["hid"]["card"] == 0, got["hid"]
+    assert got["hid"]["sheet"] is True                               # the sheet keeps its own rule (it covers the tiles)
     assert got["noStmt"] == ["div", "growth", "profit", "stable", "value"], got["noStmt"]
     assert set(got["seen"]) <= {"value", "div", "growth", "profit", "stable"}, got["seen"]
 
