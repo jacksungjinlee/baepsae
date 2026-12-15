@@ -7,6 +7,14 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-15 KST — read this first)
 
+**Jack's answers of 12-15 (design chat, relayed by Jack; every Korean line in it approved verbatim):** yes as recommended to 1 (#224's
+removal test edits: only that stock's tests, each named under 안전 규칙 변경), 3 (#235), 6 (156100 2020 off the left-out list), 9 (say-why
+a–k), 11, 14 (#254) and 15 (c: a line per tile only). With a condition or a line: 2 (split checks stay at 50 calls a run: at 75 a broken
+DART reader would stop nearly every publish (23 of 23 simulated runs) instead of 8 of 37, so 75 itself makes a stop likelier; #239 closed),
+5 (new left-out line), 7 (#244: three skips with lines), 10 (#249: if the 배당 tab's old line only becomes less precise, the follow-up merges
+before Wed 12-16 21:00 KST), 17, 18c and 19 (negative-equity PBR line), 20 (주식배당: whole shares only, two lines; switch on once built).
+Facts or wording first: 4 (나노 2018), 12 (ETF risk line: take the wrong line off now), 13, 16 (#255: before → after to Jack), 18a/b.
+v17.6 3c (lock `main`) waits for Jack's clicks: the session's GitHub access refused to create the ruleset (2026-12-15).
 **CI test repair (branch `claude/test-hold-days`, 2026-12-15, #260; test only, no app, wording or gate change):** from the 12-15
 publish, `tests/test_kr_split_old_holdings.py::test_every_entry_of_the_repositorys_data_json` failed with `main`'s code and on every PR
 (main's last CI run, before the publish, was green). It read the published `splitsKr.nofile` and the stocks' `spNo` marks but not
@@ -26,6 +34,70 @@ out) is no.**
 
 **Say-why batch G (branch `claude/v2-saywhy-g2`, 2026-12-15, #261; `src/v2` + copy + tests + docs, Jack's approved lines of 12-15 only, no gate or pipeline change; live once merged):** answers 9 b, 9 c, 9 e (to the 12-14 questions), 17, 18c and 19. (1) 가치 tile and tab: 「순자산이 마이너스라 PBR을 계산하지 않았어요.」 when there is no PBR because the equity is below zero (company.js pbrNegOf: Korean, corp.json eq below 0 and the latest 자본잠식 check below the capital, 3 pages on the 12-14 data, DART Q3 confirms all three; US, Yahoo's latest-quarter common equity qeq below 0, 46 pages). 부분 자본잠식 keeps its PBR (2.0 hides no PBR the data has). Known gaps with no line: 412540, 084850, 017040, 365590 (latest quarter negative on DART but not in our data), 036420 and 284620 (owners' equity negative, total equity positive), 9 US pages with positive equity and no PBR. (2) 가치 자세히: the 업종 지도 card keeps its title with 「같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.」 when fewer than 5 other companies have both numbers (company.js roePbrMapFew: 42 pages). (3) The 8-card sheet: 「업종 분류가 없어 업종 안 순위는 매기지 않았어요.」 for a company with no industry classification (company.jsx noIndOf: 15 US pages). (4) 두 종목 비교: "–" with 「인프라펀드와 금현물은 회사가 아니라서 PER·PBR이 없어요.」 for a held 088980, 415640 or 04020000 only (fcur.js INFRA_GOLD; 094800 맵스리얼티 keeps 자료가 없어요). (5) The 내 기준 card's dash line leaves out rows the tiles above explain (company.jsx pageSaidRows: 191 → 39 cards; the sheet keeps its rule). 15c/15d: already as Jack asked (one line per tile; 국고채 3년's line on 홈 and 시장), no change. **Not in this PR:** question 12 (the ETF risk line stays as it is until Jack answers: removing it would leave 점검's partial 2022 figure with nothing saying so), 9 f, 15e, 18a/b, the US growth mark, #255. **Next:** after the merge, check 068240 and AAL (가치 tile and tab), 011200 가치 자세히, APP's 8-card sheet.
 
+**#182 switch-on: repaired Korean price histories, with a line on screen (#224, merged 2026-12-15;
+Jack said yes on 2026-12-13 to his two lines, the test that pins the switch ON and the rollback plan; live from the first daily run
+that publishes after the merge):** `fetch_data.py` `KR_PX_REPAIR_ON = True`. The stocks the table repairs
+(on the 12-08 publish 10 stocks, 11 events: 110790's event has left the three-year window, and 009310 was carried on an earlier
+close that day, so it is repaired when its own close comes back; list in the #182 paragraph below) leave `krSeries.jump`, so their beta, volatility, 52주 and the other series numbers come
+back, built on the corrected history. Every repaired stock now carries a screen mark: data.json and corp.json `pxAdj` = [[first bar on
+the new basis, kind]…] and `pxAdjF` = the fields whose window holds a repaired bar (`kr_px_adj_marks` · `mark_px_adj`, right after the
+record, only for a series really repaired today). No repaired number ships without a mark (review S3): a stock whose mark can't be
+built is not repaired (hidden with the pxBad line as before); if marking fails after the loop, every repaired stock is marked with
+every field, and a stock still unmarkable has those numbers blanked, all with loud logs (`px_adj_mark_step`). Backup days (`kr_own_close_step`): a carried or reused stock keeps its marks, and its
+`krSeries.adj.fix` entries are copied from the previous publish with `pxd` (the day they were computed on); entries of stocks no longer
+published are dropped. **The line** (Jack's wording, 2026-12-13; `docs/tasks/v18.3-approved-in-chat.md` `co.pxAdj.share` · `co.pxAdj.bonus`):
+share events "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주 기준으로 다시 계산했어요." and 무상증자 "{date}에 무상증자가 있어 그 전 주가는
+지금 1주 기준으로 다시 계산했어요." ({date} as every past date: "8월 28일" this year, "2025년 3월 6일" before). One line per kind,
+the latest date of that kind (012170's two 감자 → one line, 2026-08-28), two lines when a stock has both kinds. Where: 2.0's company
+page header under the 52주 bar (`PxAdjNote`, all tabs) and 두 종목 비교 under 연 변동성 (or the beta band); 예전 뱁새's 기업분석 under
+the β line, 기업 비교 (card and table) and the 종목 고르기 row under the 52주 block. Only when one of the stock's repaired numbers is
+actually on that screen (`src/repair.js` `pxAdjShows`); Korean screens only. **Everywhere else the repaired numbers read "–"**, exactly
+like a pxBad stock (review B1; `src/repair.js` `pxAdjHold` at load, `pxAdjFull` / `pxAdjRowFull` on the line screens). **Pin:** `tests/test_kr_px_repair.py::test_switch_is_on_with_jacks_two_lines` (replaces the OFF pin; Jack's yes, 2026-12-13)
+checks the switch is ON and that both apps carry his two approved lines word for word (`src/copy/v2.js` `co.pxAdj`, the old app's
+`FIX_PX_ADJ_*` in `src/fixnote.jsx`, the rows in `docs/tasks/v18.3-approved-in-chat.md`). **Gate:** the warn-only row
+"국내 과거 주가 병합 보정 (krSeries.adj · 경고만)" now also checks the marks against the record and corp.json against data.json
+(`px_adj_mark_problems`) and the `pxd` shape; no FAIL row changed. **Rollback (RUNBOOK "Repairing the broken histories" § Revert or fix forward; Jack, 2026-12-13: "fixing forward after the first
+publish is fine, but only if the fix lands the same KST day. If the site shows wrong prices and you can't fix it that day, revert as
+usual."):** until the first switched-on publish lands (the first daily run after the merge that publishes; data.json on `data` has no
+`pxAdj` mark before it), a one-PR revert is the normal CLAUDE.md revert and is safe, once no daily run started from #224's code is
+still in progress (such a run can publish switched-on data after the revert merges). A change reaches the site only at the next
+successful publish: after merging a fix, a removal or a revert, the session starts a manual run (`dart=cache`). On a primary-source
+day (`pxSrc.px` `listing`) that run publishes the same KST day. On a backup day (`daum+yahoo`) a same-date run publishes only if it
+confirms more closes, which can't be counted on, so the wrong prices stay until the next new-date publish (normally the next
+morning), whatever path is taken; Jack's same-day condition can't be met then, and he is told right away. One cap for every removal
+from the table: **at most 7 − K stocks per successful publish** (`PX_BAD_NEW_FAIL` fails at 10 stocks new to `krSeries.jump`
+against the last successful publish; 7 leaves room for a normal day's 0–2; a held or failed run doesn't move that baseline; a KST
+day can have two publishes). K = removed stocks the last successful publish hasn't counted yet (still carried in `pxSrc.own`, or
+left out after 5 trading days unconfirmed): each turns up as new when its own close comes back, maybe with the next batch. A dry
+run shows the real margin only after merging `main` into the branch or with `prev_ref` = `data`. Fix forward only when it lands the
+same KST day: a code fix, or taking the wrong stocks off the table inside the cap. If the site shows wrong prices and the fix can't
+land that day, "revert as usual" is done without tripping a safety check: take the affected stocks off the table right away, inside
+the cap. More wrong than the cap allows takes more than one publish, so that part of Jack's same-day condition can't be met; it goes
+to Jack. They go back to blanked numbers with the existing pxBad line, with no code revert and no gate change, except a stock
+carried or reused on a backup day (`PX_SRC_FB`, for up to 5 trading days), which keeps its repaired numbers and its line until its
+own close comes back (likely: the KONEX stocks 227420 · 311060 · 331660 and 009310, carried on the 12-08 publish): after the
+removal's publish, check `pxSrc.own` for the removed stocks and tell Jack. Tell Jack right away. The staged plan is the only way out
+of the feature after the first publish: at most 7 − K off per successful publish until the table is empty, then wait for a
+successful publish in which no stock in data.json on `data` carries `pxAdj`, and only then switch off and revert the code (app and
+pipeline), because `main`'s app ignores `pxAdj` and `main`'s `KR_OWN_KEYS` lacks it. A one-step code revert after the first publish
+would stop every publish (`PX_BAD_NEW_FAIL`, against the last successful publish) and meanwhile show the switched-on files' repaired
+numbers with no line on `main`'s app. An app-only revert also shows the repaired numbers everywhere with no line, so it is Jack's
+call. **The tests a removal changes: Jack said yes on 2026-12-15 (design chat, relayed by Jack): "Yes. Change only that stock's tests, and list each one by name under 안전 규칙 변경."** every removal fails `test_table_entries_are_well_formed` (the count line), the removed entry's
+`test_each_table_entry_fits_the_real_naver_bars` case, `test_record_when_off` and `test_record_when_on_and_loud_skips`; some stocks
+also fail `test_known_values`, `test_one_stocks_repair_error_rehides_only_that_stock`, `test_a_repair_whose_mark_cannot_be_made_is_not_done`
+or `test_konex_limit_is_used` (which stock fails which: RUNBOOK); switching off fails `test_switch_is_on_with_jacks_two_lines`. The
+question: "When a repaired stock shows wrong prices and comes off the repair table (or the switch goes off), may these test lines
+change in the same PR, without asking you first: the removed entry's own fit and value checks, the table's entry and stock counts,
+and the switch pin? The other tests that use these stocks keep every check by using their own copy of the original entries." Under a
+yes, only those lines change (and the five other tests get a test-local copy of the original entries, passed as `table=`), each
+named under 안전 규칙 변경; the tests are never restructured. On a no, every removal waits for Jack's yes, and the wrong prices stay
+until he answers. 003060 and 007460 (two 에이프로젠 companies, the same 15:1 merge, re-listed 2026-05-08) likely come off together.
+Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
+`tests/test_kr_px_repair_app.py` (new, both apps) and smoke_app `scene_px_adj` ("고친주가": a planted mark when the day's data has none,
+no stock named). **Not covered (no approved wording), so the repaired numbers read "–" there:** 2.0 홈, 내 기준으로 찾기, 종목 순위, 포트폴리오 risk,
+만들기 pick cards, the 추세 · 저변동 기준, 매수 계획; old-app 시장 지도, screener, collapsed 종목 고르기 rows, 내 포트폴리오 진단 σ · β; the
+English 종목 고르기 row. Old-app 기업분석 and 기업 비교 in English mode keep the numbers with the Korean line (as for pxBad). **Next:** after the first
+switched-on publish, check the run log's repair and mark lines and 012170 · 003060 on both apps (line, date, numbers), the same KST day.
 **원/달러 day change (the 12-15 update's question 14; branch `claude/v2-fx-day`, 2026-12-14, #254, merged 2026-12-15 on Jack's
 yes of 12-15; 2.0 screens + tests + docs, no new wording, no gate change; live once merged):** (a) the 원/달러 tile (시장
 and 홈's 시장 한눈에) shows today's change like the index tiles: data.json `fx` ÷ macro.json `fxHist`'s previous row − 1, only when `fx` is
@@ -878,7 +950,7 @@ they move by up to 3 (SPY `lz` 97 → 99, QQQ `vz` 77 → 79, 088980 unchanged).
 it warns: about 2,000 cells differ). No screen text. **Answered by Jack 11-27 (answer 12) and built in #203 (paragraph "ETF and fund PBR" above):** a US fund's 가치 score
 came from Yahoo's meaningless fund PBR (SOXX · TLT 100, used by the old app's 성향 card), and its PBR reached the old app's 종목 고르기 card
 and 2.0's 두 종목 비교; both are now blank for every fund, with Jack's line. RUNBOOK § Factor scores.
-**#182 (Korean price-history repair, Track 1 item 4), 2026-11-24 — built, switch OFF:** `fetch_data.py` `KR_PX_REPAIRS` · `kr_px_repair`
+**#182 (Korean price-history repair, Track 1 item 4), 2026-11-24 — built, switch OFF (switched on by #224 on Jack's yes of 2026-12-13: paragraph at the top of § 0):** `fetch_data.py` `KR_PX_REPAIRS` · `kr_px_repair`
 rescale the bars before 13 old share events Naver never rescaled (12 of the 20 stocks in `krSeries.jump` on the 11-21 publish: 001465,
 003060, 007460, 009310, 012170 ×2, 012210, 110790, 227420, 311060, 331660, 425040, 472850), each factor confirmed by two sources
 (listed shares or the KRX 기준가, and Yahoo's split record). Repaired stocks leave `krSeries.jump`, so #128 stops blanking them. Every

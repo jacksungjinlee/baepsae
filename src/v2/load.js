@@ -11,7 +11,7 @@ import { R2022 } from "./y2022.js";
 import { setEpsBasis } from "./fix.js";
 import { setNofile } from "./spheld.js";
 import { C, mdText } from "./format.js";
-import { fcurTotStrip } from "../repair.js";
+import { fcurTotStrip, pxAdjHold, pxAdjMarked, pxAdjReadable, pxAdjLines } from "../repair.js";
 import { fundBookOff } from "./fcur.js";
 
 // publishedAt must be a time we can read: without it we cannot tell whether the data is fresh, so the file is refused
@@ -408,6 +408,29 @@ export function resolveLoad({ data, corp, macro }, now, opts = {}) {
   if (fundOff.length && !opts.preview) {
     console.warn(`[v2] PBR and value score (vz) dropped from ${fundOff.length} fund rows (a fund has no book value; the pipeline blanks `
       + `them since the fundPb record, so this file was published before it): ${fundOff.slice(0, 30).join(", ")}${fundOff.length > 30 ? ` and ${fundOff.length - 30} more` : ""}`);
+  }
+  // #224 review round 1, B1 (2026-12-08): a Korean stock whose price history 뱁새 repaired for an old share-count event (data.json pxAdj,
+  // else its corp.json mark, as the line reads it) shows its repaired numbers only where its line is said: its company page (company.js
+  // findCompany) and 두 종목 비교 (compare.jsx). Every other screen reads it as it read it while it was marked pxBad: those fields blank,
+  // out of the 추세 · 저변동 lists, the ranks and the risk sums (src/repair.js pxAdjHold). A stock whose line cannot be said (a mark that
+  // cannot be read, or no approved words for its kind) keeps nothing aside, and its corp.json numbers go too: they show nowhere.
+  if (Array.isArray(d.stocks) && Array.isArray(c.companies)) {
+    const coT = new Map(c.companies.map((x) => [x && x.t, x]));
+    const markOf = (s) => (pxAdjMarked(s) ? s : pxAdjMarked(coT.get(s.t)) ? coT.get(s.t) : null);
+    const words = C.co.pxAdj || {};
+    const say = (s, m) => s.cls === "kr" && pxAdjReadable(m)
+      && pxAdjLines(m).every(({ kind }) => typeof words[kind] === "string" && words[kind].trim() !== "");
+    const h = pxAdjHold(d.stocks, say, markOf);
+    const kept = new Set(h.kept);
+    const coHeld = pxAdjHold(c.companies.filter((x) => x && !kept.has(x.t))).held;
+    const none = [...new Set([...h.held.filter((t) => !kept.has(t)), ...coHeld])];
+    if ((h.held.length || none.length) && !opts.preview) {
+      console.warn(`[v2] ${h.held.length} stocks rest on a price history the app repaired (data.json pxAdj · corp.json): their repaired numbers `
+        + `show only on their company page and in the two-stock compare, with the line (${h.kept.length} of them); every other screen reads `
+        + `them blank, as before the repair: ${h.held.slice(0, 30).join(", ")}`
+        + (none.length ? `. ${none.length} of them can't have the line said (a mark that can't be read, or no approved words), so their `
+          + `repaired numbers show nowhere: ${none.slice(0, 30).join(", ")}` : ""));
+    }
   }
   // v19.1b: data.json with divCheck carries the exact dividend fields and the beta error band (engine.setDataShape). The
   // whole app reads this one file one way; a file without it keeps the earlier behaviour. The console line with the

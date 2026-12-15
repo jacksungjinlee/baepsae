@@ -8,6 +8,8 @@
 //   (compareCells): 내 기준 · 업종 (+ 새 업종) · 주가 변동 (지난 1년) · 코스피 1% → (the β band, US against S&P 500; 자료가 없어요
 //   when unreliable) · PBR · 배당수익률 (verified only) · 오늘 주가가 가정하는 성장 (impliedGrowth: its number and edge lines) ·
 //   재무 경고 신호 ("확인한" rules). A number the data blanked reads "–" with the same approved line the company page puts there.
+//   A 주가 변동 · 코스피 1% → number built on a price history 뱁새 repaired (data.json pxAdj, #182 switch-on) carries the company
+//   page's line under it, once in that stock's column.
 //   A held US ETF or fund has no PBR: "–" with Jack's line co.fundPbr (2026-11-27), once per table (oneFundLine).
 //   A held listed infrastructure fund or KRX 금현물 (088980 · 415640 · 04020000) the same way with Jack's line co.infraPbr (2026-12-15).
 //   Under the table the approved β note.
@@ -29,12 +31,13 @@ import { criteriaPct } from "./fitpct.js";
 import { riskBandText, riskBandNote, timesText, yieldText, usOf, priceMd } from "./cofmt.js";
 import { subjectParticle } from "./track.js";
 import { stmtNotWonFor, unitHeldFor, pxBadFor, pxBadHidesFor, noStmtFor, fixNotesHidden, epsLineKind, epsBasisCardGone } from "./fix.js";
-import { pxBadText, pxBadOneText, unitChkText, stmtCurText, fcurNoteText, fcurTotNoteText, prefText, prefFitText, epsFixText, fundPbrText } from "./fixnote.jsx";
+import { pxBadText, pxBadOneText, unitChkText, stmtCurText, fcurNoteText, fcurTotNoteText, prefText, prefFitText, epsFixText, fundPbrText, pxAdjTexts } from "./fixnote.jsx";
 import { fcurBlankOf, fcurDyBlank, fcurTotOf, pbrZeroOf, fgnBlank, fgnKindOf, FGN_LINE_KEYS, fundPbrOf, infraPbrOf } from "./fcur.js";
 import { IndBar, pctText, addWarnView } from "./editparts.jsx";
 import { indText, listDate } from "./finder.jsx";
 import * as E from "./edit.js";
 import * as F from "./find.js";
+import { pxAdjFull } from "../repair.js";
 
 const DASH = "–";                                      // "–": a blank number, as everywhere in 2.0 (never 0)
 const rateText = (g) => (g < 0 ? "−" : "") + p1(Math.abs(g));     // the company page's first-year rate (cotabs.jsx)
@@ -84,8 +87,12 @@ export function compareCells(s, co, ctx) {
     return out;
   }
   // 주가 변동 (지난 1년): vol, "연 변동성 {x}%"; blanked for a broken price history -> the company page's line
+  // #182 switch-on (2026-12-08): a number built on a history 뱁새 repaired for an old share-count event carries the company page's line
+  // (fixnote.jsx pxAdjTexts) under it, once in this stock's column: the 주가 변동 cell, else the 코스피 1% → cell when only the band shows
+  const adj = (k) => pxAdjTexts(s, co, [k], ctx.today).map((x) => x.text).join(" ") || null;
   const v = num(s.vol);
-  out.vol = v != null ? cell(fill(C.rank.num.vol, { x: p1(v) }), null, { vol: v })
+  const volAdj = v != null ? adj("vol") : null;
+  out.vol = v != null ? cell(fill(C.rank.num.vol, { x: p1(v) }), volAdj, volAdj ? { vol: v, adj: "1" } : { vol: v })
     : cell(DASH, pxBadHidesFor(s, co, "vol") ? pxBadText(s, co) || pxBadOneText(s, co, "vol") : null, { vol: "" });
   // 코스피 1% →: the β band (riskTile, v19.3 Part O); a broken price history -> "–" with its line; no band -> 자료가 없어요
   if (pxBadFor(s, co)) out.beta = cell(DASH, pxBadOneText(s, co, "beta") || pxBadText(s, co), { band: "pxbad" });
@@ -93,7 +100,8 @@ export function compareCells(s, co, ctx) {
     const r = riskTile(s);
     // the whole tile text (a US stock under "코스피 1% →") is long for a narrow column: the small type, as the edge lines
     const whole = !(ctx.betaShort && r.band && shortBeta(r.band));
-    out.beta = r.band ? cell(betaText(s, r, !!ctx.betaShort), null, { lo: r.band.lo, hi: r.band.hi, one: r.band.one ? "1" : "", ...(whole ? { long: "1" } : {}) })
+    const betaAdj = r.band && !volAdj ? adj("beta") : null;
+    out.beta = r.band ? cell(betaText(s, r, !!ctx.betaShort), betaAdj, { lo: r.band.lo, hi: r.band.hi, one: r.band.one ? "1" : "", ...(whole ? { long: "1" } : {}), ...(betaAdj ? { adj: "1" } : {}) })
       : cell(C.co.tiles.na, null, { band: "" });
   }
   // PBR: the company page's order of blanks (Tiles: statements not in won or the unit check; then the US lines); else the PBR
@@ -256,13 +264,17 @@ export function Compare({ deck, draft, load, pad, candT, holdT, setHoldT, xOf, o
   const bothUs = !!hs && usOf(hs) && usOf(cand);
   const betaLabel = bothUs ? C.cmp.rows.betaUs : C.cmp.rows.beta;
   const sameBench = (s) => !!s && (bothUs || !usOf(s));
-  const A = compareCells(hs, hs ? load.coByT.get(h.t) || null : null, { ...ctxBase, groups: null, row: h, betaShort: sameBench(hs) });
-  const B = compareCells(cand, load.coByT.get(cand.t) || null, { ...ctxBase, groups, row: null, betaShort: sameBench(cand) });
+  // #224 review B1 (2026-12-08): the cells say the repaired-history line under a repaired number (compareCells adj), so they read a stock whose
+  // price history 뱁새 repaired with its repaired numbers back (repair.js pxAdjFull; load.js took them out for every other screen). The rest
+  // of this screen (the 내 기준 %, the swap and its bar) reads the stocks as every list does.
+  const hsV = pxAdjFull(hs), candV = pxAdjFull(cand);
+  const A = compareCells(hsV, hs ? load.coByT.get(h.t) || null : null, { ...ctxBase, groups: null, row: h, betaShort: sameBench(hs) });
+  const B = compareCells(candV, load.coByT.get(cand.t) || null, { ...ctxBase, groups, row: null, betaShort: sameBench(cand) });
   oneFundLine(A, B);
   const vd = F.verdictOf({ pct: A.fit.data.pct === "" ? null : A.fit.data.pct, vol: A.vol.data.vol === "" ? null : A.vol.data.vol },
     { pct: B.fit.data.pct === "" ? null : B.fit.data.pct, vol: B.vol.data.vol === "" ? null : B.vol.data.vol });
   const verdict = verdictText(vd.kind, cand.nk);
-  const bandShown = [hs, cand].map((s) => (s && !pxBadFor(s, load.coByT.get(s.t) || null) ? riskTile(s) : null)).filter((r) => r && r.band);
+  const bandShown = [hsV, candV].map((s) => (s && !pxBadFor(s, load.coByT.get(s.t) || null) ? riskTile(s) : null)).filter((r) => r && r.band);
   const betaNote = bandShown.length ? (bandShown.some((r) => !r.band.one) ? C.co.risk.bandNote : riskBandNote(bandShown[0])) : null;
   // after the swap: the bar, its line and the note's targets all come from the edited list as the swap leaves it on 종목 바꾸기,
   // with or without shares (edit.swapView: swapDraft on the draft as it stands; with shares that is what waits after 팔고 빼기,
