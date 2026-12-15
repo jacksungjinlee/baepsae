@@ -111,12 +111,14 @@ def test_held_line_only_where_every_entry_of_the_one_day_is_held():
       manual: why('099910', { hold: [['099910', '2026-03-02', 'manual']] }),
       mark: why('099910', { hold: [] }, { stock: kr('099910', { spNo: '2026-03-02' }) }),
       reset: why('099910', { hold: [['099910', '2026-03-02', 'reset']] }),
+      // the same day also has an entry the held line can't speak for (review 12-15 S2): every entry must be held
+      heldWait: why('099910', { hold: [['099910', '2024-04-16', 'bheld'], ['099910', '2024-04-16', 'wait']] }),
     };
     """)
     assert out["bheld"] == {"k": "held", "day": "2024-04-16"}
     assert out["held"] == {"k": "held", "day": "2026-03-02"}
     # anything else on one day keeps #213's co.spNo (decisions A, C, D of the session lead, 2026-12-15)
-    for k in ("mixed", "wait", "bwait", "dq", "out", "bout", "nofile", "odd", "manual", "mark", "reset"):
+    for k in ("mixed", "wait", "bwait", "dq", "out", "bout", "nofile", "odd", "manual", "mark", "reset", "heldWait"):
         assert out[k] is None, (k, out[k])
 
 
@@ -168,6 +170,8 @@ def test_a_reset_only_day_is_not_counted_and_takes_the_long_form_away():
       resetReset: why('099930', { hold: [['099930', '2025-05-02', 'reset'], ['099930', '2026-04-01', 'reset']] }),
       twoAndReset: why('099930', { hold: [['099930', '2024-05-02', 'wait'], ['099930', '2025-05-02', 'wait'], ['099930', '2026-04-01', 'reset']] }),
       resetAndBwait: why('099930', { hold: [['099930', '2026-04-01', 'reset'], ['099930', '2026-04-05', 'bwait']] }),   // one event
+      // a reset day that also has a wait (one event) still counts; with a later wait that is two days (review 12-15 N2)
+      resetWaitAndWait: why('099930', { hold: [['099930', '2025-05-02', 'reset'], ['099930', '2025-05-05', 'wait'], ['099930', '2026-04-01', 'wait']] }),
     };
     """)
     assert out["waitReset"] is None                                  # one counted day of kind wait: co.spNo
@@ -175,6 +179,7 @@ def test_a_reset_only_day_is_not_counted_and_takes_the_long_form_away():
     assert out["resetReset"] is None
     assert out["twoAndReset"] == {"k": "two", "until": False}        # reset can end without a confirmation
     assert out["resetAndBwait"] is None                              # the day has a bwait too: counted, one day of kind bwait
+    assert out["resetWaitAndWait"] == {"k": "two", "until": False}  # counted; the reset in the first event makes it short
 
 
 def test_other_share_class_spin_off_line_is_short_and_own_odd_or_manual_keeps_spno():

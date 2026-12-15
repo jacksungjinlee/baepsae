@@ -3831,8 +3831,12 @@ def scene_sp_why(R, files, width, dark=False):
         card.wait_for(state="visible")
         for t in SW_WANT:
             line_of(card.locator(f'[data-home-holding="{t}"]'), t, "홈", "home")
+        # 넣은 포트폴리오의 홈 카드도 같은 줄 (countCtx 로 읽어요 · 리뷰 12-15 N1)
+        imp_card = page.locator('[data-ui-v2="home-held"][data-deck-id="dwhyi"]')
+        imp_card.wait_for(state="visible")
+        line_of(imp_card.locator('[data-home-holding="000270"]'), "000270", "홈 넣은 포트폴리오", "home-imported")
         done("홈")
-    R.check(page, S, "홈 가진 종목: 같은 줄", home)
+    R.check(page, S, "홈 가진 종목: 같은 줄 (만든 · 넣은 포트폴리오)", home)
 
     def company():
         for t in ("000270", "375500"):
