@@ -15,8 +15,8 @@ import { writeStore } from "./store.js";
 import { withRemoval, sellAllQty } from "./edit.js";
 import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
-import { splitsFor } from "./lots.js";
-import { bonusRows, sdivRows, splitLine } from "./splitline.js";
+import { splitsFor, sdivsFor } from "./lots.js";
+import { bonusRows, splitLine, sdivLine } from "./splitline.js";
 import { spSaleOver } from "./spheld.js";
 import { SpDash } from "./fixnote.jsx";
 import {
@@ -97,9 +97,10 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
   // #205 (Jack, 2026-12-03, answer 8): a 무상증자 row of data.json splits is told by its receipt (splitsKr.rows, kind "bonus") and
   // gets its own line (splitline.js); every other split keeps the split or merge line
   const bonus = useMemo(() => bonusRows(load && load.status === "ok" ? load.data : null), [load]);
-  // 12c (2026-12-14): a 주식배당 row, told by its receipt (kind "sdiv"), never gets the split or 무상증자 line; it gets rec.sdiv (the line asked as question 8a; ships only after Jack's yes)
-  const sdiv = useMemo(() => sdivRows(load && load.status === "ok" ? load.data : null), [load]);
-  const splitNotes = splits.map((s) => [s, splitLine(s, t, bonus, today, sdiv)]).filter(([, line]) => line);
+  // 12c (Jack, 2026-12-15, answer 20): a 주식배당 is not a split the records are read with (lots.splitsFor never lists one); each one the
+  // records of this stock held shares before gets its own line, rec.sdiv (lots.sdivsFor, splitline.sdivLine), among the split lines by date
+  const splitNotes = [...splits.map((s) => [s, splitLine(s, t, bonus, today), "split"]), ...sdivsFor(deck, t).map((e) => [e, sdivLine(e, today), "sdiv"])]
+    .filter(([, line]) => line).sort((a, b) => (a[0].date < b[0].date ? -1 : a[0].date > b[0].date ? 1 : 0));
   const del = (it) => {
     const r = withoutRecord(store.data, deck.id, it, today);
     if (!r.ok) { setRefused({ key: it.key, why: r.why }); setAsk(null); return; }
@@ -125,8 +126,8 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
         {/* a split correction in data.json changed this stock's share count during this visit (app.jsx: an "out" row took a
             stored split out or moved it to the corrected date) */}
         {store.splitFixed && store.splitFixed.has(`${deck.id}|${t}`) && <Note data-ui-v2="rec-split-fixed">{C.rec.splitFixed}</Note>}
-        {splitNotes.map(([s, line]) => (
-          <Note key={s.date} data-ui-v2="rec-split">{line}</Note>
+        {splitNotes.map(([s, line, kind]) => (
+          <Note key={kind + s.date} data-ui-v2={kind === "sdiv" ? "rec-sdiv" : "rec-split"}>{line}</Note>
         ))}
         {items.length > 0 && (
           <ul data-ui-v2="rec-list" style={{ listStyle: "none", margin: `${SPACE(3)}px 0 0`, padding: 0 }}>

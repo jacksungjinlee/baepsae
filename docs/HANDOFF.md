@@ -5,7 +5,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-14 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-15 KST — read this first)
 
 **Jack's answers of 12-13 (all 14 questions; file relayed from the design chat): work continuously until Wednesday 12-16 21:00 KST
 or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (#232 → #228 → #229 → #224 → #222), then 12b (small
@@ -13,21 +13,24 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
-**주식배당 switched on (12c, Q8a + Q8b; branch `claude/kr-sdiv-on`, 2026-12-14, #256, a draft held for Jack's yes to question 8a and
-8b of the 12-14 update; `validate_data.py` (the two switches), `src/copy/v2.js` + `src/v2/splitline.js`, tests, docs; on once Jack
-says yes, the rows from the first publish after the merge):** turns on what #243 shipped off. `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON`
-are True (`tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins them; its `test_off_` tests still run the off path), and
-`rec.sdiv` is the line asked as 8a (not answered yet; it stays in the pending-strings table) 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」 with {x} the
-filing's 1주당 배당주식수 exactly as filed (`sdivText`, from the receipt's `x`, up to 12 decimals; #257's exact `ratioText` stops at 10,
-so 명문제약 2016's 0.03552017938 would read 0.0355201794). Offline on the 12-11 publication: the first run publishes the 280 seed rows (103 simple, 177 exact; 93
-stocks, no must-have stock; largest by market cap: 셀트리온 8 rows, 에코프로 4, HLB 1 (×1.0429778), ISC 3, SK가스 4), every receipt passes both checks,
-the hold list drops HLB 2022, 위즈코프 2017 and 도이치모터스 2020 and nothing else changes; the gate gives no new FAIL and one first-day
-warning ("주식 분할 목록 변화: 새 줄 정수 아닌 배율 280"). A 2016 셀트리온 holding of 100 shares reads 130.3173주 with 8 lines. Taking the
-rows back later needs one `SPLIT_OVERRIDES` None line each (RUNBOOK '주식배당' → Switches). CI is red on purpose until Jack's yes:
-`tests/copytrace.py` (through `tests/test_v2_app.py` and the screen checks) and `test_kr_sdiv.py::test_rec_sdiv_is_in_the_approved_record`
-fail while `rec.sdiv` is in `src/copy/v2.js` but not in the approved record (#256 review B1). **Next:** Jack's yes to 8a and 8b. At
-merge, move the `rec.sdiv` row from `docs/tasks/v18.3-new-strings-pending.md` to `docs/tasks/v18.3-approved-in-chat.md`, its cell
-starting with the date of his yes, and fill the date-of-yes markers (listed in #256's After merge), then the first publish's check.
+**주식배당 switched on, whole shares only (12c; Jack's answer 20 of the 12-15 update, which also answers question 8 of 12-14; branch
+`claude/kr-sdiv-on`, 2026-12-15, #256, draft; `validate_data.py` (the two switches), `src/v2/sdiv.js` (new) with `held.js`, `lots.js`,
+`store.js`, `records.js`, the 기록 sheet and `src/copy/v2.js`, tests, docs; live from the first publish after the merge):** turns on what
+#243 shipped off, counted like a broker. `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON` are True (`tests/test_kr_sdiv.py` pins them; its
+`test_off_` tests still run the off path). In 2.0 a 주식배당 row (told apart by its receipt, kind `sdiv`) is never read as a split:
+from its 배당락 day a holding gets floor(shares its records held before that day × x) new shares, x the filing's 1주당 배당주식수
+exactly as filed; the part below one share (brokers pay it in cash) is not counted. Events go oldest first on the whole portfolio's
+count; records are never rescaled; a buy or sale from that day on is on the new count. The new shares cost nothing: 원금 stays and
+평균 단가 falls, as for a 무상증자. A portfolio stores the events its records need (`deck.sdivs`, as it stores `deck.splits`), so the
+store's own check counts the new shares; a split row of the same event (one an older tab stored) is never applied as well. 셀트리온
+100 shares bought in 2016 → 128 (8 lines on its 기록 sheet), 서린바이오 038070 10 → 10, HLB 10 → 10 (`tests/test_kr_sdiv_whole.py`).
+Line 1 of Jack's answer 20 is `rec.sdiv` (approved 12-15, design chat, relayed by Jack), one per 주식배당 the holding was held through.
+Line 2 (prices before a 주식배당 recalculated) is approved but shown nowhere: 뱁새 does not recalculate prices for a 주식배당 (Naver's
+일봉 already does; `KR_PX_REPAIRS` has none), so it is kept under "Approved but not shipped" in `docs/tasks/v18.3-approved-in-chat.md`.
+Revert risk: main ignores `deck.sdivs`, so after a revert a portfolio that sold 주식배당 shares would be set aside by main (kept in its
+backup, not lost). **Next:** Jack confirms the publish check change (exact ratios on their own receipt; listed as category 2 in the PR,
+the lead reads "8. Covered under 20" as his yes); after the merge, the first publish's check (280 rows: 103 simple, 177 exact) and a
+셀트리온 holding from before 2024-12-27 on the live site.
 **아이윈 090150's same-day 무상증자 + 주식배당 on the hold list (branch `claude/kr-hold-seed-aiwin`, 2026-12-14, #258; one line in
 `data/kr_hold_seed.csv` + tests + RUNBOOK, no app code, wording or gate change; live from the next publish once merged; covered by Jack's
 #232 yes):** found by #256's reviewer. On 2021-12-29 아이윈's 무상증자 (1 per share, 20211217000406, listed 2022-01-20) and 주식배당 (0.1 per

@@ -5071,8 +5071,9 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     bring about 15–30 events (17 in 2025), about 40–70 calls over two or three runs; about 150–200 calls a year. A December 주식배당 thus
     converts only at its listing (about April); until then its 배당락 is an unpaired 권리락 in the list files, so the 12-08 rule
     (unchanged) keeps holdings bought before it on the hold list (`reset`, up to 120 days), and that entry drops once the row publishes.
-    **Switches (both in `validate_data.py`; #243 shipped them off; #256 turns both on and merges only after Jack says yes to
-    question 8 of the 12-14 update, 8a and 8b (Jack's yes: date); `tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins
+    **Switches (both in `validate_data.py`; #243 shipped them off; #256 turns both on, with Jack's answer 20 of 2026-12-15 (relayed by
+    Jack from the design chat: "Yes. Count whole shares only, and keep it off until it's built.", and "8. Covered under 20" for
+    question 8 of the 12-14 update, 8a and 8b); `tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins
     them on, its other tests set the switches themselves, and its `test_off_` tests run the off path, as a later switch-off would):**
     `KR_SDIV_ROWS_ON` (Q1) makes the pipeline publish confirmed rows and makes the gate's receipt check (`kr_split_receipt_ok`, the
     `bad_chk` warning and the blank row's count of bad new rows) and the pipeline's re-check (`kr_split_rc_pass`) read a kind `sdiv`
@@ -5086,17 +5087,18 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     94 KB; the hold list loses exactly the three seed lines below and nothing else changes (nofile, other rows, ratios). The gate
     gives no new FAIL; that day only, '주식 분할 목록 변화 (직전 발행본과)' warns "새 줄 정수 아닌 배율 280" (a first-day note, as for any
     new non-integer ratio). **Turning on is easy; turning off after rows have published is not a clean undo:**
-    2.0 stores every published split row in the user's portfolio for good (`lots.js` withStoredSplits), so a published 주식배당
-    conversion stays on users' phones whatever the switches say. Off later: `KR_SDIV_ROWS_ON` → no new rows; published rows stay
+    2.0 stores a published 주식배당 in the user's portfolio (`deck.sdivs`, `lots.js` withStoredSdivsChecked) as soon as a saved record
+    lies before its 배당락, so its whole new shares stay on users' phones whatever the switches say. Off later: `KR_SDIV_ROWS_ON` → no new rows; published rows stay
     (dropping one fails '주식 분할 목록'); the gate warns `!! 스위치 KR_SDIV_ROWS_ON 이 꺼졌는데 실린 주식배당 줄 N` (warning only; the
     publish goes on; its receipts warning reads an `sdiv` receipt with the 주식배당 checks whatever the switch, so it names only a broken
     one). While it is off the pipeline also never puts a receipt back on a published row that lost it (main leaves such a row alone). `KR_SDIV_EXACT_ON` → new non-simple rows are held again; rows already
     published (not new today and, in the publish gate, in the previous publish at the same ratio) keep passing on their receipts, so
     the publish never stops (`kr_sdiv_exact`). A real undo needs a `SPLIT_OVERRIDES` line with ratio None for each row (an `out` row in
-    `splitsInfo.fixed`: 2.0 then removes the stored split unless later records need it) — up to 280 lines, for Jack to decide. Such an
-    undo changes the share count of holdings bought before it, so 2.0 shows `rec.splitFixed` above that stock's records in the 기록
-    sheet, for that visit ("주식 분할 정보가 바뀌어서 주식 수를 다시 계산했어요.", the line for any stored split row that changed or went
-    away), which says 주식 분할, not 주식배당; there is no 주식배당 version of that line (no code change for it in #256).
+    `splitsInfo.fixed`: 2.0 then removes the stored 주식배당 unless later records need it, `lots.js` withoutOutSdivs) — up to 280 lines,
+    for Jack to decide. Such an undo changes the share count of holdings bought before it (only where the record set got at least one
+    whole share), so 2.0 shows `rec.splitFixed` above that stock's records in the 기록 sheet, for that visit ("주식 분할 정보가 바뀌어서
+    주식 수를 다시 계산했어요.", the line for any stored split row that changed or went away), which says 주식 분할, not 주식배당; there is
+    no 주식배당 version of that line (not asked yet).
     **Two-way 'between' rule (#243 review S3):** a new split or 무상증자 row of a stock dated after a published 주식배당 row's 배당락 and
     on or before its listing (`kr_sdiv_windows` / `kr_sdiv_in_window`) is not published either: the two ratios could multiply. A
     무상증자 is held `sdiv` in `splitsKr.bonus` (a big one goes on the hold list as `bheld`; a small one does not, 12a "no"), a split goes
@@ -5111,15 +5113,33 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     rule (`block`) or a failure of that rule (`blockErr`), and rows published while the switch is off; notes new rows, waiting
     decisions, queued triggers and the held count by reason (`heldWhy`, every held event, not only the 30 listed; while the rows
     switch is off the held `off` events are only counted there, not listed one by one). A decision whose listing is found but held (`off` / `exact`) is
-    kept until a switch publishes it; above `KR_SDIV_DEC_MAX` (200) the oldest are dropped with a loud log line. **The app:** `splitline.js` tells an sdiv
-    row apart (`sdivRows`, like `bonusRows`) so it never shows the split or 무상증자 line; its own line `rec.sdiv` (asked as question 8a;
-    it ships with #256 only after Jack's yes) shows above the stock's records: 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰
-    계산했어요.」, {date} the 배당락 day, {x} the filing's 1주당 배당주식수 exactly as filed, from the receipt's `x` (`sdivText`, up to 12
-    decimals, no trailing zeros: 0.05, 0.0644504, 명문제약 2016's 0.03552017938 whose row ratio is rounded to 1.035520179). `ratioText`
-    (the split, merge and 무상증자 lines'; exact since #257 but cut at 10 decimals) would read 명문제약's x as 0.0355201794, so the
-    주식배당 line does not use it. **Hold list:** the hand-entered hold-seed lines
-    of HLB 2022-12-28, 도이치모터스 2020-12-29 and 위즈코프 2017-12-27 drop once their rows publish (holdings bought before them are
-    converted ×1.0429778, ×1.02 and ×1.05 instead of left out); 영풍 2024, 앤디포스 2018 and 아이윈 2021 stay on it.
+    kept until a switch publishes it; above `KR_SDIV_DEC_MAX` (200) the oldest are dropped with a loud log line. **The app (whole
+    shares only, like a broker; Jack, 2026-12-15, answer 20):** a row of data.json `splits` that an `sdiv` receipt names (the same
+    stock, date and ratio; `lots.js` dataSdivs, the receipt read by `sdiv.js` sdivReceipts) is never a split for 2.0: records are not
+    read × r. It is a 주식배당 `{ t, date, x }` (x = the receipt's filed x), put on the in-memory copy (`sdiv.js` VIEW_SDIVS) and stored
+    with the records that lie before it (`deck.sdivs`, `store.js`). From its 배당락 day D on, each record set of the stock (the
+    portfolio's own records, or one history entry) holds n = floor(S × x) more whole shares, S = the shares its records held before D
+    (every record dated before D; on D's share basis; earlier 주식배당's new shares included), the way a brokerage account credits them:
+    the part below one share is paid in cash and is not counted (`sdiv.js` sdivAdds, an event of kind 3 first on day D in `held.js`).
+    A purchase on or after D gets nothing; a sale on or after D is on the new count; nothing is rescaled. The new shares cost nothing
+    (`lots.js` ledger: a lot with no money), so 원금 (the money put in) stays and the 평균 단가 falls to 원금 ÷ (shares bought + new
+    shares), as for a 무상증자 (whose records are read × r: the same money over more shares); 내 수익 does not count the cash paid for
+    the part below one share (it is not recorded). Examples on the seed: 셀트리온 100 shares bought in 2016 → 105, 107, 109, 114,
+    116, 118, 122, 128 (평균 단가 1,000만원 ÷ 128); 서린바이오 038070 10 shares → 10 (every year's part is under one share); HLB 10
+    shares before 2022-12-28 → 10. A split row of the same event (the same stock, ratio 1 + x, within 10 days; e.g. one an older tab
+    stored) is never applied as well (`held.js` splitsOf, `sdiv.js` isSdivSplit). The 기록 sheet shows `rec.sdiv` above the stock's
+    records, once for each 주식배당 a record set held shares before (`lots.js` sdivsFor; also when the part came to less than one
+    share): 「{date} 전에 갖고 있던 주식은 주식배당으로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는
+    넣지 않았어요.」, {date} the 배당락 day, {x} the filing's 1주당 배당주식수 exactly as filed (`splitline.js` sdivText, up to 12
+    decimals, no trailing zeros: 0.05, 0.0644504, 명문제약 2016's 0.03552017938 whose row ratio is rounded to 1.035520179; `ratioText`
+    would cut that one at 10 decimals). Jack's second line of answer 20, 「{date}에 주식배당이 있어 그 전 주가는 지금 1주 기준으로 다시
+    계산했어요.」, is not shown anywhere: no price is recalculated by 뱁새 for a 주식배당 (Naver's daily bars, the Korean price history,
+    are 수정주가: the source puts the bars before a 배당락 on today's basis; `KR_PX_REPAIRS` has no 주식배당), recorded in
+    `docs/tasks/v18.3-approved-in-chat.md` under "Approved but not shipped (Jack, 2026-12-15)". **Revert:** main's code before this
+    ignores `deck.sdivs`; a portfolio whose sale used a 주식배당's new shares then reads as sold more than held and main sets it aside
+    (kept in the store's backup, never lost) until the fix is back. **Hold list:** the hand-entered hold-seed lines
+    of HLB 2022-12-28, 도이치모터스 2020-12-29 and 위즈코프 2017-12-27 drop once their rows publish (holdings bought before them get
+    their whole new shares instead of being left out); 영풍 2024, 앤디포스 2018 and 아이윈 2021 stay on it.
 - **Not handled (known limits):** a 주식배당 the checks above refuse (18 events since 2016, CJ 2018's 신형우선주 among them; three of
   them are on the hold list instead: above),
   and a 무상증자 of 10% or less without a DART decision, or of 1.5% or less (since 12b, 2026-12-13, one with a decision is a row: above),

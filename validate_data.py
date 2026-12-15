@@ -4246,7 +4246,7 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
     th = (f"[코드, 날짜, 배율] · splitsFrom = {SPLITS_FROM} · {SPLITS_FROM} ≤ 날짜 ≤ 오늘 · 배율 {SPLIT_R[0]:g}~{SPLIT_R[1]:g}, 1 아님, 기약분수 "
           f"p/q 의 min(p, q) ≤ {SPLIT_SIMPLE_MAX} (splitsInfo.fixed 의 줄은 그 배율 그대로 · 한국 무상증자 줄은 splitsKr.rows 의 그 줄 무상증자 영수증이 세 "
           "확인을 지나고 배율이 같을 때만 그 정확한 배율 — Jack 2026-12-03 답 3 · 한국 주식배당 줄도 그 줄 주식배당 영수증이 kr_sdiv_receipt_ok 를 지날 때 — "
-          f"12c, 질문 8b 에 Jack 이 'yes' 라고 하면 켜요 (Jack's yes: date) · 스위치 KR_SDIV_EXACT_ON {'켬' if KR_SDIV_EXACT_ON else '끔 — 이미 실린 줄만 (오늘 새 줄 아님 · 직전 발행본에 같은 배율)'}) · "
+          f"12c, 질문 8b · Jack 2026-12-15 답 20 (\"8. Covered under 20\") 으로 켜요 · 스위치 KR_SDIV_EXACT_ON {'켬' if KR_SDIV_EXACT_ON else '끔 — 이미 실린 줄만 (오늘 새 줄 아님 · 직전 발행본에 같은 배율)'}) · "
           "같은 종목·날짜 한 번 · "
           "새 줄은 오늘 목록의 종목 · "
           f"꼭 있어야 할 분할 {len(MUST_SPLITS)}건 · splitsAsOf 있고 오늘 뒤 아님 ({SPLIT_FRESH_MAX_DAYS}일 넘게 오래면 큰 경고 · 없음 · 지난 발행본에서 이음 · 읽지 못한 종목 · "
@@ -4470,7 +4470,8 @@ KR_SDIV_RC_REC_DAYS = 15
 KR_SDIV_RC_LIST_SPAN = 160
 KR_SDIV_RC_FILE_BACK = 90
 # 두 스위치 — #243 은 둘 다 꺼서 실었어요 (#243 리뷰 B1: 켠 채로 실리면 2.0 이 그 줄을 사용자 포트폴리오에 저장해요 · 되돌리기 어려워요). Jack 이 12-14 의
-# 질문 8 (a · b) 에 "yes" 라고 하면 둘 다 켜요 (Jack's yes: date · 켜는 PR #256 은 그 답 뒤에만 머지 · tests/test_kr_sdiv.py 가 켜진 것을 지켜요). 꺼져 있으면 관문 · 파이프라인 모두 #243 앞의
+# 질문 8 (a · b) 에 "yes" 라고 하면 둘 다 켜요 (Jack 2026-12-15 답 20: "Yes. Count whole shares only, and keep it off until it's built." · 질문 8 은 "8. Covered under
+# 20" · 켜는 PR #256 은 2.0 이 주식배당을 온주로만 세게 고친 뒤 · tests/test_kr_sdiv.py 가 켜진 것을 지켜요). 꺼져 있으면 관문 · 파이프라인 모두 #243 앞의
 # main 과 같아요 (splitsKr.sdiv 상태만 더해요).
 # KR_SDIV_ROWS_ON (12c Q1 = 질문 8a · 범주 1: 2.0 기록 시트의 주식배당 줄 rec.sdiv 를 Jack 이 승인하면 켜요 — 그 줄 없이 바뀐 주식 수를 보이면 '고치거나 숨긴 수는 왜인지
 # 한 줄로' 규칙에 어긋나요): 켜면 파이프라인 (fetch_data 가 이 값을 읽어요) 이 확인을 지난 주식배당 줄을 싣고, 관문 · 다시 보기가 종류 "sdiv" 영수증을 주식배당의
