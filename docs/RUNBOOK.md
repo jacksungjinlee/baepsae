@@ -4618,7 +4618,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     few days away, which may be another event (오리온홀딩스: a ×2 row a week after its 2017-07-07 spin-off would not drop it); each
     dropped line is named, code, day and reason, in a `!! … 어느 목록에도 없는 사건 (odd) 중 뺀 줄` log line, and stocks not in
     today's list are only counted (`unlisted`). **Expected every run once the 주식배당 rows publish (12c, from the switch-on PR,
-    `claude/kr-sdiv-flip`):** that line names 028300 2022-12-28, 038620 2017-12-27 and 067990 2020-12-29, each `(row)`: they are
+    `claude/kr-sdiv-switch-on`):** that line names 028300 2022-12-28, 038620 2017-12-27 and 067990 2020-12-29, each `(row)`: they are
     주식배당 events (HLB, 위즈코프, 도이치모터스) and their rows, with `sdiv` receipts, then publish on the same day, so the seed lines drop. Do not delete those three seed lines: they put the
     holdings back on the hold list if a 주식배당 row ever stops publishing. The line's "시드에서 지울지 사람이 보세요" does not apply to
     them; it still does to any other code it names. Today's entry with the same (code, day) from another source stays instead; entries on
@@ -5280,7 +5280,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     bring about 15–30 events (17 in 2025), about 40–70 calls over two or three runs; about 150–200 calls a year. A December 주식배당 thus
     converts only at its listing (about April); until then its 배당락 is an unpaired 권리락 in the list files, so the 12-08 rule
     (unchanged) keeps holdings bought before it on the hold list (`reset`, up to 120 days), and that entry drops once the row publishes.
-    **Switches (both in `validate_data.py`, both ON since the switch-on PR, branch `claude/kr-sdiv-flip`;
+    **Switches (both in `validate_data.py`, both ON since the switch-on PR, branch `claude/kr-sdiv-switch-on`;
     `tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins them on, its other tests set the switches themselves, and its
     `test_off_` tests run the off path, as a later switch-off would):** #243 shipped them off. #256 (the reader) kept them off and made
     2.0 count a published 주식배당 in whole shares (Jack's answer 20 of 2026-12-15, relayed by Jack from the design chat: "Yes. Count

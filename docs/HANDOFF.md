@@ -32,7 +32,7 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
-**주식배당 switched on (12c, the switch-on; branch `claude/kr-sdiv-flip`, 2026-12-16, PR to come; `validate_data.py` (the two switches,
+**주식배당 switched on (12c, the switch-on; branch `claude/kr-sdiv-switch-on`, 2026-12-16, PR to come; `validate_data.py` (the two switches,
 the gate's rule text, comments), `fetch_data.py` comments, the pin test in `tests/test_kr_sdiv.py`, docs; category 2; live from the first
 publish after the merge; merges at least one day after the reader (#256) is live):** `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON` become True
 (`test_switches_are_on_after_jacks_yes` pins them). The first run publishes the 280 seed rows (103 simple ratios, 177 exact; 93 stocks),
@@ -58,7 +58,7 @@ recalculates no price for a 주식배당). Review round 1 (B1 rollback text, S1�
 **Rollback:** reverting this PR alone is safe only while the switch-on is not merged (merged but not yet published: revert the
 switch-on first); once a row has published never revert it (main would read the rows
 as fractional splits with no line): fix forward, or take rows out with `out` rows (RUNBOOK '주식배당', Rollback). **Next:** the switch-on,
-branch `claude/kr-sdiv-flip` (both switches and the pin test only; category 2, two gate loosenings; questions for Jack in its body: S3
+branch `claude/kr-sdiv-switch-on` (both switches and the pin test only; category 2, two gate loosenings; questions for Jack in its body: S3
 blank price before a 주식배당, N6 two portfolios rounding down separately, the S2 wording); it merges at least one day after this is
 live (old tabs, review S1); after it, the first publish's check (280 rows: 103 simple, 177 exact) and a 셀트리온 holding from before
 2024-12-27 on the live site.
@@ -314,7 +314,7 @@ an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple f
 main's except `splitsKr.sdiv` (the decisions keep being read and kept). Jack's yes to Q1 turns on `KR_SDIV_ROWS_ON` with the line, his
 yes to Q2 `KR_SDIV_EXACT_ON`; without Q2 only simple ratios such as ×1.05 publish. Once rows have published, turning a switch off is not
 a clean undo: 2.0 has stored them in users' portfolios; each needs a `SPLIT_OVERRIDES` None line (RUNBOOK '주식배당' → Switches). A new
-split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** the reader at the top of this section (#256: whole shares and the line, switches off), then the switch-on PR (`claude/kr-sdiv-flip`: both switches, on Jack's yes to question 8a and 8b of the 12-14 update, which he answered "8. Covered under 20").
+split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** the reader at the top of this section (#256: whole shares and the line, switches off), then the switch-on PR (`claude/kr-sdiv-switch-on`: both switches, on Jack's yes to question 8a and 8b of the 12-14 update, which he answered "8. Covered under 20").
 
 **1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
 RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
