@@ -3,7 +3,7 @@
 // whole app reads that one way: load.js resolveLoad calls setEpsBasis(corp) once per load (the way engine.setDataShape
 // works), so a screen that only has a held stock (daily.jsx) knows it too. Until a file is loaded the line is on (a fix is
 // never assumed). Pure; no Korean (src/copy/v2.js C.fix).
-import { EPS_FIX_DATE, epsBasisLive, epsInFixed, epsTotalNci, epsTotalSide, isForeignIssuer, icrOff, warnEpsFixLate, epsNoticeOn, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides, spNo, spNoFull, spNoHides } from "../repair.js";
+import { EPS_FIX_DATE, epsBasisLive, epsInFixed, epsTotalNci, epsTotalSide, isForeignIssuer, icrOff, warnEpsFixLate, epsNoticeOn, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides, spNo, spNoFull, spNoHides, pxAdj, pxAdjShows, pxAdjLines, PX_BAD_ALL } from "../repair.js";
 import { kstDate } from "../data.js";
 
 export { EPS_FIX_DATE, icrOff };
@@ -91,6 +91,19 @@ export const spNoDate = (s, co) => (spNoFor(s, co) ? (SP_DAY.test(spRow(s, co).s
 export const PX_CARD_FIELD = { lowVol: "lz", trend: "mz" };
 export const pxBadRowsBlank = (s, co, rows) => pxBadPartFor(s, co)
   && (rows || []).some((r) => r && r.blank && PX_CARD_FIELD[r.id] && pxBadHidesFor(s, co, PX_CARD_FIELD[r.id]));
+
+// 과거 주가 병합 보정 (#182 switch-on, 2026-12-08; repair.js pxAdj): a Korean stock whose price history 뱁새 repaired for an old share-count
+// event (data.json pxAdj · pxAdjF, else corp.json's). Its line goes once per screen that shows one of the repaired numbers (fixnote.jsx
+// pxAdjTexts): the company page header on every tab, and the 두 종목 비교 column of that stock. keys: the fields that place shows (default:
+// all of them, the company page). A number shown from either file counts (the page reads both). US stocks: never (the pipeline marks
+// only Korean rows). Any marked Korean row gets it, a fund too: a repaired number always says why.
+const adjRow = (s, co) => (pxAdj(s) ? s : co);
+const pick = (row, keys) => Object.fromEntries(keys.map((k) => [k, row && typeof row === "object" ? row[k] : undefined]));
+export const pxAdjFor = (s, co) => !!s && s.cls === "kr" && (pxAdj(s) || pxAdj(co));
+export const pxAdjShownFor = (s, co, keys = PX_BAD_ALL) => pxAdjFor(s, co)
+  && (pxAdjShows({ ...adjRow(s, co), ...pick(s, keys) }, keys) || pxAdjShows({ ...adjRow(s, co), ...pick(co, keys) }, keys));
+// -> [{ kind, date }] the lines to say for it (repair.js pxAdjLines), or [] when it shows none of those numbers
+export const pxAdjLinesFor = (s, co, keys = PX_BAD_ALL) => (pxAdjShownFor(s, co, keys) ? pxAdjLines(adjRow(s, co)) : []);
 
 // The week's notice on 홈 and 포트폴리오 (repair.js epsNoticeOn): read from the load on screen (its corp.json), never on the
 // example page. load: the load state · todayIso: today in KST.
