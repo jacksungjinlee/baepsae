@@ -10,7 +10,7 @@
 // The daily check (rules.js heldQty), the portfolio values (pf.js, track.js) and the store's own check that no sale takes
 // a holding below 0 (store.js) all read this module; the account server (v19.4) is meant to reuse it.
 
-import { sdivList, sdivAdds, isSdivSplit } from "./sdiv.js";
+import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS } from "./sdiv.js";
 
 export const UNIT = 10000;                                     // 1 unit = 1/10,000 share
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -64,12 +64,15 @@ export const okSplit = (s) => !!s && typeof s === "object" && typeof s.t === "st
 // Every split of the record set, one per (stock, date), oldest first. Map t -> [{ date, r }].
 // 12c (Jack, 2026-12-15, answer 20): a split that is the same event as one of the record set's 주식배당 (sdiv.js isSdivSplit: the stock,
 // ratio 1 + x and date of a stored or data.json 주식배당) is never applied as a split: the 주식배당 adds whole shares instead (events below).
+// A stored split within SAME_DAYS days of it (an older tab stored the row as a split); a data.json row (VIEW_SPLITS) only on its very day
+// (#256 review N2: data.json's 주식배당 rows never reach VIEW_SPLITS, lots.js dataSdivs, so a real split a few days off still applies).
 export function splitsOf(recs) {
   const m = new Map();
   const kept = [];
   const sd = sdivList(recs);
-  for (const s of [...(recs && Array.isArray(recs.splits) ? recs.splits : []), ...(recs && Array.isArray(recs[VIEW_SPLITS]) ? recs[VIEW_SPLITS] : [])]) {
-    if (!okSplit(s) || kept.some((k) => (k.t === s.t && k.date === s.date) || sameSplit(k, s)) || isSdivSplit(sd, s)) continue;
+  const stored = recs && Array.isArray(recs.splits) ? recs.splits : [];
+  for (const s of [...stored, ...(recs && Array.isArray(recs[VIEW_SPLITS]) ? recs[VIEW_SPLITS] : [])]) {
+    if (!okSplit(s) || kept.some((k) => (k.t === s.t && k.date === s.date) || sameSplit(k, s)) || isSdivSplit(sd, s, stored.includes(s) ? SDIV_SAME_DAYS : 0)) continue;
     kept.push(s);
     if (!m.has(s.t)) m.set(s.t, []);
     m.get(s.t).push({ date: s.date, r: s.r });

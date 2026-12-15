@@ -180,7 +180,7 @@ export function splitsToStore(deck, t) {
   const have = Array.isArray(deck && deck.splits) ? deck.splits : [];
   const sd = sdivList(deck);
   const view = (deck && Array.isArray(deck[VIEW_SPLITS]) ? deck[VIEW_SPLITS] : [])
-    .filter((s) => s.t === t && !isSdivSplit(sd, s) && !have.some((y) => y && ((y.t === s.t && y.date === s.date) || sameSplit(y, s))));
+    .filter((s) => s.t === t && !isSdivSplit(sd, s, 0) && !have.some((y) => y && ((y.t === s.t && y.date === s.date) || sameSplit(y, s))));
   if (!view.length) return null;
   const dates = recordDates(deck, t, true);
   const need = view.filter((s) => dates.some((d) => d && d < s.date));
@@ -263,11 +263,15 @@ function mainCountProblem(d, t) {
 }
 // The stored splits data.json does not list: said loudly once each (round-1 review). data.json lists every split since 2016
 // and carries a published row forward for good (#117), so a stored split it does not list is one the pipeline took out (an
-// "out" row: withoutOutSplits removes it where the records allow), or one stored from an older file. -> [{ id, t, date }]
-export function storedNotInData(data, splits) {
+// "out" row: withoutOutSplits removes it where the records allow), or one stored from an older file. 12c (#256 review N4): or a
+// 주식배당 that an older tab stored as a split (sdivs: data.json's 주식배당, dataSdivs; the portfolio's own deck.sdivs count too):
+// held.js splitsOf never applies that one (sdiv.js isSdivSplit), so it is marked sdiv and said as such. -> [{ id, t, date, r, sdiv }]
+export function storedNotInData(data, splits, sdivs = []) {
   const out = [];
   for (const d of (data && data.decks) || []) for (const s of Array.isArray(d && d.splits) ? d.splits : []) {
-    if (s && !(splits || []).some((x) => (x.t === s.t && x.date === s.date && x.r === s.r) || sameSplit(x, s))) out.push({ id: d.id, t: s.t, date: s.date, r: s.r });
+    if (s && !(splits || []).some((x) => (x.t === s.t && x.date === s.date && x.r === s.r) || sameSplit(x, s))) {
+      out.push({ id: d.id, t: s.t, date: s.date, r: s.r, sdiv: isSdivSplit(sdivList({ sdivs: [...(Array.isArray(d.sdivs) ? d.sdivs : []), ...(sdivs || [])] }), s) });
+    }
   }
   return out;
 }

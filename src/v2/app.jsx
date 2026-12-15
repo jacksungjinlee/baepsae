@@ -519,11 +519,14 @@ export function App({ source }) {
   const splitsSaid = useRef(new Set());
   useEffect(() => {
     if (load.status !== "ok") return;
-    for (const x of storedNotInData(store.data, splitList)) {
+    for (const x of storedNotInData(store.data, splitList, sdivList)) {
       const k = `${x.id}|${x.t}|${x.date}|${x.r}`;
       if (splitsSaid.current.has(k)) continue;
       splitsSaid.current.add(k);
-      console.warn(`[v2] ${x.id}: the stored split of ${x.t} on ${x.date} (x${x.r}) is not in today's data.json splits; the records still read with it`);
+      // 12c (#256 review N4): a 주식배당 an older tab stored as a split is never applied as one (held.js splitsOf); the console says so
+      console.warn(x.sdiv
+        ? `[v2] ${x.id}: the stored split of ${x.t} on ${x.date} (x${x.r}) is a stock dividend an older app stored as a split; it is not applied as a split (the stock dividend adds whole shares instead)`
+        : `[v2] ${x.id}: the stored split of ${x.t} on ${x.date} (x${x.r}) is not in today's data.json splits; the records still read with it`);
     }
     for (const x of storedSdivsNotInData(store.data, sdivList)) {
       const k = `${x.id}|${x.t}|${x.date}|sdiv${x.x}`;
@@ -639,8 +642,14 @@ export function App({ source }) {
       + r.removed.map((x) => `${x.id} ${x.t} ${x.date} ${rt(x)}${count(x.held)}`).join("; "));
     if (r.moved.length) console.warn("[v2] stored stock splits moved to data.json's corrected date: "
       + r.moved.map((x) => `${x.id} ${x.t} ${x.date} -> ${x.to} x${x.r}${count(x.held)}`).join("; "));
-    const fixed = [...r.removed, ...r.moved].filter((x) => x.held && x.held.before !== x.held.after).map((x) => `${x.id}|${x.t}`);
+    const changed = (x) => x.held && x.held.before !== x.held.after;
+    const fixed = [...r0.removed, ...r0.moved].filter(changed).map((x) => `${x.id}|${x.t}`);
     if (fixed.length) setSplitFixed((old) => new Set([...old, ...fixed]));
+    // #256 review S2: rec.splitFixed says a 주식 분할 changed, which is not what happened when a 주식배당 is taken back, so no line for
+    // that (the stock's record sheet no longer shows rec.sdiv for it either); a wording for it waits for Jack. Said in the console.
+    const quiet = rs.removed.filter(changed);
+    if (quiet.length) console.warn("[v2] no line on the record sheet for a stock dividend taken back (the split line would not be true; its wording waits for Jack): "
+      + quiet.map((x) => `${x.id} ${x.t} ${x.date}`).join("; "));
     setStoreData(r.data);
   }, [store.data, load, splitList]);
   // v19.6c (Part C): the 관심 종목 hitAt marks, from fresh data only (watch.js withWatchHits: set on the first day a condition is

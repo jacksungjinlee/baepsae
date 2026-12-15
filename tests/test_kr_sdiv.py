@@ -2,9 +2,9 @@
 """한국 주식배당을 공시의 정확한 배율로 (12c · 2026-12-14 · 새 시험 파일).
 
 Jack, 2026-12-13 (그대로): "12a no. 12b yes. 12c yes, after b." — 12c 로 물은 것: "Convert 주식배당 by the exact ratio in the company's filing?"
-#243 은 두 스위치를 꺼서 실었어요 (#243 리뷰 B1). 이 PR (#256) 은 둘 다 켜요 — 12-14 업데이트의 질문 8 (a · b) 은 Jack 2026-12-15 답 20 에 들어가요
-("8. Covered under 20" · "20. Yes. Count whole shares only, and keep it off until it's built."). test_switches_are_on_after_jacks_yes 만 실리는 값을 봐요. 다른 시험은 스위치를 직접 정해요 (아래 _switches_on ·
-_off_tests_switch_off): 이름이 test_off_ 로 시작하면 나중에 끈 날처럼 둘 다 끄고, 나머지는 둘 다 켜고:
+두 스위치는 꺼진 채로 실려요 (#243 리뷰 B1 · test_switches_ship_off_until_jacks_yes 가 지켜요). #256 (읽는 쪽) 은 2.0 이 주식배당 줄을 온주로만 세게 하고
+(Jack 2026-12-15 답 20: "Yes. Count whole shares only, and keep it off until it's built.") 스위치는 그대로 꺼 둬요 — 켜는 것은 그 뒤의 따로 PR (claude/kr-sdiv-flip ·
+범주 2). 이 파일의 다른 시험은 스위치를 직접 정해요 (아래 _switches_on · _off_tests_switch_off): 이름이 test_off_ 로 시작하면 둘 다 끄고, 나머지는 둘 다 켜고:
 - Q1 = 질문 8a (범주 1): 기록 시트의 줄 rec.sdiv — Jack 2026-12-15 답 20 의 줄 「{date} 전에 갖고 있던 주식은 주식배당으로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은
   현금으로 주기 때문에 주식 수에는 넣지 않았어요.」 (12-14 에 물은 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」 대신)
   (KR_SDIV_ROWS_ON: 파이프라인이 주식배당 줄을 싣고, 관문 · 다시 보기가 "sdiv" 영수증을 주식배당의 확인으로 봐요).
@@ -67,35 +67,35 @@ def _quiet(monkeypatch):
     return Log(monkeypatch)
 
 
-PIN = "test_switches_are_on_after_jacks_yes"      # 실리는 값을 보는 시험은 이것 하나뿐 (다른 시험은 아래 둘이 스위치를 정해요)
-
-
-def _set_switches(monkeypatch, on):
-    for mod in (F, V):                          # fetch_data 는 validate_data 에서 값을 불러요 — 둘 다 바꿔요
-        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", on)
-        monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", on)
+PIN = "test_switches_ship_off_until_jacks_yes"
 
 
 @pytest.fixture(autouse=True)
 def _switches_on(request, monkeypatch):
-    """켠 길의 시험은 두 스위치를 직접 켜고 봐요 (#243 처럼 · 실리는 값에 기대지 않아요). PIN 과 test_off_ 시험은 빼요."""
-    if request.node.name != PIN and not request.node.name.startswith("test_off_"):
-        _set_switches(monkeypatch, True)
+    """이 파일의 시험은 Jack 의 "yes" 뒤처럼 두 스위치를 켜고 봐요 (fetch_data 는 validate_data 에서 값을 불러 둘 다 바꿔요) — 꺼진 것을 지키는 시험만 빼요."""
+    if request.node.name == PIN or request.node.name.startswith("test_off_"):
+        return
+    for mod in (F, V):
+        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", True)
+        monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", True)
 
 
 @pytest.fixture(autouse=True)
 def _off_tests_switch_off(request, monkeypatch):
-    """test_off_ 로 시작하는 시험은 스위치를 나중에 끈 날처럼 둘 다 끄고 봐요 (끈 길이 #243 앞의 main 과 같은지)."""
+    """#256: test_off_ 로 시작하는 시험은 실리는 값에 기대지 않고 둘 다 끄고 봐요 (끈 길이 #243 앞의 main 과 같은지) — 꺼져 실리는 동안은 아무것도 바꾸지 않고,
+    켠 뒤 (claude/kr-sdiv-flip) 에는 나중에 끈 날처럼."""
     if request.node.name.startswith("test_off_"):
-        _set_switches(monkeypatch, False)
+        for mod in (F, V):
+            monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", False)
+            monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", False)
 
 
-def test_switches_are_on_after_jacks_yes():
-    # #243 은 둘 다 꺼서 실었어요 (리뷰 B1). 이 PR 은 둘 다 켜요 — 질문 8a (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 와 8b (관문이 깨끗하지 않은 주식배당
-    # 배율을 그 줄의 영수증으로 받음 — 범주 2) 에 Jack 이 "yes" 라고 한 뒤에만 머지해요 (Jack 2026-12-15 답 20 · 질문 8 은 "8. Covered under 20"). 실린 줄은
-    # 2.0 이 사용자 포트폴리오에 저장해요 (lots.js withStoredSdivsChecked · deck.sdivs) — 끄는 것은 RUNBOOK '주식배당' → Switches 를 보고 Jack 이 정해요 (실린 줄은 남아요)
-    assert V.KR_SDIV_ROWS_ON is True and V.KR_SDIV_EXACT_ON is True
-    assert F.KR_SDIV_ROWS_ON is True and F.KR_SDIV_EXACT_ON is True
+def test_switches_ship_off_until_jacks_yes():
+    # #243 리뷰 B1: Jack 의 Q1 (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 과 Q2 (관문이 깨끗하지 않은 주식배당 배율을 영수증으로 받음 — 범주 2) 에 "yes" 가
+    # 오기 전에는 둘 다 꺼요. 켠 채로 실리면 2.0 이 주식배당 줄을 사용자 포트폴리오에 저장해 (lots.js withStoredSplits) 줄 없이 바뀐 주식 수를 보이고,
+    # 되돌리기 어려워요. 켜는 것은 Jack 의 답을 받은 PR 에서 이 시험과 함께 바꿔요
+    assert V.KR_SDIV_ROWS_ON is False and V.KR_SDIV_EXACT_ON is False
+    assert F.KR_SDIV_ROWS_ON is False and F.KR_SDIV_EXACT_ON is False
 
 
 def doc(rc):
@@ -1054,6 +1054,70 @@ def test_every_seed_event_shows_its_filings_x_exactly():
         x = filed[(t, d)]
         assert "." in x and not x.endswith("0") and line is not None and f" 전에 갖고 있던 주식은 주식배당으로 1주당 {x}주를 더 받았어요. " in line, (t, d, x, line)
 
+
+
+@need_node
+def test_off_rows_published_while_on_stay_counted_after_the_switches_go_off(monkeypatch):
+    """#256 리뷰 B1 (되돌리기): 켠 PR (claude/kr-sdiv-flip) 만 되돌리면 — 켜져 있을 때 실린 주식배당 줄 (깨끗한 배율 ×1.05 와 정확한 배율 ×1.0429778) 은
+    다음 실행에도 그 영수증과 함께 그대로 실리고 (파이프라인 place 의 'pub'), 관문은 그 줄을 받아요 (깨끗하지 않은 배율은 kr_sdiv_exact 의 이미 실린 줄 길 ·
+    splitBlank 은 오늘 새 줄만 봐요), 앱 (읽는 쪽) 은 그대로 온주로 세요 (2016 에 산 셀트리온 100주 → 105 · HLB 24주 → 25). 새 주식배당 줄은 더 싣지 않아요 ('off')."""
+    keys = [(CEL, CEL_D), ("028300", "2022-12-28")]
+    seed = [SEED_BY[k] for k in keys]
+    for mod in (F, V):
+        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", True)
+        monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", True)
+    rows, info = run(bundle(seed))
+    assert sorted((x[0], x[1]) for x in rows) == sorted(keys)
+    prev = next_prev(rows, info)
+    for mod in (F, V):
+        monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", False)
+        monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", False)
+    later = SEED_BY[("001530", "2024-12-27")]                                                    # 켜져 있었다면 새로 실렸을 사건
+    rows2, info2 = run(bundle(seed + [later]), prev=copy.deepcopy(prev))
+    assert sorted(rows2) == sorted(rows) and info2["new"] == [] and info2["sdiv"]["new"] == []
+    assert {(x[0], x[1]): x for x in info2["rows"]} == {(x[0], x[1]): x for x in info["rows"]}   # 영수증 그대로
+    assert [x[:2] + [x[3]] for x in info2["sdiv"]["held"] if x[0] == "001530"] == [["001530", "2024-12-27", "off"]]
+    data2 = {"splits": rows2, "splitsKr": info2}
+    assert V.kr_split_new_bad(data2) == []
+    assert V.kr_sdiv_exact(data2, prev) == {(e["t"], e["d"]): e["rec"][2] for e in seed}
+    assert not F.split_is_clean(seed[1]["rec"][2])                                              # ×1.0429778: 이미 실린 줄 길로만 받아요
+    got = node("""
+      const sd = L.dataSdivs(data);
+      const deckOf = (t, n) => ({ id: 'd' + t, name: t, createdAt: '2016-01-04', holdings: [{ t, nk: t, target: 1 }],
+        purchases: [{ id: 'p' + t + 'flipback', t, date: '2016-01-04', qty: n, price: 10000, ccy: 'KRW' }], sales: [] });
+      const st = L.withDataSdivs(L.withDataSplits({ v: 2, decks: [deckOf('068270', 100), deckOf('028300', 24)] }, sd.splits, '2026-12-14'), sd.sdivs, '2026-12-14');
+      out = { nsd: sd.sdivs.length, nsp: sd.splits.length, q: st.decks.map((d) => H.heldQty(d).get(d.holdings[0].t)) };
+    """, json.loads(json.dumps(data2)))
+    assert got == {"nsd": 2, "nsp": 0, "q": [105, 25]}
+
+
+@need_node
+def test_every_seed_row_published_reads_as_whole_shares():
+    """시드 280건을 파이프라인으로 실어 (스위치를 켠 길) 앱에 주면: 93종목마다 2016-01-04 에 산 100주가 사건마다 floor(가진 주식 × 공시의 x) 만큼 늘어요 (온주만 ·
+    분할로 읽는 줄 없음) — 여기의 정확한 분수 계산과 같아요. 줄마다 영수증의 x 그대로."""
+    from fractions import Fraction
+    rows, info = run(bundle(SEED))
+    data = {"splits": rows, "splitsKr": {k: v for k, v in info.items() if not k.startswith("_")}}
+    rc = {(x[0], x[1]): x for x in data["splitsKr"]["rows"] if x[3] == "sdiv"}
+    assert len(rows) == len(rc) == 280
+    want = {}
+    for t, d, r in sorted(rows, key=lambda x: (x[0], x[1])):
+        x = Fraction(str(rc[(t, d)][6]["x"]))
+        assert abs(1 + float(x) - r) <= 1e-9 * r
+        n = want.get(t, Fraction(100))
+        want[t] = n + (n * x).__floor__()
+    got = node("""
+      const sd = L.dataSdivs(data);
+      const codes = [...new Set(data.splits.map((x) => x[0]))];
+      const deckOf = (t) => ({ id: 'd' + t, name: t, createdAt: '2016-01-04', holdings: [{ t, nk: t, target: 1 }],
+        purchases: [{ id: 'p' + t + 'seedall', t, date: '2016-01-04', qty: 100, price: 10000, ccy: 'KRW' }], sales: [] });
+      const st = L.withDataSdivs(L.withDataSplits({ v: 2, decks: codes.map(deckOf) }, sd.splits, '2026-12-14'), sd.sdivs, '2026-12-14');
+      out = { nsd: sd.sdivs.length, nsp: sd.splits.length, q: Object.fromEntries(st.decks.map((d) => [d.holdings[0].t, H.heldQty(d).get(d.holdings[0].t)])) };
+    """, data)
+    assert got["nsd"] == 280 and got["nsp"] == 0 and len(got["q"]) == len(want) == 93
+    assert {t: Fraction(v) for t, v in got["q"].items()} == want
+    assert all(float(v).is_integer() for v in got["q"].values())
+    assert got["q"][CEL] == 128
 
 @need_node
 def test_pipeline_rows_to_the_app_share_count():

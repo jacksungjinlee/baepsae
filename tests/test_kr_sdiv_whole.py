@@ -400,3 +400,113 @@ def test_a_row_dated_after_today_counts_from_its_day():
       out = [at(TODAY), at('2026-12-29')];
     """)
     assert got == [[100, 0], [105, 1]]
+
+
+# ── #256 리뷰 (1차) 가 찾은, 시험이 없던 곳 (N1 · N2 · N4 · S3) ─────────────────────────────────────────────────────────────────
+
+def test_stored_sdivs_out_of_order_still_count_oldest_first():
+    """#256 리뷰 N1: 포트폴리오가 저장한 sdivs 는 날짜 순서가 아닐 수 있어요 (2020~2024 의 것을 먼저 저장하고, 나중에 2016 에 산 기록을 더하면 2016~2019 의 것이
+    뒤에 붙어요). 그래도 오래된 것부터 세요 (sdiv.js sdivList 의 정렬): 128 · 사건마다 5 · 2 · 2 · 5 · 2 · 2 · 4 · 6."""
+    got = run("""
+      const stored = [...ev(CEL, CEL_X.slice(3)), ...ev(CEL, CEL_X.slice(0, 3))];
+      const d = { ...deckOf(CEL, [buy(CEL, '2016-03-02', 100, 100000)]), sdivs: stored };
+      out = { order: stored.map((s) => s.date), q: q(d, CEL), n: Sd.sdivAdds(d, CEL, HH).map((a) => [a.date, a.n]),
+              list: Sd.sdivList(d).map((s) => s.date), store: St.deckProblem(d, TODAY) };
+    """)
+    assert got["order"][0] == "2019-12-27" and got["list"] == [d for d, _ in CEL_X]
+    assert got["q"] == 128 and got["n"] == [[d, n] for (d, _), n in zip(CEL_X, [5, 2, 2, 5, 2, 2, 4, 6])] and got["store"] is None
+
+
+def test_a_history_entry_before_the_exdate_stores_the_sdiv():
+    """#256 리뷰 N1: 빼낸 종목 (history) 의 기록이 배당락 날 앞에 있으면 그 주식배당도 저장해요 (sdiv.js sdivsToStore 가 history 도 읽어요 · 기록 시트의 줄이
+    그 기록에 기대요). 포트폴리오의 기록이 모두 그 뒤면 history 없이는 저장할 것이 없어요."""
+    got = run("""
+      const base = { ...deckOf(CEL, [buy(CEL, '2023-03-02', 50, 160000)]), [Sd.VIEW_SDIVS]: ev(CEL, [['2016-12-28', 0.05], ['2024-12-27', 0.05]]) };
+      const withH = { ...base, history: [{ t: CEL, nk: '셀트리온', out: '2019-06-01', purchases: [buy(CEL, '2016-03-02', 100, 100000)] }] };
+      const st = L.withStoredSdivsChecked({ v: 2, decks: [withH] }, TODAY);
+      out = { h: Sd.sdivsToStore(withH, CEL, H.splitDateOf), none: Sd.sdivsToStore({ ...base, sdivs: [{ t: CEL, date: '2024-12-27', x: 0.05 }] }, CEL, H.splitDateOf),
+              added: st.added.map((x) => x.date) };
+    """)
+    assert got["h"] == [{"t": CEL, "date": "2016-12-28", "x": 0.05}, {"t": CEL, "date": "2024-12-27", "x": 0.05}]
+    assert got["none"] is None and got["added"] == ["2016-12-28", "2024-12-27"]
+
+
+def test_eleven_decimals_of_x_count_exactly():
+    """#256 리뷰 N1: 명문제약 017180 2016-12-28 의 x 는 0.03552017938 (소수 11자리 · data.json 의 배율은 9자리로 줄어 1.035520179). 80,405주 × x = 2,856.0000230489
+    → 2,856주 (x 를 소수 9자리로 끊으면 2,855). 공시의 x 그대로 세요 (sdiv.js X_SCALE = 1e12)."""
+    got = run("""
+      const T = '017180', X = 0.03552017938;
+      const d = view(deckOf(T, [buy(T, '2016-03-02', 80405, 5000)]), [{ t: T, date: '2016-12-28', x: X }]);
+      const st = appView({ v: 2, decks: [deckOf(T, [buy(T, '2016-03-02', 80405, 5000)])] }, dataOf([{ t: T, date: '2016-12-28', x: X }]), TODAY);
+      out = { q: q(d, T), app: q(st.decks[0], T), r: dataOf([{ t: T, date: '2016-12-28', x: X }]).splits[0][2], x: L.dataSdivs(dataOf([{ t: T, date: '2016-12-28', x: X }])).sdivs[0].x };
+    """)
+    assert got["r"] == 1.035520179 and got["x"] == 0.03552017938
+    assert got["q"] == got["app"] == 80405 + 2856
+
+
+def test_a_split_row_near_an_sdiv_stored_or_from_data():
+    """#256 리뷰 N1 · N2: 같은 주식배당 (배율 1 + x) 을 옛 탭이 분할로 저장했고 그 날짜가 며칠 다르면 (파이프라인이 날짜를 고친 뒤) 그것도 분할로 읽지 않아요
+    (저장한 분할: SAME_DAYS = 10일 안). data.json 의 줄은 영수증으로 나뉘어요 (lots.dataSdivs) — 주식배당 영수증이 없는 진짜 분할 · 무상증자 줄은 주식배당 며칠
+    뒤라도 (같은 배율이어도) 그대로 적용하고 저장해요 (그 날 그대로일 때만 같은 사건)."""
+    got = run("""
+      const sd = [{ t: CEL, date: '2016-12-28', x: 0.05 }];
+      const buy100 = [buy(CEL, '2016-03-02', 100, 100000)];
+      const stored = { ...deckOf(CEL, buy100, [], { splits: [{ t: CEL, date: '2016-12-30', r: 1.05 }] }), [Sd.VIEW_SDIVS]: sd };
+      const dd = dataOf(sd, [{ t: CEL, date: '2017-01-03', r: 1.05 }]);
+      const v = appView({ v: 2, decks: [deckOf(CEL, buy100)] }, dd, TODAY).decks[0];
+      const same = { ...deckOf(CEL, buy100), [Sd.VIEW_SDIVS]: sd, [H.VIEW_SPLITS]: [{ t: CEL, date: '2016-12-28', r: 1.05 }] };
+      out = { stored: q(stored, CEL), storedLines: L.splitsFor(stored, CEL).length, data: q(v, CEL), split: (H.splitsOf(v).get(CEL) || []).map((s) => s.date),
+              toStore: L.splitsToStore(v, CEL), same: q(same, CEL), sameToStore: L.splitsToStore(same, CEL),
+              kinds: [L.dataSdivs(dd).sdivs.length, L.dataSdivs(dd).splits.length] };
+    """)
+    assert got["stored"] == 105 and got["storedLines"] == 0                                        # 옛 탭이 저장한 같은 사건: 한 번만 (110.25 아님)
+    assert got["kinds"] == [1, 1] and got["split"] == ["2017-01-03"] and got["data"] == 110.25        # 105 × 1.05 (진짜 분할)
+    assert got["toStore"] == [{"t": CEL, "date": "2017-01-03", "r": 1.05}]
+    assert got["same"] == 105 and got["sameToStore"] is None                                         # 같은 날 · 같은 배율의 data 줄: 같은 사건
+
+
+def test_a_line_per_sdiv_date_even_with_a_history_entry():
+    """#256 리뷰 N1: 기록 시트의 주식배당 줄은 날짜마다 하나 (lots.sdivsFor) — 포트폴리오의 기록과 빼낸 종목 (history) 이 같은 날에 주식을 가졌어도 한 줄이고,
+    n 은 포트폴리오의 기록의 것 (40 × 0.05 = 2)."""
+    got = run("""
+      const d = { ...deckOf(CEL, [buy(CEL, '2016-03-02', 40, 100000)]),
+        history: [{ t: CEL, nk: '셀트리온', out: '2017-06-01', purchases: [buy(CEL, '2016-05-02', 100, 100000)] }],
+        [Sd.VIEW_SDIVS]: ev(CEL, CEL_X.slice(0, 2)) };
+      out = L.sdivsFor(d, CEL).map((e) => [e.date, e.n]);
+    """)
+    assert got == [["2016-12-28", 2], ["2017-12-27", 0]]
+
+
+def test_a_split_an_older_tab_stored_for_an_sdiv_is_said_as_such():
+    """#256 리뷰 N4: 옛 탭이 주식배당 줄을 분할로 저장했으면 (data.json 의 분할 목록에 없어요) 콘솔은 '기록이 그 분할로 읽혀요' 가 아니라 주식배당이라 분할로
+    적용하지 않는다고 말해요 (lots.storedNotInData 의 sdiv) — 진짜 분할은 그대로."""
+    got = run("""
+      const data0 = dataOf(ev(CEL, [['2016-12-28', 0.05]]));
+      const sd = L.dataSdivs(data0);
+      const d = deckOf(CEL, [buy(CEL, '2016-03-02', 100, 100000)], [], { splits: [{ t: CEL, date: '2016-12-28', r: 1.05 }, { t: CEL, date: '2020-01-02', r: 2 }] });
+      const own = { ...d, id: 'd2', sdivs: [{ t: CEL, date: '2016-12-28', x: 0.05 }] };
+      out = { a: L.storedNotInData({ v: 2, decks: [d] }, sd.splits, sd.sdivs), b: L.storedNotInData({ v: 2, decks: [own] }, sd.splits, []),
+              c: L.storedNotInData({ v: 2, decks: [d] }, sd.splits) };
+    """)
+    assert [(x["date"], x["sdiv"]) for x in got["a"]] == [("2016-12-28", True), ("2020-01-02", False)]
+    assert [(x["date"], x["sdiv"]) for x in got["b"]] == [("2016-12-28", True), ("2020-01-02", False)]   # 포트폴리오가 저장한 sdivs 로도
+    assert [(x["date"], x["sdiv"]) for x in got["c"]] == [("2016-12-28", False), ("2020-01-02", False)]
+
+
+def test_a_blank_price_before_an_sdiv_needs_a_price():
+    """#256 리뷰 S3 (스위치가 꺼져 있는 동안은 data.json 에 주식배당 줄이 없어 잠자요): 값을 비운 샀어요 · 팔았어요 는 오늘의 종가로 채워요 — 그 날짜와 오늘 사이에
+    주식배당이 있으면 (저장한 것 · data.json 의 것) 그 종가는 다른 1주 기준이라 값을 받아야 해요 (records.closeIsDefault: noPrice). 그 뒤 날짜는 그대로 오늘 종가."""
+    got = run("""
+      const env = { today: TODAY, data: { fx: 1300, pxDate: '2026-12-14' }, fxHist: null };
+      const s = { t: CEL, price: 226500 };
+      const base = deckOf(CEL, [buy(CEL, '2016-03-02', 100, 100000)]);
+      const vd = view(base, ev(CEL, CEL_X)), sd = { ...base, sdivs: ev(CEL, CEL_X) };
+      const pb = (d, date) => { const r = Rc.checkPurchase(d, CEL, { qty: '10', date }, s, env); return r.ok ? r.rec.price : r.why; };
+      const ps = (d, date) => { const r = Rc.checkSale(d, CEL, { qty: '10', date }, s, env); return r.ok ? r.rec.price : r.why; };
+      out = { view: [pb(vd, '2024-06-03'), pb(vd, '2024-12-26'), pb(vd, '2024-12-27'), pb(vd, '2025-01-02'), ps(vd, '2024-06-03'), ps(vd, '2025-01-02')],
+              stored: [pb(sd, '2024-06-03'), pb(sd, '2025-01-02')], none: [pb(base, '2024-06-03'), ps(base, '2024-06-03')],
+              cd: [Rc.closeIsDefault(vd, CEL, '2024-12-26', TODAY), Rc.closeIsDefault(vd, CEL, '2024-12-27', TODAY), Rc.closeIsDefault(vd, '005930', '2024-06-03', TODAY)] };
+    """)
+    assert got["view"] == ["noPrice", "noPrice", 226500, 226500, "noPrice", 226500]
+    assert got["stored"] == ["noPrice", 226500] and got["none"] == [226500, 226500]
+    assert got["cd"] == [False, True, True]

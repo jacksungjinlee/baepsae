@@ -20,7 +20,9 @@
 // with the records that need it, as it stores a split, so the store's own check counts the new shares and a sale of them is never
 // refused) and data.json's (VIEW_SDIVS: a Symbol key on an in-memory copy of the portfolio, never written; app.jsx). The same event in
 // both counts once (sameSdiv: the stored one wins). A split row of the same event (the same stock, ratio 1 + x, within SAME_DAYS days) is
-// never also applied as a split (held.js splitsOf drops it: isSdivSplit), so a 주식배당 can never count twice.
+// never also applied as a split (held.js splitsOf drops it: isSdivSplit), so a 주식배당 can never count twice: a stored split (an older
+// tab stored the row as a split, or main's code after a revert did) within SAME_DAYS days, a data.json row on the same day only (#256
+// review N2: data.json's rows are told apart by their receipts, lots.js dataSdivs, so a real split near a 주식배당 still applies).
 export const VIEW_SDIVS = Symbol("data.json stock dividends for the screens");
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -33,9 +35,10 @@ export const okSdiv = (s) => !!s && typeof s === "object" && !Array.isArray(s) &
   && typeof s.date === "string" && DAY.test(s.date) && Number.isFinite(dayNo(s.date)) && isNum(s.x) && s.x > 0 && s.x <= SDIV_X_MAX;
 // Are a and b the same 주식배당 (the same stock and x, dated at most SAME_DAYS days apart)?
 export const sameSdiv = (a, b) => !!a && !!b && a.t === b.t && Math.abs(a.x - b.x) < 1e-12 && Math.abs(dayNo(a.date) - dayNo(b.date)) <= SAME_DAYS;
-// Is split s ({ t, date, r }) the same event as one of these 주식배당 (the same stock, r = 1 + x, dated at most SAME_DAYS days apart)?
-export const isSdivSplit = (list, s) => !!s && isNum(s.r) && typeof s.date === "string" && (list || []).some((e) => e && e.t === s.t
-  && Math.abs(1 + e.x - s.r) <= 1e-9 * Math.max(1, s.r) && Math.abs(dayNo(e.date) - dayNo(s.date)) <= SAME_DAYS);
+// Is split s ({ t, date, r }) the same event as one of these 주식배당 (the same stock, r = 1 + x, dated at most `days` days apart: SAME_DAYS
+// for a stored split, 0 for a data.json row)?
+export const isSdivSplit = (list, s, days = SAME_DAYS) => !!s && isNum(s.r) && typeof s.date === "string" && (list || []).some((e) => e && e.t === s.t
+  && Math.abs(1 + e.x - s.r) <= 1e-9 * Math.max(1, s.r) && Math.abs(dayNo(e.date) - dayNo(s.date)) <= days);
 
 // Every 주식배당 of a record set: the stored ones (recs.sdivs), then data.json's (recs[VIEW_SDIVS]) that are not the same event, one per
 // stock and date, oldest first. -> [{ t, date, x }]

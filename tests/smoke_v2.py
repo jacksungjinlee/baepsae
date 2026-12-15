@@ -11449,6 +11449,56 @@ def scene_kr_sdiv_line(R, files, width=390):
     ctx.close()
     srv.shutdown()
 
+def scene_kr_sdiv_out(R, files, width=390):
+    """#256 review S2: a stored 주식배당 that data.json takes back (an "out" row of splitsInfo.fixed; here 삼성전자 +0.05 per share on 10-20,
+    a test row) is taken out of the records (lots.withoutOutSdivs): 20 shares bought before it read 21주, then 20주. The record sheet shows
+    neither rec.sdiv (it no longer applies) nor rec.splitFixed (「주식 분할 정보가 바뀌어서 …」 would say a split changed, which is not what
+    happened; a wording for this waits for Jack), and the console says why, once. No page errors."""
+    S = f"kr sdiv out {width}"
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splitsInfo"] = {"fixed": [["005930", "2026-10-20", None, "test"]]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    deck = {"id": "dsdivout", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr", "target": 1, "rules": band(1)}],
+            "purchases": [{"id": "p1sdivout", "t": "005930", "qty": 20, "price": 200000, "date": "2026-10-01", "ccy": "KRW"}],
+            "sdivs": [{"t": "005930", "date": "2026-10-20", "x": 0.05}]}
+    seed = ("(() => { const keep = (f) => function (...a) { try { const l = JSON.parse(sessionStorage.getItem('logs') || '[]'); l.push(a.join(' '));"
+            " sessionStorage.setItem('logs', JSON.stringify(l)); } catch (e) {} return f.apply(this, a); };"
+            " console.warn = keep(console.warn); console.info = keep(console.info);"
+            " if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    logs = lambda: page.evaluate("() => JSON.parse(sessionStorage.getItem('logs') || '[]')")  # noqa: E731
+
+    def check():
+        at(page, "portfolio")
+        page.wait_for_function("() => !('sdivs' in JSON.parse(localStorage.getItem('baepsae2.v1')).decks[0])")
+        page.locator('[data-holding="005930"]').wait_for(state="visible")
+        assert "20주" in page.locator('[data-holding="005930"]').inner_text()
+        L = logs()
+        assert any("stored stock splits taken out" in l and "dsdivout 005930 2026-10-20 stock dividend +0.05/share, 005930 shares 21 -> 20" in l for l in L), L
+        quiet = [l for l in L if "no line on the record sheet for a stock dividend taken back" in l]
+        assert len(quiet) == 1 and "dsdivout 005930 2026-10-20" in quiet[0], L
+        page.locator('[data-holding="005930"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sheet = page.locator('[data-ui-v2="rec-sheet"]')
+        assert sheet.locator('[data-ui-v2="rec-split-fixed"], [data-ui-v2="rec-sdiv"], [data-ui-v2="rec-split"]').count() == 0
+        assert C["rec"]["splitFixed"] not in sheet.inner_text() and "주식배당" not in sheet.inner_text()
+        floor_ok(page, "기록 시트 (주식배당 뺌)")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-sdiv-out-{width}.png"), full_page=True)
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+    R.check(page, S, "되돌린 주식배당 (out 줄): 21주 → 20주 · 기록 시트에 '주식 분할 정보가 바뀌어서 …' 도 주식배당 줄도 없음 · console 이 왜인지 한 번", check)
+    ctx.close()
+    srv.shutdown()
+
+
 def scene_split_round(R, files, width=390, app=None):
     """Track 2 audit 1.1 (2026-11-24) and #184 review round 1: a split whose ratio leaves a fraction of a 1/10,000 share
     (data.json's 듀폰 DD 1:3 · 유니레버 UL 8:9; here AMZN · MSFT · NVDA · AAPL 1:3 on 10-20, test rows) with records saved
@@ -18413,6 +18463,7 @@ def main():
                    lambda: scene_split_round(R, files, 390),                                                # audit 1.1: 1/10,000 주로 안 나뉘는 분할
                    lambda: scene_kr_bonus_line(R, files, 390),                                              # #205 무상증자 기록 줄 (Jack 12-03 답 8)
                    lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당: 온주 · 기록 줄 (Jack 12-15 답 20)
+                   lambda: scene_kr_sdiv_out(R, files, 390),                                                # #256 리뷰 S2: 되돌린 주식배당엔 분할 고침 줄 없음
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기
