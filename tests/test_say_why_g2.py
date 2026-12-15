@@ -13,7 +13,8 @@ Each line shows only where it is true, next to the thing it explains. Fixture da
   (company.jsx pageSaidRows). The sheet keeps its own rule (it covers the tiles).
 - 18c · 19: the 가치 tile and tab: '순자산이 마이너스라 PBR을 계산하지 않았어요.' when there is no PBR because the equity is below zero:
   Korean, the 사업보고서's equity below 0 and the latest 자본잠식 check below the capital; US, Yahoo's latest-quarter common equity
-  (qeq) below 0 (company.js pbrNegOf). 부분 자본잠식 (equity above 0) keeps its PBR and no line.
+  (qeq) below 0 (company.js pbrNegOf). 부분 자본잠식 (equity above 0) usually keeps its PBR and never gets the line (036420 · 284620:
+  no PBR on the owners' basis, no line).
 - 17: 두 종목 비교's PBR cell: "–" with '인프라펀드와 금현물은 회사가 아니라서 PER·PBR이 없어요.' for exactly 088980 · 415640 · 04020000
   (fcur.js INFRA_GOLD, equal to fetch_data.py's 인프라 funds and GOLD_SPOT). Never 094800 맵스리얼티 (a real-estate fund).
 """
@@ -176,7 +177,14 @@ def test_the_map_few_line_9b_only_where_the_peers_are_too_few():
         meFarRoe: pair({ ...me, roe: 150 }, g(4)),
         // #261 review B1: 5 other companies with both numbers, one of them (or two) beyond the map's ±100% ROE: no map and no line
         fiveOneFar: pair(me, g(4, [peer(8, 150)])), fiveTwoFar: pair(me, g(3, [peer(8, 150), peer(9, -220)])),
-        fourOneFar: pair(me, g(3, [peer(8, 150)])) };""")
+        fourOneFar: pair(me, g(3, [peer(8, 150)])) };
+      // #261 round-2 review S1: the page itself, not only the helper: 방산 with 5 other companies that have ROE and PBR, one of them
+      // beyond ±100% ROE (so the map is out), must show no card, no line and no map
+      const L5 = (() => { const d = clone(DATA0), c = clone(CORP0);
+        const set = (t, roe, pbr) => { const s = d.stocks.find((x) => x.t === t); s.ind = 'defense'; s.roe = roe; s.pbr = pbr; };
+        set('373220', 12, 2.1); set('402340', 150, 3.3);
+        return mk(d, c); })();
+      out.fiveFarPage = one(L5, '012450');""")
     assert got["few"] == [1, 1, 1, 0, 1], got["few"]                 # the card with its title and the line, no map
     assert got["drawn"][:4] == [0, 0, 0, 1], got["drawn"]
     for k in ("noRoe", "noPbr", "usNoGroup", "usEtc"):
@@ -193,6 +201,7 @@ def test_the_map_few_line_9b_only_where_the_peers_are_too_few():
     assert h["meNoRoe"] == [False, False] and h["meNoPbr"] == [False, False]
     assert h["pref"] is False and h["etc"] is False and h["fund"] is False
     assert h["meFarRoe"] == [True, False]                            # the company's own ROE does not matter for the count
+    assert got["fiveFarPage"][:4] == [0, 0, 0, 0], got["fiveFarPage"]   # 5 other companies, one far: no card, no line, no map
 
 
 def test_the_negative_equity_line_18c_19():

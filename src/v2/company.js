@@ -761,7 +761,7 @@ export function pbrMissingOf(s, co, r) {
 // here: eqReadOf). US: Yahoo's latest-quarter common stock equity (data.json qeq, the book value behind the P/B) is below 0. Not where the
 // page says why already: a Korean page's own line (ownLine; PBR 0.00), a US PBR blanked for its statements' currency, for rounding to 0.00
 // or for a foreign company's figures (fcur · pbrZero · fgn: their tiles and lines come first). Partial 자본잠식 (equity still above 0)
-// keeps its PBR, so r is never "na" there.
+// usually keeps its PBR (036420 · 284620: no PBR on the owners' basis, and no line here, since the equity is above 0).
 export function pbrNegOf(s, co, r) {
   if (!s || !r || r.rule !== "na" || num(s.pbr) > 0) return false;
   if (s.cls === "kr") return !!co && !ownLine(s, co) && !s.pbrZero && num(co.eq) != null && co.eq < 0 && !!(co.fl && co.fl.imp);
