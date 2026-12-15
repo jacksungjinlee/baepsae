@@ -253,7 +253,8 @@ def test_home_money_says_why_there_is_no_value():
     got = run("""const d = impDeck([row('000010', '가나전자', 10, { avg: 8000 }), row('000020', '가나은행', 5)]);
       const ctx = ctxOf(NOPX); const [b] = Hm.homeBlocks([d], R.evaluateAll([d], ctx), ctx, NOPX);
       out = b.money;""", NOPX=nopx)
-    assert got == {"ok": False, "why": "price", "absent": []}                 # 홈은 빈 카드 대신 카드를 빼고 콘솔에 이유를 남겨요
+    # say-why 38 (Jack, 2026-12-13): 가격이 없는 종목의 이름(noPx)을 넘겨서, 홈 카드가 값 자리에 Jack 의 줄로 말해요 (전: 카드를 뺐어요)
+    assert got == {"ok": False, "why": "price", "absent": [], "noPx": ["가나전자"]}
 
 
 def test_dcf_bar_draws_nothing_at_or_below_zero():

@@ -4,18 +4,29 @@
 // new shares per share held) looks like a split. It is told apart by its receipt in data.json splitsKr.rows (kind "bonus", the same
 // stock, date and ratio) and gets rec.bonus, never rec.split: "…1주가 {r}주로 나뉘었어요" is not true for a 무상증자 (no share is
 // split; the company issues new shares). Every other row keeps rec.split (r > 1) or rec.merge (r < 1), as before.
-// Pure, no React and no Korean (the words are in src/copy/v2.js). Unit tests: tests/test_kr_bonus_on.py (through Node).
+// 12c (2026-12-14, Jack 12-13 "12c yes, after b"): a Korean 주식배당 row ([code, 배당락 day, 1 + x], x = the filing's new shares per share)
+// is told apart the same way, by its receipt (kind "sdiv"), and never gets rec.split or rec.bonus (neither is true for a 주식배당). Its own
+// line rec.sdiv waits for Jack (12c Q1; null in src/copy/v2.js, docs/tasks/v18.3-new-strings-pending.md): until then no line at all.
+// Pure, no React and no Korean (the words are in src/copy/v2.js). Unit tests: tests/test_kr_bonus_on.py, tests/test_kr_sdiv.py (through Node).
 import { C, fill, recDate } from "./format.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-// A ratio as the approved lines write it: "2", "1.5", "0.3" (no trailing zeros), at most two decimals ("0.66" for 0.6616554).
-// Below 0.1 (a small 무상증자's {x}, #240 review: two decimals showed 0.023 as "0.02"): three significant digits, no trailing zeros
-// ("0.0217" for 0.0217391, "0.05", "0.0175"). Every value of 0.1 or more reads exactly as before.
+// A ratio as the approved lines write it, exactly as the row holds it: "2", "1.5", "0.3", "1.025", "1.0644504", "0.0644504" (no
+// trailing zeros, up to RATIO_PLACES decimals). The lines say "1주가 {r}주로", "{r}주가 1주로" and "1주당 {x}주", so the number has to be
+// the row's own. Until 2026-12-14 it was cut to two decimals (three significant digits below 0.1, #240), which would have shown a
+// split row of ×1.025 as "1.03" and a 무상증자 of ×1.0644504 as "0.0645". toFixed first takes off binary float noise, so a merge's
+// 1 / r (1 / (1/49) is 49.00000000000001) reads "49" and a 무상증자's r − 1 (1.3 − 1 is 0.30000000000000004) reads "0.3". Every ratio
+// published up to 2026-12-14 reads as before except four US merges whose old text was rounded: UL 1.13 → 1.125 (9 shares into 8),
+// WTW 2.65 → 2.649, and TRI's two odd consolidations (1.1 → 1.1014428902, 1.04 → 1.037390672: 1 / 0.9079 and 1 / 0.963957 do not end,
+// so they are cut at RATIO_PLACES decimals, the only rounding left) — tests/test_v2_ratio_text.py. A nonzero number that would
+// read "0" at RATIO_PLACES (below 5e-11; no row can publish one) shows three significant digits instead, so no line says "1주당 0주".
+const RATIO_PLACES = 10;
 export const ratioText = (r) => {
   const n = Number(r);
-  return n > 0 && n < 0.1 ? n.toLocaleString("ko-KR", { maximumSignificantDigits: 3 }) : n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+  const s = Number(n.toFixed(RATIO_PLACES)).toLocaleString("ko-KR", { maximumFractionDigits: RATIO_PLACES });
+  return (s === "0" || s === "-0") && n !== 0 && Number.isFinite(n) ? n.toLocaleString("ko-KR", { maximumSignificantDigits: 3 }) : s;
 };
 
 // data.json splitsKr.rows receipts of a 무상증자: [{ t, date, r }]. Rows of another kind, or not of the receipt's shape, are left out
@@ -30,11 +41,25 @@ export function bonusRows(data) {
 // Is split s ({ date, r }) of stock t a 무상증자 row (a bonus receipt of the same stock, date and ratio)?
 export const isBonus = (bonus, t, s) => !!s && (bonus || []).some((b) => b.t === t && b.date === s.date && Math.abs(b.r - s.r) < 1e-9 * Math.max(1, b.r));
 
-// The line for split s of stock t. bonus: bonusRows(data.json) · today: KST ("YYYY-MM-DD"), for the date's form (recDate).
-//   무상증자  rec.bonus: "{date} 무상증자로 1주당 {x}주를 더 받았어요. …" ({x} = r − 1: 0.3 for ×1.3, 1 for ×2)
-//   split     rec.split ({r} = r) · merge rec.merge ({r} = 1 / r)
-export function splitLine(s, t, bonus, today) {
+// data.json splitsKr.rows receipts of a 주식배당 (12c): [{ t, date, r }], the same shape as bonusRows (kind "sdiv").
+export function sdivRows(data) {
+  const info = data && data.splitsKr && typeof data.splitsKr === "object" && !Array.isArray(data.splitsKr) ? data.splitsKr : null;
+  const rows = info && Array.isArray(info.rows) ? info.rows : [];
+  return rows.filter((x) => Array.isArray(x) && x.length >= 4 && x[3] === "sdiv" && typeof x[0] === "string" && x[0] && typeof x[1] === "string"
+    && DAY.test(x[1]) && isNum(x[2]) && x[2] > 1).map((x) => ({ t: x[0], date: x[1], r: x[2] }));
+}
+
+// Is split s of stock t a 주식배당 row (an sdiv receipt of the same stock, date and ratio)? Same test as isBonus.
+export const isSdiv = isBonus;
+
+// The line for split s of stock t, or null for none. bonus: bonusRows(data.json) · today: KST ("YYYY-MM-DD"), for the date's form
+// (recDate) · sdiv: sdivRows(data.json) (12c).
+//   주식배당  rec.sdiv ({x} = r − 1, as rec.bonus) — null (no line) while Jack's yes is pending; checked first, as a row can't be both
+//   무상증자  rec.bonus: "{date} 무상증자로 1주당 {x}주를 더 받았어요. …" ({x} = r − 1: 0.3 for ×1.3, 1 for ×2, 0.025 for ×1.025)
+//   split     rec.split ({r} = r: 1.025 for ×1.025) · merge rec.merge ({r} = 1 / r: 3 for ×1/3, 1.125 for ×8/9) — all through ratioText
+export function splitLine(s, t, bonus, today, sdiv) {
   const date = recDate(s.date, today);
+  if (isSdiv(sdiv, t, s)) return C.rec.sdiv ? fill(C.rec.sdiv, { date, x: ratioText(s.r - 1) }) : null;
   if (isBonus(bonus, t, s)) return fill(C.rec.bonus, { date, x: ratioText(s.r - 1) });
   return s.r >= 1 ? fill(C.rec.split, { date, r: ratioText(s.r) }) : fill(C.rec.merge, { date, r: ratioText(1 / s.r) });
 }

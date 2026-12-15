@@ -552,7 +552,8 @@ out = { m: T.deckMoney(d, de, c), none: T.deckMoney(d, all, ctxOf([], [], 1300))
     assert got["cost"] == 650000
     assert got["none"]["ok"] is False and got["none"]["why"] == "absent" and len(got["none"]["absent"]) == 2, got["none"]
     assert got["noFx"]["absent"][0]["cost"] is None and got["noFx"]["cost"] == 90000, got["noFx"]   # 원화 원금을 모르면 이름만
-    assert got["priceGone"] == {"ok": False, "why": "price", "absent": m["absent"]}, got["priceGone"]   # 가격이 없으면 합계 없음, 빠진 종목은 그래도 이름으로
+    # say-why 38 (Jack, 2026-12-13): the held stock without today's price is named for his line (track.js noPx)
+    assert got["priceGone"] == {"ok": False, "why": "price", "noPx": ["K000100"], "absent": m["absent"]}, got["priceGone"]   # 가격이 없으면 합계 없음, 빠진 종목은 그래도 이름으로
     assert got["kept"] == ["000100"] and got["same"] is True, got                 # 코스피 비교도 같은 돈으로
 
 
