@@ -1,14 +1,14 @@
 // ================= 홈 for returning visitors (v19.3e, v19.3 Part H, board Home2; today.jsx HOME2) =================
 // At the top, as before, the verdict band of the portfolios made with 포트폴리오 만들기 (today.jsx Hero: 오늘 확인할 일 with
-// the answers, or the calm band, its big moves and the "아직 자동으로 확인하지 못하는 규칙" line; also the stale band and the
+// the answers, or the calm band, its big moves and the "자동으로 확인할 자료가 아직 없는 규칙" line; also the stale band and the
 // load-failure message). Those portfolios keep their own per-stock rules and bands and are never judged by the four
 // portfolio rules (Jack, 2026-11-08). The calm band's "오늘은 할 일이 없어요" also needs every 가진 종목 portfolio quiet
 // (home.quietBlock) and nothing on 오늘 볼 것 (Hero's quiet), so it never sits above a broken or unchecked rule or a card.
 // Per portfolio that holds something today (the same portfolios 홈 showed before, in store order; home.js):
 //   1. only for a portfolio made with 가진 종목 넣기, the hero (navy): "{date} 종가로 점검했어요" (only when at least one rule
 //      could be checked), "내 규칙 {n}개 중 {k}개를 지키고 있어요" (n = the rules that could be checked), four rule tiles with
-//      ✓, ! or "확인하지 못했어요", the first broken concentration rule as one sentence and "아직 자동으로 확인하지 못하는
-//      규칙이 {n}개 있어요" for the rules that could not be checked. With two or more portfolios each hero starts with its
+//      ✓, ! or "확인하지 못했어요", the first broken concentration rule as one sentence and "자동으로 확인할 자료가 아직
+//      없는 규칙이 {n}개 있어요" for the rules that could not be checked. With two or more portfolios each hero starts with its
 //      portfolio's name (user text) so the heroes can be told apart.
 //   2. the portfolio card: value, "오늘 {±amount} ({±%})", "산 가격보다 {±amount} ({±%}) · 평균 단가를 넣은 {n}종목 기준"
 //      (only holdings with a 평균 단가, and only when there is one), "미국 종목은 달러로 계산한 수익을 오늘 환율로 바꿨어요."
@@ -20,7 +20,7 @@
 //      portfolio is never judged by that limit: its full bar is the whole portfolio and its weight is its daily check's own
 //      (home.holdingRows: the share among the stocks with a 비중 규칙), with one decimal, as its 비중 규칙 line on 포트폴리오
 //      (tracking.jsx WeightLine) and the company page's holding line. A built portfolio also keeps its per-stock chips
-//      (규칙 깨짐 · 확인 필요 · …); its "아직 자동으로 확인하지 못하는 규칙" line is the band's at the top, not per card.
+//      (규칙 깨짐 · 확인 필요 · …); its "자동으로 확인할 자료가 아직 없는 규칙" line is the band's at the top, not per card.
 // Then 오늘 볼 것: one concentration card per 가진 종목 portfolio whose 한 업종 rule broke ("{group} {x}%" / "{names} · 내
 // 규칙은 {limit}%까지"), then the filings rows "{name} 공시 {n}건 · {title} · {date}" (home.filingRows; {title} names a
 // direction only when the week's reports all agree, else "지분 변동 보고"). 홈 loads disc.json itself when a Korean stock is
@@ -52,14 +52,14 @@ import { MissingNote, SpNote } from "./tracking.jsx";
 import { statusChips } from "./daily.jsx";
 import { isImported } from "./pf.js";
 import { signedPct } from "./deckcalc.js";
-import { ruleLabel, ruleDetail, brokenLine, limitPct, groupName } from "./pfview.jsx";
+import { ruleLabel, ruleDetail, brokenLine, limitPct, groupName, unknownWhy, notCheckedN } from "./pfview.jsx";
 import { usHeld, limitsOf, usdOf } from "./pf.js";
 import { homeBlocks, concentration, barOf, quietBlock } from "./home.js";
 import { MarketGlance, Hero, calmLine } from "./today.jsx";
 import { RankCard } from "./rank.jsx";
 import { discDate } from "./company.js";
 import { filingRows, filingsChecked, holdsKorean } from "./home.js";
-import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { watchHits } from "./watch.js";
 import { lateSay } from "./tradedays.js";
 import { WatchHitRows } from "./watch.jsx";
@@ -99,11 +99,14 @@ function HeroTile({ r }) {
   );
 }
 
-function RulesHero({ block, many, narrow }) {
+export function RulesHero({ block, many, narrow, late = false }) {
   const { st, deck } = block;
   if (!st || !st.ok) return null;
   const md = mdText(st.pxDate);
   const line = brokenLine(st);
+  // say-why 32 (Jack, 2026-12-13): why a tile says 확인하지 못했어요 (pfview.unknownWhy), once per reason, under the tiles as the
+  // other reasons are (a tile is too narrow for the sentence)
+  const whys = [...new Set(st.rules.map((r) => unknownWhy(r, late)).filter(Boolean))];
   return (
     <section data-ui-v2="home-rules" data-deck-id={deck.id} data-kept={st.kept} data-checked={st.checked}
       style={{ marginTop: SPACE(4), background: COLOR.primary, color: COLOR.onPrimary, borderRadius: RADIUS.lg + 2, padding: SPACE(4) + 2 }}>
@@ -115,6 +118,7 @@ function RulesHero({ block, many, narrow }) {
       <div style={{ marginTop: SPACE(3) + 2, display: "grid", gridTemplateColumns: `repeat(${narrow ? 2 : 4}, minmax(0, 1fr))`, gap: SPACE(1) + 2 }}>
         {st.rules.map((r) => <HeroTile key={r.id} r={r} />)}
       </div>
+      {whys.map((w) => <p key={w} data-ui-v2="home-rule-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(3), wordBreak: "keep-all" })}>{w}</p>)}
       {/* 2026-11-08 (Jack): why 재무 경고 0개 could not be checked, when a Korean holding's 이자보상배율 check is off (pf.js icrOff);
           under the tiles, in the hero's light grey (a tile is too narrow for the sentence) */}
       <IcrOffLine show={st.rules.some((x) => x.id === "warn" && x.state === "unknown" && x.icrOff)} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
@@ -124,25 +128,32 @@ function RulesHero({ block, many, narrow }) {
       <StmtCurLine cur={(st.rules.find((x) => x.id === "warn" && x.state === "unknown") || {}).stmtCur} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
       {/* 2026-11-14 (Jack): and when a Korean holding's checks could not run for lack of input (pf.js noData), the same way */}
       <NoDataLine show={st.rules.some((x) => x.id === "warn" && x.state === "unknown" && x.noData)} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
+      {/* say-why 7 (Jack, 2026-12-13): and when a holding is a US stock or an ETF, which the rule does not check yet (pf.js usEtf) */}
+      <UsEtfLine show={st.rules.some((x) => x.id === "warn" && x.state === "unknown" && x.usEtf)} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
       {line && <p data-ui-v2="home-broken" style={tx(SIZE.xs, WEIGHT.semi, COLOR.onPrimary2, { marginTop: SPACE(3) })}>{line}</p>}
-      {st.unchecked > 0 && <p data-ui-v2="home-not-checked" style={tx(SIZE.xs, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(2) })}>{fill(C.daily.notChecked, { n: st.unchecked })}</p>}
+      {/* the rules no line above explains (pfview.notCheckedN: a rule whose say-why 32 reason shows is not counted again) */}
+      {notCheckedN(st, late) > 0 && <p data-ui-v2="home-not-checked" style={tx(SIZE.xs, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(2) })}>{fill(C.daily.notChecked, { n: notCheckedN(st, late) })}</p>}
     </section>
   );
 }
 
 // ---------------- the portfolio card ----------------
-// No value today (a held stock has no price: track.deckMoney why "price"): 포트폴리오 shows no reason line for that case, so
-// the card is left out and the console says why; a stock missing from today's data keeps the approved missing line, and one bought before
+// No value today (a held stock has no price: track.deckMoney why "price"): say-why 38 (Jack, 2026-12-13) names the stocks without a
+// price in the value's place (C.deck.noPrice, track.deckMoney noPx); with no such name the card is left out and the console says why,
+// as before; a stock missing from today's data keeps the approved missing line, and one bought before
 // a split no filing confirms (#186 follow-up; Jack, 2026-12-03, answer 9: track.js spl) his line (tracking.jsx SpNote), right after it.
 // late (rules.js checkState, Jack 2026-11-19): data checked on an older close shows nothing labelled 오늘 (review, 2026-11-19):
 // no "오늘 {amount}" and no line that speaks of today's rate or today's data; a number that only such a line explains is left
 // out with it (a stock missing from the data: the whole card; a gain at today's rate: the gain line), said in the console.
 const warnedMoney = new Set();
-function MoneyCard({ block, pxDate, load, late = false }) {
+export function MoneyCard({ block, pxDate, load, late = false }) {
   const { deck, money } = block;
   const lateAbsent = late && money.absent && money.absent.length > 0;
   const spl = (money.spl || []).length > 0;
-  if (lateAbsent || (!money.ok && !(money.absent && money.absent.length) && !spl)) {
+  // say-why 38: a held stock in today's data without a price today (noPx) is named in the value's place, so the card stays (not on an
+  // older close: his line speaks of today's price, so the card is left out then, as before)
+  const noPx = !late && !money.ok && money.why === "price" && Array.isArray(money.noPx) && money.noPx.length > 0 && !!C.deck.noPrice;
+  if (lateAbsent || (!money.ok && !(money.absent && money.absent.length) && !spl && !noPx)) {
     const why = lateAbsent ? "late data with a held stock missing from it: its line speaks of today's data" : money.why || "unknown";
     const k = deck.id + "|" + why;
     if (!warnedMoney.has(k)) { warnedMoney.add(k); console.warn(`[v2] ${deck.id}: no portfolio value on the home screen today (${why}): the card is left out`); }
@@ -172,6 +183,15 @@ function MoneyCard({ block, pxDate, load, late = false }) {
           )}
         </div>
       )}
+      {/* say-why 26 (Jack, 2026-12-13): 오늘 left out, said in its place (home.js dayWhy: a holding with no change today or added by
+          name, and nothing else keeping 오늘 out; with a dollar-priced holding no line, as on main: #248 review B2). Not on an older
+          close (nothing labelled 오늘 then) */}
+      {money.ok && !money.day && money.dayWhy === "d1" && !late && H.dayNoD1 && (
+        <Note data-ui-v2="home-day-why" data-why={money.dayWhy}>{H.dayNoD1}</Note>
+      )}
+      {/* say-why 38 (Jack, 2026-12-13): no value today because a held stock in today's data has no price (track.deckMoney why "price",
+          noPx): the card stays, with his line in the value's place, naming them */}
+      {noPx && <Note data-ui-v2="home-no-price">{fill(C.deck.noPrice, { names: money.noPx.join(", ") })}</Note>}
       {gainShown && H.gain && H.gainBasis && (
         <p data-ui-v2="home-gain" data-n={money.gain.n} data-ret={Math.round(money.gain.ret * 100000) / 1000} style={tx(SIZE.xs, WEIGHT.regular, COLOR.neutral, { marginTop: SPACE(1) })}>
           {/* the approved piece stays one text, coloured by its sign as "오늘 …" is (price red/blue only for up/down) */}
@@ -433,7 +453,7 @@ export function Home2({ load, store, ev, ctx, onConfirm, pad, onWhy, go, disc = 
   const main = [
     ...blocks.map((b) => (
       <div key={b.deck.id} data-ui-v2="home-block" data-deck-id={b.deck.id}>
-        {b.st && <RulesHero block={b} many={many} narrow={narrow} />}
+        {b.st && <RulesHero block={b} many={many} narrow={narrow} late={!!lateMd} />}
         <MoneyCard block={b} pxDate={ok ? load.data.pxDate : null} load={load} late={!!lateMd} />
         <HeldCard block={b} onWhy={onWhy} md={ok ? mdText(load.data.pxDate) : null} late={!!lateMd} aged={ctx ? ctx.aged : null} />
       </div>

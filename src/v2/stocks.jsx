@@ -93,6 +93,9 @@ export function Stocks({ load, store, pad, q: topQ = null, ownQ: shellQ, setOwnQ
   const results = useMemo(() => (ok ? searchStocks(load, q) : []), [load, q, ok]);
   const mine = useMemo(() => myStocks(store.data.decks, load), [store.data.decks, load]);
   const recent = ok ? tp.recent.map((t) => load.byT.get(t)).filter(Boolean) : [];
+  // say-why 60 (Jack, 2026-12-13): recently viewed stocks that are not in today's data are left out; the card says so (and stays,
+  // with that line, when every one of them left)
+  const recentGone = ok ? tp.recent.filter((t) => !load.byT.get(t)).length : 0;
   const typing = q.trim().length > 0;
   // v19.6c: the 관심 종목 section's rows (the first SECTION_N in data), so the US and own-close lines name them too
   const watched = ok && onWatch ? watchOrder(watchOf(store.data)).map((t) => load.byT.get(t)).filter(Boolean).slice(0, SECTION_N) : [];
@@ -139,10 +142,11 @@ export function Stocks({ load, store, pad, q: topQ = null, ownQ: shellQ, setOwnQ
         <WatchSection load={load} store={store} onOpen={onWatch}
           row={(s) => <StockRow key={s.t} s={s} t={s.t} cls={s.cls} md={krMd} {...tp.props({ t: s.t, cls: s.cls, s })} />} />
       )}
-      {!typing && recent.length > 0 && (
+      {!typing && (recent.length > 0 || (recentGone > 0 && !!C.stocks.recentGone)) && (
         <Card data-ui-v2="recent">
           {C.stocks.recent && <h3 style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink)}>{C.stocks.recent}</h3>}
           {recent.map((s) => <StockRow key={s.t} s={s} t={s.t} cls={s.cls} md={krMd} {...tp.props({ t: s.t, cls: s.cls, s })} />)}
+          {recentGone > 0 && C.stocks.recentGone && <Note data-ui-v2="recent-gone">{C.stocks.recentGone}</Note>}
         </Card>
       )}
       {!typing && mine.length > 0 && (

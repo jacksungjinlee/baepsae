@@ -21,7 +21,7 @@
 //                      on the screen needs a look (Hero's quiet).
 // Counts are of distinct stocks: a stock held in two portfolios is one stock to look at (its lines still show per
 // portfolio, since each one keeps its own answers).
-// Every verdict band carries "아직 자동으로 확인하지 못하는 규칙이 {n}개 있어요" whenever any rule is not checked, so a
+// Every verdict band carries "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" whenever any rule is not checked, so a
 // calm band never hides a sell condition we could not check. A big move (|d1| >= 5%) is a note with a link to 왜 움직였나,
 // never a status. 다음 일정 is hidden until the v18.0 calendar.
 // v19.0b: the verdict carries a state icon (check-circle on calm days, flag on 확인할 일 days), never a 뱁이 picture
@@ -221,7 +221,7 @@ function DeckStrip({ de, deck, ctx, onWhy, go, load, late = false }) {
   if (m !== m0) lateSay(`${de.id}: the value and return are left out (${m0.absent.map((a) => a.t).join(", ")} missing from the data; the line that says so speaks of today's data)`);
   if (late) lateSay(`${de.id}: today's change and the rows' day's change are left out`);
   const gone = new Set(de.absent || []);
-  const day = late ? null : deckDayChange(de, deck, ctx.pxDate);   // 2026-11-24: only what was held over the change (track.deckDayMove)
+  const day = late ? null : deckDayChange(de, deck, ctx.pxDate, ctx.byT || null);   // 2026-11-24: only what was held over the change (track.deckDayMove)
   const items = m.ok ? [{ label: C.today.value, value: wonText(m.value) },
     ...(m.ret != null ? [{ label: C.today.ret, value: signedPct(m.ret * 100), tone: m.ret > 0 ? "up" : m.ret < 0 ? "down" : undefined }] : [])] : [];
   return (

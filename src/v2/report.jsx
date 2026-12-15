@@ -20,10 +20,10 @@ import { Card, LoadFail, Note, OwnCloseNote, CardPic, tx, useHeld } from "./ui.j
 import { ownCloses } from "./stocklist.js";
 import { ownCarried } from "../data.js";
 import { CoMark } from "./logo.jsx";
-import { CARDS, POINTS_TOTAL } from "./engine.js";
+import { CARDS, POINTS_TOTAL, uncheckedLines } from "./engine.js";
 import { CARD_PICS, dotColor } from "./pictures.js";
 import { Slot } from "./build.jsx";
-import { RuleTile, groupName } from "./pfview.jsx";
+import { RuleTile, groupName, unknownWhy } from "./pfview.jsx";
 import { pfState, range2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref } from "./pf.js";
 import { missingPct } from "./deckcalc.js";
 
@@ -64,10 +64,12 @@ export function Report({ load, deck }) {
           {held ? C.app.heldNew : fill(C.rpt.stale, { n: load.fresh.days, date: mdText(load.data.pxDate) })}
         </Note>
       )}
-      <Headline st={st} deck={deck} load={load} />
-      <Whole st={st} />
+      {/* late: the rule tiles' price reason speaks of today's price, so it is not shown on an older close (say-why 32: as on 홈 and
+          포트폴리오, where rules.js checkState's late does the same) */}
+      <Headline st={st} deck={deck} load={load} late={stale} />
+      <Whole st={st} late={stale} />
       <ByStock st={st} />
-      <Industry st={st} />
+      <Industry st={st} late={stale} />
       {/* both need every holding's value today (the 가진 종목 넣기 flow only reaches 점검 when they all have one) */}
       {st.view.ok && <Y2022 st={st} load={load} />}
       {st.view.ok && <Dividends st={st} load={load} />}
@@ -86,7 +88,7 @@ export function Report({ load, deck }) {
 export const UNSCORED_PREF = true;       // Jack's yes, 2026-11-15 (with that one assertion edit)
 export const unscoredKey = (rows, stocks, on = UNSCORED_PREF) => (on && C.rpt.unscoredPref && unscoredAllPref(rows, stocks) ? "unscoredPref" : "unscored");
 
-function Headline({ st, deck, load }) {
+function Headline({ st, deck, load, late = false }) {
   const d = reportDates(st.view, { pxDate: load.data.pxDate }, load.coByT);
   const parts = C.rpt.dates.split(" · ");
   const md = mdText(d.pxDate);
@@ -103,6 +105,8 @@ function Headline({ st, deck, load }) {
       {dateLine.length > 0 && <div data-ui-v2="report-dates" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>
         {dateLine.map((x, i) => <span key={i}>{i ? " · " : ""}{x}</span>)}
       </div>}
+      {/* say-why 51 (Jack, 2026-12-13): the Korean holdings use more than one report year, so the date line names none: why, under it */}
+      {d.krYears > 1 && C.rpt.years && <div data-ui-v2="report-years" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { wordBreak: "keep-all" })}>{C.rpt.years}</div>}
       {/* the US close when it is another day (the approved app.usClose line); "미국 {fy} 회계연도" waits for v19.2's SEC data */}
       {d.us && usMd && <div data-ui-v2="report-us-date" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(C.app.usClose, { md: usMd })}</div>}
       {/* 2026-11-19 (Jack; review M2): a Korean stock at its last confirmed close (pxd) is weighed at that close in every card below
@@ -128,7 +132,7 @@ function Headline({ st, deck, load }) {
         columnGap: SPACE(1), marginTop: SPACE(2) }}>
         {Array.from({ length: POINTS_TOTAL }, (_, i) => <Slot key={i} slot={slots[i]} />)}
       </div>
-      {warn && <div style={{ marginTop: SPACE(3) }}><RuleTile r={warn} /></div>}
+      {warn && <div style={{ marginTop: SPACE(3) }}><RuleTile r={warn} late={late} /></div>}
     </Card>
   );
 }
@@ -147,7 +151,7 @@ function Group({ label, rows, icon, tone, bg, id }) {
 }
 
 // ---------------- 2 ----------------
-function Whole({ st }) {
+function Whole({ st, late = false }) {
   const s = st.stats;
   const fit = st.rules.find((r) => r.id === "fit");
   return (
@@ -173,13 +177,36 @@ function Whole({ st }) {
           </div>
         );
       })}
+      {/* say-why 35 (Jack, 2026-12-13): a 기준 no holding has a number on shows "–": his line, under the cards, unless the 내 기준
+          tile below says why (wholeDashShown) */}
+      <DashNote show={wholeDashShown(st, late)} sec="whole" />
       <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(3) })}>{fill(C.rpt.trackNote, { top: s.top })}</p>
-      {fit && <div style={{ marginTop: SPACE(2) }}><RuleTile r={fit} /></div>}
+      {fit && <div style={{ marginTop: SPACE(2) }}><RuleTile r={fit} late={late} /></div>}
       <div style={{ marginTop: SPACE(2) }}>
         <Collapsible title={C.rpt.how}><p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{C.rpt.howNote}</p></Collapsible>
       </div>
     </Section>
   );
+}
+
+// say-why 35 (Jack, 2026-12-13): "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–" (a number the data does not
+// have: 포트폴리오 전체로 보면, 종목별로 보면, 비중을 바꿔 보면) and where no line of that section says why (the rule of say-why 23 on
+// the company page, company.jsx fitDashShown), never where none shows. One approved line for rows 23, 35 and 52 in Jack's table, so
+// the same copy key as the company page (co.fit.dash). sec names the section for the tests.
+function DashNote({ show, sec }) {
+  return show && C.co.fit.dash ? <Note data-ui-v2="rpt-dash" data-sec={sec}>{C.co.fit.dash}</Note> : null;
+}
+
+// 포트폴리오 전체로 보면: its "–" rows are the chosen 기준 with no average (pf.js averages null). The 내 기준 tile under them says why
+// when it can (say-why 32, pfview.unknownWhy: "기준 점수를 매길 종목이 없어 확인하지 못했어요" when no holding has a number on one, "오늘
+// 가격이 없는 종목이 있어 확인하지 못했어요" when the weights wait for a missing price): then that line explains the rows and this one is
+// not added. Counted only when the tile's line really shows, words included (late: the price reason is not shown, so the rows are
+// not explained by it). The other sections have no such line: 종목별로 보면 shows only the dots' legend, 비중을 바꿔 보면 only its note.
+// -> true when the line shows.
+export function wholeDashShown(st, late = false) {
+  const s = st && st.stats;
+  if (!s || !s.cards.some((c) => !s.avg[c.id])) return false;
+  return !unknownWhy(st.rules.find((r) => r.id === "fit"), late);
 }
 
 // ---------------- 3 ----------------
@@ -265,6 +292,8 @@ function ByStock({ st }) {
           </span>
         ))}
       </div>
+      {/* say-why 35: a cell without a number (dotOf "blank") shows "–": his line, under the dots' legend */}
+      <DashNote show={rows.some((r) => s.cards.some((c) => dotOf(s.per.get(r.key).cells[c.id]) === "blank"))} sec="bystock" />
     </Section>
   );
 }
@@ -275,7 +304,7 @@ const TM_W = 320, TM_H = 200;
 // (light: #7C889C needs black, white 3.6:1, navy 4.0:1). v19.6d: chosen for each screen mode in tokens.js (HOLDING_TEXT),
 // so the text follows the mode with the shade.
 export const textOn = (shade) => holdingText(shade);
-function Industry({ st }) {
+function Industry({ st, late = false }) {
   const v = st.view;
   const stock = st.rules.find((r) => r.id === "stock"), ind = st.rules.find((r) => r.id === "ind");
   const shades = holdingShades(v.rows.map((r) => r.w));
@@ -308,8 +337,8 @@ function Industry({ st }) {
         </div>
       )}
       <div style={{ display: "grid", gap: SPACE(2), marginTop: SPACE(3) }}>
-        <RuleTile r={stock} />
-        <RuleTile r={ind} />
+        <RuleTile r={stock} late={late} />
+        <RuleTile r={ind} late={late} />
       </div>
     </Section>
   );
@@ -350,10 +379,14 @@ function Y2022({ st, load }) {
       {sentence && <p data-ui-v2="y2022-line" style={tx(SIZE.sm, WEIGHT.semi, COLOR.ink, { marginTop: SPACE(3) })}>{sentence}</p>}
       {!est.ok && est.why === "half" && <Note>{C.plan.riskHalf}</Note>}
       {!est.ok && est.why === "none" && <Note>{C.plan.riskNone}</Note>}
-      {/* left out, each kind with its own line: no data at all (added by name: no 2022 price), and in the data without a
-          usable β (#83's line, with their share) */}
+      {/* left out, each kind with its own line: no data at all (added by name: no 2022 price, the names); in the data, a Korean or US
+          stock without a usable β (noBeta: Jack's line, say-why 33) and an ETF or fund with no 2022 figure (noFig: #83's line), each
+          with its share (pf.range2022) */}
       {est.ok && est.noPrice.length > 0 && <Note data-ui-v2="y2022-out">{fill(C.rpt.y2022Out, { n: est.noPrice.length, names: est.noPrice.join(", ") })}</Note>}
-      {est.ok && est.noBetaShare > 1e-9 && <Note data-ui-v2="y2022-partial">{fill(C.plan.riskPartial, { pct: missingPct(est.noBetaShare) })}</Note>}
+      {/* say-why 33 (Jack, 2026-12-13): the Korean or US stocks left out have no beta or one whose error is missing or above 0.5 (pf.range2022
+          noBetaShare): his line. #248 review B1: an ETF or fund with no 2022 figure (noFigShare) keeps the line it had, with its own share */}
+      {est.ok && est.noBetaShare > 1e-9 && C.plan.riskPartialBeta && <Note data-ui-v2="y2022-partial" data-kind="beta">{fill(C.plan.riskPartialBeta, { pct: missingPct(est.noBetaShare) })}</Note>}
+      {est.ok && est.noFigShare > 1e-9 && <Note data-ui-v2="y2022-partial" data-kind="fig">{fill(C.plan.riskPartial, { pct: missingPct(est.noFigShare) })}</Note>}
       <div style={{ marginTop: SPACE(2) }}>
         <Collapsible title={C.rpt.how}>
           <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{C.rpt.y2022How} {C.rpt.y2022Band}</p>
@@ -376,7 +409,10 @@ function Dividends({ st, load }) {
       {d.us && <Note data-ui-v2="report-div-us">{C.rpt.divUs}</Note>}
       {d.usGone > 0 && <Note data-ui-v2="report-div-us-gone">{fill(C.rpt.divUsGone, { n: d.usGone })}</Note>}
       {d.unknown > 0 && <Note>{fill(C.plan.divUnknown, { n: d.unknown })}</Note>}
-      {d.unchecked.length > 0 && <Note>{fill(C.plan.divUnchecked, { n: d.unchecked.length, names: d.unchecked.map((x) => x.nk).join(", ") })}</Note>}
+      {/* say-why 13 (Jack, 2026-12-13): the ones divNcYear(0) counts as a share-count change get their own line (engine.uncheckedLines) */}
+      {uncheckedLines(d.unchecked).filter((x) => C.plan[x.key]).map((x) => (
+        <Note key={x.key} data-ui-v2={x.key === "divUncheckedNc" ? "report-div-unchecked-nc" : "report-div-unchecked"}>{fill(C.plan[x.key], { n: x.n, names: x.names })}</Note>
+      ))}
     </Section>
   );
 }
@@ -414,6 +450,8 @@ function Sandbox({ st }) {
           );
         })}
       </div>
+      {/* say-why 35: a 기준 without a number before or after the change shows "–": his line, under the cards */}
+      <DashNote show={s.cards.some((c) => !s.avg[c.id] || !after[c.id])} sec="sandbox" />
       <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2) })}>{C.rpt.sandboxNote}</p>
     </Section>
   );
