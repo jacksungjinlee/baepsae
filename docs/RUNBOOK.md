@@ -3217,7 +3217,8 @@ this gives the US lists the figures to do the same.
 
 **What the daily run publishes** (`fetch_data.py` `us_size_step`): for every US company row (not an ETF or fund) whose statements
 are in dollars (`financialCurrency` USD), data.json carries
-- `qrev` · `qrevD`: the latest quarter's revenue (Yahoo quarterly statements, `TotalRevenue`) and that quarter's end date;
+- `qrev` · `qrevD`: the latest quarter's revenue (Yahoo quarterly statements, `TotalRevenue`, or `OperatingRevenue` when
+  `TotalRevenue` is missing or an older quarter: see "Yahoo dropped `TotalRevenue`" below) and that quarter's end date;
 - `qeq` · `qeqD`: the latest quarter's common equity (`CommonStockEquity`, the equity ROE is computed on; negative = 자본잠식,
   kept as it is) and that quarter's end date.
 
@@ -3231,7 +3232,9 @@ company lands on the other side of 100억원 — PAA, a partnership whose `Stock
 - `pending`, described below;
 - blank reasons per field (`why`), and `blank`, each blank row's ticker with its reason (pending reasons left out);
 - the cache size, today's requests, and the companies given up on (`gaveUp`);
-- why the step stopped and what kind of stop it was (`stop`, `stopKind`: `429` or `empty`).
+- why the step stopped and what kind of stop it was (`stop`, `stopKind`: `429` or `empty`);
+- `qrevSrc`, how many filled `qrev` came from each Yahoo line (`TotalRevenue`, `OperatingRevenue`);
+- `lost`, per field, how many companies had a good cached value wiped today because Yahoo answered without that line.
 
 **Where it runs, and what protects the prices** (reviews 2026-11-23 and 11-24):
 - **Last in `main()`:** after every Yahoo request the publish depends on. That covers the Korean second source in
@@ -3245,7 +3248,8 @@ company lands on the other side of 100억원 — PAA, a partnership whose `Stock
   - `write_json` writes a temporary file and swaps it in with `os.replace`, so a failed write never leaves a half-written
     data.json.
   - A leftover `data.json.tmp` is never published: the workflow's publish step adds only the four named data files.
-- **One request per company:** both lines in one call, yfinance's quarterly time-series function `_get_financials_time_series`.
+- **One request per company:** all three lines (`TotalRevenue`, `CommonStockEquity`, and the stand-in `OperatingRevenue`,
+  `US_SIZE_ASK`) in one call, yfinance's quarterly time-series function `_get_financials_time_series`.
   - Pinned with yfinance 1.7.0; `tests/test_us_min_sizes.py` checks it is there.
   - Unlike the public `get_income_stmt` / `get_balance_sheet` (two requests, about 150 lines each), it raises Yahoo's 429 instead
     of hiding it.
@@ -3334,7 +3338,9 @@ cached yet, or no successful answer yet with fewer than 3 tries. A refused or fa
   - `usSize` is missing;
   - the step crashed or never ran (`usSize.stopped`, including "notRun");
   - the step stopped fetching early. The row names which kind: "야후 거절(429)로 받기를 멈춤" or "빈 답이 이어지는 회사가 있어 받기를
-    멈춤".
+    멈춤";
+  - 10 or more companies in one field had a good cached value wiped because Yahoo answered without that line (`usSize.lost`,
+    `US_SIZE_LOST_WARN`, added 2026-12-13). Fewer than 10 are only counted in the value.
 - The value shows "아직 받지 않음 N" with whether the app's minimum is on, and the number of companies given up on.
 - A file from before this PR passes with "칸 없음".
 - **What to do on a warning:** read the run log's `미국 회사 크기` lines (counts, reasons, tickers).
@@ -3342,6 +3348,39 @@ cached yet, or no successful answer yet with fewer than 3 tries. A refused or fa
   - A run of empty answers that keeps naming the same companies after their third try is not a refusal: they move to the
     weekly queue (`gaveUp`).
   - A malformed field is our bug: fix forward.
+  - "보관본의 값을 지운 회사" with a large count: Yahoo probably renamed or dropped a line, as on 2026-12-08. The run log's
+    `!!` line names the companies. Probe a few tickers by hand to see which line now carries the figure, then fix forward in
+    `US_SIZE_ROWS` / `US_SIZE_ALT`. Each refresh wipes about 300 more, so act within a day or two.
+
+**Yahoo dropped `TotalRevenue` (2026-12-08; fixed 2026-12-13, branch `claude/us-qrev-fix`).** From about 2026-12-08 Yahoo's
+time-series API stopped returning `TotalRevenue`. Quarterly, annual and trailing were all gone; `CommonStockEquity` was unchanged.
+- Every refresh then wiped that company's `qrev` as `noRow`. Filled `qrev` went from 719 on the 12-08 publish → 424 → 127 → 6
+  → 4 on the 12-12 publish.
+- Only the gate's "fill under 90%" warning showed it. The live site was not affected: the US 성장 minimum that reads `qrev` was
+  still off, and the 수익성 minimum reads `qeq` only.
+- Probe on 2026-12-13 (73 Yahoo requests in all, no refusal): `TotalRevenue` was missing for every ticker asked.
+  `OperatingRevenue` was there for all 60 randomly picked dollar filers.
+  - It is the same quarter as 12-07's `qrev` for 58 of them, and within 0.5% for 51 (it matched exactly for JPM, AIG, NVDA,
+    XOM, GS, PLD and MET).
+  - The other 7 differ by −9.8% to +7.8%: HST, NWSA, SPG, EVRG, VICI, ROL and OXY, companies with large other income.
+  - No line among Yahoo's 103 income lines matched the old `TotalRevenue` for HST or OXY.
+  - On 12-07's data no company sat within 10% of the 25억원 line, so these gaps move no company across it.
+- **The fix:** the same single request also asks for `OperatingRevenue` (`US_SIZE_ALT`). It is used when `TotalRevenue` is
+  missing or an older quarter; on the same quarter `TotalRevenue` wins.
+  - The cache entry records the line used (`rs`).
+  - The run log counts both sources ("· 미국 qrev 출처"), and `usSize.qrevSrc` carries the counts.
+  - A wipe of a good cached value now logs `!!` with the count and names (`usSize.lost`). The gate warns at 10 or more.
+  - The wipe itself is unchanged. A half-yearly reporter that stops filing quarterly revenue still goes blank rather than
+    keeping a stale figure.
+- **Refill:** the wiped entries would normally wait for the 7-day rule, so they would come due on 12-16, 12-17 and 12-18.
+  Instead, an entry wiped by the old request on or after 2026-12-08 (`US_SIZE_REASK_FROM`) goes to queue 1 once
+  (`us_size_reask`).
+  - Every entry the new code fetches carries `alt`, so it is not asked again early.
+  - Older `noRow` entries (half-yearly reporters) keep the 7-day rule.
+  - With 300 per run, the first three publishing runs after the merge refill about 300, 300 and 125. Some days have two
+    publishing runs (12-09 and 12-11 did), so `qrev` should be complete within two or three days of the merge.
+- **Rolling back:** a revert PR. `qrev` then empties again as entries refresh. The app is unaffected while the US 성장 minimum
+  is off.
 
 **Rolling back #185**: a revert PR. The app then ignores `qrev` · `qeq` (the lists are as before), the reverted pipeline stops
 writing them, and the cache file is left unused in `.dart-cache`. No data run needed.

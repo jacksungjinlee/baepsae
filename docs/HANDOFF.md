@@ -50,6 +50,19 @@ Revert risk: main ignores `deck.sdivs`, so after a revert a portfolio that sold 
 backup, not lost). **Next:** Jack confirms the publish check change (exact ratios on their own receipt; listed as category 2 in the PR,
 the lead reads "8. Covered under 20" as his yes); after the merge, the first publish's check (280 rows: 103 simple, 177 exact) and a
 셀트리온 holding from before 2024-12-27 on the live site.
+**US quarterly revenue (`qrev`) fills again (#235, merged 2026-12-15 after Jack's yes of 12-15 on the pinned Yahoo-call test (question 3: "Yes. It's a stricter check, so list it under 안전 규칙 변경."); branch `claude/us-qrev-fix`, built 2026-12-13; pipeline + its gate row's warn-only
+text + tests + RUNBOOK; no screen or wording change):** from about 2026-12-08 Yahoo stopped returning `TotalRevenue` (quarterly,
+annual and trailing; `CommonStockEquity` unchanged), so every refresh wiped that company's `qrev` as `noRow`: 719 filled on the
+12-08 publish → 424 → 127 → 6 → 4 on the 12-12 publish. Only the gate's "fill under 90%" warning showed it. The live site was not
+affected (the US 성장 minimum that reads `qrev` is off; 수익성 reads `qeq`). Probe on 12-13 (73 Yahoo requests, no refusal):
+`OperatingRevenue` is there for 60 of 60 random dollar filers; 51 of the 58 that had a 12-07 value in the same quarter match within 0.5%,
+and the other 7 (HST, NWSA, SPG, EVRG, VICI, ROL, OXY) differ by −9.8% to +7.8%. No company on 12-07's data sat within 10% of the 25억원 line. **The fix:**
+the same single request also asks `OperatingRevenue` (`US_SIZE_ALT`), used when `TotalRevenue` is missing or an older quarter; the
+log and `usSize.qrevSrc` count both sources; a wipe of a good cached value is logged `!!` with names and counted in `usSize.lost`,
+and the gate row (still warning only) warns at 10 or more; entries wiped since 12-08 are asked again once (`us_size_reask`) instead
+of waiting 7 days. Offline replay of the 60 real replies through the new step: 60 / 60 `qrev` filled, all from `OperatingRevenue`.
+**Next:** check `qrevSrc` and the `usSize.qrev` count over the next two or three publishes
+(about 300 a run). `claude/us-growth-min` (Jack's yes to "분기 매출 25억원 이상", Q1 12-13) waits for a real publish with `qrev` full.
 **#182 switch-on: repaired Korean price histories, with a line on screen (#224, merged 2026-12-15;
 Jack said yes on 2026-12-13 to his two lines, the test that pins the switch ON and the rollback plan; live from the first daily run
 that publishes after the merge):** `fetch_data.py` `KR_PX_REPAIR_ON = True`. The stocks the table repairs
