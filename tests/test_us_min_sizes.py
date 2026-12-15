@@ -349,7 +349,8 @@ def test_the_yahoo_call_is_one_request_for_both_rows_in_the_pinned_yfinance():
     fin = yf.Ticker("AAPL")._fundamentals.financials                                            # 네트워크 없이 만들어져요
     assert list(inspect.signature(fin._get_financials_time_series).parameters) == ["timescale", "keys"]
     src = inspect.getsource(F._us_size_yahoo)
-    assert '_get_financials_time_series("quarterly", [row for _k, row in US_SIZE_ROWS])' in src
+    assert '_get_financials_time_series("quarterly", list(US_SIZE_ASK))' in src                # 2026-12-13: 대신 쓰는 줄도 같은 요청 하나로
+    assert F.US_SIZE_ASK == ("TotalRevenue", "CommonStockEquity", "OperatingRevenue")          # 두 줄 (US_SIZE_ROWS) + 대신 쓰는 줄 (US_SIZE_ALT) 뿐
 
 
 def test_fetch_us_passes_the_statement_currency_and_does_not_fetch_sizes(tmp_path, monkeypatch):
