@@ -2783,9 +2783,9 @@ def tile(page, i):
 
 
 def scene_market(R, files, width):
-    """시장 (Jack 승인: 네 칸 + 예전 뱁새로 가는 두 버튼): 코스피 · S&P 500 은 수준과 변화, 국고채 3년 · 원/달러는 수준만(국고채 3년은
-    데이터에 하루 변화가 없어서 지어내지 않아요 · 원/달러는 macro.json fxHist 에 하루 값이 있지만 예전처럼 수준만, 하루 변화를 보일지는
-    Jack 에게 물을 일, #251 리뷰 B1) · 칸마다 자기 날짜 · 값이 없으면 '–' · macro.json 을 못 읽으면 실패 문구."""
+    """시장 (Jack 승인: 네 칸 + 예전 뱁새로 가는 두 버튼): 코스피 · S&P 500 은 수준과 변화, 국고채 3년은 수준만(데이터에 하루 변화가
+    없어서 지어내지 않아요), 원/달러는 수준과 macro.json fxHist 의 하루 변화(12-15 업데이트 질문 14 · 픽스처에는 fxHist 가 없어 수준만:
+    변화는 scene_fx_day 가 봐요) · 칸마다 자기 날짜 · 값이 없으면 '–' · macro.json 을 못 읽으면 실패 문구."""
     S = f"시장 {width}"
     f = clone(files)
     hist = f["macro.json"]["idxHist"]
@@ -2808,7 +2808,7 @@ def scene_market(R, files, width):
         r3 = tile(page, "kr3y")
         assert r3["name"] == C["market"]["kr3y"] and r3["value"] == f"{cv['now'][cv['tenors'].index(3)]:.2f}%" and r3["change"] == [], r3   # 수준만
         fx = tile(page, "usdkrw")
-        assert fx["name"] == C["market"]["usdkrw"] and fx["value"] == f"{f['data.json']['fx']:,.1f}원" and fx["change"] == [], fx      # 수준만
+        assert fx["name"] == C["market"]["usdkrw"] and fx["value"] == f"{f['data.json']['fx']:,.1f}원" and fx["change"] == [], fx      # 수준만 (픽스처에 fxHist 없음)
         assert r3["date"] == ["10월 30일 기준"] and fx["date"] == ["10월 30일 기준"], (r3, fx)
         links = page.locator('[data-ui-v2="old-screen"]')
         got = [(links.nth(i).inner_text().strip(), links.nth(i).get_attribute("href")) for i in range(links.count())]
@@ -2816,7 +2816,7 @@ def scene_market(R, files, width):
         assert page.locator(MASCOT_IN_MAIN).count() == 0
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "네 칸: 코스피 · S&P 500 수준과 변화 · 국고채 3년 · 원/달러 수준만 · 칸마다 날짜 · 예전 뱁새 두 버튼", tiles)
+    R.check(page, S, "네 칸: 코스피 · S&P 500 수준과 변화 · 국고채 3년 수준만 · 원/달러 수준(픽스처에 환율 이력 없음: 변화는 scene_fx_day) · 칸마다 날짜 · 예전 뱁새 두 버튼", tiles)
 
     def into_old_app():
         with page.expect_navigation():
@@ -2872,6 +2872,62 @@ def scene_market(R, files, width):
     R.check(page, S, "macro.json 을 못 읽으면: 시장은 실패 문구 · 세 칸 '–' · 원/달러 그대로, 홈의 시장 한눈에는 같은 실패 문구만", no_macro)
     ctx.close()
     srv.shutdown()
+
+
+def scene_fx_day(R, files, width):
+    """원/달러의 하루 변화 · 달러 종목의 '오늘' (12-15 업데이트 질문 14, src/v2/fxday.js): macro.json fxHist 가 있으면 시장과 홈의 시장
+    한눈에 원/달러 칸이 지수 칸처럼 하루 변화를 보이고 (data.json fx ÷ 그 전 한국 영업일 줄 − 1), 홈의 '오늘'은 달러 종목을 원화로 세요 —
+    주식 수 × (오늘 $ 종가 × 오늘 환율 − 그 전 $ 종가 × 그 날짜의 환율). 그 전 영업일 줄이 없으면: 원/달러 칸은 수준과 '하루 변화 자료는
+    없어요.', 홈은 '오늘' 없이 '어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요.'."""
+    S = f"원/달러 하루 변화 {width}"
+    f = daily_files(files)
+    d = f["data.json"]
+    by = {s["t"]: s for s in d["stocks"]}
+    fx, pxd = d["fx"], d["pxDate"]
+    assert d["usPxDate"] == pxd == d["fxDate"] == "2026-10-30"             # 금요일: 그 전 미국 · 한국 거래일은 10-29
+    r0 = 1330.0
+    full = [["2026-10-27", 1325.0], ["2026-10-28", 1328.0], ["2026-10-29", r0], [pxd, fx]]
+    deck = e_imported(by, pxd, [("005930", 10, None), ("AAPL", 2, None)])
+    for label, rows in (("이력 있음", full), ("그 전 영업일 줄 없음", [r for r in full if r[0] != "2026-10-29"])):
+        g = clone(f)
+        g["macro.json"]["fxHist"] = {"asOf": pxd, "final": True, "rows": rows}
+        srv, ctx, page, base = R.open(build_site(g), width, init=e_store([deck]), path="/app.html?dev=1#market")
+
+        def check(rows=rows, label=label):
+            wait_ready(page)
+            at(page, "market")
+            t = page.locator('[data-ui-v2="market-tile"][data-id="usdkrw"]')
+            t.wait_for(state="visible")
+            ok = rows is full
+            assert t.locator('[data-ui-v2="tile-value"]').inner_text() == f"{fx:,.1f}원"
+            want = [signed_pct((fx / r0 - 1) * 100)] if ok else []
+            assert t.locator('[data-ui-v2="tile-change"]').all_inner_texts() == want, t.inner_text()
+            assert t.locator('[data-ui-v2="tile-no-day"]').all_inner_texts() == ([] if ok else [C["market"]["noDay"]]), t.inner_text()
+            assert t.locator('[data-ui-v2="tile-date"]').all_inner_texts() == ["10월 30일 기준"]
+            no_hscroll(page, width)
+            R.collect(page)
+            tab(page, TABS["home"])
+            at(page, "home")
+            money = page.locator('[data-ui-v2="home-money"]')
+            money.wait_for(state="visible")
+            glance = page.locator('[data-ui-v2="market-glance"] [data-ui-v2="market-tile"][data-id="usdkrw"]')
+            assert glance.locator('[data-ui-v2="tile-change"]').all_inner_texts() == want, glance.inner_text()
+            day, why = money.locator('[data-ui-v2="home-day"]'), money.locator('[data-ui-v2="home-day-why"]')
+            if ok:
+                a, k = by["AAPL"], by["005930"]
+                now = 2 * a["price"] * fx + 10 * k["price"]
+                prev = 2 * a["price"] / (1 + a["d1"] / 100) * r0 + 10 * k["price"] / (1 + k["d1"] / 100)
+                assert day.count() == 1 and why.count() == 0, money.inner_text()
+                assert abs(float(day.get_attribute("data-pct")) - round((now / prev - 1) * 100, 3)) < 0.002, (day.get_attribute("data-pct"), now, prev)
+                assert day.inner_text() == fillp(C["home"]["day"], amount=signed_won(now - prev), pct=signed_pct((now / prev - 1) * 100)), day.inner_text()
+            else:
+                assert day.count() == 0 and why.count() == 1 and why.inner_text() == C["home"]["dayUsd"], money.inner_text()
+            floor_ok(page, "홈 (원/달러 하루 변화)")
+            no_hscroll(page, width)
+            R.collect(page)
+        R.check(page, S, f"{label}: 시장 · 홈 원/달러 칸 · 홈 '오늘'", check)
+        ctx.close()
+        srv.shutdown()
 
 
 def scene_stocks(R, files, width):
@@ -8678,9 +8734,11 @@ def scene_v193e_home(R, files, width):
         want = fillp(C["home"]["gain"], amount=g_amt, pct=signed_pct((now / cost - 1) * 100)) + " · " + fillp(C["home"]["gainBasis"], n=2)
         assert gain.inner_text().replace("\n", " ") == want, (gain.inner_text(), want)
         assert money.locator('[data-ui-v2="usd-today"]').inner_text() == C["pfr"]["usdToday"]
-        assert money.locator('[data-ui-v2="home-day"]').count() == 0          # 미국 종목이 있으면 오늘 변화 없음 (환율이 하루 전 것이 없어요)
-        # say-why 26 (#248 review B2): 달러 종목이 있으면 까닭 줄도 없음 (main 그대로 · 어제 환율은 있어 그 문구는 사실이 아니에요)
-        assert money.locator('[data-ui-v2="home-day-why"]').count() == 0, money.inner_text()
+        assert money.locator('[data-ui-v2="home-day"]').count() == 0          # 픽스처 macro.json 에 환율 이력(fxHist)이 없어 달러 종목의 오늘 변화 없음
+        # say-why 26 첫 줄 (12-15 업데이트 질문 14): 그 전 종가의 환율이 데이터에 없으니 '어제 환율 자료가 없어 …' (#248 리뷰 B2 때는 줄 없음).
+        # 환율 이력이 있으면 오늘을 계산해요: scene_fx_day
+        why = money.locator('[data-ui-v2="home-day-why"]')
+        assert why.count() == 1 and why.inner_text() == C["home"]["dayUsd"] and why.get_attribute("data-why") == "fx", money.inner_text()
         assert page.locator('[data-ui-v2="home-block"] polyline, [data-ui-v2="home-money"] svg:not([data-icon])').count() == 0, "3개월 그래프"
         # 가진 종목: 비중 큰 순 · 남색 단계 색 · 오늘 변화(빼기는 U+2212)
         held = page.locator('[data-ui-v2="home-held"]')
@@ -8702,7 +8760,7 @@ def scene_v193e_home(R, files, width):
         floor_ok(page, "새 홈 (가진 종목)")
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "가진 종목 포트폴리오: 규칙 띠(✓ 는 지킨 규칙만) · 산 가격보다는 평균 단가 넣은 2종목만 · 오늘 환율 줄 · 오늘 없음 · 그래프 없음 · 비중 막대", imported)
+    R.check(page, S, "가진 종목 포트폴리오: 규칙 띠(✓ 는 지킨 규칙만) · 산 가격보다는 평균 단가 넣은 2종목만 · 오늘 환율 줄 · 오늘 없음(환율 이력 없음: 그 줄) · 그래프 없음 · 비중 막대", imported)
 
     def look():
         ind = page.locator('[data-ui-v2="home-rule"][data-rule="ind"]').get_attribute("data-state")
@@ -18220,6 +18278,7 @@ def main():
                       lambda: scene_daily(R, files, width, trend=not KR_DIV_TREND), lambda: scene_today(R, files, width, trend=not KR_DIV_TREND),
                       lambda: scene_about(R, files, width), lambda: scene_routes(R, files, width),
                       lambda: scene_market(R, files, width), lambda: scene_stocks(R, files, width),
+                      lambda: scene_fx_day(R, files, width),           # 12-15 업데이트 질문 14: 원/달러 하루 변화 · 달러 종목의 오늘
                       lambda: scene_missing(R, files, width), lambda: scene_no_holding(R, files, width),
                       lambda: scene_sp_held(R, files, width),         # #186 후속 (Jack 2026-12-03 답 9): 공시로 확인하지 못한 분할 전에 산 보유 종목
                       lambda: scene_sp_old(R, files, width),          # #213 후속: 표시 없는 옛 분할 (splitsKr.nofile) 전에 산 보유 종목도

@@ -11,8 +11,8 @@
 - 51: 점검 says '회사마다 사업보고서 연도가 달라요.' under its date line when the Korean holdings' report years differ.
 - 52: a 시장 tile with "–" says '자료를 받지 못했어요' under it; the general "–" line (co.fit.dash) follows #242's rule (only while a
   "–" tile says nothing of its own). 53: 국고채 3년 says '하루 변화 자료는 없어요.' in the change's place (macro.json has the 3-year
-  rate only as now and a year ago, the curve's now · ago: no daily series). Never 원/달러 (#251 review B1): macro.json fxHist has
-  yesterday's rate.
+  rate only as now and a year ago, the curve's now · ago: no daily series). 원/달러 (12-15 update, question 14) shows its change from
+  macro.json fxHist and says the same line only when that cannot be worked out (tests/test_v2_fxday.py); the fixture has no fxHist.
 - 54: each 준비 중 빼기 switch: '아직 자료가 없어 켤 수 없어요.'. 55: the 배당 성장 card: '배당 증가율 자료가 아직 없어요.' (주주환원: none).
 - 56: the not-ready block of 포트폴리오 만들기 and 가진 종목 넣기: '필요한 데이터가 아직 다 들어오지 않았어요.'.
 - 57: 가진 종목 넣기, under a stock with no price today: '오늘 가격이 없는 종목은 넣을 수 없어요.'.
@@ -288,14 +288,14 @@ out = { all: per(all), noMacro: per(noMacro), fxOnly, dash: [ui(all, 'market-das
     a, n = got["all"], got["noMacro"]
     assert a["kospi"] == [[], [], 1] and a["sp500"] == [[], [], 1], a        # the indices: today's change, no line
     assert a["kr3y"] == [[], [NO_DAY], 0], a
-    # 원/달러 never gets the line (#251 review B1: macro.json fxHist has yesterday's rate): its level only, as on main
-    assert a["usdkrw"] == [[], [], 0], a
+    # 원/달러 (12-15 update, question 14): its change from macro.json fxHist; the fixture has none, so its level and the row-53 line
+    assert a["usdkrw"] == [[], [NO_DAY], 0], a
     # macro.json did not load: the three tiles from it read "–" and say why; 원/달러 comes from data.json and keeps its value
     assert n["kospi"] == [[NO_DATA], [], 0] and n["sp500"] == [[NO_DATA], [], 0] and n["kr3y"] == [[NO_DATA], [], 0], n
-    assert n["usdkrw"] == [[], [], 0], n
+    assert n["usdkrw"] == [[], [NO_DAY], 0], n
     for k, v in got["fxOnly"].items():
-        assert v == [[], [], 0], (k, v)
-    assert 'const NO_DAY = new Set(["kr3y"]);' in read("src/v2/market.jsx")
+        assert v == [[], [NO_DAY], 0], (k, v)
+    assert 'const NO_DAY = new Set(["kr3y", "usdkrw"]);' in read("src/v2/market.jsx")
     # #242's rule: the general "–" line only while a "–" tile says nothing of its own
     assert got["dash"] == [0, 0, [DASH]], got["dash"]
     for c in got["css"]:

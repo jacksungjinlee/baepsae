@@ -21,20 +21,22 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Shares sold (on the price date or after it) are no longer held: not in the value, so not in 오늘 either; what they made is in
 // 내 수익 (판 종목). Known limit: a buy and a sale of one stock on the same date (on or after the price date) carry no time of
 // day, so the ledger's order decides (purchases before sales on one date: the sale takes its fraction of that day's buy too).
-// Korean listings only (L.ccy KRW): a US holding has no 오늘 (its change is in dollars on another day). Never a guess: a part
-// that cannot be placed returns its reason (DAY_WHY) instead.
+// Korean listings (L.ccy KRW) by default. usd (the 12-15 update, question 14): a holding priced in dollars (L.ccy USD), with pxDate
+// its US price date (usPxDate: its records carry US dates) and d1 its change in won (fxday.wonD1); a lot bought on that date counts
+// from its won cost at its own rate (the ledger's lot.won: the record's rate) to the close in won. Never a guess: a part that cannot
+// be placed returns its reason (DAY_WHY) instead.
 // L: ledger(recs, t) · px: the close on the price date (won) · d1: that day's change in % · pxDate: YYYY-MM-DD.
 // -> { held, on, after, onCost } as parts of today's value of the open shares (held + on + after = 1; a holding with only lots
 //    held at the previous close gets held exactly 1, so it takes the arithmetic of before: value ÷ (1 + d1)) | { why }
 export const DAY_WHY = {
   lots: "no open lots in its records", ccy: "its records are not in won", px: "no price today", d1: "no change today",
   pxDate: "the price date is not a readable date", date: "a purchase record without a readable date",
-  price: "a purchase record on the price date without a price",
+  price: "a purchase record on the price date without a price", rate: "a dollar purchase record on the price date without a rate",
 };
-export function dayShare(L, px, d1, pxDate) {
+export function dayShare(L, px, d1, pxDate, usd = false) {
   const open = L && Array.isArray(L.lots) ? L.lots.filter((l) => l && l.u > 0) : [];
   if (!open.length) return { why: "lots" };
-  if (L.ccy !== "KRW") return { why: "ccy" };
+  if (L.ccy !== (usd ? "USD" : "KRW")) return { why: "ccy" };
   if (!pos(px)) return { why: "px" };
   if (!isNum(d1) || d1 <= -100) return { why: "d1" };
   if (typeof pxDate !== "string" || !DATE.test(pxDate)) return { why: "pxDate" };
@@ -46,8 +48,9 @@ export function dayShare(L, px, d1, pxDate) {
     else if (l.date > pxDate) uAfter += l.u;
     else {
       if (!pos(l.own)) return { why: "price" };             // its remaining cost (its own price x the shares left of it)
+      if (usd && !pos(l.won)) return { why: "rate" };       // in won at its own rate (lots.purchaseRate)
       uOn += l.u;
-      onOwn += l.own;
+      onOwn += usd ? l.won : l.own;
     }
     u += l.u;
   }
