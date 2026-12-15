@@ -43,6 +43,7 @@ import { usdOf, marketKey } from "./pf.js";
 import { rulesFor } from "./deckcalc.js";
 import { withoutHolding, deckProblem, problemText, versionFor, recordId, CHANGES_MAX, planWLimit, planWOk, PLANW_MAX_X } from "./store.js";
 import { heldUnits, UNIT, VIEW_SPLITS, sellAllUnits } from "./held.js";
+import { VIEW_SDIVS } from "./sdiv.js";
 import { planWeights, bandRuleOf, heldQty } from "./rules.js";
 
 export const MIN_PCT = 1;                        // a holding stays at 1% or more (빼기 is how a holding leaves)
@@ -542,7 +543,7 @@ export function withChanges(deck, entries) {
   const all = [...(Array.isArray(deck.changes) ? deck.changes : []), ...entries.map((c) => (c.id ? c : { id: recordId(), ...c }))];
   return { ...deck, changes: all.slice(Math.max(0, all.length - CHANGES_MAX)) };
 }
-const stripView = (d) => { if (!d || !d[VIEW_SPLITS]) return d; const { [VIEW_SPLITS]: _v, ...rest } = d; return rest; };
+const stripView = (d) => { if (!d || (!d[VIEW_SPLITS] && !d[VIEW_SDIVS])) return d; const { [VIEW_SPLITS]: _v, [VIEW_SDIVS]: _s, ...rest } = d; return rest; };
 // the store with this portfolio in place, tagged with the version its parts need (a removal can bring the first history entry)
 const putDeck = (data, deck) => { const out = { ...data, decks: data.decks.map((d) => (d && d.id === deck.id ? deck : d)) }; return { ...out, v: versionFor(out) }; };
 const findDeck = (data, id) => (data && Array.isArray(data.decks) ? data.decks.find((d) => d && d.id === id) || null : null);
