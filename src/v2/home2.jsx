@@ -184,10 +184,14 @@ export function MoneyCard({ block, pxDate, load, late = false }) {
         </div>
       )}
       {/* say-why 26 (Jack, 2026-12-13): 오늘 left out, said in its place (home.js dayWhy: a holding with no change today or added by
-          name, and nothing else keeping 오늘 out; with a dollar-priced holding no line, as on main: #248 review B2). Not on an older
-          close (nothing labelled 오늘 then) */}
+          name). Not on an older close (nothing labelled 오늘 then) */}
       {money.ok && !money.day && money.dayWhy === "d1" && !late && H.dayNoD1 && (
         <Note data-ui-v2="home-day-why" data-why={money.dayWhy}>{H.dayNoD1}</Note>
+      )}
+      {/* the 12-15 update, question 14: a dollar-priced holding now counts in 오늘 at the rate of each close's date; when the previous
+          close's rate is not in the data (home.js dayWhy "fx"), Jack's first row-26 line, in the same place */}
+      {money.ok && !money.day && money.dayWhy === "fx" && !late && H.dayUsd && (
+        <Note data-ui-v2="home-day-why" data-why={money.dayWhy}>{H.dayUsd}</Note>
       )}
       {/* say-why 38 (Jack, 2026-12-13): no value today because a held stock in today's data has no price (track.deckMoney why "price",
           noPx): the card stays, with his line in the value's place, naming them */}

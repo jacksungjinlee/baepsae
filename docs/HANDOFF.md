@@ -7,6 +7,17 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ## 0. Current state and next steps (updated 2026-12-15 KST — read this first)
 
+**CI test repair (branch `claude/test-hold-days`, 2026-12-15, #260; test only, no app, wording or gate change):** from the 12-15
+publish, `tests/test_kr_split_old_holdings.py::test_every_entry_of_the_repositorys_data_json` failed with `main`'s code and on every PR
+(main's last CI run, before the publish, was green). It read the published `splitsKr.nofile` and the stocks' `spNo` marks but not
+`splitsKr.hold`, which the app's `readHold` has joined to those days since #223. 270660's new `bwait` days (2021-02-17, 2022-09-06, from
+#229's seed) surround its unconfirmed split day (`nofile` 2021-07-28), so the app rightly leaves out a holding bought on 2021-07-28 and
+the test expected it to count. The test's `_days_of` now adds every hold entry's day as `readHold` does (any source; "" for an unreadable
+day), and the test checks every day of each stock: the day before it is left out, the day itself is left out unless it is the latest
+(review B1: checking only the earliest and latest days would have accepted an app that drops some days). 662 stocks checked (was 5 on
+the 12-15 publish). The daily run does not run this test, so no publish was held. Next: nothing; the other open PRs pick this up when
+they merge `main`.
+
 **Jack's answers of 12-13 (all 14 questions; file relayed from the design chat): work continuously until Wednesday 12-16 21:00 KST
 or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (#232 → #228 → #229 → #224 → #222), then 12b (small
 무상증자 become exact rows, DART-confirmed only, daily run included) and 12c (주식배당 by the filing's ratio), the split hand-checks, the
@@ -31,6 +42,26 @@ Revert risk: main ignores `deck.sdivs`, so after a revert a portfolio that sold 
 backup, not lost). **Next:** Jack confirms the publish check change (exact ratios on their own receipt; listed as category 2 in the PR,
 the lead reads "8. Covered under 20" as his yes); after the merge, the first publish's check (280 rows: 103 simple, 177 exact) and a
 셀트리온 holding from before 2024-12-27 on the live site.
+**원/달러 day change (the 12-15 update's question 14; branch `claude/v2-fx-day`, 2026-12-14, #254, merged 2026-12-15 on Jack's
+yes of 12-15; 2.0 screens + tests + docs, no new wording, no gate change; live once merged):** (a) the 원/달러 tile (시장
+and 홈's 시장 한눈에) shows today's change like the index tiles: data.json `fx` ÷ macro.json `fxHist`'s previous row − 1, only when `fx` is
+the history's last final row (same date and value) and no Korean trading day is missing between the two rows (fxday.js `fxTile`; 12-11:
+1,327.7 ÷ 1,321.2 − 1 = +0.49%, shown "+0.5%"). Otherwise the level with #251's row-53 line "하루 변화 자료는 없어요." as 국고채 3년. (b) 홈's
+오늘 counts dollar-priced holdings (before: any dollar holding left 오늘 out, with no line): shares × (today's $ close × today's rate −
+the previous US close × that close's date's rate). Dates: today's close is `usPxDate`'s; the previous one is the previous US trading day's
+(the basis of the US `d1`, worked back as price ÷ (1 + d1)); each close takes `fxHist`'s row of its date, or the last row before it when
+only Korean holidays lie between (the app's rate rule, Part I.1); today's rate must be data.json `fx` (so 오늘 = value now − value at the
+previous close). Records dated `usPxDate` count from their won cost; a dollar record on that date with no rate leaves 오늘 out (console
+line). Fallbacks: the previous close's rate missing → no 오늘 and Jack's row-26 line "어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요."
+(home.js `dayWhy` "fx"); today's rate not the history's last final row, or the rate and the US prices on different days (`usdDay`
+"date": the Bank of Korea's close not posted yet at publish, so the rate is a business day older, about 1 morning in 18
+(`validate_data.fx_close_floor`'s 5%), all day since no run follows for a late rate; or a US-holiday morning, about 9 a year) → no 오늘
+and no line, as on main (no approved line fits; the console says why). On a Korean holiday a mixed portfolio's 오늘 also adds the Korean
+holdings' last move again, as main does for won-only ones (`fxHist` has rows on some KRX holidays: 2026's 07-17, 08-17, 09-24, 09-25,
+10-05, 10-09; then the rate's move counts too). The 12-11 data, AAPL 10주 + 005930 10주: 오늘 −124,614원
+(−1.95%), shown "오늘 −12만원 (−2.0%)". **Open for Jack:** the US rows under 가진 종목 still show the dollar % (AAPL −0.8%) while 오늘 now
+includes the rate's move (no line says so; new wording would be needed); no line on the "date" days above (new wording needed). **Next:** after the merge, check 시장's 원/달러 tile and a
+dollar portfolio's 오늘 on the live site (the edited tests are listed in the PR's 안전 규칙 변경).
 **아이윈 090150's same-day 무상증자 + 주식배당 on the hold list (branch `claude/kr-hold-seed-aiwin`, 2026-12-14, #258; one line in
 `data/kr_hold_seed.csv` + tests + RUNBOOK, no app code, wording or gate change; live from the next publish once merged; covered by Jack's
 #232 yes):** found by #256's reviewer. On 2021-12-29 아이윈's 무상증자 (1 per share, 20211217000406, listed 2022-01-20) and 주식배당 (0.1 per
@@ -106,7 +137,7 @@ amount because the operating profit two years ago was a loss says "2년 전이 �
 won line names the rate's date, "약 {won} · {md} 환율 {fx}원" (802 pages; with an unreadable `fxDate` the old line without a date, as on main); (51) 점검 says "회사마다 사업보고서 연도가 달라요." under its
 date line when the Korean holdings' report years differ; (52) a 시장 tile with "–" says "자료를 받지 못했어요" under it, so `co.fit.dash`
 does not show there under #242's rule; (53) 국고채 3년 says "하루 변화 자료는 없어요." in the change's place (시장 and 홈; macro.json has the 3-year rate only
-as now and a year ago, no daily series); 원/달러 does not (macro.json `fxHist` has yesterday's rate: no line, no number, as on main);
+as now and a year ago, no daily series); 원/달러 does not (macro.json `fxHist` has yesterday's rate: no line, no number, as on main; once the 원/달러 day change PR, `claude/v2-fx-day`, merges: its change from `fxHist`, and this line only when that cannot be worked out);
 (54) each 준비 중 빼기 switch says "아직 자료가 없어 켤 수 없어요."; (55) the 배당 성장 card says "배당 증가율 자료가 아직 없어요."; (56) the
 not-ready block of 포트폴리오 만들기 and 가진 종목 넣기 says "필요한 데이터가 아직 다 들어오지 않았어요."; (57) 가진 종목 넣기 says "오늘 가격이
 없는 종목은 넣을 수 없어요." under a stock with no price; (59) the example page's Korean company page says "미리 보기에는 공시가 없어요.";
@@ -114,14 +145,14 @@ not-ready block of 포트폴리오 만들기 and 가진 종목 넣기 says "필�
 11-14's "오늘 등락률은 받지 못했어요." and the "거래 없음" line), 44 · 46 · 48 (#242). No change (Jack): 45, 50, 58. **Open for Jack:** row 43
 for the 33 Korean stocks halted all year (flat range, "거래 없음" line; "기록이 모자라" would not be true); row 49's old sentence
 "원화는 {md} 환율 {fx}원으로 바꾼 값이에요." still shows on days the rate's date differs from the price date (now a repeat of the date);
-the 주주환원 준비 중 card has no approved line; whether the 원/달러 tile should show its day change from `fxHist`. **Next:** rows 6, 7 (US/ETF), 14–21, 24 and 25: batch E (above).
+the 주주환원 준비 중 card has no approved line; whether the 원/달러 tile should show its day change from `fxHist` (built in `claude/v2-fx-day`, waiting for his yes). **Next:** rows 6, 7 (US/ETF), 14–21, 24 and 25: batch E (above).
 
 **Say-why lines, batch C (Jack's answers of 12-13, § 4, audit rows 26 to 40, the portfolio screens; branch `claude/v2-saywhy-c`,
 2026-12-14, #248; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (26) 홈's portfolio
 card says why "오늘" is missing in its place: "오늘 등락률이 없는 종목이 있어 오늘 변화는 계산하지 않았어요." with a holding that has no
 change today or was added by name (home.js `dayWhy`; no line for records that cannot be placed). Jack's dollar line ("어제 환율 자료가
 없어 …") is not shipped: macro.json `fxHist` has yesterday's rate, so it would not be true (fresh-eyes review B2); a dollar-priced holding
-shows the card as before, and whether to compute 오늘 from fxHist is a question for Jack. A built portfolio now reads a holding's currency
+shows the card as before, and whether to compute 오늘 from fxHist is a question for Jack (built in `claude/v2-fx-day`, waiting for his yes: 오늘 from `fxHist`, and this line only when the previous close's rate is missing). A built portfolio now reads a holding's currency
 from the data, so 379800 (won-priced, filed as US) no longer leaves 오늘 out; (27) a 가진 종목 portfolio without 원금 · 수익 because a holding has no 평균 단가 says so on
 포트폴리오; (28) 포트폴리오 만들기 4단계's 준비 중 sentence now says 공개매수·합병 are not checked yet; (31) a row put in by amount says it was
 turned into shares at that day's close, in its quantity's place; (32) 한 종목 · 한 업종 · 내 기준 tiles that read 확인하지 못했어요 say why (a
