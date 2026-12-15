@@ -341,7 +341,8 @@ def test_no_new_wording_and_the_old_app_never_reads_the_list():
 
 def _days_of(data, comps):
     """{code: [day]} the way spheld.js reads them (Python, so the check does not lean on the code it checks): every nofile entry's day (its price
-    day when that is a later day) and the stock's own spNo (data.json, else corp.json). "" for a day that cannot be read."""
+    day when that is a later day), every splitsKr.hold entry's day (readHold: [code, date, src], any src; the hold list's days join nofile's,
+    #219 follow-up · #229 · #232) and the stock's own spNo (data.json, else corp.json). "" for a day that cannot be read."""
     import re
     day = re.compile(r"^\d{4}-\d{2}-\d{2}$")
     out = {}
@@ -352,6 +353,10 @@ def _days_of(data, comps):
         d = x[1] if len(x) > 1 and isinstance(x[1], str) and day.match(x[1]) else None
         v = "" if d is None else (x[4] if len(x) > 4 and isinstance(x[4], str) and day.match(x[4]) and x[4] > d else d)
         out.setdefault(x[0], set()).add(v)
+    for x in info.get("hold") if isinstance(info.get("hold"), list) else []:
+        if not (isinstance(x, list) and x and isinstance(x[0], str) and x[0].strip()):
+            continue
+        out.setdefault(x[0], set()).add(x[1] if len(x) > 1 and isinstance(x[1], str) and day.match(x[1]) else "")
     cby = {c.get("t"): c for c in comps}
     for s in data.get("stocks", []):
         if not (isinstance(s, dict) and s.get("cls") == "kr"):
@@ -364,9 +369,10 @@ def _days_of(data, comps):
 
 
 def test_every_entry_of_the_repositorys_data_json():
-    """저장소의 data.json (매일 발행본) 의 splitsKr.nofile 줄마다 (종목 이름 없이): 그 종목이 오늘 데이터의 한국 종목이면, 그 종목의 가장 이른 날
-    하루 전에 산 기록은 빠지고, 가장 늦은 날에 산 기록은 세어요 (표시의 날 · 다른 줄의 날 모두 그날 이하). 날을 읽을 수 없는 줄이 있는 종목은 둘 다
-    빠져요. 목록이 없는 파일이면 검사할 줄이 없어요 (#213 그대로 · console). 2026-12-05 발행본 (가격 날짜 12-04): 15줄, 그중 13줄은 종목에 spNo 가
+    """저장소의 data.json (매일 발행본) 의 splitsKr.nofile · splitsKr.hold 줄마다 (종목 이름 없이 · hold 는 2026-12-15 발행본부터 270660 처럼
+    nofile 날보다 늦은 날이 있어서, 앱처럼 그 날도 함께 읽어요): 그 종목이 오늘 데이터의 한국 종목이면, 그 종목의 날 (nofile · hold · 표시)
+    하나하나마다 그 하루 전에 산 기록은 빠지고, 그날에 산 기록은 가장 늦은 날일 때만 세어요 (더 늦은 날을 넘겨 가졌으니 빠져요 · #260 검토 B1).
+    날을 읽을 수 없는 줄이 있는 종목은 아주 이른 날과 표시의 날 (없으면 아주 늦은 날) 모두 빠져요. 목록이 없는 파일이면 검사할 줄이 없어요 (#213 그대로 · console). 2026-12-05 발행본 (가격 날짜 12-04): 15줄, 그중 13줄은 종목에 spNo 가
     없어요 (main 은 그 13개 종목의 옛 기록을 옛 주식 수로 세었어요)."""
     path = os.path.join(ROOT, "data.json")
     corp = os.path.join(ROOT, "corp.json")
@@ -387,22 +393,24 @@ def test_every_entry_of_the_repositorys_data_json():
     for s in stocks:
         ds = days[s["t"]]
         if "" in ds:
-            cases.append([s["t"], "2000-01-01", s.get("spNo") or "9999-12-31", True, True])
+            cases += [[s["t"], "2000-01-01", True], [s["t"], s.get("spNo") or "9999-12-31", True]]
             continue
-        try:
-            early = (_dt.date.fromisoformat(ds[0]) - _dt.timedelta(days=1)).isoformat()
-        except ValueError:                      # a day of the right shape but not a real date (review N1): any earlier day does
-            early = "2000-01-01"
-        cases.append([s["t"], early, ds[-1], True, False])
+        for i, d in enumerate(ds):             # #260 review B1: every day, not only the earliest and the latest
+            try:
+                early = (_dt.date.fromisoformat(d) - _dt.timedelta(days=1)).isoformat()
+            except ValueError:                  # a day of the right shape but not a real date (review N1): any earlier day does
+                early = "2000-01-01"
+            cases.append([s["t"], early, True])                     # the day before every day: left out
+            cases.append([s["t"], d, i < len(ds) - 1])              # on a day: left out unless it is the latest
     got = run("""
       LD.resolveLoad({ data: { ok: true, data: DATA }, corp: { ok: true, data: { pxDate: DATA.pxDate, publishedAt: DATA.publishedAt, companies: COMPS } },
         macro: { ok: false, error: 'test' } }, Date.parse(DATA.publishedAt));
       const by = new Map(DATA.stocks.map((s) => [s.t, s])), coBy = new Map(COMPS.map((c) => [c.t, c]));
       const r = (t, d) => S.spHeld({ createdAt: DATA.pxDate, purchases: [{ t, date: d, qty: 10, price: 1000, ccy: 'KRW' }], sales: [] }, t, by.get(t), coBy.get(t) || null);
-      out = CASES.map(([t, a, b]) => [t, r(t, a), r(t, b)]);""",
+      out = CASES.map(([t, a]) => [t, a, r(t, a)]);""",
               DATA={**{k: data[k] for k in ("pxDate", "publishedAt") if k in data}, "stocks": stocks, **({"splitsKr": info} if info is not None else {})},
               COMPS=[c for c in comps if c.get("t") in days], CASES=cases)
-    want = [[c[0], c[3], c[4]] for c in cases]
+    want = [[c[0], c[1], c[2]] for c in cases]
     assert got == want, [(g, w) for g, w in zip(got, want) if g != w]
     # every entry whose stock is in today's data is checked (none is skipped for lack of a mark)
     assert {c[0] for c in cases} >= {t for t in nf_codes if any(s.get("t") == t and s.get("cls") == "kr" for s in data.get("stocks", []))}
