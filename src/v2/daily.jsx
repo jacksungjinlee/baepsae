@@ -138,16 +138,17 @@ export function HoldingRules({ x, names }) {
       : x.unit && UNIT_INPUTS.includes(r.input) ? (r === unitFirst ? C.co.unitChk || null : null)
       : (() => { const item = itemOf(r, x, names); return item ? fill(C.daily.missing, { item }) : null; })();
     const label = r.result === "broken" ? C.daily.broken : null;
-    const pend = (name) => <RuleLine key={r.id} name={name} pending />;
+    // say-why 9 (Jack, 2026-12-13): why each pending rule is not checked, in place of the generic line (ui.jsx RuleLine why)
+    const pend = (name, why = null) => <RuleLine key={r.id} name={name} pending why={why || undefined} />;
     switch (r.id) {
-      case "divCut": return r.check === "pending" ? pend(R().divCut)
+      case "divCut": return r.check === "pending" ? pend(R().divCut, r.nc ? R().whyDivNc : null)
         : <RuleLine key={r.id} name={R().dividend} now={r.now ? fill(R().dpsChange, { a: won(r.now.a), b: won(r.now.b) }) : null} limit={R().divLimit}
             source={src} state={st} stateLabel={label} note={miss} />;
-      case "audit": return pend(R().audit);
-      case "acquisition": return pend(R().acquisition);
-      case "embezzle": return R().embezzle ? pend(R().embezzle) : null;
-      case "cet1": return pend(R().cet1);
-      case "kics": return pend(R().kics);
+      case "audit": return pend(R().audit, R().whyDisc);
+      case "acquisition": return pend(R().acquisition, R().whyDisc);
+      case "embezzle": return R().embezzle ? pend(R().embezzle, R().whyDisc) : null;
+      case "cet1": return pend(R().cet1, R().whyRatio);
+      case "kics": return pend(R().kics, R().whyRatio);
       case "debtCeiling":
         if (r.check === "pending") return pend(R().debt);
         if (r.result === "na") return <RuleLine key={r.id} name={R().debt} now={C.daily.finNA} />;

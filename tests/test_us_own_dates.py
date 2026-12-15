@@ -256,7 +256,7 @@ def test_stale_words_n_up_to_one_then_days():
     w = run("out = { app: [null, 0, 1, 2, 6].map(F.staleText), home: [null, 1, 2, 6].map(F.todayStaleText), key: CP.today.staleLate };")
     assert w["app"] == ["갱신이 늦어지고 있어요"] * 3 + ["2일째 갱신이 멈췄어요", "6일째 갱신이 멈췄어요"], w["app"]
     assert w["home"] == ["데이터 갱신이 늦어지고 있어 오늘은 점검하지 않았어요."] * 2 + [
-        "데이터가 2일째 갱신되지 않아 오늘은 점검하지 않았어요", "데이터가 6일째 갱신되지 않아 오늘은 점검하지 않았어요"], w["home"]
+        "데이터가 2일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요", "데이터가 6일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요"], w["home"]   # say-why 40 (Jack, 2026-12-13)
     assert w["key"] == "데이터 갱신이 늦어지고 있어 오늘은 점검하지 않았어요.", w["key"]
 
 
@@ -393,7 +393,7 @@ def test_new_words_are_the_approved_ones():
     c, _ = copy_strings()
     assert c["app"]["ownClose"] == "{names} 가격은 {md} 종가예요."              # Jack, 2026-11-07 (디자인 채팅, A1–A3)
     assert c["app"]["staleLate"] == "갱신이 늦어지고 있어요"
-    assert c["app"]["stale"] == "{n}일째 갱신이 멈췄어요" and c["today"]["stale"] == "데이터가 {n}일째 갱신되지 않아 오늘은 점검하지 않았어요"
+    assert c["app"]["stale"] == "{n}일째 갱신이 멈췄어요" and c["today"]["stale"] == "데이터가 {n}일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요"   # say-why 40 (Jack, 2026-12-13)
     assert c["co"]["usClose"] == "미국 {md} 종가"
     detail = open(os.path.join(ROOT, "src", "detail.jsx"), encoding="utf-8").read()
     assert 'const T_OWN_CLOSE = { ko: "{names} 가격은 {md} 종가예요.", en: "{names}: priced at the {md} close." };' in detail

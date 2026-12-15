@@ -331,13 +331,17 @@ export function PendingChip() {
   return <span data-ui-v2="pending"><StatusChip tone="neutral">{C.app.pending}</StatusChip></span>;
 }
 
-// A whole block that is 준비 중 (not one line of it): the hard-hat 뱁이 next to the 준비 중 chip, nothing else.
-export function PendingBlock(props) {
+// A whole block that is 준비 중 (not one line of it): the hard-hat 뱁이 next to the 준비 중 chip, nothing else. why (say-why 56,
+// Jack 2026-12-13): an approved line saying why it is not ready, under the chip (words only, never a number beside 뱁이).
+export function PendingBlock({ why = null, ...props }) {
   return (
     <Card {...props}>
       <div style={{ display: "flex", alignItems: "center", gap: SPACE(3) }}>
         <Mascot src={IMG.wip} alt={C.app.pendingAlt} size={64} />
-        <PendingChip />
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: SPACE(1), minWidth: 0 }}>
+          <PendingChip />
+          {why && <span data-ui-v2="pending-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { wordBreak: "keep-all" })}>{why}</span>}
+        </span>
       </div>
     </Card>
   );
@@ -458,9 +462,11 @@ export function ActionBar({ summary, action, onAction, disabled }) {
 // 포트폴리오 (Part C) passes today's result as state: "ok" (check icon), "watch" (alert), "broken" (cross), or nothing
 // (the rule icon: in place, nothing new since the purchase report), plus an optional chip label.
 // Icon colours only from the v19.0b table (ICON_TONE): the state shows in the circle behind the icon.
+// why (say-why 9, Jack 2026-12-13): a pending rule's reason line in place of the generic "아직 자동으로 확인할 수 없어요"
+// (C.plan.rules.whyDisc · whyRatio · whyDivNc); without one, the generic line as before.
 const STATE_ICON = { ok: { name: "check", tone: "ok", bg: COLOR.okBg }, watch: { name: "alert", tone: "on", bg: COLOR.watchBg },
   broken: { name: "close", tone: "onNavy", bg: COLOR.brokenBg } };
-export function RuleLine({ name, now, limit, source, pending, note, state, stateLabel }) {
+export function RuleLine({ name, now, limit, source, pending, note, state, stateLabel, why }) {
   const ic = pending ? { name: "dot", tone: "off", bg: COLOR.neutralBg } : STATE_ICON[state] || { name: "rule", tone: "on", bg: COLOR.neutralBg };
   return (
     <div data-ui-v2="rule-line" data-check={pending ? "pending" : "checked"} data-icon={ic.name} data-state={pending ? undefined : state || undefined}
@@ -470,7 +476,7 @@ export function RuleLine({ name, now, limit, source, pending, note, state, state
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={tx(SIZE.sm, WEIGHT.bold, COLOR.ink)}>{name}</div>
-        {pending ? <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{C.app.notChecked}</div>
+        {pending ? <div data-ui-v2={why ? "rule-why" : undefined} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{why || C.app.notChecked}</div>
           : <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{[now, limit].filter(Boolean).map((x, i) => <span key={i}>{i ? " · " : ""}{x}</span>)}</div>}
         {note && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.watch)}>{note}</div>}
         {source && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{source}</div>}

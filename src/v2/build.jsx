@@ -55,7 +55,8 @@ export function Build({ load, builder, setBuilder, onExit, store, setStoreData, 
         <ScreenTitle>{C.build.title}</ScreenTitle>
         {load.status === "ok" && <DateLine date={load.data.pxDate} fresh={load.fresh} />}
         {load.status === "fail" && <LoadFail />}
-        {load.status === "ok" && <PendingBlock data-ui-v2="build-not-ready" />}
+        {/* say-why 56 (Jack, 2026-12-13): the data lacks a field this screen needs (load.missing): why, under the chip */}
+        {load.status === "ok" && <PendingBlock data-ui-v2="build-not-ready" why={C.app.dataNotReady} />}
         <Footer />
       </Page>
     );
@@ -461,8 +462,12 @@ function CriterionCard({ c, pts, left, top, onSet }) {
       {on && top != null && <span style={{ marginTop: SPACE(2) }}><StatusChip tone="neutral">{fill(s1.topPct, { pct: top })}</StatusChip></span>}
       {c.id === "stable" && on && <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1) })}>{s1.finNA}</p>}
       {c.pending ? (
-        <div style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { marginTop: "auto", paddingTop: SPACE(3), display: "flex", alignItems: "center", gap: SPACE(1) + 2 })}>
-          <Icon name="calendar" size={16} tone="off" /><span>{s1.pendingCard}</span>
+        <div style={{ marginTop: "auto", paddingTop: SPACE(3) }}>
+          <div style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { display: "flex", alignItems: "center", gap: SPACE(1) + 2 })}>
+            <Icon name="calendar" size={16} tone="off" /><span>{s1.pendingCard}</span>
+          </div>
+          {/* say-why 55 (Jack, 2026-12-13): the 배당 성장 card waits for its data; why, under 준비 중이에요 (payout has no approved line) */}
+          {c.id === "divGrowth" && s1.divGrowthWhy && <p data-ui-v2="card-pending-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{s1.divGrowthWhy}</p>}
         </div>
       ) : (
         <div style={{ marginTop: "auto", paddingTop: SPACE(2), display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -563,7 +568,9 @@ function StepExclude({ st, set, ds }) {
       <Card style={{ paddingTop: SPACE(2), paddingBottom: SPACE(2) }}>
         {order.map((k) => {
           const sw = s3.switches[k];
-          if (EXCLUDE_PENDING.includes(k)) return <Toggle key={k} on={false} disabled label={sw.name} sub={sw.sub} chip={<PendingChip />} onChange={() => {}} />;
+          // say-why 54 (Jack, 2026-12-13): a switch that is 준비 중 says why it cannot be turned on, beside its chip
+          if (EXCLUDE_PENDING.includes(k)) return <Toggle key={k} on={false} disabled label={sw.name} sub={sw.sub} onChange={() => {}}
+            chip={<><PendingChip />{s3.pendingWhy && <span data-ui-v2="exclude-pending-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { wordBreak: "keep-all" })}>{s3.pendingWhy}</span>}</>} />;
           if (!EXCLUDE_LIVE.includes(k)) return null;
           return <Toggle key={k} on={!!st.exclude[k]} label={sw.name} sub={sw.sub} side={fill(C.app.count, { count: nf(ds.res.excludeCounts[k]) })}
             onChange={(v) => set({ exclude: { ...st.exclude, [k]: v } })} />;

@@ -1,0 +1,142 @@
+{
+"status": "000",
+"message": "정상",
+"page_no": 1,
+"page_count": 100,
+"total_count": 12,
+"total_page": 1,
+"list": [
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식처분결정)",
+"rcept_no": "20250723000327",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250723",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식취득결정)",
+"rcept_no": "20250721000035",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250721",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식취득결정)",
+"rcept_no": "20250626000003",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250626",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "[기재정정]주요사항보고서(무상증자결정)",
+"rcept_no": "20250528000411",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250528",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "[기재정정]주요사항보고서(자기주식취득결정)",
+"rcept_no": "20250528000403",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250528",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식취득결정)",
+"rcept_no": "20250428000097",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250428",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식처분결정)",
+"rcept_no": "20250423000383",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250423",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식취득결정)",
+"rcept_no": "20250403000024",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250403",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식취득결정)",
+"rcept_no": "20250321000011",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250321",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식취득결정)",
+"rcept_no": "20250219000002",
+"flr_nm": "셀트리온",
+"rcept_dt": "20250219",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식취득결정)",
+"rcept_no": "20241227000212",
+"flr_nm": "셀트리온",
+"rcept_dt": "20241227",
+"rm": ""
+},
+{
+"corp_code": "00413046",
+"corp_name": "셀트리온",
+"stock_code": "068270",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(자기주식취득결정)",
+"rcept_no": "20241121000006",
+"flr_nm": "셀트리온",
+"rcept_dt": "20241121",
+"rm": ""
+}
+]
+}

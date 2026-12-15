@@ -7,7 +7,9 @@ page's 배당 tile (company.jsx tileViews, its note in the number's place) or it
 the two screens now give the same line, from the same function (company.js divHiddenLine) and the same copy (co.div.*Hidden,
 co.noStmt); where the company page gives none, they give none:
 - dvLine 1 · 2 · 3 · 4 with the yield hidden -> co.div.shareHidden · rightsHidden · dataHidden · missingHidden;
-- a hidden yield with no mark, an unknown mark (5), a mark on a yield that shows, a US stock with a mark -> no line;
+- a hidden yield with no mark and divSt nc -> co.div.shareChanged, the 배당 tab's line (the tile has its short form,
+  co.div.shareChangedTile) (say-why 10, Jack 2026-12-13);
+- a hidden yield with no mark and divSt nd, an unknown mark (5), a mark on a yield that shows, a US stock with a mark -> no line;
 - a company with no statements at all (fix.js noStmtFor) -> co.noStmt, once per 관심 종목 card even with PBR blank too.
 The 관심 종목 line sits under the card (13px, theme colours); the 비교 cell shows "–" with the line under it.
 """
@@ -32,6 +34,8 @@ L3 = "회사가 공시한 배당 자료와 주식 수가 서로 맞지 않아서
 L4 = "회사 공시에 배당 계산에 필요한 자료가 빠져 있어서 배당수익률은 비워 두었어요."            # Jack 2026-11-19
 NS = "공시된 재무제표가 아직 없어서 계산할 수 없어요."                                         # Jack 2026-11-14
 LINES = [L1, L2, L3, L4, NS]
+NC_TILE = "주식 수가 바뀌어 수익률은 확인하지 못했어요"                                        # Jack 2026-12-13 (say-why 10, the tile)
+NC = "주식 수가 바뀌어 1주당 배당을 확인하지 못해 배당수익률은 빼 두었어요."                     # Jack 2026-12-13 (say-why 10, the 배당 tab)
 _B = {}
 
 
@@ -65,10 +69,11 @@ CASES = [
     ("005380", "2"),          # 현대차: dvLine 2 (주주배정 유상증자)
     ("000660", "3"),          # SK하이닉스: dvLine 3 (배당 표와 주식 수가 어긋남)
     ("035420", "4"),          # NAVER: dvLine 4 (회사 공시에 조각이 빠짐)
-    ("055550", "none"),       # 신한지주: hidden, no mark -> no line
+    ("055550", "nc"),         # 신한지주: hidden, no mark, divSt nc -> the say-why 10 line (Jack, 2026-12-13)
     ("005930", "unknown"),    # 삼성전자: an unknown mark 5 -> no line
     ("105560", "shown"),      # KB금융: mark 2 but the yield shows -> the number, no line
     ("AAPL", "us"),           # a US stock with a mark and no yield -> no line
+    ("028260", "none"),       # 삼성물산: hidden, no mark, divSt nd -> no line
     ("0011T0", "nostmt"),     # 채비: no statements at all -> co.noStmt
 ]
 CODES = [t for t, _ in CASES]
@@ -96,6 +101,7 @@ def run(body):
             "hide(st('000660')); st('000660').dvLine = 3;\n"
             "hide(st('035420')); st('035420').dvLine = 4;\n"
             "hide(st('055550'));\n"
+            "hide(st('028260')); st('028260').divSt = 'nd';\n"
             "hide(st('005930')); st('005930').dvLine = 5;\n"
             "st('105560').dvLine = 2;\n"
             "st('AAPL').dvLine = 3; st('AAPL').dy = null;\n"
@@ -138,11 +144,11 @@ def test_compare_and_watch_give_the_company_pages_line_for_every_case():
         const chip = (html.match(/data-ui-v2="watch-chip" data-k="dyAtLeast" data-state="([a-z]+)"/) || [])[1] || null;
         const uis = [...html.matchAll(/data-ui-v2="((?:div-[a-z]+-hidden)|no-stmt)"/g)].map((m) => m[1]);
         return { t, company: coLine(t), key: K.divHiddenLine(LOAD.byT.get(t), C(t)), noStmt: FX.noStmtFor(LOAD.byT.get(t), C(t)),
-                 cmp: cmp(t), watch: { chip, lines: LINES.map((l) => count(html, l)), uis } };
-      });""")
+                 cmp: cmp(t), watch: { chip, lines: LINES.map((l) => count(html, l)), nc: count(html, NC_), uis } };
+      });""".replace("NC_", json.dumps(NC, ensure_ascii=False)))
     by = {g["t"]: g for g in got}
     want = {"1": (L1, "div-share-hidden"), "2": (L2, "div-rights-hidden"), "3": (L3, "div-data-hidden"), "4": (L4, "div-missing-hidden"),
-            "nostmt": (NS, "no-stmt")}
+            "nostmt": (NS, "no-stmt"), "nc": (NC_TILE, "div-nc-hidden")}
     for t, case in CASES:
         g = by[t]
         line, ui = want.get(case, (None, None))
@@ -152,15 +158,17 @@ def test_compare_and_watch_give_the_company_pages_line_for_every_case():
         if case == "shown":
             assert g["cmp"]["text"].endswith("%") and g["cmp"]["note"] is None and g["company"]["number"], (t, g["cmp"])
         else:
-            assert g["cmp"]["text"] == "\u2013" and g["cmp"]["note"] == g["company"]["line"], (t, case, g["cmp"], g["company"])
+            # (say-why 10, Jack 2026-12-13: the nc case has the 배당 tab's long line; only the tile has the short form)
+            assert g["cmp"]["text"] == "\u2013" and g["cmp"]["note"] == (NC if case == "nc" else g["company"]["line"]), (t, case, g["cmp"], g["company"])
         # 관심 종목: the chip is 정보 없음 for a hidden yield and the same line sits once under the card; the number and no line when it shows
         assert g["watch"]["chip"] in (("met", "not", "stale") if case == "shown" else ("blank",)), (t, case, g["watch"])
         assert g["watch"]["lines"] == [1 if l == line else 0 for l in LINES], (t, case, g["watch"])
+        assert g["watch"]["nc"] == (1 if case == "nc" else 0), (t, case, g["watch"])
         assert g["watch"]["uis"] == ([ui] if ui else []), (t, case, g["watch"])
-        assert g["cmp"]["blank"] == (ui if case in ("1", "2", "3", "4") else None), (t, g["cmp"])      # the cell's data-blank (smoke hook)
+        assert g["cmp"]["blank"] == (ui if case in ("1", "2", "3", "4", "nc") else None), (t, g["cmp"])      # the cell's data-blank (smoke hook)
     # the screens read the one mark the company page reads (company.js divHiddenLine), nothing of their own
-    assert [by[t]["key"] for t in CODES] == ["shareHidden", "rightsHidden", "dataHidden", "missingHidden", None, None, None, None, None]
-    assert [by[t]["noStmt"] for t in CODES] == [False] * 8 + [True]
+    assert [by[t]["key"] for t in CODES] == ["shareHidden", "rightsHidden", "dataHidden", "missingHidden", "shareChanged", None, None, None, None, None]
+    assert [by[t]["noStmt"] for t in CODES] == [False] * 9 + [True]
 
 
 def test_a_card_with_pbr_and_the_yield_blank_says_the_no_statements_line_once():
@@ -181,12 +189,14 @@ def test_one_card_per_stock_carries_only_its_own_line():
       const dy = [{ k: 'dyAtLeast', v: 1 }];
       const html = watchHtml(Object.fromEntries(CODES.map((t) => [t, dy])));
       out = { all: LINES.map((l) => count(html, l)), cards: CODES.map((t) => LINES.map((l) => count(cardOf(html, t), l))),
-              style: [...html.matchAll(/data-ui-v2="(?:div-[a-z]+-hidden|no-stmt)" style="([^"]*)"/g)].map((m) => m[1]) };""")
+              nc: [count(html, NC_), ...CODES.map((t) => count(cardOf(html, t), NC_))],
+              style: [...html.matchAll(/data-ui-v2="(?:div-[a-z]+-hidden|no-stmt)" style="([^"]*)"/g)].map((m) => m[1]) };""".replace("NC_", json.dumps(NC, ensure_ascii=False)))
     assert got["all"] == [1, 1, 1, 1, 1], got["all"]
     own = {"009150": 0, "005380": 1, "000660": 2, "035420": 3, "0011T0": 4}
     for t, lines in zip(CODES, got["cards"]):
         assert lines == [1 if own.get(t) == k else 0 for k in range(5)], (t, lines)
-    assert len(got["style"]) == 5
+    assert got["nc"] == [1] + [1 if t == "055550" else 0 for t in CODES]                  # say-why 10 (Jack, 2026-12-13): 신한지주's card only
+    assert len(got["style"]) == 6                                                             # the five above and 신한지주's say-why 10 line
     for css in got["style"]:
         size = re.search(r"font-size:(\d+)px", css)
         assert size and int(size.group(1)) >= 12 and "var(--" in css, css                   # 12px 밑 없음 · 색은 테마 토큰 (밝은 · 어두운 화면)

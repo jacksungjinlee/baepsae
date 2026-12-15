@@ -188,14 +188,14 @@ def test_the_seed_numbers_check_is_the_rule_on_one_line():
 
 def test_the_seed_file_loads_whole_with_the_counts_its_header_names():
     kinds = collections.Counter(c["kind"] for c in SEED)
-    assert len(SEED) == 148 and len({c["t"] for c in SEED}) == 127
-    assert kinds == {"spin": 66, "restructure": 37, "reduce": 17, "merge": 8, "split": 7, "bonus": 9, "unclear": 4}
+    assert len(SEED) == 149 and len({c["t"] for c in SEED}) == 128                                 # 2026-12-14: + 090150 아이윈 (bonus)
+    assert kinds == {"spin": 66, "restructure": 37, "reduce": 17, "merge": 8, "split": 7, "bonus": 10, "unclear": 4}
     head = [ln for ln in seed_rows() if ln.startswith("# 줄 ")]
     assert head == [f"# 줄 {len(SEED)} · 종목 {len({c['t'] for c in SEED})} — " + " · ".join(f"{k} {kinds[k]}" for k in F.KR_HOLD_ODD_KINDS) + "."]
     # 빼는 날: 두 날 중 늦은 날 · bonus (무상증자 · 주식배당) 는 권리락 · 배당락의 날 (기준가의 날 — 그 전에 산 주식만 새 주식을 받아요)
     assert all(c["day"] == (c["dp"] if c["kind"] == "bonus" and c["dp"] else max(c["d"], c["dp"] or c["d"])) for c in SEED)
-    assert sum(1 for c in SEED if c["dp"]) == 15
-    assert sorted(c["t"] for c in SEED if c["day"] != max(c["d"], c["dp"] or c["d"])) == ["000670", "109610", "415380"]
+    assert sum(1 for c in SEED if c["dp"]) == 16
+    assert sorted(c["t"] for c in SEED if c["day"] != max(c["d"], c["dp"] or c["d"])) == ["000670", "090150", "109610", "415380"]
     assert all(F.kr_hold_odd_ok(c["close"], c["base"], c["sa"], c["sb"], c["kind"]) for c in SEED)
     flat = sorted(c["t"] for c in SEED if not F.kr_hold_odd_ok(c["close"], c["base"], c["sa"], c["sb"]))
     assert flat == ["005300", "008060", "035810", "036630"]                                         # 기준가가 그대로인 넷 (리뷰 2026-12-09)
@@ -362,6 +362,60 @@ def test_a_stock_dividend_drops_only_on_its_ex_day():
     assert hold == [] and gone == ["000670 2024-12-27 (nofile)"]
 
 
+# 아이윈 090150 (2026-12-14 · #256 리뷰가 찾음): 무상증자와 주식배당의 권리락 · 배당락이 같은 날 (2021-12-29). 출처 —
+#   DART fricDecsn (주요사항보고서(무상증자결정) 20211217000406): 1주당 1주 · 증자 전 보통주 17,358,393 · 새 주식 16,677,159 (자기주식 681,234 빼고)
+#     · 신주배정기준일 2022-01-01 · 상장 예정 2022-01-20
+#   주식배당결정 20211206900457 ([기재정정] 20211224900781 · 자기주식 추가 매수로 배당주식총수 1,668,515 → 1,667,715): 1주당 0.1주 · 배당기준일 2021-12-31
+#   거래소 '권배락(무상증자 및 배당)' 20211228900755
+#   다음 일별 시세 (2026-12-14 에 받은 것): 2021-12-28 종가 10,200 · 2021-12-29 종가 5,500 · 전일 대비 +540 (기준가 4,960) · 상장주식수 2022-01-19
+#     17,358,393 → 2022-01-20 34,035,552 (무상증자) · 2022-04-25 38,958,615 → 2022-04-26 40,626,330 (주식배당 1,667,715)
+AIWIN = "090150,2022-01-20,2021-12-29,10200,4960,17358393,34035552,bonus,20211217000406"
+AIWIN_ROWS = {dt.date(2021, 12, 28): {"tradePrice": 10200.0, "changePrice": 0.0, "listedSharesCount": 17358393, "accTradeVolume": 693835},
+              dt.date(2021, 12, 29): {"tradePrice": 5500.0, "changePrice": 540.0, "listedSharesCount": 17358393, "accTradeVolume": 6597306},
+              dt.date(2022, 1, 19): {"tradePrice": 3245.0, "changePrice": -110.0, "listedSharesCount": 17358393, "accTradeVolume": 416449},
+              dt.date(2022, 1, 20): {"tradePrice": 3200.0, "changePrice": -45.0, "listedSharesCount": 34035552, "accTradeVolume": 1457108}}
+
+
+def test_aiwin_shared_ex_day_is_one_bonus_line_with_the_filings_numbers():
+    """아이윈: 같은 날의 무상증자 + 주식배당은 한 줄 (빼는 날이 하나 · 보유 종목 빼기 목록은 (코드, 날짜) 마다 한 줄) — date · 주식 수 · 접수번호는 무상증자의
+    것, 기준가는 둘을 합친 몫. 줄의 숫자는 다음 시세 그대로 (도구의 두 날 확인) 이고 공시의 수와 맞아요: 늘어난 상장주식수 = 무상증자 새 주식 · KRX 기준가 =
+    앞날 종가 × 증자 전 주식 수 ÷ (증자 전 + 무상증자 + 주식배당 새 주식) 의 호가 단위 (5원) 안. 12c 의 주식배당 시드에도 무상증자 시드에도 없어요."""
+    assert AIWIN in seed_rows()
+    c = {(x["t"], x["d"]): x for x in SEED}[("090150", "2022-01-20")]
+    assert (c["dp"], c["day"], c["kind"], c["rc"]) == ("2021-12-29", "2021-12-29", "bonus", "20211217000406")
+    assert F.kr_hold_odd_keys(c) == ["2021-12-29"] and [x["d"] for x in SEED if x["t"] == "090150"] == ["2022-01-20"]
+    assert T.paired_ok(AIWIN_ROWS, c)
+    assert not T.paired_ok(AIWIN_ROWS, {**c, "base": 4955}) and not T.paired_ok(AIWIN_ROWS, {**c, "sb": 40626330})
+    assert c["sb"] - c["sa"] == 16677159                                                           # fricDecsn nstk_ostk_cnt
+    assert abs(c["close"] * c["sa"] / (c["sa"] + 16677159 + 1667715) - c["base"]) < 5                # 4,959.1 → 4,960
+    assert round(c["close"] / c["base"], 3) == 2.056                                               # 시장은 ×2.06 (자기주식은 받지 않아요)
+    assert c["sa"] - 681234 == 16677159 and int(0.1 * (c["sa"] - 681234)) == 1667715                # 주주는 1주당 1 + 0.1 (×2.1): 줄의 증자 전 주식 수에서
+    #   공시의 자기주식 681,234 를 뺀 수 = 무상증자 새 주식 (1주당 1주) · 그 0.1 의 끝수 버림 = 주식배당 새 주식 (정정 20211224900781 의 배당주식총수)
+    assert not [x for x in F.load_kr_sdiv_seed() if x["t"] == "090150"]
+    bseed, _bad = F.load_kr_bonus_seeds(F.KR_BONUS_SEED_PATHS + (F.KR_BONUS_SEED_SMALL_PATH,))
+    assert not [x for x in bseed if x["t"] == "090150"]
+
+
+def test_aiwin_entry_is_added_beside_todays_wait_and_stays_when_the_2026_merge_publishes(log):
+    """아이윈의 줄 → 목록 [090150, 2021-12-29, odd] (빼는 날 = 권리락 · 배당락: 그 전에 산 보유 종목만 빠지고 그날 · 그 뒤에 산 것은 세어요). 오늘은
+    2026-08-18 병합 (분할 시드 · DART 를 기다려요 · wait) 이 더 뒤의 날이라 그날까지 가진 것을 빼요 (2.0 은 산 것과 판 것을 예전 주식 수로 더해서, 그날까지 판 수가 산 수에 닿은 기록 — 다 팔았거나 ×2.1 뒤 반쯤 넘게 판 것 — 은 이 줄로만 빠져요) · 병합이 줄로 실려도 (wait 이 빠져요) 이 줄은 남아요
+    (그 줄은 2021 의 몫을 몰라요 — 이 줄이 없으면 2021-12-29 전에 산 보유 종목이 실제의 절반쯤으로 줄도 없이 세어졌어요). 2021-12-29 그날의 줄 · nofile 이면
+    빠지고 이름이 남아요."""
+    aw = [x for x in SEED if x["t"] == "090150"]
+    hold, _c, n, gone = F.kr_hold_odd_add([["090150", "2026-08-18", "wait"]], None, {"090150": 1.0}, [], [], aw)
+    assert hold == [["090150", "2021-12-29", "odd"], ["090150", "2026-08-18", "wait"]] and n == {"odd": 1} and gone == []
+    hold, _c, n, gone = F.kr_hold_odd_add([], None, {"090150": 1.0}, [["090150", "2026-08-18", 0.1]], [], aw)
+    assert hold == [["090150", "2021-12-29", "odd"]] and gone == []
+    for d in ("2022-01-20", "2022-04-26", "2021-12-28", "2021-12-30"):                               # 다른 날의 줄로는 빠지지 않아요
+        assert F.kr_hold_odd_add([], None, {"090150": 1.0}, [["090150", d, 2.0]], [], aw)[0] == [["090150", "2021-12-29", "odd"]], d
+    hold, _c, n, gone = F.kr_hold_odd_add([], None, {"090150": 1.0}, [["090150", "2021-12-29", 2.1]], [], aw)
+    assert hold == [] and gone == ["090150 2021-12-29 (row)"]
+    hold, _c, n, gone = F.kr_hold_odd_add([], None, {"090150": 1.0}, [], [["090150", "2021-12-29", 2.0, "nodoc"]], aw)
+    assert hold == [] and gone == ["090150 2021-12-29 (nofile)"]
+    _rows, info = F.kr_splits_fields(None, K.kr_rows("090150", "003550"), [], None, TODAY, seed=[], px_date=PX, bseed=[], oseed=SEED)
+    assert odd_of(info["hold"]) == [["003550", "2021-05-27", "odd"], ["090150", "2021-12-29", "odd"]] and "holdErr" not in info
+
+
 def test_hanwha_on_nofile_is_not_listed_twice():
     """한화 000880 2026-08-25 (인적분할 · 오늘 nofile 에 있어요): 규칙이 찾아도 (도구가 시드에 적어도) nofile 이 이겨요 — odd 줄이 생기지 않아요."""
     e = one("000880", "2026-08-25")
@@ -385,7 +439,7 @@ def test_the_pipeline_adds_the_seed_entries_and_logs_the_count(log):
     _rows, info = F.kr_splits_fields(None, kr, [], None, TODAY, seed=[], px_date=PX, bseed=[], oseed=SEED)
     assert odd_of(info["hold"]) == [["00088K", "2026-08-25", "odd"], ["003550", "2021-05-27", "odd"], ["012450", "2024-09-27", "odd"]]
     assert [x for x in info["hold"] if x[2] == "manual"] == sorted([t, d, "manual"] for t, d in F.KR_HOLD_MANUAL) and "holdErr" not in info
-    assert log.has("· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) 148 중 3줄을 더했어요", "unlisted 145")
+    assert log.has("· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) 149 중 3줄을 더했어요", "unlisted 146")
     _rows, info = F.kr_splits_fields(None, kr, [], None, TODAY, seed=[], px_date=PX, bseed=[])
     assert odd_of(info["hold"]) == []
     sp = {"splits": [], "splitsFrom": V.SPLITS_FROM}
@@ -616,8 +670,8 @@ def test_the_tool_shows_only_new_candidates_without_the_network(tmp_path, capsys
         "(출처별: judgedNo 3 · manual 2 · noEffect 1 · oddSeed 2 · splitSeed 3)" in out, out
     assert "· 사람이 판정할 새 후보 (어느 목록에도 없고 규칙을 지남) 0" in out
     assert "!! 다음 줄이 시작일 2016-01-01 뒤에야 시작하는 종목 10" in out                                # 픽스처는 사건 앞뒤만
-    assert "시드 148줄을 다음 시세로 다시 봤어요 (규칙이 짝짓지 못하는 bonus 0줄은 두 날의 줄을 그대로 봤어요): 규칙이 다시 찾지 못함 0 · 숫자가 다름 0 · " \
-        "오늘 다음에서 읽지 않은 종목 125" in out, out
+    assert "시드 149줄을 다음 시세로 다시 봤어요 (규칙이 짝짓지 못하는 bonus 0줄은 두 날의 줄을 그대로 봤어요): 규칙이 다시 찾지 못함 0 · 숫자가 다름 0 · " \
+        "오늘 다음에서 읽지 않은 종목 126" in out, out
     # 발행본의 hold 중 odd 는 감사 다시 하기에서 · dq · reset 은 늘 목록으로 치지 않아요
     data["splitsKr"] = {"hold": [["003550", "2021-05-27", "odd"], ["004150", "2020-05-22", "dq"], ["035810", "2020-06-05", "reset"]]}
     code, out = run_tool(tmp_path, capsys, data, "--ignore-seed", "--all")
@@ -713,3 +767,31 @@ def test_an_unreadable_split_seed_keeps_todays_odd_entries_beside_the_carried_sp
     assert odd_of(sk["hold"]) == want_odd
     assert [x for x in sk["hold"] if x[2] in F.KR_HOLD_SEED] == split_side
     assert sk["hold"] == h1
+
+
+# ── 7. 코넥스 → 코스닥 이전상장 일곱 (wait · out 으로 남았던 것 · KR_HOLD_NO_EFFECT · Jack 2026-12-13 답: 12-10 질문 13 yes) ─────────────────
+
+KONEX7 = {("063760", "2017-04-06"): 800000, ("123010", "2016-07-20"): 700000, ("186230", "2019-08-07"): 700000, ("197140", "2018-09-07"): 360000,
+          ("225220", "2020-07-24"): 800000, ("277880", "2020-07-22"): 1385000, ("393210", "2023-04-27"): 860000}
+
+
+def test_the_seven_konex_moves_waiting_for_dart_leave_the_list(log):
+    """분할 시드 후보로 DART 확인을 기다리던 (wait) 코넥스 → 코스닥 이전상장 일곱: 공모 신주는 새 투자자의 것이라 주주의 주식 수는 그대로예요 (DART
+    유상증자결정 [기재정정] · 증권발행실적보고서 · 코넥스 상장폐지결정). 표의 주식 수는 분할 시드의 줄과 같고 공모 수가 늘어난 주식의 90% 넘게 · 그 이하.
+    목록에서 빠져요 (noeffect) · 같은 종목의 다른 날 wait 줄 (123010 의 셋) 은 남아요."""
+    seed = {(c["t"], c["d"]): c for c in F.load_kr_split_seed()}
+    for k, n in KONEX7.items():
+        sa, sb, n2, why = F.KR_HOLD_NO_EFFECT[k]
+        assert (seed[k]["sa"], seed[k]["sb"]) == (sa, sb) and n2 == n and F.kr_hold_no_effect_ok(sa, sb, n), k
+        assert "코넥스 → 코스닥 이전상장" in why and "유상증자결정 [기재정정]" in why and "증권발행실적보고서" in why and "상장폐지결정" in why, k
+    assert set(KONEX7) <= F.kr_hold_no_effect()[0]
+    # 2026-12-14 (리뷰): KR_HOLD_NO_EFFECT 는 보유 종목 빼기 목록만 고쳐요. 시드의 줄이 깨끗한 배율이면 DART 의 nodoc 판정이 그 사건을 nofile 에 넣어
+    # 2.0 이 다시 빼니, 그런 줄 (197140 2018-09-07 · 9/8) 은 SPLIT_OVERRIDES 의 None 줄도 있어야 해요 — 표의 모든 줄
+    for k in F.KR_HOLD_NO_EFFECT:
+        assert F.kr_split_market_whole(seed.get(k)) is None or (k in F.SPLIT_OVERRIDES and F.SPLIT_OVERRIDES[k][0] is None), k
+    cands = [seed[k] for k in KONEX7] + [c for c in seed.values() if c["t"] == "123010" and c["d"] != "2016-07-20"]
+    _rows, info = F.kr_splits_fields(None, K.kr_rows(*{t for t, _ in KONEX7}), [], None, TODAY, seed=cands, px_date=PX, bseed=[])
+    left = [x for x in info["hold"] if x[2] == "wait"]
+    assert not [x for x in left if (x[0], x[1]) in KONEX7] and [x[0] for x in left] == ["123010"] * (len(cands) - 7)
+    # 여섯은 이 표로 (noeffect) · 197140 은 SPLIT_OVERRIDES 의 None 줄이라 후보에서 먼저 빠져요 (2026-12-14 리뷰 · 위 확인)
+    assert log.has("보유 종목 빼기 목록", "noeffect 6") and (KONEX7.keys() - F.SPLIT_OVERRIDES.keys()) == KONEX7.keys() - {("197140", "2018-09-07")}

@@ -1,0 +1,21 @@
+{
+"status": "000",
+"message": "정상",
+"page_no": 1,
+"page_count": 100,
+"total_count": 1,
+"total_page": 1,
+"list": [
+{
+"corp_code": "00145109",
+"corp_name": "유한양행",
+"stock_code": "000100",
+"corp_cls": "Y",
+"report_nm": "주요사항보고서(무상증자결정)",
+"rcept_no": "20231124000264",
+"flr_nm": "유한양행",
+"rcept_dt": "20231124",
+"rm": ""
+}
+]
+}
