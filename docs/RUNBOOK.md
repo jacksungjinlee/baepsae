@@ -5306,14 +5306,15 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     94 KB; the hold list loses exactly the three seed lines below and nothing else changes (nofile, other rows, ratios). The gate
     gives no new FAIL; that day only, '주식 분할 목록 변화 (직전 발행본과)' warns "새 줄 정수 아닌 배율 280" (a first-day note, as for any
     new non-integer ratio). **Rollback (#256 review B1):** published rows stay published whatever the switches say: the pipeline carries
-    a published 주식배당 row and its receipt forward (`_kr_sdiv_fields` place → `pub`), dropping one fails '주식 분할 목록', and 2.0
+    a published 주식배당 row forward (`_kr_sdiv_fields` place → `pub`) and its receipt with it (`rec_of`), dropping one fails '주식 분할 목록', and 2.0
     stores a published 주식배당 in the user's portfolio (`deck.sdivs`, `lots.js` withStoredSdivsChecked) as soon as a saved record lies
     before its 배당락. So: (a) **reverting the switch-on PR alone is safe at any time**: the next run publishes no new 주식배당 row (new
     events are held `off`, their holdings keep the old count as before #243); the rows and receipts already published stay; the gate
     keeps passing them (a non-simple ratio through `kr_sdiv_exact`'s already-published path: not new today and in the previous publish
     at the same ratio; splitBlank judges only today's new rows) and warns `!! 스위치 KR_SDIV_ROWS_ON 이 꺼졌는데 실린 주식배당 줄 N` each
     run; and the reader keeps counting those rows in whole shares with their `rec.sdiv` lines (`test_off_rows_published_while_on_stay_counted_after_the_switches_go_off`).
-    (b) **Reverting the reader (#256) is safe only while no 주식배당 row has been published** (before the switch-on's first publish).
+    (b) **Reverting the reader (#256) alone is safe only while the switch-on PR is not merged.** If the switch-on is merged but has
+    not published yet, revert the switch-on first (otherwise the next run publishes the rows into `main`'s code), then the reader.
     **Once a row has published, never revert the reader:** `main`'s code before #256 reads each published 주식배당 row as a ×(1 + x)
     split, fractional and with no line (셀트리온 100 shares bought in 2016 → 130.3173주), for every holder, and a revert cannot take the
     rows back. Fix forward instead, or take a wrong row out with a `SPLIT_OVERRIDES` line with ratio None (an `out` row in

@@ -44,7 +44,8 @@ bought in 2016 → 128, 서린바이오 038070 10 → 10, HLB 10 → 10 (`tests/
 `tests/test_kr_sdiv.py`). Line 1 of answer 20 is `rec.sdiv` (approved 12-15, design chat, relayed by Jack); line 2 is shown nowhere (뱁새
 recalculates no price for a 주식배당). Review round 1 (B1 rollback text, S1–S3, N1–N7) is addressed: a taken-back 주식배당 shows no
 「주식 분할 정보가 바뀌어서 …」 line (S2), a data.json split is matched to a 주식배당 only on its own day (N2), more tests (N1).
-**Rollback:** reverting this PR is safe only until the first 주식배당 row publishes; after that never revert it (main would read the rows
+**Rollback:** reverting this PR alone is safe only while the switch-on is not merged (merged but not yet published: revert the
+switch-on first); once a row has published never revert it (main would read the rows
 as fractional splits with no line): fix forward, or take rows out with `out` rows (RUNBOOK '주식배당', Rollback). **Next:** the switch-on,
 branch `claude/kr-sdiv-flip` (both switches and the pin test only; category 2, two gate loosenings; questions for Jack in its body: S3
 blank price before a 주식배당, N6 two portfolios rounding down separately, the S2 wording); it merges at least one day after this is
