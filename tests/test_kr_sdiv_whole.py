@@ -488,9 +488,10 @@ def test_a_split_an_older_tab_stored_for_an_sdiv_is_said_as_such():
       out = { a: L.storedNotInData({ v: 2, decks: [d] }, sd.splits, sd.sdivs), b: L.storedNotInData({ v: 2, decks: [own] }, sd.splits, []),
               c: L.storedNotInData({ v: 2, decks: [d] }, sd.splits) };
     """)
-    assert [(x["date"], x["sdiv"]) for x in got["a"]] == [("2016-12-28", True), ("2020-01-02", False)]
-    assert [(x["date"], x["sdiv"]) for x in got["b"]] == [("2016-12-28", True), ("2020-01-02", False)]   # 포트폴리오가 저장한 sdivs 로도
-    assert [(x["date"], x["sdiv"]) for x in got["c"]] == [("2016-12-28", False), ("2020-01-02", False)]
+    assert [(x["date"], x.get("sdiv", False)) for x in got["a"]] == [("2016-12-28", True), ("2020-01-02", False)]
+    assert [(x["date"], x.get("sdiv", False)) for x in got["b"]] == [("2016-12-28", True), ("2020-01-02", False)]   # 포트폴리오가 저장한 sdivs 로도
+    assert [(x["date"], x.get("sdiv", False)) for x in got["c"]] == [("2016-12-28", False), ("2020-01-02", False)]
+    assert all("sdiv" not in x for x in got["c"]) and "sdiv" not in got["a"][1]                  # 주식배당이 아니면 main 의 모양 그대로 ({ id, t, date, r })
 
 
 def test_a_blank_price_before_an_sdiv_needs_a_price():

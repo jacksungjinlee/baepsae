@@ -270,7 +270,8 @@ export function storedNotInData(data, splits, sdivs = []) {
   const out = [];
   for (const d of (data && data.decks) || []) for (const s of Array.isArray(d && d.splits) ? d.splits : []) {
     if (s && !(splits || []).some((x) => (x.t === s.t && x.date === s.date && x.r === s.r) || sameSplit(x, s))) {
-      out.push({ id: d.id, t: s.t, date: s.date, r: s.r, sdiv: isSdivSplit(sdivList({ sdivs: [...(Array.isArray(d.sdivs) ? d.sdivs : []), ...(sdivs || [])] }), s) });
+      const sdiv = isSdivSplit(sdivList({ sdivs: [...(Array.isArray(d.sdivs) ? d.sdivs : []), ...(sdivs || [])] }), s);
+      out.push(sdiv ? { id: d.id, t: s.t, date: s.date, r: s.r, sdiv } : { id: d.id, t: s.t, date: s.date, r: s.r });   // sdiv only when true (the shape stays main's)
     }
   }
   return out;
