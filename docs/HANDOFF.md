@@ -32,6 +32,17 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**주식배당 switched on (12c, the switch-on; branch `claude/kr-sdiv-flip`, 2026-12-16, PR to come; `validate_data.py` (the two switches,
+the gate's rule text, comments), `fetch_data.py` comments, the pin test in `tests/test_kr_sdiv.py`, docs; category 2; live from the first
+publish after the merge; merges at least one day after the reader (#256) is live):** `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON` become True
+(`test_switches_are_on_after_jacks_yes` pins them). The first run publishes the 280 seed rows (103 simple ratios, 177 exact; 93 stocks),
+each with its `sdiv` receipt, and the reader counts them in whole shares. Two gate loosenings: the splits row accepts a non-simple ratio
+with exactly one passing `sdiv` receipt, and splitBlank no longer counts a new row with a passing `sdiv` receipt as bad. **Rollback:**
+reverting this PR alone is safe at any time (no new rows; published rows and receipts stay, the gate keeps them, the reader keeps counting
+them); never revert the reader once a row has published (RUNBOOK '주식배당', Rollback). **Next:** the first publish's check (280 new rows,
+no new FAIL, one first-day warning) and a 셀트리온 holding from before 2024-12-27 on the live site; Jack's answers on the S2 wording, S3 and
+N6 (in the PR).
+
 **주식배당 counted in whole shares, still switched off (12c, the reader; Jack's answer 20 of the 12-15 update; branch
 `claude/kr-sdiv-on`, 2026-12-16, #256, draft; `src/v2/sdiv.js` (new) with `held.js`, `lots.js`, `store.js`, `records.js`, `app.jsx`, the
 기록 sheet and `src/copy/v2.js`, tests, docs; no gate change; no change for users until the switch-on):** 2.0 learns to count a

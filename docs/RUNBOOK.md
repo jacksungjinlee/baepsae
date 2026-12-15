@@ -5280,12 +5280,13 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     bring about 15–30 events (17 in 2025), about 40–70 calls over two or three runs; about 150–200 calls a year. A December 주식배당 thus
     converts only at its listing (about April); until then its 배당락 is an unpaired 권리락 in the list files, so the 12-08 rule
     (unchanged) keeps holdings bought before it on the hold list (`reset`, up to 120 days), and that entry drops once the row publishes.
-    **Switches (both in `validate_data.py`, both OFF; `tests/test_kr_sdiv.py::test_switches_ship_off_until_jacks_yes` pins them off,
-    its other tests set the switches themselves, and its `test_off_` tests run the off path):** #243 shipped them off. #256 (the
-    reader) keeps them off and makes 2.0 count a published 주식배당 in whole shares (Jack's answer 20 of 2026-12-15, relayed by Jack
-    from the design chat: "Yes. Count whole shares only, and keep it off until it's built."); on today's data it changes nothing users
-    see. A separate PR, branch `claude/kr-sdiv-flip`, turns both on and flips the pin test; it is category 2 (two gate loosenings, below)
-    and merges only with Jack's yes, **at least one day after the reader is live** (#256 review S1: a tab or home-screen app opened
+    **Switches (both in `validate_data.py`, both ON since the switch-on PR, branch `claude/kr-sdiv-flip`;
+    `tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins them on, its other tests set the switches themselves, and its
+    `test_off_` tests run the off path, as a later switch-off would):** #243 shipped them off. #256 (the reader) kept them off and made
+    2.0 count a published 주식배당 in whole shares (Jack's answer 20 of 2026-12-15, relayed by Jack from the design chat: "Yes. Count
+    whole shares only, and keep it off until it's built."). The switch-on PR turns both on; it is category 2 (two gate loosenings,
+    below; Jack's "8. Covered under 20" for question 8 of the 12-14 update, 8a and 8b) and merges **at least one day after the reader
+    is live** (#256 review S1: a tab or home-screen app opened
     before the reader merged keeps its old code until it reloads; on the first publish with rows it would read them as ×(1 + x) splits,
     fractional and with no line, and could store them and record a sale of shares the reader does not count).
     `KR_SDIV_ROWS_ON` (Q1) makes the pipeline publish confirmed rows and makes the gate's receipt check (`kr_split_receipt_ok`, the

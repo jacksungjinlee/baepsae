@@ -2,9 +2,8 @@
 """한국 주식배당을 공시의 정확한 배율로 (12c · 2026-12-14 · 새 시험 파일).
 
 Jack, 2026-12-13 (그대로): "12a no. 12b yes. 12c yes, after b." — 12c 로 물은 것: "Convert 주식배당 by the exact ratio in the company's filing?"
-두 스위치는 꺼진 채로 실려요 (#243 리뷰 B1 · test_switches_ship_off_until_jacks_yes 가 지켜요). #256 (읽는 쪽) 은 2.0 이 주식배당 줄을 온주로만 세게 하고
-(Jack 2026-12-15 답 20: "Yes. Count whole shares only, and keep it off until it's built.") 스위치는 그대로 꺼 둬요 — 켜는 것은 그 뒤의 따로 PR (claude/kr-sdiv-flip ·
-범주 2). 이 파일의 다른 시험은 스위치를 직접 정해요 (아래 _switches_on · _off_tests_switch_off): 이름이 test_off_ 로 시작하면 둘 다 끄고, 나머지는 둘 다 켜고:
+#243 은 두 스위치를 꺼서 실었어요 (#243 리뷰 B1). #256 (읽는 쪽) 은 2.0 이 주식배당 줄을 온주로만 세게 했어요 (Jack 2026-12-15 답 20: "Yes. Count whole shares
+only, and keep it off until it's built."). 켜는 PR (claude/kr-sdiv-flip · 범주 2) 이 둘 다 켜요 — test_switches_are_on_after_jacks_yes 만 실리는 값을 봐요. 이 파일의 다른 시험은 스위치를 직접 정해요 (아래 _switches_on · _off_tests_switch_off): 이름이 test_off_ 로 시작하면 둘 다 끄고, 나머지는 둘 다 켜고:
 - Q1 = 질문 8a (범주 1): 기록 시트의 줄 rec.sdiv — Jack 2026-12-15 답 20 의 줄 「{date} 전에 갖고 있던 주식은 주식배당으로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은
   현금으로 주기 때문에 주식 수에는 넣지 않았어요.」 (12-14 에 물은 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」 대신)
   (KR_SDIV_ROWS_ON: 파이프라인이 주식배당 줄을 싣고, 관문 · 다시 보기가 "sdiv" 영수증을 주식배당의 확인으로 봐요).
@@ -67,7 +66,7 @@ def _quiet(monkeypatch):
     return Log(monkeypatch)
 
 
-PIN = "test_switches_ship_off_until_jacks_yes"
+PIN = "test_switches_are_on_after_jacks_yes"
 
 
 @pytest.fixture(autouse=True)
@@ -90,12 +89,13 @@ def _off_tests_switch_off(request, monkeypatch):
             monkeypatch.setattr(mod, "KR_SDIV_EXACT_ON", False)
 
 
-def test_switches_ship_off_until_jacks_yes():
-    # #243 리뷰 B1: Jack 의 Q1 (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 과 Q2 (관문이 깨끗하지 않은 주식배당 배율을 영수증으로 받음 — 범주 2) 에 "yes" 가
-    # 오기 전에는 둘 다 꺼요. 켠 채로 실리면 2.0 이 주식배당 줄을 사용자 포트폴리오에 저장해 (lots.js withStoredSplits) 줄 없이 바뀐 주식 수를 보이고,
-    # 되돌리기 어려워요. 켜는 것은 Jack 의 답을 받은 PR 에서 이 시험과 함께 바꿔요
-    assert V.KR_SDIV_ROWS_ON is False and V.KR_SDIV_EXACT_ON is False
-    assert F.KR_SDIV_ROWS_ON is False and F.KR_SDIV_EXACT_ON is False
+def test_switches_are_on_after_jacks_yes():
+    # #243 은 둘 다 꺼서 실었어요 (리뷰 B1). 켜는 PR (claude/kr-sdiv-flip) 이 둘 다 켜요 — 질문 8a (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 와 8b (관문이
+    # 깨끗하지 않은 주식배당 배율을 그 줄의 영수증으로 받음 — 범주 2) 에 Jack 이 "yes" 라고 한 뒤에만 머지해요 (Jack 2026-12-15 답 20 · 질문 8 은 "8. Covered under
+    # 20"), 읽는 쪽 #256 이 실리고 하루 넘게 지난 뒤에 (#256 리뷰 S1). 실린 줄은 2.0 이 사용자 포트폴리오에 저장해요 (lots.js withStoredSdivsChecked · deck.sdivs) —
+    # 이 PR 만 되돌리는 것은 괜찮아요 (test_off_rows_published_while_on_stay_counted_after_the_switches_go_off) · 줄이 실린 뒤 읽는 쪽은 되돌리지 않아요 (RUNBOOK '주식배당')
+    assert V.KR_SDIV_ROWS_ON is True and V.KR_SDIV_EXACT_ON is True
+    assert F.KR_SDIV_ROWS_ON is True and F.KR_SDIV_EXACT_ON is True
 
 
 def doc(rc):
