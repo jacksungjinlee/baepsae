@@ -4549,7 +4549,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     주요사항보고서 list (2016-11 to 2026-12) and no 주식분할결정, 주식병합결정 or 주식배당결정 in its exchange-disclosure list (type I,
     2016-11-01 to 2026-12-13, 236 filings); the first publish without it warns once in **공시로 확인하지 못한 분할 기록 이어짐**,
     "까닭 없이 사라진 줄 1: 156100 2016-11-30", expected: that row counts only a `splits` row as a reason; its 2020-05-06 `odd` line,
-    #232 `unclear`, is a separate entry and stays: that rise is converted preferred shares), and 197140 디지캡 2018-09-07, which is
+    #232 `unclear`, was a separate entry, cleared on 2026-12-15: that rise is converted preferred shares), and 197140 디지캡 2018-09-07, which is
     also in `KR_HOLD_NO_EFFECT`: its seed line fits a clean 9/8 like 156100's (shares ×1.1197, close 15,000 → base 13,250,
     `kr_split_market_whole` 1.125), so a DART `nodoc` answer would put it into `nofile`, which `KR_HOLD_NO_EFFECT` does not touch,
     and 2.0 would leave its holdings out again (found in #238's review). **Rule:** a `KR_HOLD_NO_EFFECT` entry whose seed line has a
@@ -4565,9 +4565,12 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     005070, 156100 and 197140 above; both when a no-effect entry's seed line has a clean ratio) in its own PR with a test that ties
     the numbers to the seed; 4. an event that did change
     holders' counts but no list has goes into the `odd` seed with `tools/kr_hold_seed.py` (below), or into `KR_HOLD_MANUAL` the same
-    way when Daum's row has no base to record. **Known false positives that stay on the list:** 156100 엘앤케이바이오 2020-05-06
-    (`odd`, `unclear`, from #232: the rise is 1,426,531 common shares from converted preferred shares, OpenDART 증자(감자)현황 2020 half
-    year, listed after the 2019-06-03 → 2020-04-29 halt; holders kept their count; not cleared, reported to Jack 2026-12-13) and every 무상증자 held for the treasury-share τ review (`bheld`:
+    way when Daum's row has no base to record. 156100 엘앤케이바이오 2020-05-06 (`odd`, `unclear`, from #232) was cleared on 2026-12-15
+    (Jack's yes to the 12-14 question 6): the rise is 1,426,531 common shares from preferred shares converted on 2020-04-07 (반기보고서
+    20200814002833, 증자(감자)현황: 우선주 1,144,818 → 보통주 1,426,531, exactly the seed's 10,778,736 → 12,205,267), listed after the
+    실질심사 halt of 2019-03-20 → 2020-04-29 (trading resumed 2020-05-04 at the 동시호가 reopening price, 7,010 → 5,790, the 17% base
+    move that flagged the day; KRX notice 20200429901248, the same pattern as 080530 2020-05-25), so common holders kept their count; its seed line is deleted and the event is in `tools/kr_hold_seed_no.csv`.
+    **Known false positives that stay on the list:** every 무상증자 held for the treasury-share τ review (`bheld`:
     003690 코리안리's two and, since 12-09, 192080 더블유게임즈 2024-01-17; DART confirmed them, so the screen's "공시로 확인하지 못한"
     is inaccurate for them, reported to Jack; the 2016 seed adds about 40 more as DART reaches them, **The 2016 seed** below).
     005070 코스모신소재 2018-05-16 was one until #238 (cleared above).
@@ -4585,7 +4588,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     rights 권리락 of 2020-09-03, which leaves holders' counts alone, so it moved to the judged-no list) and 4 events nobody could judge
     (kept, the safe side: 003380 하림지주 2017-06-30 and 198940 한주라이트메탈 2023-01-19 are listings after years without trading whose
     earlier share counts changed, unknown how): 148 lines in 127 stocks (spin 66 · restructure 37 · reduce 17 · merge 8 · split 7 ·
-    bonus 9 · unclear 4). **Since 2026-12-14 (#258): 149 lines in 128 stocks, bonus 10**, with 090150 아이윈 2021-12-29, a 무상증자
+    bonus 9 · unclear 4). **Since 2026-12-15 (#259): 148 lines in 127 stocks, unclear 3 (156100 2020-05-06 cleared, above). Since 2026-12-14 (#258): 149 lines in 128 stocks, bonus 10**, with 090150 아이윈 2021-12-29, a 무상증자
     (1 new share per share, 주요사항보고서(무상증자결정) 20211217000406, 16,677,159 new shares listed 2022-01-20) and a 주식배당 (0.1 per
     share, 주식배당결정 20211206900457, corrected 20211224900781, 1,667,715 new shares listed 2022-04-26) with the same 권리락/배당락
     day (KRX notice 권배락(무상증자 및 배당) 20211228900755): the base 10,200 → 4,960 is the two together (10,200 × 17,358,393 ÷
