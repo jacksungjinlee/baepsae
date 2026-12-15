@@ -71,6 +71,13 @@ tripped cap, a kept must-have or a blanked year still filled should ever stop th
 merge, the first DART-on run's log line 「지배주주 순이익 검사: …곳 중 어긋남 N (…)」 names every hit; check each against DART before
 trusting the blanks, and the gate row's count.
 
+**엘앤케이바이오 156100 2020-05-06 off the left-out list (branch `claude/kr-hold-clear-156100`, 2026-12-15, #259; Jack's yes of 12-15 to
+the 12-14 question 6; one seed line out, one line into `tools/kr_hold_seed_no.csv`, eight numbers in three tests of `tests/test_kr_hold_odd.py`, RUNBOOK; no
+app code, wording or gate change; live from the next publish once merged):** the 2020-05-06 rise in listed shares (10,778,736 → 12,205,267)
+is exactly the 1,426,531 common shares made from preferred shares on 2020-04-07 (DART 반기보고서 20200814002833, 증자(감자)현황), so common
+holders kept their count and a 2.0 holding bought before that day counts again. DART: 2 OpenDART calls. **Next:** after the merge, the next
+publish's `splitsKr.hold` has no `[156100, 2020-05-06, odd]` entry.
+
 **US quarterly revenue (`qrev`) fills again (#235, merged 2026-12-15 after Jack's yes of 12-15 on the pinned Yahoo-call test (question 3: "Yes. It's a stricter check, so list it under 안전 규칙 변경."); branch `claude/us-qrev-fix`, built 2026-12-13; pipeline + its gate row's warn-only
 text + tests + RUNBOOK; no screen or wording change):** from about 2026-12-08 Yahoo stopped returning `TotalRevenue` (quarterly,
 annual and trailing; `CommonStockEquity` unchanged), so every refresh wiped that company's `qrev` as `noRow`: 719 filled on the
