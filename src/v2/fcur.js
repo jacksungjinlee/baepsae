@@ -185,6 +185,12 @@ export { FUND_BOOK, fundRow };
 // 379800 included), the ones Yahoo gives a PBR. Korean funds never had one (KRX and DART give them none), so their PBR keeps the display
 // it had; the line would be untrue for the listed infrastructure funds and KRX 금현물, which are not ETFs. Never beside a number.
 export const fundPbrOf = (s) => fundRow(s) && s.cls === "us" && num(s.pbr) == null;
+// Jack, 2026-12-15 (answer 17): the listed infrastructure funds and KRX 금현물 are not companies, so they have no PER or PBR. Their only
+// PER/PBR slot is 두 종목 비교's PBR cell (no company page, no PER row there): "–" with his line (copy co.infraPbr). Exactly these codes,
+// kept equal by tests/test_say_why_g2.py to fetch_data.py: KR_LISTED_FUNDS whose name is an 인프라 fund (088980 맥쿼리인프라, 415640
+// KB발해인프라) and GOLD_SPOT (04020000). Not 094800 맵스리얼티, a real-estate fund: the line would not be true; its cell stays as it was.
+export const INFRA_GOLD = new Set(["088980", "415640", "04020000"]);
+export const infraPbrOf = (s) => !!s && INFRA_GOLD.has(String(s.t)) && num(s.pbr) == null;
 // Drops pbr and vz from every fund row of a stocks list, in place (the rows are data.json's own objects). -> the codes that had one
 // (tests; load.js names them in the console).
 export function fundBookOff(stocks) {

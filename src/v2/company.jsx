@@ -25,7 +25,7 @@ import { StatusChip, Segmented, BottomSheet, Amount, Button } from "../ui/compon
 import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
-import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
+import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
   splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
@@ -41,7 +41,7 @@ import { CO_TABS } from "./routes.js";
 import { isCompany } from "./stocklist.js";
 import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
-import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank } from "./fix.js";
+import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
   DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, prefFitText, smallFitText, fcurNoteText } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
@@ -119,6 +119,8 @@ export function tileViews(load, s) {
     if (vt && vt.number && fcurTotOf(s).includes("pbr")) vt.conv = true;
     // say-why 16 (Jack, 2026-12-13): 자료가 없어요 because the report data has no equity to make a BPS from (company.js pbrMissingOf)
     if (vt && vt.rule === "na" && pbrMissingOf(s, co, r) && T().pbrMissing) { vt.note = T().pbrMissing; vt.noteUi = "tile-pbr-missing"; }
+    // say-why 18c · 19 (Jack, 2026-12-15): 자료가 없어요 because the company's equity is below zero (company.js pbrNegOf)
+    else if (vt && vt.rule === "na" && pbrNegOf(s, co, r) && T().pbrNeg) { vt.note = T().pbrNeg; vt.noteUi = "tile-pbr-neg"; }
   }
   if (fcurDyBlank(s) && T().label.div && C.pick.receipt.yield) blankTile("div", C.pick.receipt.yield);
   else if (fgnBlank(s, "dy") && T().label.div && C.pick.receipt.yield) blankTile("div", C.pick.receipt.yield, "fgn");
@@ -576,12 +578,35 @@ function RankRow({ id, r, mine, basis }) {
 // fixnote.fcurNoteText: #242 review NIT), so a row counts as explained only when that line really shows, words included).
 // s: the data.json row · co: its corp.json row · rows: the section's rows as shown.
 // -> true when the line shows.
-export function fitDashShown(s, co, rows) {
+// page (say-why 23, Jack 2026-12-15, answer 9e): the ids of the rows the page itself already explains (pageSaidRows), for the card only.
+export function fitDashShown(s, co, rows, page = null) {
   if (!s || prefFitText(s)) return false;
   const said = (r) => !!smallFitText(s, co, [r]) || (fcurRowsBlank(s, [r]) && !!fcurNoteText(s)) || pbrZeroRowsBlank(s, [r]) || fgnRowsBlank(s, [r])
-    || unitRowsBlank(s, co, [r]) || pxBadRowsBlank(s, co, [r]);
+    || unitRowsBlank(s, co, [r]) || pxBadRowsBlank(s, co, [r]) || !!(page && page.has(r.id));
   return (rows || []).some((r) => r && r.blank === true && !said(r));
 }
+// say-why 23 (Jack, 2026-12-15, answer 9e: "show it only where nothing else explains the '–'"): the 내 기준 card sits on 요약 under the
+// summary tiles, so a "–" row of the card is also explained when that page already names its cause in words: the 가치 tile's line for a
+// missing PBR (pbrMissing · pbrNeg), the 배당 tile's line for a hidden yield or a dividend per share not found, and the no-statements line
+// above the tiles (NoStmtNote) for the rows made from the statements (가치 · 배당 · 성장 · 수익성 · 안정성). Never 낮은 변동성 · 추세 · 규모.
+// The sheet (every card) covers the tiles while it is open, so it keeps fitDashShown's own rule (page null).
+// -> Set of card ids. Pure: the same tiles and tests Tiles draws (a tile Tiles leaves out says nothing).
+const TILE_SAYS = { value: ["tile-pbr-missing", "tile-pbr-neg"], div: [...Object.values(DIV_HIDDEN_UI), "tile-dps-missing"] };
+const STMT_ROWS = ["value", "div", "growth", "profit", "stable"];
+export function pageSaidRows(load, s) {
+  const ids = new Set();
+  if (!load || !s) return ids;
+  const co = load.coByT.get(s.t) || null;
+  const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co);
+  const views = tileViews(load, s).filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)));
+  if (!views.length) return ids;                               // no tiles: Tiles draws nothing, the no-statements line included
+  if (noStmtFor(s, co) && C.co.noStmt) STMT_ROWS.forEach((id) => ids.add(id));
+  for (const v of views) if (v.note && (TILE_SAYS[v.topic] || []).includes(v.noteUi)) ids.add(v.topic);
+  return ids;
+}
+// say-why 48 (Jack, 2026-12-15, answer 9c): a company with no industry classification at all (data.json ind missing or empty) has no
+// 업종 안에서 ranking. Not for the catch-all groups (etc · other: the pipeline's "기타"), where "분류가 없어" may not be true.
+export const noIndOf = (s) => !!s && (s.cls === "kr" || s.cls === "us") && !(typeof s.ind === "string" && s.ind.length > 0);
 function Fit({ load, s, store, wide }) {
   const F = C.co.fit;
   const [open, setOpen] = useState(false);
@@ -589,6 +614,7 @@ function Fit({ load, s, store, wide }) {
   const mine = useMemo(() => myCards(store.data.decks), [store.data.decks]);
   const mk = useMemo(() => cardRanks(s, load.data.stocks, "market"), [load, s]);
   const ind = useMemo(() => cardRanks(s, load.data.stocks, "ind"), [load, s]);
+  const page = useMemo(() => pageSaidRows(load, s), [load, s]);   // the rows 요약's tiles already explain (the card's dash line)
   if (!F.title || !mk.rows.length) return null;
   const byId = (res) => new Map(res.rows.map((r) => [r.id, r]));
   const m = byId(mk);
@@ -621,7 +647,7 @@ function Fit({ load, s, store, wide }) {
       {!pref && unitRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <UnitChkNote s={s} co={co} />}
       {/* 2026-11-14 evening (Jack): a 낮은 변동성 · 추세 row blank because of an old bad day (the 52주 range shows): the short line, once */}
       {!pref && pxBadRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
-      {F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id))) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}
+      {F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id)), page) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}
       {(note || where(mk, "market")) && <Note>{[note, where(mk, "market")].filter(Boolean).map((x, i) => <span key={i}>{i ? " " : ""}{x}</span>)}</Note>}
       {F.all && F.sheet && (
         <div style={{ marginTop: SPACE(3) }}>
@@ -634,6 +660,8 @@ function Fit({ load, s, store, wide }) {
           {/* say-why 48 (Jack, 2026-12-13): no 업종 안에서 switch because the industry group has fewer than 5 companies: why, in its place
               (not for a stock with no industry group at all, where the line would not be true) */}
           {ind.few && hasGroup(s) && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}
+          {/* say-why 48 (Jack, 2026-12-15, answer 9c): no switch because the company has no industry classification at all (noIndOf) */}
+          {ind.few && noIndOf(s) && !pref && F.noInd && <Note data-ui-v2="co-fit-no-ind" style={{ marginTop: 0 }}>{F.noInd}</Note>}
           <div style={{ marginTop: SPACE(2) }}>{RANK_CARDS.map((id) => <RankRow key={id} id={id} r={cm.get(id)} mine={mine.picked && mine.ids.includes(id)} basis />)}</div>
           {pref && <PrefFitNote s={s} />}
           <SmallFitNote s={s} co={co} rows={cur.rows} />

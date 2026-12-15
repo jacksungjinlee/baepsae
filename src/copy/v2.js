@@ -283,6 +283,10 @@ export const C = {
     // 불러올 때 펀드 행에서 빼요: src/v2/fcur.js fundBookOff). 그 PBR 자리에 한 번씩: 두 종목 비교의 PBR 칸 · 관심 종목 카드 (PBR 조건이 정보
     // 없음일 때). 예전 뱁새는 같은 글자를 src/fixnote.jsx FIX_FUND_PBR 에 (종목 고르기의 펼친 종목 · 내 포트폴리오의 성향, 한국어 화면만).
     fundPbr: "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요.",   // chat (Jack, 2026-11-27: 그대로)
+    // Jack, 2026-12-15 (answer 17): 상장 인프라펀드(맥쿼리인프라 088980 · KB발해인프라 415640)와 KRX 금현물(04020000)은 회사 페이지가 없어요.
+    // 그 PBR 자리가 보이는 곳은 두 종목 비교의 PBR 칸뿐이라 (PER 칸은 어디에도 없어요) 거기에 '–' 와 이 줄 (src/v2/fcur.js infraPbrOf).
+    // 맵스리얼티(094800)는 부동산 펀드라 이 줄이 맞지 않아 예전대로예요.
+    infraPbr: "인프라펀드와 금현물은 회사가 아니라서 PER·PBR이 없어요.",   // chat (Jack, 2026-12-15, answer 17)
     // 통화 코드(ISO 4217) → 한국어 이름 (src/v2/fcur.js 가 읽어요). Jack, 2026-11-13: 제안대로 승인, 일본 엔화 · 중국 위안화 · 남아공 랜드만
     // 그의 말로. 여기 없는 코드는 줄 없이 '–' 만 (console 에 코드). 2026-11-12 에 나온 통화: BRL CAD CNY DKK EUR HKD JPY KZT SEK TWD VND
     // (미국 773종목 중 27곳).
@@ -392,6 +396,11 @@ export const C = {
       opMissing: "사업보고서에서 영업이익을 찾지 못했어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 15) — 실적 (한국): 사업보고서가 있는데 영업이익 해가 비었을 때
       pbrMissing: "사업보고서 자료가 없어 PBR을 계산하지 못했어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 16) — 가치 (한국): 자본 숫자가 아예 없을 때
       dpsMissing: "사업보고서에서 주당 배당을 찾지 못했어요.",   // chat (Jack, 2026-12-13, his answers § 4: say-why 17) — 배당 (한국): 사업보고서가 있는데 주당 배당이 비었을 때
+      // say-why 18c · 19 (Jack, 2026-12-15, answers 18c and 19): 가치가 '자료가 없어요' 인데 자본이 마이너스라 PBR 이 없을 때, 같은 두 자리에
+      // (company.js pbrNegOf). 한국: 사업보고서의 자본(corp.json eq)이 0 밑이고 최신 자본잠식 확인도 자본금 밑(fl.imp)일 때 — 16 의 줄
+      // ('자료가 없어')은 거기서 맞지 않아요. 미국: 야후 최신 분기 보통주 자본(data.json qeq)이 0 밑일 때. 부분 자본잠식(자본이 0 보다 큼)은
+      // PBR 이 그대로 보이고 이 줄은 없어요.
+      pbrNeg: "순자산이 마이너스라 PBR을 계산하지 않았어요.",   // chat (Jack, 2026-12-15, answers 18c and 19)
     },
     // 왜 움직였나 줄: why.together · daily.bigMove · why.c1Body · today.more 를 그대로 써요 (새 문구 없음)
     warn: {
@@ -438,6 +447,8 @@ export const C = {
       // dash 는 say-why 35 의 점검 표(report.jsx DashNote)에도 같은 규칙으로 써요: Jack 의 표에서 23 · 35 · 52 는 한 줄이에요.
       dash: "자료가 없는 칸은 –로 표시했어요.",     // chat (2026-12-13)
       indFew: "같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지 않았어요.",     // chat (2026-12-13)
+      // say-why 48 (Jack, 2026-12-15, answer 9c): 업종 분류가 아예 없는 회사(data.json ind 가 없음)의 시트에서, indFew 와 같은 자리에
+      noInd: "업종 분류가 없어 업종 안 순위는 매기지 않았어요.",     // chat (Jack, 2026-12-15, answer 9c)
     },
     hold: {
       weight: "{name}의 {pct}",   // chat (2026-11-05: PR #36 「새 문구」 그대로) — 가진 종목일 때: 포트폴리오 이름과 지금 비중
@@ -600,6 +611,9 @@ export const C = {
       // say-why 46 (Jack, 2026-12-13): 이 회사의 ROE 가 같은 업종 회사들의 ROE 범위 밖이라 추세선과 비교하지 않을 때 (roePbrMap pos "out"),
       // below · above · near 문장 자리에 (작은 회색 줄)
       outWhy: "ROE가 같은 업종 회사들보다 너무 높거나 낮아 추세선과 비교하지 않았어요.",     // chat (2026-12-13)
+      // say-why 46 (Jack, 2026-12-15, answer 9b): 이 회사는 ROE 와 PBR 이 있는데, 같은 업종의 다른 회사 중 둘 다 있는 곳(|ROE| 100% 이하:
+      // 지도가 쓰는 회사)이 5곳이 안 돼 지도를 그리지 않을 때 (company.js roePbrMapFew), 지도 카드 자리에 제목과 함께
+      few: "같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.",     // chat (Jack, 2026-12-15, answer 9b)
     },
     calc: {
       title: "직접 계산해 보기",    // chat (2026-11-05: PR #36 「새 문구」 그대로)

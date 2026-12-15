@@ -9,6 +9,7 @@
 //   when unreliable) · PBR · 배당수익률 (verified only) · 오늘 주가가 가정하는 성장 (impliedGrowth: its number and edge lines) ·
 //   재무 경고 신호 ("확인한" rules). A number the data blanked reads "–" with the same approved line the company page puts there.
 //   A held US ETF or fund has no PBR: "–" with Jack's line co.fundPbr (2026-11-27), once per table (oneFundLine).
+//   A held listed infrastructure fund or KRX 금현물 (088980 · 415640 · 04020000) the same way with Jack's line co.infraPbr (2026-12-15).
 //   Under the table the approved β note.
 // - 바꾸면 업종 비중: the bar after the swap and "{group} {a}% → {b}% · 업종 {n}개 → {m}개" for the part that moves most.
 // - "{candidate}만 담기" → the 담기 sheet (Part C). "{holding}과/와 바꾸기" → the 빼기 sheet for the holding with 더 잘 맞는 종목을
@@ -29,7 +30,7 @@ import { riskBandText, riskBandNote, timesText, yieldText, usOf, priceMd } from 
 import { subjectParticle } from "./track.js";
 import { stmtNotWonFor, unitHeldFor, pxBadFor, pxBadHidesFor, noStmtFor, fixNotesHidden, epsLineKind, epsBasisCardGone } from "./fix.js";
 import { pxBadText, pxBadOneText, unitChkText, stmtCurText, fcurNoteText, fcurTotNoteText, prefText, prefFitText, epsFixText, fundPbrText } from "./fixnote.jsx";
-import { fcurBlankOf, fcurDyBlank, fcurTotOf, pbrZeroOf, fgnBlank, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
+import { fcurBlankOf, fcurDyBlank, fcurTotOf, pbrZeroOf, fgnBlank, fgnKindOf, FGN_LINE_KEYS, fundPbrOf, infraPbrOf } from "./fcur.js";
 import { IndBar, pctText, addWarnView } from "./editparts.jsx";
 import { indText, listDate } from "./finder.jsx";
 import * as E from "./edit.js";
@@ -101,6 +102,9 @@ export function compareCells(s, co, ctx) {
   // a US ETF or fund (Jack, 2026-11-27, answer 12): no PBR (fcur.js fundPbrOf: Yahoo's fund figure is never shown) -> "–" with his
   // line, ahead of the US companies' lines (a fund's reason holds whatever else the data marked)
   else if (fundPbrOf(s)) out.pbr = cell(DASH, fundPbrText(s), { blank: "fund" });
+  // a listed infrastructure fund or KRX 금현물 (Jack, 2026-12-15, answer 17: fcur.js infraPbrOf, exactly 088980 · 415640 · 04020000):
+  // not a company, so no PER or PBR -> "–" with his line, as a US fund's (never 094800, a real-estate fund: 자료가 없어요 as before)
+  else if (infraPbrOf(s) && C.co.infraPbr) out.pbr = cell(DASH, C.co.infraPbr, { blank: "infra" });
   else if (fcurBlankOf(s, "pbr")) out.pbr = cell(DASH, fcurNoteText(s), { blank: "fcur" });
   else if (pbrZeroOf(s)) out.pbr = cell(DASH, C.co.pbrZero || null, { blank: "pbr0" });
   else if (fgnBlank(s, "pbr")) out.pbr = cell(DASH, fgnLine(s, "pbr"), { blank: "fgn" });
@@ -149,7 +153,8 @@ export const ROWS = ["fit", "ind", "vol", "beta", "pbr", "dy", "growth", "warn"]
 // The fund line once per table (Jack's line is about funds, not about one column): when both columns are US funds the candidate's
 // PBR cell keeps its "–" and the holding's carries the line. a · b: the two compareCells results, changed in place. (pure; tests)
 export function oneFundLine(a, b) {
-  if (a && b && a.pbr.data.blank === "fund" && b.pbr.data.blank === "fund" && a.pbr.note && b.pbr.note === a.pbr.note) b.pbr = { ...b.pbr, note: null };
+  const once = (k) => a && b && a.pbr.data.blank === k && b.pbr.data.blank === k && a.pbr.note && b.pbr.note === a.pbr.note;
+  if (once("fund") || once("infra")) b.pbr = { ...b.pbr, note: null };     // the infra line (answer 17) likewise, once per table
   return [a, b];
 }
 
