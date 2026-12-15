@@ -3821,6 +3821,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_factor_pool(rep, data)          # 2026-11-24 (#189): 팩터 점수를 다시 매겨 맞춰 봐요 — 회사끼리 순위 · 펀드는 회사 분포에 견줌 (경고만 · 실패 없음 · 멈춰도 경고)
     check_fund_book(rep, data, corp)      # 2026-11-27 (Jack, answer 12): 펀드 행에 PBR · 가치 점수가 없는지 (경고만 · 실패 없음 · 멈춰도 경고)
     check_v191f(rep, data, corp, kr, by, comps, pdata)
+    check_nio_guard(rep, data, comps, pdata)   # 2026-12-15: 지배주주 순이익 검사 (nioChk · 경고만 · 실패 없음 · 멈춰도 경고)
     check_eps_line_left(rep, corp, comps)   # 2026-11-14 (Jack Q3 · 리뷰 S4): 다시 읽은 뒤에도 날짜가 지난 '고치는 중' 줄이 남을 회사 (경고)
     check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=(prev or {}).get("macro") if rel else None)
     check_kr_splits(rep, data, today)     # 2026-11-23 (Jack, Track 1): 한국 주식 분할 (splitsKr · 경고만 · 실패 없음)
@@ -8298,6 +8299,82 @@ def check_v191f_review(rep, data, corp, kr, by, comps):
             "0 (있으면 경고)", warn=bool(gap))
     if gap:
         rep.detail("EPS 는 주주 몫인데 ROE 는 예전 값인 회사", gap)
+
+
+NIO_CHK_ROW = "지배주주 순이익 검사 (nioChk · 경고만)"
+NIO_GATE_EPS_AMT = 1.0     # 억원 — 기본주당이익 × 주식 수가 이 이상일 때만 부호를 견줘요 (fetch_data.py NIO_CHK_EPS_AMT 와 같아요)
+NIO_GATE_ZERO = 0.05       # 억원 — 이보다 작으면 0.0 (fetch_data.py NIO_CHK_ZERO)
+
+
+def nio_chk_problems(data, comps):
+    """(2026-12-15) 지배주주 순이익 검사의 기록과 corp.json 이 맞는지, 그리고 올해 지배주주 순이익(corp.json nio3[0] — 신종자본증권 분배를
+    뺀 값이면 그대로)과 재무제표 기본주당이익(epsRep)의 부호를 관문이 따로 다시 봐요. → (요약 문자열, 경고할 것 목록, 세부 목록). (순수 함수)
+    파이프라인이 비운 해는 corp.json nioChk = [해] 이고 그 해의 nio3 가 빈 칸이에요. 올해를 비웠으면 EPS 는 지배주주 순이익이 아니에요
+    (epsIn.b 가 o 가 아님)."""
+    rec = data.get("nioChk")
+    kr_c = [c for c in comps if not is_foreign(c.get("t"))]
+    marked = {c["t"]: c for c in kr_c if "nioChk" in c}
+    warns, det = [], []
+    if not isinstance(rec, dict):
+        head = "기록 없음"
+        if marked:
+            warns.append(f"기록은 없는데 corp.json nioChk 가 있는 회사 {len(marked)}")
+    elif rec.get("err"):
+        head = f"검사가 오류로 멈춤 ({rec.get('err')}) — 아무것도 비우지 않았어요"
+        warns.append(head)
+    else:
+        bad = rec.get("bad") if isinstance(rec.get("bad"), dict) else {}
+        head = (f"본 {rec.get('co', 0):,}곳 · 어긋남 {len(rec.get('hit') or [])} · 비움 {len(bad)}"
+                + (f" ({', '.join(f'{t} ' + '·'.join(str(y) for y in ys) for t, ys in sorted(bad.items()))})" if bad else "")
+                + f" · 3년 증거 {rec.get('ev3', 0):,}곳 · 올해 주당이익만 {rec.get('ev1', 0):,}곳")
+        if rec.get("hit"):
+            warns.append(f"어긋난 회사 {len(rec['hit'])}: {', '.join(rec['hit'][:8])}")
+        if rec.get("capped"):
+            warns.append(f"한도({rec.get('max')}) 넘게 걸려 하나도 비우지 않았어요")
+        if not rec.get("on", True):
+            warns.append("비우기가 꺼져 있어요 (NIO_CHK_BLANK)")
+        if rec.get("kept"):
+            warns.append(f"필수 종목이라 올해를 비우지 않음: {', '.join(rec['kept'])}")
+        if set(bad) != set(marked):
+            warns.append(f"기록의 비운 회사 {len(bad)} ≠ corp.json nioChk {len(marked)}")
+    for t, c in sorted(marked.items()):
+        ys, fy, n3 = c.get("nioChk"), c.get("fy"), c.get("nio3")
+        if not (isinstance(ys, list) and ys and isinstance(fy, int) and all(isinstance(y, int) and 0 <= fy - y <= 2 for y in ys)):
+            warns.append(f"{t} nioChk 모양 {ys!r}")
+            continue
+        if isinstance(rec, dict) and isinstance(rec.get("bad"), dict) and sorted(rec["bad"].get(t) or []) != sorted(ys):
+            warns.append(f"{t} nioChk {ys} ≠ 기록 {rec['bad'].get(t)}")
+        if isinstance(n3, list) and len(n3) == 3 and any(num(n3[fy - y]) is not None for y in ys):
+            warns.append(f"{t} 비운 해의 nio3 가 차 있음")
+        if fy in ys and (c.get("epsIn") or {}).get("b") == "o":
+            warns.append(f"{t} 올해를 비웠는데 EPS 가 지배주주 순이익 (epsIn.b o)")
+    off = []
+    for c in kr_c:
+        n3, r, sh = c.get("nio3"), num(c.get("epsRep")), (c.get("epsIn") or {}).get("sh")
+        o = num(n3[0]) if isinstance(n3, list) and n3 else None
+        if o is None or not r or not (isinstance(sh, (int, float)) and sh > 0) or abs(r) * sh / 1e8 < NIO_GATE_EPS_AMT:
+            continue
+        if (r > 0 and o < NIO_GATE_ZERO) or (r < 0 and o > -NIO_GATE_ZERO):
+            off.append(f"{c['t']} {c.get('nk', '')} 지배주주 {o:g}억 · 기본주당이익 {r:,.0f}원")
+    if off:
+        warns.append(f"올해 지배주주 순이익과 기본주당이익의 부호가 다른 회사 {len(off)}: {off[0]}")
+        det += off
+    return head, warns, det
+
+
+def check_nio_guard(rep, data, comps, pdata=None):
+    """(2026-12-15) 지배주주 순이익 검사 줄 — 경고만 (실패하지 않아요 · 새로 발행을 멈추는 줄은 Jack 의 yes 가 필요해요) · 멈춰도 경고.
+    직전 발행본에 기록이 있었는데 이번에 없으면 경고 (DART 를 읽지 않은 실행 · 이 검사 전 데이터는 기록이 없어요)."""
+    try:
+        head, warns, det = nio_chk_problems(data, comps)
+        if not isinstance(data.get("nioChk"), dict) and isinstance((pdata or {}).get("nioChk"), dict):
+            warns.insert(0, "직전 발행본에는 기록이 있었어요")
+        rep.add(NIO_CHK_ROW, True, head + (" — " + " · ".join(warns[:4]) if warns else ""),
+                "어긋남 0 · 기록과 corp.json 이 같음 (있으면 경고 · 어긋난 해는 파이프라인이 비워요)", warn=bool(warns))
+        if det:
+            rep.detail("올해 지배주주 순이익과 기본주당이익의 부호가 다른 회사", det)
+    except Exception as e:                 # 경고만 하는 줄이 관문을 멈추지 않게
+        rep.add(NIO_CHK_ROW, True, f"확인하다 오류 ({type(e).__name__}: {str(e)[:120]})", "경고만", warn=True)
 
 
 def unit_problems(s, c):

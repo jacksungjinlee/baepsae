@@ -24,6 +24,36 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**Owners' profit check (branch `claude/kr-owners-profit-guard`, 2026-12-15, #TBD; `fetch_data.py` + a warning-only gate row in
+`validate_data.py` + tests, no app code, no new wording; live from the first DART-on publish after the merge):** corp.json `nio3`
+(지배주주 순이익 [fy, fy−1, fy−2], 억원) was copied from the 사업보고서's income statement with no check, and two pages were wrong without
+saying so. 블랙야크아이앤씨 478560: its 2025 filing swapped the owners' and minority rows (owners 0.9 · 0.0 · 0.0억, minority −57.3 · 69.8 ·
+62.1억, basic EPS −299 · 355 · 327원), so the page showed ROE 0.2% (really about −15%), PER 5.5 on an owners' TTM of 156.2억 (really about
+98억) and a 지금 가격이 가정하는 것 sentence worked from a 0.9억 profit. HEM파마 376270: the 2023 owners' cell is 0 (whole −116.7억, EPS
+−1,938원). Now `parse_dart_list` also keeps, per year of the same report, the minority profit and the company's basic EPS (`nioEv`: the
+coded EPS row, else one uncoded row named 기본…주당…이익/손익/손실, which is where 478560's is), and `nio_guard` (after `blank_non_won`,
+before EPS, ROE and corp.json) checks each year: owners + minority = whole within 0.2억, and the owners' figure has the EPS sign when EPS ×
+today's shares is at least 1억 (on the loss side after that year's owners' hybrid payouts; skipped when they are unknown). A failing year's
+owners' figure is blanked, never set to 0 or derived, because the check alone cannot tell which row is wrong (in 478560's swap the minority
+row is wrong too). This year blanked: EPS/PER on the whole company's profit (`epsIn.b` "t", new `how` "chk", so the approved '지배주주 몫
+순이익을 따로 공시하지 않아' line, which is for `how` "total" only, does not show: it would not be true), ROE whole ÷ whole, and corp.json
+`nioChk` lists the blanked years; data.json `nioChk` keeps the run's counts. Must-have stocks keep this year's figure (blanking it would stop
+the publish; a warning instead), more than 25 hits in one run blank nothing, and the gate row 「지배주주 순이익 검사 (nioChk · 경고만)」
+warns, never fails. Entries cached before this read have no evidence, so this year's coded EPS (`epsRep`) is the only check until they are
+read again: the 88 suspect statements (owners 0.0 with a whole figure, or opposite signs) once in the first DART-on run (tag `nio1`, 88 calls
+inside `DART_REDO_PER_RUN`), the rest through the 90-day revalidation (about 300 a run). DART checks of 38 statements (30 calls) also found
+JW신약 067290 2023 (owners 14.0억 + minority −0.2억 ≠ whole −374.0억), 아진전자부품 009320 2023 and 새론오토모티브 075180 2025 (both copy the
+comprehensive-income owners' row into the profit row; caught only where the sign differs). Of the 29 other pages on the 12-15 list of
+owners/whole gaps, 28 were checked against DART (042370's download failed) and pass, except 009320, which is wrong data after all (EPS +5원
+against owners −4.6억); 한일철강 002220 2023 passes (0.0 is right: 740,696원). What users see after the
+first DART-on publish: 478560 PER 8.7 (EPS 385원, receipt "주당순이익 385원") and no 지금 가격이 가정하는 것 card, 「순이익이 없거나 적자라
+배당성향을 계산하지 않았어요.」 on its 배당 tab; 376270's 주가는 무엇으로 움직였나 reads 「사업보고서 자료가 모자라 나눠 볼 수 없어요.」 instead
+of 「적자인 해가 있어서 …」. **Open for Jack:** a company whose this-year figure is blanked shows PER on the whole company's profit with no
+line (DRAFT for the place of the '따로 공시하지 않아' line: 「사업보고서의 지배주주 순이익이 다른 숫자와 맞지 않아, PER과 EPS를 회사 전체
+순이익으로 계산했어요.」), and loses 지금 가격이 가정하는 것 with no line (as every whole-profit company does today). **Next:** after the
+merge, the first DART-on run's log line 「지배주주 순이익 검사: …곳 중 어긋남 N (…)」 names every hit; check each against DART before
+trusting the blanks, and the gate row's count.
+
 **원/달러 day change (the 12-15 update's question 14; branch `claude/v2-fx-day`, 2026-12-14, #254, merged 2026-12-15 on Jack's
 yes of 12-15; 2.0 screens + tests + docs, no new wording, no gate change; live once merged):** (a) the 원/달러 tile (시장
 and 홈's 시장 한눈에) shows today's change like the index tiles: data.json `fx` ÷ macro.json `fxHist`'s previous row − 1, only when `fx` is
@@ -44,6 +74,7 @@ holdings' last move again, as main does for won-only ones (`fxHist` has rows on 
 (−1.95%), shown "오늘 −12만원 (−2.0%)". **Open for Jack:** the US rows under 가진 종목 still show the dollar % (AAPL −0.8%) while 오늘 now
 includes the rate's move (no line says so; new wording would be needed); no line on the "date" days above (new wording needed). **Next:** after the merge, check 시장's 원/달러 tile and a
 dollar portfolio's 오늘 on the live site (the edited tests are listed in the PR's 안전 규칙 변경).
+
 **아이윈 090150's same-day 무상증자 + 주식배당 on the hold list (branch `claude/kr-hold-seed-aiwin`, 2026-12-14, #258; one line in
 `data/kr_hold_seed.csv` + tests + RUNBOOK, no app code, wording or gate change; live from the next publish once merged; covered by Jack's
 #232 yes):** found by #256's reviewer. On 2021-12-29 아이윈's 무상증자 (1 per share, 20211217000406, listed 2022-01-20) and 주식배당 (0.1 per
