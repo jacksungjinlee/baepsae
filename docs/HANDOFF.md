@@ -33,7 +33,8 @@ dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and
 out) is no.**
 
 **Owners' profit check (branch `claude/kr-owners-profit-guard`, 2026-12-15, #262; `fetch_data.py` + a warning-only gate row in
-`validate_data.py` + tests, no app code, no new wording; live from the first DART-on publish after the merge):** corp.json `nio3`
+`validate_data.py` + tests, app wiring for a line that stays off (`fix.nioChk` null), no new wording; live from the first DART-on publish
+after the merge):** corp.json `nio3`
 (지배주주 순이익 [fy, fy−1, fy−2], 억원) was copied from the 사업보고서's income statement with no check, and two pages were wrong without
 saying so. 블랙야크아이앤씨 478560: its 2025 filing swapped the owners' and minority rows (owners 0.9 · 0.0 · 0.0억, minority −57.3 · 69.8 ·
 62.1억, basic EPS −299 · 355 · 327원), so the page showed ROE 0.2% (really about −15%), PER 5.5 on an owners' TTM of 156.2억 (really about
@@ -46,19 +47,27 @@ owners' figure is blanked, never set to 0 or derived, because the check alone ca
 row is wrong too). This year blanked: EPS/PER on the whole company's profit (`epsIn.b` "t", new `how` "chk", so the approved '지배주주 몫
 순이익을 따로 공시하지 않아' line, which is for `how` "total" only, does not show: it would not be true), ROE whole ÷ whole, and corp.json
 `nioChk` lists the blanked years; data.json `nioChk` keeps the run's counts. Must-have stocks keep this year's figure (blanking it would stop
-the publish; a warning instead), more than 25 hits in one run blank nothing, and the gate row 「지배주주 순이익 검사 (nioChk · 경고만)」
-warns, never fails. Entries cached before this read have no evidence, so this year's coded EPS (`epsRep`) is the only check until they are
-read again: the 88 suspect statements (owners 0.0 with a whole figure, or opposite signs) once in the first DART-on run (tag `nio1`, 88 calls
-inside `DART_REDO_PER_RUN`), the rest through the 90-day revalidation (about 300 a run). DART checks of 38 statements (30 calls) also found
+the publish; a warning instead). A company on separate statements (`fs` OFS) is not blanked: its owners' figure is its whole profit, so
+blanking changes nothing it shows; it is listed in data.json `nioChk.noBlank` with a loud log line and a gate warning. More than 25 hits
+that are new against the last publish's record (`nioChk.hy`; all hits when there is no record; after a capped run only what it blanked)
+blank nothing, and the gate row 「지배주주 순이익 검사 (nioChk · 경고만)」 warns (new hits by name, old ones as a count, every
+not-blanked case), never fails. Companies without an integer `fy` are skipped and logged. Entries cached before this read have no evidence, so this year's coded EPS (`epsRep`) is the only check until they are
+read again: the suspect consolidated statements (owners 0.0 with a whole figure, or opposite signs; 88 on the 12-15 data, one of them on
+separate statements, so at most 87) once in the first DART-on run (tag `nio1`, inside `DART_REDO_PER_RUN`), the rest through the 90-day
+revalidation (about 300 a run), which reaches the statements cached around 2026-11-08 only from about February 2027 (or with the March 2027
+사업보고서). DART checks of 38 statements (30 calls) also found
 JW신약 067290 2023 (owners 14.0억 + minority −0.2억 ≠ whole −374.0억), 아진전자부품 009320 2023 and 새론오토모티브 075180 2025 (both copy the
 comprehensive-income owners' row into the profit row; caught only where the sign differs). Of the 29 other pages on the 12-15 list of
 owners/whole gaps, 28 were checked against DART (042370's download failed) and pass, except 009320, which is wrong data after all (EPS +5원
 against owners −4.6억); 한일철강 002220 2023 passes (0.0 is right: 740,696원). What users see after the
 first DART-on publish: 478560 PER 8.7 (EPS 385원, receipt "주당순이익 385원") and no 지금 가격이 가정하는 것 card, 「순이익이 없거나 적자라
 배당성향을 계산하지 않았어요.」 on its 배당 tab; 376270's 주가는 무엇으로 움직였나 reads 「사업보고서 자료가 모자라 나눠 볼 수 없어요.」 instead
-of 「적자인 해가 있어서 …」. **Open for Jack:** a company whose this-year figure is blanked shows PER on the whole company's profit with no
-line (DRAFT for the place of the '따로 공시하지 않아' line: 「사업보고서의 지배주주 순이익이 다른 숫자와 맞지 않아, PER과 EPS를 회사 전체
-순이익으로 계산했어요.」), and loses 지금 가격이 가정하는 것 with no line (as every whole-profit company does today). **Next:** after the
+of 「적자인 해가 있어서 …」. **Open for Jack:** a company whose this-year figure is blanked shows PER, EPS and ROE on the whole company's profit with no
+line, and loses 지금 가격이 가정하는 것, 직접 계산해 보기 and (with a 3-year price record) 주가는 무엇으로 움직였나 with no line (as every
+whole-profit company without the total line does today). The app is wired for its own line (`src/repair.js` `epsChk`, `src/v2/fix.js`
+`epsLineKind` "chk", the old app's `FIX_NIO_CHK`): one copy key, `fix.nioChk`, null until Jack approves wording (DRAFT in
+`docs/tasks/v18.3-new-strings-pending.md`); setting it brings the cards back with the line in their place. Also open (category 2): whether a
+tripped cap, a kept must-have or a blanked year still filled should ever stop the publish (all warn only). **Next:** after the
 merge, the first DART-on run's log line 「지배주주 순이익 검사: …곳 중 어긋남 N (…)」 names every hit; check each against DART before
 trusting the blanks, and the gate row's count.
 

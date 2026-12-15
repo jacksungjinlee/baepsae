@@ -77,6 +77,17 @@ export function epsTotalNci(co) {
 export function epsTotalNeeded(corp, co) {
   return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && epsTotalNci(co);
 }
+// (2026-12-15, #262) epsIn.b "t" because the pipeline's owners' profit check (fetch_data.py nio_guard) blanked this year's owners'
+// profit (how "chk"): the company did report one, but it disagreed with the same report's other numbers, so the total-profit line
+// above is not true for it. Its own line (2.0: src/copy/v2.js fix.nioChk · the old app: src/fixnote.jsx FIX_NIO_CHK) waits for
+// Jack's wording. While that text is null the company is like any other "t" company: no line, and the cards that need one basis
+// are left out (2.0 fix.js epsBasisCardGone). Once it is set, the line shows where the total-profit line would, the same way.
+export function epsChk(co) {
+  return epsInTotal(co) && co.epsIn.how === "chk";
+}
+export function epsChkNeeded(corp, co) {
+  return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && epsChk(co);
+}
 
 // The net income (억원) and share count (백만주) on which this company's EPS stands, for the report year fy − i (corp.json
 // ni / nio3 are [fy, fy−1, fy−2]): i = 2 is 주가는 무엇으로 움직였나's 'then' end, i = 0 the reverse DCF's start profit.

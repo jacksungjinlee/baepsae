@@ -8337,13 +8337,25 @@ def nio_chk_problems(data, comps):
         warns.append(head)
     else:
         bad = rec.get("bad") if isinstance(rec.get("bad"), dict) else {}
-        head = (f"본 {rec.get('co', 0):,}곳 · 어긋남 {len(rec.get('hit') or [])} · 비움 {len(bad)}"
+        hit = rec.get("hit") if isinstance(rec.get("hit"), list) else []
+        # (리뷰 #262) 새로 걸린 회사는 이름으로 · 지난 발행본에도 걸린 회사는 수만 (비운 채 그대로면 경고하지 않아요 — 날마다 같은 경고는 소음).
+        # 기록에 new 가 없으면 (예전 모양) 모두 새로 걸린 것으로 봐요.
+        new = rec.get("new") if isinstance(rec.get("new"), list) else hit
+        nob = rec.get("noBlank") if isinstance(rec.get("noBlank"), dict) else {}
+        head = (f"본 {rec.get('co', 0):,}곳 · 어긋남 {len(hit)} (새로 걸린 곳 {len(new)}"
+                + (f": {', '.join(new[:8])}{'…' if len(new) > 8 else ''}" if new else "")
+                + f" · 지난 발행본에도 걸린 곳 {max(len(hit) - len(new), 0)}) · 비움 {len(bad)}"
                 + (f" ({', '.join(f'{t} ' + '·'.join(str(y) for y in ys) for t, ys in sorted(bad.items()))})" if bad else "")
                 + f" · 3년 증거 {rec.get('ev3', 0):,}곳 · 올해 주당이익만 {rec.get('ev1', 0):,}곳")
-        if rec.get("hit"):
-            warns.append(f"어긋난 회사 {len(rec['hit'])}: {', '.join(rec['hit'][:8])}")
+        if new:
+            warns.append(f"새로 걸린 회사 {len(new)}: {', '.join(new[:8])}")
+        if nob:
+            warns.append(f"별도 재무제표라 비우지 못함 (틀릴 수 있는 값이 나가요): "
+                         + ", ".join(f"{t} " + "·".join(str(y) for y in ys) for t, ys in sorted(nob.items())))
+        if rec.get("nofy"):
+            warns.append(f"사업연도를 몰라 보지 않은 회사 {rec['nofy']}")
         if rec.get("capped"):
-            warns.append(f"한도({rec.get('max')}) 넘게 걸려 하나도 비우지 않았어요")
+            warns.append(f"새로 걸린 회사가 한도({rec.get('max')})를 넘어 하나도 비우지 않았어요")
         if not rec.get("on", True):
             warns.append("비우기가 꺼져 있어요 (NIO_CHK_BLANK)")
         if rec.get("kept"):
@@ -8383,7 +8395,7 @@ def check_nio_guard(rep, data, comps, pdata=None):
         if not isinstance(data.get("nioChk"), dict) and isinstance((pdata or {}).get("nioChk"), dict):
             warns.insert(0, "직전 발행본에는 기록이 있었어요")
         rep.add(NIO_CHK_ROW, True, head + (" — " + " · ".join(warns[:4]) if warns else ""),
-                "어긋남 0 · 기록과 corp.json 이 같음 (있으면 경고 · 어긋난 해는 파이프라인이 비워요)", warn=bool(warns))
+                "새로 걸린 곳 0 · 비우지 못한 곳 0 · 기록과 corp.json 이 같음 (있으면 경고 · 어긋난 해는 파이프라인이 비워요)", warn=bool(warns))
         if det:
             rep.detail("올해 지배주주 순이익과 기본주당이익의 부호가 다른 회사", det)
     except Exception as e:                 # 경고만 하는 줄이 관문을 멈추지 않게

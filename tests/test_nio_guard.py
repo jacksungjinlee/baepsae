@@ -96,6 +96,19 @@ def test_sum_rule_allows_rounding_only():
     assert F.nio_check(fin([0.0, 1, 1], [0.1, 1, 1], m=[0.0, 0, 0]), SH1)["bad"] == {}          # 0.0 근처의 반올림
 
 
+def test_sum_rule_tolerance_is_exactly_point_two():
+    # (리뷰 #262 NIT 1) 0.2억과 0.3억 사이: 0.25억 어긋나면 걸려요 (한도를 0.25 로 넓히면 이 시험이 깨져요)
+    assert F.nio_check(fin([10.0, 1, 1], [10.75, 1, 1], m=[1.0, 0, 0]), SH1)["bad"] == {0: "sum"}
+    assert F.nio_check(fin([10.0, 1, 1], [10.8, 1, 1], m=[1.0, 0, 0]), SH1)["bad"] == {}        # 0.2억은 반올림 폭 안
+
+
+def test_comprehensive_income_eps_rows_are_not_basic_eps():
+    # (리뷰 #262 NIT 1) 코드 없는 줄의 이름: 기본주당이익은 맞고, 포괄 · 계속 · 중단 · 희석만 인 줄은 아니에요
+    assert F._eps_name_ok("기본주당이익(손실)") and F._eps_name_ok("기본및희석주당순이익(손실)")
+    assert not F._eps_name_ok("기본포괄주당이익") and not F._eps_name_ok("총포괄손익기본주당이익")
+    assert not F._eps_name_ok("계속영업기본주당이익") and not F._eps_name_ok("희석주당이익")
+
+
 def test_eps_rule_needs_a_clearly_non_zero_eps():
     # 주당이익 × 주식 수가 1억 미만이면 부호를 보지 않아요 (반올림 · 우선주 배당으로 흔들리는 작은 값)
     assert F.nio_check(fin([-0.4, 1, 1], [5, 1, 1], e=[9, 1, 1]), SH1)["bad"] == {}             # 9원 × 1천만 주 = 0.9억
@@ -166,6 +179,24 @@ def test_suspect_cache_entries_are_read_again_once():
     assert F.NIO_REDO_TAG in F.REDO_LABEL and F.NIO_REDO_TAG not in F.RP_MARK_TAGS     # 표시는 nioEv 칸 (own1 처럼)
 
 
+def test_this_years_reported_eps_alone_makes_a_suspect():
+    # (리뷰 #262 NIT 1) 세 해 모두 지배주주 = 전체 순이익 (같은 부호) 이어도 올해 재무제표 기본주당이익(epsRep)과 부호가 다르면 다시 받아요
+    f = {"nio3": [27.7, 30.0, 33.0], "ni": [27.7, 30.0, 33.0]}
+    assert not F.nio_suspect(f) and not F.nio_suspect({**f, "epsRep": 120.0})
+    assert F.nio_suspect({**f, "epsRep": -27.0})
+    assert F.nio_suspect({"nio3": [0.0, 1.0, 1.0], "ni": [0.0, 1.0, 1.0], "epsRep": 50.0})       # 0.0 + 이익 주당이익
+    assert not F.nio_suspect({"nio3": [0.0, 1.0, 1.0], "ni": [0.0, 1.0, 1.0], "epsRep": 0.0})
+
+
+def test_reread_log_is_loud_only_at_the_run_limit():
+    # (리뷰 #262 NIT 2) 자본금 다시 읽기와 같은 말: 실행이 쓰지 않는 항목(상장 폐지 · 지난해 항목)은 늘 남으니 한도에 닿았을 때만 '!!'
+    src = open(os.path.join(ROOT, "fetch_data.py"), encoding="utf-8").read()
+    i = src.index("DART 지배주주 순이익 검사용 다시 읽기: 대상")
+    blk = src[src.rindex("    if nio0:", 0, i):src.index("    if sum(own0):", i)]
+    assert "capped = client.redo_left <= 0" in blk and "{'  !! ' if capped else '· '}" in blk
+    assert "이번 실행에서 쓰지 않은 항목" in blk and "if left else" in blk and "'  !! ' if left" not in blk
+
+
 def test_the_annual_read_asks_for_the_redo():
     src = open(os.path.join(ROOT, "fetch_data.py"), encoding="utf-8").read()
     i = src.index("def dart_financials(")
@@ -230,6 +261,92 @@ def test_switched_off_blanks_nothing():
     assert fm == before and rec["on"] is False and rec["bad"] == {} and len(rec["hit"]) == 2
 
 
+def ofs_fin():
+    # 별도 재무제표 회사 (fs OFS): 지배주주 순이익 = 회사 전체 순이익 · 올해 주당이익과 부호가 달라요
+    return {"fs": "OFS", "nio3": [-30.0, 5.0, 5.0], "ni": [-30.0, 5.0, 5.0], "nio": -30.0, "nioEv": {"m": None, "e": [100.0, 1.0, 1.0]}}
+
+
+def test_separate_statement_companies_are_found_but_not_blanked(capsys):
+    # (리뷰 #262 S2) 별도 재무제표는 nio3 = ni 라 비워도 EPS(epsIn.b s · how ofs) · ROE 가 그대로예요 — 비우지 않고 noBlank 로 크게
+    kr, fm = guard_case()
+    fm["111110"] = ofs_fin()
+    kr.append(stock("111110", shr=SH1))
+    before = copy.deepcopy(fm["111110"])
+    rec = F.nio_guard(kr, fm, {}, must=())
+    out = capsys.readouterr().out
+    assert fm["111110"] == before and "nioBad" not in fm["111110"]
+    assert F.eps_source(fm["111110"])[1:4] == ("s", "fy", "ofs")
+    assert rec["noBlank"] == {"111110": [2025]} and "111110" in rec["hit"] and "111110" not in rec["bad"]
+    assert rec["bad"] == {"376270": [2023], "478560": [2023, 2024, 2025]}
+    line = [x for x in out.splitlines() if "별도 재무제표 회사라" in x]
+    assert len(line) == 1 and line[0].startswith("  !! ") and "111110" in line[0]
+    chk = [x for x in out.splitlines() if "how chk" in x]                  # 'how chk' 는 올해를 비운 연결 회사에만
+    assert len(chk) == 1 and "478560" in chk[0] and "111110" not in chk[0] and "376270" not in chk[0].split("올해를 비운")[1]
+    json.dumps(rec, allow_nan=False)
+    # 별도 재무제표 회사만 걸리면 '비운 회사' 줄도 'how chk' 도 없어요
+    rec = F.nio_guard([stock("111110", shr=SH1)], {"111110": ofs_fin()}, {}, must=())
+    out = capsys.readouterr().out
+    assert rec["bad"] == {} and rec["noBlank"] == {"111110": [2025]} and "how chk" not in out and "비운 회사" not in out
+    # 관문: 비우지 못한 곳은 경고 (틀릴 수 있는 값이 나가요)
+    w = V.nio_chk_problems({"nioChk": rec}, [co("111110", nio3=[-30.0, 5.0, 5.0], epsIn={"b": "s", "how": "ofs", "sh": SH1, "ni": -30.0})])[1]
+    assert any("별도 재무제표라 비우지 못함" in x and "111110 2025" in x for x in w), w
+
+
+def test_cap_counts_only_hits_that_are_new_against_the_last_publish(monkeypatch):
+    # (리뷰 #262 S3) 한도는 지난 발행본 기록(data.json nioChk = corp.json nioChk 의 비운 해)에 없던 새로 걸린 회사만 세요
+    monkeypatch.setattr(F, "NIO_CHK_MAX", 1)
+    B3, H1 = {"478560": [2023, 2024, 2025]}, {"376270": [2023]}
+    # 지난 발행본에 478560 만: 새로 1 (376270) + 지난번 1 → 한도 1 안 → 둘 다 비워요
+    kr, fm = guard_case()
+    rec = F.nio_guard(kr, fm, {}, must=(), prev={"v": 1, "bad": B3, "hy": B3, "capped": False})
+    assert rec["capped"] is False and rec["new"] == ["376270"] and rec["old"] == 1 and rec["prev"] is True
+    assert rec["bad"] == {**B3, **H1} and fm["478560"]["nioBad"] == [0, 1, 2]
+    # 둘 다 지난번에 걸렸음: 새로 0 → 비워요
+    kr, fm = guard_case()
+    rec = F.nio_guard(kr, fm, {}, must=(), prev={"v": 1, "bad": {**B3, **H1}, "hy": {**B3, **H1}})
+    assert rec["capped"] is False and rec["new"] == [] and rec["old"] == 2 and len(rec["bad"]) == 2
+    # 기록 없음 (첫 실행 · 지난 발행본에 기록이 없음 · 오류로 멈춘 기록) → 모두 새로: 새로 2 > 1 → 하나도 비우지 않아요
+    for prev in (None, {}, {"v": 1, "err": "KeyError"}, {"v": 1}):
+        kr, fm = guard_case()
+        before = copy.deepcopy(fm)
+        rec = F.nio_guard(kr, fm, {}, must=(), prev=prev)
+        assert rec["capped"] is True and fm == before and rec["new"] == ["376270", "478560"] and rec["prev"] is False, prev
+    # 지난 실행이 한도에 걸렸으면 그때 비운 것(bad · 없음)만 지난번 것: 걸린 해(hy)가 있어도 새로 2 → 또 한도
+    kr, fm = guard_case()
+    rec = F.nio_guard(kr, fm, {}, must=(), prev={"v": 1, "bad": {}, "hy": {**B3, **H1}, "capped": True})
+    assert rec["capped"] is True and rec["new"] == ["376270", "478560"] and rec["prev"] is True
+    # 지난번에 없던 해가 걸리면 새로 걸린 것: 478560 은 2025 만 걸렸었어요 → 새로 2 → 한도
+    kr, fm = guard_case()
+    rec = F.nio_guard(kr, fm, {}, must=(), prev={"v": 1, "bad": {"478560": [2025], **H1}, "hy": {"478560": [2025], **H1}})
+    assert rec["new"] == ["478560"] and rec["old"] == 1 and rec["capped"] is False
+    monkeypatch.setattr(F, "NIO_CHK_MAX", 0)
+    kr, fm = guard_case()
+    rec = F.nio_guard(kr, fm, {}, must=(), prev={"v": 1, "bad": {"478560": [2025], **H1}, "hy": {"478560": [2025], **H1}})
+    assert rec["capped"] is True and rec["bad"] == {}
+    json.dumps(rec, allow_nan=False)
+    assert F.nio_known({"v": 1, "bad": {"478560": [2025, "x"], 5: [1]}}) == {"478560": {2025}}
+
+
+def test_companies_without_a_fiscal_year_are_skipped_and_logged(capsys):
+    # (리뷰 #262 NIT 5) 사업연도(fy)를 모르면 비운 해를 corp.json 에 적을 수 없어요: 보지 않고 크게 남겨요
+    kr, fm = guard_case()
+    kr[0]["fy"] = None
+    before = copy.deepcopy(fm["478560"])
+    rec = F.nio_guard(kr, fm, {}, must=())
+    out = capsys.readouterr().out
+    assert fm["478560"] == before and rec["nofy"] == 1 and "478560" not in rec["hit"] and rec["co"] == 2
+    assert rec["bad"] == {"376270": [2023]}
+    assert any(x.startswith("  !! ") and "사업연도(fy)를 몰라 보지 않은 곳 1 (478560" in x for x in out.splitlines()), out
+    w = V.nio_chk_problems({"nioChk": {**rec}}, [co("376270", nio3=[-238.4, -76.5, None], nioChk=[2023])])[1]
+    assert any("사업연도를 몰라 보지 않은 회사 1" in x for x in w), w
+
+
+def test_main_hands_the_last_publish_record_to_the_guard():
+    src = open(os.path.join(ROOT, "fetch_data.py"), encoding="utf-8").read()
+    m = src[src.index("\ndef main("):]
+    assert m.index("prev = read_prev_data()") < m.index('nio_guard(kr, fin_map, kmeta.get("_prefShares") or {}, prev=(prev or {}).get("nioChk"))')
+
+
 def test_guard_skips_foreign_and_not_won_statements():
     # 해외 기업(9…) · 원화가 아닌 재무제표는 금액을 모두 비우는 회사라 보지 않아요 (blank_non_won · build_corp)
     fm = {"950999": fin_of("478560"), "376270": fin_of("376270")}
@@ -286,7 +403,7 @@ def test_gate_row_reports_and_checks_the_record():
             co("005930", nio3=[452068.0, 1, 1], epsRep=6000.0, epsIn={"b": "o", "sh": 5969782550, "ni": 1})]
     head, warns, det = V.nio_chk_problems({"nioChk": REC}, good)
     assert "어긋남 1" in head and "478560 2023·2024·2025" in head
-    assert warns == ["어긋난 회사 1: 478560"] and det == []
+    assert warns == ["새로 걸린 회사 1: 478560"] and det == []                  # 기록에 new 가 없으면 (예전 모양) 모두 새로 걸린 것
     bad = copy.deepcopy(good)
     bad[0]["nio3"] = [0.9, None, None]
     bad[0]["epsIn"]["b"] = "o"
@@ -303,6 +420,24 @@ def test_gate_row_reports_and_checks_the_record():
     # 작은 주당이익 (× 주식 수 1억 미만) · 0 근처는 안 봐요
     small = [co("064240", nio3=[0.2, 1, 1], epsRep=1.0, epsIn={"b": "o", "sh": 34694251, "ni": 0.2})]
     assert V.nio_chk_problems({"nioChk": {**REC, "hit": [], "bad": {}}}, small)[1] == []
+
+
+def test_gate_names_new_hits_and_counts_old_ones():
+    # (리뷰 #262 NIT 4) 새로 걸린 회사는 이름으로, 지난 발행본에도 걸린 회사는 수만 · 비운 채 그대로인 지난번 것은 경고하지 않아요
+    rows = [co("478560", nio3=[None, None, None], nioChk=[2023, 2024, 2025], epsIn={"b": "t", "how": "chk", "sh": 25830298, "ni": 99.4}),
+            co("376270", nio3=[-238.4, -76.5, None], nioChk=[2023], epsIn={"b": "o", "sh": 7253247, "ni": -134.9})]
+    rec = {**REC, "hit": ["376270", "478560"], "new": ["376270"], "old": 1, "prev": True,
+           "bad": {"376270": [2023], "478560": [2023, 2024, 2025]}, "noBlank": {}, "nofy": 0}
+    head, warns, det = V.nio_chk_problems({"nioChk": rec}, rows)
+    assert "새로 걸린 곳 1: 376270" in head and "지난 발행본에도 걸린 곳 1" in head and warns == ["새로 걸린 회사 1: 376270"]
+    head, warns, det = V.nio_chk_problems({"nioChk": {**rec, "new": [], "old": 2}}, rows)
+    assert "새로 걸린 곳 0" in head and "지난 발행본에도 걸린 곳 2" in head and warns == [] and det == []
+    rep = _Rep()
+    V.check_nio_guard(rep, {"nioChk": {**rec, "new": [], "old": 2}}, rows, {"nioChk": rec})
+    assert rep.rows[-1][1] is True and rep.rows[-1][3] is False                        # 지난번 것만: 경고 없음
+    rep = _Rep()
+    V.check_nio_guard(rep, {"nioChk": rec}, rows, {"nioChk": rec})
+    assert rep.rows[-1][1] is True and rep.rows[-1][3] is True and "376270" in rep.rows[-1][2]
 
 
 class _Rep:

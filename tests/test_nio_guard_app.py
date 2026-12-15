@@ -140,3 +140,48 @@ def test_older_year_blanked_says_the_report_data_is_short():
       out = { after: one(null), before: one(0.0) };""")
     assert got["after"] == {"why": "report", "report": 1, "loss": 0, "d": "missing"}, got
     assert got["before"] == {"why": None, "report": 0, "loss": 1, "d": "loss"}, got
+
+
+def test_the_check_line_is_off_while_its_text_is_null_and_takes_the_cards_place_once_set():
+    """(리뷰 #262 S1 준비) 올해를 비운 회사의 줄은 글자 하나가 정해요: 2.0 C.fix.nioChk · 예전 뱁새 FIX_NIO_CHK. Jack 의 문구 전에는 둘 다
+    null 이라 줄이 없고 카드가 빠져요 (위 시험 그대로). 글자가 생기면 지금 가격이 가정하는 것 · 직접 계산해 보기 · 주가 분해 카드가 숫자 대신
+    그 줄을 보여 주고 (총 순이익 줄처럼), PER 자리에도 그 줄이 나와요. 여기서는 시험용 글자를 넣어 봐요 (화면에 나가는 문구가 아니에요)."""
+    got = run("""
+      const LINE = 'NIOCHK-TEST-LINE';
+      const shape = (o) => { o.nio3 = [null, null, null]; o.nioChk = [2023, 2024, 2025]; o.ni = [-56.4, 69.8, 62.1]; o.r36 = 12.5;
+        o.epsIn = { ni: 99.4, b: 't', p: 'ttm', sh: 25830298, how: 'chk' }; o.eps = 385; o.per = 8.7; o.roeIn = undefined; };
+      const one = () => { const L = LOAD('005930', (s) => { s.eps = 385; s.per = 8.7; }, shape); const s = L.byT.get('005930');
+        const co = L.coByT.get('005930'), corp = L.corp;
+        const value = page(L, '005930', 'value'), more = page(L, '005930', 'value-more'), earn = page(L, '005930', 'earn');
+        const T = tabs(L, '005930');
+        return { kind: FX.epsLineKind(s), gone: FX.epsBasisCardGone(s), fixFor: FX.epsFixFor(s),
+          dcf: (value.match(/data-ui-v2="co-dcf" data-edge="([a-z]+)"/) || [])[1] || null, calc: (more.match(/data-ui-v2="co-calc"[^>]*data-edge="([a-z]+)"/) || [])[1] || null,
+          decomp: (earn.match(/data-ui-v2="co-decomp" data-head="([a-z]+)"/) || [])[1] || null,
+          line: count(all(T) + more, LINE), chkUi: ui(all(T) + more, 'eps-chk'), total: count(all(T) + more, C2.fix.total),
+          inDcf: count(value.split('data-ui-v2="co-dcf"')[1] || '', LINE) > 0, inCalc: count(more.split('data-ui-v2="co-calc"')[1] || '', LINE) > 0,
+          inDecomp: count(earn.split('data-ui-v2="co-decomp"')[1] || '', LINE) > 0,
+          old: [OF.epsLineKind({ corp, cos: [co], force: true }), OF.epsLineKind({ corp, cos: [co] }),
+            OF.epsLineKind({ corp, cos: [co], force: true, chkLine: LINE }), OF.epsLineKind({ corp, cos: [co], chkLine: LINE }),
+            OF.epsLineKind({ corp, cos: [co], many: true, chkLine: LINE }),
+            text(renderToStaticMarkup(h(OF.EpsFixLine, { corp, cos: [co], force: true }))).trim(),
+            text(renderToStaticMarkup(h(OF.EpsFixLine, { corp, cos: [co], force: true, chkLine: LINE }))).trim(),
+            text(renderToStaticMarkup(h(OF.EpsFixLine, { corp, cos: [co], force: true, chkLine: LINE, lang: 'en' }))).trim()],
+          oldState: OF.corpFixState(corp).chk.has('005930'), need: RP.epsChkNeeded(corp, co) }; };
+      const off = one();
+      const nulls = [C2.fix.nioChk, OF.FIX_NIO_CHK];
+      C2.fix.nioChk = LINE;
+      const on = one();
+      C2.fix.nioChk = null;
+      out = { off, on, nulls };""")
+    assert got["nulls"] == [None, None]                                     # Jack 의 문구 전: 두 앱 모두 null
+    off, on = got["off"], got["on"]
+    assert off["kind"] == "eps" and off["gone"] is True and off["fixFor"] is False, off
+    assert off["dcf"] is None and off["calc"] is None and off["decomp"] is None and off["line"] == 0 and off["chkUi"] == 0, off
+    assert off["old"][:2] == [None, None] and off["old"][5] == "" and off["total"] == 0, off
+    # 글자가 생기면: 세 카드가 숫자 대신 그 줄 (총 순이익 줄은 여전히 없어요) · PER 자리에도
+    assert on["kind"] == "chk" and on["gone"] is False and on["fixFor"] is True, on
+    assert on["dcf"] == "basis" and on["calc"] == "basis" and on["decomp"] == "basis", on
+    assert on["inDcf"] and on["inCalc"] and on["inDecomp"] and on["line"] >= 4 and on["chkUi"] == on["line"] and on["total"] == 0, on
+    # 예전 뱁새: 한 회사 칸에서만 (여러 회사 칸 · 영어 화면은 없어요)
+    assert on["old"][2:5] == ["chk", "chk", None] and on["old"][6] == "NIOCHK-TEST-LINE" and on["old"][7] == "", on
+    assert on["oldState"] is True and on["need"] is True
