@@ -3044,6 +3044,9 @@ US_SIZE_FILL_WARN = 90.0     # 재무제표 통화가 달러인 회사 중 (아�
 US_SIZE_MAX_AGE = 200        # fetch_data.US_SIZE_MAX_AGE_DAYS 와 같아요 (테스트가 맞춰 봐요): 분기 말이 usPxDate 보다 이만큼 넘게 앞이면 빈 칸이어야 해요
 US_SIZE_KEYS = ("qrev", "qeq")
 US_SIZE_PENDING = ("wait", "time", "stop", "retry")   # 아직 차례가 남은 회사의 빈 칸 이유 (usSize.pending 에 들어가요 · 채움 비율에서 빼요)
+US_SIZE_LOST_WARN = 10       # 2026-12-13 (claude/us-qrev-fix): 답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사(usSize.lost)가 한 칸에서 이만큼 이상이면
+                             # 경고 (야후가 2026-12-08 무렵 TotalRevenue 를 빼서 한 실행에 약 300곳씩 지워졌어요 · 그때는 채움 90% 경고 한 줄뿐이었어요).
+                             # 그보다 적으면 수만 적어요 (분기 매출을 더 내지 않는 회사도 있어요). 경고만 · 발행을 막지 않아요
 
 
 def us_size_num(x):
@@ -3085,7 +3088,7 @@ def _check_us_size(rep, data, pdata=None):
     rule = (f"재무제표 통화가 달러인 미국 회사의 qrev · qeq 채움 (아직 받지 않은 wait · time · stop 빼고) {US_SIZE_FILL_WARN:g}% 아래 · 모양이 틀린 칸 (숫자 · 날짜 · "
             f"짝 · usPxDate 뒤이거나 {US_SIZE_MAX_AGE}일 넘게 앞) · 달러가 아닌 회사나 ETF 에 칸 · 기록(usSize)이 없거나 단계가 멈춤 · 야후 거절로 "
             "멈춤 · 처음 받지 못한 회사의 빈 답이 이어져 멈춤 · pending 이 개수가 아님 · pending 이 지난 발행본의 0 에서 다시 올라감 (보관본을 "
-            "잃음) → 경고 (실패 없음)")
+            f"잃음) · 답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사가 한 칸에서 {US_SIZE_LOST_WARN}곳 이상 (usSize.lost) → 경고 (실패 없음)")
     rec = data.get("usSize")
     us = [s for s in data.get("stocks") or [] if isinstance(s, dict) and s.get("cls") == "us"]
     keys = US_SIZE_KEYS + tuple(k + "D" for k in US_SIZE_KEYS)
@@ -3127,6 +3130,16 @@ def _check_us_size(rep, data, pdata=None):
                 if pend > 0 and isinstance(ppend, int) and not isinstance(ppend, bool) and ppend == 0:
                     warns.append(f"pending 이 지난 발행본의 0 에서 {pend:,} 으로 올라감 (보관본을 잃었을 수 있어요 · 앱의 미국 최소 크기가 다시 다 받을 "
                                  "때까지 꺼져요)")
+        lost = rec.get("lost") if isinstance(rec.get("lost"), dict) else {}
+        lost_n = {k: (lost.get(k) if isinstance(lost.get(k), int) and not isinstance(lost.get(k), bool) and lost.get(k) > 0 else 0) for k in US_SIZE_KEYS}
+        if any(lost_n.values()):
+            msg = "답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사 " + " · ".join(f"{k} {n:,}" for k, n in lost_n.items() if n)
+            if max(lost_n.values()) >= US_SIZE_LOST_WARN:
+                warns.append(msg + " (한꺼번에 많아요 — 야후가 줄을 바꿨을 수 있어요 · fetch_data 의 US_SIZE_ROWS · US_SIZE_ALT 를 봐요)")
+            else:
+                parts.append(msg)
+        if isinstance(rec.get("qrevSrc"), dict) and rec["qrevSrc"]:
+            parts.append("매출 출처 " + " · ".join(f"{r} {rec['qrevSrc'][r]}" for r in sorted(rec["qrevSrc"])))
         for k, ko in (("qrev", "매출"), ("qeq", "자본")):
             w = why.get(k) if isinstance(why.get(k), dict) else {}
             if w:
