@@ -61,6 +61,7 @@ import { discDate } from "./company.js";
 import { filingRows, filingsChecked, holdsKorean } from "./home.js";
 import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
 import { HeldCountNote } from "./sharecount.jsx";
+import { spWhyOf } from "./spheld.js";
 import { watchHits } from "./watch.js";
 import { lateSay } from "./tradedays.js";
 import { WatchHitRows } from "./watch.jsx";
@@ -260,7 +261,7 @@ function HeldCard({ block, onWhy, md = null, late = false, aged = null }) {
               {/* 2026-11-20 (Jack, a): left out past the age limit of its last confirmed close */}
               {r.absent && <KrAgedLine aged={aged} t={r.t} style={{ marginTop: SPACE(1) }} />}
               {/* #186 follow-up (Jack, 2026-12-03, answer 9): bought before a split no filing confirms: its weight is blank, said here */}
-              <SpHeldNote show={!!r.spl} t={r.t} block={false} style={{ marginTop: SPACE(1) }} />
+              <SpHeldNote show={!!r.spl} t={r.t} block={false} why={r.spl && r.t && block.ctx ? spWhyOf(deck, r.t, block.ctx) : null} style={{ marginTop: SPACE(1) }} />
               {/* 지금 가진 주식 수를 알려 주세요 (jack_1213 section 5): a holding counted with the share count the user typed says so */}
               {r.t && !r.absent && block.ctx && <HeldCountNote deck={deck} t={r.t} ctx={block.ctx} block={false} style={{ marginTop: SPACE(1) }} />}
             </span>

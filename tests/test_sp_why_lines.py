@@ -1,0 +1,291 @@
+# -*- coding: utf-8 -*-
+"""합계에서 뺀 한국 보유 종목의 줄 (Jack, 2026-12-15: 12-14 질문 5 · 7 의 답) — Node 로 직접 돌려봐요.
+
+공시로 확인하지 못한 주식 수 변화 전에 산 한국 보유 종목은 합계에서 빠지고, 비운 숫자 "–" 밑에 #213 의 줄(co.spNo)이 있어요. Jack 의
+12-15 줄은 모든 말이 맞는 곳에서만 그 자리에 들어가요 (src/v2/spheld.js spWhy · fixnote.jsx spHeldText), 첫 번째로 맞는 것 하나:
+  two   기록이 넘겨 가진 날이 둘 이상 (reset 만 있는 날은 세지 않아요) -> co.spTwo (확인될 때까지) / co.spTwoShort
+  spin  하루, 같은 회사의 다른 종류 주식에 manual · odd 줄이나 nodoc · unread · gone · cr 이유가 10일 안에 (자기 줄은 manual · odd 가
+        아님: 한화 규칙) -> co.spSpinShort (그 이유 줄은 매일 실행이 다시 확인하지 않아요)
+  held  하루, 그날의 줄이 모두 held · bheld -> co.spHeld (답 5: "in place of the held line")
+  그 밖 -> co.spNo 그대로 (자기 manual · odd 줄 하나, wait · bwait · dq · out · bout · nofile 하나: 세션 리드 2026-12-15 결정 A · C · D)
+긴 꼴(확인될 때까지)은 그 뒤의 모든 줄이 매일 실행이 스스로 다시 확인하는 종류일 때만: wait · late · fail · pend · bwait · blate · bfail ·
+bpend · dq. 회사 · 날짜 · 숫자는 시험용으로 지어냈어요 (실제 종목이나 그날의 데이터에 기대지 않아요).
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NODE = shutil.which("node")
+pytestmark = pytest.mark.skipif(NODE is None or not os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "esbuild")), reason="node · esbuild 가 없어요")
+MODS = {"S": "src/v2/spheld.js", "H": "src/v2/held.js", "FN": "src/v2/fixnote.jsx", "CP": "src/copy/v2.js"}
+_B = {}
+
+SPEC = {   # Jack, 2026-12-15 (design chat, 12-14 질문 5 · 7 의 답), 그대로
+    "spHeld": "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요.",
+    "spSpin": "{date}에 회사 분할이나 감자가 있었을 수 있어 확인될 때까지 이 종목은 합계에서 뺐어요.",
+    "spSpinShort": "{date}에 회사 분할이나 감자가 있었을 수 있어 이 종목은 합계에서 뺐어요.",
+    "spTwo": "주식 수가 바뀐 날이 두 번 이상이라 확인될 때까지 이 종목은 합계에서 뺐어요.",
+    "spTwoShort": "주식 수가 바뀐 날이 두 번 이상이라 이 종목은 합계에서 뺐어요.",
+}
+SP_NO = "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요."   # #213 (Jack, 2026-12-03 답 9), 그대로 남는 줄
+
+
+def bundle_dir():
+    if "p" not in _B:
+        tmp = tempfile.mkdtemp(prefix="baepsae-spwhy-")
+        entry = os.path.join(tmp, "entry.js")
+        with open(entry, "w", encoding="utf-8") as f:
+            for k, v in MODS.items():
+                f.write(f"export * as {k} from {json.dumps(os.path.join(ROOT, v))};\n")
+        exe = os.path.join(ROOT, "node_modules", ".bin", "esbuild")
+        r = subprocess.run([exe, entry, "--bundle", "--format=esm", "--platform=node", "--jsx=automatic", "--loader:.js=jsx",
+                            "--charset=utf8", f"--outfile={tmp}/b.mjs", "--log-level=error",
+                            "--external:react", "--external:react-dom"], cwd=ROOT, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        os.symlink(os.path.join(ROOT, "node_modules"), os.path.join(tmp, "node_modules"))
+        _B["p"] = tmp
+    return _B["p"]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _cleanup():
+    yield
+    if "p" in _B:
+        shutil.rmtree(_B["p"], ignore_errors=True)
+
+
+# 시험 종목 (가격 날짜 2026-12-11): 코드 0999x0 은 보통주, 0999x5 는 같은 회사의 다른 종류 (앞 다섯 자리가 같아요).
+# 모두 2023-01-02 에 10주 샀어요 (그 뒤의 모든 날을 넘겨 가졌어요).
+HELP = r"""
+const { S, H, FN, CP } = B; const C = CP.C;
+console.warn = () => {}; console.info = () => {}; console.log = () => {};
+const PX = '2026-12-11', TODAY = '2026-12-13';
+const kr = (t, more = {}) => ({ t, nk: '시험' + t, cls: 'kr', ccy: 'KRW', price: 10000, ind: 'semi', d1: 1.0, ...more });
+const buy = (t, date = '2023-01-02', qty = 10) => ({ t, date, qty, price: 10000, ccy: 'KRW' });
+const deckOf = (ts, more = {}) => ({ id: 'b1', name: '만든 포트폴리오', createdAt: '2024-12-01',
+  holdings: ts.map((t) => ({ t, nk: t, target: 0.5, plannedQty: 1 })), purchases: ts.map((t) => buy(t)), ...more });
+// one case: its own hold list (and reasons), one holding of t -> spWhy
+const why = (t, splitsKr, { stock = kr(t), deck = deckOf([t]) } = {}) => {
+  S.setNofile({ pxDate: PX, stocks: [stock], splitsKr: { v: 2, nofile: [], out: [], ...splitsKr } }, { quiet: true });
+  return S.spWhy(deck, t, stock, null);
+};
+"""
+
+
+def run(body):
+    code = ("import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h } from 'react';\n"
+            "const ent = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#x27;/g, \"'\").replace(/&amp;/g, '&');\n"
+            "const text = (html) => ent(html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, ''));\n"
+            + HELP + "let out;\n" + body + "\nprocess.stdout.write(JSON.stringify(out));")
+    r = subprocess.run([NODE, "--input-type=module", "-e", code], cwd=bundle_dir(), capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_copy_is_jacks_lines_verbatim_and_spno_is_unchanged():
+    out = run("out = { co: C.co };")
+    for k, v in SPEC.items():
+        assert out["co"][k] == v, k
+    assert out["co"]["spNo"] == SP_NO
+
+
+def test_held_line_only_where_every_entry_of_the_one_day_is_held():
+    out = run("""
+    out = {
+      bheld: why('099910', { hold: [['099910', '2024-04-16', 'bheld']] }),
+      held: why('099910', { hold: [['099910', '2026-03-02', 'held']] }),
+      mixed: why('099910', { hold: [['099910', '2024-04-16', 'bheld'], ['099910', '2024-04-20', 'bwait']] }),   // same event (10 days)
+      wait: why('099910', { hold: [['099910', '2026-03-02', 'wait']] }),
+      bwait: why('099910', { hold: [['099910', '2026-03-02', 'bwait']] }),
+      dq: why('099910', { hold: [['099910', '2026-03-02', 'dq']] }),
+      out: why('099910', { hold: [['099910', '2026-03-02', 'out']], out: [['099910', '2026-03-02', 'diff']] }),
+      bout: why('099910', { hold: [['099910', '2026-03-02', 'bout']], bonus: { out: [['099910', '2026-03-02', 'shr', '2026-03-20']] } }),
+      nofile: why('099910', { nofile: [['099910', '2026-03-02', 2, 'nodoc']], hold: [] }),
+      odd: why('099910', { hold: [['099910', '2026-03-02', 'odd']] }),
+      manual: why('099910', { hold: [['099910', '2026-03-02', 'manual']] }),
+      mark: why('099910', { hold: [] }, { stock: kr('099910', { spNo: '2026-03-02' }) }),
+      reset: why('099910', { hold: [['099910', '2026-03-02', 'reset']] }),
+    };
+    """)
+    assert out["bheld"] == {"k": "held", "day": "2024-04-16"}
+    assert out["held"] == {"k": "held", "day": "2026-03-02"}
+    # anything else on one day keeps #213's co.spNo (decisions A, C, D of the session lead, 2026-12-15)
+    for k in ("mixed", "wait", "bwait", "dq", "out", "bout", "nofile", "odd", "manual", "mark", "reset"):
+        assert out[k] is None, (k, out[k])
+
+
+def test_two_days_long_form_only_when_the_daily_run_rechecks_every_entry():
+    out = run("""
+    const two = (a, b, more = {}) => why('099920', { hold: [['099920', '2025-05-02', a], ['099920', '2026-04-01', b]], ...more });
+    out = {
+      waitWait: two('wait', 'wait'), waitBwait: two('wait', 'bwait'), lateFail: two('late', 'fail'), pend: two('pend', 'bpend'),
+      blateBfail: two('blate', 'bfail'), dq: two('wait', 'dq'),
+      odd: two('wait', 'odd'), manual: two('bwait', 'manual'), bheld: two('bheld', 'bwait'), held: two('held', 'bheld'),
+      out: two('wait', 'out', { out: [['099920', '2026-04-01', 'diff']] }),
+      bout: two('bwait', 'bout', { bonus: { out: [['099920', '2026-04-01', 'px', '2026-04-20']] } }),
+      // a day with a re-checked and a not re-checked entry (one event, two lists): short
+      sameDay: why('099920', { hold: [['099920', '2025-05-02', 'wait'], ['099920', '2026-04-01', 'bwait'], ['099920', '2026-04-03', 'odd']] }),
+      // the stock's own mark on a day no list names (a mark alone): short
+      mark: why('099920', { hold: [['099920', '2025-05-02', 'wait']] }, { stock: kr('099920', { spNo: '2026-04-01' }) }),
+      nofile: why('099920', { hold: [['099920', '2025-05-02', 'wait']], nofile: [['099920', '2026-04-01', 2, 'unread']] }),
+      three: why('099920', { hold: [['099920', '2024-05-02', 'bwait'], ['099920', '2025-05-02', 'wait'], ['099920', '2026-04-01', 'wait']] }),
+    };
+    """)
+    for k in ("waitWait", "waitBwait", "lateFail", "pend", "blateBfail", "dq", "three"):
+        assert out[k] == {"k": "two", "until": True}, (k, out[k])
+    for k in ("odd", "manual", "bheld", "held", "out", "bout", "sameDay", "mark", "nofile"):
+        assert out[k] == {"k": "two", "until": False}, (k, out[k])
+
+
+def test_days_within_ten_days_are_one_event_not_two():
+    out = run("""
+    const h2 = (a, b) => why('099925', { hold: [['099925', a[0], a[1]], ['099925', b[0], b[1]]] });
+    out = {
+      near: h2(['2025-01-24', 'wait'], ['2025-01-31', 'bwait']),           // one change on the split list and the 무상증자 list
+      nearHeld: h2(['2025-01-24', 'held'], ['2025-01-31', 'bheld']),       // one event dated on two days: which day to name is not known
+      edge: h2(['2025-01-24', 'wait'], ['2025-02-03', 'wait']),            // 10 days: one event
+      apart: h2(['2025-01-24', 'wait'], ['2025-02-04', 'wait']),           // 11 days: two
+      chain: why('099925', { hold: [['099925', '2025-01-24', 'wait'], ['099925', '2025-02-02', 'bwait'], ['099925', '2025-02-11', 'wait']] }),
+      chainAndOne: why('099925', { hold: [['099925', '2025-01-24', 'wait'], ['099925', '2025-02-02', 'bwait'], ['099925', '2026-02-11', 'wait']] }),
+    };
+    """)
+    assert out["near"] is None and out["nearHeld"] is None and out["edge"] is None and out["chain"] is None
+    assert out["apart"] == {"k": "two", "until": True}
+    assert out["chainAndOne"] == {"k": "two", "until": True}
+
+
+def test_a_reset_only_day_is_not_counted_and_takes_the_long_form_away():
+    out = run("""
+    out = {
+      waitReset: why('099930', { hold: [['099930', '2025-05-02', 'wait'], ['099930', '2026-04-01', 'reset']] }),
+      bheldReset: why('099930', { hold: [['099930', '2025-05-02', 'reset'], ['099930', '2026-04-01', 'bheld']] }),
+      resetReset: why('099930', { hold: [['099930', '2025-05-02', 'reset'], ['099930', '2026-04-01', 'reset']] }),
+      twoAndReset: why('099930', { hold: [['099930', '2024-05-02', 'wait'], ['099930', '2025-05-02', 'wait'], ['099930', '2026-04-01', 'reset']] }),
+      resetAndBwait: why('099930', { hold: [['099930', '2026-04-01', 'reset'], ['099930', '2026-04-05', 'bwait']] }),   // one event
+    };
+    """)
+    assert out["waitReset"] is None                                  # one counted day of kind wait: co.spNo
+    assert out["bheldReset"] == {"k": "held", "day": "2026-04-01"}
+    assert out["resetReset"] is None
+    assert out["twoAndReset"] == {"k": "two", "until": False}        # reset can end without a confirmation
+    assert out["resetAndBwait"] is None                              # the day has a bwait too: counted, one day of kind bwait
+
+
+def test_other_share_class_spin_off_line_is_short_and_own_odd_or_manual_keeps_spno():
+    out = run("""
+    const sib = (ownKind, sibEntry, more = {}) => why('099940', { hold: [...(ownKind ? [['099940', '2026-08-25', ownKind]] : []), sibEntry], ...more });
+    out = {
+      unread: sib(null, ['099945', '2026-08-25', 'odd'], { nofile: [['099940', '2026-08-25', 2, 'unread']] }),   // the 한화 case
+      wait: sib('wait', ['099945', '2026-08-20', 'manual']),
+      bheld: sib('bheld', ['099945', '2026-08-25', 'odd']),                     // spin before held
+      reason: sib('bwait', ['099946', '2026-08-25', 'bwait'], { nofile: [['099946', '2026-08-30', 2, 'nodoc']] }),
+      far: sib('wait', ['099945', '2026-09-10', 'odd']),                        // 16 days apart: not the same event
+      sibWait: sib('wait', ['099945', '2026-08-25', 'wait']),                   // a waiting other class: no reason to say 분할
+      sibDiff: sib('wait', ['099945', '2026-08-25', 'out'], { out: [['099945', '2026-08-25', 'diff']] }),
+      ownOdd: sib('odd', ['099945', '2026-08-25', 'odd']),
+      ownManual: sib('manual', ['099945', '2026-08-25', 'manual']),
+      otherCompany: sib('wait', ['099955', '2026-08-25', 'odd']),
+    };
+    """)
+    assert out["unread"] == {"k": "spin", "day": "2026-08-25", "until": False}
+    assert out["wait"] == {"k": "spin", "day": "2026-08-25", "until": False}   # the other class's manual entry is not re-checked
+    assert out["bheld"] == {"k": "spin", "day": "2026-08-25", "until": False}
+    assert out["reason"] == {"k": "spin", "day": "2026-08-25", "until": False}
+    for k in ("far", "sibWait", "sibDiff", "ownOdd", "ownManual", "otherCompany"):
+        assert out[k] is None, (k, out[k])
+
+
+def test_two_days_comes_before_spin_and_held():
+    out = run("""
+    out = why('099940', { hold: [['099940', '2025-05-02', 'bheld'], ['099940', '2026-08-25', 'bheld'], ['099945', '2026-08-25', 'odd']] });
+    """)
+    assert out == {"k": "two", "until": False}
+
+
+def test_only_days_the_holding_is_still_left_out_over_count():
+    out = run("""
+    const sp = { hold: [['099950', '2025-05-02', 'wait'], ['099950', '2026-04-01', 'bheld']] };
+    const late = deckOf([]); late.holdings = [{ t: '099950', nk: '099950', target: 0.5, plannedQty: 1 }];
+    late.purchases = [buy('099950', '2025-06-01')];                                   // bought after the first day
+    const after = deckOf([]); after.holdings = late.holdings; after.purchases = [buy('099950', '2026-05-01')];
+    // a count typed for the first day (it was the only day then): that day is counted again, the second is left
+    const d0 = deckOf(['099950']);
+    S.setNofile({ pxDate: PX, stocks: [kr('099950')], splitsKr: { v: 2, nofile: [], out: [], hold: [['099950', '2025-05-02', 'wait']] } }, { quiet: true });
+    const e = H.typedRatio(d0, '099950', '2025-05-02', 20, TODAY).entry;
+    const typed = { ...d0, counts: [{ ...e, ts: 1 }] };
+    out = {
+      both: why('099950', sp),
+      late: why('099950', sp, { deck: late }),
+      after: why('099950', sp, { deck: after }),
+      typed: why('099950', sp, { deck: typed }),
+      unreadable: why('099950', { hold: [['099950', '2025-05-02', 'wait'], ['099950', '2026-04-xx', 'bheld']] }),
+      us: why('AAPL', { hold: [['AAPL', '2026-04-01', 'bheld']] }, { stock: { t: 'AAPL', nk: 'Apple', cls: 'us', ccy: 'USD', price: 200 } }),
+      noStock: S.spWhy(deckOf(['099950']), '099950', null, null),
+      of: (() => { S.setNofile({ pxDate: PX, stocks: [kr('099950')], splitsKr: { v: 2, nofile: [], out: [], ...sp } }, { quiet: true });
+        const ctx = { byT: new Map([['099950', kr('099950')]]), coByT: new Map() };
+        return [S.spWhyOf(deckOf(['099950']), '099950', ctx), S.spWhyOf(deckOf(['099950']), '099960', ctx), S.spWhyOf(deckOf(['099950']), '099950', null)]; })(),
+    };
+    """)
+    assert out["both"] == {"k": "two", "until": False}
+    assert out["late"] == {"k": "held", "day": "2026-04-01"}         # bought after the first day: one day left, all bheld
+    assert out["after"] is None                                      # bought after both: counted, no line
+    assert out["typed"] == {"k": "held", "day": "2026-04-01"}
+    assert out["unreadable"] is None                                 # a day that cannot be read: co.spNo (no date to name)
+    assert out["us"] is None and out["noStock"] is None
+    assert out["of"] == [{"k": "two", "until": False}, None, None]
+
+
+def test_line_text_for_each_kind_with_its_date_and_spno_otherwise():
+    out = run("""
+    const t = (w, today = TODAY) => FN.spHeldText(w, today);
+    out = {
+      held: t({ k: 'held', day: '2026-08-25' }), heldOld: t({ k: 'held', day: '2025-09-18' }),
+      spin: t({ k: 'spin', day: '2026-08-25', until: true }), spinShort: t({ k: 'spin', day: '2026-08-25', until: false }),
+      two: t({ k: 'two', until: true }), twoShort: t({ k: 'two', until: false }),
+      none: t(null), noDay: t({ k: 'held', day: '' }), odd: t({ k: 'other' }),
+      nextYear: t({ k: 'held', day: '2026-08-25' }, '2027-01-04'),
+    };
+    """)
+    assert out["held"] == "8월 25일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
+    assert out["heldOld"] == "2025년 9월 18일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
+    assert out["nextYear"] == "2026년 8월 25일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
+    assert out["spin"] == "8월 25일에 회사 분할이나 감자가 있었을 수 있어 확인될 때까지 이 종목은 합계에서 뺐어요."
+    assert out["spinShort"] == "8월 25일에 회사 분할이나 감자가 있었을 수 있어 이 종목은 합계에서 뺐어요."
+    assert out["two"] == SPEC["spTwo"] and out["twoShort"] == SPEC["spTwoShort"]
+    assert out["none"] == out["noDay"] == out["odd"] == SP_NO
+
+
+def test_note_renders_the_line_with_its_kind_and_spno_without_one():
+    out = run("""
+    const r = (p) => renderToStaticMarkup(h(FN.SpHeldNote, p));
+    out = {
+      two: r({ t: '099920', why: { k: 'two', until: false } }),
+      inline: r({ t: '099920', block: false, why: { k: 'held', day: '2025-09-18' } }),
+      plain: r({ t: '099920' }), hidden: r({ show: false, t: '099920', why: { k: 'two', until: true } }),
+    };
+    """)
+    assert text(out["two"]) == SPEC["spTwoShort"] and 'data-ui-v2="sp-no-held"' in out["two"] and 'data-why="two"' in out["two"]
+    assert text(out["inline"]) == "2025년 9월 18일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
+    assert 'data-why="held"' in out["inline"] and out["inline"].startswith("<span")
+    assert text(out["plain"]) == SP_NO and "data-why" not in out["plain"]
+    assert out["hidden"] == ""
+
+
+def text(html):
+    return re.sub(r"<[^>]+>", "", html).replace("&#x27;", "'").replace("&quot;", '"').replace("&amp;", "&")
+
+
+def test_every_row_line_on_the_three_screens_passes_the_reason():
+    """포트폴리오 (built rows · 가진 종목 rows) · 홈 · 회사 페이지: every SpHeldNote passes why; 팔았어요's sale card keeps co.spNo."""
+    for f, n in (("src/v2/portfolio.jsx", 1), ("src/v2/pfview.jsx", 1), ("src/v2/home2.jsx", 1), ("src/v2/company.jsx", 1)):
+        src = open(os.path.join(ROOT, f), encoding="utf-8").read()
+        uses = re.findall(r"<SpHeldNote\b.*?/>", src, flags=re.S)
+        assert len(uses) == n and all("why={" in u and "spWhyOf(" in u for u in uses), (f, uses)
+    rec = open(os.path.join(ROOT, "src/v2/records.jsx"), encoding="utf-8").read()
+    assert all("why=" not in u for u in re.findall(r"<SpHeldNote\b.*?/>", rec, flags=re.S))

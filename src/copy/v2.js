@@ -239,6 +239,16 @@ export const C = {
     // 2026-12-03 (Jack, 답 9: PR #186 질문 2): 그날 전에 산 주식이 남아 있는 보유 종목(src/v2/spheld.js)의 평가금액 · 수익도 이 줄로 비워요 (그 자리에 한 번:
     // fixnote.jsx SpHeldNote). 같은 답에서 쉼표를 뺐어요.
     spNo: "주식 수가 크게 바뀌었는데 공시로 확인하지 못해서 이 숫자는 비워 두었어요.",   // chat (Jack, 2026-11-27 답 11: 그대로 · Jack 승인 2026-12-03, answer 9: 쉼표 없이)
+    // 2026-12-15 (Jack, design chat: 12-14 질문 5 · 7 의 답): 합계에서 뺀 보유 종목의 줄 밑 "–" 에 spNo 대신, 모든 말이 맞는 경우에만 (src/v2/spheld.js
+    // spWhy · fixnote.jsx SpHeldNote): 포트폴리오 · 홈 · 회사 페이지의 내 포트폴리오 줄. {date} = recDate (올해면 8월 25일, 아니면 2025년 9월 18일).
+    // spHeld: 그날의 줄이 모두 held · bheld (DART 가 공시를 읽고 맞췄지만 사람이 볼 것) — 답 5 "in place of the held line"
+    // spSpin(Short): 다른 종류의 주식 (같은 회사) 에 인적분할 · 감자일 수 있는 줄이 있는 날 (답 7a) · spTwo(Short): 주식 수가 바뀐 날이 둘 이상 (답 7b).
+    // 긴 꼴 (확인될 때까지) 은 그 뒤의 모든 줄을 매일 실행이 스스로 다시 확인할 때만 — Jack: "Keep 「확인될 때까지」 only if 뱁새 really re-checks these by itself"
+    spHeld: "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요.",   // chat (Jack 승인 2026-12-15, 답 5: 그대로)
+    spSpin: "{date}에 회사 분할이나 감자가 있었을 수 있어 확인될 때까지 이 종목은 합계에서 뺐어요.",   // chat (Jack 승인 2026-12-15, 답 7a: 그대로)
+    spSpinShort: "{date}에 회사 분할이나 감자가 있었을 수 있어 이 종목은 합계에서 뺐어요.",   // chat (Jack 승인 2026-12-15, 답 7: 확인될 때까지를 뺀 꼴)
+    spTwo: "주식 수가 바뀐 날이 두 번 이상이라 확인될 때까지 이 종목은 합계에서 뺐어요.",   // chat (Jack 승인 2026-12-15, 답 7b: 그대로)
+    spTwoShort: "주식 수가 바뀐 날이 두 번 이상이라 이 종목은 합계에서 뺐어요.",   // chat (Jack 승인 2026-12-15, 답 7: 확인될 때까지를 뺀 꼴)
     // 2026-11-14 (Jack: design chat 2026-11-08 say-why 22 · 42 · dart-gaps §9, relayed 2026-11-14 — 그대로). 우선주 회사 페이지(engine.isPreferred)는
     // 머리 밑에 한 줄 (모든 탭). 기준일에 거래가 없던 한국 종목(data.json noTrade)과 다른 이유로 오늘 등락률이 빈 한국 종목(d1 빈 칸 · d1Why)은
     // 오늘 등락률 자리에 한 줄: 회사 페이지 머리 · 홈 가진 종목 · 포트폴리오의 가진 종목 · 종목 목록 (fixnote.jsx DayNote). {md} = 가격 날짜 "11월 13일".

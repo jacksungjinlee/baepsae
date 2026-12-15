@@ -45,6 +45,7 @@ import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBad
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
   DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, prefFitText, smallFitText, fcurNoteText } from "./fixnote.jsx";
 import { HeldCountNote } from "./sharecount.jsx";
+import { spWhyOf } from "./spheld.js";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -716,7 +717,8 @@ function Holdings({ held, single, action = null, onRemove = null, decks = null, 
               {/* #213 review: bought before a split no filing confirms: "–" in the value's place, Jack's line under it */}
               {x.spl && !(x.value > 0) && <SpDash t={x.t} style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink, { whiteSpace: "nowrap" })} />}
             </div>
-            <SpHeldNote show={!!x.spl} t={x.t} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />
+            <SpHeldNote show={!!x.spl} t={x.t} why={x.spl && decks && ctx ? spWhyOf(decks.find((d) => d && d.id === deckId), x.t, ctx) : null}
+              style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />
             {decks && ctx && <HeldCountNote deck={decks.find((d) => d && d.id === deckId)} t={x.t} ctx={ctx} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />}
             {(chips || k > 0) && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE(1), marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }}>

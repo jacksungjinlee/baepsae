@@ -33,6 +33,7 @@ import { RecordButton, RecordFlow, startFlow } from "./records.jsx";
 import { hasTempRate } from "./records.js";
 import { Icon } from "../ui/icons.jsx";
 import { useAskOpen, countRow } from "./sharecount.jsx";
+import { spWhyOf } from "./spheld.js";
 
 // The held quantity (held.js: the one rule every screen uses) and the 평균 단가 (v19.6a: the moving average of the lots,
 // pf.avgOf, so a sale never changes it and a purchase after a sale averages with what is left). The row writes the quantity
@@ -233,7 +234,7 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
                 onOpen={!gone && openStock && load.status === "ok" && isCompany(load.byT.get(t)) ? () => openStock(t) : undefined}
                 x={x} names={names} onConfirm={(item, answer) => onConfirm(d.id, item, answer)} change={ret}
                 value={!gone && x && x.spl && ret == null ? <SpDash t={t} style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2)} /> : null}
-                extra={!gone && x && x.spl ? <><SpHeldNote t={t} style={{ marginTop: SPACE(1) }} />{cr.card}</>
+                extra={!gone && x && x.spl ? <><SpHeldNote t={t} why={spWhyOf(d, t, ctx)} style={{ marginTop: SPACE(1) }} />{cr.card}</>
                   : !gone && x && (cr.note || cr.card) ? <>{m.ok && <WeightLine x={x} />}{cr.note}{cr.card}</>
                   : !gone && m.ok && x ? <WeightLine x={x} /> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : null}
                 action={(gone && !late) || spOut || rec || cr.button ? (
@@ -319,5 +320,5 @@ function ImportedCard({ deck, ev, ctx, load, openStock, onRemove, onRules, onRec
   const st = useMemo(() => pfState(deck, ctx, load.status === "ok" ? load.data.stocks : []), [deck, ctx, load]);
   const m = de && de.ok ? deckMoney(deck, de, ctx) : { ok: false };
   return <ImportedDeck deck={deck} st={st} m={m} openStock={openStock} byT={ctx.byT} onRemove={onRemove} onRules={onRules} onRecord={onRecord} aged={ctx.aged}
-    footer={onReturns ? <ReturnsLink onClick={onReturns} /> : null} pxDate={load.status === "ok" ? load.data.pxDate : null} late={late} countRowOf={countRowOf} />;
+    footer={onReturns ? <ReturnsLink onClick={onReturns} /> : null} pxDate={load.status === "ok" ? load.data.pxDate : null} late={late} countRowOf={countRowOf} whyCtx={ctx} />;
 }

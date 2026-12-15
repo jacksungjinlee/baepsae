@@ -3685,6 +3685,111 @@ def scene_share_count(R, files, width):
     srv.shutdown()
 
 
+# 합계에서 뺀 한국 보유 종목의 줄 (Jack, 2026-12-15: 12-14 질문 5 · 7 의 답, 그대로) — src/v2/spheld.js spWhy · fixnote.jsx spHeldText
+SW_LINES = {
+    "spHeld": "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요.",
+    "spSpinShort": "{date}에 회사 분할이나 감자가 있었을 수 있어 이 종목은 합계에서 뺐어요.",
+    "spTwo": "주식 수가 바뀐 날이 두 번 이상이라 확인될 때까지 이 종목은 합계에서 뺐어요.",
+    "spTwoShort": "주식 수가 바뀐 날이 두 번 이상이라 이 종목은 합계에서 뺐어요.",
+}
+# 시험 데이터에 지어낸 사건 (특정 종목의 실제 데이터에 기대지 않아요). 모두 2026-10-01 에 산 뒤의 날이에요.
+SW_HOLD = [["000270", "2026-10-05", "wait"], ["000270", "2026-10-20", "bwait"],       # 기아: 두 날, 둘 다 매일 다시 확인 -> spTwo
+           ["000660", "2026-10-06", "wait"], ["000660", "2026-10-22", "odd"],         # SK하이닉스: 두 날, 하나는 사람이 확인 -> spTwoShort
+           ["005380", "2026-10-21", "bheld"],                                          # 현대차: 하루, DART 가 읽고 사람에게 넘긴 무상증자 -> spHeld
+           ["375500", "2026-10-15", "wait"], ["37550K", "2026-10-15", "odd"]]          # DL이앤씨: 하루, 우선주에 분할 · 감자일 수 있는 줄 -> spSpinShort
+SW_WANT = {"000270": ("two", "spTwo", None), "000660": ("two", "spTwoShort", None), "005380": ("held", "spHeld", "2026-10-21"),
+           "375500": ("spin", "spSpinShort", "2026-10-15")}
+
+
+def scene_sp_why(R, files, width, dark=False):
+    """합계에서 뺀 한국 보유 종목의 줄 (Jack, 2026-12-15 답 5 · 7): 그 줄 밑 "–" 의 자리에 #213 의 co.spNo 대신 그 종목에 맞는 Jack 의 줄 —
+    두 날 이상 (매일 다시 확인하는 줄만이면 확인될 때까지) · 다른 종류 주식의 분할 · 감자일 수 있는 줄 · DART 가 사람에게 넘긴 날. 포트폴리오
+    (만든 포트폴리오 · 넣은 포트폴리오) · 홈 가진 종목 · 회사 페이지의 내 포트폴리오 줄. 합계 밑의 줄 (missing.spNo) 은 그대로. 12px 아래 글 없음 ·
+    가로 스크롤 없음 · 화면 모드의 색."""
+    S = f"뺀 종목의 이유 줄 {width}{' 어두운' if dark else ''}"
+    f = clone(files)
+    f["data.json"]["splitsKr"] = {"v": 2, "nofile": [], "nofileN": 0, "runNew": [], "hold": SW_HOLD}
+    by = {x["t"]: x for x in f["data.json"]["stocks"]}
+    assert all("spNo" not in by[t] for t in SW_WANT)
+    for k, v in SW_LINES.items():
+        assert C["co"][k] == v, k
+    sam = round(by["005930"]["price"])
+    built = _deck("dwhy", "이유 포트폴리오", [(*SAMSUNG, 0.2, [], 2, sam)] + [(t, by[t]["nk"], 0.2, [], 1, 100000) for t in SW_WANT])
+    imp = {"id": "dwhyi", "name": "넣은 이유 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": "000270", "nk": by["000270"]["nk"], "cls": "kr"}], "purchases": [],
+           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": "000270", "nk": by["000270"]["nk"], "ccy": "KRW", "qty": 3}]}
+    store = {"v": 2, "decks": [built, imp]}
+    init = f"(() => {{ try {{ if (!localStorage.getItem('baepsae2.v1')) localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(store, ensure_ascii=False))}); }} catch (e) {{}} }})();"
+    screen = {"viewport": {"width": width, "height": 780}, "device_scale_factor": 2}
+    srv, ctx, page, _ = R.open(build_site(f), width, init=init, device={**screen, "color_scheme": "dark" if dark else "light"})
+    tag = f"{width}{'-dark' if dark else ''}"
+    deck = lambda i: page.locator(f'[data-deck-id="{i}"]')                        # noqa: E731
+    text = lambda t: fillp(SW_LINES[SW_WANT[t][1]], date=(fillp(C["app"]["md"], m=int(SW_WANT[t][2][5:7]), d=int(SW_WANT[t][2][8:10]))  # noqa: E731
+                                                          if SW_WANT[t][2] else None))
+
+    def done(where, loc=None, name=None):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.evaluate("() => document.documentElement.dataset.theme || ''") in (("dark",) if dark else ("light", "")), where
+        R.collect(page)
+        if R.shots and loc is not None:
+            os.makedirs(R.shots, exist_ok=True)
+            loc.screenshot(path=os.path.join(R.shots, f"spwhy-{name}-{tag}.png"))
+
+    def line_of(row, t, where, name=None):
+        n = row.locator('[data-ui-v2="sp-no-held"]')
+        assert n.count() == 1 and n.inner_text() == text(t), f"{where} {t}: {n.all_inner_texts()}"
+        assert n.get_attribute("data-why") == SW_WANT[t][0], f"{where} {t}: data-why {n.get_attribute('data-why')}"
+        dash = row.locator('[data-ui-v2="sp-no-dash"]')                              # 비운 숫자 자리의 "–" 밑에 (sp_dash_over_line 처럼)
+        assert dash.count() == 1 and dash.is_visible() and dash.inner_text() == SP_DASH, f"{where} {t}: dash"
+        d, ln = dash.bounding_box(), n.bounding_box()
+        assert d["y"] + d["height"] <= ln["y"] + 1, f"{where} {t}: {d} {ln}"
+        if R.shots and name:                                                          # the row in the middle of the screen (no tab bar over it)
+            os.makedirs(R.shots, exist_ok=True)
+            row.evaluate("(e) => e.scrollIntoView({ block: 'center' })")
+            row.screenshot(path=os.path.join(R.shots, f"spwhy-{name}-{t}-{tag}.png"))
+
+    def portfolio():
+        wait_ready(page)
+        tab(page, TABS["portfolio"])
+        d = deck("dwhy")
+        d.locator('[data-holding="000270"]').wait_for(state="visible")
+        for t in SW_WANT:
+            line_of(d.locator(f'[data-holding="{t}"]'), t, "포트폴리오", "portfolio")
+        assert d.locator('[data-holding="005930"] [data-ui-v2="sp-no-held"], [data-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
+        left = d.locator('[data-ui-v2="sp-no-line"]').inner_text()                     # 합계 밑의 줄은 #213 그대로 (네 종목)
+        assert left.startswith(SP_LEFT.split("{n}")[0] + "4개(") and all(by[t]["nk"] in left for t in SW_WANT), left
+        # #244: 하루뿐이고 물을 수 있는 현대차 (bheld) 에만 질문 카드 · 두 날 · 분할일 수 있는 날은 묻지 않아요
+        assert d.locator('[data-ui-v2="share-ask"]').count() == 1 and d.locator('[data-holding="005380"] [data-ui-v2="share-ask"]').count() == 1
+        i = deck("dwhyi")
+        line_of(i.locator('[data-pf-holding="000270"]'), "000270", "넣은 포트폴리오", "portfolio-imported")
+        done("포트폴리오")
+    R.check(page, S, "포트폴리오: 뺀 종목마다 \"–\" 밑에 그 종목에 맞는 Jack 의 줄 (두 날 · 두 날 짧은 꼴 · 확인하는 중 · 분할일 수 있음) · 합계 밑의 줄은 그대로", portfolio)
+
+    def home():
+        tab(page, TABS["home"])
+        at(page, "home")
+        card = page.locator('[data-ui-v2="home-held"][data-deck-id="dwhy"]')
+        if not C["home"]["held"]:
+            return
+        card.wait_for(state="visible")
+        for t in SW_WANT:
+            line_of(card.locator(f'[data-home-holding="{t}"]'), t, "홈", "home")
+        done("홈")
+    R.check(page, S, "홈 가진 종목: 같은 줄", home)
+
+    def company():
+        for t in ("000270", "375500"):
+            page.evaluate(f"location.hash = '#stocks/{t}'")
+            co_wait(page)
+            page.locator('[data-ui-v2="co-held-row"]').first.wait_for(state="visible")
+            for i in (("dwhy", "dwhyi") if t == "000270" else ("dwhy",)):
+                line_of(page.locator(f'[data-ui-v2="co-held-row"][data-deck-id="{i}"]'), t, f"회사 페이지 {i}")
+            done(f"회사 페이지 {t}", page.locator('[data-ui-v2="co-held"]'), f"company-{t}")
+    R.check(page, S, "회사 페이지의 내 포트폴리오 줄: 같은 줄 (두 포트폴리오 모두)", company)
+    ctx.close()
+    srv.shutdown()
+
 def scene_no_holding(R, files, width):
     """저장한 포트폴리오에 산 종목이 하나도 없으면: 홈에 판정 없이(할 일 없음도 아님) 포트폴리오 만들기로 가는 길만 (첫 방문 머리글도 아님)."""
     store = {"v": 1, "decks": [_deck("dnone", "산 것 없는 포트폴리오", [(*SAMSUNG, 1.0, [], 0)])]}
@@ -18538,6 +18643,8 @@ def main():
                    lambda: scene_pc_edge(R, files), lambda: scene_company(R, files, 390),
                    lambda: scene_company(R, files, 1280),       # v19.0d PC · v19.1a 회사 페이지 (휴대폰 390 · PC 1280)
                    lambda: scene_share_count(R, files, 1280),   # 지금 가진 주식 수를 알려 주세요: PC
+                   lambda: scene_sp_why(R, files, 390), lambda: scene_sp_why(R, files, 390, dark=True),   # 뺀 종목의 이유 줄 (Jack, 12-15 답 5 · 7)
+                   lambda: scene_sp_why(R, files, 320),
                    lambda: scene_v193b(R, files, 390), lambda: scene_v193b(R, files, 1280),     # v19.3b 그림 · 12px
                    lambda: scene_v193c(R, files, 390), lambda: scene_v193c(R, files, 1280),     # v19.3c 기준 카드 · 내 점수 · 처음 안내
                    lambda: scene_v193c_on(R, files, 390), lambda: scene_v193c_on(R, files, 1280),   # v19.3c 두 스위치를 켠 빌드

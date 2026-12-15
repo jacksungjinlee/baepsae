@@ -23,6 +23,7 @@ import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, S
 import { heldUnits } from "./held.js";
 import { RecordButton } from "./records.jsx";
 import { HeldCountNote } from "./sharecount.jsx";
+import { spWhyOf } from "./spheld.js";
 import { lateSay } from "./tradedays.js";
 
 const pct = (w) => Math.round(w * 100);
@@ -171,8 +172,9 @@ function WeightBar({ w, shade }) {
 // no-trade line, no 포트폴리오에서 빼기 (its reason is the missing line). The rule head and the weights stay.
 // countRowOf (포트폴리오 only): (t) -> sharecount.countRow's { note, card, button } (지금 가진 주식 수를 알려 주세요, jack_1213 section 5).
 // countCtx (홈): rules.js todayCtx, for the lines of a typed count in use (sharecount.jsx HeldCountNote).
+// whyCtx (포트폴리오; 홈 uses countCtx): rules.js todayCtx, for the line of a holding left out (spheld.js spWhyOf: Jack's lines of 12-15).
 export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore, onRules, onRecord = null, footer = null, home = false, pxDate = null, late = false, aged = null,
-  countRowOf = null, countCtx = null }) {
+  countRowOf = null, countCtx = null, whyCtx = null }) {
   const m = late && m0 && m0.absent && m0.absent.length ? { ok: false } : m0;
   const moneyLine = !!(m && m.ok && m.cost != null && !(late && m.usdToday));
   const noAvgShown = !!(m && m.ok && m.cost == null && C.deck.noAvg && (m.noAvg || []).some((k) => String(k).startsWith("name:") || !avgOf(deck, k)));
@@ -241,7 +243,7 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
             {!late && !r.absent && r.s && <DayNote s={r.s} md={mdText((st && st.pxDate) || pxDate)} style={{ marginTop: SPACE(1) }} />}
             {/* 2026-11-20 (Jack, a): left out past the age limit of its last confirmed close: his line under the row */}
             {r.absent && <KrAgedLine aged={aged} t={r.t} style={{ marginTop: SPACE(1) }} />}
-            <SpHeldNote show={!!r.spl} t={r.t} style={{ marginTop: SPACE(1) }} />
+            <SpHeldNote show={!!r.spl} t={r.t} why={r.spl && (whyCtx || countCtx) ? spWhyOf(deck, r.t, whyCtx || countCtx) : null} style={{ marginTop: SPACE(1) }} />
             {cr.note}
             {!countRowOf && countCtx && r.t && !r.absent && <HeldCountNote deck={deck} t={r.t} ctx={countCtx} style={{ marginTop: SPACE(1) }} />}
             {cr.card}

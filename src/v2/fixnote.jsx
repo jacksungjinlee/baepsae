@@ -15,7 +15,7 @@
 // company's blanked PER · PBR · 배당수익률 would be (src/v2/fcur.js: data.json fcur; {currency} = its Korean name, no line without one).
 import React from "react";
 import { COLOR, SIZE, WEIGHT } from "../ui/tokens.js";
-import { C, fill, mdText, todayKst } from "./format.js";
+import { C, fill, mdText, todayKst, recDate } from "./format.js";
 import { Note, tx } from "./ui.jsx";
 import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor } from "./fix.js";
 import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
@@ -95,11 +95,23 @@ export const SP_DASH = "–";
 export function SpDash({ t = null, style }) {
   return <span data-ui-v2="sp-no-dash" data-t={t || undefined} style={style}>{SP_DASH}</span>;
 }
-export function SpHeldNote({ show = true, t = null, block = true, style }) {
-  const text = show && C.co.spNo ? C.co.spNo : null;
+// Jack, 2026-12-15 (answers 5 and 7 of the 12-14 update): why (spheld.js spWhy / spWhyOf) picks his line for this holding in place of
+// co.spNo where every word of it is true: "held" co.spHeld · "spin" co.spSpin(Short) · "two" co.spTwo(Short) (the short form, without
+// 확인될 때까지, unless the daily run re-checks every entry behind it by itself: why.until). Anything else, or a line that is missing, co.spNo.
+// today: the KST date the {date} is written against (recDate: "8월 25일" this year, "2025년 9월 18일" before).
+export function spHeldText(why, today = todayKst()) {
+  const key = !why ? null : why.k === "two" ? (why.until ? "spTwo" : "spTwoShort") : why.k === "spin" ? (why.until ? "spSpin" : "spSpinShort")
+    : why.k === "held" ? "spHeld" : null;
+  const date = key && why.day ? recDate(why.day, today) || why.day : null;
+  if (key && C.co[key] && (key.startsWith("spTwo") || date)) return fill(C.co[key], { date });
+  return C.co.spNo || null;
+}
+export function SpHeldNote({ show = true, t = null, block = true, why = null, style }) {
+  const text = show ? spHeldText(why) : null;
   if (!text) return null;
-  if (block) return <Note data-ui-v2="sp-no-held" data-t={t || undefined} style={style}>{text}</Note>;
-  return <span data-ui-v2="sp-no-held" data-t={t || undefined} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>;
+  const k = why && text !== C.co.spNo ? why.k : undefined;
+  if (block) return <Note data-ui-v2="sp-no-held" data-t={t || undefined} data-why={k} style={style}>{text}</Note>;
+  return <span data-ui-v2="sp-no-held" data-t={t || undefined} data-why={k} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>;
 }
 
 // The unit-check line inside a rule tile (phrasing content): the reason 재무 경고 0개 could not be checked for a holding the

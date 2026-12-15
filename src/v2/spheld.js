@@ -1,6 +1,7 @@
 // ================= A holding bought before a Korean split no filing confirms (#186 follow-up; Jack, 2026-12-03, answer 9) =================
-// Pure functions apart from the one list each load sets (setNofile), no React and no Korean text (the two lines are src/copy/v2.js co.spNo
-// and missing.spNo). Unit tests: tests/test_kr_split_holdings.py and tests/test_kr_split_old_holdings.py (run through Node).
+// Pure functions apart from the one list each load sets (setNofile), no React and no Korean text (the lines are src/copy/v2.js co.spNo,
+// missing.spNo and, since 2026-12-15, co.spHeld · spSpin · spTwo: spWhy). Unit tests: tests/test_kr_split_holdings.py,
+// tests/test_kr_split_old_holdings.py and tests/test_sp_why_lines.py (run through Node).
 //
 // #186: a Korean stock whose share count changed by a clean ratio with the matching base-price move, while no DART filing confirms it, is
 // marked spNo (the first day on the new count) in data.json and corp.json, and its own numbers across that day are blanked with Jack's
@@ -263,6 +264,61 @@ export function spAskDay(recs, t, s, co, pxDate) {
   const left = spHeldDays(recs, t, s, co);
   if (left.length !== 1 || left[0] === "" || !spAskable(t, left[0])) return null;
   return typeof pxDate === "string" && SP_DAY.test(pxDate) && left[0] <= pxDate ? left[0] : null;
+}
+
+// ---------------- which line says why a holding is left out (Jack, 2026-12-15: answers 5 and 7 of the 12-14 update) ----------------
+// The row line under the "–" of a holding left out (fixnote.jsx SpHeldNote) was always #213's co.spNo. Jack's three lines of 12-15 go in its
+// place only where every word is true; everywhere else co.spNo stays (his words name these cases only). The card line (missing.spNo) and
+// 팔았어요's sale card are unchanged. One line per holding, the first that fits:
+//   "two"   the records held shares over two or more days (a day whose only entries are `reset`, a 권리락 waiting for its listing, is not
+//           counted: the holder's count may not have changed; days within SAME_SPLIT_DAYS of each other count once, as one event the lists
+//           date differently) -> co.spTwo / co.spTwoShort (his answer 7b; #244 asks nothing then). One event dated on two days: co.spNo
+//   "spin"  one day, and another share class of the company has a manual or odd entry, or a nodoc, unread, gone or cr reason, within
+//           SAME_SPLIT_DAYS days, while the stock's own entries are not manual or odd (spAskable's 한화 rule: 000880 on 2026-08-25, the day its
+//           preferred share 00088K went through a person-checked spin-off) -> co.spSpin / co.spSpinShort (his answer 7a)
+//           Not the stock's own manual or odd entry (session lead, 2026-12-15: #213's co.spNo stays there): the app sees only the source
+//           "odd" / "manual", and some of those are not spin-offs or 감자 (the hold seed's 무상증자 and 주식배당 lines, KR_HOLD_MANUAL's plain
+//           5:1 병합), so the line could give a wrong reason. A follow-up can publish each line's kind (docs/HANDOFF.md § 0, Next).
+//   "held"  one day whose entries are all `held` / `bheld` (DART read and matched the filing; held for a person, e.g. the treasury share
+//           above 5%) -> co.spHeld (his answer 5: "in place of the held line")
+//   null    anything else: co.spNo
+// until (two, spin): the long form "확인될 때까지" only when the daily run re-checks every entry behind the line by itself (Jack: "Keep
+// 「확인될 때까지」 only if 뱁새 really re-checks these by itself"): wait, late, fail, pend (asked on DART as the budget allows, after the price
+// date, again after an error, once listed again) · the same for 무상증자 · dq (Daum's prices read again). Not reset (it can end without a
+// confirmation), held / bheld (DART's answer is kept), out / bout and the reasons (asked again only while young; the app cannot tell),
+// manual, odd, or a day no entry names (a mark alone). For "spin" the entries behind it are the stock's own and the other class's that
+// give the reason (manual, odd or a reason: none of them re-checked), so "spin" takes the short form.
+// -> null | { k: "two" | "spin" | "held", day (spin, held: the day {date} names), until (two, spin) }. Never throws.
+const RECHECKED = new Set(["wait", "late", "fail", "pend", "bwait", "blate", "bfail", "bpend", "dq"]);
+const HELD_KIND = new Set(["held", "bheld"]);
+const entriesNear = (t, day) => askSrc.filter((x) => x.t === t && x.day !== "" && nearDay(x.day, day));
+// The other share classes' entries within SAME_SPLIT_DAYS of day that stop the question (spAskable's 한화 rule).
+const siblingNo = (t, day) => {
+  const cls = t.slice(0, 5);
+  return askSrc.filter((x) => x.t !== t && x.t.length === t.length && x.t.slice(0, 5) === cls && x.day !== "" && nearDay(x.day, day)
+    && (CLASS_NO.has(x.kind) || (x.kind.startsWith("why:") && CLASS_NO_WHY.has(x.why))));
+};
+export function spWhy(recs, t, s, co) {
+  if (!s || s.cls !== "kr" || typeof t !== "string") return null;
+  const days = spHeldDays(recs, t, s, co);
+  if (!days.length || days.includes("")) return null;
+  const of = new Map(days.map((d) => [d, entriesNear(t, d)]));
+  const rechecked = (d) => of.get(d).length > 0 && of.get(d).every((x) => RECHECKED.has(x.kind));
+  const counted = days.filter((d) => !(of.get(d).length > 0 && of.get(d).every((x) => x.kind === "reset"))).sort();
+  // days within SAME_SPLIT_DAYS of each other are one event the lists date differently (a split and a 무상증자 candidate of one change)
+  const events = counted.filter((d, i) => i === 0 || !nearDay(counted[i - 1], d)).length;
+  if (events >= 2) return { k: "two", until: days.every(rechecked) };
+  if (counted.length !== 1) return null;           // no counted day, or one event dated on two days (which day to name is not known)
+  const day = counted[0], own = of.get(day);
+  const sib = own.some((x) => CLASS_NO.has(x.kind)) ? [] : siblingNo(t, day);
+  if (sib.length) return { k: "spin", day, until: days.every(rechecked) && sib.every((x) => RECHECKED.has(x.kind)) };
+  if (own.length > 0 && own.every((x) => HELD_KIND.has(x.kind))) return { k: "held", day };
+  return null;
+}
+// The same for a holding on screen: deck as the screens read it, ctx rules.js todayCtx (byT · coByT). null when t is not in today's data.
+export function spWhyOf(recs, t, ctx) {
+  const s = ctx && ctx.byT ? ctx.byT.get(t) : null;
+  return s ? spWhy(recs, t, s, ctx.coByT ? ctx.coByT.get(t) || null : null) : null;
 }
 
 // Is this holding of t one whose value and gain are blanked (and left out of the totals)? The records held shares over a day of spDays.

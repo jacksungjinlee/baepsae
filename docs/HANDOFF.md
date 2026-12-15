@@ -44,8 +44,21 @@ in `v18.3-new-strings-pending.md`; the PR must not merge before (2). **Revert co
 left out again); a portfolio with a sale only the typed count allows is set aside by it, with its backup kept.
 Round-1 fresh-eyes review: 3 blockers (a lookbehind regex that old Safari cannot parse; 빼기 refused after a sale at the typed count;
 an agreeing count refused after a sale), 3 shoulds and nits, all fixed with tests. Round-2 review: no blocker; one should (the change
-button under a later split, where every save was refused) and four nits, fixed with tests. **Next:** Jack's answers (A, B, C and the two labels), then
-ready-for-review.
+button under a later split, where every save was refused) and four nits, fixed with tests.
+**Jack's answers of 12-15 (questions 5 and 7 of the 12-14 update; 2026-12-15):** yes to A, B and C. His lines now say why a holding is
+left out, under its "–" in place of #213's `co.spNo`, only where every word is true (`src/v2/spheld.js` `spWhy`, `fixnote.jsx`
+`spHeldText`; 포트폴리오, 홈, the company page): two or more days (days within 10 days count once; a `reset`-only day doesn't count)
+→ `co.spTwo`, or `co.spTwoShort` without 「확인될 때까지」 unless the daily run re-checks every entry behind it by itself (wait, late, fail,
+pend, bwait, blate, bfail, bpend, dq); one day where another share class has a `manual`/`odd` entry or a nodoc/unread/gone/cr reason
+(the 한화 rule) → `co.spSpinShort` (those entries are never re-checked, so the long `co.spSpin` doesn't show today); one day of
+`held`/`bheld` only → `co.spHeld` (Jack: "in place of the held line"; nothing re-checks `bheld` by itself, a person must, told to Jack).
+Everything else keeps `co.spNo` (session lead's decisions, 12-15): a stock's own `odd`/`manual` day (some are 무상증자, 주식배당 or plain
+병합, which the app can't tell apart), `wait`/`bwait`/`dq`, `out`/`bout`, nofile. The card line `missing.spNo` and 팔았어요's card are
+unchanged. On the 12-15 publish (pxDate 12-14), for a holding bought before every listed day: `co.spTwo` 105 stocks, `co.spTwoShort` 42,
+`co.spHeld` 5, `co.spSpinShort` 1 (000880), `co.spNo` 509. Jack's Q7c line is not used (no question in either portfolio as built).
+**Next:** Jack's wording for the two labels (`share.askErrAfter`, `share.askReopen`; their spots were sent to him on 12-15), then
+ready-for-review. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
+own spin-off / 감자 lines and not on its 무상증자, 주식배당 or plain 병합 lines (a pipeline PR with a dry run).
 
 **아이윈 090150's same-day 무상증자 + 주식배당 on the hold list (branch `claude/kr-hold-seed-aiwin`, 2026-12-14, #258; one line in
 `data/kr_hold_seed.csv` + tests + RUNBOOK, no app code, wording or gate change; live from the next publish once merged; covered by Jack's
