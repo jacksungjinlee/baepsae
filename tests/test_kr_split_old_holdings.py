@@ -341,7 +341,8 @@ def test_no_new_wording_and_the_old_app_never_reads_the_list():
 
 def _days_of(data, comps):
     """{code: [day]} the way spheld.js reads them (Python, so the check does not lean on the code it checks): every nofile entry's day (its price
-    day when that is a later day) and the stock's own spNo (data.json, else corp.json). "" for a day that cannot be read."""
+    day when that is a later day), every splitsKr.hold entry's day (readHold: [code, date, src], any src; the hold list's days join nofile's,
+    #219 follow-up · #229 · #232) and the stock's own spNo (data.json, else corp.json). "" for a day that cannot be read."""
     import re
     day = re.compile(r"^\d{4}-\d{2}-\d{2}$")
     out = {}
@@ -352,6 +353,10 @@ def _days_of(data, comps):
         d = x[1] if len(x) > 1 and isinstance(x[1], str) and day.match(x[1]) else None
         v = "" if d is None else (x[4] if len(x) > 4 and isinstance(x[4], str) and day.match(x[4]) and x[4] > d else d)
         out.setdefault(x[0], set()).add(v)
+    for x in info.get("hold") if isinstance(info.get("hold"), list) else []:
+        if not (isinstance(x, list) and x and isinstance(x[0], str) and x[0].strip()):
+            continue
+        out.setdefault(x[0], set()).add(x[1] if len(x) > 1 and isinstance(x[1], str) and day.match(x[1]) else "")
     cby = {c.get("t"): c for c in comps}
     for s in data.get("stocks", []):
         if not (isinstance(s, dict) and s.get("cls") == "kr"):
@@ -364,7 +369,8 @@ def _days_of(data, comps):
 
 
 def test_every_entry_of_the_repositorys_data_json():
-    """저장소의 data.json (매일 발행본) 의 splitsKr.nofile 줄마다 (종목 이름 없이): 그 종목이 오늘 데이터의 한국 종목이면, 그 종목의 가장 이른 날
+    """저장소의 data.json (매일 발행본) 의 splitsKr.nofile · splitsKr.hold 줄마다 (종목 이름 없이 · hold 는 2026-12-15 발행본부터 270660 처럼
+    nofile 날보다 늦은 날이 있어서, 앱처럼 그 날도 함께 읽어요): 그 종목이 오늘 데이터의 한국 종목이면, 그 종목의 가장 이른 날
     하루 전에 산 기록은 빠지고, 가장 늦은 날에 산 기록은 세어요 (표시의 날 · 다른 줄의 날 모두 그날 이하). 날을 읽을 수 없는 줄이 있는 종목은 둘 다
     빠져요. 목록이 없는 파일이면 검사할 줄이 없어요 (#213 그대로 · console). 2026-12-05 발행본 (가격 날짜 12-04): 15줄, 그중 13줄은 종목에 spNo 가
     없어요 (main 은 그 13개 종목의 옛 기록을 옛 주식 수로 세었어요)."""
