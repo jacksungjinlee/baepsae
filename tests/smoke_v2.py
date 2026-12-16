@@ -18289,6 +18289,110 @@ def scene_say_why_4(R, files, width, dark=False):
     srv.shutdown()
 
 
+# ── 2026-12-16 (Jack 의 12-16 답 H: "Pipeline mark for the 9 dropped US groups: yes"): 인원이 모자라 매일 실행이 뺀 미국 업종 그룹 ──
+def scene_us_small_group(R, files, width, dark=False):
+    """회사가 5곳이 안 돼 그룹이 빠진 미국 회사 (data.json indSmall, 시험 데이터에서 규칙으로 골라요: 가장 큰 미국 그룹에서 ROE · PBR 이 있는
+    앞의 세 곳을 'cement' 3곳으로, 넷째는 업종이 아예 없게): '기준 카드 8개 모두 보기' 시트의 '업종 안에서' 자리에 '같은 업종 회사가 5곳이 안 돼 …'
+    한 번 (순위 줄들 위, 한국 회사와 같은 자리) · 가치 자세히의 업종 지도 자리에 '같은 업종에 비교할 회사가 5곳이 안 돼 지도를 …' 한 번 ·
+    업종이 아예 없는 회사는 둘 다 없음 · 그 그룹에 남은 회사는 고르기 그대로 · 12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"미국 작은 업종 {width}{' 어두운' if dark else ''}"
+    F, M = C["co"]["fit"], C["co"]["map"]
+    assert (F["indFew"], M["few"]) == ("같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지 않았어요.",
+                                       "같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.")
+    f = clone(files)
+    d = f["data.json"]
+    co = [s for s in d["stocks"] if s.get("cls") == "us" and s.get("etf") is not True and not s.get("fund")
+          and isinstance(s.get("price"), (int, float)) and s["price"] > 0 and isinstance(s.get("ind"), str) and s["ind"] not in ("etc", "other")]
+    size = {}
+    for s in co:
+        size[s["ind"]] = size.get(s["ind"], 0) + 1
+    big = sorted(size.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    pick = sorted(s["t"] for s in co if s["ind"] == big and isinstance(s.get("roe"), (int, float))
+                  and isinstance(s.get("pbr"), (int, float)) and s["pbr"] > 0)
+    assert size[big] >= 10 and len(pick) >= 5, (big, size[big], pick)
+    small, bare, keep = pick[:3], pick[3], pick[4]
+    for s in d["stocks"]:
+        if s["t"] in small:
+            s.pop("ind", None)
+            s.pop("indName", None)
+            s["indSmall"] = "cement"
+        elif s["t"] == bare:
+            s.pop("ind", None)
+            s.pop("indName", None)
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(f), width, init=theme, path=f"/app.html?dev=1#stocks/{small[0]}")
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def common(where):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        R.collect(page)
+
+    def go(h):
+        co_hash(page, h)
+        t = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"], [data-ui-v2=\"co-value-more\"]');"
+                               " return !!e && (e.dataset.t === t || !e.dataset.t); }", arg=t)
+
+    def sheet_of(t):
+        go(f"#stocks/{t}")
+        fit = page.locator('[data-ui-v2="co-fit"]')
+        fit.wait_for(state="visible")
+        fit.get_by_role("button", name=F["all"]).click()
+        sh = page.locator('[data-ui-v2="co-fit-sheet"]')
+        sh.wait_for(state="visible")
+        return sh
+
+    def close(sh):
+        page.keyboard.press("Escape")
+        sh.wait_for(state="detached")
+
+    def sheet():
+        sh = sheet_of(small[0])
+        one = sh.locator('[data-ui-v2="co-fit-ind-few"]')
+        assert one.count() == 1 and one.inner_text().strip() == F["indFew"], one.count()
+        assert sh.locator('[data-ui="segmented"]').count() == 0 and sh.inner_text().count(F["indFew"]) == 1
+        rows = sh.locator('[data-ui-v2="rank-row"]')
+        assert rows.count() > 0, "순위 줄 없음"
+        assert one.bounding_box()["y"] + one.bounding_box()["height"] <= min(rows.nth(i).bounding_box()["y"] for i in range(rows.count())) + 0.5
+        look(one, "작은 업종 시트")
+        common("작은 업종 회사 시트")
+        close(sh)
+        assert F["indFew"] not in page.locator("main").inner_text(), "시트를 닫은 뒤에도 그 줄"     # the sheet only, as for a Korean company
+        sh = sheet_of(bare)                                                                  # no industry at all: no line, no switch
+        assert sh.locator('[data-ui-v2="co-fit-ind-few"]').count() == 0 and sh.locator('[data-ui="segmented"]').count() == 0, "업종 없는 회사"
+        assert F["indFew"] not in sh.inner_text(), "업종 없는 회사의 시트에 그 줄"
+        close(sh)
+        sh = sheet_of(keep)                                                                  # its group kept 5 or more: the switch
+        assert sh.locator('[data-ui="segmented"]').count() == 1 and sh.locator('[data-ui-v2="co-fit-ind-few"]').count() == 0, "큰 그룹 회사"
+        close(sh)
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "기준 카드 시트: 작은 업종 미국 회사는 '업종 안에서' 자리에 그 줄 한 번 · 업종이 없는 회사는 없음 · 큰 그룹은 고르기", sheet)
+
+    def map_few():
+        go(f"#stocks/{small[0]}/value-more")
+        card = page.locator('[data-ui-v2="co-map-few"]')
+        card.wait_for(state="visible")
+        one = card.locator('[data-ui-v2="co-map-few-line"]')
+        assert one.count() == 1 and one.inner_text().strip() == M["few"] and page.locator("main").inner_text().count(M["few"]) == 1
+        assert page.locator('[data-ui-v2="co-map"]').count() == 0
+        look(one, "업종 지도 자리")
+        common("작은 업종 회사 가치 자세히")
+        go(f"#stocks/{bare}/value-more")
+        page.locator('[data-ui-v2="co-value-more"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-map-few"]').count() == 0 and M["few"] not in page.locator("main").inner_text()
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "가치 자세히: 작은 업종 미국 회사는 지도 자리에 그 줄 한 번 · 업종이 없는 회사는 없음", map_few)
+    ctx.close()
+    srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -18517,7 +18621,8 @@ def main():
                    lambda: scene_small_fit(R, files, 390), lambda: scene_small_fit(R, files, 320),         # 차등배당 회사의 배당 순위 줄 (Jack 12-07, 8)
                    lambda: scene_small_fit(R, files, 390, dark=True), lambda: scene_small_fit(R, files, 320, dark=True),
                    lambda: scene_say_why_4(R, files, 390), lambda: scene_say_why_4(R, files, 320),         # say-why 23 · 44 · 46 · 48 (Jack 12-13)
-                   lambda: scene_say_why_4(R, files, 390, dark=True)):
+                   lambda: scene_say_why_4(R, files, 390, dark=True),
+                   lambda: scene_us_small_group(R, files, 390)):                                           # 미국 작은 업종 (Jack 12-16 H)
             try:
                 fn()
             except Exception as e:

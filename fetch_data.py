@@ -4658,14 +4658,24 @@ def is_preferred(code):
     return len(code) == 6 and code[-1] != "0"
 
 
-def assign_industries(stocks, tables, ksic, min_members=GROUP_MIN, products=None):
+def assign_industries(stocks, tables, ksic, min_members=GROUP_MIN, products=None, held=None):
     """종목에 ind·indName 을 붙여요. (순수 함수)
     순서: 고정표(overrides) → 한국 KSIC 접두어 (+ 주요제품·이름 낱말로 다시 나누기: industry_refine.csv) / 미국 야후 업종(_yind).
     ETF·펀드는 그룹이 없어요. 인원은 보통주만 세고(우선주 빼고), 같은 시장에서 min_members 보다 적은 그룹은
     이름이 그 그룹을 덮는 상위 그룹으로 합쳐요(아래 그룹부터). 상위도 없으면 그룹 없음 — '기타'를 그룹으로 쓰지 않아요.
-    우선주는 마지막에 보통주의 그룹을 그대로 따라요. 반환: 집계 Counter (못 맞춘 KSIC·야후 업종은 '없음:…' 으로)."""
+    우선주는 마지막에 보통주의 그룹을 그대로 따라요. 반환: 집계 Counter (못 맞춘 KSIC·야후 업종은 '없음:…' 으로).
+    2026-12-16 (Jack, 12-16 H: "Pipeline mark for the 9 dropped US groups: yes"): 인원이 모자라 그룹 없음이 된 회사(보통주)에는
+    indSmall = 그때의 그룹 id 를 남겨요 (그 시장에서 그 그룹 회사가 min_members 곳이 안 돼요). 앱은 이 표시로 '같은 업종 회사가 5곳이 안 돼 업종
+    안 순위는 매기지 않았어요.' 를 붙이고 (co.fit.indFew), 업종이 아예 없는 회사(야후 업종 없음 · 표에 없는 업종 이름)와 가려요. 그룹이 있는
+    회사 · 우선주 · ETF · 펀드에는 없어요. 같은 종목에 두 번 불러도 지난 표시가 남지 않아요.
+    #266 리뷰 B1 (Jack 12-16: "Use each one only where it is true"): 표시는 빠진 그룹의 갈래 전체(그 그룹과 그 아래 그룹들)가 그 시장에서
+    min_members 곳이 안 될 때만 해요. 그 아래 그룹이 하나라도 그 시장에 남았으면 (예: 화학 DOW 1 → 화학·소재 로 올라가 빠짐 ↔ 정밀화학·소재 12 는
+    남음) 같은 갈래에 회사가 5곳 넘게 있어 그 줄이 사실이 아니라서 표시하지 않아요. 그런 회사는 held (주면) 에 {(시장, 그룹): [종목]} 으로 담고
+    집계에도 세요 (ind_small_lines 가 로그에 따로 찍어요)."""
     groups, cnt = tables["groups"], collections.Counter()
-    pick, prefs = {}, []
+    pick, prefs, dropped = {}, [], {}
+    if held is not None:
+        held.clear()
     for s in stocks:
         if s.get("cls") not in ("kr", "us") or s.get("etf") or s.get("fund"):
             continue
@@ -4709,7 +4719,15 @@ def assign_industries(stocks, tables, ksic, min_members=GROUP_MIN, products=None
     for t, (m, g) in list(pick.items()):
         if size[(m, g)] < min_members:
             del pick[t]
+            dropped[t] = (m, g)                # 2026-12-16: 인원이 모자라 빠진 그룹 (indSmall)
             cnt[f"{m} {g} 인원 부족 → 그룹 없음"] += 1
+    above_kept = set()                         # #266 리뷰 B1: 남은 그룹의 위 그룹들 (시장마다) — 그 갈래에는 5곳 넘게 있어요
+    for (m, g) in set(pick.values()):
+        p, seen = groups[g]["parent"], {g}
+        while p and p not in seen:
+            above_kept.add((m, p))
+            seen.add(p)
+            p = groups[p]["parent"]
     for s in prefs:                            # 우선주 → 보통주 (005935 → 005930)
         v = pick.get(s["t"][:5] + "0")
         if v:
@@ -4719,10 +4737,63 @@ def assign_industries(stocks, tables, ksic, min_members=GROUP_MIN, products=None
             cnt["kr 우선주 (보통주 그룹 없음)"] += 1
     for s in stocks:
         s.pop("_yind", None)
+        s.pop("indSmall", None)
         v = pick.get(s["t"])
         if v and v[0] == s.get("cls"):
             s["ind"], s["indName"] = v[1], groups[v[1]]["name"]
+        w = dropped.get(s["t"])
+        if w and w[0] == s.get("cls") and not s.get("ind"):
+            if w in above_kept:                # 그 아래 그룹이 남았어요: 표시 없음 (그 줄이 사실이 아니에요) · 로그에 따로
+                cnt[f"{w[0]} {w[1]} 인원 부족 · 아래 그룹이 남아 표시 안 함"] += 1
+                if held is not None:
+                    held.setdefault(w, []).append(s["t"])
+            else:
+                s["indSmall"] = w[1]
     return cnt
+
+
+def ind_small_lines(stocks, groups, held=None):
+    """인원이 모자라 그룹 없음이 된 회사(indSmall · assign_industries)를 시장마다 한 줄로 (0곳이어도 찍어요). (순수 함수)
+    예: '· 업종 회사가 5곳이 안 되는 미국 회사: 3 (시멘트·유리·건자재 cement 3: CRH·MLM·VMC)'.
+    held (assign_industries 가 채운 {(시장, 그룹): [종목]}) 를 주면, 그룹이 빠졌어도 그 아래 그룹이 남아 표시하지 않은 회사도 시장마다 한 줄
+    (#266 리뷰 B1 · 0곳이어도): '· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 미국 회사: 6 (미디어·엔터 mediaent 3: APP·OMC·TTD ← 남은 그룹
+    엔터·콘텐츠 entertainment 14 · …)'."""
+    name = lambda g: (groups.get(g) or {}).get("name", "?")     # noqa: E731
+    out = []
+    for m, word in (("us", "미국"), ("kr", "국내")):
+        by = collections.defaultdict(list)
+        for s in stocks:
+            if s.get("cls") == m and isinstance(s.get("indSmall"), str):
+                by[s["indSmall"]].append(s["t"])
+        n = sum(len(v) for v in by.values())
+        what = " · ".join(f"{name(g)} {g} {len(ts)}: {'·'.join(sorted(ts))}"
+                          for g, ts in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[0])))
+        out.append(f"· 업종 회사가 {GROUP_MIN}곳이 안 되는 {word} 회사: {n}" + (f" ({what})" if what else "")
+                   + (" — data.json indSmall (앱이 '같은 업종 회사가 5곳이 안 돼 …' 줄을 붙여요)" if n else ""))
+    if held is None:
+        return out
+    for m, word in (("us", "미국"), ("kr", "국내")):
+        size = collections.Counter(s["ind"] for s in stocks if s.get("cls") == m and isinstance(s.get("ind"), str)
+                                   and not (m == "kr" and is_preferred(str(s.get("t") or ""))))
+
+        def under(g):                       # 그 시장에 남은 그룹 중 g 아래에 있는 것
+            res = []
+            for k in sorted(size):
+                p, seen = (groups.get(k) or {}).get("parent"), {k}
+                while p and p not in seen:
+                    if p == g:
+                        res.append(k)
+                        break
+                    seen.add(p)
+                    p = (groups.get(p) or {}).get("parent")
+            return res
+        mine = sorted(((g, ts) for (mm, g), ts in held.items() if mm == m), key=lambda kv: (-len(kv[1]), kv[0]))
+        n = sum(len(ts) for _, ts in mine)
+        what = " · ".join(f"{name(g)} {g} {len(ts)}: {'·'.join(sorted(ts))} ← 남은 그룹 "
+                          + ", ".join(f"{name(k)} {k} {size[k]}" for k in under(g)) for g, ts in mine)
+        out.append(f"· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 {word} 회사: {n}" + (f" ({what})" if what else "")
+                   + (" — 같은 갈래에 5곳 넘게 있어 '5곳이 안 돼' 줄이 사실이 아니라서 indSmall 없음" if n else ""))
+    return out
 
 
 def fetch_ksic(kr_stocks, client):
@@ -25636,7 +25707,8 @@ def main():
         log(f"  !! 국제 금값(GC=F) 실패: {e}")
     funds = ph.run("ETF·금현물", fetch_kr_funds, start, px_date, kr_bench, names, rf, gold_usd, fx, wk_from=kr_wk_from)
 
-    icnt = assign_industries(kr + us, tables, ksic, products=kmeta.get("_prod"))
+    ind_held = {}                          # #266 리뷰 B1: 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 회사 (ind_small_lines 가 로그에)
+    icnt = assign_industries(kr + us, tables, ksic, products=kmeta.get("_prod"), held=ind_held)
     # 2026-11-19: KRX-DESC · 지난 발행본에 업종 글자가 없는 국내 보통주 → DART 업종 코드가 우리 업종 표에 깔끔히 맞을 때만 (DART 를 새로
     # 부르지 않아요) · 우선주는 보통주를 따라요 · 틀린 행은 되돌려요 (Jack 의 상시 규칙). 2.0 그룹이 정해진 뒤 · corp.json 보다 먼저
     ind_drop = kr_ind_fill(kr, kmeta.get("_noInd") or [], ksic, ksic_map, kmeta.get("indSrc"), over=tables["over"],
@@ -25648,6 +25720,8 @@ def main():
         g = collections.Counter(x.get("ind") for x in arr if x.get("ind"))
         log(f"· 업종 그룹 ({m}): {len(g)}개 · 그룹 있음 {sum(g.values()):,} / {len(arr):,} · "
             + " · ".join(f"{k} {v}" for k, v in g.most_common(8)) + " …")
+    for line in ind_small_lines(kr + us, tables["groups"], ind_held):     # 2026-12-16 (Jack 12-16 H): 인원이 모자라 그룹이 빠진 회사 (indSmall)
+        log(line)
     miss = {k: v for k, v in icnt.items() if "없음:" in k}
     log(f"· 업종 그룹 집계: {dict((k, v) for k, v in icnt.items() if '없음:' not in k)}")
     if miss:

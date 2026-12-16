@@ -35,6 +35,7 @@ Insurance Brokers,insurance
 Capital Markets,securities
 Asset Management,finance
 Credit Services,finance
+Mortgage Finance,finance
 Financial Data & Stock Exchanges,finance
 Financial Conglomerates,finance
 Conglomerates,machinery
@@ -67,6 +68,7 @@ Gold,metal
 Copper,metal
 Aluminum,metal
 Steel,steel
+Other Industrial Metals & Mining,metals
 Packaging & Containers,rubber
 Auto Manufacturers,auto
 Auto & Truck Dealerships,auto
@@ -101,6 +103,7 @@ Gambling,leisure
 Leisure,leisure
 Entertainment,entertainment
 Advertising Agencies,media
+Broadcasting,entertainment
 Telecom Services,telecom
 REIT - Specialty,realestate
 REIT - Residential,realestate

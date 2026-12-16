@@ -45,7 +45,7 @@ import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOw
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
   divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf,
-  roePbrMapFew, roePbrMapOneFar } from "./company.js";
+  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
@@ -659,12 +659,13 @@ export function ValueTab({ load, s, store, onMore }) {
   );
 }
 
-function Scatter({ s, group }) {
+function Scatter({ s, group, small }) {
   const M = C.co.map;
   const m = useMemo(() => roePbrMap(s, group), [s, group]);
   // say-why 46 (Jack, 2026-12-15, answer 9b): no map only because fewer than 5 other companies of the group have both numbers
-  // (company.js roePbrMapFew): the card keeps its title, with his line in the chart's place
-  if (!m && all(M.title, M.few) && roePbrMapFew(s, group)) {
+  // (company.js roePbrMapFew): the card keeps its title, with his line in the chart's place. 2026-12-16 (Jack's 12-16 answers, H): the
+  // same for a company whose group the daily run dropped because it has fewer than 5 companies (company.js roePbrMapFewSmall)
+  if (!m && all(M.title, M.few) && (roePbrMapFew(s, group) || roePbrMapFewSmall(s, small))) {
     return (
       <Card data-ui-v2="co-map-few">
         <CardHead icon="chart-scatter" tone="value" title={M.title} />
@@ -851,7 +852,7 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
             {fc ? <FcurNote s={s} /> : gAll || cAll ? null : <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
           </Card>
         )}
-        <Scatter s={s} group={group} />
+        <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} />
         <Calc load={load} s={s} store={store} setStoreData={setStoreData} />
       </div>
       <Footer />
