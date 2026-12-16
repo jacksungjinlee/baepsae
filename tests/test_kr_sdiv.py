@@ -1154,19 +1154,21 @@ def test_pipeline_rows_to_the_app_share_count():
 # ── 7. Jack 2026-12-16 답 F1: 공시와 날짜 · 배율이 모두 맞아야 · 실행마다 그 수 ─────────────────────────────────────────────────────
 # 그대로: "Yes (Jack's decision: this loosens a publish check). Conditions: the DART 주식배당 filing must match on both the date and the ratio; both changes
 # are listed by name under 안전 규칙 변경, with two reviewers; every run logs the count, e.g. "· 주식배당으로 설명된 비율 변경: n건"."
-# 날짜: 줄의 날짜 = 영수증의 날짜 = 영수증의 배당락 날 dx (예전부터) · 그리고 dx = 공시의 배당기준일 dr 의 T+2 배당락 날 (새로: kr_sdiv_day_ok — 휴장일 표가 덮는 해는
-# 정확히, 덮지 않는 해는 주말 규칙만 · 그 해의 줄은 모두 시드라 아래 달력 시험이 정확히 지켜요). 배율: 줄의 배율 = 영수증의 배율 (1e-9 · 소수 아홉째 자리 반올림)
-# = 1 + 공시의 x (1e-9) · x × B = D (± 1.5주 + D 의 백만분의 1) (예전부터).
+# 날짜: 줄의 날짜 = 영수증의 날짜 = 영수증의 배당락 날 dx (예전부터) · 그리고 dx = 공시의 배당기준일 dr 의 T+2 배당락 날 (새로: kr_sdiv_day_ok — 거래일 달력
+# 2016 ~ 2027 (data/krx_closed_past.csv + 휴장일 표의 KR) 로 줄마다 정확히 · 달력이 말할 수 없는 날은 관문이 받지 않고 파이프라인이 싣지 않고 다시 봐요 —
+# #263 리뷰 S1). 배율: 줄의 배율 = 영수증의 배율 (1e-9 · 소수 아홉째 자리 반올림) = 1 + 공시의 x (1e-9) · x × B = D (± 1.5주 + D 의 백만분의 1) (예전부터).
 
-# 한국거래소가 닫은 평일 2016 ~ 2025 (코스피 지수 ^KS11 일봉이 없는 평일 · 야후 2015-12 ~ 2026-12-15 에서 · 2026 은 휴장일 표와 같았어요 · 2026-12-16)
+# 한국거래소가 닫은 평일 2016 ~ 2025 (157일: 네이버 코스피 지수 일봉 · 네이버 005930 일봉 · exchange_calendars 4.13.4 XKRX 가 모두 같아요 · 2026 은 휴장일 표와
+# 같아요 · 2026-12-16). 야후 ^KS11 일봉은 거래일 4일 (2017-09-22 · 2017-12-20 · 2022-01-03 · 2022-05-09) 에도 봉이 없어 처음에 잘못 넣었어요 (#263 리뷰 N2 — 뺐어요).
+# data/krx_closed_past.csv (관문의 달력) 가 이 표와 같은지 아래 시험이 지켜요.
 KRX_CLOSED = {
     2016: "0101 0208 0209 0210 0301 0413 0505 0506 0606 0815 0914 0915 0916 1003 1230",
-    2017: "0127 0130 0301 0501 0503 0505 0509 0606 0815 0922 1002 1003 1004 1005 1006 1009 1220 1225 1229",
+    2017: "0127 0130 0301 0501 0503 0505 0509 0606 0815 1002 1003 1004 1005 1006 1009 1225 1229",
     2018: "0101 0215 0216 0301 0501 0507 0522 0606 0613 0815 0924 0925 0926 1003 1009 1225 1231",
     2019: "0101 0204 0205 0206 0301 0501 0506 0606 0815 0912 0913 1003 1009 1225 1231",
     2020: "0101 0124 0127 0415 0430 0501 0505 0817 0930 1001 1002 1009 1225 1231",
     2021: "0101 0211 0212 0301 0505 0519 0816 0920 0921 0922 1004 1011 1231",
-    2022: "0103 0131 0201 0202 0301 0309 0505 0509 0601 0606 0815 0909 0912 1003 1010 1230",
+    2022: "0131 0201 0202 0301 0309 0505 0601 0606 0815 0909 0912 1003 1010 1230",
     2023: "0123 0124 0301 0501 0505 0529 0606 0815 0928 0929 1002 1003 1009 1225 1229",
     2024: "0101 0209 0212 0301 0410 0501 0506 0515 0606 0815 0916 0917 0918 1001 1003 1009 1225 1231",
     2025: "0101 0127 0128 0129 0130 0303 0501 0505 0506 0603 0606 0815 1003 1006 1007 1008 1009 1225 1231",
@@ -1184,9 +1186,17 @@ D_ = dt.date.fromisoformat
 
 def test_f1_every_seed_row_is_the_exact_exdate_of_its_filing_on_the_krx_calendar():
     """시드 280줄 (2016 ~ 2026) 모두: 줄의 날짜 = 배당기준일 (휴장이면 그 앞 마지막 거래일) 의 앞 거래일 — 한국거래소의 실제 거래일로 (위 표 · 2026 은 휴장일 표).
-    관문의 규칙 (kr_sdiv_day_ok) 도 그 거래일을 다 알 때 280줄 모두 받고, 한 거래일 앞이나 뒤의 날은 모두 거절해요. 휴장일 표만 쓰는 지금의 관문도 280줄을 받아요."""
+    관문의 규칙 (kr_sdiv_day_ok) 도 그 거래일을 다 알 때 280줄 모두 받고, 한 거래일 앞이나 뒤의 날은 모두 거절해요. 관문의 달력 (data/krx_closed_past.csv +
+    휴장일 표 · kr_sdiv_cal) 은 2016 ~ 2026 이 위 표와 같고 2016-01-01 ~ 휴장일 표의 마지막 날을 덮어요 — 그 달력으로도 280줄 모두 받고 앞 · 뒤 거래일은 거절해요."""
     closed = krx_closed()
-    assert len(closed) == 161 + 17 and all(len(v.split()) >= 13 for v in KRX_CLOSED.values())
+    assert len(closed) == 157 + 17 and all(len(v.split()) >= 13 for v in KRX_CLOSED.values())
+    gate_cal = V.kr_sdiv_cal()
+    _hol, hol_end = V.load_holidays()
+    assert gate_cal is not None and V.kr_sdiv_cal_err() is None
+    assert gate_cal[1] == dt.date(2016, 1, 1) and gate_cal[2] == hol_end and hol_end >= dt.date(2027, 12, 31)
+    assert {d for d in gate_cal[0] if d.year <= 2026} == closed and {d for d in gate_cal[0] if d.year > 2026} == {d for d in _hol["KR"] if d.year > 2026}
+    past, a, b = V.load_krx_past()
+    assert (len(past), a, b) == (157, dt.date(2016, 1, 1), dt.date(2025, 12, 31))
     is_open = lambda d: d.weekday() < 5 and d not in closed          # noqa: E731
 
     def step(d, k):
@@ -1205,6 +1215,8 @@ def test_f1_every_seed_row_is_the_exact_exdate_of_its_filing_on_the_krx_calendar
             bad.append((e["t"], e["d"], "rule"))
         if V.kr_sdiv_day_ok(step(dx, -1), dr, cal) or V.kr_sdiv_day_ok(step(dx, 1), dr, cal):
             bad.append((e["t"], e["d"], "off by one"))
+        if V.kr_sdiv_day_ok(step(dx, -1), dr) or V.kr_sdiv_day_ok(step(dx, 1), dr) or V.kr_sdiv_day_check(dx, dr) is not True:
+            bad.append((e["t"], e["d"], "gate calendar"))
     assert len(SEED) == 280 and not bad, bad[:10]
 
 
@@ -1216,8 +1228,13 @@ def test_f1_every_seed_row_is_the_exact_exdate_of_its_filing_on_the_krx_calendar
     ("2026-04-30", "2026-05-04", True), ("2026-04-30", "2026-05-05", True), ("2026-04-30", "2026-05-06", False),    # 5-01 · 5-05 휴장 사이
     ("2026-05-05", "2026-05-07", False),                                                                            # 휴장일 배당락
     ("2026-12-29", "2026-12-31", True), ("2026-12-30", "2026-12-31", False),                                        # 연말 휴장 (12-31)
-    ("2024-12-27", "2024-12-31", True), ("2024-12-28", "2024-12-31", False), ("2024-12-27", "2024-12-28", False),   # 표 밖: 주말 규칙만
+    ("2024-12-27", "2024-12-31", True), ("2024-12-28", "2024-12-31", False), ("2024-12-27", "2024-12-28", False),   # 지난 해 달력 (krx_closed_past)
     ("2024-12-27", "2024-12-27", False),
+    ("2024-12-26", "2024-12-31", False),                                         # #263 리뷰 S1: 예전 (표 밖 · 주말 규칙) 에는 받았어요 — 12-31 휴장 → 배당락 12-27
+    ("2025-12-29", "2025-12-31", True), ("2025-12-26", "2025-12-31", False), ("2025-12-30", "2025-12-31", False),   # 2025 연말 (12-31 휴장)
+    ("2017-09-21", "2017-09-22", True), ("2021-12-30", "2022-01-03", True), ("2021-12-29", "2022-01-03", False),   # 야후에 봉이 없던 거래일 (리뷰 N2)
+    ("2027-12-29", "2027-12-31", True), ("2027-12-30", "2027-12-31", False),                                        # 달력의 마지막 해
+    ("2027-12-30", "2028-01-03", False), ("2028-03-08", "2028-03-09", False), ("2015-12-29", "2015-12-30", False),   # 달력 밖: 말할 수 없음 → 받지 않아요
 ])
 def test_f1_the_exdate_rule_on_the_holiday_table(dx, dr, ok):
     assert V.kr_sdiv_day_ok(D_(dx), D_(dr)) is ok
@@ -1225,24 +1242,88 @@ def test_f1_the_exdate_rule_on_the_holiday_table(dx, dr, ok):
     assert both(rc) is ok, (dx, dr)                                         # 파이프라인 · 관문 같은 답 (같은 함수)
 
 
-def test_f1_outside_the_table_or_without_it_the_rule_never_refuses_a_right_date(monkeypatch):
-    """표가 덮지 않는 해는 주말만 알아서 틀림없이 말할 수 있는 것만 (배당락이 주말 아님 · 그다음 평일 ≤ 기준일) — 휴장일 때문에 맞는 줄을 거절하지 않아요 (2024-12-26 → 12-31
-    은 받아요: 그 해의 줄은 시드뿐이고 위 달력 시험이 정확히 지켜요). 휴장일 표를 읽지 못하면 2026 도 주말 규칙만 — 더 엄해지지 않아요 (발행이 멈추지 않아요)."""
-    assert V.kr_sdiv_day_ok(D_("2024-12-26"), D_("2024-12-31")) is True
-    assert V.kr_sdiv_day_ok(D_("2024-12-26"), D_("2024-12-27")) is True and V.kr_sdiv_day_ok(D_("2024-12-26"), D_("2024-12-26")) is False
+def test_f1_a_date_the_calendar_cannot_tell_is_refused_by_the_gate(monkeypatch, capsys):
+    """#263 리뷰 S1: 달력 (2016-01-01 ~ 휴장일 표의 마지막 날) 이 말할 수 없는 날 (달력 앞 · 뒤를 알아야 함 · 달력을 읽지 못함) 은 None — 관문은 받지 않아요
+    (예전: 표 밖은 주말 규칙만으로 2주 가까이 어긋난 날도 받았어요). 달력을 읽지 못하면 시드 280줄도 받지 않고, 관문은 그 까닭을 크게 남기고, 파이프라인은 시드를
+    싣지 않아요 (수와 까닭을 크게)."""
+    for dx, dr in (("2027-12-30", "2028-01-03"), ("2028-03-08", "2028-03-20"), ("2015-12-28", "2015-12-30")):
+        assert V.kr_sdiv_day_check(D_(dx), D_(dr)) is None and V.kr_sdiv_day_ok(D_(dx), D_(dr)) is False, (dx, dr)
+    assert V.kr_sdiv_day_check(D_("2027-12-29"), D_("2027-12-31")) is True                  # 마지막 날 안에서는 답이 정해져요 (n2 는 2028)
+    assert V.kr_sdiv_day_check(D_("2024-12-26"), D_("2024-12-31")) is False                 # 예전에는 받았어요 (리뷰 S1 의 예)
     for x in (None, "2026-03-26", 5):
         assert V.kr_sdiv_day_ok(x, D_("2026-03-27")) is False and V.kr_sdiv_day_ok(D_("2026-03-26"), x) is False
-    assert V.kr_sdiv_day_ok(D_("2026-04-30"), D_("2026-05-01"), None) is True          # 주말 규칙만: 5-01 을 모르면 받아요
-    real = V.load_holidays
+    assert V.kr_sdiv_day_check(D_("2026-03-26"), D_("2026-03-27"), None) is None and V.kr_sdiv_day_ok(D_("2026-03-26"), D_("2026-03-27"), None) is False
+    real = V.load_krx_past
+    for broken in (lambda *a, **k: (_ for _ in ()).throw(RuntimeError("표가 깨졌어요")),
+                   lambda *a, **k: (real()[0], dt.date(2016, 1, 1), dt.date(2024, 12, 31)),            # 2025 가 비어 휴장일 표와 이어지지 않아요
+                   lambda *a, **k: ({d for d in real()[0] if d.year > 2016}, dt.date(2017, 1, 1), dt.date(2025, 12, 31))):   # SPLITS_FROM 을 덮지 않아요
+        monkeypatch.setattr(V, "_KR_SDIV_CAL", {})
+        monkeypatch.setattr(V, "_KR_SDIV_CAL_ERR", {})
+        monkeypatch.setattr(V, "load_krx_past", broken)
+        assert V.kr_sdiv_cal() is None and V.kr_sdiv_cal_err()
+        assert V.kr_sdiv_day_ok(D_("2026-03-26"), D_("2026-03-27")) is False
+    assert "표가 깨졌어요" not in V.kr_sdiv_cal_err() and "이어지지 않아요" in V.kr_sdiv_cal_err()
+    assert not any(both(e["rec"]) for e in SEED)                                            # 시드도 받지 않아요 (파이프라인 · 관문 같은 답)
+    with pytest.raises(RuntimeError, match="주식배당 날짜 달력을 읽지 못해 시드 280줄을 싣지 않아요"):
+        F.load_kr_sdiv_seed()
+    t = kr_code()
+    capsys.readouterr()
+    rep, row = gate(t, [sdiv_rc(t)])
+    out = capsys.readouterr().out
+    assert row[3] == "FAIL" and ODD in row[1] and "주식배당 날짜 달력을 읽지 못했어요" in row[1], row
+    assert "  !! 주식배당 날짜 달력 (data/krx_closed_past.csv + data/market_holidays.csv 의 KR) 을 읽지 못했어요" in out, out
+    monkeypatch.setattr(V, "load_krx_past", real)                                          # 다시 읽으면 달력대로
     monkeypatch.setattr(V, "_KR_SDIV_CAL", {})
-    monkeypatch.setattr(V, "load_holidays", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("표가 깨졌어요")))
-    assert V.kr_sdiv_cal() is None
-    assert V.kr_sdiv_day_ok(D_("2026-04-30"), D_("2026-05-01")) is True and V.kr_sdiv_day_ok(D_("2026-04-29"), D_("2026-05-01")) is True
-    assert V.kr_sdiv_day_ok(D_("2026-03-28"), D_("2026-03-31")) is False                # 주말 배당락은 표 없이도 거절
-    assert all(both(e["rec"]) for e in SEED)
-    monkeypatch.setattr(V, "load_holidays", real)                                         # 다시 읽으면 표대로
-    monkeypatch.setattr(V, "_KR_SDIV_CAL", {})
-    assert V.kr_sdiv_day_ok(D_("2026-04-30"), D_("2026-05-01")) is False
+    assert V.kr_sdiv_cal_err() is None and V.kr_sdiv_day_ok(D_("2026-03-26"), D_("2026-03-27")) is True
+    assert all(both(e["rec"]) for e in SEED) and len(F.load_kr_sdiv_seed()) == 280
+
+
+def test_f1_the_pipeline_holds_a_decision_the_calendar_cannot_tell_and_retries_a_date_refusal(_quiet, monkeypatch):
+    """#263 리뷰 S1 · N3: 공시에서 찾은 결정 (상장일까지 찾음) 을 확인할 때 —
+    · 달력이 그 날을 말할 수 없으면 (달력의 마지막 날 뒤 · 달력을 읽지 못함) 싣지 않고 버리지도 않아요: 적어 둔 결정으로 남겨 다음 실행에 다시 (크게 · 수와 함께)
+      → 달력이 덮으면 (휴장일 표에 다음 해 줄) 그때 실려요. 그래서 관문이 그런 줄을 판정할 일이 없어요.
+    · 배당기준일이 그 배당락 날을 말하지 않으면 ('date') 휴장일 표가 틀렸을 수도 있어 배당락 뒤 KR_SDIV_KEEP_DAYS 일까지 다시 봐요 (크게) — 그 뒤에는 버려요."""
+    x = dec_row(listed=True)                                                                  # 123450 배당락 2026-12-29 · 기준일 2026-12-31 · 상장 2027-04-12
+    later = {"px": "2027-04-19", "today": dt.date(2027, 4, 20)}
+    real_fn = V.kr_sdiv_cal
+    real_cal = real_fn()
+    monkeypatch.setattr(V, "kr_sdiv_cal", lambda: (real_cal[0], real_cal[1], dt.date(2026, 12, 30)))    # 달력이 12-30 에서 끝나면 n2 를 몰라요
+    assert V.kr_sdiv_day_check(D_(SD_D), D_("2026-12-31")) is None
+    rows, info = run({**bundle(), "st": {"dec": [x], "held": [], "gone": []}}, **later)
+    assert rows == [] and info["sdiv"]["dec"] == [x] and info["sdiv"]["gone"] == [] and info["sdiv"]["new"] == []
+    assert _quiet.has("!!", "한국 주식배당", "날짜를 확인할 달력이 없어 싣지 않고 다시 볼 결정 1", "달력의 마지막 날 뒤", f"{SD_T} {SD_D}")
+    assert F.kr_sdiv_check({"t": SD_T, "d": SD_D, "rc": ORIG, "dr": "2026-12-31", "x": 0.05, "D": 500000.0, "N": 10_000_000.0, "B": 10_000_000.0,
+                            "close": 10500.0, "base": 10000.0, "dl": "2027-04-12", "sb": 10_000_000.0, "sa": 10_500_000.0}, "doc") == (None, "cal")
+    monkeypatch.setattr(V, "kr_sdiv_cal", lambda: None)                                     # 달력을 읽지 못함
+    rows, info = run({**bundle(), "st": {"dec": [x], "held": [], "gone": []}}, **later)
+    assert rows == [] and info["sdiv"]["dec"] == [x] and info["sdiv"]["gone"] == []
+    monkeypatch.setattr(V, "kr_sdiv_cal", real_fn)
+    _quiet.lines.clear()
+    rows, info = run({**bundle(), "st": {"dec": [x], "held": [], "gone": []}}, **later)       # 달력이 덮으면 실려요
+    assert rows == [[SD_T, SD_D, 1.05]] and info["sdiv"]["dec"] == [] and not _quiet.has("다시 볼 결정")
+    wrong = list(x)
+    wrong[3] = "2027-01-04"                                                                   # 기준일 월 1-04 의 배당락은 12-30 — 12-29 가 아니에요
+    _quiet.lines.clear()
+    rows, info = run({**bundle(), "st": {"dec": [wrong], "held": [], "gone": []}}, **later)
+    assert rows == [] and info["sdiv"]["dec"] == [wrong] and info["sdiv"]["gone"] == []
+    assert _quiet.has("!!", "배당기준일이 그 배당락 날을 말하지 않아 다시 볼 결정 1", f"{SD_T} {SD_D}")
+    gone_day = D_(SD_D) + dt.timedelta(days=F.KR_SDIV_KEEP_DAYS + 1)
+    rows, info = run({**bundle(), "st": {"dec": [wrong], "held": [], "gone": []}}, px=(gone_day - dt.timedelta(days=1)).isoformat(), today=gone_day)
+    assert rows == [] and info["sdiv"]["dec"] == [] and info["sdiv"]["gone"][0][:3] == [SD_T, SD_D, "date"]
+    assert _quiet.has("!!", "확인이 맞지 않아 버린 결정 1")
+
+
+def test_f1_the_gate_says_so_when_it_cannot_count(monkeypatch, capsys):
+    """두 리뷰 (#263): 관문이 주식배당의 정확한 배율을 세다 멈추면 「0건」 이라고 하지 않아요 — 까닭과 함께 크게 (「세지 못했어요」) · 그 줄의 값에도. 그때는 그 영수증을
+    하나도 받지 않아 깨끗한 분수가 아닌 주식배당 줄은 실패해요 (안전한 쪽)."""
+    t = kr_code()
+    monkeypatch.setattr(V, "kr_sdiv_exact", lambda *a, **k: 1 / 0)
+    capsys.readouterr()
+    rep, row = gate(t, [sdiv_rc(t)])
+    out = capsys.readouterr().out.splitlines()
+    assert not [ln for ln in out if ln.startswith(LOG_HEAD)], out
+    assert [ln for ln in out if ln.startswith("  !! 주식배당으로 설명된 비율 변경: 세지 못했어요 (ZeroDivisionError")], out
+    assert row[3] == "FAIL" and ODD in row[1] and "주식배당으로 설명된 비율 변경: 세지 못했어요 (ZeroDivisionError" in row[1] and "0건" not in row[1], row
 
 
 def test_f1_the_gate_refuses_a_row_whose_date_is_not_the_filings_exdate(monkeypatch):
@@ -1324,7 +1405,7 @@ def test_f1_the_pipeline_logs_the_same_count_every_run(monkeypatch):
     hurt = copy.deepcopy(info)
     for x in hurt["rows"]:
         if x[3] == "sdiv" and (x[0], x[1]) == (CEL, CEL_D):
-            x[6]["dr"] = "2024-12-31"                                                        # 배당락 12-27 의 기준일은 12-30 (12-31 은 휴장) — 표 밖이라 받아요
+            x[6]["dr"] = "2024-12-31"                                                        # 기준일 12-31 (휴장) 의 배당락은 12-27 — 달력으로도 맞아요
             x[6]["dx"] = "2024-12-26"                                                        # 영수증의 배당락이 줄과 달라요 → 그 줄은 빠져요
     assert F.kr_sdiv_explained_line({"splits": rows, "splitsKr": hurt}, None).startswith(LOG_HEAD + "279건 ")
     monkeypatch.setattr(F, "_gate_kr_sdiv_exact", lambda *a: 1 / 0)

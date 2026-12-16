@@ -33,21 +33,31 @@ dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and
 out) is no.**
 
 **주식배당 switched on (12c, the switch-on; branch `claude/kr-sdiv-switch-on`, 2026-12-16, #263; `validate_data.py` (the two switches,
-the date rule `kr_sdiv_day_ok`, the count line), `fetch_data.py` (the same date rule, the count line), 2.0's record forms (`records.js`
-`sdivSince`, `records.jsx`, `plan.jsx`, `src/copy/v2.js` `rec.sdivPrice`), tests (`tests/test_kr_sdiv.py`, `tests/test_kr_sdiv_whole.py`,
-a `smoke_v2.py` scene), docs; category 2, Jack's yes of 12-16 (answers F1, F2, F4), two reviewers; live from the first publish after the
-merge; merges at least one day after the reader (#256) is live):** `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON` become True
+the date rule `kr_sdiv_day_check` / `kr_sdiv_day_ok` on the 주식배당 calendar `kr_sdiv_cal`, the count line), `data/krx_closed_past.csv`
+(new: KRX's closed weekdays 2016–2025), `fetch_data.py` (the same date rule; a date the calendar cannot tell is held, a `date` refusal
+is retried; the count line), 2.0's record forms (`records.js` `sdivSince`, `records.jsx`, `plan.jsx`, `src/copy/v2.js` `rec.sdivPrice`),
+tests (`tests/test_kr_sdiv.py`, `tests/test_kr_sdiv_whole.py`, a `smoke_v2.py` scene), docs; category 2, Jack's yes of 12-16 (answers
+F1, F2, F4), two reviewers (r263a, r263b: no blocker; their should-fixes fixed); live from the first publish after the merge; merges
+at least one day after the reader (#256) is live):** `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON` become True
 (`test_switches_are_on_after_jacks_yes` pins them). The first run publishes the 280 seed rows (103 simple ratios, 177 exact; 93 stocks),
 each with its `sdiv` receipt, and the reader counts them in whole shares. Two gate loosenings: the splits row accepts a non-simple ratio
 with exactly one passing `sdiv` receipt, and splitBlank no longer counts a new row with a passing `sdiv` receipt as bad; both only when
-the filing matches the row on the date (the row's date is the T+2 배당락 day of the filing's 배당기준일, on the holiday table; new and
-stricter, F1) and the ratio (to 10⁻⁹, as before). Every run logs `· 주식배당으로 설명된 비율 변경: n건 …` (pipeline and gate; 280 · 177
-· 280 on the first publish). In 2.0, a 샀어요 · 팔았어요 dated before a 주식배당 with no price typed is refused with Jack's line
+the filing matches the row on the date (the row's date is the T+2 배당락 day of the filing's 배당기준일 on KRX's calendar, exact for
+every row from 2016 to the holiday table's last day, 2027-12-31; a date the calendar cannot tell is refused by the gate and held by the
+pipeline until next year's holiday rows are in; new and stricter, F1) and the ratio (to 10⁻⁹, as before). Every run logs
+`· 주식배당으로 설명된 비율 변경: n건 …` (pipeline and gate; 280 · 177 · 280 on the first publish; 「세지 못했어요 (…)」 with the reason if
+the count fails). In 2.0, a 샀어요 · 팔았어요 dated before a 주식배당 with no price typed is refused with Jack's line
 「주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.」 (F2; a split alone keeps 「날짜·수량·가격을 다시 확인해 주세요」); two
-portfolios round down separately (F4, as built). **Rollback:** reverting this PR alone is safe at any time (no new rows; published rows
-and receipts stay, the gate keeps them, the reader keeps counting them); never revert the reader once a row has published (RUNBOOK
+portfolios round down separately (F4, as built). On real data 셀트리온 100 shares bought in 2016 read 133.12주 (128 from the eight
+주식배당, then its 2025-06-09 무상증자 ×1.04, which keeps its fraction as every 무상증자 does; a broker shows 133) with 9 lines on the
+기록 sheet; HLB 100 shares bought before its 2022-12-28 주식배당 read 109.2 (10 read 10.5, as today); 서린바이오 10 stay 10. Whether a 무상증자 should also count
+whole shares is a question for Jack (review r263b S2), not changed here. **Rollback:** reverting this PR alone is safe (no new rows;
+published rows and receipts stay, the gate keeps them, the reader keeps counting them), **except between the first publish with rows
+and the next publish**: then the reverted gate's `--live` check (deploy, watchdog) fails '주식 분할 목록' on the 177 non-simple rows, so
+revert after the next publish, or re-run Deploy after it (review r263a S2). Never revert the reader once a row has published (RUNBOOK
 '주식배당', Rollback). **Next:** the first publish's check (280 new rows, the count line 280 · 177 · 280, no new FAIL, one first-day
-warning) and a 셀트리온 holding from before 2024-12-27 on the live site; F3 (a line for a 주식배당 taken back by hand) is "not yet".
+warning) and a 셀트리온 holding from before 2024-12-27 on the live site (133.12주); add 2028's rows to `data/market_holidays.csv` and
+confirm 2027-05-03 / 07-19 this month; F3 (a line for a 주식배당 taken back by hand) is "not yet"; the 무상증자 rounding question.
 
 **주식배당 counted in whole shares, still switched off (12c, the reader; Jack's answer 20 of the 12-15 update; branch
 `claude/kr-sdiv-on`, 2026-12-16, #256, draft; `src/v2/sdiv.js` (new) with `held.js`, `lots.js`, `store.js`, `records.js`, `app.jsx`, the

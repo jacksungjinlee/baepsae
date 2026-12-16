@@ -4274,10 +4274,11 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
         bonus_exact = kr_bonus_exact(data)
     except Exception:
         bonus_exact = {}
-    try:                                    # 2026-12-14 (12c · 질문 8b · KR_SDIV_EXACT_ON): 확인을 지난 주식배당 영수증의 정확한 배율 (멈추면 없이)
+    sdiv_err = None
+    try:                                    # 2026-12-14 (12c · 질문 8b · KR_SDIV_EXACT_ON): 확인을 지난 주식배당 영수증의 정확한 배율 (멈추면 없이 · 크게 — 아래)
         sdiv_ok = kr_sdiv_exact(data, pdata)
-    except Exception:
-        sdiv_ok = {}
+    except Exception as e:                  # #263 리뷰 (두 리뷰 모두): 세지 못하면 0건이라고 하지 않고 까닭과 함께 크게
+        sdiv_ok, sdiv_err = {}, f"{type(e).__name__}: {str(e)[:120]}"
     bonus_exact = {**sdiv_ok, **bonus_exact}
     # 2026-12-16 (Jack 12-16 답 F1, 그대로: "every run logs the count, e.g. "· 주식배당으로 설명된 비율 변경: n건""): 이 파일의 splits 줄 중 배율을 주식배당
     # 공시가 날짜 · 배율 모두 맞게 설명하는 줄 (그 줄 하나뿐인 "sdiv" 영수증이 kr_sdiv_receipt_ok 를 지나고 배율이 같아요 — 위 kr_sdiv_exact) 의 수 · 그중 깨끗한
@@ -4290,9 +4291,19 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
               if isinstance(x, list) and len(x) == 3 and isinstance(x[0], str) and isinstance(x[1], str)
               and json_num(x[2]) is not None and same_ratio(sdiv_ok.get((x[0], x[1])), json_num(x[2]))]
     sd_odd, sd_new = sum(1 for t, d, r in sd_hit if not simple_ratio(r)), sum(1 for t, d, r in sd_hit if (t, d) in new_k)
-    sd_text = f"주식배당으로 설명된 비율 변경 {len(sd_hit):,}건 (깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 처음 싣는 줄 {sd_new:,}건)"
-    print(f"· 주식배당으로 설명된 비율 변경: {len(sd_hit):,}건 — 깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 처음 싣는 줄 {sd_new:,}건 "
-          "(공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)", flush=True)
+    if sdiv_err:
+        sd_text = f"주식배당으로 설명된 비율 변경: 세지 못했어요 ({sdiv_err})"
+        print(f"  !! 주식배당으로 설명된 비율 변경: 세지 못했어요 ({sdiv_err}) — 주식배당 영수증의 정확한 배율을 하나도 받지 않아요 (깨끗한 분수가 아닌 "
+              "주식배당 줄이 있으면 '주식 분할 목록 (splits)' 이 실패해요 · Jack 2026-12-16 F1)", flush=True)
+    else:
+        sd_text = f"주식배당으로 설명된 비율 변경 {len(sd_hit):,}건 (깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 처음 싣는 줄 {sd_new:,}건)"
+        print(f"· 주식배당으로 설명된 비율 변경: {len(sd_hit):,}건 — 깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 처음 싣는 줄 {sd_new:,}건 "
+              "(공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)", flush=True)
+    cal_err = kr_sdiv_cal_err()             # #263 리뷰 S1: 날짜를 확인할 달력이 없으면 주식배당 영수증은 하나도 받지 않아요 — 그 까닭을 크게
+    if cal_err:
+        sd_text += f" · 주식배당 날짜 달력을 읽지 못했어요 ({cal_err})"
+        print(f"  !! 주식배당 날짜 달력 (data/krx_closed_past.csv + data/market_holidays.csv 의 KR) 을 읽지 못했어요 ({cal_err}) — 주식배당 영수증의 날짜를 "
+              "확인할 수 없어 하나도 받지 않아요 (Jack 2026-12-16 F1: 날짜가 맞아야 해요)", flush=True)
     if sp is None:
         had = bool(pdata) and "splits" in pdata
         rep.add(name, not had, "없음" + (" — 직전 발행본에는 있었어요: 분할 전 기록이 옛 주식 수로 보여요" if had
@@ -4501,7 +4512,10 @@ KR_SDIV_RC_FILE_BACK = 90
 # 질문 8 (a · b) 에 "yes" 라고 하면 둘 다 켜요 (Jack 2026-12-15 답 20: "Yes. Count whole shares only, and keep it off until it's built." · 질문 8 은 "8. Covered under
 # 20" · 켜는 PR (claude/kr-sdiv-switch-on) 은 2.0 이 주식배당을 온주로만 세는 읽는 쪽 #256 이 실리고 하루 넘게 지난 뒤 (#256 리뷰 S1: 옛 탭) · tests/test_kr_sdiv.py
 # 가 켜진 것을 지켜요). 꺼져 있으면 관문 · 파이프라인 모두 #243 앞의 main 과 같아요 (splitsKr.sdiv 상태만 더해요). 되돌리기 (#256 리뷰 B1): 켜는 PR 만 되돌리는
-# 것은 언제든 괜찮아요 (실린 줄 · 영수증은 남고 관문이 받고 읽는 쪽이 온주로 세요) — 줄이 실린 뒤에는 읽는 쪽 #256 을 되돌리지 않아요 (RUNBOOK '주식배당').
+# 것은 괜찮아요 (실린 줄 · 영수증은 남고 관문이 받고 읽는 쪽이 온주로 세요) — 다만 줄이 처음 실린 발행과 그다음 발행 사이에는 안 돼요 (#263 리뷰 S2): 그날은 280줄이
+# 모두 splitsKr.new 라서 되돌린 관문의 --live 점검 (배포 · 감시가 main 의 코드로 돌려요 · pdata 없음) 이 새 줄이 아닌 줄만 받아 '주식 분할 목록 (splits)' 이 깨끗한
+# 분수가 아닌 177줄에서 실패해요 (배포가 멈추고 감시가 울려요 · 처음 싣는 실행 도중에 되돌리면 그날 자료가 다음 거래일 실행까지 사이트에 가지 않아요). 그다음
+# 발행 뒤에 되돌리거나, 그 사이에 되돌렸으면 다음 발행 뒤에 배포를 다시 돌려요. 줄이 실린 뒤에는 읽는 쪽 #256 을 되돌리지 않아요 (RUNBOOK '주식배당').
 # KR_SDIV_ROWS_ON (12c Q1 = 질문 8a · 범주 1: 2.0 기록 시트의 주식배당 줄 rec.sdiv 를 Jack 이 승인하면 켜요 — 그 줄 없이 바뀐 주식 수를 보이면 '고치거나 숨긴 수는 왜인지
 # 한 줄로' 규칙에 어긋나요): 켜면 파이프라인 (fetch_data 가 이 값을 읽어요) 이 확인을 지난 주식배당 줄을 싣고, 관문 · 다시 보기가 종류 "sdiv" 영수증을 주식배당의
 # 확인 (kr_sdiv_receipt_ok) 으로 봐요. 꺼져 있으면 새 주식배당 줄은 없고 (splitsKr.sdiv.held 'off') "sdiv" 영수증은 main 처럼 받지 않아요.
@@ -4916,50 +4930,109 @@ def kr_sdiv_receipt_ok(x):
 # 2026-12-16 (Jack 12-16 답 F1, 그대로: "Yes (Jack's decision: this loosens a publish check). Conditions: the DART 주식배당 filing must match on both
 # the date and the ratio; …"): 주식배당 줄의 날짜 (배당락 날 dx · 영수증의 dx 와 같아야 해요) 가 공시의 배당기준일 dr 이 말하는 바로 그 날인지. 결제가 T+2 라
 # 배당락 날은 '배당기준일 (휴장일이면 그 앞 마지막 거래일) 의 앞 거래일' 이에요 — 곧 dx 는 거래일이고, dx 다음 거래일 n1 ≤ dr < n1 다음 거래일 n2 (무상증자의
-# n1 ≤ dr < n2 와 같은 뜻 · fetch_data.kr_bonus_small_day). 거래일은 주말과 휴장일 표 (data/market_holidays.csv 의 KR · 사람이 출처를 확인해 적은 표 · 관문의
-# '휴장일 표' 줄이 지수 일봉과 맞춰 봐요) 로 봐요. 표가 덮지 않는 날 (표의 첫 해 앞 · 마지막 해 뒤) 은 주말만 알아서, 거기서는 틀림없이 말할 수 있는 것만 봐요:
-# dx 가 주말이 아니고 dx 다음 평일 ≤ dr (휴장일을 몰라도 n1 은 그보다 앞일 수 없어요) — 휴장일 때문에 맞는 줄을 거절하는 일은 없어요. 2016 ~ 2025 의 줄은 모두
-# 사람이 확인한 시드 (data/kr_sdiv_seed.csv · 280줄) 이고, tests/test_kr_sdiv.py 가 한국거래소 거래일로 280줄 모두 이 규칙에 정확히 맞는지 지켜요. 표를 읽지
-# 못하면 (관문의 '휴장일 표' 줄이 말해요) 표가 없는 것처럼 주말 규칙만 — 더 엄해지지 않아서 발행이 멈추지 않아요. 파이프라인 (fetch_data.kr_sdiv_rc_pass ·
-# kr_sdiv_check) 은 이 함수를 그대로 불러요: 관문이 거절할 줄을 싣지 않게 (같은 표 · 같은 규칙 — 공시에서 찾은 줄은 그 종목의 다음 일별 시세 거래일로도 따로
-# 봐요: kr_sdiv_daum_step).
+# n1 ≤ dr < n2 와 같은 뜻 · fetch_data.kr_bonus_small_day).
+# 거래일 달력 (#263 리뷰 S1 · 줄마다 정확히): 주말 + 한국거래소가 닫은 평일 — 2016 ~ 2025 는 data/krx_closed_past.csv (네이버 코스피 일봉 · 네이버 005930 일봉 ·
+# exchange_calendars XKRX 가 157일 모두 같아요 · tests/test_kr_sdiv.py 가 지켜요), 2026 부터는 휴장일 표 data/market_holidays.csv 의 KR 줄 (사람이 출처를 확인해
+# 적은 표 · 관문의 '휴장일 표' 줄이 지수 일봉과 맞춰 봐요). 두 파일을 이어 SPLITS_FROM (2016-01-01) ~ 휴장일 표의 마지막 날을 빈틈없이 덮어야 달력이에요. 지난 해를
+# 휴장일 표에 넣지 않는 까닭: 그 표는 해마다 한국 · 미국 줄을 함께 요구하고 (load_holidays) 다음 발행 예정 (nextPub · staleAfter) 과 그 시험이 표의 첫날 · 마지막
+# 날을 써요 — 그 뜻을 바꾸지 않아요.
+# 달력이 말할 수 없는 날 (달력의 첫날 앞 · 마지막 날 뒤를 봐야 할 때 · 달력을 읽지 못함) 은 None — 관문은 받지 않아요 (느슨하게 받지 않아요 · Jack F1 의 조건).
+# 파이프라인 (fetch_data.kr_sdiv_check) 은 그런 줄을 싣지 않고 적어 둔 결정으로 남겨 다음 실행에 다시 봐요 (크게 · 수와 함께) — 휴장일 표에 다음 해 줄을
+# 넣으면 (관문의 '휴장일 표' 줄이 45일 앞에 경고해요) 그때 실려요. 그래서 관문이 이 None 을 판정할 일은 없어요: 실린 줄은 모두 실릴 때 달력 안이었어요. 달력
+# 파일이 깨지면 (시험이 막아요) 실린 줄의 영수증도 받지 않아 '주식 분할 목록 (splits)' 이 실패해요 — 안전한 쪽 (관문은 그 까닭을 크게 남겨요).
+# 파이프라인 (fetch_data.kr_sdiv_rc_pass · kr_sdiv_check) 은 이 함수를 그대로 불러요: 관문이 거절할 줄을 싣지 않게 (같은 달력 · 같은 규칙 — 공시에서 찾은
+# 줄은 그 종목의 다음 일별 시세 거래일로도 따로 봐요: kr_sdiv_daum_step).
+KRX_PAST_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "krx_closed_past.csv")
+KRX_PAST_COLS = ["date", "name", "source"]
 _KR_SDIV_CAL = {}
+_KR_SDIV_CAL_ERR = {}
+
+
+def load_krx_past(path=KRX_PAST_CSV):
+    """data/krx_closed_past.csv → (한국거래소가 닫은 평일 집합, 첫날 (첫 해 1월 1일), 마지막 날 (마지막 해 12월 31일)). '#' 줄은 설명 · 해마다 HOL_MIN_PER_YEAR
+    줄 이상 · 해가 빈틈없이 이어져요. 이상한 줄이면 RuntimeError (줄 번호와 함께)."""
+    name = os.path.basename(path)
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        lines = [ln for ln in f.read().splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    rd = csv.DictReader(lines, restkey="_more")
+    if [c.strip() for c in (rd.fieldnames or [])] != KRX_PAST_COLS:
+        raise RuntimeError(f"{name} 머리줄 {rd.fieldnames} — {','.join(KRX_PAST_COLS)} 이어야 해요")
+    out = set()
+    for i, r in enumerate(rd, 2):
+        if "_more" in r or any(v is None for v in r.values()):
+            raise RuntimeError(f"{name} {i}번째 줄 (설명 줄 빼고): 칸 수가 머리줄과 달라요")
+        v = {k.strip(): (r[k] or "").strip() for k in r}
+        if not re.fullmatch(r"20\d\d-[01]\d-[0-3]\d", v["date"]) or not v["name"] or not v["source"]:
+            raise RuntimeError(f"{name} {i}번째 줄 (설명 줄 빼고): 날짜 YYYY-MM-DD · 이름 · 출처가 있어야 해요")
+        d = dt.date.fromisoformat(v["date"])
+        if d.weekday() >= 5 or d in out:
+            raise RuntimeError(f"{name} {i}번째 줄 (설명 줄 빼고): {d} 는 주말이거나 두 번 있어요")
+        out.add(d)
+    years = sorted({d.year for d in out})
+    if not years or years != list(range(years[0], years[-1] + 1)) or any(sum(1 for d in out if d.year == y) < HOL_MIN_PER_YEAR for y in years):
+        raise RuntimeError(f"{name}: 해마다 {HOL_MIN_PER_YEAR}줄 이상 · 빈 해 없이 (적힌 해: {years})")
+    return out, dt.date(years[0], 1, 1), dt.date(years[-1], 12, 31)
 
 
 def kr_sdiv_cal():
-    """휴장일 표의 한국 휴장일 → (휴장일 집합, 표의 첫날, 표의 마지막 날) 또는 None (읽지 못함 · 주말 규칙만). 읽는 함수 · 파일마다 한 번 읽어 둬요 (시험이 표를
-    바꿔 끼우면 그 표로 따로 · 한 시험의 '못 읽음' 이 다른 시험에 남지 않아요)."""
-    key = (load_holidays, HOLIDAYS_CSV)
+    """주식배당 날짜 확인의 거래일 달력 → (한국거래소가 닫은 평일 집합, 첫날, 마지막 날) 또는 None (읽지 못함 — 까닭은 kr_sdiv_cal_err()). 지난 해 표
+    (load_krx_past) 와 휴장일 표의 KR (load_holidays) 를 이어요: 지난 해 표의 마지막 날 다음 날 = 휴장일 표의 첫날 · 지난 해 표의 첫날 ≤ SPLITS_FROM 이어야
+    해요. 읽는 함수 · 파일마다 한 번 읽어 둬요 (시험이 표를 바꿔 끼우면 그 표로 따로 · 한 시험의 '못 읽음' 이 다른 시험에 남지 않아요)."""
+    key = (load_holidays, HOLIDAYS_CSV, load_krx_past, KRX_PAST_CSV)
     if key not in _KR_SDIV_CAL:
         try:
+            past, a, b = load_krx_past(KRX_PAST_CSV)
             hol, end = load_holidays(HOLIDAYS_CSV)
-            _KR_SDIV_CAL[key] = (frozenset(hol["KR"]), hol["start"], end)
-        except Exception:
+            if b + dt.timedelta(days=1) != hol["start"] or a > dt.date.fromisoformat(SPLITS_FROM):
+                raise RuntimeError(f"{os.path.basename(KRX_PAST_CSV)} ({a} ~ {b}) 와 {os.path.basename(HOLIDAYS_CSV)} ({hol['start']} ~ {end}) 가 "
+                                   f"{SPLITS_FROM} 부터 빈틈없이 이어지지 않아요")
+            _KR_SDIV_CAL[key] = (frozenset(past | hol["KR"]), a, end)
+        except Exception as e:
             _KR_SDIV_CAL[key] = None
+            _KR_SDIV_CAL_ERR[key] = f"{type(e).__name__}: {str(e)[:160]}"
     return _KR_SDIV_CAL[key]
 
 
-def kr_sdiv_day_ok(dx, dr, cal="table"):
-    """배당락 날 dx 가 배당기준일 dr 의 배당락 날인지 (date · 순수 함수에 가까워요: 휴장일 표만 읽어요 · 위 주석). cal: (휴장일 집합, 첫날, 마지막 날) · None (주말 규칙만)
-    · "table" (kr_sdiv_cal)."""
+def kr_sdiv_cal_err():
+    """kr_sdiv_cal() 이 None 이면 그 까닭 (글) · 아니면 None."""
+    return _KR_SDIV_CAL_ERR.get((load_holidays, HOLIDAYS_CSV, load_krx_past, KRX_PAST_CSV)) if kr_sdiv_cal() is None else None
+
+
+def kr_sdiv_day_check(dx, dr, cal="table"):
+    """배당락 날 dx 가 배당기준일 dr 의 배당락 날인지 → True · False · None (달력이 말할 수 없어요: 달력 없음 · dx 가 달력 밖 · 달력의 마지막 날 뒤를 알아야
+    해요). date 둘 (아니면 False). cal: (닫은 평일 집합, 첫날, 마지막 날) · None (달력 없음) · "table" (kr_sdiv_cal). 순수 함수에 가까워요 (달력만 읽어요 · 위 주석).
+    달력의 마지막 날 b 까지는 정확히 알아요: n1 · n2 를 b 안에서 찾지 못하면 그 날은 b 뒤라는 것만 알아요 — 그래도 dr ≤ b 면 답이 정해져요."""
     if not (isinstance(dx, dt.date) and isinstance(dr, dt.date)):
         return False
     c = kr_sdiv_cal() if isinstance(cal, str) else cal
-    hol, a, b = c if c else (frozenset(), None, None)
-    covered = lambda d: a is not None and a <= d <= b              # noqa: E731
-    closed = lambda d: d.weekday() >= 5 or (covered(d) and d in hol)     # noqa: E731
+    if not c:
+        return None
+    hol, a, b = c
+    if not (a <= dx <= b):
+        return None
+    closed = lambda d: d.weekday() >= 5 or d in hol                # noqa: E731
 
-    def after(d):
+    def after(d):                                                   # d 다음 거래일 (b 안) 또는 None (b 뒤)
         d += dt.timedelta(days=1)
-        while closed(d):
+        while d <= b and closed(d):
             d += dt.timedelta(days=1)
-        return d
+        return d if d <= b else None
     if closed(dx):
         return False
     n1 = after(dx)
+    if n1 is None:
+        return False if dr <= b else None                           # n1 은 b 뒤 (dr ≤ b 면 dr < n1)
     if n1 > dr:
         return False
-    return not (covered(dx) and covered(dr)) or dr < after(n1)
+    n2 = after(n1)
+    if n2 is None:
+        return True if dr <= b else None                            # n2 는 b 뒤 (dr ≤ b 면 dr < n2)
+    return dr < n2
+
+
+def kr_sdiv_day_ok(dx, dr, cal="table"):
+    """관문의 날짜 확인: kr_sdiv_day_check 가 True 일 때만 (달력이 말할 수 없으면 받지 않아요 · Jack F1)."""
+    return kr_sdiv_day_check(dx, dr, cal) is True
 
 
 def kr_sdiv_exact(data, pdata=None):
