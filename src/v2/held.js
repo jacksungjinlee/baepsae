@@ -10,7 +10,8 @@
 // The daily check (rules.js heldQty), the portfolio values (pf.js, track.js) and the store's own check that no sale takes
 // a holding below 0 (store.js) all read this module; the account server (v19.4) is meant to reuse it.
 
-import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS, VIEW_SPLITS, bonusSplits, wholeList } from "./sdiv.js";
+import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS, VIEW_SPLITS, VIEW_SDIVS, bonusSplits, wholeList, setBonusKeep, BONUS_ALL,
+  BONUS_KEEP } from "./sdiv.js";
 
 export const UNIT = 10000;                                     // 1 unit = 1/10,000 share
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -229,6 +230,9 @@ export function heldUnits(recs, date = null) {
 // amount, sold all at once) both use it.
 export function sellAllUnits(recs, t, date) {
   if (!recs || typeof recs !== "object") return null;
+  // 무상증자 (#269 review B1): every trial below is read the way these records are (bonusKept), so a trial sale can never switch a
+  // 무상증자 between whole new shares and × r to leave 0
+  recs = { ...recs, [BONUS_KEEP]: bonusKept(recs) };
   const evs = events(recs, t);
   // the count in use and the exact units of the open position (since the last sale that left exactly 0)
   let u = 0, open = 0;
@@ -315,6 +319,46 @@ export function belowZeroEach(recs, t = null) {
     m.set(e.t, v);
   }
   return null;
+}
+
+// ---------------- 무상증자 that stay × r (#269 review B1 and S1; sdiv.js bonusSplits, the exception) ----------------
+// For each stock with a 무상증자 counted in whole new shares (list: sdiv.js bonusSplits before the exception), read the record set's own
+// records with every such 무상증자 whole (BONUS_ALL). The stock's 무상증자 stay × r when that reading does not read back:
+//   a sale takes the stock below 0 (HLB's 10.5 or 한미약품's 11 sold while 2.0 counted the parts: −0.5, −1 whole); or
+//   a part-share sale dated on or after its first 무상증자 sells a part the whole count does not have on that date (each read without
+//   itself, as fracSalesOk reads them: a 0.5 part of HLB's 10.5 sold then). A holding put in by amount (금액으로 넣기) sells parts by
+//   nature, so only the first test applies to it.
+// Decided by what the records do, never by the shape of one sale: a part a later 병합 leaves, sold now, reads back (the whole count has
+// it), so it stays whole (203400: 2.4주 sells 0.4 → 2). -> Set of stocks. Remembered per record set while its lists are the same objects.
+const KEEP_MEMO = new WeakMap();
+const keepKey = (r) => [r.imported, r.purchases, r.sales, r.splits, r[VIEW_SPLITS], r.sdivs, r[VIEW_SDIVS], r.createdAt];
+function bonusKeep(recs, list) {
+  const key = keepKey(recs);
+  const hit = KEEP_MEMO.get(recs);
+  if (hit && hit.key.every((k, i) => k === key[i])) return hit.keep;
+  const all = { ...recs, [BONUS_ALL]: true };
+  const sales = Array.isArray(recs.sales) ? recs.sales : [];
+  const keep = new Set();
+  for (const t of [...new Set(list.map((s) => s.t))]) {
+    const from = list.filter((s) => s.t === t).map((s) => s.date).sort()[0];
+    let v = 0, low = false;
+    for (const e of events(all, t)) { v += e.u; if (v < 0) { low = true; break; } }
+    const amt = (Array.isArray(recs.imported) ? recs.imported : []).some((r) => r && r.t === t && byAmount(r));
+    const part = !low && !amt && sales.some((x) => x && x.t === t && isNum(x.qty) && !Number.isInteger(x.qty) && typeof x.date === "string"
+      && x.date >= from && !fracHeld({ ...all, sales: sales.filter((y) => y !== x) }, t, x.date));
+    if (low || part) keep.add(t);
+  }
+  KEEP_MEMO.set(recs, { key, keep });
+  return keep;
+}
+setBonusKeep(bonusKeep);
+// The stocks of a record set whose 무상증자 stay × r (the exception above, or the one it carries: BONUS_KEEP; none with BONUS_ALL).
+// records.js checks a new sale or a deletion with this pinned on (BONUS_KEEP), so a change is read the way the records were. -> Set
+export function bonusKept(recs) {
+  if (!recs || typeof recs !== "object" || recs[BONUS_ALL]) return new Set();
+  if (recs[BONUS_KEEP] instanceof Set) return recs[BONUS_KEEP];
+  const list = bonusSplits({ ...recs, [BONUS_ALL]: true });
+  return list.length ? bonusKeep(recs, list) : new Set();
 }
 
 // The first record at which a sale takes a holding below 0 (walking the events in order), or null when none does.

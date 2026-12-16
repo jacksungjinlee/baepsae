@@ -54,18 +54,30 @@ export const isSdivSplit = (list, s, days = SAME_DAYS) => !!s && isNum(s.r) && t
 // screens). For the screens, the split of a record set that is the same event as a marked one (the stored copy, or data.json's) is not
 // applied × r (held.js splitsOf drops it); it adds floor(S × (r − 1)) whole new shares from its 권리락 day instead, the same way as a
 // 주식배당 (sdivAdds, event by event in date order with the 주식배당, on the share basis of the real splits and 병합, which keep × r).
-// One exception, per record set and event: a sale of the stock dated on or after the 무상증자 with a quantity that is not whole shares (a
-// part sold, or 팔고 빼기 of a count that kept the part: records saved while 2.0 read every 무상증자 × r) keeps that 무상증자 × r, as when the
-// sale was saved, so a sale is never taken below the count it was saved against. Its sheet line is then the 무상증자 line it always had.
+// One exception, per record set and stock (#269 review B1 and S1): when the record set's own records of the stock do not read back with
+// its 무상증자 in whole new shares, every 무상증자 of that stock stays × r for that record set, with the 무상증자 line it always had. A record
+// set reads back when no sale takes the stock below 0 and every part-share sale dated on or after its first 무상증자 sells a part the
+// whole count has on that date (held.js bonusKeep decides, through setBonusKeep below). Records saved while 2.0 read every 무상증자 × r
+// can fail that (HLB's 10.5 sold, a 0.5 part sold, 11 of 한미약품's 11.487 sold); records 팔았어요 accepts now never do (records.js
+// checkSale and withoutRecord check a change against the reading the records had before it, BONUS_KEEP), so a sale made now never
+// changes how a 무상증자 is read.
 // okSp and sameSp are held.js okSplit and sameSplit (the same tests), so bonusSplits keeps exactly the splits held.js splitsOf keeps.
 const okSp = (s) => !!s && typeof s === "object" && typeof s.t === "string" && s.t.length > 0 && typeof s.date === "string" && DAY.test(s.date)
   && isNum(s.r) && s.r > 0 && s.r !== 1 && s.r <= 1000 && s.r >= 0.001;
 const sameSp = (a, b) => !!a && !!b && a.t === b.t && Math.abs(a.r - b.r) < 1e-9 && Math.abs(dayNo(a.date) - dayNo(b.date)) <= SAME_DAYS;
-// A sale of t dated on or after `date` whose quantity is not whole shares (the exception above).
-const partSaleSince = (recs, t, date) => (recs && Array.isArray(recs.sales) ? recs.sales : []).some((x) => x && x.t === t && isNum(x.qty)
-  && !Number.isInteger(x.qty) && typeof x.date === "string" && x.date >= date);
+// The exception's reader. sdiv.js may not import held.js (tests/test_v2_split_round.py bundles this module beside main's held.js of
+// 511fd6f), so held.js hands its check over when it loads: keepOf(recs, list) -> Set of the stocks whose 무상증자 stay × r. Without it
+// (main's held.js, which never reads the marks anyway) there is no exception.
+let keepOf = null;
+export const setBonusKeep = (fn) => { keepOf = typeof fn === "function" ? fn : null; };
+// On a copy of a record set (Symbol keys: never stored, never in JSON):
+//   BONUS_ALL   every marked 무상증자 in whole new shares, no exception (held.js reads the records this way to decide the exception);
+//   BONUS_KEEP  a Set of stocks whose 무상증자 stay × r, decided on the records before a change (records.js: a sale or a deletion is
+//               checked against the reading the portfolio had, so it can never switch that reading to make itself fit).
+export const BONUS_ALL = Symbol("every 무상증자 in whole new shares");
+export const BONUS_KEEP = Symbol("the stocks whose 무상증자 stay × r");
 // The 무상증자 of a record set that count in whole new shares: its splits (the stored ones, then data.json's: held.js splitsOf's order and
-// its one-per-event rule) that are the same event as a data.json split marked bonus, with r > 1, and no part sale since (above).
+// its one-per-event rule) that are the same event as a data.json split marked bonus, with r > 1, except a stock's that stay × r (above).
 // -> [{ t, date, r }] (the split objects themselves)
 export function bonusSplits(recs) {
   const view = recs && Array.isArray(recs[VIEW_SPLITS]) ? recs[VIEW_SPLITS] : [];
@@ -77,9 +89,11 @@ export function bonusSplits(recs) {
   for (const s of [...stored, ...view]) {
     if (!okSp(s) || kept.some((k) => (k.t === s.t && k.date === s.date) || sameSp(k, s)) || isSdivSplit(sd, s, stored.includes(s) ? SAME_DAYS : 0)) continue;
     kept.push(s);
-    if (s.r > 1 && marks.some((b) => b === s || sameSp(b, s)) && !partSaleSince(recs, s.t, s.date)) out.push(s);
+    if (s.r > 1 && marks.some((b) => b === s || sameSp(b, s))) out.push(s);
   }
-  return out;
+  if (!out.length || recs[BONUS_ALL]) return out;
+  const keep = recs[BONUS_KEEP] instanceof Set ? recs[BONUS_KEEP] : keepOf ? keepOf(recs, out) : null;
+  return keep && keep.size ? out.filter((s) => !keep.has(s.t)) : out;
 }
 // A 무상증자's new shares per share held: r − 1 without float noise (12 decimals: 0.04 for ×1.04, 0.0644504 for ×1.0644504).
 export const bonusX = (r) => Number((r - 1).toFixed(12));

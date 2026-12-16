@@ -14,7 +14,8 @@ Jack (그대로): "Every 무상증자 counts whole new shares, event by event, e
  3. 분할 · 병합과 섞여도 사건마다 (병합이 남긴 몫은 예전처럼 남아요)
  4. 두 포트폴리오 · 한 포트폴리오의 두 기록 · 사이의 판매
  5. 이미 저장한 분할 (deck.splits) 과 같은 사건은 한 번만 · 가게의 검사는 예전처럼 × r (화면보다 적게 세지 않아요) · 표시는 저장하지 않아요
- 6. 예전에 몫까지 판 기록 (몫 판매 · 팔고 빼기) 은 그 무상증자를 예전처럼 × r 로 읽어요 (0 아래로 가지 않아요)
+ 6. 온주로 읽으면 되읽히지 않는 기록 (0 아래로 가는 판매 · 온주에는 없는 몫의 판매: 예전에 몫까지 판 기록) 은 그 종목의 무상증자를 예전처럼 × r
+    (#269 리뷰 B1 · S1) · 지금 받아 주는 판매 (병합이 남긴 몫 · 금액으로 넣은 종목을 다 팔기) 는 읽는 법을 바꾸지 않아요 · 넘치는 판매는 거절
  7. 확인 안 된 주식 수 날 (spheld heldOver): 두 번 세지도 · 빼먹지도 않아요
  8. 표시를 모르는 held.js (main 의 511fd6f) 와 함께면 무상증자는 예전처럼 × r 한 번만
 """
@@ -179,8 +180,8 @@ def test_a_stored_split_counts_once_the_store_reads_it_as_before_and_the_mark_is
 
 
 def test_a_part_sold_before_this_change_keeps_that_bonus_times_r():
-    """2.0 이 무상증자를 × r 로 읽던 때 저장한 기록: 몫 판매 (10.5 중 0.5) 나 팔고 빼기 (10.5) 가 무상증자 뒤에 있으면 그 무상증자는 예전처럼 × r (10 · 0) ·
-    줄은 예전 줄. 무상증자 전의 몫 판매는 상관없어요 (온주로: 10 → 10)."""
+    """2.0 이 무상증자를 × r 로 읽던 때 저장한 기록: 몫 판매 (10.5 중 0.5: 온주 10 에는 몫이 없어요) 나 팔고 빼기 (10.5: 온주로는 −0.5) 는 온주로
+    되읽히지 않으니 그 무상증자는 예전처럼 × r (10 · 0) · 줄은 예전 줄. 10 을 판 기록은 온주로도 0 이라 온주 그대로 · 새 줄."""
     got = run("""
       const bon = [{ t: HLB, date: '2023-08-02', r: 1.05 }];
       const data = dataB([], bon);
@@ -253,3 +254,117 @@ def test_the_ledger_and_the_kospi_comparison_keep_the_money():
     assert got["won"] == 10000000 and got["held"] == 133
     assert got["lots"][0] == ["buy", 100, 10000000] and got["lots"][-1] == ["sdiv", 5, 0] and len(got["lots"]) == 10   # 산 것 · 주식배당 8 · 무상증자 1
     assert got["gain"] == 133 * 200000 - 10000000 and got["left"] == 0
+
+
+# ── #269 리뷰 (B1 · S1 · S2): 무상증자를 × r 로 두는 것은 기록이 온주로 되읽히지 않을 때만 · 지금의 판매는 읽는 법을 바꾸지 않아요 ──────────────────
+SELL_PX = {"t": None, "cls": "kr", "price": 10000}
+
+
+def sale_env(t):
+    return json.dumps({**SELL_PX, "t": t})
+
+
+def test_a_part_a_later_merge_leaves_sold_now_keeps_the_whole_count():
+    """203400 처럼 (오늘 데이터의 줄 그대로 · 고정 값): 무상증자 ×1.8 (2025-12-01) → 병합 1:5 (×0.2, 2026-10-08) · 2025-06-02 에 7주 → 7 + 5 = 12 → 2.4주 ·
+    새 줄. 병합이 남긴 0.4 를 팔면 2 (예전 코드: 2.12 · 줄이 예전 줄로) · 2.4 를 팔면 0 (예전: 0.12) · 2.52 는 거절 (가진 것보다 많아요) · 팔고 빼기의
+    수량은 2.4 (예전: 없음)."""
+    got = run("""
+      const t = '203400';
+      const data = dataB([], [{ t, date: '2025-12-01', r: 1.8 }], [{ t, date: '2026-10-08', r: 0.2 }]);
+      const p = [buy(t, '2025-06-02', 7, 10000)];
+      const base = v1(deckOf(t, p), data);
+      const s = %s;
+      const chk = (qty) => { const r = Rc.checkSale(base, t, { qty: String(qty), price: '10000', date: '2026-10-20' }, s, { today: TODAY });
+        return r.ok ? { ok: true, qty: r.rec.qty } : { ok: false, why: r.why }; };
+      const after = (qty) => v1(deckOf(t, p, [sell(t, '2026-10-20', qty, 10000)]), data);
+      const bon = (v) => lines(v, t, data).filter((x) => x.includes('무상증자'));
+      out = { base: q(base, t), baseLine: bon(base), c04: chk(0.4), c24: chk(2.4), c252: chk(2.52), c3: chk(3),
+              a04: q(after(0.4), t), a04Line: bon(after(0.4)), a24: q(after(2.4), t), a24Below: H.belowZero(after(2.4)),
+              all: H.sellAllUnits(base, t, '2026-10-20'), allAfter: H.sellAllUnits(after(0.4), t, '2026-10-21'), frac: Rc.fracSaleOk(base, t, '2026-10-20') };
+    """ % sale_env("203400"))
+    new = part("2025년 12월 1일", "0.8")
+    assert got["base"] == 2.4 and got["baseLine"] == [new] and got["frac"] is True
+    assert got["c04"] == {"ok": True, "qty": 0.4} and got["c24"] == {"ok": True, "qty": 2.4}
+    assert got["c252"] == {"ok": False, "why": "tooMany"} and got["c3"] == {"ok": False, "why": "tooMany"}
+    assert got["a04"] == 2 and got["a04Line"] == [new]
+    assert got["a24"] == 0 and got["a24Below"] is None
+    assert got["all"] == 24000 and got["allAfter"] == 20000
+
+
+def test_the_other_bonus_then_merge_cases_keep_the_whole_count_after_a_part_sale():
+    """304840 처럼: ×1.2 (2023-10-23) → 1:2 병합 (2026-11-20) · 3주 → 3 + 0 = 3 → 1.5 · 0.5 를 팔면 1 (예전 코드: 1.3).
+    062970 처럼: ×1.5 (2026-03-24) → 1:2 병합 (2026-08-07) · 1주 → 1 → 0.5 · 0.5 를 팔면 0 (예전: 0.25)."""
+    got = run("""
+      const a = '304840', b = '062970';
+      const da = dataB([], [{ t: a, date: '2023-10-23', r: 1.2 }], [{ t: a, date: '2026-11-20', r: 0.5 }]);
+      const db = dataB([], [{ t: b, date: '2026-03-24', r: 1.5 }], [{ t: b, date: '2026-08-07', r: 0.5 }]);
+      const pa = [buy(a, '2023-06-01', 3, 10000)], pb = [buy(b, '2026-01-05', 1, 10000)];
+      const va = v1(deckOf(a, pa), da), vb = v1(deckOf(b, pb), db);
+      const ok = (v, t, qty, date) => Rc.checkSale(v, t, { qty: String(qty), price: '10000', date }, { t, cls: 'kr', price: 10000 }, { today: TODAY }).ok;
+      out = { a: q(va, a), aOk: ok(va, a, 0.5, '2026-11-25'), aAfter: q(v1(deckOf(a, pa, [sell(a, '2026-11-25', 0.5, 10000)]), da), a),
+              b: q(vb, b), bOk: ok(vb, b, 0.5, '2026-08-10'), bAfter: q(v1(deckOf(b, pb, [sell(b, '2026-08-10', 0.5, 10000)]), db), b) };
+    """)
+    assert got["a"] == 1.5 and got["aOk"] is True and got["aAfter"] == 1
+    assert got["b"] == 0.5 and got["bOk"] is True and got["bAfter"] == 0
+
+
+def test_a_holding_put_in_by_amount_sold_in_full_after_a_bonus_leaves_nothing():
+    """HLB 를 금액으로 넣기: 517,280원 ÷ 2023-01-02 종가 50,000원 = 10.3456주 · ×1.05 (2023-08-02) → 10.3456 × 0.05 = 0.51728 → 0 → 10.3456 · 새 줄.
+    판 금액으로 다 팔면 (팔았어요 · 금액) 수량 10.3456 · 남는 것 0 (예전 코드: 0.5173주가 남았어요)."""
+    got = run("""
+      const imp = [{ t: HLB, amountWon: 517280, close: 50000, date: '2023-01-02', ccy: 'KRW' }];
+      const data = dataB([], [{ t: HLB, date: '2023-08-02', r: 1.05 }]);
+      const v = v1(deckOf(HLB, [], [], { imported: imp }), data);
+      const r = Rc.checkSale(v, HLB, { amountWon: '600000', date: '2026-12-01' }, { t: HLB, cls: 'kr', price: 58000 }, { today: TODAY });
+      const sold = v1(deckOf(HLB, [], [sell(HLB, '2026-12-01', r.ok ? r.rec.qty : 0, 58000)], { imported: imp }), data);
+      out = { n: q(v, HLB), line: lines(v, HLB, data), ok: r.ok, qty: r.ok ? r.rec.qty : null, left: q(sold, HLB), below: H.belowZero(sold),
+              soldLine: lines(sold, HLB, data) };
+    """)
+    assert got["n"] == 10.3456 and got["line"] == [part("2023년 8월 2일", "0.05")]
+    assert got["ok"] is True and got["qty"] == 10.3456 and got["left"] == 0 and got["below"] is None
+    assert got["soldLine"] == [part("2023년 8월 2일", "0.05")]
+
+
+def test_records_that_do_not_read_back_whole_keep_times_r_and_never_block_other_stocks():
+    """한미약품 128940 처럼 (#269 리뷰 S1): ×1.02 무상증자 일곱 번 (2017–2023) · 2016 에 10주 → 2.0 이 × r 로 읽던 때 11.487주 중 11주를 판 기록.
+    온주로는 10 − 11 = −1 이라 되읽히지 않으니 그 종목은 예전처럼 × r: 0.4869주 (−1주가 아니에요) · 0 아래로 가는 종목 없음 · 같은 포트폴리오의
+    005930 1주 판매는 받아요 ('가진 것보다 많아요' 아님) · 005930 기록 하나를 지워도 '지우면 판 주식이 …' 로 막지 않아요. 예전 HLB 의 몫 판매
+    (10.5 중 0.5 · × r 로 10) 뒤에 10주를 파는 것도 받아요 (10.5 는 몫이 없어 받지 않아요)."""
+    got = run("""
+      const t = '128940', u = '005930';
+      const days = ['2017-03-02', '2018-03-02', '2019-03-04', '2020-03-02', '2021-03-02', '2022-03-02', '2023-03-02'];
+      const data = dataB([], days.map((date) => ({ t, date, r: 1.02 })));
+      const dk = { id: 'dh', name: 'p', createdAt: '2016-01-04', holdings: [{ t, nk: t, target: 0.5 }, { t: u, nk: u, target: 0.5 }],
+        purchases: [buy(t, '2016-03-02', 10, 100000), buy(u, '2024-01-02', 5, 70000), buy(u, '2024-02-01', 1, 70000)],
+        sales: [sell(t, '2024-01-02', 11, 300000)], splits: days.map((date) => ({ t, date, r: 1.02 })) };
+      const v = v1(dk, data);
+      const c = Rc.checkSale(v, u, { qty: '1', price: '70000', date: '2026-12-01' }, { t: u, cls: 'kr', price: 70000 }, { today: TODAY });
+      const del = Rc.withoutRecord({ v: 2, decks: [v] }, 'dh', { list: 'purchases', index: 2, rec: v.purchases[2], entry: null }, TODAY);
+      const hb = dataB([], [{ t: HLB, date: '2023-08-02', r: 1.05 }]);
+      const hv = v1(deckOf(HLB, [buy(HLB, '2023-01-02', 10, 1)], [sell(HLB, '2023-09-01', 0.5, 1)]), hb);
+      const hs = (qty) => Rc.checkSale(hv, HLB, { qty, price: '1', date: '2026-12-01' }, { t: HLB, cls: 'kr', price: 1 }, { today: TODAY });
+      out = { n: q(v, t), below: H.belowZero(v), keep: [...H.bonusKept(v)], sale: c.ok ? 'ok' : c.why, del: del.ok ? 'ok' : del.why,
+              hq: q(hv, HLB), h10: hs('10').ok, h105: hs('10.5').ok ? 'ok' : hs('10.5').why, hAll: H.sellAllUnits(hv, HLB, '2026-12-01') };
+    """)
+    assert abs(got["n"] - 0.4869) < 1e-9 and got["below"] is None and got["keep"] == ["128940"]
+    assert got["sale"] == "ok" and got["del"] == "ok"
+    assert got["hq"] == 10 and got["h10"] is True and got["h105"] == "input" and got["hAll"] == 100000
+
+
+def test_pond_group_through_the_app_path_reads_12_and_refuses_the_part():
+    """#269 리뷰 S2: 폰드그룹 472850 (×1.780175 · 권리락 2026-01-02) · 2025-12-30 에 7주 → 앱의 길 (lots.dataSdivs 가 표시한 줄) 로는 7 + floor(5.461225) =
+    12주 · 새 줄 · 넣은 돈 14만원 그대로 · 12.4612 판매는 받지 않아요 (몫이 없어요) · 12 는 받아요 · 13 은 가진 것보다 많아요.
+    (tests/test_kr_bonus_on.py 의 끝에서 끝까지 시험은 표시 없는 줄의 길: 12.4612 · 그 시험은 그대로 두었어요)"""
+    got = run("""
+      const t = '472850';
+      const data = dataB([], [{ t, date: '2026-01-02', r: 1.780175 }]);
+      const v = v1(deckOf(t, [buy(t, '2025-12-30', 7, 20000)]), data);
+      const c = (qty) => { const r = Rc.checkSale(v, t, { qty, price: '11000', date: '2026-12-02' }, { t, cls: 'kr', price: 11000 }, { today: TODAY });
+        return r.ok ? { ok: true, qty: r.rec.qty } : { ok: false, why: r.why }; };
+      out = { n: q(v, t), won: Math.round(L.ledger(v, t).putIn.won), line: lines(v, t, data), frac: Rc.fracSaleOk(v, t, '2026-12-02'),
+              part: c('12.4612'), more: c('12.4613'), all: c('12'), over: c('13') };
+    """)
+    assert got["n"] == 12 and got["won"] == 140000 and got["frac"] is False
+    assert got["line"] == [part("1월 2일", "0.780175")]
+    assert got["part"] == {"ok": False, "why": "input"} and got["more"] == {"ok": False, "why": "input"}
+    assert got["all"] == {"ok": True, "qty": 12} and got["over"] == {"ok": False, "why": "tooMany"}

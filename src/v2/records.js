@@ -6,9 +6,9 @@
 // Every edit returns the whole store (the caller saves it with store.writeStore, which checks it again) or a refusal
 // { ok: false, why } the screen turns into an approved line. Nothing is saved that the store's own check would refuse.
 import { recordId, deckProblem, problemText } from "./store.js";
-import { belowZero, heldUnits, UNIT, okUnits, byAmount, VIEW_SPLITS, sellAllUnits, fracHeld, fracSalesOk, splitDateOf } from "./held.js";
+import { belowZero, heldUnits, UNIT, okUnits, byAmount, VIEW_SPLITS, sellAllUnits, fracHeld, fracSalesOk, splitDateOf, bonusKept } from "./held.js";
 import { ledger, splitsToStore, purchaseRate, splitSince } from "./lots.js";
-import { VIEW_SDIVS, sdivsToStore } from "./sdiv.js";
+import { VIEW_SDIVS, sdivsToStore, BONUS_KEEP } from "./sdiv.js";
 import { validRows } from "./track.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -249,7 +249,9 @@ export function checkSale(deck, t, input, s, env) {
     if (!r.ok) return { ok: false, why: "rate", field: "date", rate: r.why };
   }
   const rec = { id: recordId(), t, qty, price, date, ccy, ...(usd ? ratePart(r) : {}) };
-  const next = { ...deck, sales: [...(deck.sales || []), rec] };
+  // 무상증자 (#269 review B1): the new sale is checked the way the portfolio's records are read now (held.bonusKept pinned), so it never
+  // fits only by switching a 무상증자 between whole new shares and × r (2.52 of 203400's 2.4 shown is refused)
+  const next = { ...deck, sales: [...(deck.sales || []), rec], [BONUS_KEEP]: bonusKept(deck) };
   // review #186 round 1 (Fable): a Korean part-share sale dated before an existing one may not take the part that one sold (the store would
   // refuse the portfolio): refused here with the same check and the quantity line, as a part on a whole holding is
   if (!usd && !fracSalesOk({ ...next, splits: splitsToStore(next, t) || deck.splits }, t)) return { ok: false, why: "input", field: "qty" };
@@ -363,14 +365,16 @@ export function withoutRecord(data, deckId, item, today) {
     const l = drop(deck[item.list]);
     if (!l) return { ok: false, why: "gone" };
     next = { ...deck, [item.list]: l };
-    if (belowZero(next)) return { ok: false, why: "below" };
+    // 무상증자 (#269 review B1): checked the way the records were read before the deletion (held.bonusKept pinned)
+    if (belowZero({ ...next, [BONUS_KEEP]: bonusKept(deck) })) return { ok: false, why: "below" };
   } else {
     const e = (deck.history || [])[item.entry];
     const l = e ? drop(e[item.list]) : null;
     if (!l) return { ok: false, why: "gone" };
     const ne = { ...e, [item.list]: l };
-    if (belowZero({ imported: ne.imported ? [ne.imported] : [], purchases: ne.purchases || [], sales: ne.sales || [], splits: deck.splits,
-      [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], createdAt: deck.createdAt })) return { ok: false, why: "below" };
+    const setOf = (x) => ({ imported: x.imported ? [x.imported] : [], purchases: x.purchases || [], sales: x.sales || [], splits: deck.splits,
+      [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], createdAt: deck.createdAt });
+    if (belowZero({ ...setOf(ne), [BONUS_KEEP]: bonusKept(setOf(e)) })) return { ok: false, why: "below" };
     next = { ...deck, history: deck.history.map((x, j) => (j === item.entry ? ne : x)) };
   }
   const p = deckProblem(stripView(next), today);

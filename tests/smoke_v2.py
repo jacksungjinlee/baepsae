@@ -11378,7 +11378,7 @@ def scene_kr_bonus_line(R, files, width=390):
     def check():
         page.locator('[data-holding="005380"]').wait_for(state="visible")
         hy = page.locator('[data-holding="005380"]').inner_text()
-        assert "6주" in hy and "6.5주" not in hy, hy                               # 5 + floor(5 × 0.3) (넣은 돈 130만원 그대로 · Jack 12-16 저녁 답 1)
+        assert re.search(r"(?<![\d.,])6주", hy) and "6.5주" not in hy, hy        # 5 + floor(5 × 0.3) (넣은 돈 130만원 그대로 · Jack 12-16 저녁 답 1) · 16주 는 아니에요
         got = line("005380")
         assert R_["bonusPart"] == ("{date} 전에 갖고 있던 주식은 무상증자로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 "
                                    "주식 수에는 넣지 않았어요."), R_["bonusPart"]
