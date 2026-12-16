@@ -28,7 +28,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
-MODS = {"E": "src/v2/engine.js", "K": "src/v2/company.js", "CO": "src/v2/company.jsx", "CP": "src/copy/v2.js"}
+MODS = {"E": "src/v2/engine.js", "K": "src/v2/company.js", "CO": "src/v2/company.jsx", "CP": "src/copy/v2.js", "R": "src/v2/rules.js"}
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 # Jack, 2026-12-16 evening (#249), verbatim
 TWO = "{y}년 배당은 지금 주식 수 기준으로 맞추지 못해 빼고 최근 2년만 비교했어요."
@@ -130,7 +130,7 @@ CODES = ["011200", "017670", "003670", "051910", "012450", "010950", "086520", "
 def run(body):
     code = ("import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h } from 'react';\n"
             "import fs from 'fs';\n"
-            "const { E, K, CO, CP } = B; const C2 = CP.C;\n"
+            "const { E, K, CO, CP, R } = B; const C2 = CP.C;\n"
             "console.warn = () => {}; console.info = () => {};\n"
             "const ent = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#x27;/g, \"'\").replace(/&amp;/g, '&');\n"
             "const text = (html) => ent(html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '\\n'));\n"
@@ -249,16 +249,40 @@ def test_the_line_is_built_once_into_the_app_and_sits_under_the_bars():
 def test_a_stock_on_the_hold_list_keeps_the_years_line_until_its_last_year_is_newer():
     """#249 review B1: a stock on engine.DIV_TWO_YEARS_HOLD (code -> Y, the last year paid on fewer shares than today) keeps the
     years line while last year (fy - 1) is Y or older, and gets the two years again once its report is new enough (the drawn years
-    are then both after the change). The same shapes off the list are compared: the list, not the band, decides."""
+    are then both after the change). The cut check leaves out every pair that includes a held year (engine.divCutPairs), so
+    후보 고르기, 매수 계획 and both daily checks show the stock as before the follow-up: 준비 중 with the generic line, never a
+    「주당 …원 → …원」 that sets a pre-주식배당 figure beside a post-주식배당 one. The same shapes off the list are compared: the list,
+    not the band, decides."""
     got = run("""
       const s = S('094170'), co = O('094170');
-      const at = (fy) => { s.fy = fy; co.fy = fy; return E.divTwoYears(s, co); };
-      out = { hold: [...E.DIV_TWO_YEARS_HOLD], at2025: at(2025), at2026: at(2026), atNone: at(null) };
-      s.fy = 2025; co.fy = 2025; s.t = '042700'; out.offList = E.divTwoYears(s, co); s.t = '094170';""")
+      const ctx = E.cautionContext([]);
+      const rule = (since) => ({ id: 'divCut', kind: 'sell', check: 'checked', input: 'dps', since, fy: since });
+      const ev = (since) => { const r = R.evalRule(rule(since), { t: s.t, cls: 'kr' }, s, co, { confirms: [] }, null);
+        return [r.result || r.check, !!r.nc, r.now ? [r.now.a, r.now.b] : null]; };
+      const look = () => { const book = E.ruleBook(s, co, { stable: 0 }, 0.1).find((x) => x.id === 'divCut');
+        return { two: E.divTwoYears(s, co), pairs: E.divCutPairs(s, co), book: [book.check, book.comparable ?? null, book.basis ?? null],
+          why: E.divNcVsLastYear(s, co), ran: E.cautions(s, co, ctx).ran.includes('div'), A: ev(s.fy - 1), B: ev(s.fy) }; };
+      const at = (fy) => { s.fy = fy; co.fy = fy; return look(); };
+      out = { hold: [...E.DIV_TWO_YEARS_HOLD], at2025: at(2025), at2026: at(2026), atNone: E.divTwoYears((at(null), s), co) };
+      s.fy = 2025; co.fy = 2025; s.t = '042700'; out.offList = look(); s.t = '094170';
+      // the year two back as the report gave it too (2024 then 420 on 1 share basis with 2025): at fy 2026 that pair is still held
+      Object.assign(s, { dps3a: [800, 720, 420], dpsF: [1, 1, 1] }); s.fy = 2026; co.fy = 2026;
+      out.pair1 = E.divCutPairs(s, co); s.t = '042700'; out.pair1Off = E.divCutPairs(s, co); s.t = '094170';""")
     assert got["hold"] == [["094170", 2024], ["083550", 2025]]
-    assert got["at2025"] is None and got["atNone"] is None
-    assert got["at2026"] == [800, 720, None]            # last year 2025 is after the 2024 주식배당: both years on today's count
-    assert got["offList"] == [800, 720, None]           # the same shape under another code: inside the band, compared
+    held = got["at2025"]
+    assert held["two"] is None and got["atNone"] is None
+    assert held["pairs"] == [None, None]                                     # both pairs include 2024 or older: held
+    assert held["book"] == ["checked", False, "report"] and held["why"] is False   # 매수 계획: 준비 중, the generic line (as on main)
+    assert held["ran"] is False                                              # 후보 고르기: 배당 not among the checks, no caution
+    assert held["A"] == ["pending", False, None] and held["B"] == ["pending", False, None]   # both daily checks: 준비 중, generic
+    later = got["at2026"]                    # last year 2025 is after the 2024 주식배당: both years on today's count
+    assert later["two"] == [800, 720, None] and later["pairs"] == [{"a": 720, "b": 800}, None]   # 2025 vs 2024 still held
+    assert later["book"] == ["checked", None, "today"] and later["ran"] is True and later["B"] == ["ok", False, [720, 800]]
+    assert got["pair1"] == [{"a": 720, "b": 800}, None]                      # 2025 vs 2024: 2024 is a held year
+    assert got["pair1Off"] == [{"a": 720, "b": 800}, {"a": 420, "b": 720}]   # off the list the same pair is compared
+    off = got["offList"]                     # the same shape under another code: inside the band, compared
+    assert off["two"] == [800, 720, None] and off["pairs"] == [{"a": 720, "b": 800}, None]
+    assert off["book"] == ["checked", None, "today"] and off["ran"] is True and off["A"] == ["ok", False, [720, 800]]
 
 
 def _seed_rows():
