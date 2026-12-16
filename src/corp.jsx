@@ -7,7 +7,7 @@ import { C, FONT, SERIF, RAD, HAIR, navPush } from "./tokens.js";
 import { GUIDES, GUIDE_ORDER } from "./guides.jsx";
 import { Ic } from "./icons.jsx";
 import { Bird, store, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, T_LOAD_FAIL, SiteFooterLine } from "./detail.jsx";
-import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold } from "./data.js";
+import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold, krDivAdjBars } from "./data.js";
 // 2026-11-08 (Jack): PER · EPS (와 같은 순이익으로 계산한 ROE · 배당성향 · 주가 분해 · DCF) 칸마다 한 줄, 이자보상배율이 꺼진 회사의
 // 재무 신호 밑에 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
 import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED } from "./fixnote.jsx";
@@ -1157,8 +1157,12 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
 
   // 멀티플 문장
   const FIN_SECS = { bank: 1, insure: 1, broker: 1, holding: 1 };
+  // 2026-12-16: 분할 · 무상증자로 지금 1주 기준으로 다시 계산한 회사(divSt adj)만, 2.0 회사 화면과 같은 지금 1주 기준 숫자로 막대와
+  // 증가 · 감소 · 유지를 정해요 (data.js krDivAdjBars: 리노공업 3,000 → 800원은 지금 1주 기준 600 → 800원). 그 밖의 회사는 예전 그대로 dps3.
+  const divAdj = krDivAdjBars(c);
+  const dps3 = divAdj ? divAdj.d3 : c.dps3;
   const dpsTrend = (() => {
-    const d3 = c.dps3;
+    const d3 = dps3;
     if (!d3 || d3[0] == null) return null;
     const [cur, prv, lwf] = d3;
     if (prv == null) return null;
@@ -1289,15 +1293,16 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
             band={<div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>업종 중간 {pc(sec?.roe)}</div>}
             cap={c.roe == null ? (cur ? null : "데이터가 없어요") : `주주 돈 100원으로 연 ${c.roe}원${c.debt != null && c.debt > 200 ? " · 부채비율 " + c.debt + "% 감안" : ""}`} />
           <MTile label="배당수익률" val={pc(c.dy)} onWhy={() => setExplain("payout")}
-            band={c.dps3 && c.dps3[0] != null ? (
+            band={dps3 && dps3[0] != null ? (<>
               <div style={{ height: 20, display: "flex", alignItems: "flex-end", gap: 3 }}>
-                {[c.dps3[2], c.dps3[1], c.dps3[0]].map((v, i) => {
-                  const mx = Math.max(...c.dps3.filter((x) => x != null), 1);
+                {[dps3[2], dps3[1], dps3[0]].map((v, i) => {
+                  const mx = Math.max(...dps3.filter((x) => x != null), 1);
                   return v == null ? null : <div key={i} style={{ width: 14, height: Math.max((v / mx) * 18, 2), borderRadius: 2, background: i === 2 ? C.ink : "#C7CEDB" }} />;
                 })}
                 {dpsTrend && <span style={{ fontSize: 10, fontWeight: 800, color: dpsTrend.col, marginLeft: 5 }}>{dpsTrend.w}</span>}
               </div>
-            ) : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
+              {divAdj && divAdj.line && <div data-div-line="barsAdj" style={{ fontSize: 10.5, color: C.sub, lineHeight: 1.5 }}>{divAdj.line}</div>}
+            </>) : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
             cap={payout == null ? (cur ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
         </div>
         <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null} style={{ marginTop: 10 }} />
