@@ -663,11 +663,15 @@ export function roePbrMapFew(s, group) {
 
 // 2026-12-16 (Jack's 12-16 answers, H: "Pipeline mark for the 9 dropped US groups: yes"): a company whose industry group the daily run
 // dropped because fewer than 5 companies of its market are in it (data.json indSmall = that group's id, fetch_data.assign_industries;
-// APP · CRH · DOW · NTES … on the 12-15 data). It has no group (hasGroup false), so every screen treats it as before; only row 48's line
+// CRH · MLM · VMC on the 12-15 data). It has no group (hasGroup false), so every screen treats it as before; only row 48's line
 // (co.fit.indFew) and the map line (co.map.few) become true for it. A company with no industry at all (FISV: no Yahoo industry) has no
 // mark and gets neither. -> the listings of that dropped group in the market (engine.universe), when the data agrees with the mark: the
 // company has no group of its own, no listing of the market keeps that group as its own (it really was dropped), and fewer than
 // GROUP_MIN listings carry the mark. Else null (no line). Never a 우선주.
+// #266 review B1: the pipeline marks a company only when no group under the dropped one was kept in that market either (the whole
+// family has fewer than 5 companies: DOW, whose 정밀화학·소재 siblings were kept, gets no mark). The app has no table of parent groups,
+// so it trusts the pipeline on that; what it can check is above. #266 review N1: when the data contradicts the mark, a console
+// warning (once per group and data load) says so; the screen shows no line, as before.
 const smallMemo = new WeakMap();
 export function smallGroupOf(stocks, s) {
   if (!s || (s.cls !== "kr" && s.cls !== "us") || hasGroup(s) || isPreferred(s) || !Array.isArray(stocks)) return null;
@@ -679,7 +683,13 @@ export function smallGroupOf(stocks, s) {
   if (!m.has(key)) {
     const kept = stocks.some((x) => x && x.cls === s.cls && hasGroup(x) && x.ind === g);
     const list = universe(stocks, s.cls).filter((x) => !hasGroup(x) && x.indSmall === g);
-    m.set(key, kept || list.length >= GROUP_MIN ? null : list);
+    const bad = kept || list.length >= GROUP_MIN;
+    if (bad) {
+      console.warn(`[v2] ${s.t}: data.json indSmall ${JSON.stringify(g)} (${s.cls}) is not read: `
+        + (kept ? "a listing of the market still has that group as its own" : `${list.length} listings carry it (${GROUP_MIN} or more)`)
+        + "; no too-few line for its companies");
+    }
+    m.set(key, bad ? null : list);
   }
   return m.get(key);
 }
