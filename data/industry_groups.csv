@@ -17,7 +17,7 @@ semi_eq,반도체 장비,semi,,KSIC 2927 (29272 디스플레이 장비는 제외
 display,디스플레이,hardware,,KSIC 2621·29272
 elec_parts,전자부품,hardware,,KSIC 262·263·266 · 미국 Electronic Components·Computer Hardware
 telecom_eq,통신장비,hardware,,KSIC 264 · 미국 Communication Equipment
-appliance,가전·영상기기,hardware,,KSIC 265·285 + LG전자 · 미국 Consumer Electronics
+appliance,가전·영상기기,hardware,,KSIC 265·285 + LG전자 · 미국 Consumer Electronics + SharkNinja (industry_overrides)
 medical,의료기기,health,,KSIC 271 · 미국 Medical Devices·Instruments·Diagnostics
 precision,정밀기기·광학,machinery,,KSIC 272·273 · 미국 Scientific & Technical Instruments
 power_eq,전력기기·전선,,,KSIC 281·283·284·289 · 미국 Electrical Equipment·Solar
@@ -39,7 +39,7 @@ logistics,물류·운송,transport,,KSIC 49·52 · 미국 Freight & Logistics·R
 shipping,해운,transport,,KSIC 50
 airline,항공,transport,,KSIC 51 · 미국 Airlines
 leisure,호텔·레저·여행,,,KSIC 55·752·91 · 미국 Travel·Lodging·Resorts & Casinos·Gambling·Leisure
-media,미디어·광고,mediaent,,KSIC 581·60·713 · 미국 Advertising Agencies
+media,미디어·광고,mediaent,,KSIC 581·60·713 · 미국 Advertising Agencies·Broadcasting
 entertainment,엔터·콘텐츠,mediaent,,KSIC 59·90 · 미국 Entertainment
 software,소프트웨어,softnet,,KSIC 582 · 미국 Software
 game,게임,softnet,,KSIC 5821 + NC·넥슨게임즈 · 미국 Electronic Gaming & Multimedia
@@ -49,13 +49,13 @@ telecom,통신 서비스,,,KSIC 61 · 미국 Telecom Services
 bank,은행,fin,yes,KSIC 641 + 은행 지주회사 · 미국 Banks
 insurance,보험,fin,yes,KSIC 65·662 · 미국 Insurance
 securities,증권,fin,yes,KSIC 6612 · 미국 Capital Markets
-finance,기타 금융,fin,yes,KSIC 642·649·661 (캐피탈·카드·벤처투자·결제) · 미국 Credit Services·Asset Management·Exchanges
+finance,기타 금융,fin,yes,KSIC 642·649·661 (캐피탈·카드·벤처투자·결제) · 미국 Credit Services·Mortgage Finance·Asset Management·Exchanges
 holding,지주회사,,,KSIC 64992·715 · 미국 Conglomerates
 realestate,부동산·리츠,,,KSIC 68 · 미국 REIT·Real Estate Services
 services,기업 서비스,,,KSIC 71–76·95–96 (광고·여행 제외) · 미국 Business·Consulting·Security·Rental Services
 education,교육,,,KSIC 85
 chems,화학·소재,,,상위 그룹만 (화학 + 정밀화학·소재)
-metals,철강·금속,,,상위 그룹만 (철강 + 비철금속 + 금속가공)
+metals,철강·금속,,,상위 그룹 (철강 + 비철금속 + 금속가공) · 미국 Other Industrial Metals & Mining (철광석·구리·알루미늄을 함께 캐는 BHP·RIO)
 hardware,전자·하드웨어,,,상위 그룹만 (전자부품 + 디스플레이 + 통신장비 + 가전)
 health,제약·바이오·헬스케어,,,상위 그룹만 (제약 + 바이오 + 의료기기 + 의료 서비스)
 autos,자동차·부품,,,상위 그룹만 (자동차 + 자동차부품)
