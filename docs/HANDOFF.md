@@ -35,8 +35,8 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
-**배당 삭감 compares what it honestly can (the #241 follow-up found by its two reviews; branch `claude/v2-div-cut-zero`, 2026-12-14;
-2.0 rule check + tests, no wording, no gate or pipeline change; live once merged):** the cut check compares this report with last year
+**배당 삭감 compares what it honestly can (the #241 follow-up found by its two reviews; branch `claude/v2-div-cut-zero`, 2026-12-14,
+company page 2026-12-16; 2.0 rule check, company page and tests, Jack's line of 12-16 evening, no gate or pipeline change; live once merged):** the cut check compares this report with last year
 (and last year with the year before when both are after the purchase report). A Korean stock whose history is not comparable as a whole
 (`divSt` "nc" or "nd") used to stay 준비 중 even when those years could be compared. Now (`engine.divCutPairs`) a pair of years is compared
 when (b) both are on today's share count (`dps3a`) as the report gave them (that year's `dpsF` exactly 1, or the year paid 0: a
@@ -55,10 +55,20 @@ modules:** a holding bought on last year's report (what the check gives once nex
 rule with its numbers; the 4 smaller cuts show as the pre-purchase 확인 필요 pair on 매수 계획); 후보 고르기 names 배당 as checked for 89
 more stocks, 30 of them with the 배당 감소 caution. The row-9 line still shows for 37 held-last-year cases and 38 on 매수 계획 (this year
 or last year really not on today's basis, e.g. 한화에어로스페이스). Test edit (listed in the PR): `tests/test_say_why_3.py`'s HMM · OCI ·
-삼성SDI-like rows now expect the compared results (they pinned the old 준비 중, marked "not compared yet: follow-up"). **Next:** the
-company page's 배당 tile and tab still read only whole-history comparability (`company.js divKr`: nc · nd → 배당을 줘요 with #241's
-years line, "주식 수가 바뀐 해가 있어 해마다 배당을 비교하지 않았어요.", with no bars, on 26 of the 30 payers the rule now checks);
-a pair-wise trend there would be a separate change and needs Jack's wording (#249 review SHOULD 1, asked).
+삼성SDI-like rows now expect the compared results (they pinned the old 준비 중, marked "not compared yet: follow-up"). **Company page (Jack's decision of
+12-16 evening):** where only the year two back could not be put on today's share count (`engine.divTwoYears`: `divShareChanged`, the
+cut check's first pair as the report gave it, the year two back with a report figure but no `dps3a`, a payer with a verified yield) and
+the two years were paid on about the same number of shares (corp.json `cash3` ÷ `dps3` within 15%, the pipeline's `DRIFT_TOL`), `divKr`
+gives the trend on those two years with `leftOut`: the 배당 tab shows the trend headline, two bars and Jack's line
+「{y}년 배당은 지금 주식 수 기준으로 맞추지 못해 빼고 최근 2년만 비교했어요.」 (`co.div.twoYears`) instead of #241's years line, and the 요약
+tile shows the same trend. On the 12-16 data 24 pages (17 늘렸어요, 5 비슷하게, 2 줄였어요: 에코프로에이치엔 300 → 200, 우진엔텍 200 → 150),
+all with 2023 left out. Left as they were: 신한알파리츠 and 디앤디플랫폼리츠 (shares paid +34% and +37% between 2024 and 2025: a 주주배정
+rights issue sits between the two compared years too, so 2024 is not clearly on today's share count) and the four divSt nd pages with the
+same gap (SFA, 티쓰리, TBH글로벌, 포시에스: nd only says the factor could not be derived; SFA's and TBH글로벌's 2023 dividend tables don't add up
+with their share counts). New test `tests/test_div_two_years.py`; `tests/test_say_why_3.py`'s HMM row now expects the new line instead
+of the years line. **Next:** the lead's call on the two REITs' cut verdicts on 후보 고르기 · 매수 계획 (175 → 173 and 139 → 126 straddle
+the rights issue; see the PR), and 탑런토탈솔루션's 「감소」 in the old app (raw 100 → 75; 50 → 75 per today's share), pre-existing.
+
 **Owners' profit check (branch `claude/kr-owners-profit-guard`, 2026-12-15, #262; `fetch_data.py` + a warning-only gate row in
 `validate_data.py` + tests + Jack's three lines of 12-16 (E1, E2) in both apps; live from the first DART-on publish after the merge):** corp.json `nio3`
 (지배주주 순이익 [fy, fy−1, fy−2], 억원) was copied from the 사업보고서's income statement with no check, and two pages were wrong without

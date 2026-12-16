@@ -347,6 +347,34 @@ export function divCutPairs(s, co = null) {
     return null;
   });
 }
+// The 배당 tab's two years (Jack's decision of 2026-12-16 evening, #249): a Korean payer whose share count changed
+// (divShareChanged: divSt "nc" with no pipeline mark other than 1 · 2, not unsure) where only the oldest year could not be put on
+// today's share count: this report and last year are the cut check's first pair as the report gave them (divCutPairs case b:
+// dps3a present, that year's factor exactly 1 or a year that paid 0), and the year two back has a report figure (dps3 > 0) but no
+// figure on today's share count (dps3a blank). The company page then compares those two years like any other stock, with Jack's
+// line naming the year left out (co.div.twoYears). A payer only (this report above 0, so never divCutPairs' cut to 0, case a).
+// Never: divSt "nd" (the factor could not be derived, so the share count may not have changed: divShareChanged), a recalculated
+// year, a blank year, a year two back that is on today's share count, a 우선주 or a US stock (divCutPairs leaves both out).
+// Also never when the two years were paid on clearly different numbers of shares by the report's own figures (corp.json cash3,
+// 현금배당금총액 ÷ 주당 배당, more than DIV_SHARES_DRIFT apart; a year that paid 0 needs no count): then a share count change sits
+// between them too (a 주주배정 rights issue: 신한알파리츠 and 디앤디플랫폼리츠 on the 12-16 data, +34% and +37%), so last year is not
+// clearly on today's share count either and the line would not be true; the page stays as it was. No totals: the same.
+// -> [this report, last year, null] in whole won, or null.
+export const DIV_SHARES_DRIFT = 0.15;      // fetch_data.py DRIFT_TOL: how far the shares paid may move a year (자기주식 매입·소각)
+export function divTwoYears(s, co = null) {
+  if (!divShareChanged(s, co)) return null;
+  const p = (divCutPairs(s, co) || [])[0];
+  const a = dps3aOf(s, co);
+  const r = three(s && Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null);
+  if (!p || !(p.b > 0) || !a || a[2] != null || !r || !(r[2] > 0)) return null;
+  if (r[1] > 0) {
+    const cash = three(co && Array.isArray(co.cash3) ? co.cash3 : null) || [null, null, null];
+    const paid = (i) => (r[i] > 0 && cash[i] != null && cash[i] > 0 ? cash[i] / r[i] : null);   // shares paid, in 억 ÷ 원 units
+    const n0 = paid(0), n1 = paid(1);
+    if (n0 == null || n1 == null || Math.abs(n0 / n1 - 1) > DIV_SHARES_DRIFT) return null;
+  }
+  return [p.b, p.a, null];
+}
 // Today's-close yield from the exact check (%): dyt when it is a number from 0 to 30 (DY_MAX), else null (not verified).
 export function dytOf(s) {
   const y = num(s && s.dyt);
