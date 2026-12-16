@@ -147,8 +147,7 @@ export function warnStaleFields(j, where) {
 // data.json 의 발행 정보는 한 번 받아 두고, corp.json 이 다른 발행이면 다시 받아요 (포트폴리오가 받은 data.json 도 같이 써요).
 let DATA_PUB = null, DATA_PUB_PENDING = null;
 const pubOf = (j) => ({ publishedAt: (j && j.publishedAt) || null, staleAfter: j && j.staleAfter != null ? j.staleAfter : null,
-  nextPub: j && j.nextPub != null ? j.nextPub : null, aged: ownAgedOf(j),   // aged (2026-11-20): 기업분석의 '잠시 빼 두었어요' 줄
-  divNc: divMarksOf(j) });   // divNc (2026-12-16): 기업분석 배당 막대 밑 '주식 수가 바뀐 해가 있어 …' 줄을 2.0 과 같은 종목에만 (krDivBars)
+  nextPub: j && j.nextPub != null ? j.nextPub : null, aged: ownAgedOf(j) });   // aged (2026-11-20): 기업분석의 '잠시 빼 두었어요' 줄
 export function samePublish(a, b) {
   const x = Date.parse(a || ""), y = Date.parse(b || "");
   return Number.isFinite(x) && x === y;
@@ -536,76 +535,34 @@ export function krRevDcfText(rev) {
   return (g < 0 ? REV_DCF.headDown : REV_DCF.headUp).replace("{g}", x);
 }
 
-// ---- 기업분석 배당수익률 칸의 3년 막대와 증가 · 감소 · 유지 (2026-12-16) ----
+// ---- 기업분석 배당수익률 칸: 분할 · 무상증자로 다시 계산한 회사의 3년 막대 (2026-12-16) ----
 // 예전에는 사업보고서의 주당 배당(dps3)을 그대로 견줘서, 분할 · 무상증자로 1주당 숫자만 작아진 회사(리노공업 3,000 → 800원, 5:1
-// 분할: 지금 1주 기준으로는 600 → 800원)에도 '감소'를 붙였어요. 2.0 은 같은 이유로 2026-11-05 에 배당 추세를 껐다가, 지금 1주 기준
-// 숫자(dps3a, v19.1b)로 다시 켰어요. 이제 막대와 이름표는 2.0 회사 화면의 배당(src/v2/company.js divKr · cotabs.jsx DivTab)과 같은 규칙이에요:
-// - 2.0 이 해마다 견주는 회사(corp.json divSt same · adj · zero, 이번 해 배당 > 0, 작년 숫자 있음: 2.0 의 늘렸어요 · 줄였어요 ·
-//   비슷하게 · N년 연속)만 막대와 이름표가 있고, 둘 다 지금 1주 기준 숫자(dps3a, 원 단위 반올림: 2.0 engine.krDivHistory)로 그려요.
-//   이름표의 기준은 예전 그대로 ±3% (증가 · 감소 · 유지). 막대는 2.0 배당 탭이 막대를 그릴 때만 (확인된 배당수익률 dyt 와 사업보고서
-//   연도가 있고 두 해 이상). 앞 해 막대를 다시 계산했으면(dpsF ≠ 1) 2.0 과 같은 줄 (barsAdj).
-// - 2.0 이 견주지 않는 회사에는 막대도 이름표도 없어요: 이번 해 배당이 0 (2.0: 배당이 없어요 · 0 으로 줄인 해도 2.0 회사 화면은 '줄였어요'라고
-//   하지 않아요), 주식 수가 고르지 않게 바뀌었거나(nc) 배율을 알 수 없는(nd) 회사, 이번 해 숫자를 지금 1주 기준으로 못 바꾼 회사.
-//   줄은 2.0 이 그 줄을 보이는 곳에만: 주식 수가 바뀐 해가 있는 회사(2.0 engine.divShareChanged · company.js divYearsNc: nc, 파이프라인
-//   표시 없음 · 1 · 2, 확인을 끝내지 못한 종목이 아님, 확인된 배당수익률 있음)는 yearsNc, 작년 숫자가 없는 회사(2.0 noPrev)는 noPrev.
-//   그 밖(nd, 표시 3 · 4, 확인을 끝내지 못한 nc, 배당 0 등)은 2.0 처럼 줄이 없어요.
-// 줄은 2.0 의 승인된 문장을 글자 그대로 써요 (예전 뱁새는 2.0 코드를 가져오지 않아서 여기 따로 두고, tests/test_oldapp_div_trend.py 가
-// src/copy/v2.js 와 같은지, 그리고 같은 데이터에서 2.0 과 같은 회사 · 같은 막대 · 같은 줄인지 봐요).
-export const OLD_DIV_LINES = {
-  barsAdj: "주식 수가 달라지기 전인 {years}년 배당은 지금 1주 기준으로 다시 계산했어요.",   // 2.0 C.co.div.barsAdjNote ({years}: 오래된 해 먼저, '·')
-  yearsNc: "주식 수가 바뀐 해가 있어 해마다 배당을 비교하지 않았어요.",                       // 2.0 C.co.div.yearsNc
-  noPrev: "작년과 비교할 기록이 없어요",                                                    // 2.0 C.co.tiles.div.noPrev
-};
-const DIV_COMPARABLE = ["same", "adj", "zero"];          // 2.0 engine.DIV_COMPARABLE
+// 분할: 지금 1주 기준으로는 600 → 800원)에도 '감소'를 붙였어요. 2.0 회사 화면은 이런 회사(corp.json divSt "adj": 주식 수가 고르게
+// 바뀌어 해마다 지금 1주 기준으로 다시 계산한 회사)의 막대를 지금 1주 기준 숫자(dps3a, 원 단위 반올림: 2.0 engine.krDivHistory)로
+// 그려요. 이 칸도 그 회사에서만, 2.0 배당 탭이 막대를 그리는 때(src/v2/company.js divKrExact 가 해마다 견주고 · cotabs.jsx DivTab
+// showDps: 이번 해 배당 > 0, 확인된 배당수익률 dyt 0~30%, 사업보고서 연도, 작년 숫자)에만 같은 숫자로 막대를 그리고, 이름표는
+// 예전 그대로 ±3% 로 그 숫자를 견줘요. 앞 해 막대를 다시 계산했으면(dpsF ≠ 1) 2.0 과 같은 자리 · 같은 줄 (barsAdj).
+// 그 밖의 회사(divSt same · zero · nc · nd · 없음, 배당 0, 작년 숫자 없음, 확인된 배당수익률 없음)는 null: 예전 그대로 dps3 로 그려요.
+// 줄은 2.0 의 승인된 문장 C.co.div.barsAdjNote 를 글자 그대로 써요 (예전 뱁새는 2.0 문구 파일을 가져오지 않아서 여기 따로 두고,
+// tests/test_oldapp_div_trend.py 가 src/copy/v2.js 와 같은지 봐요).
+export const OLD_DIV_BARS_ADJ = "주식 수가 달라지기 전인 {years}년 배당은 지금 1주 기준으로 다시 계산했어요.";   // 2.0 C.co.div.barsAdjNote ({years}: 오래된 해 먼저, '·')
 const DIV_Y_MAX = 30;                                     // 2.0 engine.DY_MAX: 30% 넘는 배당수익률은 믿지 않아요
 const finNum = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
-// data.json 에서 2.0 engine.divShareChanged 가 읽는 두 가지: 종목별 파이프라인 표시(dvLine)와, 배당 확인을 끝내지 못했거나 배당 표가
-// 맞지 않은 종목(divCheck proof.failT · proof.dataT · why.failT · raw.contra · prefOnly · dpsBad: 2.0 engine divUnsureOf 와 같아요).
-// divCheck 가 없는 파일(v19.1b 전)은 null: 2.0 도 그때는 주식 수가 바뀌었다고 말하지 않아요.
-export function divMarksOf(j) {
-  const c = j && typeof j === "object" && j.divCheck && typeof j.divCheck === "object" && !Array.isArray(j.divCheck) ? j.divCheck : null;
-  if (!c) return null;
-  const o = (k) => (c[k] && typeof c[k] === "object" && !Array.isArray(c[k]) ? c[k] : {});
-  const tick = (x) => (Array.isArray(x) ? x.filter((t) => typeof t === "string") : x && typeof x === "object" ? Object.keys(x) : []);
-  const unsure = new Set([...tick(o("proof").failT), ...tick(o("proof").dataT), ...tick(o("why").failT),
-    ...tick(o("raw").contra), ...tick(o("raw").prefOnly), ...tick(o("raw").dpsBad)]);
-  const line = new Map();
-  for (const s of Array.isArray(j.stocks) ? j.stocks : []) if (s && typeof s.t === "string" && typeof s.dvLine === "number") line.set(s.t, s.dvLine);
-  return { line, unsure };
-}
-// c: corp.json 회사 하나. marks: divMarksOf(같은 발행의 data.json) 또는 null (아직 못 받음 · 다른 발행 · 실패: 그때는 yearsNc 줄만 빠져요).
-// → { cmp, trend, bars, line, needMarks }
-//   cmp: 2.0 이 해마다 견주는 회사 (막대 · 이름표가 있는 경우) · trend: "up" | "down" | "same" | null (증가 · 감소 · 유지)
-//   bars: [{ year, v }] (오래된 해 먼저, 지금 1주 기준 원) 또는 null · line: { kind: "barsAdj" | "yearsNc" | "noPrev", text } 또는 null
-//   needMarks: yearsNc 줄이 맞는지 data.json 없이는 알 수 없는 회사 (그 줄을 빼고 console 에 남겨요: corp.jsx)
-export function krDivBars(c, marks = null) {
-  const out = { cmp: false, trend: null, bars: null, line: null, needMarks: false };
-  const dps = finNum(c && c.dps);
-  if (dps == null || dps === 0) return out;               // 2.0: 자료가 없어요 · 배당이 없어요 (견주지 않아요)
-  const fy = finNum(c.fy);
-  const a = Array.isArray(c.dps3a) ? [0, 1, 2].map((i) => finNum(c.dps3a[i])) : null;
-  const dyt = finNum(c.dyt);
-  const now = dyt != null && dyt >= 0 && dyt <= DIV_Y_MAX && a && a[0] != null && a[0] > 0 ? a[0] : null;   // 2.0 engine.krDivState
-  const shown = fy != null && now != null;                // 2.0: 확인된 배당수익률이 보여요 (yieldPct)
-  const st = typeof c.divSt === "string" ? c.divSt : null;
-  const d3 = DIV_COMPARABLE.includes(st) && a ? a.map((x) => (x == null ? null : Math.round(x))) : null;
-  if (!d3 || !(d3[0] > 0)) {                              // 2.0: 배당을 줘요 (해마다 견주지 않아요)
-    if (st !== "nc" || !shown) return out;
-    if (!marks) return { ...out, needMarks: true };
-    const ln = marks.line.has(c.t) ? marks.line.get(c.t) : null;
-    const changed = (ln == null || ln === 1 || ln === 2) && !marks.unsure.has(c.t);   // 2.0 engine.divShareChanged
-    return changed ? { ...out, line: { kind: "yearsNc", text: OLD_DIV_LINES.yearsNc } } : out;
-  }
-  if (d3[1] == null) return shown ? { ...out, line: { kind: "noPrev", text: OLD_DIV_LINES.noPrev } } : out;   // 2.0: noPrev · na
+// c: corp.json 회사 하나 → null (예전 그대로) 또는 { d3, trend, line }
+//   d3: [이번 해, 작년, 재작년] 지금 1주 기준 원 (없는 해 null) · trend: "up" | "down" | "same" (증가 · 감소 · 유지, ±3%)
+//   line: barsAdj 줄 (다시 계산한 앞 해, 오래된 해 먼저) 또는 null
+export function krDivAdjBars(c) {
+  if (!c || c.divSt !== "adj") return null;
+  const dps = finNum(c.dps), fy = finNum(c.fy), dyt = finNum(c.dyt);
+  if (dps == null || !(dps > 0) || fy == null || dyt == null || dyt < 0 || dyt > DIV_Y_MAX) return null;
+  if (!Array.isArray(c.dps3a)) return null;
+  const d3 = [0, 1, 2].map((i) => { const x = finNum(c.dps3a[i]); return x == null ? null : Math.round(x); });
+  if (!(d3[0] > 0) || d3[1] == null) return null;          // 2.0: 배당을 줘요 · 작년과 비교할 기록이 없어요 (견주지 않아요)
   const [cur, prv] = d3;
   const trend = cur > prv * 1.03 ? "up" : cur < prv * 0.97 ? "down" : "same";
-  const years = now != null && fy != null ? [2, 1, 0].filter((i) => d3[i] != null).map((i) => ({ year: fy - i, v: d3[i] })) : [];
-  const bars = years.length >= 2 ? years : null;          // 2.0 DivTab: showDps · 두 해 이상
   const F = Array.isArray(c.dpsF) ? c.dpsF : [];
-  const adj = bars ? [2, 1].filter((i) => d3[i] != null && finNum(F[i]) != null && F[i] !== 1).map((i) => fy - i)
-    .filter((y) => bars.some((b) => b.year === y)) : [];
-  const line = adj.length ? { kind: "barsAdj", text: OLD_DIV_LINES.barsAdj.replace("{years}", adj.join("·")) } : null;
-  return { ...out, cmp: true, trend, bars, line };
+  const adj = [2, 1].filter((i) => d3[i] != null && finNum(F[i]) != null && F[i] !== 1).map((i) => fy - i);   // 2.0 adjYears
+  return { d3, trend, line: adj.length ? OLD_DIV_BARS_ADJ.replace("{years}", adj.join("·")) : null };
 }
 
 // corp.json 을 한 번만 받아요 (검색 칸의 성적표와 포트폴리오의 한국 매출성장 이름표가 같이 써요. 기업분석 탭은 따로 받아요). 받는 중이면 그 요청을 같이 기다리고,
