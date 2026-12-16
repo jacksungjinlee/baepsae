@@ -2859,7 +2859,7 @@ for `unknown`, for basis `error`, for a day the S&P 500 list was not trusted, an
 in `set`. A file without `set` (before
 #PR) is read as before: the 21 only.
 
-BHP and Rio Tinto had no 업종 group until #(this PR) (Yahoo's "Other Industrial Metals & Mining" was not in `data/industry_us.csv`;
+BHP and Rio Tinto had no 업종 group until #266 (Yahoo's "Other Industrial Metals & Mining" was not in `data/industry_us.csv`;
 Jack, 2026-11-14: keep it that way). Jack's 12-16 answers (H, the 12-16 update's question H4 "map the 5 Yahoo industries 뱁새
 doesn't know yet") map it to `metals` 철강·금속 (iron ore, copper, aluminium miners: the umbrella of 철강 + 비철금속), with "Broadcasting"
 → `media` (NXST; KSIC 60 방송업), "Mortgage Finance" → `finance` (RKT; KSIC 649) and SharkNinja (SN) → `appliance` by company in
