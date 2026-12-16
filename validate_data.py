@@ -8362,6 +8362,7 @@ def nio_chk_problems(data, comps):
             warns.append(f"필수 종목이라 올해를 비우지 않음: {', '.join(rec['kept'])}")
         if set(bad) != set(marked):
             warns.append(f"기록의 비운 회사 {len(bad)} ≠ corp.json nioChk {len(marked)}")
+    na_list = []
     for t, c in sorted(marked.items()):
         ys, fy, n3 = c.get("nioChk"), c.get("fy"), c.get("nio3")
         if not (isinstance(ys, list) and ys and isinstance(fy, int) and all(isinstance(y, int) and 0 <= fy - y <= 2 for y in ys)):
@@ -8373,6 +8374,23 @@ def nio_chk_problems(data, comps):
             warns.append(f"{t} 비운 해의 nio3 가 차 있음")
         if fy in ys and (c.get("epsIn") or {}).get("b") == "o":
             warns.append(f"{t} 올해를 비웠는데 EPS 가 지배주주 순이익 (epsIn.b o)")
+        # (2026-12-16 · Jack E1) 올해를 비운 회사: 소수주주 몫(nioMin)이 작으면 회사 전체 순이익(epsIn how chk) · 아니면 EPS · PER · ROE 빈 칸
+        mm = c.get("nioMin")
+        if fy in ys and not isinstance(mm, dict):
+            warns.append(f"{t} 올해를 비웠는데 소수주주 몫(nioMin) 없음")
+        elif fy in ys and mm.get("ok") is True and (c.get("epsIn") or {}).get("how") not in ("chk", None):
+            warns.append(f"{t} 소수주주 몫이 작은데 EPS 기준이 how chk 가 아님")
+        elif fy in ys and mm.get("ok") is not True:
+            na_list.append(f"{t} {mm.get('why')} {mm.get('pct')}%")        # 앱이 까닭을 말해요 — 요약에 이름만 (날마다 같은 경고는 소음)
+            if "epsIn" in c or any(num(c.get(k)) is not None for k in ("eps", "per", "roe")):
+                warns.append(f"{t} PER·EPS·ROE 를 비웠어야 하는데 남아 있음")
+        elif "nioMin" in c and fy not in ys:
+            warns.append(f"{t} 올해를 비우지 않았는데 nioMin 이 있음")
+    if na_list:
+        head += f" · 소수주주 몫이 작다고 할 수 없어 PER·EPS·ROE 를 비운 곳 {len(na_list)} ({', '.join(na_list[:6])})"
+    for c in kr_c:
+        if "nioMin" in c and "nioChk" not in c:
+            warns.append(f"{c.get('t')} nioChk 없이 nioMin 이 있음")
     off = []
     for c in kr_c:
         n3, r, sh = c.get("nio3"), num(c.get("epsRep")), (c.get("epsIn") or {}).get("sh")

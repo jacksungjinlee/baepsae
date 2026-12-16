@@ -1,16 +1,17 @@
 # -*- coding: utf-8 -*-
-"""지배주주 순이익 검사 (2026-12-15 · fetch_data.py nio_guard) 가 비운 숫자를 앱이 어떻게 보여 주는지 고정해요. 앱은 바꾸지 않았어요:
-파이프라인이 corp.json 에 쓰는 모양 그대로 (어긋난 해의 nio3 가 빈 칸 · nioChk = 비운 해 · 올해를 비웠으면 epsIn.b "t" · how "chk").
+"""지배주주 순이익 검사 (2026-12-15 · fetch_data.py nio_guard) 가 비운 숫자를 앱이 어떻게 보여 주는지 고정해요 (Jack 2026-12-16 E1 · E2 의 줄).
+파이프라인이 corp.json 에 쓰는 모양 그대로 (어긋난 해의 nio3 가 빈 칸 · nioChk = 비운 해 · 올해를 비웠으면 nioMin = 소수주주 몫 ·
+작으면 epsIn.b "t" · how "chk", 아니면 epsIn 없이 EPS · PER · ROE 빈 칸).
 
-- 올해를 비운 회사 (블랙야크아이앤씨 꼴: 지배주주 0.9억 · 회사 전체 −56.4억): 승인된 문구 중 참인 것만 나와요.
-  · '이 회사는 지배주주 몫 순이익을 따로 공시하지 않아 …' 줄은 나오지 않아요 (how total 에만 — 이 회사는 공시했는데 다른 숫자와 맞지 않았어요)
-  · '고치는 중' 줄도 나오지 않아요 (다시 읽은 뒤의 총 순이익 회사)
-  · 배당성향: 「순이익이 없거나 적자라 배당성향을 계산하지 않았어요.」 (회사 전체 순이익이 적자 — 참이에요)
-  · 지금 가격이 가정하는 것 · 주가는 무엇으로 움직였나: 같은 기준이 없어 카드가 없어요 (지금 앱의 총 순이익 회사 규칙 그대로 · 줄 없음 —
-    Jack 에게 물을 줄 초안은 PR 설명에)
-- 지난해 전 해(2년 전)만 비운 회사 (HEM파마 꼴): 주가는 무엇으로 움직였나가 「사업보고서 자료가 모자라 나눠 볼 수 없어요.」 (say-why 18 —
-  2년 전 순이익이 빈 칸일 때의 줄). 예전 값 0.0 이었을 때는 「적자인 해가 있어서 …」 였어요.
-- 예전 뱁새: 같은 회사에 줄이 없어요 (repair.js · fixnote.jsx 의 총 순이익 규칙 그대로)."""
+- 올해를 비우고 소수주주 몫이 작은 회사 (블랙야크아이앤씨 꼴: 지배주주 0.9억 · 회사 전체 −56.4억 · 비지배지분 1.6%):
+  「공시된 지배주주 순이익이 … 회사 전체 순이익으로 계산했어요.」 가 PER 자리와, 같은 기준이 없는 카드(지금 가격이 가정하는 것 · 직접 계산해
+  보기 · 주가는 무엇으로 움직였나)의 숫자 자리에 나와요. '따로 공시하지 않아' 줄 · '고치는 중' 줄은 나오지 않아요.
+  배당성향: 「순이익이 없거나 적자라 배당성향을 계산하지 않았어요.」 (회사 전체 순이익이 적자 — 참이에요)
+- 올해를 비웠는데 소수주주 몫이 작다고 할 수 없는 회사 (nioMin.ok false): 「… PER·EPS·ROE를 비워 두었어요.」 가 PER 의 "–" 와 같은
+  자리에 · 회사 전체 순이익으로 대신 계산한 숫자는 어디에도 없어요.
+- 2년 전 해만 비운 회사 (HEM파마 · 아진전자부품 꼴): 주가는 무엇으로 움직였나와 '지난 2년' 막대 자리에 「{year}년 지배주주 순이익은 공시된
+  숫자끼리 맞지 않아 비워 두었어요.」 (예전의 「사업보고서 자료가 모자라 …」 대신 — 그 해는 자료가 모자란 게 아니라 검사가 비웠어요).
+- 예전 뱁새: 한 회사 칸에서 같은 줄 (한국어 화면만 · 여러 회사 칸에는 없어요 — 총 순이익 줄 규칙 그대로)."""
 import json
 import os
 import shutil
@@ -23,7 +24,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 MODS = {"E": "src/v2/engine.js", "K": "src/v2/company.js", "CO": "src/v2/company.jsx", "CP": "src/copy/v2.js", "UI": "src/v2/ui.jsx",
-        "Y": "src/v2/y2022.js", "FX": "src/v2/fix.js", "RP": "src/repair.js", "OF": "src/fixnote.jsx"}
+        "Y": "src/v2/y2022.js", "FX": "src/v2/fix.js", "RP": "src/repair.js", "OF": "src/fixnote.jsx",
+        "CM": "src/v2/compare.jsx"}
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 TOTAL = "이 회사는 지배주주 몫 순이익을 따로 공시하지 않아, PER과 EPS를 회사 전체 순이익으로 계산했어요."
 PAY_LOSS = "순이익이 없거나 적자라 배당성향을 계산하지 않았어요."
@@ -58,7 +60,7 @@ def cleanup():
 HARNESS = (
     "const B = await import('./b.mjs'); const { renderToStaticMarkup } = await import('react-dom/server'); const { createElement: h } = await import('react');\n"
     "const fs = await import('fs');\n"
-    "const { E, K, CO, CP, UI, Y, FX, RP, OF } = B; const C2 = CP.C;\n"
+    "const { E, K, CO, CP, UI, Y, FX, RP, OF, CM } = B; const C2 = CP.C;\n"
     "console.warn = () => {}; console.info = () => {};\n"
     "const ent = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#x27;/g, \"'\").replace(/&amp;/g, '&');\n"
     "const text = (html) => ent(html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '\\n'));\n"
@@ -106,82 +108,131 @@ def test_the_lines_this_test_reads_are_the_approved_ones():
 
 
 def test_this_years_figure_blanked_shows_only_true_lines():
+    """(Jack, 2026-12-16 E1 · E3) 올해를 비우고 소수주주 몫이 작아 회사 전체 순이익으로 계산한 회사 (how chk): 그 줄 「공시된 지배주주 순이익이
+    …회사 전체 순이익으로 계산했어요.」 이 '따로 공시하지 않아' 줄 · '고치는 중' 줄 대신 나오고, 같은 기준이 없는 세 카드는 숫자 대신 그 줄로
+    남아요 (카드가 사라지지 않아요)."""
     got = run("""
       // 블랙야크아이앤씨 꼴: 올해 · 지난해 · 2년 전 지배주주 순이익을 비움 · 회사 전체 순이익은 적자 · EPS 는 회사 전체 TTM (how chk)
-      const shape = (how) => (o) => { o.nio3 = [null, null, null]; o.nioChk = [2023, 2024, 2025]; o.ni = [-56.4, 69.8, 62.1];
+      const shape = (how) => (o) => { o.nio3 = [null, null, null]; o.nioChk = [2023, 2024, 2025]; o.ni = [-56.4, 69.8, 62.1]; o.r36 = 12.5;
         o.epsIn = { ni: 99.4, b: 't', p: 'ttm', sh: 25830298, how }; o.eps = 385; o.per = 8.7; o.cash3 = [28.32, 20.93, 0]; o.roeIn = undefined;
+        if (how === 'chk') o.nioMin = { ok: true, nci: 0.9, base: 56.4, pct: 1.6, why: 'small' };
         if (how === 'total') o.epsIn.nci = true; };
       const one = (how) => { const L = LOAD('005930', (s) => { s.eps = 385; s.per = 8.7; }, shape(how)); const T = tabs(L, '005930');
-        const co = L.coByT.get('005930'), corp = L.corp;
-        return { total: count(all(T), C2.fix.total), fixing: count(all(T), C2.fix.eps.split('{date}')[0]), payLoss: count(T.div, C2.co.div.payoutLoss),
-          payWhy: K.payoutWhyOf(L.byT.get('005930'), co), dcf: ui(T.value, 'co-dcf'), decomp: ui(T.earn, 'co-decomp'),
-          gone: FX.epsBasisCardGone(L.byT.get('005930')), base: RP.epsBase(co, 0), fixFor: FX.epsFixFor(L.byT.get('005930')),
+        const more = page(L, '005930', 'value-more');
+        const co = L.coByT.get('005930'), corp = L.corp, s = L.byT.get('005930');
+        return { total: count(all(T) + more, C2.fix.total), fixing: count(all(T) + more, C2.fix.eps.split('{date}')[0]),
+          chk: count(all(T) + more, C2.fix.nioChk), chkUi: ui(all(T) + more, 'eps-chk'), na: count(all(T) + more, C2.fix.nioNa),
+          payLoss: count(T.div, C2.co.div.payoutLoss), payWhy: K.payoutWhyOf(s, co), kind: FX.epsLineKind(s),
+          dcf: (T.value.match(/data-ui-v2="co-dcf" data-edge="([a-z]+)"/) || [])[1] || null,
+          calc: (more.match(/data-ui-v2="co-calc"[^>]*data-edge="([a-z]+)"/) || [])[1] || null,
+          decomp: (T.earn.match(/data-ui-v2="co-decomp" data-head="([a-z]+)"/) || [])[1] || null,
+          inDcf: count(T.value.split('data-ui-v2="co-dcf"')[1] || '', C2.fix.nioChk) > 0,
+          inCalc: count(more.split('data-ui-v2="co-calc"')[1] || '', C2.fix.nioChk) > 0,
+          inDecomp: count(T.earn.split('data-ui-v2="co-decomp"')[1] || '', C2.fix.nioChk) > 0,
+          gone: FX.epsBasisCardGone(s), base: RP.epsBase(co, 0), fixFor: FX.epsFixFor(s),
           old: [RP.epsTotalNeeded(corp, co), RP.epsFixNeeded(corp, co), OF.epsLineKind({ corp, cos: [co], force: true }),
-            OF.epsLineKind({ corp, cos: [co] })] }; };
+            OF.epsLineKind({ corp, cos: [co] }), OF.epsLineKind({ corp, cos: [co], many: true }),
+            text(renderToStaticMarkup(h(OF.EpsFixLine, { corp, cos: [co], force: true }))).trim(),
+            text(renderToStaticMarkup(h(OF.EpsFixLine, { corp, cos: [co], force: true, lang: 'en' }))).trim()],
+          oldState: OF.corpFixState(corp).chk.has('005930'), need: RP.epsChkNeeded(corp, co) }; };
       out = { chk: one('chk'), total: one('total') };""")
     c = got["chk"]
-    assert c["total"] == 0 and c["fixing"] == 0 and c["fixFor"] is False, c          # 참이 아닌 두 줄은 없어요
+    assert c["total"] == 0 and c["fixing"] == 0 and c["na"] == 0, c                  # 참이 아닌 줄은 없어요
     assert c["payLoss"] == 1 and c["payWhy"] == "loss", c                            # 회사 전체 순이익이 적자: 참이에요
-    assert c["dcf"] == 0 and c["decomp"] == 0 and c["gone"] is True and c["base"] == {"bad": True}, c   # 카드가 없어요 (줄 없음 · 지금 규칙)
-    assert c["old"] == [False, False, None, None], c                                 # 예전 뱁새도 줄이 없어요
+    assert c["kind"] == "chk" and c["gone"] is False and c["fixFor"] is True and c["base"] == {"bad": True}, c
+    # 세 카드가 숫자 대신 Jack 의 줄로 남아요 · PER 자리에도 (줄마다 eps-chk)
+    assert c["dcf"] == "basis" and c["calc"] == "basis" and c["decomp"] == "basis", c
+    assert c["inDcf"] and c["inCalc"] and c["inDecomp"] and c["chk"] >= 4 and c["chkUi"] == c["chk"], c
+    # 예전 뱁새: 한 회사 칸에서만 그 줄 (여러 회사 칸 · 영어 화면은 없어요)
+    assert c["old"][:5] == [False, False, "chk", "chk", None] and c["old"][5] == C_CHK and c["old"][6] == "", c
+    assert c["oldState"] is True and c["need"] is True
     # 대조: 지배주주 줄이 없는 회사 (how total · 소수주주 있음) 는 승인된 '따로 공시하지 않아' 줄이 나와요 — chk 와 갈리는 곳
     t = got["total"]
-    assert t["total"] >= 1 and t["old"][0] is True and t["old"][3] == "total", t
+    assert t["total"] >= 1 and t["old"][0] is True and t["old"][3] == "total" and t["chk"] == 0, t
 
 
-def test_older_year_blanked_says_the_report_data_is_short():
+def test_older_year_blanked_says_that_year_was_blanked():
+    """(Jack, 2026-12-16 E2) 2년 전 해만 검사가 비운 회사 (HEM파마 꼴): 주가는 무엇으로 움직였나가 「2023년 지배주주 순이익은 공시된 숫자끼리
+    맞지 않아 비워 두었어요.」 (예전에는 참이 아닌 「사업보고서 자료가 모자라 …」). 검사가 비우지 않은 빈 칸은 예전 줄 그대로예요."""
     got = run("""
-      // HEM파마 꼴: 2023 (2년 전) 지배주주 순이익만 비움 · 올해는 지배주주 (b o) · 지금 EPS 는 적자
-      const shape = (n2) => (o) => { o.nio3 = [-238.4, -76.5, n2]; o.ni = [-237.2, -76.5, -116.7]; o.r36 = 58.5;
-        o.epsIn = { ni: -134.9, b: 'o', p: 'ttm', sh: 7253247, how: 'code' }; o.eps = -1860; o.per = null; if (n2 === null) o.nioChk = [2023]; };
-      const one = (n2) => { const L = LOAD('005930', (s) => { s.eps = -1860; s.per = null; }, shape(n2)); const html = page(L, '005930', 'earn');
+      const shape = (n2, chk) => (o) => { o.nio3 = [-238.4, -76.5, n2]; o.ni = [-237.2, -76.5, -116.7]; o.r36 = 58.5;
+        o.epsIn = { ni: -134.9, b: 'o', p: 'ttm', sh: 7253247, how: 'code' }; o.eps = -1860; o.per = null; if (chk) o.nioChk = [2023]; };
+      const one = (n2, chk) => { const L = LOAD('005930', (s) => { s.eps = -1860; s.per = null; }, shape(n2, chk)); const html = page(L, '005930', 'earn');
         return { why: (html.match(/data-ui-v2="co-decomp-why" data-why="([a-z]+)"/) || [])[1] || null, report: count(html, C2.co.decomp.noReport),
-          loss: count(html, C2.co.decomp.none), d: K.decompose(L.coByT.get('005930')).why }; };
-      out = { after: one(null), before: one(0.0) };""")
-    assert got["after"] == {"why": "report", "report": 1, "loss": 0, "d": "missing"}, got
-    assert got["before"] == {"why": None, "report": 0, "loss": 1, "d": "loss"}, got
+          year: count(html, C2.fix.nioYear.replace('{year}', '2023')), loss: count(html, C2.co.decomp.none), d: K.decompose(L.coByT.get('005930')).why,
+          y: RP.nioYear(L.coByT.get('005930'), 2) }; };
+      out = { after: one(null, true), blankNoChk: one(null, false), before: one(0.0, false) };""")
+    assert got["after"] == {"why": "nio", "report": 0, "year": 1, "loss": 0, "d": "missing", "y": 2023}, got
+    assert got["blankNoChk"] == {"why": "report", "report": 1, "year": 0, "loss": 0, "d": "missing", "y": None}, got
+    assert got["before"] == {"why": None, "report": 0, "year": 0, "loss": 1, "d": "loss", "y": None}, got
 
 
-def test_the_check_line_is_off_while_its_text_is_null_and_takes_the_cards_place_once_set():
-    """(리뷰 #262 S1 준비) 올해를 비운 회사의 줄은 글자 하나가 정해요: 2.0 C.fix.nioChk · 예전 뱁새 FIX_NIO_CHK. Jack 의 문구 전에는 둘 다
-    null 이라 줄이 없고 카드가 빠져요 (위 시험 그대로). 글자가 생기면 지금 가격이 가정하는 것 · 직접 계산해 보기 · 주가 분해 카드가 숫자 대신
-    그 줄을 보여 주고 (총 순이익 줄처럼), PER 자리에도 그 줄이 나와요. 여기서는 시험용 글자를 넣어 봐요 (화면에 나가는 문구가 아니에요)."""
+def test_older_year_blanked_says_so_where_the_past_two_years_bar_was():
+    """(Jack, 2026-12-16 E2) 지금 가격이 가정하는 것의 '지난 2년' 막대가 2년 전 지배주주 순이익을 검사가 비워 빠질 때 (아진전자부품 꼴: 회사 전체
+    순이익은 이익이라 예전에는 줄이 없었어요 · HEM파마 꼴은 「2년 전 순이익이 없거나 적자라 …」 대신): 그 해를 말하는 줄."""
     got = run("""
-      const LINE = 'NIOCHK-TEST-LINE';
-      const shape = (o) => { o.nio3 = [null, null, null]; o.nioChk = [2023, 2024, 2025]; o.ni = [-56.4, 69.8, 62.1]; o.r36 = 12.5;
-        o.epsIn = { ni: 99.4, b: 't', p: 'ttm', sh: 25830298, how: 'chk' }; o.eps = 385; o.per = 8.7; o.roeIn = undefined; };
-      const one = () => { const L = LOAD('005930', (s) => { s.eps = 385; s.per = 8.7; }, shape); const s = L.byT.get('005930');
-        const co = L.coByT.get('005930'), corp = L.corp;
-        const value = page(L, '005930', 'value'), more = page(L, '005930', 'value-more'), earn = page(L, '005930', 'earn');
-        const T = tabs(L, '005930');
-        return { kind: FX.epsLineKind(s), gone: FX.epsBasisCardGone(s), fixFor: FX.epsFixFor(s),
-          dcf: (value.match(/data-ui-v2="co-dcf" data-edge="([a-z]+)"/) || [])[1] || null, calc: (more.match(/data-ui-v2="co-calc"[^>]*data-edge="([a-z]+)"/) || [])[1] || null,
-          decomp: (earn.match(/data-ui-v2="co-decomp" data-head="([a-z]+)"/) || [])[1] || null,
-          line: count(all(T) + more, LINE), chkUi: ui(all(T) + more, 'eps-chk'), total: count(all(T) + more, C2.fix.total),
-          inDcf: count(value.split('data-ui-v2="co-dcf"')[1] || '', LINE) > 0, inCalc: count(more.split('data-ui-v2="co-calc"')[1] || '', LINE) > 0,
-          inDecomp: count(earn.split('data-ui-v2="co-decomp"')[1] || '', LINE) > 0,
-          old: [OF.epsLineKind({ corp, cos: [co], force: true }), OF.epsLineKind({ corp, cos: [co] }),
-            OF.epsLineKind({ corp, cos: [co], force: true, chkLine: LINE }), OF.epsLineKind({ corp, cos: [co], chkLine: LINE }),
-            OF.epsLineKind({ corp, cos: [co], many: true, chkLine: LINE }),
-            text(renderToStaticMarkup(h(OF.EpsFixLine, { corp, cos: [co], force: true }))).trim(),
-            text(renderToStaticMarkup(h(OF.EpsFixLine, { corp, cos: [co], force: true, chkLine: LINE }))).trim(),
-            text(renderToStaticMarkup(h(OF.EpsFixLine, { corp, cos: [co], force: true, chkLine: LINE, lang: 'en' }))).trim()],
-          oldState: OF.corpFixState(corp).chk.has('005930'), need: RP.epsChkNeeded(corp, co) }; };
-      const off = one();
-      const nulls = [C2.fix.nioChk, OF.FIX_NIO_CHK];
-      C2.fix.nioChk = LINE;
-      const on = one();
-      C2.fix.nioChk = null;
-      out = { off, on, nulls };""")
-    assert got["nulls"] == [None, None]                                     # Jack 의 문구 전: 두 앱 모두 null
-    off, on = got["off"], got["on"]
-    assert off["kind"] == "eps" and off["gone"] is True and off["fixFor"] is False, off
-    assert off["dcf"] is None and off["calc"] is None and off["decomp"] is None and off["line"] == 0 and off["chkUi"] == 0, off
-    assert off["old"][:2] == [None, None] and off["old"][5] == "" and off["total"] == 0, off
-    # 글자가 생기면: 세 카드가 숫자 대신 그 줄 (총 순이익 줄은 여전히 없어요) · PER 자리에도
-    assert on["kind"] == "chk" and on["gone"] is False and on["fixFor"] is True, on
-    assert on["dcf"] == "basis" and on["calc"] == "basis" and on["decomp"] == "basis", on
-    assert on["inDcf"] and on["inCalc"] and on["inDecomp"] and on["line"] >= 4 and on["chkUi"] == on["line"] and on["total"] == 0, on
-    # 예전 뱁새: 한 회사 칸에서만 (여러 회사 칸 · 영어 화면은 없어요)
-    assert on["old"][2:5] == ["chk", "chk", None] and on["old"][6] == "NIOCHK-TEST-LINE" and on["old"][7] == "", on
-    assert on["oldState"] is True and on["need"] is True
+      // 2년 전 지배주주 순이익만 비움 (지금 가격이 가정하는 것은 계산돼요: 올해 지배주주 순이익 440,000억 · 그 회사의 주가와 주식 수)
+      const shape = (w2, chk) => (o) => { o.nio3 = [440000, 400000, null]; o.ni = [440000, 400000, w2];
+        o.epsIn = { ni: 440000, b: 'o', p: 'ttm', sh: 5969782550, how: 'code' }; if (chk) o.nioChk = [2023]; };
+      const one = (w2, chk) => { const L = LOAD('005930', () => {}, shape(w2, chk)); const html = page(L, '005930', 'value');
+        const co = L.coByT.get('005930');
+        return { nio: (html.match(/data-ui-v2="co-dcf-no-past" data-why="([a-z]+)"/) || [])[1] || null,
+          year: count(html, C2.fix.nioYear.replace('{year}', '2023')), noPast: count(html, C2.co.dcf.noPast), past: ui(html, 'co-dcf-past') }; };
+      out = { profit: one(2.3, true), loss: one(-116.7, true), lossNoChk: one(-116.7, false) };""")
+    assert got["profit"] == {"nio": "nio", "year": 1, "noPast": 0, "past": 0}, got
+    assert got["loss"] == {"nio": "nio", "year": 1, "noPast": 0, "past": 0}, got
+    assert got["lossNoChk"] == {"nio": None, "year": 0, "noPast": 1, "past": 0}, got
+
+
+def test_jacks_lines_are_in_both_apps():
+    got = run("out = [C2.fix.nioChk, OF.FIX_NIO_CHK, C2.fix.nioNa, OF.FIX_NIO_NA, C2.fix.nioYear];")
+    assert got == [C_CHK, C_CHK, C_NA, C_NA, C_YEAR]
+
+
+def test_minority_not_small_blanks_per_eps_roe_with_its_line():
+    """(Jack, 2026-12-16 E1) 올해를 비웠는데 소수주주 몫이 작다고 할 수 없는 회사 (corp.json nioMin.ok false · 파이프라인이 EPS · PER · ROE 를 비우고
+    epsIn 을 쓰지 않아요): 「…PER·EPS·ROE를 비워 두었어요.」 가 가치 탭의 PER 자리 · 같은 기준이 없는 카드에 나오고, 회사 전체 순이익 ÷ 주식 수로
+    대신 계산한 숫자(예전 파일 규칙)는 어디에도 없어요. '고치는 중' · '따로 공시하지 않아' · E1 의 계산 줄은 없어요."""
+    got = run("""
+      const shape = (o) => { o.nio3 = [null, 10, 12]; o.nioChk = [2025]; o.ni = [80.0, 70, 60]; o.r36 = 12.5; o.shm = 10;
+        o.nioMin = { ok: false, nci: 30.0, base: 80.0, pct: 37.5, why: 'big' }; delete o.epsIn; o.eps = null; o.per = null; o.roe = null; o.roeIn = undefined; };
+      const L = LOAD('005930', (s) => { s.eps = null; s.per = null; s.roe = null; }, shape); const s = L.byT.get('005930');
+      const co = L.coByT.get('005930'), corp = L.corp;
+      const T = tabs(L, '005930'), more = page(L, '005930', 'value-more');
+      out = { kind: FX.epsLineKind(s), naFor: FX.nioNaFor(s), base: RP.epsBase(co, 0), base2: RP.epsBase(co, 2), na: count(all(T) + more, C2.fix.nioNa),
+        naUi: ui(all(T) + more, 'eps-na'), perBlank: (T.value.match(/data-blank="nioNa"/g) || []).length,
+        fixing: count(all(T) + more, C2.fix.eps.split('{date}')[0]), total: count(all(T) + more, C2.fix.total), chk: count(all(T) + more, C2.fix.nioChk),
+        dcf: (T.value.match(/data-ui-v2="co-dcf" data-edge="([a-z]+)"/) || [])[1] || null,
+        decomp: (T.earn.match(/data-ui-v2="co-decomp" data-head="([a-z]+)"/) || [])[1] || null,
+        inDcf: count(T.value.split('data-ui-v2="co-dcf"')[1] || '', C2.fix.nioNa) > 0,
+        old: [RP.epsFixNeeded(corp, co), RP.nioNaNeeded(corp, co), OF.epsLineKind({ corp, cos: [co], force: true }), OF.epsLineKind({ corp, cos: [co] }),
+          OF.epsLineKind({ corp, cos: [co], many: true }), text(renderToStaticMarkup(h(OF.EpsFixLine, { corp, cos: [co] }))).trim(),
+          OF.corpFixState(corp).na.has('005930')] };""")
+    assert got["kind"] == "na" and got["naFor"] is True and got["base"] == {"bad": True} and got["base2"] == {"bad": True}, got
+    assert got["perBlank"] == 1 and got["na"] >= 3 and got["naUi"] == got["na"], got
+    assert got["fixing"] == 0 and got["total"] == 0 and got["chk"] == 0, got
+    assert got["dcf"] == "basis" and got["decomp"] == "basis" and got["inDcf"], got
+    assert got["old"] == [False, True, "na", "na", None, C_NA, True], got
+
+
+
+def test_two_stock_compare_growth_cell_says_which_line():
+    """두 종목 비교의 '지금 가격이 가정하는 것' 칸 (compare.jsx compareCells growth): 같은 기준이 없어 "–" 일 때, 올해를 비운 회사의 줄이
+    나와요 — 회사 전체 순이익으로 계산한 회사는 E1 계산 줄, PER·EPS·ROE 를 비운 회사는 비운 줄. '고치는 중' 줄은 어느 쪽에도 없어요."""
+    got = run("""
+      const chk = (o) => { o.nio3 = [null, null, null]; o.nioChk = [2023, 2024, 2025]; o.ni = [-56.4, 69.8, 62.1];
+        o.epsIn = { ni: 99.4, b: 't', p: 'ttm', sh: 25830298, how: 'chk' }; o.eps = 385; o.per = 8.7;
+        o.nioMin = { ok: true, nci: 0.9, base: 56.4, pct: 1.6, why: 'small' }; };
+      const na = (o) => { o.nio3 = [null, 10, 12]; o.nioChk = [2025]; o.ni = [80.0, 70, 60]; o.shm = 10;
+        o.nioMin = { ok: false, nci: 30.0, base: 80.0, pct: 37.5, why: 'big' }; delete o.epsIn; o.eps = null; o.per = null; o.roe = null; };
+      const cellOf = (fs_, fc) => { const L = LOAD('005930', fs_, fc); const s = L.byT.get('005930');
+        const g = CM.compareCells(s, L.coByT.get('005930'), { stocks: L.data.stocks, points: null, names: null, load: L, groups: null, row: null }).growth;
+        return { text: g.text, note: g.note, edge: g.data && g.data.edge }; };
+      out = { chk: cellOf((s) => { s.eps = 385; s.per = 8.7; }, chk), na: cellOf((s) => { s.eps = null; s.per = null; s.roe = null; }, na) };""")
+    assert got["chk"] == {"text": "–", "note": C_CHK, "edge": "basis"}, got
+    assert got["na"] == {"text": "–", "note": C_NA, "edge": "basis"}, got
+
+
+C_CHK = "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 PER·EPS·ROE는 회사 전체 순이익으로 계산했어요."
+C_NA = "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 PER·EPS·ROE를 비워 두었어요."
+C_YEAR = "{year}년 지배주주 순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요."

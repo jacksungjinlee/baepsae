@@ -399,7 +399,8 @@ REC = {"v": 1, "on": True, "co": 3, "ev3": 3, "ev1": 0, "yrs": {"sum": 6, "eps":
 
 
 def test_gate_row_reports_and_checks_the_record():
-    good = [co("478560", nio3=[None, None, None], nioChk=[2023, 2024, 2025], epsIn={"b": "t", "how": "chk", "sh": 25830298, "ni": 99.4}),
+    good = [co("478560", nio3=[None, None, None], nioChk=[2023, 2024, 2025], epsIn={"b": "t", "how": "chk", "sh": 25830298, "ni": 99.4},
+               nioMin={"ok": True, "nci": 0.9, "base": 56.4, "pct": 1.6, "why": "small"}),
             co("005930", nio3=[452068.0, 1, 1], epsRep=6000.0, epsIn={"b": "o", "sh": 5969782550, "ni": 1})]
     head, warns, det = V.nio_chk_problems({"nioChk": REC}, good)
     assert "어긋남 1" in head and "478560 2023·2024·2025" in head
@@ -424,7 +425,8 @@ def test_gate_row_reports_and_checks_the_record():
 
 def test_gate_names_new_hits_and_counts_old_ones():
     # (리뷰 #262 NIT 4) 새로 걸린 회사는 이름으로, 지난 발행본에도 걸린 회사는 수만 · 비운 채 그대로인 지난번 것은 경고하지 않아요
-    rows = [co("478560", nio3=[None, None, None], nioChk=[2023, 2024, 2025], epsIn={"b": "t", "how": "chk", "sh": 25830298, "ni": 99.4}),
+    rows = [co("478560", nio3=[None, None, None], nioChk=[2023, 2024, 2025], epsIn={"b": "t", "how": "chk", "sh": 25830298, "ni": 99.4},
+               nioMin={"ok": True, "nci": 0.9, "base": 56.4, "pct": 1.6, "why": "small"}),
             co("376270", nio3=[-238.4, -76.5, None], nioChk=[2023], epsIn={"b": "o", "sh": 7253247, "ni": -134.9})]
     rec = {**REC, "hit": ["376270", "478560"], "new": ["376270"], "old": 1, "prev": True,
            "bad": {"376270": [2023], "478560": [2023, 2024, 2025]}, "noBlank": {}, "nofy": 0}
@@ -466,3 +468,101 @@ def test_gate_row_never_fails():
     assert rep.rows[-1][1] is True and rep.rows[-1][3] is True and "오류" in rep.rows[-1][2]
     src = open(os.path.join(ROOT, "validate_data.py"), encoding="utf-8").read()
     assert "    check_nio_guard(rep, data, comps, pdata)" in src
+
+
+# ── 6. 소수주주 몫 (Jack, 2026-12-16 E1): 회사 전체 순이익으로 계산할지, PER · EPS · ROE 를 비울지 ─────────────────
+def test_minority_part_of_the_two_this_year_cases_is_small():
+    # 블랙야크아이앤씨: 2025 재무상태표 비지배지분 0.9억 ÷ 2025 회사 전체 순이익 −56.4억 = 1.6% · 2026 3분기 1.5억 ÷ 최근 4개 분기 99.4억 = 1.5%
+    b = fin_of("478560")
+    assert F.nio_minority(b, "eps") == {"ok": True, "nci": 0.9, "base": 56.4, "pct": 1.6, "why": "small"}
+    b["ttm"], b["bs2"] = {"ni": 99.4}, {"eq": 433.9, "eqo": 432.4, "nciBs": 1.5}
+    assert F.nio_minority(b, "eps") == {"ok": True, "nci": 0.9, "base": 56.4, "pct": 1.6, "why": "small"}
+    # 새론오토모티브: 비지배지분 줄이 없고 자본총계 = 지배기업 소유주지분 (2025 · 2026 3분기 모두) — 소수주주가 없어요
+    s = fin_of("075180")
+    assert s["nciBs"] is None and s["eq"] == s["eqo"] == 2449.5
+    s["ttm"], s["bs2"] = {"ni": -45.9}, {"eq": 2369.5, "eqo": 2369.5}
+    assert F.nio_minority(s, "eps") == {"ok": True, "nci": 0.0, "base": 5.2, "pct": 0.0, "why": "small"}
+
+
+def test_minority_part_takes_the_bigger_period_and_needs_both_measures():
+    f = {"ni": [100.0, 1, 1], "eq": 1000.0, "eqo": 999.0, "nciBs": 1.0}
+    assert F.nio_minority(f)["ok"] is True                                   # 1%
+    assert F.nio_minority({**f, "nciBs": 2.0})["why"] == "big"               # 정확히 2% 는 작지 않아요
+    assert F.nio_minority({**f, "nciBs": 1.94})["ok"] is True                # 0.1억 단위로 재요 (1.99 → 2.0 은 큼)
+    # 최신 분기: 그 분기 재무상태표의 비지배지분 ÷ 최근 4개 분기 순이익 — 더 큰 쪽
+    q = {**f, "ttm": {"ni": 50.0}, "bs2": {"eq": 1000.0, "eqo": 998.5}}
+    assert F.nio_minority(q) == {"ok": False, "nci": 1.5, "base": 50.0, "pct": 3.0, "why": "big"}
+    q2 = {**f, "ttm": {"ni": 50.0}, "bs2": {"eq": 1000.0}}                    # 분기 비지배지분을 모르면 사업보고서 것 (1.0 ÷ 50 = 2%)
+    assert F.nio_minority(q2)["why"] == "big"
+    # 자본총계가 순이익보다 작으면 자본총계로 (지분이 크면 이익보다 몫이 클 수 있어요)
+    assert F.nio_minority({"ni": [1000.0, 1, 1], "eq": 40.0, "eqo": 39.0})["why"] == "big"
+    # 잴 값이 없으면 작다고 보지 않아요
+    assert F.nio_minority({"ni": [100.0, 1, 1], "eq": 1000.0})["why"] == "noNci"
+    assert F.nio_minority({"ni": [None, 1, 1], "eq": 1000.0, "eqo": 1000.0})["why"] == "noNi"
+    assert F.nio_minority({"ni": [0.0, 1, 1], "eq": 1000.0, "eqo": 1000.0})["why"] == "noNi"
+    assert F.nio_minority({**f, "ttm": {"ni": 0.0}})["why"] == "noNi"
+    # 합계가 어긋난 해: 지배주주 줄과 따로인 비지배지분 순이익 줄도 2% 미만이어야
+    pl = {**f, F.NIO_EV_KEY: {"m": [-5.0, 0, 0], "e": None}}
+    assert F.nio_minority(pl, "sum")["why"] == "pl" and F.nio_minority(pl, "eps")["ok"] is True
+    assert F.nio_minority({**f, F.NIO_EV_KEY: {"m": [-1.0, 0, 0], "e": None}}, "sum+eps")["ok"] is True
+    for r in (F.nio_minority(q), F.nio_minority(pl, "sum")):
+        json.dumps(r, allow_nan=False)
+
+
+def big_case():
+    kr, fm = guard_case()
+    b = fm["478560"]
+    b["nciBs"], b["eqo"] = 30.0, 353.6                                       # 비지배지분 30억 ÷ 56.4억 = 53%
+    return kr, fm
+
+
+def test_big_minority_blanks_per_eps_roe_instead_of_using_the_whole_profit(capsys):
+    kr, fm = big_case()
+    kr[0]["roe"] = -14.7                                                     # parse_dart_list 의 예전 값 (전체 ÷ 전체)
+    rec = F.nio_guard(kr, fm, {}, must=())
+    b = fm["478560"]
+    assert b["nioNa"] is True and b["nioMin"]["ok"] is False and b["nioMin"]["why"] == "big"
+    assert rec["na"] == ["478560"] and rec["min"] == {"478560": b["nioMin"]["pct"]} and rec["nciMax"] == 0.02
+    out = capsys.readouterr().out
+    assert "회사 전체 순이익으로 계산 0 · PER·EPS·ROE 비움 1" in out and "478560 53.19%" in out
+    assert F.eps_source(b) is None and F.roe_source(b) is None
+    extra = F.fill_multiples(kr[:1], fm, {})
+    assert kr[0]["eps"] is None and kr[0]["per"] is None and kr[0]["roe"] is None
+    assert "epsIn" not in extra.get("478560", {}) and "roeIn" not in extra.get("478560", {})
+    assert "PER · EPS · ROE 를 비운 곳 1" in capsys.readouterr().out
+    corp = F.build_corp(kr, fm, "2026-12-16", extra=extra)
+    row = {c["t"]: c for c in corp["companies"]}["478560"]
+    assert row["nioMin"]["ok"] is False and row["nioChk"] == [2023, 2024, 2025] and "epsIn" not in row
+    assert row.get("eps") is None and row.get("per") is None and row.get("roe") is None
+    json.dumps(corp, allow_nan=False)
+    json.dumps(rec, allow_nan=False)
+    # 관문: 이름은 요약에만 (경고 아님) · 남은 숫자는 경고
+    head, warns, _ = V.nio_chk_problems({"nioChk": {**REC, "new": []}}, [row])
+    assert "PER·EPS·ROE 를 비운 곳 1 (478560 big" in head and warns == [], (head, warns)
+    head, warns, _ = V.nio_chk_problems({"nioChk": {**REC, "new": []}}, [{**row, "per": 8.7}])
+    assert any("비웠어야 하는데 남아 있음" in w for w in warns)
+
+
+def test_small_minority_keeps_the_whole_profit_basis_and_corp_json_carries_the_receipt():
+    kr, fm = guard_case()
+    F.nio_guard(kr, fm, {}, must=())
+    b = fm["478560"]
+    assert "nioNa" not in b and b["nioMin"] == {"ok": True, "nci": 0.9, "base": 56.4, "pct": 1.6, "why": "small"}
+    assert "nioMin" not in fm["376270"]                                      # 2년 전만 비운 회사는 재지 않아요
+    extra = F.fill_multiples(kr[:2], fm, {})
+    corp = F.build_corp(kr, fm, "2026-12-16", extra=extra)
+    rows = {c["t"]: c for c in corp["companies"]}
+    assert rows["478560"]["nioMin"]["ok"] is True and rows["478560"]["epsIn"]["how"] == "chk"
+    assert "nioMin" not in rows["376270"]
+    assert "nioMin" in F.UNITS and not V.BAD_WORD.search(F.UNITS["nioMin"])
+
+
+def test_gate_wants_the_minority_receipt_where_this_year_was_blanked():
+    rows = [co("478560", nio3=[None, None, None], nioChk=[2023, 2024, 2025], epsIn={"b": "t", "how": "chk", "sh": 25830298, "ni": 99.4})]
+    warns = V.nio_chk_problems({"nioChk": {**REC, "new": []}}, rows)[1]
+    assert any("소수주주 몫(nioMin) 없음" in w for w in warns)
+    rows2 = [co("376270", nio3=[-238.4, -76.5, None], nioChk=[2023], nioMin={"ok": True}, epsIn={"b": "o", "sh": 7253247, "ni": -134.9})]
+    warns = V.nio_chk_problems({"nioChk": {**REC, "bad": {"376270": [2023]}, "hit": ["376270"], "new": []}}, rows2)[1]
+    assert any("올해를 비우지 않았는데 nioMin" in w for w in warns)
+    warns = V.nio_chk_problems({"nioChk": {**REC, "hit": [], "bad": {}}}, [co("1", nioMin={"ok": True})])[1]
+    assert any("nioChk 없이 nioMin" in w for w in warns)

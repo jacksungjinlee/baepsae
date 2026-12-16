@@ -64,7 +64,8 @@ function fgnLine(s, k) {
 function epsBasisLine(s) {
   if (epsBasisCardGone(s) || fixNotesHidden()) return null;
   const k = epsLineKind(s);
-  return k === "total" ? C.fix.total || null : k === "chk" ? C.fix.nioChk || null : epsFixText();
+  // #262 (Jack, 2026-12-16 E1): "na" = PER · EPS · ROE blanked by the owners' profit check -> its line, never the being-fixed one
+  return k === "total" ? C.fix.total || null : k === "chk" ? C.fix.nioChk || null : k === "na" ? C.fix.nioNa || null : epsFixText();
 }
 
 // The eight cells of one stock (pure; tests). s: its data.json row (null: not in today's data, every number "–") · co: its corp.json

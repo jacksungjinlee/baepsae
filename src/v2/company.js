@@ -15,7 +15,7 @@ import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
 import { okCode } from "./routes.js";
-import { epsBase, epsNiSeries, pxAdjFull } from "../repair.js";
+import { epsBase, epsNiSeries, pxAdjFull, nioYear } from "../repair.js";
 import { SMALL_YIELD } from "./smallcfg.js";
 
 export { DCF, dcfPerShare, reverseDcf, okAssume } from "./dcf.js";
@@ -780,10 +780,13 @@ export function dpsMissingOf(s, co, r) {
 // 18 · 주가는 무엇으로 움직였나 reads 자료가 없어요 (d: decompose "missing", on the same co the card used). "price": no 3-year price
 // change (corp.json r36: the pipeline makes it only from more than 500 daily closes). "report": EPS now, the net income two years back
 // or the share count is blank. null otherwise (a price ratio that cannot be read).
+// "nio" (#262, Jack 2026-12-16 E2): the only missing input is the net income two years back, which the pipeline's owners' profit check
+// blanked (repair.js nioYear: co.fy − 2 is in corp.json nioChk) — his line says that year was blanked, not that the report lacked data.
 export function decompWhyOf(s, co, d) {
   if (!s || s.cls !== "kr" || !co || !d || d.why !== "missing" || ownLine(s, co)) return null;
   if (num(co.r36) == null) return "price";
   const b = epsBase(co, 2);
+  if (b && !b.bad && b.sharesM && num(co.eps) != null && b.ni == null && nioYear(co, 2) != null) return "nio";
   return b && !b.bad && (!b.sharesM || num(co.eps) == null || b.ni == null) ? "report" : null;
 }
 
@@ -806,9 +809,16 @@ export function dcfNoNiOf(s, co, r) {
 const noneOrLoss = (v) => v == null || v < 0;
 const wholeNi = (co, i) => (Array.isArray(co.ni) ? num(co.ni[i]) : null);
 export function dcfNoPastOf(co, r) {
-  if (!co || !r || r.g == null || pastNiGrowth(co)) return false;
+  if (!co || !r || r.g == null || pastNiGrowth(co) || dcfNoPastNioOf(co, r) != null) return false;
   const b = epsBase(co, 2);
   return !!b && !b.bad && noneOrLoss(b.ni) && noneOrLoss(wholeNi(co, 2));
+}
+// #262 (Jack, 2026-12-16 E2): the same bar is left out because the pipeline's owners' profit check blanked the net income two years
+// back on EPS's basis (repair.js nioYear) -> that year (his line instead of the one above), else null.
+export function dcfNoPastNioOf(co, r) {
+  if (!co || !r || r.g == null || pastNiGrowth(co)) return null;
+  const b = epsBase(co, 2);
+  return b && !b.bad && b.ni == null ? nioYear(co, 2) : null;
 }
 
 // 21 · a Korean payer with no 배당성향 (payout's exact rule): "loss" its net income on that basis is blank or below 0, "over" the cash
