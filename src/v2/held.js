@@ -10,7 +10,7 @@
 // The daily check (rules.js heldQty), the portfolio values (pf.js, track.js) and the store's own check that no sale takes
 // a holding below 0 (store.js) all read this module; the account server (v19.4) is meant to reuse it.
 
-import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS } from "./sdiv.js";
+import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS, VIEW_SPLITS, bonusSplits, wholeList } from "./sdiv.js";
 
 export const UNIT = 10000;                                     // 1 unit = 1/10,000 share
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -53,7 +53,8 @@ export const byAmount = (r) => !!r && r.qty == null && r.amountWon != null;
 // twice: 101 shares instead of 11). SAME_SPLIT_DAYS is the pipeline's same-event window (fetch_data.py
 // SPLIT_SAME_EVENT_DAYS, #117: 10 days), round-2 review A1. The first one met wins (the stored one). An imported row without a date counts as typed on the day the portfolio was made
 // (recs.createdAt): a split after that day applies to it, one before it does not (the user typed the new share count).
-export const VIEW_SPLITS = Symbol("data.json splits for the screens");
+// (the symbol is sdiv.js's since the 무상증자 change, Jack's answer 1 of 2026-12-16 evening: re-exported here, the same object)
+export { VIEW_SPLITS };
 const SPLIT_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const SAME_SPLIT_DAYS = 10;
 const dayNo = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
@@ -66,14 +67,20 @@ export const okSplit = (s) => !!s && typeof s === "object" && typeof s.t === "st
 // ratio 1 + x and date of a stored or data.json 주식배당) is never applied as a split: the 주식배당 adds whole shares instead (events below).
 // A stored split within SAME_DAYS days of it (an older tab stored the row as a split); a data.json row (VIEW_SPLITS) only on its very day
 // (#256 review N2: data.json's 주식배당 rows never reach VIEW_SPLITS, lots.js dataSdivs, so a real split a few days off still applies).
+// 무상증자 (Jack, 2026-12-16 evening, answer 1: "Every 무상증자 counts whole new shares, event by event, each portfolio on its own"): a
+// split that sdiv.js bonusSplits names (the same event as a data.json row marked bonus by lots.js dataSdivs, stored or not) is kept for the
+// one-per-event rule but not applied × r: it adds whole new shares instead (sdiv.js sdivAdds, events below). Stored splits are never marked,
+// so the store's own check (stored splits only) still reads it × r.
 export function splitsOf(recs) {
   const m = new Map();
   const kept = [];
   const sd = sdivList(recs);
+  const bon = bonusSplits(recs);
   const stored = recs && Array.isArray(recs.splits) ? recs.splits : [];
   for (const s of [...stored, ...(recs && Array.isArray(recs[VIEW_SPLITS]) ? recs[VIEW_SPLITS] : [])]) {
     if (!okSplit(s) || kept.some((k) => (k.t === s.t && k.date === s.date) || sameSplit(k, s)) || isSdivSplit(sd, s, stored.includes(s) ? SDIV_SAME_DAYS : 0)) continue;
     kept.push(s);
+    if (bon.includes(s)) continue;
     if (!m.has(s.t)) m.set(s.t, []);
     m.get(s.t).push({ date: s.date, r: s.r });
   }
@@ -163,6 +170,8 @@ function count(list) {
 // share is one more event, kind 3, on its 배당락 day and first on that day (it counts only what was held before the day): the whole new
 // shares (sdiv.js sdivAdds), at today's share basis. Its r is not a record of the user's: { t, date, ccy, sdiv: x, qty: the new shares on
 // the day's basis } (lots.js ledger: a lot with no money).
+// 무상증자 (Jack, 2026-12-16 evening, answer 1): the same, kind 3 with r.bonus true, for each 무상증자 the record set counts in whole new shares
+// (sdiv.js bonusSplits); its r is { t, date, ccy, sdiv: x (r − 1), qty, bonus: true }.
 const SDIV_H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
 const rank = (k) => (k === 3 ? -1 : k);
 function events(recs, t) {
@@ -181,14 +190,14 @@ function events(recs, t) {
   add(recs && recs.imported, 0, importedUnits);
   add(recs && recs.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 && okU(p.qty * UNIT) ? p.qty * UNIT : null));
   add(recs && recs.sales, 2, (s) => (okUnits(s.qty) ? -toUnits(s.qty) : null));
-  const sd = sdivList(recs);
+  const sd = wholeList(recs);
   for (const st of [...new Set(sd.map((e) => e.t))]) {
     if (t != null && st !== t) continue;
     const first = out.find((e) => e.t === st);
     const ccy = first && first.r && typeof first.r.ccy === "string" ? first.r.ccy : "KRW";
     for (const a of sdivAdds(recs, st, SDIV_H)) {
       if (!(a.n > 0) || !okU(Math.round(a.u))) continue;
-      out.push({ t: st, date: a.date, kind: 3, x: a.u, u: 0, r: { t: st, date: a.date, ccy, sdiv: a.x, qty: a.n } });
+      out.push({ t: st, date: a.date, kind: 3, x: a.u, u: 0, r: { t: st, date: a.date, ccy, sdiv: a.x, qty: a.n, ...(a.bonus ? { bonus: true } : {}) } });
     }
   }
   out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : rank(a.kind) - rank(b.kind)));

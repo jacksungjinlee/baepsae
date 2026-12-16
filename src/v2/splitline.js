@@ -10,10 +10,7 @@
 // filing's 1주당 배당주식수 exactly as filed (sdivText, never rounded).
 // Pure, no React and no Korean (the words are in src/copy/v2.js). Unit tests: tests/test_kr_bonus_on.py, tests/test_kr_sdiv.py (through Node).
 import { C, fill, recDate } from "./format.js";
-import { sdivReceipts } from "./sdiv.js";
-
-const isNum = (x) => typeof x === "number" && Number.isFinite(x);
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+import { sdivReceipts, bonusReceipts } from "./sdiv.js";
 
 // A ratio as the approved lines write it, exactly as the row holds it: "2", "1.5", "0.3", "1.025", "1.0644504", "0.0644504" (no
 // trailing zeros, up to RATIO_PLACES decimals). The lines say "1주가 {r}주로", "{r}주가 1주로" and "1주당 {x}주", so the number has to be
@@ -33,12 +30,8 @@ export const ratioText = (r) => {
 
 // data.json splitsKr.rows receipts of a 무상증자: [{ t, date, r }]. Rows of another kind, or not of the receipt's shape, are left out
 // (such a row reads as a split or merge, as every row did before #205).
-export function bonusRows(data) {
-  const info = data && data.splitsKr && typeof data.splitsKr === "object" && !Array.isArray(data.splitsKr) ? data.splitsKr : null;
-  const rows = info && Array.isArray(info.rows) ? info.rows : [];
-  return rows.filter((x) => Array.isArray(x) && x.length >= 4 && x[3] === "bonus" && typeof x[0] === "string" && x[0] && typeof x[1] === "string"
-    && DAY.test(x[1]) && isNum(x[2]) && x[2] > 1).map((x) => ({ t: x[0], date: x[1], r: x[2] }));
-}
+// (sdiv.js bonusReceipts, which lots.js dataSdivs reads too to mark the row: Jack's answer 1 of 2026-12-16 evening, whole new shares)
+export const bonusRows = bonusReceipts;
 
 // Is split s ({ date, r }) of stock t a 무상증자 row (a bonus receipt of the same stock, date and ratio)?
 export const isBonus = (bonus, t, s) => !!s && (bonus || []).some((b) => b.t === t && b.date === s.date && Math.abs(b.r - s.r) < 1e-9 * Math.max(1, b.r));
@@ -69,3 +62,11 @@ export function splitLine(s, t, bonus, today) {
 // ({date} = the 배당락 day, written like the split lines' date; {x} = the filing's x, sdivText). Also when the records' part came to less
 // than one share (10 shares × 0.0429778: no new share, the share count stays 10, and the line says why).
 export const sdivLine = (e, today) => fill(C.rec.sdiv, { date: recDate(e.date, today), x: sdivText(e.x) });
+
+// The line for a 무상증자 the portfolio counts in whole new shares (lots.bonusFor e: { date, r, x, part }; Jack, 2026-12-16 evening, answer 1):
+//   part   rec.bonusPart "{date} 전에 갖고 있던 주식은 무상증자로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는
+//          넣지 않았어요." ({date} = the 권리락 day, written like the split lines' date; {x} = r − 1, no trailing zeros, as the 주식배당 line:
+//          sdivText) — a part below one share of the new shares was left out
+//   else   rec.bonus, the existing line, exactly as splitLine writes it ("Where nothing was dropped, the existing 무상증자 line stays.")
+export const bonusWholeLine = (e, today) => (e.part ? fill(C.rec.bonusPart, { date: recDate(e.date, today), x: sdivText(e.x) })
+  : fill(C.rec.bonus, { date: recDate(e.date, today), x: ratioText(e.r - 1) }));

@@ -11334,7 +11334,10 @@ def scene_kr_bonus_line(R, files, width=390):
     10-15, a test row) told by its receipt in splitsKr.rows (kind "bonus") shows rec.bonus above the stock's records, word for
     word ("{date} 무상증자로 1주당 0.3주를 …"), never the split line (no "나뉘었어요"); a real split in the same file (삼성전자 2:1
     on 10-20 with a split receipt, and SK하이닉스 ×1.3 on 10-20 whose receipt is a split one) keeps rec.split. 5 shares bought
-    before the 권리락 day read as 6.5 (same won); no page errors, no sideways scroll, no 12px text."""
+    before the 권리락 day read as 6.5 (same won); no page errors, no sideways scroll, no 12px text.
+    Jack, 2026-12-16 evening, answer 1 ("Every 무상증자 counts whole new shares … Where a part of a share was dropped: 「…」"): the 5 shares
+    now get floor(5 × 0.3) = 1 whole new share, so they read 6 (same won), and the 0.5 left out gets rec.bonusPart instead of rec.bonus
+    (data-ui-v2 "rec-bonus-part"); a holding with nothing left out keeps rec.bonus (tests/test_kr_bonus_whole.py)."""
     S = f"kr bonus line {width}"
     data = v196a_files(files)
     d = data["data.json"]
@@ -11360,7 +11363,7 @@ def scene_kr_bonus_line(R, files, width=390):
         at(page, "portfolio")
         page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
         page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
-        sp = page.locator('[data-ui-v2="rec-split"]')
+        sp = page.locator('[data-ui-v2="rec-split"], [data-ui-v2="rec-bonus-part"]')
         got = [sp.nth(i).inner_text() for i in range(sp.count())]
         floor_ok(page, f"기록 시트 {t}")
         no_hscroll(page, width)
@@ -11375,13 +11378,15 @@ def scene_kr_bonus_line(R, files, width=390):
     def check():
         page.locator('[data-holding="005380"]').wait_for(state="visible")
         hy = page.locator('[data-holding="005380"]').inner_text()
-        assert "6.5주" in hy, hy                                                   # 5주 × 1.3 (넣은 돈 130만원 그대로)
+        assert "6주" in hy and "6.5주" not in hy, hy                               # 5 + floor(5 × 0.3) (넣은 돈 130만원 그대로 · Jack 12-16 저녁 답 1)
         got = line("005380")
-        assert got == [fillp(R_["bonus"], date=mdtext("2026-10-15"), x="0.3")], got
+        assert R_["bonusPart"] == ("{date} 전에 갖고 있던 주식은 무상증자로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 "
+                                   "주식 수에는 넣지 않았어요."), R_["bonusPart"]
+        assert got == [fillp(R_["bonusPart"], date=mdtext("2026-10-15"), x="0.3")], got
         assert "나뉘었어요" not in got[0] and "합쳐졌어요" not in got[0]
         assert line("005930") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="2")]
         assert line("000660") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="1.3")]   # 분할 영수증 · 같은 배율이어도 분할 줄
-    R.check(page, S, "무상증자 줄 (영수증 bonus) 은 rec.bonus 그대로 · 분할 줄은 rec.split 그대로 · 5주 → 6.5주", check)
+    R.check(page, S, "무상증자 줄 (영수증 bonus · 몫을 뺐어요) 은 rec.bonusPart 그대로 · 분할 줄은 rec.split 그대로 · 5주 → 6주", check)
     ctx.close()
     srv.shutdown()
 
