@@ -435,6 +435,37 @@ whatever the list says, and a listed company whose equity moves by more than 20%
 company's PBR is back above 0.1 for good, or if a later check finds its filing wrong. The PER warning ("PER 0.1 미만 국내
 회사") has no such list.
 
+## Known-wrong owners' profit, by name (손으로 확인한 틀린 지배주주 순이익 · `data/nio_known_wrong.csv`, since 2026-12-16)
+
+The owners' profit check (#262, `fetch_data.py` `nio_guard`, corp.json `nioChk`) blanks a year of 지배주주 순이익 (corp.json `nio3`)
+that disagrees with the same 사업보고서's other figures. Some wrong years pass it (no minority-profit line to add up, a same-sign
+error, or no 3-year evidence yet). Jack, 12-16 (answer A1): figures we know are wrong come off the screen, not just into a log. So a
+person-checked year goes on the list `data/nio_known_wrong.csv`, and the daily run treats it as a failed year: the same path,
+the same lines (this year: E1 where the minority part is under 2%, else PER·EPS·ROE blank; an older year: that year only, E2 where a
+card needs it; a company on separate statements is not blanked, as in #262).
+
+Each row: `code`, `name`, `year` (the figure's fiscal year), `field` (`nio3`, the only one for now), `shown` (the published wrong
+value, 억원, one decimal), `right` (the right value from the same filing, 억원, blank when the filing does not allow one), `cause`
+and `report` (the 사업보고서 receipt number, 14 digits). Lines starting with `#` are notes.
+
+What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after it; both inside try, so nothing here stops the publish):
+- A row is used only when today's figure for that year still equals `shown` (±0.05억). Otherwise it is skipped and named with `!!`:
+  company not in today's list, no statements, not in won, no fiscal year, year outside the report's 3, already blank, or a different
+  value (the company corrected its filing, or a newer report). An unreadable file or row is skipped the same way.
+- Listed years do not count toward the 25-company cap (`NIO_CHK_MAX`) and are blanked even in a capped run. Must-have stocks keep
+  this year, as in #262 (named as "비우지 못한 줄").
+- The list's companies with a this-year row are read again once from DART for the 3-year evidence (re-read tag `nio2`, inside
+  `DART_REDO_PER_RUN`), so E1 or the blank line is decided on the minority evidence, not on its absence.
+- Every run logs one line, e.g. `· 손으로 확인한 틀린 지배주주 순이익 (data/nio_known_wrong.csv): 목록 24줄 → 비움 22건 (E1 3 · 비움 2 · E2 17) ·
+  그중 검사가 스스로 잡은 줄 9 · 별도 재무제표라 비우지 않은 줄 2 · 비우지 못한 줄 0 · 목록에 있지만 오늘 데이터에 없는 줄 0 · 읽지 못한 줄 0`
+  (`!!` instead of `·` when any row needs a look), and data.json `nioChk.hand` keeps the names. The gate row 「지배주주 순이익 검사
+  (nioChk · 경고만)」 adds the counts and warns about skipped, unreadable or not-blanked rows. It never fails.
+
+Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Remove a row
+when the log says the check catches it by itself ("검사가 스스로 잡은 줄 … 목록에서 빼도 돼요") or names it as no longer matching
+(read the filing again first). Jack's plan: once the wider check lands, it replaces the list, and only the rows it still misses stay.
+`tests/test_nio_hand.py` reads the shipped list and the run's handling of it.
+
 ## Unit-check gate rows (공시 단위 확인)
 
 The pipeline (`fetch_data.py` `unit_guard`) blanks every number built on a Korean company's statements when they look read

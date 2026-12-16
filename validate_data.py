@@ -8362,6 +8362,19 @@ def nio_chk_problems(data, comps):
             warns.append(f"필수 종목이라 올해를 비우지 않음: {', '.join(rec['kept'])}")
         if set(bad) != set(marked):
             warns.append(f"기록의 비운 회사 {len(bad)} ≠ corp.json nioChk {len(marked)}")
+        # (2026-12-16 · Jack 12-16 저녁 답 A1) 손으로 확인한 틀린 지배주주 순이익 목록(data/nio_known_wrong.csv)의 결과 — 오늘 데이터와 맞지 않아 쓰지
+        # 않은 줄 · 읽지 못한 줄 · 비우지 못한 줄은 경고 (검사가 스스로 잡은 줄 · 별도 재무제표 줄은 요약에만: 별도 재무제표는 위 noBlank 가 경고해요)
+        hd = rec.get("hand") if isinstance(rec.get("hand"), dict) else None
+        if hd:
+            ls = lambda k: hd.get(k) if isinstance(hd.get(k), list) else []     # noqa: E731
+            head += (f" · 손 목록 {hd.get('rows', 0)}줄: 비움 {len(ls('e1')) + len(ls('na')) + len(ls('e2'))} (E1 {len(ls('e1'))} · 비움 "
+                     f"{len(ls('na'))} · E2 {len(ls('e2'))}) · 검사가 스스로 잡음 {len(ls('self'))} · 오늘 데이터와 맞지 않음 {len(ls('stale'))}")
+            if ls("stale"):
+                warns.append(f"손 목록의 줄이 오늘 데이터와 맞지 않아 쓰지 않음 {len(ls('stale'))}: {', '.join(ls('stale')[:6])}")
+            if ls("err"):
+                warns.append(f"손 목록을 읽지 못한 줄 {len(ls('err'))}")
+            if ls("left"):
+                warns.append(f"손 목록의 줄을 비우지 못함 (틀린 값이 나가요): {', '.join(ls('left')[:6])}")
     na_list = []
     for t, c in sorted(marked.items()):
         ys, fy, n3 = c.get("nioChk"), c.get("fy"), c.get("nio3")
