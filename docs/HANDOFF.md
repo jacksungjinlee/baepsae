@@ -71,6 +71,27 @@ tripped cap, a kept must-have or a blanked year still filled should ever stop th
 merge, the first DART-on run's log line 「지배주주 순이익 검사: …곳 중 어긋남 N (…)」 names every hit; check each against DART before
 trusting the blanks, and the gate row's count.
 
+**주식배당 counted in whole shares, still switched off (12c, the reader; Jack's answer 20 of the 12-15 update; branch
+`claude/kr-sdiv-on`, 2026-12-16, #256, draft; `src/v2/sdiv.js` (new) with `held.js`, `lots.js`, `store.js`, `records.js`, `app.jsx`, the
+기록 sheet and `src/copy/v2.js`, tests, docs; no gate change; no change for users until the switch-on):** 2.0 learns to count a
+published 주식배당 row like a broker, while `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON` stay False (`tests/test_kr_sdiv.py` pins them off, as
+on `main`), so no row publishes and today's screens are unchanged (real-data checks). A row of data.json splits that an `sdiv` receipt
+names is never read as a split: from its 배당락 day a holding gets floor(shares its records held before that day × x) new shares, x the
+filing's 1주당 배당주식수 exactly as filed; the part below one share is not counted; records are never rescaled; the new shares cost
+nothing (원금 stays, 평균 단가 falls, as for a 무상증자). A portfolio stores the events its records need (`deck.sdivs`). 셀트리온 100 shares
+bought in 2016 → 128, 서린바이오 038070 10 → 10, HLB 10 → 10 (`tests/test_kr_sdiv_whole.py`; all 280 seed rows read as whole shares,
+`tests/test_kr_sdiv.py`). Line 1 of answer 20 is `rec.sdiv` (approved 12-15, design chat, relayed by Jack); line 2 is shown nowhere (뱁새
+recalculates no price for a 주식배당). Review round 1 (B1 rollback text, S1–S3, N1–N7) is addressed: a taken-back 주식배당 shows no
+「주식 분할 정보가 바뀌어서 …」 line (S2), a data.json split is matched to a 주식배당 only on its own day (N2), more tests (N1).
+**Rollback:** reverting this PR alone is safe only while the switch-on is not merged (merged but not yet published: revert the
+switch-on first); once a row has published never revert it (main would read the rows
+as fractional splits with no line): fix forward, or take rows out with `out` rows (RUNBOOK '주식배당', Rollback). **Next:** the switch-on,
+branch `claude/kr-sdiv-flip` (both switches and the pin test only; category 2, two gate loosenings; questions for Jack in its body: S3
+blank price before a 주식배당, N6 two portfolios rounding down separately, the S2 wording); it merges at least one day after this is
+live (old tabs, review S1); after it, the first publish's check (280 rows: 103 simple, 177 exact) and a 셀트리온 holding from before
+2024-12-27 on the live site.
+**Say-why batch G (branch `claude/v2-saywhy-g2`, 2026-12-15, #261; `src/v2` + copy + tests + docs, Jack's approved lines of 12-15 only, no gate or pipeline change; live once merged):** answers 9 b, 9 e (to the 12-14 questions), 17, 18c and 19. (1) 가치 tile and tab: 「순자산이 마이너스라 PBR을 계산하지 않았어요.」 when there is no PBR because the equity is below zero (company.js pbrNegOf: Korean, corp.json eq below 0 and the latest 자본잠식 check below the capital, 3 pages on the 12-14 data, DART Q3 confirms all three; US, Yahoo's latest-quarter common equity qeq below 0, 46 pages). Two 부분 자본잠식 companies show no PBR and no line: 036420 콘텐트리중앙 and 284620 카이노스메드 (the pipeline makes BPS from owners' equity, negative in the latest quarter, while total equity is still positive; Jack's call whether the line applies there). Other gaps with no line: 412540, 084850, 017040, 365590 (latest quarter negative on DART, not in our data), 9 US pages with positive equity and no PBR. (2) 가치 자세히: the 업종 지도 card keeps its title with 「같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.」 when fewer than 5 other companies of the group have ROE and a PBR (company.js roePbrMapFew, no ROE cap: 32 pages). The 10 pages where 5 or more do but the map's ±100% ROE cut leaves too few (the 대한항공 group, ANET, LOGI, P, SMCI, SONY) keep no map and no line, as before: wording for them waits for Jack (#261 review B1). (3) 두 종목 비교: "–" with 「인프라펀드와 금현물은 회사가 아니라서 PER·PBR이 없어요.」 instead of 「자료가 없어요」 for a held 088980, 415640 or 04020000 only (fcur.js INFRA_GOLD; 094800 맵스리얼티 keeps 자료가 없어요). (4) The 내 기준 card's dash line leaves out rows the tiles above explain (company.jsx pageSaidRows: 191 → 39 cards; the sheet keeps its rule). 15c/15d: already as Jack asked (one line per tile; 국고채 3년's line on 홈 and 시장), no change. **Not in this PR:** 9 c (#261 review B2: of the 15 US pages with no group, 9 were classified but their group was dropped for having fewer than 5 US companies (APP, OMC, TTD, CRH, MLM, VMC, DOW, NTES, TTWO), 5 have a Yahoo industry 뱁새's table does not map (BHP, RIO, NXST, RKT, SN), only FISV has none; the app can't tell them apart without a pipeline mark), question 12 (the ETF risk line stays until Jack answers), 9 f, 15e, 18a/b, the US growth mark, #255; also the same PBR blank in 두 종목 비교 and 관심 종목 for the 49 negative-equity companies (no line there yet), and the 171 pages that lose the 업종 지도 for lack of their own numbers (138 without their own ROE, 33 more without their own PBR; no line, as before). **Next:** after the merge, check 068240 and AAL (가치 tile and tab), 011200 가치 자세히.
+
 **엘앤케이바이오 156100 2020-05-06 off the left-out list (branch `claude/kr-hold-clear-156100`, 2026-12-15, #259; Jack's yes of 12-15 to
 the 12-14 question 6; one seed line out, one line into `tools/kr_hold_seed_no.csv`, eight numbers in three tests of `tests/test_kr_hold_odd.py`, RUNBOOK; no
 app code, wording or gate change; live from the next publish once merged):** the 2020-05-06 rise in listed shares (10,778,736 → 12,205,267)
@@ -322,7 +343,7 @@ an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple f
 main's except `splitsKr.sdiv` (the decisions keep being read and kept). Jack's yes to Q1 turns on `KR_SDIV_ROWS_ON` with the line, his
 yes to Q2 `KR_SDIV_EXACT_ON`; without Q2 only simple ratios such as ×1.05 publish. Once rows have published, turning a switch off is not
 a clean undo: 2.0 has stored them in users' portfolios; each needs a `SPLIT_OVERRIDES` None line (RUNBOOK '주식배당' → Switches). A new
-split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** Jack's answers to Q1 and Q2 (asked in the 12-14 update, question 8) (a one-line PR each, plus the line for Q1).
+split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** the reader at the top of this section (#256: whole shares and the line, switches off), then the switch-on PR (`claude/kr-sdiv-flip`: both switches, on Jack's yes to question 8a and 8b of the 12-14 update, which he answered "8. Covered under 20").
 
 **1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
 RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14

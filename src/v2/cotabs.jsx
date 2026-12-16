@@ -44,7 +44,8 @@ import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.
 import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOwnCloseLine, tx, tap, useMode } from "./ui.jsx";
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
-  divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, payoutWhyOf } from "./company.js";
+  divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, payoutWhyOf,
+  roePbrMapFew } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
@@ -562,6 +563,10 @@ export function ValueTab({ load, s, store, onMore }) {
         {r.rule === "na" && C.co.tiles.pbrMissing && pbrMissingOf(s, co, r) && (
           <Note data-ui-v2="co-pbr-missing" style={head ? undefined : { marginTop: 0 }}>{C.co.tiles.pbrMissing}</Note>
         )}
+        {/* say-why 18c · 19 (Jack, 2026-12-15): no PBR because the company's equity is below zero (company.js pbrNegOf) */}
+        {r.rule === "na" && C.co.tiles.pbrNeg && pbrNegOf(s, co, r) && (
+          <Note data-ui-v2="co-pbr-neg" style={head ? undefined : { marginTop: 0 }}>{C.co.tiles.pbrNeg}</Note>
+        )}
         {!compare && r.rule !== "na" && r.rule !== "few" && <Strip s={s} group={group} />}
         {!compare && !cur && !fc && (
           <Stats>
@@ -645,6 +650,16 @@ export function ValueTab({ load, s, store, onMore }) {
 function Scatter({ s, group }) {
   const M = C.co.map;
   const m = useMemo(() => roePbrMap(s, group), [s, group]);
+  // say-why 46 (Jack, 2026-12-15, answer 9b): no map only because fewer than 5 other companies of the group have both numbers
+  // (company.js roePbrMapFew): the card keeps its title, with his line in the chart's place
+  if (!m && all(M.title, M.few) && roePbrMapFew(s, group)) {
+    return (
+      <Card data-ui-v2="co-map-few">
+        <CardHead icon="chart-scatter" tone="value" title={M.title} />
+        <Note data-ui-v2="co-map-few-line">{M.few}</Note>
+      </Card>
+    );
+  }
   if (!m || !all(M.title, M.x, M.y, M.line, M.aria)) return null;
   const W = 320, Hh = 220, P = 24;
   const xs = m.pts.map((p) => p.x), ys = m.pts.map((p) => p.y);

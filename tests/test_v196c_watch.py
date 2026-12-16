@@ -38,7 +38,7 @@ def run(body):
             # a second tab of this app: the same files in another place, so it has its own module state (what it last read or wrote)
             tab2 = os.path.join(tmp, "tab2")
             os.makedirs(tab2)
-            for m in ("store.js", "held.js", "dcf.js"):
+            for m in ("store.js", "held.js", "dcf.js", "sdiv.js"):            # sdiv.js: store.js and held.js read it (12c, 2026-12-15)
                 shutil.copy(os.path.join(ROOT, "src", "v2", m), tab2)
             f.write(f"export * as S2 from {json.dumps(os.path.join(tab2, 'store.js'))};\n")
         exe = os.path.join(ROOT, "node_modules", ".bin", "esbuild")

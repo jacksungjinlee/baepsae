@@ -36,6 +36,7 @@
 // Only the exports held.js has had since 511fd6f are imported here (tests/test_v2_split_round.py bundles today's pf.js and track.js with
 // that held.js).
 import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf, VIEW_SPLITS } from "./held.js";
+import { VIEW_SDIVS, sdivAdds } from "./sdiv.js";
 import { spNoDate } from "./fix.js";
 
 const warned = new Set();
@@ -157,6 +158,9 @@ export function heldOver(recs, t, date) {
   add(recs.imported, 1, importedUnits);
   add(recs.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 && Number.isSafeInteger(p.qty * UNIT) ? p.qty * UNIT : null));
   add(recs.sales, -1, (s) => (okUnits(s.qty) ? toUnits(s.qty) : null));
+  // 12c (sdiv.js): the whole new shares of a 주식배당 before that day are shares held over it too (100 bought, 5 from a 주식배당, 100 sold:
+  // 5 held)
+  for (const a of sdivAdds(recs, t, { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf })) if (a.n > 0 && a.date < date) x += a.u;
   return Number.isFinite(x) && x >= 0.5;
 }
 
@@ -185,7 +189,8 @@ export const spSaleOver = (recs, t, s, co, date) => spHeldDays(recs, t, s, co).s
 
 // The records of one lots.js recordSets entry as held.js reads them (a history entry with the portfolio's createdAt and splits).
 export const setRecs = (set) => (set && set.history && set.ctx
-  ? { ...set.recs, splits: set.ctx.splits, createdAt: set.ctx.createdAt, ...(set.ctx.view ? { [VIEW_SPLITS]: set.ctx.view } : {}) } : set ? set.recs : null);
+  ? { ...set.recs, splits: set.ctx.splits, createdAt: set.ctx.createdAt, ...(set.ctx.view ? { [VIEW_SPLITS]: set.ctx.view } : {}),
+    ...(set.ctx.sdivs ? { sdivs: set.ctx.sdivs } : {}), ...(set.ctx.sview ? { [VIEW_SDIVS]: set.ctx.sview } : {}) } : set ? set.recs : null);
 
 // Did this record set (one lots.js recordSets entry: the portfolio's own records of a stock, or one history entry) hold shares over a split
 // no filing confirms? ctx: the screen's todayCtx (byT: today's data.json rows · coByT: corp.json rows). A stock not in today's data is

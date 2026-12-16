@@ -42,7 +42,7 @@ export function dayShare(L, px, d1, pxDate, usd = false) {
   if (typeof pxDate !== "string" || !DATE.test(pxDate)) return { why: "pxDate" };
   let u = 0, uHeld = 0, uOn = 0, uAfter = 0, onOwn = 0;
   for (const l of open) {
-    if (l.kind === "imp") uHeld += l.u;
+    if (l.kind === "imp" || l.kind === "sdiv") uHeld += l.u;
     else if (typeof l.date !== "string" || !DATE.test(l.date)) return { why: "date" };
     else if (l.date < pxDate) uHeld += l.u;
     else if (l.date > pxDate) uAfter += l.u;

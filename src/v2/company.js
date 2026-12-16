@@ -10,6 +10,7 @@ import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, 
   krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand,
   divShareChanged, divNcYear, isPreferred, noTradeOf, BETA_SE_MAX } from "./engine.js";
 import { noStmtFor, stmtNotWonFor, unitHeldFor } from "./fix.js";
+import { fcurBlankOf, pbrZeroOf, fgnBlank } from "./fcur.js";
 import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
@@ -646,6 +647,19 @@ export function roePbrMap(s, group) {
   // co: the companies on the map for "{ind} {n}개 회사의 ROE와 PBR" (this company's other share class is the same company)
   return { pts: [...peers.map((p) => ({ ...p, mine: false })), { ...me, mine: true }], a, b, pos, n: n + 1, co: companyCount([...used, s]), range: [lo, hi] };
 }
+// say-why 46 (Jack, 2026-12-15, answer 9b): the map above is left out because fewer than VALUE_MIN OTHER companies of the group have
+// both numbers (ROE and a PBR above 0), while the company has its own ROE and PBR (without them the map is left out for another
+// reason). No |ROE| cap here (#261 review B1): a peer the map leaves out only for its scale (|ROE| above 100%) is still a company with
+// both numbers, so where 5 or more have them the line would not be true (the map is then out with no line, as before; its wording waits
+// for Jack). The map's peers are a subset of these, so the line never shows with a map. Fewer listings means fewer companies too (two
+// share classes of one company are two listings), so "비교할 회사가 5곳이 안 돼" holds. Only for a Korean or US company in an industry
+// group, never a 우선주 (no figures on its page). -> true then (co.map.few where the map would be).
+export function roePbrMapFew(s, group) {
+  if (!s || (s.cls !== "kr" && s.cls !== "us") || !hasGroup(s) || isPreferred(s)) return false;
+  if (num(s.roe) == null || !(num(s.pbr) > 0)) return false;
+  const ok = (x) => x.t !== s.t && num(x.roe) != null && num(x.pbr) > 0;
+  return (group || []).filter(ok).length < VALUE_MIN;
+}
 
 // KR only (US until v19.2), with the old DcfCard's own defaults (discount 10%, 5년 뒤 성장률 2%, the growth rate fading
 // over the 5 years to it): g is the first year's growth. Start profit: the latest 사업보고서's net income (corp.json ni[0],
@@ -739,6 +753,20 @@ const eqReadOf = (s, co) => num(co.eq) != null || num(s.bps) != null || (Array.i
   || !!(co.fl && co.fl.imp) || num(co.debt) != null || num(s.debt) != null || num(co.roe) != null || num(s.roe) != null || !!co.bpsIn || !!co.roeIn;
 export function pbrMissingOf(s, co, r) {
   return !!s && s.cls === "kr" && !!co && !!r && r.rule === "na" && !ownLine(s, co) && !s.pbrZero && !eqReadOf(s, co);
+}
+// 18c · 19 (Jack, 2026-12-15, answers 18c and 19) · the 가치 tile reads 자료가 없어요 (r: valueTile "na": no PBR) because the company's
+// equity is below zero: the pipeline makes a PBR only from an equity above 0 (fetch_data.py: KR a BPS only from equity above 0; US Yahoo's
+// P/B kept only between 0 and 100). KR: the 사업보고서's equity (corp.json eq) is below 0 AND the latest 자본잠식 check (the latest quarter's
+// equity first) found the equity below the capital (fl.imp), so a later quarter has not turned it positive (row 16's line is not true
+// here: eqReadOf). US: Yahoo's latest-quarter common stock equity (data.json qeq, the book value behind the P/B) is below 0. Not where the
+// page says why already: a Korean page's own line (ownLine; PBR 0.00), a US PBR blanked for its statements' currency, for rounding to 0.00
+// or for a foreign company's figures (fcur · pbrZero · fgn: their tiles and lines come first). Partial 자본잠식 (equity still above 0)
+// usually keeps its PBR (036420 · 284620: no PBR on the owners' basis, and no line here, since the equity is above 0).
+export function pbrNegOf(s, co, r) {
+  if (!s || !r || r.rule !== "na" || num(s.pbr) > 0) return false;
+  if (s.cls === "kr") return !!co && !ownLine(s, co) && !s.pbrZero && num(co.eq) != null && co.eq < 0 && !!(co.fl && co.fl.imp);
+  if (s.cls === "us") return !fcurBlankOf(s, "pbr") && !pbrZeroOf(s) && !fgnBlank(s, "pbr") && num(s.qeq) != null && s.qeq < 0;
+  return false;
 }
 
 // 17 · the 배당 tile reads 자료가 없어요 (r: divKr "na") because the latest 사업보고서's dividend per share is blank (data.json dps and
