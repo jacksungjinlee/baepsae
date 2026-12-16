@@ -622,6 +622,9 @@ export const C = {
       // say-why 46 (Jack, 2026-12-15, answer 9b): 이 회사는 ROE 와 PBR 이 있는데, 같은 업종의 다른 회사 중 둘 다 있는 곳이 5곳이 안 돼
       // 지도를 그리지 않을 때 (company.js roePbrMapFew; ROE 범위로 빠진 회사도 셈에 넣어요), 지도 카드 자리에 제목과 함께
       few: "같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.",     // chat (Jack, 2026-12-15, answer 9b)
+      // 12-16 (Jack, answer H): 같은 업종에서 ROE 와 PBR 이 다 있는 다른 회사 중 ROE 가 ±100% 밖인 곳이 꼭 한 곳이고, 그 한 곳까지 범위
+      // 안이었으면 5곳이 되어 지도를 그렸을 때 (company.js roePbrMapOneFar). 두 곳 이상이면 '한 곳'이 맞지 않아 줄 없음, 예전처럼
+      oneFar: "같은 업종에 숫자 차이가 너무 큰 회사가 한 곳 있어 이 지도는 그리지 않았어요.",     // chat (Jack, 2026-12-16, answer H)
     },
     calc: {
       title: "직접 계산해 보기",    // chat (2026-11-05: PR #36 「새 문구」 그대로)
