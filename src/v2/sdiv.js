@@ -74,8 +74,8 @@ export const setBonusKeep = (fn) => { keepOf = typeof fn === "function" ? fn : n
 //   BONUS_ALL   every marked 무상증자 in whole new shares, no exception (held.js reads the records this way to decide the exception);
 //   BONUS_KEEP  a Set of stocks whose 무상증자 stay × r, decided on the records before a change (records.js: a sale or a deletion is
 //               checked against the reading the portfolio had, so it can never switch that reading to make itself fit).
-export const BONUS_ALL = Symbol("every 무상증자 in whole new shares");
-export const BONUS_KEEP = Symbol("the stocks whose 무상증자 stay × r");
+export const BONUS_ALL = Symbol("every bonus issue in whole new shares");
+export const BONUS_KEEP = Symbol("the stocks whose bonus issues stay times r");
 // The 무상증자 of a record set that count in whole new shares: its splits (the stored ones, then data.json's: held.js splitsOf's order and
 // its one-per-event rule) that are the same event as a data.json split marked bonus, with r > 1, except a stock's that stay × r (above).
 // -> [{ t, date, r }] (the split objects themselves)
