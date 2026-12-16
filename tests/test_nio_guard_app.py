@@ -25,7 +25,7 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 MODS = {"E": "src/v2/engine.js", "K": "src/v2/company.js", "CO": "src/v2/company.jsx", "CP": "src/copy/v2.js", "UI": "src/v2/ui.jsx",
         "Y": "src/v2/y2022.js", "FX": "src/v2/fix.js", "RP": "src/repair.js", "OF": "src/fixnote.jsx",
-        "CM": "src/v2/compare.jsx"}
+        "CM": "src/v2/compare.jsx", "PK": "src/v2/pick.jsx", "RU": "src/v2/rules.js", "DY": "src/v2/daily.jsx", "OLD": "src/corp.jsx"}
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 TOTAL = "이 회사는 지배주주 몫 순이익을 따로 공시하지 않아, PER과 EPS를 회사 전체 순이익으로 계산했어요."
 PAY_LOSS = "순이익이 없거나 적자라 배당성향을 계산하지 않았어요."
@@ -60,8 +60,8 @@ def cleanup():
 HARNESS = (
     "const B = await import('./b.mjs'); const { renderToStaticMarkup } = await import('react-dom/server'); const { createElement: h } = await import('react');\n"
     "const fs = await import('fs');\n"
-    "const { E, K, CO, CP, UI, Y, FX, RP, OF, CM } = B; const C2 = CP.C;\n"
-    "console.warn = () => {}; console.info = () => {};\n"
+    "const { E, K, CO, CP, UI, Y, FX, RP, OF, CM, PK, RU, DY, OLD } = B; const C2 = CP.C;\n"
+    "console.warn = () => {}; console.info = () => {}; globalThis.fetch = async () => { throw new Error('offline'); };\n"
     "const ent = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#x27;/g, \"'\").replace(/&amp;/g, '&');\n"
     "const text = (html) => ent(html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '\\n'));\n"
     "const count = (html, s) => text(html).split(s).length - 1;\n"
@@ -231,6 +231,66 @@ def test_two_stock_compare_growth_cell_says_which_line():
       out = { chk: cellOf((s) => { s.eps = 385; s.per = 8.7; }, chk), na: cellOf((s) => { s.eps = null; s.per = null; s.roe = null; }, na) };""")
     assert got["chk"] == {"text": "–", "note": C_CHK, "edge": "basis"}, got
     assert got["na"] == {"text": "–", "note": C_NA, "edge": "basis"}, got
+
+
+NA_SHAPE = """
+      const naShape = (o) => { o.nio3 = [null, 10, 12]; o.nioChk = [2025]; o.ni = [80.0, 70, 60]; o.r36 = 12.5; o.shm = 10; o.cash3 = [20, 18, 15];
+        o.nioMin = { ok: false, nci: 30.0, base: 80.0, pct: 37.5, why: 'big' }; delete o.epsIn; o.eps = null; o.per = null; o.roe = null; o.roeIn = undefined; };
+      const naData = (s) => { s.eps = null; s.per = null; s.roe = null; };
+"""
+
+
+def test_blanked_case_has_no_payout_on_the_whole_profit_and_no_basis_line_beside_the_blank_per():
+    """(리뷰 S1 · N3) PER·EPS·ROE 를 비운 회사: 배당성향도 회사 전체 순이익으로 계산하지 않아요 (숫자도 이유 줄도 없어요 — 승인된 줄 중
+    배당성향을 말하는 것이 없어요 · Jack 에게 물을 것). 가치 탭의 'PER은 … 이익 …' 기준 줄도 PER "–" 옆에 없어요. 대조: 같은 회사가
+    비우지 않은 꼴이면 배당성향이 있어요."""
+    got = run(NA_SHAPE + """
+      const one = (na) => { const L = LOAD('005930', na ? naData : () => {}, (o) => { naShape(o); if (!na) { delete o.nioMin; delete o.nioChk; o.nio3 = [80.0, 70, 60]; } });
+        const s = L.byT.get('005930'), co = L.coByT.get('005930');
+        return { po: K.payout(s, co), why: K.payoutWhyOf(s, co), basis: ui(page(L, '005930', 'value'), 'co-value-basis'),
+          loss: count(page(L, '005930', 'div'), C2.co.div.payoutLoss) }; };
+      out = { na: one(true), plain: one(false) };""")
+    assert got["na"] == {"po": None, "why": None, "basis": 0, "loss": 0}, got
+    assert got["plain"]["po"] is not None, got
+
+
+def test_blanked_roe_rule_says_why_not_that_the_data_did_not_arrive():
+    """(리뷰 S2) 보유 종목의 ROE 규칙: 검사가 ROE 를 비운 회사는 「ROE 자료를 받지 못해 …」 대신 Jack 의 줄 (공시 단위 확인과 같은 방식).
+    다른 까닭으로 ROE 가 없는 회사는 예전 줄 그대로예요."""
+    got = run(NA_SHAPE + """
+      const one = (na) => { const L = LOAD('005930', naData, (o) => { naShape(o); if (!na) delete o.nioMin; });
+        const s = L.byT.get('005930'), co = L.coByT.get('005930');
+        const r = RU.evalRule({ id: 'roeFloor', check: 'checked', floor: 5, since: 2024 }, { t: '005930', cls: 'kr' }, s, co, null, null);
+        const reason = { level: 'check', code: 'missing', rule: 'roeFloor', input: 'roe', fy: r.fy, ...(r.na ? { na: true } : {}) };
+        const x = { t: '005930', cls: 'kr', rules: [{ ...r, kind: 'keep' }], reasons: [reason], unit: false, divDrops: [] };
+        const html = renderToStaticMarkup(h(DY.HoldingRules, { x, names: new Map() })) + renderToStaticMarkup(h(DY.StatusLines, { x, names: new Map(), onConfirm() {} }));
+        return { na: !!r.na, result: r.result, line: count(html, C2.fix.nioNa), missing: count(html, C2.daily.missing.split('{item}')[0] || 'zz') + count(html, '받지 못해') }; };
+      out = { na: one(true), other: one(false) };""")
+    assert got["na"] == {"na": True, "result": "missing", "line": 2, "missing": 0}, got
+    assert got["other"]["na"] is False and got["other"]["line"] == 0 and got["other"]["missing"] >= 1, got
+
+
+def test_old_app_and_pick_receipts_show_the_blank_line():
+    """(리뷰 S4) 예전 뱁새 기업분석의 투자지표: 비운 회사는 PER · ROE · 배당 칸 아래 '데이터가 없어요' 류 대신 그 줄 한 번. 종목 고르기의
+    근거(Receipts): ROE 줄이 없어도 그 줄. 주가 분해 · DcfCard 는 숫자 대신 그 줄 (2.0 과 같아요). 대조: 비우지 않은 꼴(nioMin 없음)은 그 줄이 없고 예전 칸 글이 있어요."""
+    got = run(NA_SHAPE + """
+      const one = (na) => { const L = LOAD('005930', naData, (o) => { naShape(o); if (!na) delete o.nioMin; });
+        const s = L.byT.get('005930'), co = L.coByT.get('005930');
+        const old = renderToStaticMarkup(h(OLD.CompanyView, { data: L.corp, t: '005930', heldInfo: null, onBack() {}, onOpen() {}, onCompare() {}, setExplain() {} }));
+        const rec = renderToStaticMarkup(h(PK.Receipts, { s, co, c: { total: null, scores: {} }, st: { points: {} }, load: L }));
+        return { old: count(old, OF.FIX_NIO_NA), capLoss: count(old, '적자이거나 데이터가 없어요'), capDiv: count(old, '배당이 없거나 이익 데이터가 없어요'),
+          rec: count(rec, C2.fix.nioNa) }; };
+      out = { na: one(true), other: one(false) };""")
+    assert got["na"] == {"old": 3, "capLoss": 0, "capDiv": 0, "rec": 1}, got     # 투자지표 · 주가 분해 · DcfCard 의 숫자 자리 (각 한 번)
+    assert got["other"]["old"] == 0 and got["other"]["capLoss"] == 1 and got["other"]["rec"] == 0, got
+
+
+def test_the_year_line_needs_eps_on_the_owners_basis():
+    """(리뷰 S4) nioYear: 그 해를 검사가 비웠고 nio3 가 빈 칸이어도 EPS 가 지배주주 기준(epsIn.b "o")이 아니면 null."""
+    got = run("""
+      const co = (b) => ({ t: '005930', fy: 2025, nioChk: [2023], nio3: [10, 9, null], epsIn: { b, sh: 1000000, ni: 10 } });
+      out = [RP.nioYear(co('o'), 2), RP.nioYear(co('t'), 2), RP.nioYear(co('s'), 2), RP.nioYear({ ...co('o'), nio3: [10, 9, 8] }, 2), RP.nioYear(co('o'), 1)];""")
+    assert got == [2023, None, None, None, None], got
 
 
 C_CHK = "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 PER·EPS·ROE는 회사 전체 순이익으로 계산했어요."

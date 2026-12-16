@@ -15,7 +15,7 @@ import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
 import { okCode } from "./routes.js";
-import { epsBase, epsNiSeries, pxAdjFull, nioYear } from "../repair.js";
+import { epsBase, epsNiSeries, pxAdjFull, nioYear, nioNa } from "../repair.js";
 import { SMALL_YIELD } from "./smallcfg.js";
 
 export { DCF, dcfPerShare, reverseDcf, okAssume } from "./dcf.js";
@@ -387,6 +387,9 @@ export function perMillionKr(s, co = null) {
 // cash3[0] / ni[0], basis "total": the screen keeps the PER/EPS line under it (cotabs DivTab).
 export function payout(s, co) {
   if (!s || s.cls !== "kr" || !co) return null;
+  // #262 review S1: PER · EPS · ROE blanked by the owners' profit check (repair.js nioNa) -> no payout either: never the whole
+  // company's profit in the owners' place (no line: none of the approved ones names 배당성향 — a latent case for Jack)
+  if (nioNa(co)) return null;
   if (exactData()) {
     const { e, basis, cash, ni0, fy0, pays } = payoutIn(s, co);
     if (!pays || !(cash > 0) || !(ni0 > 0) || fy0 == null) return null;
@@ -829,7 +832,7 @@ export function dcfNoPastNioOf(co, r) {
 // −69.2억, whole 13.9억 — no line); "over" needs it above 0 and below the dividends too (신세계: dividends 455.9억, whole 646억 — no
 // line; a whole-company loss is the other story — no line).
 export function payoutWhyOf(s, co) {
-  if (!s || s.cls !== "kr" || !co || !exactData() || ownLine(s, co)) return null;
+  if (!s || s.cls !== "kr" || !co || !exactData() || ownLine(s, co) || nioNa(co)) return null;   // #262 S1: no reason line either
   const po = payout(s, co);
   if (po && po.pct != null) return null;
   const { cash, ni0, fy0, pays } = payoutIn(s, co);

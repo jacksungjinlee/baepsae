@@ -1300,7 +1300,7 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
                 {dpsTrend && <span style={{ fontSize: 10, fontWeight: 800, color: dpsTrend.col, marginLeft: 5 }}>{dpsTrend.w}</span>}
               </div>
             ) : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
-            cap={payout == null ? (cur ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
+            cap={payout == null ? (cur || naC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
         </div>
         {/* #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check (nioNa): the tiles' "—" without a cap, his line here */}
         <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null || naC} style={{ marginTop: 10 }} />

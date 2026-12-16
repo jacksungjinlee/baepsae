@@ -609,7 +609,8 @@ export function ValueTab({ load, s, store, onMore }) {
             <FcurNote s={s} />
           </>
         )}
-        {!usOf(s) && !cur && valueBasis(co) && <Src data-ui-v2="co-value-basis">{valueBasis(co)}</Src>}
+        {/* #262 review N3: not beside a PER the owners' profit check blanked (naV) */}
+        {!usOf(s) && !cur && !naV && valueBasis(co) && <Src data-ui-v2="co-value-basis">{valueBasis(co)}</Src>}
         <EpsFixNote s={s} show={(epsFixFor(s) && per != null && !compare) || naV} />
         {!cur && !fc && !gAll && !cAll && <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
       </Card>

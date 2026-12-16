@@ -42,10 +42,10 @@ def test_the_evidence_is_read_from_the_same_report():
     f = fin_of("478560")
     # 블랙야크아이앤씨: 바뀐 두 줄은 그 자체로 합이 맞아요 (−0.9억 + … ) — 합계 검사로는 못 잡고, 기본주당이익(표준 코드 없는 줄)이 잡아요
     assert f["nio3"] == [0.9, 0.0, 0.0] and f["ni"] == [-56.4, 69.8, 62.1]
-    assert f["nioEv"] == {"m": [-57.3, 69.8, 62.1], "e": [-299.0, 355.0, 327.0]}
+    assert f["nioEv"] == {"m": [-57.3, 69.8, 62.1], "e": [-299.0, 355.0, 327.0], "c": [0.9, 0.0, 0.0], "b": 0.0, "x": 3}
     assert f.get("epsRep") is None                       # 코드 줄이 아니라 예전 규칙(reported_eps)은 못 읽어요 — 새 증거는 이름으로 읽어요
     h = fin_of("376270")
-    assert h["nio3"][2] == 0.0 and h["ni"][2] == -116.7 and h["nioEv"] == {"m": [1.2, 0.0, 0.0], "e": [-3389.0, -1203.0, -1938.0]}
+    assert h["nio3"][2] == 0.0 and h["ni"][2] == -116.7 and h["nioEv"] == {"m": [1.2, 0.0, 0.0], "e": [-3389.0, -1203.0, -1938.0], "c": [1.2, 0.0, 0.0], "b": 0.0, "x": 3}
     k = fin_of("120110")                                 # 코오롱인더: 신종자본증권 분배 (자본변동표) 와 함께
     assert k["hyb"]["dist3"] == [313.5, 192.4, 38.0] and k["nioEv"]["e"] == [225.0, 2616.0, 1281.0]
 
@@ -485,7 +485,8 @@ def test_minority_part_of_the_two_this_year_cases_is_small():
 
 
 def test_minority_part_takes_the_bigger_period_and_needs_both_measures():
-    f = {"ni": [100.0, 1, 1], "eq": 1000.0, "eqo": 999.0, "nciBs": 1.0}
+    ev = {"m": [1.0, 0, 0], "e": None, "c": [1.0, 0, 0], "b": 1.0, "x": 3}    # 포괄손익의 비지배지분 몫 1억 (1%) · 지난해 말 비지배지분 1억
+    f = {"ni": [100.0, 1, 1], "eq": 1000.0, "eqo": 999.0, "nciBs": 1.0, F.NIO_EV_KEY: ev}
     assert F.nio_minority(f)["ok"] is True                                   # 1%
     assert F.nio_minority({**f, "nciBs": 2.0})["why"] == "big"               # 정확히 2% 는 작지 않아요
     assert F.nio_minority({**f, "nciBs": 1.94})["ok"] is True                # 0.1억 단위로 재요 (1.99 → 2.0 은 큼)
@@ -495,18 +496,59 @@ def test_minority_part_takes_the_bigger_period_and_needs_both_measures():
     q2 = {**f, "ttm": {"ni": 50.0}, "bs2": {"eq": 1000.0}}                    # 분기 비지배지분을 모르면 사업보고서 것 (1.0 ÷ 50 = 2%)
     assert F.nio_minority(q2)["why"] == "big"
     # 자본총계가 순이익보다 작으면 자본총계로 (지분이 크면 이익보다 몫이 클 수 있어요)
-    assert F.nio_minority({"ni": [1000.0, 1, 1], "eq": 40.0, "eqo": 39.0})["why"] == "big"
-    # 잴 값이 없으면 작다고 보지 않아요
-    assert F.nio_minority({"ni": [100.0, 1, 1], "eq": 1000.0})["why"] == "noNci"
-    assert F.nio_minority({"ni": [None, 1, 1], "eq": 1000.0, "eqo": 1000.0})["why"] == "noNi"
-    assert F.nio_minority({"ni": [0.0, 1, 1], "eq": 1000.0, "eqo": 1000.0})["why"] == "noNi"
-    assert F.nio_minority({**f, "ttm": {"ni": 0.0}})["why"] == "noNi"
+    assert F.nio_minority({"ni": [1000.0, 1, 1], "eq": 40.0, "eqo": 39.0, F.NIO_EV_KEY: ev})["why"] == "big"
+    # 잴 값이 없으면 작다고 보지 않아요 (ok 가 False — why 만이 아니라)
+    for g, why in (({"ni": [100.0, 1, 1], "eq": 1000.0, F.NIO_EV_KEY: ev}, "noNci"),
+                   ({"ni": [None, 1, 1], "eq": 1000.0, "eqo": 1000.0, F.NIO_EV_KEY: ev}, "noNi"),
+                   ({"ni": [0.0, 1, 1], "eq": 1000.0, "eqo": 1000.0, F.NIO_EV_KEY: ev}, "noNi"),
+                   ({**f, "ttm": {"ni": 0.0}}, "noNi"),
+                   ({**f, "eq": 0.0, "eqo": -1.0}, "noEq")):                  # 자본총계 0: 이유는 '순이익이 없어요'가 아니에요 (리뷰 N2)
+        r = F.nio_minority(g)
+        assert r["ok"] is False and r["why"] == why, (g, r)
     # 합계가 어긋난 해: 지배주주 줄과 따로인 비지배지분 순이익 줄도 2% 미만이어야
-    pl = {**f, F.NIO_EV_KEY: {"m": [-5.0, 0, 0], "e": None}}
+    pl = {**f, F.NIO_EV_KEY: {**ev, "m": [-5.0, 0, 0]}}
     assert F.nio_minority(pl, "sum")["why"] == "pl" and F.nio_minority(pl, "eps")["ok"] is True
-    assert F.nio_minority({**f, F.NIO_EV_KEY: {"m": [-1.0, 0, 0], "e": None}}, "sum+eps")["ok"] is True
+    assert F.nio_minority({**f, F.NIO_EV_KEY: {**ev, "m": [-1.0, 0, 0]}}, "sum+eps")["ok"] is True
     for r in (F.nio_minority(q), F.nio_minority(pl, "sum")):
         json.dumps(r, allow_nan=False)
+
+
+def test_minority_that_left_during_the_year_is_not_small():
+    """(리뷰 B1) 해 중간에 소수주주가 나가면 해 말 비지배지분은 0 이지만 그해 순이익에는 그들 몫이 있어요. 실제 2025 사업보고서 세 곳
+    (합계가 맞는 회사): 지난해 말 비지배지분과 포괄손익의 비지배지분 몫이 각각 잡아요."""
+    cases = {"300720": (811.4, 69.0, 1193.6), "009160": (223.5, 20.6, 2344.6), "064240": (-21.7, -21.7, 117.8)}
+    for t, (ni0, ci0, start) in cases.items():
+        f = fin_of(t)
+        ev = f[F.NIO_EV_KEY]
+        assert f["ni"][0] == ni0 and ev["c"][0] == ci0 and ev["b"] == start and ev["x"] > 0, (t, f["ni"], ev)
+        assert abs((f.get("nciBs") or 0) + 0) < 0.1 and abs(f["eq"] - f["eqo"]) < 0.1, t   # 해 말 비지배지분은 0
+        r = F.nio_minority(f, "eps")
+        assert r["ok"] is False and r["why"] == "big", (t, r)                  # 지난해 말 비지배지분으로
+        f[F.NIO_EV_KEY] = {**ev, "b": None}
+        r = F.nio_minority(f, "eps")
+        assert r["ok"] is False and r["why"] == "ci", (t, r)                   # 그것을 몰라도 포괄손익의 비지배지분 몫으로
+        f[F.NIO_EV_KEY] = {**ev, "b": None, "c": None}
+        r = F.nio_minority(f, "eps")
+        assert r["ok"] is False and r["why"] == "noCi", (t, r)                 # 둘 다 모르면 잴 수 없어요 (소수주주 줄이 있어요)
+
+
+def test_comprehensive_income_share_decides_and_its_absence_blanks_unless_no_minority_at_all():
+    # 블랙야크아이앤씨: 포괄손익의 비지배지분 몫 0.9억 ÷ 56.4억 = 1.6% — 그대로 작아요
+    b = fin_of("478560")
+    assert F.nio_minority(b, "eps")["ok"] is True
+    b[F.NIO_EV_KEY] = {**b[F.NIO_EV_KEY], "c": [1.2, 0.0, 0.0]}               # 1.2 ÷ 56.4 = 2.1%
+    assert F.nio_minority(b, "eps")["why"] == "ci"
+    b[F.NIO_EV_KEY] = {**b[F.NIO_EV_KEY], "c": None}                         # 그 줄이 없어요 (소수주주 줄은 있어요)
+    assert F.nio_minority(b, "eps")["why"] == "noCi"
+    del b[F.NIO_EV_KEY]                                                      # 3년 증거가 없는 예전 캐시 항목 (ev1)
+    assert F.nio_minority(b, "eps")["why"] == "noCi"
+    # 새론오토모티브: 소수주주 줄이 아예 없고 지난해 말 · 올해 말 자본총계 = 지배기업 소유주지분 — 포괄손익 줄이 없어도 작아요
+    s = fin_of("075180")
+    assert s[F.NIO_EV_KEY]["c"] is None and s[F.NIO_EV_KEY]["x"] == 0 and s[F.NIO_EV_KEY]["b"] == 0.0
+    assert F.nio_minority(s, "eps")["ok"] is True
+    for ev in ({**s[F.NIO_EV_KEY], "b": None}, {**s[F.NIO_EV_KEY], "b": 0.5}, {**s[F.NIO_EV_KEY], "x": 1}):
+        r = F.nio_minority({**s, F.NIO_EV_KEY: ev}, "eps")
+        assert r["ok"] is False, (ev, r)
 
 
 def big_case():

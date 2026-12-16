@@ -60,12 +60,14 @@ comprehensive-income owners' row into the profit row; caught only where the sign
 owners/whole gaps, 28 were checked against DART (042370's download failed) and pass, except 009320, which is wrong data after all (EPS +5원
 against owners −4.6억); 한일철강 002220 2023 passes (0.0 is right: 740,696원). What users see after the first DART-on publish: 478560 PER 8.7 (EPS 385원, receipt "주당순이익 385원") with Jack's E1 line, the
 지금 가격이 가정하는 것 card holding that line instead of its numbers, and 「순이익이 없거나 적자라 배당성향을 계산하지 않았어요.」 on its 배당 tab;
-376270's 주가는 무엇으로 움직였나 reads 「2023년 지배주주 순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요.」 instead of 「적자인 해가 있어서 …」. **Jack's lines (12-16, E1–E3):** where this year is blanked, `nio_minority` measures the minority part from the same reports' balance
-sheets (minority equity ÷ the smaller of the whole profit and equity, for the 사업보고서 and for the latest quarter against the latest four
-quarters; the profit rows are the suspect ones): under 2% → PER, EPS and ROE on the whole company's profit with 「공시된 지배주주 순이익이 다른
+376270's 주가는 무엇으로 움직였나 reads 「2023년 지배주주 순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요.」 instead of 「적자인 해가 있어서 …」. **Jack's lines (12-16, E1–E3):** where this year is blanked, `nio_minority` measures the minority part from the same reports (the profit rows
+are the suspect ones), and every measure must be under 2%: minority equity at the start and end of the year and at the latest quarter, each ÷
+the smaller of the whole profit and equity, and the minority's share of comprehensive income (`nioEv` c, read by the same re-read) ÷ the
+whole profit; a missing share counts as not small unless the company has no minority rows at all and equity = owners' equity at both ends
+(review B1: a minority that leaves during the year shows 0 at year end). In practice E1 means a company with almost no minority holders → PER, EPS and ROE on the whole company's profit with 「공시된 지배주주 순이익이 다른
 재무 숫자와 맞지 않아 PER·EPS·ROE는 회사 전체 순이익으로 계산했어요.」 (`fix.nioChk`, old app `FIX_NIO_CHK`), which also stands in the three
-cards (478560 1.6%: 0.9억 ÷ 56.4억; 075180 0%: no minority interest); otherwise or unmeasurable → PER, EPS and ROE blank (`nioNa`, corp.json
-`nioMin.ok` false, no epsIn) with 「…PER·EPS·ROE를 비워 두었어요.」 (`fix.nioNa`, `FIX_NIO_NA`). A year two back blanked: 「{year}년 지배주주
+cards (478560 1.6%: 0.9억 ÷ 56.4억, its comprehensive-income share the same 0.9억; 075180: no minority rows at all); otherwise or unmeasurable → PER, EPS and ROE blank (`nioNa`, corp.json
+`nioMin.ok` false, no epsIn) with 「…PER·EPS·ROE를 비워 두었어요.」 (`fix.nioNa`, `FIX_NIO_NA`); its 배당성향 is blank too, with no line (no approved line names 배당성향: a latent case for Jack), and a held stock's ROE rule shows that line instead of 「…자료를 받지 못해…」. A year two back blanked: 「{year}년 지배주주
 순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요.」 (`fix.nioYear`) on 주가는 무엇으로 움직였나 and in place of 지금 가격이 가정하는 것's 지난 2년
 bar. Still open (category 2): whether a tripped cap, a kept must-have or a blanked year still filled should ever stop the publish (all warn
 only). **Next:** after the
