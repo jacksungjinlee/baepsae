@@ -422,7 +422,8 @@ def test_a_paying_year_whose_total_is_zero_is_never_a_cut_to_zero():
     """#249 review S1: a cut to 0 (divCutPairs case a) needs the earlier year's report total (cash3) blank or above 0. 국전 on the
     12-16 data: 10원 a share in 2024 with a 현금배당금총액 of 0 contradicts itself, so 10 → 0 is not compared (as on main: 준비 중,
     the generic line, no 배당 감소 caution). A blank total, or one above 0, still gives the cut. EG's shape (two years back 50원
-    with a total of 0) leaves pair 1 out the same way."""
+    with a total of 0) leaves pair 1 out the same way. Review round 2 (S-a): the same contradiction where last year is on today's
+    basis (case b, OCI's shape: 2,200 → 0 with a 2024 total of 0) is not compared either (engine.divPaidShares gives null)."""
     got = run("""
 const ctx = E.cautionContext([]);
 const look = (s, co) => { const A = ev(s, 2024, [], co); const c = E.cautions(s, co, ctx);
@@ -435,9 +436,13 @@ out = {
   paid: look(GUKJEON, { t: GUKJEON.t, cash3: [0, 0.5, 4.9] }),
   eg: E.divCutPairs(EG, { t: EG.t, cash3: [0, 0, 0] }),
   egPaid: E.divCutPairs(EG, { t: EG.t, cash3: [0, 0, 2.5] }),
+  // review round 2 (S-a): the same contradiction with last year on today's basis (case b): not a cut to 0 either
+  ociZero: look(OCI, { t: OCI.t, cash3: [0, 0, 20] }),
+  ociBlank: look(OCI, { t: OCI.t, cash3: [0, null, 20] }),
+  ociZeroPaid: E.divPaidShares(OCI, { t: OCI.t, cash3: [0, 0, 20] }, 0),
 };
 """.replace("WHY", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GEN", json.dumps(GENERIC, ensure_ascii=False)),
-              GUKJEON=GUKJEON, EG=EG)
+              GUKJEON=GUKJEON, EG=EG, OCI=OCI)
     z = got["zero"]
     assert z["pairs"] == [None, None] and z["A"] == ["pending", False, None, []] and z["lines"] == [0, 1]
     assert z["ran"] is False and z["drop"] == 0
@@ -447,3 +452,9 @@ out = {
         assert g["A"] == ["check", False, [10, 0], [[2025, 10, 0, None]]] and g["ran"] is True and g["drop"] == 1, (k, g)
     assert got["eg"] == [{"a": 0, "b": 0}, None]                       # pair 0 (0 → 0) as before; pair 1 not compared
     assert got["egPaid"] == [{"a": 0, "b": 0}, {"a": 50, "b": 0, "raw": True}]
+    oz = got["ociZero"]                      # OCI's shape (2,200 on today's basis, then 0) with a 2024 total of 0
+    assert got["ociZeroPaid"] is None and oz["pairs"] == [None, None] and oz["A"] == ["pending", False, None, []]
+    assert oz["lines"] == [0, 1] and oz["ran"] is False and oz["drop"] == 0
+    ob = got["ociBlank"]                     # a blank total: the cut stays, as before
+    assert ob["pairs"] == [{"a": 2200, "b": 0}, None] and ob["A"] == ["check", False, [2200, 0], [[2025, 2200, 0, None]]]
+    assert ob["ran"] is True and ob["drop"] == 1

@@ -317,8 +317,9 @@ export const divNcYear = (s, co, i) => divShareChanged(s, co) && (dps3aOf(s, co)
 // Further apart, a share count change sits between them even when the pipeline put both on today's basis with factor 1 (a
 // 주주배정 rights issue: 신한알파리츠 97.5M -> 130.5M, +34%, and 디앤디플랫폼리츠 +37% between 2024 and 2025 on the 12-16 data), and
 // a rights issue below the market price lowers what each share is worth, so a smaller dividend per share need not be a cut.
-// -> "same" (both within the band, or one of the two years paid 0: nothing to count), "apart" (both totals known, further apart
-//    than the band), or null (a year without its report figure, or a paying year without its total: cannot tell, so not compared).
+// -> "same" (both within the band, or one of the two years paid 0: nothing to count, unless the other year's total is 0 or less),
+//    "apart" (both totals known, further apart than the band), or null (a year without its report figure, or a paying year
+//    without its total: cannot tell, so not compared).
 export const DIV_SHARES_DRIFT = 0.15;      // fetch_data.py DRIFT_TOL
 const rawDps3Of = (s, co) => three(s && Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null);
 const cash3Of = (co) => three(co && Array.isArray(co.cash3) ? co.cash3 : null) || [null, null, null];
@@ -334,7 +335,13 @@ function paidCounts(s, co, i) {
 export function divPaidShares(s, co, i) {
   const r = rawDps3Of(s, co);
   if (!r || r[i] == null || r[i + 1] == null) return null;
-  if (r[i] === 0 || r[i + 1] === 0) return "same";
+  if (r[i] === 0 || r[i + 1] === 0) {
+    // #249 review round 2 (S-a): nothing to count, unless the paying year's own total is 0 or less, which contradicts its figure
+    // per share (국전's table shape): not compared, so case (b) cannot read it as a cut to 0 either (a blank total stays "same")
+    const cash = cash3Of(co);
+    const contra = (j) => r[j] > 0 && cash[j] != null && cash[j] <= 0;
+    return contra(i) || contra(i + 1) ? null : "same";
+  }
   const n = paidCounts(s, co, i);
   if (!n) return null;
   return Math.abs(n.later / n.earlier - 1) <= DIV_SHARES_DRIFT ? "same" : "apart";
@@ -402,7 +409,8 @@ export const DIV_TWO_YEARS_HOLD = new Map([["094170", 2024], ["083550", 2025]]);
 //       reported (dps3[i + 1] > 0): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0). The earlier year is the report's own
 //       figure (won per share of that year), never converted; raw: true marks it. Its 현금배당금총액 (corp.json cash3) must be
 //       blank or above 0 (#249 review S1): a paying year whose total is 0 contradicts its own figure per share (국전 on the 12-16
-//       data: 10원 a share in 2024 with a total of 0), so that pair is not compared, as divPaidShares refuses such a year.
+//       data: 10원 a share in 2024 with a total of 0), so that pair is not compared, as divPaidShares refuses such a year (in
+//       case b too, since review round 2: a year on today's basis whose total is 0 is never read as a cut to 0 there either).
 // Never a pair that includes a held year (DIV_TWO_YEARS_HOLD, above: a 주식배당 the data cannot show yet), in either case.
 // Never for a stock whose dividend table the pipeline itself doubts: a mark other than 1 · 2 (dvLine 3: the table disagrees with
 // the share counts, which is how a 차등배당 company's 소액주주 figure shows; 4: the filings lack a piece) or DIV_UNSURE (a check that

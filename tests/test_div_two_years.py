@@ -299,7 +299,7 @@ def test_every_stock_on_the_hold_list_has_its_share_count_event_in_the_seed():
     date is 31 December of its year Y (its new shares did not get Y's cash dividend), Y is that stock's newest event in the seed,
     and the engine's comment names that row by its receipt number (rcept_no)."""
     hold = run("out = [...E.DIV_TWO_YEARS_HOLD];")
-    assert hold, "the list is empty: remove the hold from engine.divTwoYears instead"
+    assert hold, "the list is empty: remove the hold from engine.divCutPairs (and DIV_TWO_YEARS_HOLD) instead"
     rows = _seed_rows()
     src = read("src/v2/engine.js")
     for code, year in hold:
