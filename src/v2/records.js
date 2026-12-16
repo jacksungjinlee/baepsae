@@ -6,8 +6,9 @@
 // Every edit returns the whole store (the caller saves it with store.writeStore, which checks it again) or a refusal
 // { ok: false, why } the screen turns into an approved line. Nothing is saved that the store's own check would refuse.
 import { recordId, deckProblem, problemText } from "./store.js";
-import { belowZero, heldUnits, UNIT, okUnits, byAmount, VIEW_SPLITS, sellAllUnits, fracHeld, fracSalesOk } from "./held.js";
+import { belowZero, heldUnits, UNIT, okUnits, byAmount, VIEW_SPLITS, sellAllUnits, fracHeld, fracSalesOk, splitDateOf } from "./held.js";
 import { ledger, splitsToStore, purchaseRate, splitSince } from "./lots.js";
+import { VIEW_SDIVS, sdivsToStore } from "./sdiv.js";
 import { validRows } from "./track.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -203,8 +204,10 @@ const badDate = (date, today) => !realDate(date) || date < DATE_FROM || date > t
 
 // Is today's close the default price of a record of t dated `date`? Not when a split (stored, or data.json's on the view copy)
 // falls between that date and today: its share basis differs (round-3 review). Then the price is required.
+// 12c: a 주식배당 (stored, or data.json's on the view copy) too: the 배당락 day's price is on another basis than the day before.
 export const closeIsDefault = (deck, t, date, today) =>
-  !splitSince([...((deck && deck.splits) || []), ...((deck && deck[VIEW_SPLITS]) || [])], t, date || today, today);
+  !splitSince([...((deck && deck.splits) || []), ...((deck && deck[VIEW_SPLITS]) || []), ...((deck && deck.sdivs) || []), ...((deck && deck[VIEW_SDIVS]) || [])],
+    t, date || today, today);
 
 // A sale of stock t (in the stock's currency; Korea whole shares unless imported by amount, or part of a share when a split left the
 // holding with one on the sale date: fracSaleOk).
@@ -310,11 +313,14 @@ export function withRecord(data, deckId, kind, rec, today) {
   // only a split this stock's records now need (records on both sides of it: lots.splitsToStore), never with every record
   const sp = splitsToStore(next, t);
   if (sp) next.splits = sp;
+  // 12c: likewise a 주식배당 a record of this stock now lies before (sdiv.js sdivsToStore), so the store counts its new shares
+  const sd = sdivsToStore(next, t, splitDateOf);
+  if (sd) next.sdivs = sd;
   const p = deckProblem(stripView(next), today);
   if (p) { console.warn("[v2] record not saved: " + problemText(next, p)); return null; }
   return { ...data, decks: data.decks.map((d) => (d && d.id === deckId ? next : d)) };
 }
-const stripView = (d) => { if (!d || !d[VIEW_SPLITS]) return d; const { [VIEW_SPLITS]: _v, ...rest } = d; return rest; };
+const stripView = (d) => { if (!d || (!d[VIEW_SPLITS] && !d[VIEW_SDIVS])) return d; const { [VIEW_SPLITS]: _v, [VIEW_SDIVS]: _s, ...rest } = d; return rest; };
 
 // ---------------- the records of one stock in one portfolio (the record sheet's list) ----------------
 // -> [{ key, kind: "imp" | "buy" | "sell" | "div", rec, list, entry (history index or null), index, date, ccy, qty, amount }]
@@ -364,7 +370,7 @@ export function withoutRecord(data, deckId, item, today) {
     if (!l) return { ok: false, why: "gone" };
     const ne = { ...e, [item.list]: l };
     if (belowZero({ imported: ne.imported ? [ne.imported] : [], purchases: ne.purchases || [], sales: ne.sales || [], splits: deck.splits,
-      [VIEW_SPLITS]: deck[VIEW_SPLITS], ...(Array.isArray(ne.counts) ? { counts: ne.counts } : {}), createdAt: deck.createdAt })) return { ok: false, why: "below" };
+      [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], ...(Array.isArray(ne.counts) ? { counts: ne.counts } : {}), createdAt: deck.createdAt })) return { ok: false, why: "below" };
     next = { ...deck, history: deck.history.map((x, j) => (j === item.entry ? ne : x)) };
   }
   const p = deckProblem(stripView(next), today);

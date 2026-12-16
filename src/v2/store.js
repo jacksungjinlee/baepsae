@@ -45,6 +45,11 @@
 //            count is refused). Not a version-2-only part (the earlier apps keep a portfolio's fields they do not know: they read
 //            the holding as before, left out of the totals; a sale only the typed count allows makes such an app set that
 //            portfolio aside, kept as a backup, as for any record it cannot read).
+//   sdivs    [{ t, date, x }] (12c; Jack, 2026-12-15, answer 20; sdiv.js): the Korean 주식배당 this portfolio's records are counted with:
+//            from the 배당락 day `date` on, a record set holds floor(the shares its records held before date × x) more whole shares of t
+//            (x = the filing's new shares per share held, 0 < x ≤ 1); records stay as typed. Stored like splits (from data.json's
+//            주식배당 rows, with the records that need one), so the store's own check counts the new shares and a sale of them is never
+//            refused. One per stock and date. A split of the same event (t, ratio 1 + x, within 10 days) is never applied as well.
 //   changes  [{ id?, at, kind, t?, nk?, reason? }] the change log of 종목 바꾸기 (v19.7a, Part A): at the date (KST), kind "add"
 //            · "remove" · "targets" (a later version's kind is kept, not shown), t / nk the stock, reason the 빼기 chip (thesis
 //            · rule · better · other), id a random id (two tabs' entries of the same day stay two). The app keeps the newest
@@ -111,6 +116,9 @@
 // the first write keeps the stored text under a backup key, so nothing is ever lost.
 import { okAssume } from "./dcf.js";
 import { okUnits, belowZero, importedUnits, UNIT, okSplit, splitsOf, splitFactor, splitDateOf, toUnits, SAME_SPLIT_DAYS } from "./held.js";
+import { okSdiv, sdivAdds } from "./sdiv.js";
+// held.js's readers for sdiv.js (12c), the same names main's held.js of 511fd6f has (tests/test_v2_split_round.py)
+const SDIV_H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
 // held.js okCount (a share count the user typed, the `counts` part above), spelled here for the same reason as fracHeld below: this file
 // is read with held.js of 511fd6f, which has none of it, and some tests copy only store.js, held.js and dcf.js (a second tab of this
 // app). tests/test_share_count_ask.py checks the two agree.
@@ -139,6 +147,7 @@ const fracHeld = (recs, t, date) => {
   add(recs.imported, 1, importedUnits);
   add(recs.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 && Number.isSafeInteger(p.qty * UNIT) ? p.qty * UNIT : null));
   add(recs.sales, -1, (s) => (okUnits(s.qty) ? toUnits(s.qty) : null));
+  for (const a of sdivAdds(recs, t, SDIV_H)) if (a.n > 0 && a.date <= date) x += a.u / fd;   // 12c: held.js fracHeld's own line
   if (!(x >= 0.5) || !Number.isFinite(x)) return false;
   return Math.abs(x - Math.round(x / UNIT) * UNIT) >= 0.5;
 };
@@ -172,7 +181,10 @@ const CCY = ["KRW", "USD"];
 const okTs = (x) => Number.isSafeInteger(x) && x > 0;                 // a time in ms (Date.now())
 
 // The version-2-only parts of a portfolio (any of them present makes the store v2).
-export const V2_DECK_PARTS = ["kind", "imported", "sales", "divs", "history", "limits", "limitsTs", "splits"];
+export const V2_DECK_PARTS = ["kind", "imported", "sales", "divs", "history", "limits", "limitsTs", "splits", "sdivs"];
+// Parts a version-1 store may carry too (an app that did not know them wrote the store as version 1 around them: splits since v19.6a,
+// sdivs since 12c, which main's code keeps as it is)
+const V1_OK_PARTS = ["splits", "sdivs"];
 export const hasV2Parts = (d) => !!(d && Array.isArray(d.decks) && d.decks.some((x) => plainObj(x) && V2_DECK_PARTS.some((k) => x[k] != null)));
 export const versionFor = (d) => (hasV2Parts(d) ? STORE_VERSION : BASE_VERSION);
 
@@ -313,17 +325,17 @@ function recordsProblem(x, today, holds, prefix = "") {
   // 2026-11-27 (Jack, answer 11): a Korean sale of part of a share, when the stored splits left the holding with that part on the sale date
   // (held.js fracHeld, read without this sale: what was held when it was made)
   const partOk = (s) => fracHeld({ imported: imp, purchases: lists.purchases || [], sales: (lists.sales || []).filter((y) => y !== s),
-    splits: x.splits, counts: x.counts, createdAt: x.createdAt }, s.t, s.date);
+    splits: x.splits, counts: x.counts, sdivs: x.sdivs, createdAt: x.createdAt }, s.t, s.date);
   for (let i = 0; i < (lists.sales || []).length; i++) { const p = saleProblem(lists.sales[i], i, today, holds, byAmountT, prefix + "sales", partOk); if (p) return p; }
   for (let i = 0; i < (lists.divs || []).length; i++) { const p = divProblem(lists.divs[i], i, today, holds, prefix + "divs"); if (p) return p; }
   const ip = idsProblem(lists, prefix);
   if (ip) return ip;
-  const low = belowZero({ imported: imp, purchases: lists.purchases || [], sales: lists.sales || [], splits: x.splits, counts: x.counts, createdAt: x.createdAt });
+  const low = belowZero({ imported: imp, purchases: lists.purchases || [], sales: lists.sales || [], splits: x.splits, counts: x.counts, sdivs: x.sdivs, createdAt: x.createdAt });
   if (low) return bad(prefix + "sales", null, low.t, `sold more than held (${low.date || "undated"})`);
   return null;
 }
 
-function historyProblem(hs, today, splits = null, createdAt = null) {
+function historyProblem(hs, today, splits = null, createdAt = null, sdivs = null) {
   if (!Array.isArray(hs)) return bad("history", null, null, "not a list");
   for (let i = 0; i < hs.length; i++) {
     const h = hs[i];
@@ -340,7 +352,7 @@ function historyProblem(hs, today, splits = null, createdAt = null) {
       if (p) return p;
       if (h.counts.some((c) => c.t !== h.t)) return bad("history", i, h.t, "a share count of another stock");
     }
-    const recs = { purchases: h.purchases || [], sales: h.sales || [], divs: h.divs || [], imported: h.imported ? [h.imported] : [], splits,
+    const recs = { purchases: h.purchases || [], sales: h.sales || [], divs: h.divs || [], imported: h.imported ? [h.imported] : [], splits, sdivs,
       ...(h.counts != null ? { counts: h.counts } : {}), createdAt };
     const p = recordsProblem(recs, today, (t) => t === h.t, `history[${i + 1}].`);
     if (p) return p;
@@ -394,6 +406,22 @@ function countsProblem(l, today, prefix = "") {
   return null;
 }
 
+// 12c: the 주식배당 a portfolio stores (see the top of this file, and sdiv.js okSdiv): a stock code, a real date not after today, and x
+// above 0 and at most 1. Like a split, it may name a stock the portfolio no longer holds. One per stock and date.
+function sdivsProblem(l, today) {
+  if (!Array.isArray(l)) return bad("sdivs", null, null, "not a list");
+  const seen = new Set();
+  for (let i = 0; i < l.length; i++) {
+    const s = l[i];
+    if (!plainObj(s) || !okStockCode(s.t) || !okSdiv(s) || !isDate(s.date) || (today && s.date > today) || Object.keys(s).some((k) => !["t", "date", "x"].includes(k))) {
+      return bad("sdivs", i, s && s.t, "not a stock dividend (code, date, new shares per share above 0 and at most 1)");
+    }
+    if (seen.has(s.t + "|" + s.date)) return bad("sdivs", i, s.t, "the same stock dividend twice");
+    seen.add(s.t + "|" + s.date);
+  }
+  return null;
+}
+
 // v19.7a: the change log (see the top of this file). A kind or reason this version does not know is a short name, kept and
 // not shown (so a later version's entry never sets a portfolio aside).
 export const CHANGES_MAX = 200;
@@ -438,6 +466,7 @@ export function deckProblem(x, today) {
   const holds = (t) => x.holdings.some((h) => h.t === t);
   if (x.splits != null) { const p = splitsProblem(x.splits, today); if (p) return p; }
   if (x.counts != null) { const p = countsProblem(x.counts, today); if (p) return p; }
+  if (x.sdivs != null) { const p = sdivsProblem(x.sdivs, today); if (p) return p; }
   if (x.kind != null && x.kind !== "imported") return bad("kind", null, null, "unknown kind");
   if (x.imported != null && x.kind !== "imported") return bad("imported", null, null, "imported rows belong to an imported portfolio only");
   if (x.kind === "imported") {
@@ -447,7 +476,7 @@ export function deckProblem(x, today) {
   }
   const rp = recordsProblem(x, today, holds);
   if (rp) return rp;
-  if (x.history != null) { const p = historyProblem(x.history, today, x.splits, x.createdAt); if (p) return p; }
+  if (x.history != null) { const p = historyProblem(x.history, today, x.splits, x.createdAt, x.sdivs); if (p) return p; }
   if (x.limits != null) {
     if (!plainObj(x.limits)) return bad("limits", null, null, "not an object");
     for (const k of Object.keys(x.limits)) {
@@ -486,7 +515,7 @@ export function checkStore(d, today) {
   for (const x of d.decks) {
     let p = deckProblem(x, today);
     if (!p && ids.has(x.id)) p = bad("id", null, null, "the same id twice");
-    if (!p && d.v === BASE_VERSION && V2_DECK_PARTS.some((k) => k !== "splits" && x[k] != null)) p = bad("version", null, null, "a version-2 part in a version-1 store");
+    if (!p && d.v === BASE_VERSION && V2_DECK_PARTS.some((k) => !V1_OK_PARTS.includes(k) && x[k] != null)) p = bad("version", null, null, "a version-2 part in a version-1 store");
     if (p) { problems.push(problemText(x, p)); continue; }
     ids.add(x.id);
     decks.push(x);
@@ -1250,6 +1279,11 @@ function unionDeck(cur, other) {
       if (i < 0) kept.push(c); else if (tsOf(c) > tsOf(kept[i])) kept[i] = c;
     }
     out.counts = kept;
+  }
+  // 12c 주식배당 (sdivs): the same, one per stock and date, the current copy's wins
+  if (Array.isArray(cur.sdivs) || Array.isArray(other.sdivs)) {
+    const cs = Array.isArray(cur.sdivs) ? cur.sdivs : [];
+    out.sdivs = [...cs, ...(Array.isArray(other.sdivs) ? other.sdivs : []).filter((s) => !cs.some((y) => plainObj(y) && plainObj(s) && y.t === s.t && y.date === s.date))];
   }
   // the same stock taken out in both copies (on another day): one entry, the current copy's
   if (Array.isArray(out.history)) {

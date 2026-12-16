@@ -10,6 +10,8 @@
 // The daily check (rules.js heldQty), the portfolio values (pf.js, track.js) and the store's own check that no sale takes
 // a holding below 0 (store.js) all read this module; the account server (v19.4) is meant to reuse it.
 
+import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS } from "./sdiv.js";
+
 export const UNIT = 10000;                                     // 1 unit = 1/10,000 share
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 
@@ -60,10 +62,16 @@ export const sameSplit = (a, b) => !!a && !!b && a.t === b.t && Math.abs(a.r - b
 export const okSplit = (s) => !!s && typeof s === "object" && typeof s.t === "string" && s.t.length > 0 && typeof s.date === "string" && SPLIT_DATE.test(s.date)
   && isNum(s.r) && s.r > 0 && s.r !== 1 && s.r <= 1000 && s.r >= 0.001;
 // The stored and data.json splits of the record set, one per (stock, date) and event: [{ t, date, r }] in the order met.
+// 12c (Jack, 2026-12-15, answer 20): a split that is the same event as one of the record set's 주식배당 (sdiv.js isSdivSplit: the stock,
+// ratio 1 + x and date of a stored or data.json 주식배당) is never applied as a split: the 주식배당 adds whole shares instead (events below).
+// A stored split within SAME_DAYS days of it (an older tab stored the row as a split); a data.json row (VIEW_SPLITS) only on its very day
+// (#256 review N2: data.json's 주식배당 rows never reach VIEW_SPLITS, lots.js dataSdivs, so a real split a few days off still applies).
 function baseSplits(recs) {
   const kept = [];
-  for (const s of [...(recs && Array.isArray(recs.splits) ? recs.splits : []), ...(recs && Array.isArray(recs[VIEW_SPLITS]) ? recs[VIEW_SPLITS] : [])]) {
-    if (!okSplit(s) || kept.some((k) => (k.t === s.t && k.date === s.date) || sameSplit(k, s))) continue;
+  const sd = sdivList(recs);
+  const stored = recs && Array.isArray(recs.splits) ? recs.splits : [];
+  for (const s of [...stored, ...(recs && Array.isArray(recs[VIEW_SPLITS]) ? recs[VIEW_SPLITS] : [])]) {
+    if (!okSplit(s) || kept.some((k) => (k.t === s.t && k.date === s.date) || sameSplit(k, s)) || isSdivSplit(sd, s, stored.includes(s) ? SDIV_SAME_DAYS : 0)) continue;
     kept.push(s);
   }
   return kept;
@@ -295,7 +303,13 @@ function count(list) {
 // The events of one record set ({ imported, purchases, sales }: a portfolio or one history entry), oldest first:
 // undated imported rows first, then by date; on one date imported, then purchases, then sales.
 // v19.6a: units at today's share basis (splits above), counted as count() says. -> [{ t, date, kind (0 imported · 1
-// purchase · 2 sale), x (exact units), u (the whole units it counts for; a sale below 0), r (the record) }]
+// purchase · 2 sale · 3 주식배당), x (exact units), u (the whole units it counts for; a sale below 0), r (the record) }]
+// 12c (Jack, 2026-12-15, answer 20, sdiv.js): each 주식배당 of the record set (recs.sdivs, recs[VIEW_SDIVS]) that gives it at least one whole
+// share is one more event, kind 3, on its 배당락 day and first on that day (it counts only what was held before the day): the whole new
+// shares (sdiv.js sdivAdds), at today's share basis. Its r is not a record of the user's: { t, date, ccy, sdiv: x, qty: the new shares on
+// the day's basis } (lots.js ledger: a lot with no money).
+const SDIV_H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
+const rank = (k) => (k === 3 ? -1 : k);
 function events(recs, t, sp = splitsOf(recs)) {
   const out = [];
   const add = (list, kind, units) => {
@@ -311,7 +325,20 @@ function events(recs, t, sp = splitsOf(recs)) {
   add(recs && recs.imported, 0, importedUnits);
   add(recs && recs.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 && okU(p.qty * UNIT) ? p.qty * UNIT : null));
   add(recs && recs.sales, 2, (s) => (okUnits(s.qty) ? -toUnits(s.qty) : null));
-  out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind - b.kind));
+  const sd = sdivList(recs);
+  const spH = sd.length ? { ...SDIV_H, splitsOf: () => sp } : SDIV_H;
+  for (const st of [...new Set(sd.map((e) => e.t))]) {
+    if (t != null && st !== t) continue;
+    const first = out.find((e) => e.t === st);
+    const ccy = first && first.r && typeof first.r.ccy === "string" ? first.r.ccy : "KRW";
+    // the 주식배당 read with the same splits as the records (sp: decide() and typedRatio read events with their own, and splitsOf here
+    // would read the typed counts again, without end)
+    for (const a of sdivAdds(recs, st, spH)) {
+      if (!(a.n > 0) || !okU(Math.round(a.u))) continue;
+      out.push({ t: st, date: a.date, kind: 3, x: a.u, u: 0, r: { t: st, date: a.date, ccy, sdiv: a.x, qty: a.n } });
+    }
+  }
+  out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : rank(a.kind) - rank(b.kind)));
   const byT = new Map();
   for (const e of out) { if (!byT.has(e.t)) byT.set(e.t, []); byT.get(e.t).push(e); }
   for (const l of byT.values()) count(l);
@@ -354,8 +381,11 @@ export function sellAllUnits(recs, t, date) {
   // A quantity that leaves 0 but takes the holding below 0 on the way (a record after `date`) is the answer only when none
   // leaves 0 without that (#184 round 2, N1); the store's check refuses it then, as main's did.
   const near = [Math.round(u / f), Math.round(open / f)];
+  // 12c (sdiv.js): what the records held on `date` itself, on its basis: a sale dated before a 주식배당 that sells all of it leaves the
+  // 주식배당 nothing to add, so today's count (with its new shares) is not the quantity then
+  const at = Math.round((heldUnits(recs, date).get(t) || 0) / f);
   let first = null;
-  for (const q0 of f === 1 ? near : near.reverse()) {
+  for (const q0 of [...(f === 1 ? near : near.reverse()), at]) {
     for (const d of [0, -1, 1, -2, 2]) {
       const q = q0 + d;
       if (!(q > 0) || tried.has(q)) continue;
@@ -390,6 +420,8 @@ export function fracHeld(recs, t, date) {
   add(recs.imported, 1, importedUnits);
   add(recs.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 && okU(p.qty * UNIT) ? p.qty * UNIT : null));
   add(recs.sales, -1, (s) => (okUnits(s.qty) ? toUnits(s.qty) : null));
+  // 12c (sdiv.js): the whole shares a 주식배당 on or before that date added (whole on their own day; a later split may part them)
+  for (const a of sdivAdds(recs, t, SDIV_H)) if (a.n > 0 && a.date <= date) x += a.u / fd;
   if (!(x >= 0.5) || !Number.isFinite(x)) return false;
   return Math.abs(x - Math.round(x / UNIT) * UNIT) >= 0.5;            // at least half a unit away from whole shares
 }

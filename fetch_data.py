@@ -2499,7 +2499,9 @@ def kr_second_source(px_date, listing, ended, now, special, universe_of, fallbac
 # 나이 상한 KR_OWN_CLOSE_MAX_DAYS (관문 파일): 그 종가 뒤 pxDate 까지 KOSPI 거래일이 이보다 많으면 싣지 않아요 (예전처럼 빠져요).
 from validate_data import KR_OWN_CLOSE_MAX_DAYS, KR_OWN_WHY, KR_OWN_DROP_KEY, kr_own_close_bad, kr_own_age, kr_px_count, KR_MIN as GATE_KR_MIN
 KR_OWN_KEYS = ("t", "nk", "ne", "cls", "s", "price", "vol", "beta", "al", "betaSE", "betaN", "cap", "val", "val20", "lo", "hi", "etf",
-               "shr", "r1", "r3", "r36", "frn", "dk", "sh", "mdd", "hit", "mom", "pxBad", "pxBadF")
+               "shr", "r1", "r3", "r36", "frn", "dk", "sh", "mdd", "hit", "mom", "pxBad", "pxBadF", "pxAdj", "pxAdjF")
+# 2026-12-08 (#182 켜는 PR): pxAdj · pxAdjF (과거 주가 병합 보정 표시 · mark_px_adj) 도 옮겨요 — 옮긴 시세 숫자는 지난 발행본이 고친 시계열로
+# 만든 것이라 그 줄도 같이 가야 해요 (krSeries.adj 의 그 종목 사건은 kr_px_adj_carry 가 옮겨요)
 KR_OWN_DROP_KO = {"none": "지난 발행본에 없음", "same": "지난 발행본도 같은 기준일 (확인 못 한 오늘 종가는 쓰지 않아요)",
                   "old": f"그 종가 뒤 거래일 {KR_OWN_CLOSE_MAX_DAYS}일 넘음", "bad": "지난 발행본의 가격 · 날짜를 읽을 수 없음",
                   "jump": "과거 주가 기록 오류 표시인데 지난 발행본의 krSeries.jump 에 없음"}
@@ -2999,6 +3001,8 @@ def kr_own_close_step(prev, full_list, conf_codes, px_src, px_date, trade_days, 
     이 단계의 어떤 오류도 발행을 멈추지 않아요 (Jack 의 규칙 · 2026-11-19 시험 실행이 여기서 멈췄어요): 크게 남기고, 아무것도 싣지 않고 (예전처럼 확인 못 한
     종목은 빠져요), 바꾼 것을 되돌리고, px_src["own"].err 에 까닭을 적어요 (관문이 경고해요). 반환: 실은 종목 수."""
     n0, jump0, hid0 = len(out), list((krs or {}).get("jump") or []), list((krs or {}).get("hidden") or [])
+    adj0 = (krs or {}).get("adj") if isinstance((krs or {}).get("adj"), dict) else None
+    fix0 = list(adj0.get("fix") or []) if adj0 is not None and isinstance(adj0.get("fix"), list) else None
     ni0 = list(no_ind) if isinstance(no_ind, list) else None
     added, unconf = [], None
     try:
@@ -3038,6 +3042,15 @@ def kr_own_close_step(prev, full_list, conf_codes, px_src, px_date, trade_days, 
             rec["ind"] = {"refill": len(refill), "krx": len(krx), "unread": len(unread)}
             no_ind.extend(t for t in refill if t not in no_ind)
         out.extend(reused + carried)
+        # 2026-12-08 (#182 켜는 PR): 옮긴 종목의 과거 주가 병합 보정 사건 (표시 pxAdj 는 KR_OWN_KEYS 로 이미 같이 왔어요)
+        cadj, amiss = kr_px_adj_carry(prev, reused + carried, px_date)
+        if cadj or amiss:
+            if fix0 is not None:
+                adj0["fix"] = fix0 + cadj
+            log(f"{'  !! ' if amiss or fix0 is None else '· '}옮겨 실은 종목의 과거 주가 병합 보정 사건 {len(cadj)}건 (krSeries.adj · pxd)"
+                + (": " + ", ".join(f"{x['t']} {x['d']}" for x in cadj[:KR_OWN_SHOW]) if cadj else "")
+                + (" · krSeries.adj 가 없어 싣지 못했어요 (관문 경고)" if cadj and fix0 is None else "")
+                + (f" · 표시는 있는데 지난 발행본에 사건이 없는 종목 {len(amiss)}: {', '.join(amiss[:KR_OWN_SHOW])} (관문 경고)" if amiss else ""))
         for c in sorted({**rjumps, **cjumps}):
             krs["jump"] = list(krs.get("jump") or []) + ({**rjumps, **cjumps})[c]
             krs["hidden"] = list(krs.get("hidden") or []) + [c]
@@ -3052,6 +3065,8 @@ def kr_own_close_step(prev, full_list, conf_codes, px_src, px_date, trade_days, 
         del out[n0:]
         if isinstance(krs, dict):
             krs["jump"], krs["hidden"] = jump0, hid0
+        if fix0 is not None:
+            adj0["fix"] = fix0
         for t in added:
             prod_map.pop(t, None)
         if ni0 is not None:
@@ -3081,6 +3096,9 @@ def kr_own_prune_series(krs, gone):
         krs["hidden"] = [c for c in krs["hidden"] if c not in gone]
     if isinstance(krs.get("jump"), list):
         krs["jump"] = [j for j in krs["jump"] if not (isinstance(j, list) and j and j[0] in gone)]
+    adj = krs.get("adj")
+    if isinstance(adj, dict) and isinstance(adj.get("fix"), list):     # 2026-12-08 (#182 켜는 PR): 옮겨 온 그 종목의 보정 사건 (kr_px_adj_carry)
+        adj["fix"] = [x for x in adj["fix"] if not (isinstance(x, dict) and x.get("t") in gone)]
 
 
 def kr_own_close_drop_all(kr, src, krs, err, drop_out=None):
@@ -3964,12 +3982,27 @@ def kr_jumps(final, raw, limit, tol=PIN_PX_TOL):
 # 움직임이 하루 가격 제한폭 안 (kr_px_repair 가 날마다 다시 봐요).
 # 키 (종목, 날짜): 날짜 = 네이버 시계열에서 새 기준이 시작되는 봉 (krSeries.jump 에 적힌 그 날). 값 (f, 시작 봉, 종류 KR_PX_ADJ_KIND, 근거):
 # 시작 봉 None = 시계열 처음부터 그 날짜 앞까지 · 날짜를 주면 그 봉부터 (네이버가 앞 봉은 이미 고쳤는데 몇 봉만 빠뜨린 경우).
-# 표에서 지우지 마세요 — 네이버가 나중에 고치면 kr_px_repair 가 'same' 으로 건너뛰어요 (두 번 곱하지 않아요).
-KR_PX_REPAIR_ON = False     # 켜면 고친 시계열로 숫자를 만들어요. 꺼 두면 무엇을 고칠지만 계산해 로그 · krSeries.adj (on false) 에 남겨요.
-#                            꺼 둔 까닭 (CLAUDE.md "Every adjusted … number says what happened and why"): 뱁새가 고친 과거 주가로 만든 숫자는 화면이
-#                            그 까닭을 한 줄로 말해야 하는데, 승인된 줄이 아직 없어요. Jack 이 줄을 승인하면 화면 PR 과 함께 켜요.
-#                            켠 뒤 다시 끄면 고친 종목(12)이 한꺼번에 krSeries.jump 로 돌아와 관문의 PX_BAD_NEW_FAIL (10) 이 발행을 막아요 —
-#                            켜는 PR 은 되돌리는 방법을 Jack 과 정해 둬요 (RUNBOOK). tests/test_kr_px_repair.py 가 꺼진 것을 지켜요.
+# 네이버가 고쳤다고 표에서 지우지 마세요 — 네이버가 나중에 고치면 kr_px_repair 가 'same' 으로 건너뛰어요 (두 번 곱하지 않아요). 표에서 빼는
+# 것은 보정을 되돌릴 때뿐이에요 (성공한 발행 한 번에 7 − K 종목 이하 · 그때 바뀌는 시험은 Jack 의 답이 있어야 바꿔요 · docs/RUNBOOK.md
+# "Revert or fix forward?").
+KR_PX_REPAIR_ON = True      # 켜면 고친 시계열로 숫자를 만들어요. 꺼 두면 무엇을 고칠지만 계산해 로그 · krSeries.adj (on false) 에 남겨요.
+#                            #182 는 꺼 둔 채 머지했어요 (CLAUDE.md "Every adjusted … number says what happened and why": 뱁새가 고친 과거 주가로
+#                            만든 숫자는 화면이 그 까닭을 한 줄로 말해야 해요). 켜는 PR: 고친 종목에 표시 pxAdj 를 달고 (mark_px_adj · data.json
+#                            과 corp.json) 두 앱이 그 숫자 곁에 Jack 이 승인한 줄을 보여요 (src/copy/v2.js co.pxAdj · src/fixnote.jsx FIX_PX_ADJ).
+#                            tests/test_kr_px_repair.py 가 켜진 것과 승인된 두 줄을 같이 지켜요.
+#                            되돌리기: 켠 발행 뒤에 이 스위치를 한 번에 끄면 고친 종목(12-08 발행본으로 10)이 한꺼번에 krSeries.jump 로 돌아와 관문의
+#                            PX_BAD_NEW_FAIL (10) 이 발행을 막아요. 그래서 표(KR_PX_REPAIRS)에서 빼는 것은 성공한 발행 한 번에 7 − K 종목 이하예요 (관문은
+#                            마지막으로 성공한 발행본과 견줘요 · 보통 날 새로 깨지는 0–2종목 자리를 남겨요 · 한국 날짜 하루에 발행이 두 번일 수도 있어요).
+#                            K = 앞서 뺐는데 마지막 성공한 발행본이 아직 세지 않은 종목 (예비 출처 날 옮겨 실어 pxSrc.own 에 있거나 · 5거래일이 지나 빠진
+#                            종목): 제 종가가 돌아오는 발행에서 새로 세져요 (다음에 빼는 종목과 같은 발행일 수 있어요). 고친 것은 다음 성공한 발행에서야 사이트에
+#                            닿아요: 머지 뒤 바로 손으로 실행해요 (dart=cache). 1차 출처 날은 그날 닿아요. 예비 출처 날 (daum+yahoo) 은 같은 날 다시 하는 실행이
+#                            확인 종가가 더 많을 때만 발행해서 (기댈 수 없어요) 어느 길이든 (앞으로 고치기 · 표에서 빼기 · 되돌리기) 틀린 가격이 다음 아침
+#                            발행까지 남아요 (Jack 에게 바로 알려요). 그날 닿으면 앞으로 고쳐요 (코드를 고치거나 틀린 종목을 한도 안에서 빼요). 그날 고치지
+#                            못하고 화면 가격이 틀리면 '평소처럼 되돌리기'(Jack, 2026-12-13)는 그 종목을 바로 표에서 빼는 것으로 해요 → 관문을 건드리지 않고
+#                            예전처럼 숫자를 비우고 pxBad 줄. 한도를 넘으면 한 번의 발행으로 다 빼지 못해요 (Jack 에게 알려요). 예비 출처 날 옮겨 실은 종목은
+#                            제 종가가 돌아올 때까지 (5거래일까지) 고친 숫자와 줄이 남아요 (pxSrc.own 을 봐요). 스위치를 끄고 코드를 되돌리는 것은 표가 비고,
+#                            pxAdj 를 단 종목이 하나도 없는 발행이 성공한 뒤에만이에요 (main 의 앱과 KR_OWN_KEYS 는 pxAdj 를 몰라요). 표에서 빼거나 끄면 바뀌는
+#                            시험은 Jack 의 답 (2026-12-14 물음) 이 있어야 바꿔요 (docs/RUNBOOK.md "Revert or fix forward?").
 KR_PX_REPAIRS = {
     ("001465", "2024-04-17"): (0.1, None, "split", "KRX 기준가 19,890 = 전날 종가 198,900 × 0.1 (다음 · 네이버 전일 대비) · 상장주식수 215,385 → "
                                                     "2,153,850 (다음) · 야후 1:10 분할 2024-04-17"),
@@ -4099,6 +4132,15 @@ def kr_px_repair_step(px, code, name, px_date, market, on=None, table=None):
     except Exception as e:                     # 보정이 멈춰도 종목은 예전처럼 (움직임 검사가 숨겨요) — 크게 남겨요
         log(f"  !! 과거 주가 보정 오류 {code} {name} ({type(e).__name__}: {str(e)[:120]}) — 이 종목만 고치지 않아요 (숫자는 예전처럼 숨겨요)")
         return px, (code, name, [], [("", "err")])
+    if rfix and on:
+        # 2026-12-08 (#182 리뷰 S3): 고친 숫자는 화면의 줄 (표시 pxAdj) 과 함께만 나가요 — 그 표시를 지금 만들어 봐요 (kr_px_adj_marks 와 같은
+        # 함수). 만들 수 없으면 이 종목은 고치지 않아요: 받은 시계열 그대로 → 움직임 검사가 예전처럼 숨겨요 (pxBad · 승인된 줄) · 건너뜀 'err' · 크게
+        try:
+            kr_px_adj_events(rfix)
+        except Exception as e:
+            log(f"  !! 과거 주가 보정 표시를 만들 수 없어요 {code} {name} ({type(e).__name__}: {str(e)[:120]}) — 이 종목만 고치지 않아요"
+                " (숫자는 예전처럼 숨겨요)")
+            return px, (code, name, [], list(rskip) + [("", "err")])
     return (rpx if (rfix and on) else px), (code, name, rfix, rskip)
 
 
@@ -9090,6 +9132,11 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             # 비운 칸 목록을 그대로 달아요 (예전 뱁새 기업분석이 corp.json 만 읽어요 · 관문이 두 파일이 같은지 봐요)
             row["pxBad"] = s["pxBad"]
             row["pxBadF"] = list(s.get("pxBadF") or [])
+        if s.get("pxAdj"):
+            # 2026-12-08 (#182 켜는 PR): 과거 주가 병합 보정 (mark_px_adj) — 위에서 옮겨 실은 시계열 칸은 고친 시계열로 만든 숫자예요. 표시와 칸 목록을
+            # 그대로 달아요 (예전 뱁새 기업분석이 corp.json 만 읽어요 · 관문이 두 파일이 같은지 봐요)
+            row["pxAdj"] = [list(e) for e in s["pxAdj"]]
+            row["pxAdjF"] = list(s.get("pxAdjF") or [])
         if s.get("spNo"):
             # 2026-11-27 (Jack 답 11): 공시로 확인하지 못한 분할 (mark_split_nofile) — 같은 칸이 이미 빈 칸이에요. 표시와 비운 칸 목록을 그대로 달아요
             row["spNo"] = s["spNo"]
@@ -9784,6 +9831,10 @@ def fetch_korea(start, today, rf, prev=None):
     except Exception as e:                     # 기록만 못 해요 — 숫자는 위에서 이미 만들었어요 (관문이 모양을 경고해요)
         krs["adj"] = None
         log(f"  !! 과거 주가 보정 기록 오류 ({type(e).__name__}: {str(e)[:160]}) — krSeries.adj 비움 (관문 경고)")
+    # 2026-12-08 (#182 켜는 PR): 고친 시계열로 만든 숫자가 있는 종목에 표시 pxAdj · pxAdjF (앱이 그 곁에 Jack 의 줄을 보여요). 기록(adj)이 멈춰도
+    # 숫자는 이미 고쳤으니 표시는 px_rep 에서 따로 만들어요. 표시가 멈추면 창을 보지 않고 모든 칸에 · 그것도 멈추면 그 숫자를 비워요 (px_adj_mark_step ·
+    # 리뷰 S3 — 고친 숫자가 줄 없이 나가지 않아요)
+    px_adj_mark_step(out, px_rep, win_all)
     mark_px_bad(out, krs, win_cut)           # 2026-11-14 (Jack): 그 움직임이 계산 창에 든 숫자를 비워요 (점수 · corp.json 보다 먼저)
     # 2026-11-19 (Jack): 확인 못 한 종목은 지난 발행본의 마지막 확인 종가로 (pxd · d1 없음) — 오늘 만든 종목 뒤에 더해요 (그 시세 숫자는 그 종가의
     # 것이라 오늘 시계열 점검 · 비우기를 다시 하지 않아요 · 과거 주가 기록 오류 표시는 지난 움직임과 함께 krSeries 에 옮겨요). 재무 · 배당 · 점수는
@@ -9986,6 +10037,147 @@ def kr_px_adj_step(rep, published, jump, names=None, on=None, table=None):
     log(f"{'  !! ' if loud else '· '}{head} — {body} · {'숨긴 채 남는' if on else '켜도 숨긴 채 남는'} 종목 {len(keep)}"
         + (f" ({why_txt})" if keep else "") + (f" · 표의 사건을 건너뜀 {len(skip)}: {skip_txt}" if skip else "") + gone_txt)
     return {"on": on, "fix": fix, "skip": skip}
+
+
+# 2026-12-08 (#182 켜는 PR · CLAUDE.md "Every adjusted … number says what happened and why"): 고친 시계열로 만든 숫자가 있는 종목에 표시를 달아요.
+# pxAdj = [[날짜, 종류]…] 오늘 고친 사건 (날짜 = 표의 사건 날짜 · 그 앞 봉을 고쳤어요 · 종류 KR_PX_ADJ_KIND · 날짜 순) · pxAdjF = 계산 창에 고친 봉이
+# 드는 칸 (PX_BAD_DATA 순서): 시계열 전체 칸(PX_BAD_ALWAYS)은 늘, 창이 짧은 칸(PX_BAD_WIN)은 그 창의 첫 봉(win_all · fetch_korea 가 고친 시계열에서
+# 읽은 날짜)이 어느 사건 날짜보다 앞일 때만 (고친 봉은 그 날짜 앞이에요 · 창을 모르면 모두). data.json 과 corp.json (build_corp) 에 같이 달아요.
+# 앱은 그 칸이 하나라도 보이는 화면에 Jack 의 줄을 한 번 보여요 (src/repair.js pxAdjShows · 2.0 co.pxAdj · 예전 뱁새 src/fixnote.jsx FIX_PX_ADJ_*).
+# 켜졌을 때(on)만 · 오늘 그 종목의 시계열을 정말 고쳤을 때만 (kr_px_repair_step 이 고친 시계열을 돌려준 종목 = rep 의 고친 사건이 있는 종목).
+def kr_px_adj_events(fx):
+    """고친 사건들 [{d, k, …}] → 표시 pxAdj [[날짜, 종류]…] (날짜 순 · 같은 사건 한 번 · 순수 함수). 관문(px_adj_mark_problems)이 받는 모양이
+    아니면 (날짜가 진짜 'YYYY-MM-DD' 가 아니거나 · 종류가 KR_PX_ADJ_KIND 밖이거나 · 사건이 없으면) ValueError — 2026-12-08 (#182 리뷰 S3):
+    kr_px_repair_step 이 고치기 전에 이 함수로 표시를 만들어 봐요. 표시를 만들 수 없는 보정은 하지 않아요 (그 종목은 예전처럼 숨겨요)."""
+    ev = sorted({(str(x["d"]), str(x["k"])) for x in fx})
+    bad = [f"{d} {k}" for d, k in ev if gate_iso_day(d) is None or k not in KR_PX_ADJ_KIND]
+    if not ev or bad:
+        raise ValueError(f"표시를 만들 수 없는 사건: {', '.join(bad) if bad else '없음'}")
+    return [[d, k] for d, k in ev]
+
+
+def kr_px_adj_marks(rep, cuts=None, on=None):
+    """rep: fetch_korea 의 px_rep [(코드, 이름, 고친 사건들, 건너뛴 사건들)] · cuts: {코드: {y, q, m (, s)}} 창의 첫 봉 날짜 (win_all) ·
+    on: KR_PX_REPAIR_ON (None 이면 그 값). → {코드: (pxAdj [[날짜, 종류]…], pxAdjF [칸…])} (순수 함수 · 꺼졌으면 빈 dict)."""
+    on = KR_PX_REPAIR_ON if on is None else bool(on)
+    if not on:
+        return {}
+    out = {}
+    for c, _, fx, _ in rep or []:
+        if not fx:
+            continue
+        ev = kr_px_adj_events(fx)
+        cut = (cuts or {}).get(c) or {}
+        f = set(PX_BAD_ALWAYS)
+        for w, ks in PX_BAD_WIN.items():
+            if not cut.get(w) or any(d > str(cut[w]) for d, _ in ev):
+                f |= set(ks)
+        out[c] = (ev, [k for k in PX_BAD_DATA if k in f])
+    return out
+
+
+def mark_px_adj(stocks, marks):
+    """marks (kr_px_adj_marks) 를 국내 종목에 pxAdj · pxAdjF 로 달아요 (그 자리에서 고쳐요 · 오늘 실행의 표시만 — 먼저 모두 지워요). 한 줄 남겨요.
+    반환: 표시한 종목 코드 (발행하는 종목만 · marks 에 있는데 목록에 없는 코드는 로그에 적어요)."""
+    by = {s["t"]: s for s in stocks if s.get("cls") == "kr" and isinstance(s.get("t"), str)}
+    for s in by.values():
+        s.pop("pxAdj", None)
+        s.pop("pxAdjF", None)
+    done, miss = [], []
+    for c in sorted(marks or {}):
+        s = by.get(c)
+        if s is None:
+            miss.append(c)
+            continue
+        ev, f = marks[c]
+        s["pxAdj"] = [list(e) for e in ev]
+        s["pxAdjF"] = list(f)
+        done.append(c)
+    if done or miss:
+        log(f"· 과거 주가 병합 보정 표시 (pxAdj · 앱이 그 숫자 곁에 Jack 의 줄을 보여요): {len(done)}종목 — "
+            + ", ".join(f"{c} {by[c].get('nk', '')} ({' · '.join(f'{d} {k}' for d, k in by[c]['pxAdj'])})" for c in done[:JUMP_LOG_SHOW])
+            + (f" 외 {len(done) - JUMP_LOG_SHOW}종목" if len(done) > JUMP_LOG_SHOW else "")
+            + (f" · 고쳤는데 목록에 없는 종목 {len(miss)}: {', '.join(miss)} (표시할 숫자가 없어요)" if miss else ""))
+    return done
+
+
+def px_adj_mark_step(stocks, rep, cuts, on=None):
+    """fetch_korea 가 부르는 한 곳 (2026-12-08 · #182 리뷰 S3): 고친 시계열로 만든 숫자에 표시를 달아요 — 고친 숫자가 화면의 줄 없이 나가지 않게.
+    1) 창 규칙대로 (kr_px_adj_marks(rep, cuts) · mark_px_adj). 2) 그게 오류로 멈추면 창을 보지 않고 (cuts 없이) 고친 사건이 있는 모든 종목에 모든
+    칸 (PX_BAD_DATA) 을 표시해요 — 화면이 더 많은 칸 곁에 같은 줄을 보여요 (넓게 · 승인된 줄 그대로). 3) 그 종목의 표시마저 만들 수 없으면 그
+    종목의 시계열 숫자 (PX_BAD_DATA) 를 비워요 (표시 없음 · 관문이 '고쳤는데 표시 pxAdj 없음' 으로 경고해요). 모두 크게 남겨요 (수와 함께).
+    이 단계에서는 고치지 않은 숫자로 되돌릴 수 없어요 — fetch_korea.one() 이 모든 숫자를 이미 고친 시계열로 만들었어요 (되돌리려면 그 종목을 다시
+    받아 다시 만들어야 해요). 고치지 않는 길은 그 앞에 있어요: kr_px_repair_step 이 같은 함수(kr_px_adj_events)로 표시를 만들어 보고, 만들 수
+    없으면 그 종목을 고치지 않아요 (움직임 검사가 예전처럼 숨겨요 · pxBad). 그래서 3) 은 그 뒤에 기록이 바뀐 경우에만 닿아요.
+    stocks: 국내 종목 목록 (그 자리에서 고쳐요) · rep: px_rep · cuts: win_all · on: KR_PX_REPAIR_ON (None 이면 그 값).
+    반환: {"how": "cut" | "all" | "off", "marked": [코드…], "blank": [코드…]}."""
+    try:
+        return {"how": "cut", "marked": mark_px_adj(stocks, kr_px_adj_marks(rep, cuts, on)), "blank": []}
+    except Exception as e:
+        err = f"{type(e).__name__}: {str(e)[:160]}"
+    on = KR_PX_REPAIR_ON if on is None else bool(on)
+    by = {s["t"]: s for s in stocks if isinstance(s, dict) and s.get("cls") == "kr" and isinstance(s.get("t"), str)}
+    for s in by.values():
+        s.pop("pxAdj", None)
+        s.pop("pxAdjF", None)
+    if not on:
+        log(f"  !! 과거 주가 병합 보정 표시 오류 ({err}) — 꺼져 있어서 고친 숫자가 없어요 (표시 0)")
+        return {"how": "off", "marked": [], "blank": []}
+    marked, blank, miss, unread = [], [], [], 0
+    for r in rep or []:
+        try:
+            c, fx = r[0], r[2]
+        except Exception:
+            unread += 1
+            continue
+        if not fx:
+            continue
+        s = by.get(c)
+        if s is None:
+            miss.append(str(c))
+            continue
+        try:
+            ev = kr_px_adj_events(fx)
+        except Exception:
+            for k in PX_BAD_DATA:
+                s.pop(k, None)
+            blank.append(c)
+            continue
+        s["pxAdj"] = ev
+        s["pxAdjF"] = list(PX_BAD_DATA)
+        marked.append(c)
+    log(f"  !! 과거 주가 병합 보정 표시 오류 ({err}) — 창을 보지 않고 고친 종목의 모든 칸에 표시했어요: {len(marked)}종목"
+        + (f" ({', '.join(marked[:JUMP_LOG_SHOW])}{' …' if len(marked) > JUMP_LOG_SHOW else ''})" if marked else "")
+        + (f" · 표시를 만들 수 없어서 시계열 숫자를 비운 종목 {len(blank)}: {', '.join(blank)} (화면의 줄 없음 · 관문 경고)" if blank else "")
+        + (f" · 고쳤는데 목록에 없는 종목 {len(miss)}: {', '.join(miss)}" if miss else "")
+        + (f" · 읽지 못한 기록 {unread}" if unread else ""))
+    return {"how": "all", "marked": marked, "blank": blank}
+
+
+def kr_px_adj_carry(prev, rows, px_date):
+    """2차 출처 날 (2026-12-08 · #182 켜는 PR): 지난 발행본에서 옮겨 실은 종목 (마지막 확인 종가 pxd · 같은 기준일 다시 쓰기) 중 과거 주가 병합 보정
+    표시(pxAdj · KR_OWN_KEYS 로 같이 옮겨요)가 있는 종목의 krSeries.adj.fix 사건을 지난 발행본에서 옮겨요 — 그 종목의 숫자는 지난 발행본이 고친
+    시계열로 만든 것이라 오늘 보정 단계에 닿지 않아도 기록이 남아야 해요 (관문이 표시와 사건을 맞춰 봐요). 옮긴 사건에는 pxd = 그 숫자의 종가 날짜
+    (그 종목의 pxd · 같은 기준일이면 오늘 pxDate · 이미 옮긴 사건이면 그 값 그대로). 지난 발행본의 adj 가 꺼졌거나 없으면 옮길 것이 없어요.
+    반환: (옮길 사건 목록, 표시는 있는데 지난 발행본에 사건이 없는 종목 코드들 — 크게 남겨요)."""
+    pa = ((prev or {}).get("krSeries") or {}).get("adj") if isinstance((prev or {}).get("krSeries"), dict) else None
+    pfix = pa.get("fix") if isinstance(pa, dict) and pa.get("on") is True and isinstance(pa.get("fix"), list) else []
+    by = collections.defaultdict(list)
+    for x in pfix:
+        if isinstance(x, dict) and isinstance(x.get("t"), str):
+            by[x["t"]].append(x)
+    pd_iso = px_date.isoformat() if hasattr(px_date, "isoformat") else (str(px_date)[:10] if px_date else None)
+    out, miss = [], []
+    for r in rows or []:
+        if not r.get("pxAdj"):
+            continue
+        xs = by.get(r.get("t"))
+        if not xs:
+            miss.append(str(r.get("t")))
+            continue
+        own = r.get("pxd") or pd_iso
+        out.extend({**{k: v for k, v in x.items() if k != "pxd"}, "pxd": x.get("pxd") or own} for x in xs)
+    return out, miss
 
 
 # 2026-11-14 (Jack, Q2 (a) "this week"): "For those 18 stocks, hide every number built on the broken price history: the 52-week range,
@@ -14741,6 +14933,18 @@ def us_info_due(entry, today):
 # 남겨요 (관문은 경고만 · validate_data.check_us_size).
 US_SIZE_FILE = "us-size-v1.json.gz"
 US_SIZE_ROWS = (("qrev", "TotalRevenue"), ("qeq", "CommonStockEquity"))   # (data.json 칸, 야후 분기 줄 이름)
+# 2026-12-13 (claude/us-qrev-fix): 야후가 2026-12-08 무렵부터 TotalRevenue 줄을 주지 않아요 (분기 · 연간 · 최근 12개월 모두 · 자본 줄은 그대로).
+# 그래서 다시 받은 회사마다 qrev 가 줄 없음(noRow)으로 지워져, 12-08 발행본(pxDate 12-07)의 719곳이 12-12 발행본에는 4곳이 됐어요 (한 실행에
+# 300곳씩 다시 받아요). 같은 요청에 OperatingRevenue 를 더 물어 TotalRevenue 가 없거나 더 낡았을 때 대신 써요 (US_SIZE_ALT · 같은 분기면 TotalRevenue · 쓴
+# 수는 로그와 usSize.qrevSrc 에). 2026-12-13 에 달러 재무제표 회사 60곳(무작위)을 물어 봤어요: 60곳 모두 OperatingRevenue 가 있고 TotalRevenue 는
+# 0곳 · 12-07 qrev 와 같은 분기인 58곳 중 51곳이 0.5% 안 · 다른 7곳은 −9.8% ~ +7.8% (HST · NWSA · SPG · EVRG · VICI · ROL · OXY · 기타 수익이
+# 큰 회사) — 12-07 발행본에는 분기 매출 25억원 기준의 위아래 10% 안에 있는 회사가 없어서, 그 정도 차이로 기준의 어느 쪽인지 바뀐 회사는 없어요.
+# 답은 왔는데 그 줄이 없어 보관본의 좋은 값을 지운 회사는 us_size_step 이 크게 세요 (usSize.lost · 관문 경고 US_SIZE_LOST_WARN).
+US_SIZE_ALT = {"qrev": ("OperatingRevenue",)}   # 칸 → 앞 줄(US_SIZE_ROWS)이 없거나 더 낡았을 때 대신 쓰는 야후 분기 줄 (순서대로 · 같은 분기면 앞 줄)
+US_SIZE_ASK = tuple([row for _k, row in US_SIZE_ROWS] + [r for _k, rs in US_SIZE_ALT.items() for r in rs])   # 요청 한 번에 묻는 줄
+# 예전 코드가 이날부터 qrev 를 줄 없음(noRow)으로 지운 항목은 7일을 기다리지 않고 ① 에서 한 번 다시 받아요 (us_size_reask · 한 실행에 300곳씩이라
+# 기다리면 12-16 · 12-17 · 12-18 실행에야 다 차요). 새 코드가 받은 항목에는 "alt" 표시가 있어 다시 받지 않아요.
+US_SIZE_REASK_FROM = dt.date(2026, 12, 8)
 US_SIZE_FRESH_DAYS = 7
 US_SIZE_PER_RUN = 300           # 한 실행에 받는 회사 수 상한 (요청도 회사마다 한 번 · 첫 실행 뒤 728곳이 다 차려면 실행 3번: 300 · 300 · 128)
 US_SIZE_WORKERS = 3             # 동시에 받는 수 (거절 신호를 바로 보게 적게)
@@ -14788,11 +14992,12 @@ def save_us_size(d, path=None):
 
 
 def _us_size_yahoo(sym):
-    """야후 분기 재무제표 시계열에서 TotalRevenue · CommonStockEquity 두 줄만 요청 한 번으로 → 표 (줄 = 항목, 칸 = 분기 말). yfinance 의 공개
-    get_income_stmt · get_balance_sheet 는 요청이 두 번 (줄 약 150개씩)이고, 429 를 빈 표로 숨겨요. 이 함수(1.7.0 에 고정 · 시험이 그 자리를
-    확인해요)는 429 를 YFRateLimitError 로 올려서 us_size_step 이 바로 멈출 수 있어요. 그 줄이 없는 회사는 그 줄만 빠진 표, 아무것도 없으면 빈 표."""
+    """야후 분기 재무제표 시계열에서 TotalRevenue · CommonStockEquity 와 대신 쓰는 줄(US_SIZE_ALT: OperatingRevenue)만 요청 한 번으로 → 표
+    (줄 = 항목, 칸 = 분기 말 · US_SIZE_ASK). yfinance 의 공개 get_income_stmt · get_balance_sheet 는 요청이 두 번 (줄 약 150개씩)이고, 429 를 빈
+    표로 숨겨요. 이 함수(1.7.0 에 고정 · 시험이 그 자리를 확인해요)는 429 를 YFRateLimitError 로 올려서 us_size_step 이 바로 멈출 수 있어요. 그
+    줄이 없는 회사는 그 줄만 빠진 표, 아무것도 없으면 빈 표."""
     import yfinance as yf
-    return yf.Ticker(sym)._fundamentals.financials._get_financials_time_series("quarterly", [row for _k, row in US_SIZE_ROWS])
+    return yf.Ticker(sym)._fundamentals.financials._get_financials_time_series("quarterly", list(US_SIZE_ASK))
 
 
 def us_size_refused(err):
@@ -14832,14 +15037,16 @@ def us_size_pick(df, row):
 
 def us_size_entry(got, prev, today):
     """오늘 받은 표(got · 받다가 오류거나 빈 답이면 None)와 예전 보관본 항목(prev) → 새 항목 {"at": 오늘, "qrev": [날짜, 값] 또는 None,
-    "qeq": …, "no": {칸: "noRow"} (있을 때만), "old": [예전 값을 그대로 둔 칸] (있을 때만), "due": True · "tries": 이어서 받지 못한 수 (받지
-    못했을 때만), "seen": True (답을 받은 적 있을 때)}. 받지 못하면 두 칸
-    모두 예전 항목의 값(과 줄 없음 표시)을 그대로 두고 다음 실행에서 다시 받아요. 표가 왔는데 그 줄이나 숫자가 없으면 그 칸은 None 이고 noRow.
-    (순수 함수)"""
+    "qeq": …, "no": {칸: "noRow"} (있을 때만), "old": [예전 값을 그대로 둔 칸] (있을 때만), "rs": {칸: 대신 쓴 줄} (있을 때만), "due": True ·
+    "tries": 이어서 받지 못한 수 (받지 못했을 때만), "seen": True (답을 받은 적 있을 때)}. 받지 못하면 두 칸
+    모두 예전 항목의 값(과 줄 없음 표시 · 대신 쓴 줄)을 그대로 두고 다음 실행에서 다시 받아요. 표가 왔는데 그 줄이나 숫자가 없거나 대신 쓰는 줄
+    (US_SIZE_ALT · 순서대로)이 더 새 분기면 그 줄의 값을 쓰고 rs 에 그 줄 이름을 적어요 (같은 분기면 앞 줄). 그것도 없으면 그 칸은 None 이고
+    noRow (예전 값을 지운 것은 us_size_step 이 크게 세어요). (순수 함수)"""
     old = prev if isinstance(prev, dict) else {}
     old_no = old.get("no") if isinstance(old.get("no"), dict) else {}
+    old_rs = old.get("rs") if isinstance(old.get("rs"), dict) else {}
     came = got is not None and hasattr(got, "index") and not getattr(got, "empty", True)
-    e, no, kept = {"at": today.isoformat()}, {}, []
+    e, no, kept, rs = {"at": today.isoformat()}, {}, [], {}
     if came or us_size_seen(old):
         e["seen"] = True                        # 답을 받은 적 있음 (영영 pending 이 아니에요)
     if not came:
@@ -14849,16 +15056,24 @@ def us_size_entry(got, prev, today):
             e[key] = list(old[key]) if us_size_val_ok(old.get(key)) else None
             if e[key] is not None:
                 kept.append(key)
+                if isinstance(old_rs.get(key), str):
+                    rs[key] = old_rs[key]
             elif old_no.get(key) == "noRow":
                 no[key] = "noRow"
             continue
         e[key] = us_size_pick(got, row)
+        for alt in US_SIZE_ALT.get(key, ()):
+            v = us_size_pick(got, alt)
+            if v is not None and (e[key] is None or v[0] > e[key][0]):     # 앞 줄이 없거나 더 새 분기일 때만 (같은 분기면 앞 줄 · 낡은 값을 쓰지 않게)
+                e[key], rs[key] = v, alt
         if e[key] is None:
             no[key] = "noRow"
     if no:
         e["no"] = no
     if kept:
         e["old"] = kept
+    if rs:
+        e["rs"] = rs
     if not came:
         e["due"] = True
     return e
@@ -14867,6 +15082,15 @@ def us_size_entry(got, prev, today):
 def us_size_seen(e):
     """이 보관본 항목이 야후의 답을 받은 적 있는지 (값 · 줄 없음 표시 · seen). (순수 함수)"""
     return isinstance(e, dict) and bool(e.get("seen") or e.get("no") or any(us_size_val_ok(e.get(k)) for k, _r in US_SIZE_ROWS))
+
+
+def us_size_reask(e):
+    """2026-12-13: 야후가 TotalRevenue 를 뺀 뒤(US_SIZE_REASK_FROM 부터) 대신 쓰는 줄을 묻지 않은 요청으로 qrev 가 줄 없음이 된 항목 — 7일을
+    기다리지 않고 다시 받아요 (한 번 · 새 코드가 받은 항목에는 "alt"). 그 전의 줄 없음(반기 보고 회사)은 예전처럼 7일마다. (순수 함수)"""
+    if not isinstance(e, dict) or e.get("alt"):
+        return False
+    no, d = e.get("no"), gate_iso_day(e.get("at"))
+    return isinstance(no, dict) and no.get("qrev") == "noRow" and d is not None and d >= US_SIZE_REASK_FROM
 
 
 def us_size_tries(e):
@@ -14882,8 +15106,8 @@ def us_size_pending(e, tries=US_SIZE_TRIES):
 
 def us_size_order(want, cache, caps, today, per_run=US_SIZE_PER_RUN, tries=US_SIZE_TRIES, fresh_days=US_SIZE_FRESH_DAYS):
     """오늘 받을 회사 (많아야 per_run 곳 · 어느 항목도 빠지지 않아요):
-    ① first — 항목이 없거나 받은 날을 읽을 수 없거나 오늘 뒤이거나, 지난번에 받지 못했거나(due) 답을 받은 적이 없는 회사 (tries 번 전까지) —
-       시가총액 큰 순
+    ① first — 항목이 없거나 받은 날을 읽을 수 없거나 오늘 뒤이거나, 지난번에 받지 못했거나(due) 답을 받은 적이 없는 회사 (tries 번 전까지) ·
+       야후가 TotalRevenue 를 뺀 뒤 예전 요청으로 qrev 가 지워진 회사 (us_size_reask · 한 번) — 시가총액 큰 순
     ② later — 그 밖에 받은 지 fresh_days 일 지난 회사 — 받은 날 오래된 순 (같으면 시가총액 큰 순)
     ③ weekly — tries 번 이어서 받지 못한 회사, 받은 지 fresh_days 일 지났을 때만 — 맨 뒤 (받은 날 오래된 순)
     caps: 티커 → 시가총액 (없으면 같은 무리의 맨 뒤). → (받을 티커 목록, ① · ② · ③ 의 수 — 상한 전). (순수 함수)"""
@@ -14901,7 +15125,7 @@ def us_size_order(want, cache, caps, today, per_run=US_SIZE_PER_RUN, tries=US_SI
         if us_size_tries(e) >= tries:
             if stale:
                 weekly.append(t)
-        elif e.get("due") or not us_size_seen(e):
+        elif e.get("due") or not us_size_seen(e) or us_size_reask(e):
             first.append(t)
         elif stale:
             later.append(t)
@@ -14987,6 +15211,7 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
             g = fetch(t)
             if g is not None and hasattr(g, "index") and not getattr(g, "empty", True):
                 e = us_size_entry(g, prev, today)       # 표를 읽다 멈추면 그 회사만 오류 (리뷰 2026-11-24 N2)
+                e["alt"] = True                         # 대신 쓰는 줄(US_SIZE_ALT)도 물은 답 (us_size_reask 가 다시 받지 않아요)
         except Exception as ex:
             e, err = None, ex
         with lock:
@@ -15010,10 +15235,15 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     else:
         res = {}
     errs = collections.Counter(e for st, e in res.values() if st == "err")
+    lost = {key: [] for key, _r in US_SIZE_ROWS}         # 2026-12-13: 답은 왔는데 그 줄이 없어 보관본의 좋은 값을 지운 회사 (크게 세어요)
     for t, (st, e) in res.items():
         if st in ("err", "empty"):
             cache[t] = us_size_entry(None, cache.get(t), today)     # 예전 값 그대로 · 이어서 받지 못한 수 +1 · 다음 실행에서 다시
         elif st == "ok":
+            prev = cache.get(t) if isinstance(cache.get(t), dict) else {}
+            for key, _r in US_SIZE_ROWS:
+                if us_size_val_ok(prev.get(key)) and e.get(key) is None:
+                    lost[key].append(t)
             cache[t] = e
     for t in [t for t, e in cache.items() if not (isinstance(e, dict) and gate_iso_day(e.get("at")) is not None
                                                   and (today - gate_iso_day(e["at"])).days <= US_SIZE_PRUNE_DAYS)]:
@@ -15025,12 +15255,17 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     why_t = {key: collections.defaultdict(list) for key, _r in US_SIZE_ROWS}
     blank = {key: {} for key, _r in US_SIZE_ROWS}
     filled = collections.Counter()
+    rev_src = collections.Counter()                     # 채운 qrev 가 어느 줄에서 왔는지 (TotalRevenue · 대신 쓴 줄)
     for rec, fc in rows:
         f, why = us_size_fields(cache.get(rec["t"]), fc, us_px_date, tries=tries)
         rec.update(f)
         for key, w in why.items():
             if w is None:
                 filled[key] += 1
+                if key in US_SIZE_ALT:
+                    ers = (cache.get(rec["t"]) or {}).get("rs")
+                    used = ers.get(key) if isinstance(ers, dict) else None
+                    rev_src[used if isinstance(used, str) else dict(US_SIZE_ROWS)[key]] += 1
                 continue
             if w == "wait" and rec["t"] in skipped:
                 w = skipped[rec["t"]]                                # 오늘 차례였는데 시간 상한 · 거절로 받지 못함
@@ -15043,19 +15278,28 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     no_data = {key: sum(why_n[key].values()) for key, _r in US_SIZE_ROWS}
     pending = sorted(t for t in want if us_size_pending(cache.get(t), tries))     # 0 이어야 앱이 최소 크기를 켜요
     gave_up = sorted(t for t in want if us_size_tries(cache.get(t)) >= tries)
-    rec_out = {"v": 1, "unit": "USD", "src": "yahoo quarterly statements (TotalRevenue, CommonStockEquity)", "maxAge": US_SIZE_MAX_AGE_DAYS,
+    rec_out = {"v": 1, "unit": "USD", "src": "yahoo quarterly statements (TotalRevenue, else OperatingRevenue; CommonStockEquity)", "maxAge": US_SIZE_MAX_AGE_DAYS,
                "n": len(rows), "usd": len(want), "qrev": filled["qrev"], "qeq": filled["qeq"], "noData": no_data, "pending": len(pending),
                "why": {key: dict(why_n[key]) for key, _r in US_SIZE_ROWS}, "blank": blank,
                "cached": sum(1 for t in want if isinstance(cache.get(t), dict)), "perRun": per_run, "tries": tries, "gaveUp": len(gave_up),
                "asked": len(ask), "req": run["req"], "ok": st_n["ok"], "empty": st_n["empty"], "err": st_n["err"],
-               "time": st_n["time"], "stop": run["stop"], "stopKind": run["kind"], "kept": kept}
-    loud = bool(st_n["err"] or st_n["empty"] or st_n["time"] or run["stop"]) or any(w not in ("fcur", "wait") for key in why_n for w in why_n[key])
+               "time": st_n["time"], "stop": run["stop"], "stopKind": run["kind"], "kept": kept,
+               "qrevSrc": dict(rev_src), "lost": {key: len(ts) for key, ts in lost.items()}}
+    loud = (bool(st_n["err"] or st_n["empty"] or st_n["time"] or run["stop"]) or any(w not in ("fcur", "wait") for key in why_n for w in why_n[key])
+            or any(lost.values()))
     log(f"{'  !! ' if loud else '· '}미국 회사 크기 (최근 분기 매출 qrev · 자본 qeq · 달러): 회사 {len(rows):,}곳 중 재무제표 통화가 달러 {len(want):,}곳 "
         f"(보관본에 있음 {rec_out['cached']:,}) · 매출 {filled['qrev']:,} · 자본 {filled['qeq']:,} 채움 · 오늘 받을 곳 {len(ask):,} / 상한 {per_run:,} "
         f"(처음 · 지난번 실패 {n_first:,} + {US_SIZE_FRESH_DAYS}일 지남 {n_later:,} + {tries}번 이어서 받지 못해 7일에 한 번 {n_weekly:,}) → "
         f"요청 {run['req']:,} · 받음 {st_n['ok']:,} · 빈 답 {st_n['empty']:,} · 오류 {st_n['err']:,}"
         + (f" ({', '.join(f'{k} {n}' for k, n in errs.most_common())})" if errs else "")
         + f" · 받지 못해 보관본 값 그대로 {kept:,}")
+    alt_n = sum(n for r, n in rev_src.items() if r != dict(US_SIZE_ROWS)["qrev"])
+    log(f"· 미국 qrev 출처 (채운 {filled['qrev']:,}곳): " + (" · ".join(f"{r} {n:,}" for r, n in rev_src.most_common()) or "없음")
+        + (f" — {alt_n:,}곳은 TotalRevenue 줄이 없거나 더 낡아 대신 쓴 줄 (US_SIZE_ALT · 기타 수익이 큰 회사는 TotalRevenue 와 조금 달라요)" if alt_n else ""))
+    if any(lost.values()):
+        log("  !! 미국 회사 크기: 답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사 — " + " · ".join(
+            f"{key} {len(ts):,}곳 ({', '.join(sorted(ts)[:US_SIZE_SHOW])}{f' 외 {len(ts) - US_SIZE_SHOW}곳' if len(ts) > US_SIZE_SHOW else ''})"
+            for key, ts in lost.items() if ts) + " · 한꺼번에 많으면 야후가 줄을 바꾼 것일 수 있어요 (2026-12-08 TotalRevenue 처럼 · usSize.lost)")
     if run["stop"]:
         log(f"  !! 미국 회사 크기: 이 단계를 멈췄어요 — {run['stop']} · 받지 못한 {st_n['stop']:,}곳은 다음 실행이 받아요 "
             "(가격 · 다른 단계는 이미 끝났어요 · 영향 없음)")
@@ -22137,7 +22381,8 @@ def _kr_splits_fields(prev, prev_rows, prev_rec, kr, cands, client, today, seed,
     name = {s["t"]: s.get("nk") or "" for s in kr or [] if isinstance(s, dict)}
     show = lambda x: f"{x[0]} {name.get(x[0], '')} {x[1]}".replace("  ", " ")     # noqa: E731
     log(f"{'  !! ' if loud else '· '}한국 주식 분할: {len(rows):,}건 (새로 {len(new):,} · 지난 발행본 {len(prev_rows):,})"
-        + (" · 새 줄: " + ", ".join(f"{show(x)} {split_ratio_text(x[2])}" for x in new[:KR_SPLIT_SHOW]) if new else "")
+        + (" · 새 줄: " + ", ".join(f"{show(x)} {'주식배당 ×' + format(x[2], '.10g') if (x[0], x[1]) in s_keys else split_ratio_text(x[2])}"   # 12c: 주식배당 줄은 분할이라고 적지 않아요 (#256 리뷰 NIT 4 · 로그만)
+                                   for x in new[:KR_SPLIT_SHOW]) if new else "")
         + f" · 후보 {len(todo):,} (시드 {len(seed or []):,} · 오늘 찾음 {len(cands or []):,} · 이어 둠 {len(pend0):,}) · 판정 보관본 {cached:,}"
         + f" · DART 새 호출 {split_used:,}회 (한도 {per_run:,}"
         + {"dart": ")", "cache": " · 이번 실행은 새로 묻지 않아요: dart=full · 빈 보관본으로 시작 · 같은 기준일을 다시 돌며 DART 를 쉬는 실행)",
@@ -24174,7 +24419,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                       + " · hidden [종목코드…] 그 움직임이 있어서 시계열로 만든 숫자를 비운 종목 (2026-11-14 · jump 의 발행 종목과 같아요 · 종목의 pxBad)"
                       " · adj (2026-11-24) 네이버가 고치지 않은 옛 주식 수 사건의 보정: on 켜졌는지 (꺼졌으면 숫자는 예전처럼) · fix [{t 종목코드, d 새 기준 "
                       "첫 봉 날짜, f 앞 봉에 곱한 배율, from 그 봉부터 (없으면 시계열 처음부터), k 종류 (" + " · ".join(f"{k} {v}" for k, v in KR_PX_ADJ_KIND.items())
-                      + "), n 곱한 봉 수, src 확인한 출처}] (꺼졌으면 켜면 고칠 사건) · skip [[종목코드, 날짜, 까닭]] 표의 사건을 고치지 않은 까닭 ("
+                      + "), n 곱한 봉 수, src 확인한 출처, pxd (2026-12-08 · 2차 출처 날에 지난 발행본에서 옮겨 실은 종목의 사건만: 그 숫자의 종가 날짜)}] (꺼졌으면 켜면 고칠 사건) · skip [[종목코드, 날짜, 까닭]] 표의 사건을 고치지 않은 까닭 ("
                       + " · ".join(f"{k} {v}" for k, v in KR_PX_ADJ_SKIP.items()) + ")"),
          "pxBad": ("한국 · 과거 주가 기록 오류 (2026-11-14): 시계열에 가격 제한폭으로 설명되지 않는 하루 움직임이 있는 종목(krSeries.jump)의 가장 "
                    "최근 움직임 날짜 (YYYY-MM-DD). 비운 칸은 pxBadF"),
@@ -24182,6 +24427,12 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     + " · ".join(PX_BAD_ALWAYS) + " 은 늘 · " + " · ".join(f"{'·'.join(ks)} ({PX_BAD_WIN_BARS[w]}봉)" for w, ks in PX_BAD_WIN.items())
                     + " 은 그 창의 봉에 움직임 날짜가 있을 때만. 비운 칸은 빈 칸이고 점수와 순위는 그 칸 없이 매겨요 (hi 가 들어 있으면 52주까지 비운 종목). "
                     "corp.json 의 그 회사도 같은 pxBad · pxBadF 에 같은 칸이 빈 칸이에요 · 공시로 확인하지 못한 분할(spNo)도 있는 종목은 두 칸 목록의 합"),
+         "pxAdj": ("한국 · 과거 주가 병합 보정 (2026-12-08 · #182 켜는 PR): 오늘 고친 시계열로 숫자를 만든 종목의 사건 [[날짜 (YYYY-MM-DD · 그 앞 봉을 "
+                   "지금 기준으로 고쳤어요), 종류 (" + " · ".join(f"{k} {v}" for k, v in KR_PX_ADJ_KIND.items()) + ")]…] (날짜 순 · krSeries.adj.fix 의 "
+                   "그 종목 사건과 같아요). 고친 칸은 pxAdjF · corp.json 의 그 회사도 같은 pxAdj · pxAdjF · 앱은 그 칸이 보이는 화면에 줄을 한 번 보여요"),
+         "pxAdjF": ("한국 · pxAdj 종목에서 계산 창에 고친 봉이 드는 칸 목록 (pxBadF 와 같은 칸 · 같은 창 규칙: 시계열 전체 칸 "
+                    + " · ".join(PX_BAD_ALWAYS) + " 은 늘 · 창이 짧은 칸은 그 창의 첫 봉이 사건 날짜보다 앞일 때만). 그 칸이 다른 까닭(pxBad · spNo)으로 "
+                    "비었으면 빈 칸 그대로예요"),
          "spNo": ("한국 · 공시로 확인하지 못한 분할 (2026-11-27 · Jack 답 11): splitsKr.nofile 의 사건 (주식 수가 정확히 n:1 · 1:n 이고 기준가도 그 배율로 "
                   "움직였는데 확인해 주는 공시가 없어요) 중 시계열 안의 가장 최근 날짜 (YYYY-MM-DD). 비운 칸은 spNoF · 필수 종목에는 없어요 (관문이 발행을 막아요)"),
          "spNoF": ("한국 · spNo 종목에서 비운 칸 목록: pxBadF 와 같은 칸 · 같은 창 규칙 (사건 날짜가 그 창의 봉에 들 때 · 시계열 전체 칸은 늘). 비운 칸은 빈 칸이고 "
@@ -24270,7 +24521,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                        "keep 비우지 않음 · own 비우고 새 줄) · kept = 스위치 keep 이라 비우지 않은 칸 [티커, 칸, 이유] · sp500 = {n S&P 500 목록 "
                        "크기, inList 오늘 미국 목록과 겹침, ok 믿었는지 (400곳 아래면 본사 나라 규칙을 쓰지 않은 날)}"),
          "usExtraMissing": "손으로 더한 미국 종목(EXTRA_US) 중 오늘 목록에 없는 티커 → 빠진 이유",
-         "qrev": ("미국 회사 · 달러 (정수) · 가장 최근 분기의 매출 (야후 분기 손익계산서 TotalRevenue) · qrevD = 그 분기 말 날짜 · 재무제표 통화가 "
+         "qrev": ("미국 회사 · 달러 (정수) · 가장 최근 분기의 매출 (야후 분기 손익계산서 TotalRevenue · 그 줄이 없거나 더 낡았으면 OperatingRevenue · 2026-12-13) · "
+                  "qrevD = 그 분기 말 날짜 · 재무제표 통화가 "
                   "달러인 회사만 (달러가 아니거나 모르면 빈 칸) · ETF · 펀드는 칸 없음 · 분기 말이 usPxDate 보다 200일 넘게 앞이면 빈 칸 · 원으로 "
                   "바꾸는 것은 앱이 fx 로 (v19.5b 후속 · 종목 순위의 미국 최소 크기)"),
          "qeq": ("미국 회사 · 달러 (정수) · 가장 최근 분기 말의 자본 (야후 분기 재무상태표 CommonStockEquity · 보통주 몫 · 음수 = 자본잠식도 "
@@ -24287,7 +24539,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "gaveUp 그만큼 이어서 받지 못한 회사 · asked 오늘 받을 곳 · req 보낸 요청 (회사마다 한 번 · 429 면 yfinance 가 몇 번 더) · ok 받음 · "
                     "empty 빈 답 · err 오류 · time 시간 상한에 걸린 곳 · stop 멈춘 까닭 (없으면 빈 값) · stopKind 429 (야후 거절) · empty (처음 받지 "
                     "못한 회사의 빈 답 · 오류가 이어짐) · kept 받지 못해 보관본 값 · stopped 이 단계가 오류로 멈추거나 돌지 못한 까닭 (notRun: 실행이 맨 "
-                    "끝까지 가지 못함 · 그날은 모든 행이 빈 칸)"),
+                    "끝까지 가지 못함 · 그날은 모든 행이 빈 칸) · qrevSrc 채운 qrev 가 온 줄별 수 (TotalRevenue · 그 줄이 없거나 더 낡아 대신 쓴 OperatingRevenue · "
+                    "2026-12-13) · lost 칸마다 답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사 수 (한꺼번에 많으면 야후가 줄을 바꾼 것일 수 있어요)"),
          "usSrc": ("미국 종가의 출처 기록 (2026-11-20 · Jack: 야후 종가가 없는 미국 종목도 마지막 확인 종가로): own {v · max 나이 상한 (그 종가 뒤 미국 "
                    "거래일) · n 실은 수 · codes 마지막 확인 종가(pxc)로 실은 티커 · same 지난 발행본이 같은 usPxDate 라 그날 종가와 d1 을 그대로 실은 티커 "
                    "(pxd 없음) · from (머지 확인) codes · same 의 행마다 야후가 준 것 {티커: bar 시계열은 있고 기준일 봉만 없음 · empty 쓸 수 있는 가격이 "

@@ -34,7 +34,8 @@ import { Editor } from "./editor.jsx";
 import { emptyDraft, pending as editPending } from "./edit.js";
 import { BottomSheet, Button } from "../ui/components.jsx";
 import { isImported } from "./pf.js";
-import { dataSplits, withDataSplits, storedNotInData, withStoredSplitsChecked, outSplits, withoutOutSplits, withoutAgreedCounts } from "./lots.js";
+import { dataSplits, withDataSplits, storedNotInData, withStoredSplitsChecked, outSplits, withoutOutSplits, withoutAgreedCounts, dataSdivs, withDataSdivs,
+  withStoredSdivsChecked, withoutOutSdivs, storedSdivsNotInData } from "./lots.js";
 import { withOfficialRates } from "./records.js";
 import { UNIT } from "./held.js";
 import { companySub, CO_MORE, editSub, parseHash, WATCH_SUB, TODAY_SUB } from "./routes.js";
@@ -494,33 +495,46 @@ export function App({ source }) {
   // v19.6a (A.6): data.json's stock splits, put on an in-memory copy of each portfolio that has records of a split stock
   // (held.js VIEW_SPLITS: never written), so every screen reads its records at today's share basis. A record saved for
   // that stock stores the split with it (records.js withRecord), so the stored records read back the same.
-  const splitList = useMemo(() => {
-    if (load.status !== "ok") return [];
+  // 12c (Jack, 2026-12-15, answer 20): a row of data.json splits that a 주식배당 receipt names (lots.dataSdivs) is not a split: it is a
+  // 주식배당, put on the same copy under sdiv.js VIEW_SDIVS and counted in whole new shares (sdiv.js), never × its ratio.
+  const [splitList, sdivList] = useMemo(() => {
+    if (load.status !== "ok") return [[], []];
     const r = dataSplits(load.data);
     if (r.bad) console.warn(`[v2] data.json splits: ${r.bad} entr${r.bad === 1 ? "y" : "ies"} not read (not [code, date, ratio]); left out`);
     if (r.out) console.warn(`[v2] data.json splits: ${r.out} entr${r.out === 1 ? "y" : "ies"} named by an "out" row of splitsInfo.fixed; not applied`);
-    return r.list;
+    const sd = dataSdivs(load.data, r.list);
+    if (sd.sdivs.length) console.info(`[v2] data.json splits: ${sd.sdivs.length} stock dividend row${sd.sdivs.length === 1 ? "" : "s"} counted in whole new shares, not as splits`);
+    return [sd.splits, sd.sdivs];
   }, [load]);
   // "portfolio id|code" of each stock whose share count a split correction changed during this visit (the "out" effect below):
   // that stock's record sheet says so (rec.splitFixed). Not stored: the line is for the visit the count changed in.
   const [splitFixed, setSplitFixed] = useState(() => new Set());
   const view = useMemo(() => {
-    const data = withDataSplits(store.data, splitList, todayKst());
+    const data = withDataSdivs(withDataSplits(store.data, splitList, todayKst()), sdivList, todayKst());
     return data === store.data && !splitFixed.size ? store : { ...store, data, splitFixed };
-  }, [store, splitList, splitFixed]);
+  }, [store, splitList, sdivList, splitFixed]);
   // a split the records keep (store.js splits) that today's data.json does not list: said loudly, once each (it stays in use:
   // the records were saved with it). data.json lists every split since 2016 and keeps a published one for good, so this is a
   // split the pipeline took out ("out" rows: the effect below removes it where the records allow) or one from an older file.
   const splitsSaid = useRef(new Set());
   useEffect(() => {
     if (load.status !== "ok") return;
-    for (const x of storedNotInData(store.data, splitList)) {
+    for (const x of storedNotInData(store.data, splitList, sdivList)) {
       const k = `${x.id}|${x.t}|${x.date}|${x.r}`;
       if (splitsSaid.current.has(k)) continue;
       splitsSaid.current.add(k);
-      console.warn(`[v2] ${x.id}: the stored split of ${x.t} on ${x.date} (x${x.r}) is not in today's data.json splits; the records still read with it`);
+      // 12c (#256 review N4): a 주식배당 an older tab stored as a split is never applied as one (held.js splitsOf); the console says so
+      console.warn(x.sdiv
+        ? `[v2] ${x.id}: the stored split of ${x.t} on ${x.date} (x${x.r}) is a stock dividend an older app stored as a split; it is not applied as a split (the stock dividend adds whole shares instead)`
+        : `[v2] ${x.id}: the stored split of ${x.t} on ${x.date} (x${x.r}) is not in today's data.json splits; the records still read with it`);
     }
-  }, [store.data, splitList, load.status]);
+    for (const x of storedSdivsNotInData(store.data, sdivList)) {
+      const k = `${x.id}|${x.t}|${x.date}|sdiv${x.x}`;
+      if (splitsSaid.current.has(k)) continue;
+      splitsSaid.current.add(k);
+      console.warn(`[v2] ${x.id}: the stored stock dividend of ${x.t} on ${x.date} (${x.x} per share) is not in today's data.json; the records still count it`);
+    }
+  }, [store.data, splitList, sdivList, load.status]);
   // round-2 review: a data.json split that a saved record already lies before is stored with the records at once (not only
   // with the next record), so a buy-and-hold portfolio keeps it even after data.json stops listing it. Nothing a user sees
   // changes (the screens already read the records with it); only when the records can be written, and said once.
@@ -594,6 +608,43 @@ export function App({ source }) {
       return n.removed.length ? n.data : null;
     });
   }, [view, load.status]);
+  // 12c: a data.json 주식배당 that a saved record already lies before is stored with the records at once, the way a split is (above):
+  // stock by stock (lots.withStoredSdivsChecked), only when the portfolio reads back with it; a refused one is said once and not tried
+  // again in this visit. Nothing a user sees changes (the screens already count it); a portfolio saved before the 주식배당 rows were
+  // published counts each one once (the stored one and data.json's are the same event: sdiv.js sameSdiv).
+  const sdivsTried = useRef(new Set());
+  const sdivsSent = useRef(new Map());
+  useEffect(() => {
+    if (load.status !== "ok" || !store.writable || store.locked) return;
+    const key = (x) => `${x.id}|${x.t}|${x.date}|${x.x}`;
+    const name = (x) => `${x.id} ${x.t} ${x.date} +${x.x}/share`;
+    const tried = sdivsTried.current, sent = sdivsSent.current;
+    if (sent.size) {
+      const landed = [];
+      for (const d of store.data.decks) for (const x of (d && Array.isArray(d.sdivs) ? d.sdivs : [])) {
+        const k = key({ id: d.id, ...x });
+        if (sent.has(k)) { landed.push(sent.get(k)); sent.delete(k); }
+      }
+      if (landed.length) console.info("[v2] stock dividends stored with the records they apply to: " + landed.join(", "));
+      if (sent.size && store.refused) {
+        console.warn("[v2] stock dividends not stored with the records (the save was refused; tried once): " + [...sent.values()].join(", "));
+        for (const k of sent.keys()) tried.add(k);
+        sent.clear();
+      }
+    }
+    const today = todayKst();
+    const skip = (x) => tried.has(key(x));
+    const r = withStoredSdivsChecked(view.data, today, skip);
+    for (const x of r.refused) tried.add(key(x));
+    if (r.refused.length) console.warn("[v2] stock dividends not stored with the records (the records would not read back with them; the screens still count "
+      + "them; tried once): " + r.refused.map((x) => `${name(x)} (${x.why})`).join("; "));
+    if (!r.added.length) return;
+    for (const x of r.added) sent.set(key(x), name(x));
+    setStoreData((cur) => {
+      const n = withStoredSdivsChecked(withDataSdivs(cur, sdivList, today), today, skip);
+      return n.added.length ? n.data : null;
+    });
+  }, [view, load.status]);
   // #117: an "out" row of data.json splitsInfo.fixed (ratio null) says a split was wrong. Each stored split it names is taken
   // out when the records read back without it, moved to data.json's corrected date (same stock and ratio) when they read
   // back with that, and otherwise kept, said loudly once (lots.withoutOutSplits: never a record lost or refused). A share
@@ -602,22 +653,33 @@ export function App({ source }) {
   const outSaid = useRef(new Set());
   useEffect(() => {
     if (load.status !== "ok" || !store.writable || store.locked) return;
-    const r = withoutOutSplits(store.data, outSplits(load.data), todayKst(), splitList);
+    const outs = outSplits(load.data);
+    const r0 = withoutOutSplits(store.data, outs, todayKst(), splitList);
+    // 12c: a stored 주식배당 an "out" row names (the pipeline took that row back) is taken out the same way, where the records allow
+    const rs = withoutOutSdivs(r0.data, outs, todayKst());
+    const r = { ...r0, data: rs.data, removed: [...r0.removed, ...rs.removed], kept: [...r0.kept, ...rs.kept] };
+    const rt = (x) => (x.r != null ? `x${x.r}` : `stock dividend +${x.x}/share`);
     for (const x of r.kept) {
       const k = `${x.id}|${x.t}|${x.date}`;
       if (outSaid.current.has(k)) continue;
       outSaid.current.add(k);
-      console.warn(`[v2] ${x.id}: the stored split of ${x.t} on ${x.date} (x${x.r}) is marked out by data.json splitsInfo.fixed, but the records need it (${x.why}); it is kept`
+      console.warn(`[v2] ${x.id}: the stored ${x.r != null ? "split" : "stock dividend"} of ${x.t} on ${x.date} (${rt(x)}) is marked out by data.json splitsInfo.fixed, but the records need it (${x.why}); it is kept`
         + (x.also ? `; data.json also lists ${x.t} x${x.r} on ${x.also.join(", ")}, which these records may then count twice` : ""));
     }
     if (!r.removed.length && !r.moved.length) return;
     const count = (h) => (h && h.before !== h.after ? `, ${h.t} shares ${h.before / UNIT} -> ${h.after / UNIT}` : "");
     if (r.removed.length) console.warn("[v2] stored stock splits taken out (data.json splitsInfo.fixed marks them wrong): "
-      + r.removed.map((x) => `${x.id} ${x.t} ${x.date} x${x.r}${count(x.held)}`).join("; "));
+      + r.removed.map((x) => `${x.id} ${x.t} ${x.date} ${rt(x)}${count(x.held)}`).join("; "));
     if (r.moved.length) console.warn("[v2] stored stock splits moved to data.json's corrected date: "
       + r.moved.map((x) => `${x.id} ${x.t} ${x.date} -> ${x.to} x${x.r}${count(x.held)}`).join("; "));
-    const fixed = [...r.removed, ...r.moved].filter((x) => x.held && x.held.before !== x.held.after).map((x) => `${x.id}|${x.t}`);
+    const changed = (x) => x.held && x.held.before !== x.held.after;
+    const fixed = [...r0.removed, ...r0.moved].filter(changed).map((x) => `${x.id}|${x.t}`);
     if (fixed.length) setSplitFixed((old) => new Set([...old, ...fixed]));
+    // #256 review S2: rec.splitFixed says a 주식 분할 changed, which is not what happened when a 주식배당 is taken back, so no line for
+    // that (the stock's record sheet no longer shows rec.sdiv for it either); a wording for it waits for Jack. Said in the console.
+    const quiet = rs.removed.filter(changed);
+    if (quiet.length) console.warn("[v2] no line on the record sheet for a stock dividend taken back (the split line would not be true; its wording waits for Jack): "
+      + quiet.map((x) => `${x.id} ${x.t} ${x.date}`).join("; "));
     setStoreData(r.data);
   }, [store.data, load, splitList]);
   // v19.6c (Part C): the 관심 종목 hitAt marks, from fresh data only (watch.js withWatchHits: set on the first day a condition is

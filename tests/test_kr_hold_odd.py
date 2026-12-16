@@ -188,13 +188,13 @@ def test_the_seed_numbers_check_is_the_rule_on_one_line():
 
 def test_the_seed_file_loads_whole_with_the_counts_its_header_names():
     kinds = collections.Counter(c["kind"] for c in SEED)
-    assert len(SEED) == 149 and len({c["t"] for c in SEED}) == 128                                 # 2026-12-14: + 090150 아이윈 (bonus)
-    assert kinds == {"spin": 66, "restructure": 37, "reduce": 17, "merge": 8, "split": 7, "bonus": 10, "unclear": 4}
+    assert len(SEED) == 148 and len({c["t"] for c in SEED}) == 127                                 # 2026-12-14: + 090150 아이윈 (bonus) · 2026-12-15: − 156100 2020-05-06 unclear (Jack)
+    assert kinds == {"spin": 66, "restructure": 37, "reduce": 17, "merge": 8, "split": 7, "bonus": 10, "unclear": 3}
     head = [ln for ln in seed_rows() if ln.startswith("# 줄 ")]
     assert head == [f"# 줄 {len(SEED)} · 종목 {len({c['t'] for c in SEED})} — " + " · ".join(f"{k} {kinds[k]}" for k in F.KR_HOLD_ODD_KINDS) + "."]
     # 빼는 날: 두 날 중 늦은 날 · bonus (무상증자 · 주식배당) 는 권리락 · 배당락의 날 (기준가의 날 — 그 전에 산 주식만 새 주식을 받아요)
     assert all(c["day"] == (c["dp"] if c["kind"] == "bonus" and c["dp"] else max(c["d"], c["dp"] or c["d"])) for c in SEED)
-    assert sum(1 for c in SEED if c["dp"]) == 16
+    assert sum(1 for c in SEED if c["dp"]) == 15                                                    # 2026-12-15: − 156100 2020-05-06 (dp 2020-05-04)
     assert sorted(c["t"] for c in SEED if c["day"] != max(c["d"], c["dp"] or c["d"])) == ["000670", "090150", "109610", "415380"]
     assert all(F.kr_hold_odd_ok(c["close"], c["base"], c["sa"], c["sb"], c["kind"]) for c in SEED)
     flat = sorted(c["t"] for c in SEED if not F.kr_hold_odd_ok(c["close"], c["base"], c["sa"], c["sb"]))
@@ -439,7 +439,7 @@ def test_the_pipeline_adds_the_seed_entries_and_logs_the_count(log):
     _rows, info = F.kr_splits_fields(None, kr, [], None, TODAY, seed=[], px_date=PX, bseed=[], oseed=SEED)
     assert odd_of(info["hold"]) == [["00088K", "2026-08-25", "odd"], ["003550", "2021-05-27", "odd"], ["012450", "2024-09-27", "odd"]]
     assert [x for x in info["hold"] if x[2] == "manual"] == sorted([t, d, "manual"] for t, d in F.KR_HOLD_MANUAL) and "holdErr" not in info
-    assert log.has("· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) 149 중 3줄을 더했어요", "unlisted 146")
+    assert log.has("· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) 148 중 3줄을 더했어요", "unlisted 145")
     _rows, info = F.kr_splits_fields(None, kr, [], None, TODAY, seed=[], px_date=PX, bseed=[])
     assert odd_of(info["hold"]) == []
     sp = {"splits": [], "splitsFrom": V.SPLITS_FROM}
@@ -670,8 +670,8 @@ def test_the_tool_shows_only_new_candidates_without_the_network(tmp_path, capsys
         "(출처별: judgedNo 3 · manual 2 · noEffect 1 · oddSeed 2 · splitSeed 3)" in out, out
     assert "· 사람이 판정할 새 후보 (어느 목록에도 없고 규칙을 지남) 0" in out
     assert "!! 다음 줄이 시작일 2016-01-01 뒤에야 시작하는 종목 10" in out                                # 픽스처는 사건 앞뒤만
-    assert "시드 149줄을 다음 시세로 다시 봤어요 (규칙이 짝짓지 못하는 bonus 0줄은 두 날의 줄을 그대로 봤어요): 규칙이 다시 찾지 못함 0 · 숫자가 다름 0 · " \
-        "오늘 다음에서 읽지 않은 종목 126" in out, out
+    assert "시드 148줄을 다음 시세로 다시 봤어요 (규칙이 짝짓지 못하는 bonus 0줄은 두 날의 줄을 그대로 봤어요): 규칙이 다시 찾지 못함 0 · 숫자가 다름 0 · " \
+        "오늘 다음에서 읽지 않은 종목 125" in out, out
     # 발행본의 hold 중 odd 는 감사 다시 하기에서 · dq · reset 은 늘 목록으로 치지 않아요
     data["splitsKr"] = {"hold": [["003550", "2021-05-27", "odd"], ["004150", "2020-05-22", "dq"], ["035810", "2020-06-05", "reset"]]}
     code, out = run_tool(tmp_path, capsys, data, "--ignore-seed", "--all")
