@@ -83,7 +83,8 @@ export function ownCloseText(groups) {
 // freshness) "갱신이 늦어지고 있어요", from n = 2 "{n}일째 갱신이 멈췄어요" as before. data.js staleWordsLate.
 export const staleText = (n) => (staleWordsLate(n) ? C.app.staleLate : fill(C.app.stale, { n }));
 // The same rule for the 홈 band (and 포트폴리오's line): n <= 1 "데이터 갱신이 늦어지고 있어 오늘은 점검하지 않았어요."
-// (today.staleLate, Jack 2026-11-07), from n = 2 "데이터가 {n}일째 갱신되지 않아 오늘은 점검하지 않았어요" (today.stale).
+// (today.staleLate, Jack 2026-11-07), from n = 2 "데이터가 {n}일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요" (today.stale;
+// say-why 40, Jack 2026-12-13: every screen that shows it hides the amounts too).
 export const todayStaleText = (n) => (staleWordsLate(n) ? C.today.staleLate : fill(C.today.stale, { n }));
 
 // Percent with one decimal (no sign), e.g. "12.3"

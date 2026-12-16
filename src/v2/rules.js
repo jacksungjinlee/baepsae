@@ -57,8 +57,9 @@ import { STALE_DAYS, daysSince, ownCloseDate, ownCarried, backstopFirst, samePub
 import { lateDays, LATE_CHECK_DAYS, tradingDaysAfter, lateSay } from "./tradedays.js";
 import { sameConfirm, planWLimit, planWOk, PLANW_MAX_X } from "./store.js";
 import { heldQty as heldOf, heldUnits } from "./held.js";
-import { unitHeld } from "../repair.js";
+import { unitHeld, nioNa } from "../repair.js";
 import { spHeld } from "./spheld.js";
+import { usdDay } from "./fxday.js";
 
 export const BIG_MOVE = 5;                                       // |d1| >= 5% -> 크게 움직인 종목 (never a status)
 // 홈's calm line "크게 움직인 종목은 없어요" (today.jsx Hero) speaks for every held stock, so each one's move today must be known and
@@ -161,6 +162,9 @@ export function lateLeftOut(state, data, today) {
 
 // Everything the evaluation reads from today's data. On late data the stocks lateLeftOut names are not in byT · coByT (left out
 // of the day's check) and are in aged with the stocks the pipeline left out (load.aged: pxSrc.own.aged), for the line on their rows.
+// usdDay (the 12-15 update, question 14): the two rates a dollar holding's 오늘 needs on 홈 (fxday.usdDay, from data.json and macro.json
+// fxHist), or why they are not there. A ctx made without it (older callers, hand-made tests) leaves 오늘 out with a dollar holding and
+// says nothing, as before (home.js, track.deckDayMove).
 export function todayCtx(load, now) {
   const ok = load && load.status === "ok";
   const state = checkState(load, now);
@@ -178,7 +182,7 @@ export function todayCtx(load, now) {
   for (const [t, v] of out) if (!aged.has(t)) aged.set(t, { nk: v.nk, pxd: v.pxd });
   return { state, byT: ok ? without(load.byT) : new Map(), coByT: ok ? without(load.coByT) : new Map(),
     fx: ok ? load.data.fx : null, pxDate: ok ? load.data.pxDate : null, usPxDate: ok ? load.data.usPxDate || null : null,
-    today, aged, lateOut: out };
+    usdDay: ok ? usdDay(load.data, load.macro || null) : null, today, aged, lateOut: out };
 }
 
 // ---------------- one deck ----------------
@@ -409,6 +413,8 @@ function evalRoe(r, h, s, co) {
   const out = { id: "roeFloor", kind: "keep", check: "checked", input: "roe", since: us ? null : r.since, limit: r.floor };
   const fy = us || !s ? null : fyOf(s, co);
   const v = s ? num(s.roe) : null;
+  // #262 review S2: ROE blanked on purpose by the owners' profit check (repair.js nioNa): its own line, never "자료를 받지 못해"
+  if (v == null && !us && nioNa(co)) return { ...out, result: "missing", fy, na: true };
   if (v == null || (!us && (fy == null || fy < r.since))) return { ...out, result: "missing", fy };
   return { ...out, result: v < r.floor ? "fail" : "ok", fy, now: v, newer: us ? null : fy > r.since };
 }
@@ -483,7 +489,8 @@ function reasonsOf(results, unit = false) {
       if (!unitSaid) out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, unit: true });
       unitSaid = true;
     } else if (x.result === "missing" || x.missing) {
-      out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, ...(x.missingPrice ? { missingPrice: x.missingPrice } : {}) });
+      out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, ...(x.missingPrice ? { missingPrice: x.missingPrice } : {}),
+        ...(x.na ? { na: true } : {}) });
     }
     if (x.id === "divCut" && x.drops) {
       for (const d of x.drops) {

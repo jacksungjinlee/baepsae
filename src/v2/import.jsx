@@ -77,7 +77,8 @@ export function Import({ load, store, setStoreData, importer, setImporter, onExi
         <ScreenTitle>{C.imp.title}</ScreenTitle>
         {load.status === "ok" && <DateLine date={load.data.pxDate} fresh={load.fresh} />}
         {load.status === "fail" && <LoadFail />}
-        {load.status === "ok" && <PendingBlock data-ui-v2="import-not-ready" />}
+        {/* say-why 56 (Jack, 2026-12-13): the data lacks a field this screen needs (load.missing): why, under the chip */}
+        {load.status === "ok" && <PendingBlock data-ui-v2="import-not-ready" why={C.app.dataNotReady} />}
         <Footer />
       </Page>
     );
@@ -391,6 +392,10 @@ function DraftRow({ x, shade, total, onChange, onRemove, onNameDone }) {
               <span data-ui-v2="import-market" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{marketOf(s)}</span>
             </div>
           )}
+          {/* say-why 57 (Jack, 2026-12-13): a stock in the data with no price today can't be saved (pf.draftOk), so 매일 점검 시작하기
+              stays off: why, under its name */}
+          {!byName && s && !(num(s.price) > 0) && C.imp.noPrice && (
+            <div data-ui-v2="import-no-price" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{C.imp.noPrice}</div>)}
         </div>
         <div style={{ textAlign: "right", flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
           {value != null && <span data-ui-v2="import-value" style={tx(SIZE.body, WEIGHT.heavy, COLOR.ink)}><Amount text={wonText(value)} /></span>}

@@ -5,7 +5,7 @@ Jack, 2026-12-03 (그대로):
 - 답 3: "yes" — 물은 것: "may the '주식 분할 목록 (splits)' FAIL row accept an exact 무상증자 ratio that the three checks confirm, e.g. 대한제강
   ×1.6616554, 폰드그룹 ×1.780175?"
 - 답 8 (기록 시트의 줄): "{날짜} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요." — {날짜} = 줄의 날짜 (권리락 날) ·
-  {x} = r − 1 (소수 둘째 자리까지).
+  {x} = r − 1 (소수 둘째 자리까지는 #205 의 표시 선택이었고 Jack 의 말이 아니에요 · #257 부터 줄의 수 그대로).
 
 여기서 보는 것:
 1. 관문 '주식 분할 목록 (splits)' (실패 줄) 이 깨끗한 분수가 아닌 배율을 받는 단 한 경우: 한국 코드 · splitsKr.rows 에 그 줄 (같은 코드 · 날짜) 의
@@ -406,7 +406,7 @@ def fill(tpl, **kw):
 @need_node
 def test_record_line_is_jacks_words_for_a_bonus_row_and_the_split_line_otherwise():
     """기록 시트의 줄 (splitline.js splitLine): 무상증자 줄 (splitsKr.rows 의 영수증 bonus · 같은 종목 · 날짜 · 배율) 은 답 8 의 줄 그대로 · {x} = r − 1
-    (소수 둘째 자리까지) · {date} 는 rec.split 의 {date} 와 같은 꼴 (올해는 'M월 D일', 다른 해는 'Y년 M월 D일'). 분할 · 병합 줄은 그대로. 영수증이 분할이거나
+    (줄의 수 그대로 · 2026-12-14 전에는 소수 둘째 자리까지 · tests/test_v2_ratio_text.py) · {date} 는 rec.split 의 {date} 와 같은 꼴 (올해는 'M월 D일', 다른 해는 'Y년 M월 D일'). 분할 · 병합 줄은 그대로. 영수증이 분할이거나
     없거나 배율 · 날짜가 다르면 분할 줄 (무상증자라고 말하지 않아요)."""
     data = {"splits": [], "splitsKr": {"rows": [
         bonus_rc("196170", "2026-08-05", 1.3), bonus_rc("183300", "2026-05-26", 2.0), bonus_rc("472850", "2026-01-02", 1.780175),
@@ -425,7 +425,7 @@ def test_record_line_is_jacks_words_for_a_bonus_row_and_the_split_line_otherwise
     assert f'bonus: "{LINE}",' in from_copy
     assert got["line"] == "8월 5일 무상증자로 1주당 0.3주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요." == fill(LINE, date="8월 5일", x="0.3")
     assert got["two"] == fill(LINE, date="5월 26일", x="1")
-    assert got["pond"] == fill(LINE, date="1월 2일", x="0.78") and got["odd"] == fill(LINE, date="1월 5일", x="0.66")
+    assert got["pond"] == fill(LINE, date="1월 2일", x="0.780175") and got["odd"] == fill(LINE, date="1월 5일", x="0.6616554")
     assert got["lastYear"] == fill(LINE, date="2025년 11월 20일", x="0.5")
     split = "{date}에 주식 1주가 {r}주로 나뉘었어요. 그 전 기록은 나뉜 기준으로 맞춰 계산했어요."
     merge = "{date}에 주식 {r}주가 1주로 합쳐졌어요. 그 전 기록은 합친 기준으로 맞춰 계산했어요."
@@ -469,7 +469,7 @@ def test_pipeline_rows_to_the_app_shares_and_lines_end_to_end():
     by = {(t, d): s for t, d, s in got["lines"]}
     assert len(by) == 14 and all("무상증자로 1주당" in s and "나뉘었어요" not in s for s in by.values()), got["lines"]
     assert by[("196170", "2026-08-05")] == fill(LINE, date="8월 5일", x="0.3")
-    assert by[("472850", "2026-01-02")] == fill(LINE, date="1월 2일", x="0.78")
+    assert by[("472850", "2026-01-02")] == fill(LINE, date="1월 2일", x="0.780175")      # 줄의 수 그대로 (2026-12-14 전: "0.78")
     assert by[("480370", "2026-02-27")] == fill(LINE, date="2월 27일", x="2")
     assert by[("086280", "2024-07-12")] == fill(LINE, date="2024년 7월 12일", x="1")
     assert got["before"] == 130 and got["on"] == 100 and got["after"] == 100

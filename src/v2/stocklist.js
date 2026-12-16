@@ -5,6 +5,7 @@ import { num } from "./engine.js";
 import { validRows } from "./track.js";
 import { heldQty } from "./held.js";
 import { ownCloseGroups } from "../data.js";
+import { fxTile } from "./fxday.js";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -69,9 +70,11 @@ export function myStocks(decks, load) {
 
 // ---------------- 시장 tiles ----------------
 // 코스피 and S&P 500: the last close of macro.json idxHist and its change from the close before (two official closes in a
-// row); 국고채 3년: macro.json curve (level only); 원/달러: data.json fx (level only). macro.json has no daily change for the
-// last two, so none is shown, never made up. Each tile carries its own content date; a value without a date it can be
-// tied to is not shown either (value null: the screen shows "–"). why says what was missing (logged by the screen).
+// row); 국고채 3년: macro.json curve (level only: macro.json has the 3-year rate only as now and a year ago, no daily series, so
+// no change is shown, never made up); 원/달러: data.json fx with fxDate, and its change from macro.json fxHist (fxday.fxTile: today's
+// rate against the previous Korean business day's close, only when data.json fx is the history's last final row; otherwise the
+// level only, why says what was missing: hist · today · prev). Each tile carries its own content date; a value without a date it
+// can be tied to is not shown either (value null: the screen shows "–"). why says what was missing (logged by the screen).
 export function marketTiles(load) {
   const ok = !!(load && load.status === "ok");
   const m = ok ? load.macro : null;
@@ -95,7 +98,7 @@ export function marketTiles(load) {
     { id: "kospi", kind: "index", ...idx("KOSPI") },
     { id: "sp500", kind: "index", ...idx("SP500") },
     { id: "kr3y", kind: "rate", ...kr3y, change: null },
-    fx > 0 && fxDate ? { id: "usdkrw", kind: "fx", value: fx, change: null, date: fxDate, why: null }
+    fx > 0 && fxDate ? (() => { const d = fxTile(load.data, m); return { id: "usdkrw", kind: "fx", value: fx, change: d.change, date: fxDate, why: d.why }; })()
       : { id: "usdkrw", kind: "fx", value: null, change: null, date: null, why: ok ? "fx" : "load" },
   ];
 }

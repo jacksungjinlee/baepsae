@@ -179,7 +179,7 @@ out = { st: W.map((w) => stateAt(F0, w)), day: W.map((w) => R.dayState(loadOf(F0
     for d in day[1:]:                                                                # dayState 는 그대로 (멈춤 줄 · 띠의 n)
         assert d["ok"] is False and d["why"] == "stale", d
     assert [d["days"] for d in day[1:5]] == [s["late"]["days"] for s in st[1:5]]     # 늦은 점검의 days = 날짜 줄의 n
-    assert got["band"] == "데이터가 7일째 갱신되지 않아 오늘은 점검하지 않았어요"
+    assert got["band"] == "데이터가 7일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요"   # say-why 40 (Jack, 2026-12-13)
 
 
 @pytest.mark.parametrize("px,usd,last,stop,why", [

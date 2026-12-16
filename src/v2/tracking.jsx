@@ -43,6 +43,11 @@ export function DeckSummary({ deck, de, m, load, spT = null, vs = null }) {
   // purchase: k.flows, track.indexSince), the KOSPI figure follows those dates instead of KOSPI's plain change since the start:
   // deck.vsFlow says so, right under the two boxes and before the note above. A portfolio bought on one date with no sale has none.
   const flowNote = both && k.flows > 0 ? C.deck.vsFlow : null;
+  // say-why 36 (Jack, 2026-12-13): the comparison could have been made (the money put in is known) but KOSPI's own record does not
+  // cover the same dates (track.indexSince: no KOSPI history in macro.json, noIndex; it does not end on today's price date, end; it
+  // starts after a purchase date, start): his line in the boxes' place. Not for any other reason (a record without a won cost or a
+  // readable date, a 가진 종목 row: track.js why cost · date · sale · imported), where his line would not be true.
+  const noIdx = C.deck.vsMine && C.deck.vsNoIdx && m.cost != null && !k.ok && ["noIndex", "end", "start"].includes(k.why);
   useEffect(() => {
     if (m.noFx.length) warnOnce(`[v2] ${deck.id}: US purchases without an exchange rate (${m.noFx.join(", ")}): money put in and return left out`);
     if (m.cost != null && !k.ok) warnOnce(`[v2] ${deck.id}: KOSPI comparison left out (${k.why})`);
@@ -68,6 +73,7 @@ export function DeckSummary({ deck, de, m, load, spT = null, vs = null }) {
           </div>
         </div>
       )}
+      {noIdx && <Note data-ui-v2="vs-no-index" data-why={k.why}>{C.deck.vsNoIdx}</Note>}
       {C.deck.vsMine && flowNote && <Note data-ui-v2="vs-flow" data-flows={k.flows}>{flowNote}</Note>}
       {C.deck.vsMine && vsNote && <Note data-ui-v2="vs-note" data-why={hasSales ? "sold" : "divs"}>{vsNote}</Note>}
     </div>

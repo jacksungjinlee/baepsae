@@ -14,10 +14,10 @@
 // FcurNote (Jack, 2026-11-12): "주가는 달러, 재무제표는 {currency} 기준이라 이 숫자는 계산하지 않았어요." once where a US
 // company's blanked PER · PBR · 배당수익률 would be (src/v2/fcur.js: data.json fcur; {currency} = its Korean name, no line without one).
 import React from "react";
-import { COLOR, SIZE, WEIGHT } from "../ui/tokens.js";
-import { C, fill, mdText, todayKst } from "./format.js";
+import { COLOR, SIZE, WEIGHT, SPACE } from "../ui/tokens.js";
+import { C, fill, mdText, recDate, todayKst } from "./format.js";
 import { Note, tx } from "./ui.jsx";
-import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor } from "./fix.js";
+import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor, pxAdjLinesFor } from "./fix.js";
 import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
 import { isPreferred, noTradeOf, d1MissingOf } from "./engine.js";
 import { smallRowsBlank } from "./company.js";
@@ -30,11 +30,14 @@ export function epsFixText() {
 
 // Never on the example page (fix.js fixNotesHidden), even where a card would show the line in place of its numbers.
 // s: the stock of this section (one company). After the marker, a company on total profit with minority shareholders gets
-// C.fix.total in the same place (fix.js epsLineKind, Jack 2026-11-08); without s the being-fixed line.
+// C.fix.total in the same place (fix.js epsLineKind, Jack 2026-11-08); one whose this-year owners' profit the pipeline's check
+// blanked gets C.fix.nioChk there (Jack, 2026-12-16 E1), or C.fix.nioNa when that check blanked PER · EPS · ROE instead; without s
+// the being-fixed line.
 export function EpsFixNote({ show, s, style }) {
   const kind = show && !fixNotesHidden() ? epsLineKind(s) : null;
-  const text = kind === "eps" ? epsFixText() : kind === "total" ? C.fix.total || null : null;
-  return text ? <Note data-ui-v2={kind === "total" ? "eps-total" : "eps-fix"} style={style}>{text}</Note> : null;
+  const text = kind === "eps" ? epsFixText() : kind === "total" ? C.fix.total || null : kind === "chk" ? C.fix.nioChk || null
+    : kind === "na" ? C.fix.nioNa || null : null;
+  return text ? <Note data-ui-v2={kind === "total" ? "eps-total" : kind === "chk" ? "eps-chk" : kind === "na" ? "eps-na" : "eps-fix"} style={style}>{text}</Note> : null;
 }
 
 export function IcrOffNote({ show, style }) {
@@ -82,6 +85,29 @@ export const pxBadOneText = (s, co, field) => (spOne(s, co, field) ? C.co.spNo |
 export function PxBadOneNote({ s, co, field, show = true, style }) {
   const text = show ? pxBadOneText(s, co, field) : null;
   return text ? <Note data-ui-v2={spOne(s, co, field) ? "sp-no-one" : "px-bad-one"} style={style}>{text}</Note> : null;
+}
+
+// 과거 주가 병합 보정 (#182 switch-on, 2026-12-08; repair.js pxAdj · fix.js pxAdjLinesFor): a Korean stock whose price history 뱁새 repaired
+// for an old share-count event says why, once per screen that shows a repaired number: "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주
+// 기준으로 다시 계산했어요." (a merge, capital reduction or split: C.co.pxAdj.share) or "{date}에 무상증자가 있어 그 전 주가는 지금 1주
+// 기준으로 다시 계산했어요." (a bonus issue: C.co.pxAdj.bonus; Jack, 2026-12-13), one line per kind in date order, {date} the event's date in the app's
+// full-date form (format.js recDate: "8월 28일" this year, "2025년 3월 6일" before). On the company page header (every tab, under the 52주
+// bar) and in 두 종목 비교 that stock's 주가 변동 cell. Shown on the example page too: it is about the data. Never beside 뱁이.
+// keys: the fields the place shows (fix.js pxAdjShownFor) · today: KST "YYYY-MM-DD" (default now). -> [{ kind, date, text }]
+export function pxAdjTexts(s, co, keys, today = todayKst()) {
+  const P = C.co.pxAdj || {};
+  return pxAdjLinesFor(s, co, keys).map(({ kind, date }) => {
+    const d = recDate(date, today);
+    return { kind, date, text: P[kind] && d ? fill(P[kind], { date: d }) : null };
+  }).filter((x) => x.text);
+}
+export function PxAdjNote({ s, co, keys, today, style }) {
+  const lines = pxAdjTexts(s, co, keys, today);
+  return lines.length ? (
+    <>{lines.map((x, i) => (
+      <Note key={x.kind} data-ui-v2="px-adj" data-kind={x.kind} data-date={x.date} style={i ? { marginTop: SPACE(1) } : style}>{x.text}</Note>
+    ))}</>
+  ) : null;
 }
 
 // #186 follow-up (Jack, 2026-12-03, answer 9): a holding bought before a split no DART filing confirms (spheld.js: its records count the old
@@ -148,6 +174,13 @@ export function NoStmtNote({ s, co, show = true, style }) {
 export function NoDataLine({ show = true, style }) {
   const text = show && C.co.warn && C.co.warn.noData ? C.co.warn.noData : null;
   return text ? <span data-ui-v2="warn-nodata" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", marginTop: 2, ...style })}>{text}</span> : null;
+}
+
+// The reason inside a rule tile (phrasing content) when a holding is a US stock or an ETF, which the warn rule does not check yet
+// (pf.js rule "warn" usEtf · Jack 2026-12-13, say-why 7: his approved pfr.usEtf line).
+export function UsEtfLine({ show = true, style }) {
+  const text = show && C.pfr && C.pfr.usEtf ? C.pfr.usEtf : null;
+  return text ? <span data-ui-v2="warn-us-etf" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", marginTop: 2, ...style })}>{text}</span> : null;
 }
 
 // s: the data.json row · co: its corp.json row. data-cur: the code shown (tests).

@@ -7,11 +7,11 @@ import { C, FONT, SERIF, RAD, HAIR, navPush } from "./tokens.js";
 import { GUIDES, GUIDE_ORDER } from "./guides.jsx";
 import { Ic } from "./icons.jsx";
 import { Bird, store, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, T_LOAD_FAIL, SiteFooterLine } from "./detail.jsx";
-import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs } from "./data.js";
+import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold, krDivAdjBars } from "./data.js";
 // 2026-11-08 (Jack): PER · EPS (와 같은 순이익으로 계산한 ROE · 배당성향 · 주가 분해 · DCF) 칸마다 한 줄, 이자보상배율이 꺼진 회사의
 // 재무 신호 밑에 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED } from "./fixnote.jsx";
-import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull } from "./repair.js";
+import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED, FIX_NIO_NA } from "./fixnote.jsx";
+import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull, pxAdjFull, nioNaNeeded } from "./repair.js";
 
 const KEY_DCF = "baepsae_v12_dcf";
 
@@ -1139,7 +1139,9 @@ export function epsPeriodSub(c) {
 
 export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setExplain, aged = null }) {
   const [guideOpen, setGuideOpen] = useState(false);
-  const c = data.companies.find((x) => x.t === t);
+  // #224 리뷰 B1 (2026-12-08): 기업분석은 베타 줄 밑에 고친 과거 주가의 줄을 말해요 (PxAdjLine) — 그 회사는 고친 숫자를 다시 넣어 읽어요 (repair.js
+  // pxAdjFull · 받을 때 data.js corpPxAdjHold 가 다른 화면을 위해 빼 두었어요). 같은 업종 회사들은 목록처럼 그대로.
+  const c = pxAdjFull(data.companies.find((x) => x.t === t));
   const sec = c ? data.sectors[c.s] : null;
   // 2026-11-20 (Jack, a): 마지막 확인 종가가 나이 상한을 넘어 잠시 뺀 종목 (data.json pxSrc.own.aged) 은 '찾지 못했어요' 대신 그 줄
   if (!c) return <Card>{aged && aged.has(t) ? <Sub><span data-fix="kr-aged">{FIX_KR_AGED}</span></Sub> : <Sub>이 종목의 데이터를 찾지 못했어요.</Sub>}</Card>;
@@ -1150,13 +1152,19 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
   // 숫자 없이 빈 칸(3개년 실적 흐름 · 주가는 무엇으로 움직였나)은 보이지 않아요. 글을 새로 쓰지 않고 숨기기만 해요.
   // 2026-11-13 (Jack): 공시 단위 확인에 걸린 회사(corp.json unitChk)도 재무제표로 만든 숫자가 비어요 — 같은 것을 숨기고 이유는 UnitChkLine 한 줄
   const cur = stmtNotWon(c) || unitHeld(c);       // 읽을 수 없는 코드("XXX")여도 숨겨요 (통화 줄은 읽을 수 있을 때만: StmtCurLine)
+  // #262 (Jack, 2026-12-16 E1): 지배주주 순이익 검사가 PER · EPS · ROE 를 비운 회사 (repair.js nioNaNeeded) — 맞지 않는 칸 아래 이유는 빼고 투자지표 칸에 그 줄
+  const naC = !cur && nioNaNeeded(data, c) && !!FIX_NIO_NA;
   const volTxt = c.beta == null ? null : c.beta > 1.15 ? "시장보다 출렁임이 큰 편" : c.beta < 0.85 ? "시장보다 출렁임이 작은 편" : "시장과 비슷하게 움직이는 편";
   const payout = c.dps && c.eps && c.eps > 0 ? c.dps / c.eps * 100 : null;
 
   // 멀티플 문장
   const FIN_SECS = { bank: 1, insure: 1, broker: 1, holding: 1 };
+  // 2026-12-16: 분할 · 무상증자로 지금 1주 기준으로 다시 계산한 회사(divSt adj)만, 2.0 회사 화면과 같은 지금 1주 기준 숫자로 막대와
+  // 증가 · 감소 · 유지를 정해요 (data.js krDivAdjBars: 리노공업 3,000 → 800원은 지금 1주 기준 600 → 800원). 그 밖의 회사는 예전 그대로 dps3.
+  const divAdj = krDivAdjBars(c);
+  const dps3 = divAdj ? divAdj.d3 : c.dps3;
   const dpsTrend = (() => {
-    const d3 = c.dps3;
+    const d3 = dps3;
     if (!d3 || d3[0] == null) return null;
     const [cur, prv, lwf] = d3;
     if (prv == null) return null;
@@ -1228,6 +1236,8 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
             {pxBad(c) ? (pxBadFull(c) ? <PxBadLine c={c} style={{ marginTop: 5 }} />
               : <><div data-px="beta" style={{ fontSize: 12, color: C.sub, lineHeight: 1.6, marginTop: 5 }}>β — · 연 변동성 —</div><PxBadOneLine c={c} field="beta" style={{ marginTop: 2 }} /></>)
               : volTxt && <Sub style={{ marginTop: 5 }}>{volTxt} (β {c.beta} · 연 변동성 {pc(c.vol, 0)})</Sub>}
+            {/* 2026-12-08 (#182 켜는 PR): 고친 과거 주가로 만든 숫자(베타 · 변동성 · 52주 · 수익률)가 보이면 베타 줄 밑에 그 까닭 한 번 (corp.json pxAdj) */}
+            <PxAdjLine c={c} style={{ marginTop: 4 }} />
             {heldInfo && heldInfo.length > 0 && (
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 7 }}>
                 {heldInfo.map((h, i) => (
@@ -1271,7 +1281,7 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
         <div className="mgrid" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginTop: 12 }}>
           <MTile label="PER" val={c.per != null ? c.per + "배" : "—"} onWhy={() => setExplain("per")}
             band={<QuartBand q={sec?.perQ} v={c.per} max={60} />}
-            cap={c.per == null ? (cur ? null : "적자이거나 데이터가 없어요") : sec?.perQ ? `업종 중간 ${sec.perQ[1]}배보다 ${c.per > sec.perQ[1] ? "높아요" : "낮아요"}` : "업종 표본 부족"} />
+            cap={c.per == null ? (cur || naC ? null : "적자이거나 데이터가 없어요") : sec?.perQ ? `업종 중간 ${sec.perQ[1]}배보다 ${c.per > sec.perQ[1] ? "높아요" : "낮아요"}` : "업종 표본 부족"} />
           <MTile label="PBR" val={c.pbr != null ? c.pbr + "배" : "—"} onWhy={() => setExplain("pbr")}
             band={<QuartBand q={sec?.pbrQ} v={c.pbr} max={8} />}
             cap={c.pbr == null ? (cur ? null : "데이터가 없어요") : sec?.pbrQ ? `업종 중간 ${sec.pbrQ[1]}배 · ROE와 함께 읽기` : "업종 표본 부족"} />
@@ -1283,20 +1293,22 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
             cap={c.pcf != null ? (sec?.pcfQ ? `업종 중간 ${sec.pcfQ[1]}배 · 현금 기준 가격` : "실제 들어온 현금 기준") : cur ? null : "현금흐름 데이터가 없어요"} />
           <MTile label="ROE" val={pc(c.roe)} onWhy={() => setExplain("roe")}
             band={<div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>업종 중간 {pc(sec?.roe)}</div>}
-            cap={c.roe == null ? (cur ? null : "데이터가 없어요") : `주주 돈 100원으로 연 ${c.roe}원${c.debt != null && c.debt > 200 ? " · 부채비율 " + c.debt + "% 감안" : ""}`} />
+            cap={c.roe == null ? (cur || naC ? null : "데이터가 없어요") : `주주 돈 100원으로 연 ${c.roe}원${c.debt != null && c.debt > 200 ? " · 부채비율 " + c.debt + "% 감안" : ""}`} />
           <MTile label="배당수익률" val={pc(c.dy)} onWhy={() => setExplain("payout")}
-            band={c.dps3 && c.dps3[0] != null ? (
+            band={dps3 && dps3[0] != null ? (<>
               <div style={{ height: 20, display: "flex", alignItems: "flex-end", gap: 3 }}>
-                {[c.dps3[2], c.dps3[1], c.dps3[0]].map((v, i) => {
-                  const mx = Math.max(...c.dps3.filter((x) => x != null), 1);
+                {[dps3[2], dps3[1], dps3[0]].map((v, i) => {
+                  const mx = Math.max(...dps3.filter((x) => x != null), 1);
                   return v == null ? null : <div key={i} style={{ width: 14, height: Math.max((v / mx) * 18, 2), borderRadius: 2, background: i === 2 ? C.ink : "#C7CEDB" }} />;
                 })}
                 {dpsTrend && <span style={{ fontSize: 10, fontWeight: 800, color: dpsTrend.col, marginLeft: 5 }}>{dpsTrend.w}</span>}
               </div>
-            ) : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
-            cap={payout == null ? (cur ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
+              {divAdj && divAdj.line && <div data-div-line="barsAdj" style={{ fontSize: 10.5, color: C.sub, lineHeight: 1.5 }}>{divAdj.line}</div>}
+            </>) : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
+            cap={payout == null ? (cur || naC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
         </div>
-        <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null} style={{ marginTop: 10 }} />
+        {/* #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check (nioNa): the tiles' "—" without a cap, his line here */}
+        <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null || naC} style={{ marginTop: 10 }} />
         <button onClick={() => setExplain("trap")} style={{ marginTop: 14, background: C.apricotSoft, border: "none", borderRadius: 999, padding: "7px 14px", fontSize: 12, fontWeight: 800, color: C.apricotDeep, cursor: "pointer", fontFamily: FONT }}>싼 값이 오래 싼 값으로 남는 이유 →</button>
       </Card>
 
@@ -1489,12 +1501,13 @@ function DiscSignals({ c }) {
 
 // ---------------- 기업 비교 ----------------
 export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
-  const base = data.companies.find((x) => x.t === baseT);
+  // #224 리뷰 B1: 기업 비교는 베타 밑 그 회사 칸에 고친 과거 주가의 줄을 말해요 — 나란히 놓는 회사는 고친 숫자를 다시 넣어 읽어요 (pxAdjFull)
+  const base = pxAdjFull(data.companies.find((x) => x.t === baseT));
   const peers = useMemo(() => data.companies.filter((x) => x.s === base?.s && x.t !== baseT && !isPrefCode(x.t))     // #146: 우선주는 비교 후보에서 빼요
     .sort((a, b) => (b.cap || 0) - (a.cap || 0)), [data, base, baseT]);
   const [sel, setSel] = useState(() => peers.slice(0, 2).map((x) => x.t));
   if (!base) return <Card><Sub>데이터를 찾지 못했어요.</Sub></Card>;
-  const cols = [base, ...sel.map((t) => data.companies.find((x) => x.t === t)).filter(Boolean)];
+  const cols = [base, ...sel.map((t) => pxAdjFull(data.companies.find((x) => x.t === t))).filter(Boolean)];
   const gb = new Map(cols.map((c) => [c.t, krGrowthBasis(c.g3, c.rev)]));      // 회사마다 매출 성장 계산 기준 (null: 모름)
   const sec = data.sectors[base.s] || {};
   const toggle = (t) => setSel(sel.includes(t) ? sel.filter((x) => x !== t) : sel.length < 3 ? [...sel, t] : sel);
@@ -1544,6 +1557,8 @@ export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
                 ))}
                 {/* 2026-11-14 저녁 (Jack): 52주는 보이는 회사의 '베타' 가 과거 주가 기록 오류로 비었으면, 그 회사 칸의 맨 끝 줄(베타) 바로 밑에 짧은 줄 */}
                 <PxBadOneLine c={c} field="beta" style={{ marginTop: 6 }} />
+                {/* 2026-12-08 (#182 켜는 PR): 고친 과거 주가로 만든 '베타' 가 보이면 그 회사 카드 끝에 그 까닭 (그 회사의 날짜라 회사마다) */}
+                <PxAdjLine c={c} keys={["beta"]} style={{ marginTop: 6 }} />
               </div>
             </div>
           ))}
@@ -1577,6 +1592,16 @@ export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
                   <td style={{ padding: "4px 10px" }} />
                   {cols.map((c, i) => (
                     <td key={c.t} style={{ padding: "4px 10px", verticalAlign: "top", background: i === 0 ? C.apricotSoft : "transparent" }}><PxBadOneLine c={c} field="beta" style={{ marginTop: 0 }} /></td>
+                  ))}
+                  <td />
+                </tr>
+              )}
+              {/* 2026-12-08 (#182 켜는 PR): 고친 과거 주가로 만든 '베타' 가 보이는 회사 — 베타 줄 밑에 그 회사 칸에만 그 까닭 */}
+              {cols.some((c) => pxAdjLineTexts(c, ["beta"]).length > 0) && (
+                <tr data-px="adj">
+                  <td style={{ padding: "4px 10px" }} />
+                  {cols.map((c, i) => (
+                    <td key={c.t} style={{ padding: "4px 10px", verticalAlign: "top", background: i === 0 ? C.apricotSoft : "transparent" }}><PxAdjLine c={c} keys={["beta"]} style={{ marginTop: 0 }} /></td>
                   ))}
                   <td />
                 </tr>
@@ -1796,6 +1821,15 @@ async function loadDisc() {
   return DISC_CACHE;
 }
 
+// 기업분석이 corp.json 을 받는 길 (CorpApp). #224 리뷰 B1 (2026-12-08): 고친 과거 주가로 만든 숫자는 그 줄을 말하는 기업분석 · 기업 비교에서만
+// (CompanyView · CompareView 가 pxAdjFull 로 다시 읽어요) — 시장 지도 · 조건 검색 · 기업 찾기는 그 회사를 pxBad 였을 때처럼 읽어요 (고친 칸 '–' ·
+// 순위와 업종 평균에서 빠져요). export: tests/test_kr_px_repair_app.py 가 이 길로 받아 그려 봐요 (#224 리뷰 2차).
+export async function loadCorpView() {
+  const r = await loadJson("./corp.json", (d) => d && Array.isArray(d.companies) && d.companies.length > 0);
+  if (r.ok) corpPxAdjHold(r.data, "기업분석");
+  return r;
+}
+
 // first: 2.0 의 종목 탭에서 연 회사 (shell.jsx 의 #corp=코드, v19.0c). 첫 화면이라 기록을 쌓지 않아요 — 뒤로 가면 2.0 으로 돌아가요.
 export default function CorpApp({ jump, onJumpDone, lang, first, onFirstDone }) {
   const [state, setState] = useState({ st: "loading" });
@@ -1815,7 +1849,7 @@ export default function CorpApp({ jump, onJumpDone, lang, first, onFirstDone }) 
   useEffect(() => { (async () => {
     setState({ st: "loading" });
     setPub(null);
-    const r = await loadJson("./corp.json", (d) => d && Array.isArray(d.companies) && d.companies.length > 0);
+    const r = await loadCorpView();       // #224 리뷰 B1: 받은 뒤 고친 과거 주가의 칸을 빼 두어요 (위)
     setState(r.ok ? { st: "ready", data: r.data } : { st: "missing" });
     // v19.1c: 날짜 표시의 늦음 시각은 data.json 의 것 (같은 발행일 때만). 받는 동안은 4일 규칙, 받으면 다시 그려요.
     if (r.ok) setPub(await loadDataPublishFor(r.data.publishedAt));
