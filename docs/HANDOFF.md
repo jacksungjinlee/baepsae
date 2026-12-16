@@ -5,7 +5,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-16 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-17 KST — read this first)
 
 **Jack's answers of 12-15 (design chat, relayed by Jack; every Korean line in it approved verbatim):** yes as recommended to 1 (#224's
 removal test edits: only that stock's tests, each named under 안전 규칙 변경), 3 (#235), 6 (156100 2020 off the left-out list), 9 (say-why
@@ -15,6 +15,26 @@ DART reader would stop nearly every publish (23 of 23 simulated runs) instead of
 before Wed 12-16 21:00 KST), 17, 18c and 19 (negative-equity PBR line), 20 (주식배당: whole shares only, two lines; switch on once built).
 Facts or wording first: 4 (나노 2018), 12 (ETF risk line: take the wrong line off now; answered 12-16 evening with two lines, shipped in #264), 13, 16 (#255: before → after to Jack), 18a/b.
 v17.6 3c (lock `main`) waits for Jack's clicks: the session's GitHub access refused to create the ruleset (2026-12-15).
+
+**Yahoo's blank S&P 500 close (branch `claude/us-index-blank`, 2026-12-17, #TBD; `fetch_data.py`, `already_published.py`, one warning-only
+gate row in `validate_data.py`, two new test files, RUNBOOK; no screen, wording or source change; live from the first run after the merge):**
+on 12-16 Yahoo's ^GSPC close for 12-15 was blank for hours; `_yf_close` drops a blank row, so five evening runs set the US date to 12-14 and
+were held (「날짜가 뒤로 가요」), and `already_published.py` (which built its US calendar from ^GSPC days with a close) started them as full runs.
+(1) `fetch_us` now downloads the stocks before it sets the US date, and `us_index_prev`: when ^GSPC has no close for D, the last finished
+US trading day (`us_last_complete_day` judged against `data/market_holidays.csv`, so a real US holiday never triggers it and a day the
+table does not cover is never judged), it reuses the previous publish's D close as the D row only if that publish has D (data.json
+`usPxDate` = D, macro.json `idxHist.SP500` last row and `asOf` = D, both files the same `publishedAt`), the 5 rows before it match Yahoo
+within 1 cent (at least 3 compared, none off), and at least 98% of the requested US tickers have their own finite D bar (counted before any
+cut). Then the US date stays D, every US stock keeps its D close, `idxHist.SP500` ends on D (the gate's 「지수 이력」 row still checks
+last row = `usPxDate`), the log says 「!! 야후 S&P 500 종가가 비어 있어요 (D) → 직전 발행본의 같은 날 종가 X 를 썼어요 · 그날 봉이 있는
+미국 종목 n / N …」, data.json `usSrc.idx` records it (only on such a day; a normal day's file is unchanged) and the new row 「S&P 500
+종가 출처 (usSrc.idx · 경고만)」 warns (never fails; PASS 「야후」 otherwise). Anything else is exactly as before, with a log line saying
+why. (2) `already_published.py` takes the expected US day from the holiday table, Yahoo only as a cross-check (a Yahoo close on a day the
+table calls a holiday raises the expectation), counts the US side as in when the published `usPxDate` is at least that day and not after the
+last finished weekday, and uses the weekday rule when the table can't be read or the Yahoo calendar is missing (as before). Korea is
+unchanged. Known trade-off: an unscheduled US closure the table doesn't know (e.g. a day of mourning) makes that day's scheduled runs full
+runs that publish nothing (the safe direction). Naver as a second S&P 500 source needs Jack's yes and is not used. **Next:** after the
+merge, the next scheduled runs' check lines (「· 미국 휴장일 표: …」, and on a blank day the note 「야후 ^GSPC 의 마지막 종가는 …」).
 
 **Old app 배당 bars on today's share basis for split companies (branch `claude/old-div-trend`, 2026-12-16, #265; `src/data.js` krDivAdjBars, `src/corp.jsx` 배당수익률 tile, rebuilt `baepsae.html`, new `tests/test_oldapp_div_trend.py`; no 2.0, gate or wording change; live once merged):** the old app's 기업분석 labelled the 3-year dividend bars from the raw report DPS (`dps3[0] < dps3[1] × 0.97` → 감소), so a split or 무상증자 read as a cut (12-16 audit: 11 pages, 리노공업 3,000 → 800 = 600 → 800 per today's share). Narrowed to the one case 2.0 converts: divSt adj with a dividend this year, last year's figure, a verified yield (dyt 0–30), a report year (where 2.0's 배당 tab draws bars) and the latest year not recalculated (dpsF[0] 1 or blank; review B1: where the share count changed after the latest report, 2.0 pairs the line with its adjNote under the per-share figure, which the old tile lacks, and all three years are on one basis anyway). There the bars and label use 2.0's whole-won dps3a (krDivHistory) with the old ±3% band, and 2.0's co.div.barsAdjNote (byte-identical; the test reads `src/copy/v2.js`) shows where 2.0 shows it. Every other tile renders exactly as on main (the test keeps a frozen copy of main's tile code; on the 12-16 data only 38 adj tiles change, nothing else on any of the 2,470 pages). Labels on the 12-16 data: 감소 201 → 191, 증가 699 → 708, 유지 1,461 → 1,462 (10 감소 → 증가 · 유지, 3 유지 → 증가). Still raw, as before (pre-existing gaps for Jack): divSt nc and nd pages (19 payers show 「감소」: 탑런토탈솔루션 336680 clearly wrong, 3 right, 15 not decidable from the data), 아이퀘스트 262840 (2023 bar drawn tallest; per today's share 2025 is), cuts to 0 and no-dividend pages. **Next:** after the merge, open 058470, 000860, 005930 and 012450 in the old app (`baepsae.html?from=app#corp=CODE`).
 
