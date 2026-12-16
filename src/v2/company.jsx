@@ -692,7 +692,7 @@ export function importedHeld(decks, ev, ctx, t) {
   const out = [];
   for (const d of decks || []) {
     if (!isImported(d)) continue;
-    const v = pfRows(d, ctx);
+    const v = pfRows(d, ctx, { check: true });        // the weights 포트폴리오 shows (Jack, 2026-12-16, answer A: pf.js pfRows check)
     const r = v.rows.find((x) => x.t === t && !x.absent);
     if (r) out.push({ deckId: d.id, name: d.name, x: { t, w: v.ok ? r.w : null, value: r.value, ...(r.spl ? { spl: true } : {}) }, imported: true, deck: d });
   }

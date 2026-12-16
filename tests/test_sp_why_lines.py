@@ -6,8 +6,10 @@
   two   기록이 넘겨 가진 날이 둘 이상 (reset 만 있는 날은 세지 않아요) -> co.spTwo (확인될 때까지) / co.spTwoShort
   spin  하루, 같은 회사의 다른 종류 주식에 manual · odd 줄이나 nodoc · unread · gone · cr 이유가 10일 안에 (자기 줄은 manual · odd 가
         아님: 한화 규칙) -> co.spSpinShort (그 이유 줄은 매일 실행이 다시 확인하지 않아요)
-  held  하루, 그날의 줄이 모두 held · bheld -> co.spHeld (답 5: "in place of the held line")
-  그 밖 -> co.spNo 그대로 (자기 manual · odd 줄 하나, wait · bwait · dq · out · bout · nofile 하나: 세션 리드 2026-12-15 결정 A · C · D)
+  held  하루, 그날의 줄이 모두 held · bheld -> co.spNoRatio (2026-12-16 답 C: 다시 확인하는 사람도 매주 보는 목록도 없어요. 12-15 에는 co.spHeld)
+  check 하루, 넘겨 가진 모든 날의 줄이 매일 실행이 DART 에 다시 묻는 것 (wait · late · fail · pend · bwait · blate · bfail · bpend) -> co.spHeld
+        (2026-12-16 답 C: 「아직 확인하는 중」은 정말 다시 확인하는 사건에만. dq 는 아니에요: 그 날은 사건의 날이 아니라 가격 날짜)
+  그 밖 -> co.spNo 그대로 (자기 manual · odd 줄 하나, dq · out · bout · nofile 하나: 세션 리드 2026-12-15 결정 A · C · D)
 긴 꼴(확인될 때까지)은 그 뒤의 모든 줄이 매일 실행이 스스로 다시 확인하는 종류일 때만: wait · late · fail · pend · bwait · blate · bfail ·
 bpend · dq. 회사 · 날짜 · 숫자는 시험용으로 지어냈어요 (실제 종목이나 그날의 데이터에 기대지 않아요).
 """
@@ -23,11 +25,12 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None or not os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "esbuild")), reason="node · esbuild 가 없어요")
-MODS = {"S": "src/v2/spheld.js", "H": "src/v2/held.js", "FN": "src/v2/fixnote.jsx", "CP": "src/copy/v2.js"}
+MODS = {"S": "src/v2/spheld.js", "H": "src/v2/held.js", "FN": "src/v2/fixnote.jsx", "CP": "src/copy/v2.js", "P": "src/v2/pf.js", "HM": "src/v2/home.js"}
 _B = {}
 
-SPEC = {   # Jack, 2026-12-15 (design chat, 12-14 질문 5 · 7 의 답), 그대로
+SPEC = {   # Jack, 2026-12-15 (design chat, 12-14 질문 5 · 7 의 답) · 2026-12-16 (답 C), 그대로
     "spHeld": "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요.",
+    "spNoRatio": "{date}에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 합계에서 뺐어요.",
     "spSpin": "{date}에 회사 분할이나 감자가 있었을 수 있어 확인될 때까지 이 종목은 합계에서 뺐어요.",
     "spSpinShort": "{date}에 회사 분할이나 감자가 있었을 수 있어 이 종목은 합계에서 뺐어요.",
     "spTwo": "주식 수가 바뀐 날이 두 번 이상이라 확인될 때까지 이 종목은 합계에서 뺐어요.",
@@ -63,7 +66,7 @@ def _cleanup():
 # 시험 종목 (가격 날짜 2026-12-11): 코드 0999x0 은 보통주, 0999x5 는 같은 회사의 다른 종류 (앞 다섯 자리가 같아요).
 # 모두 2023-01-02 에 10주 샀어요 (그 뒤의 모든 날을 넘겨 가졌어요).
 HELP = r"""
-const { S, H, FN, CP } = B; const C = CP.C;
+const { S, H, FN, CP, P, HM } = B; const C = CP.C;
 console.warn = () => {}; console.info = () => {}; console.log = () => {};
 const PX = '2026-12-11', TODAY = '2026-12-13';
 const kr = (t, more = {}) => ({ t, nk: '시험' + t, cls: 'kr', ccy: 'KRW', price: 10000, ind: 'semi', d1: 1.0, ...more });
@@ -97,7 +100,12 @@ def test_copy_is_jacks_lines_verbatim_and_spno_is_unchanged():
 
 def test_held_line_only_where_every_entry_of_the_one_day_is_held():
     out = run("""
+    const one = (k) => why('099910', { hold: [['099910', '2026-03-02', k]] });
     out = {
+      late: one('late'), fail: one('fail'), pend: one('pend'), blate: one('blate'), bfail: one('bfail'), bpend: one('bpend'),
+      waitFail: why('099910', { hold: [['099910', '2026-03-02', 'wait'], ['099910', '2026-03-05', 'bfail']] }),   // one event, both re-asked
+      // a re-asked day and a day whose only entry is reset (it can end without a confirmation): no line of its own
+      waitReset: why('099910', { hold: [['099910', '2026-03-02', 'wait'], ['099910', '2026-06-01', 'reset']] }),
       bheld: why('099910', { hold: [['099910', '2024-04-16', 'bheld']] }),
       held: why('099910', { hold: [['099910', '2026-03-02', 'held']] }),
       mixed: why('099910', { hold: [['099910', '2024-04-16', 'bheld'], ['099910', '2024-04-20', 'bwait']] }),   // same event (10 days)
@@ -117,8 +125,12 @@ def test_held_line_only_where_every_entry_of_the_one_day_is_held():
     """)
     assert out["bheld"] == {"k": "held", "day": "2024-04-16"}
     assert out["held"] == {"k": "held", "day": "2026-03-02"}
-    # anything else on one day keeps #213's co.spNo (decisions A, C, D of the session lead, 2026-12-15)
-    for k in ("mixed", "wait", "bwait", "dq", "out", "bout", "nofile", "odd", "manual", "mark", "reset", "heldWait"):
+    # 2026-12-16 (Jack, answer C): a day the daily run asks DART about again by itself, every entry of it, and no other day held over
+    for k in ("wait", "bwait", "late", "fail", "pend", "blate", "bfail", "bpend"):
+        assert out[k] == {"k": "check", "day": "2026-03-02"}, (k, out[k])
+    assert out["waitFail"] is None                                   # one event dated on two days: which day to name is not known
+    # anything else on one day keeps #213's co.spNo (decisions A, C, D of the session lead, 2026-12-15; dq: its day is the price date)
+    for k in ("mixed", "dq", "out", "bout", "nofile", "odd", "manual", "mark", "reset", "heldWait", "waitReset"):
         assert out[k] is None, (k, out[k])
 
 
@@ -174,7 +186,7 @@ def test_a_reset_only_day_is_not_counted_and_takes_the_long_form_away():
       resetWaitAndWait: why('099930', { hold: [['099930', '2025-05-02', 'reset'], ['099930', '2025-05-05', 'wait'], ['099930', '2026-04-01', 'wait']] }),
     };
     """)
-    assert out["waitReset"] is None                                  # one counted day of kind wait: co.spNo
+    assert out["waitReset"] is None                                  # one counted day of kind wait, and a reset-only day: co.spNo
     assert out["bheldReset"] == {"k": "held", "day": "2026-04-01"}
     assert out["resetReset"] is None
     assert out["twoAndReset"] == {"k": "two", "until": False}        # reset can end without a confirmation
@@ -202,7 +214,10 @@ def test_other_share_class_spin_off_line_is_short_and_own_odd_or_manual_keeps_sp
     assert out["wait"] == {"k": "spin", "day": "2026-08-25", "until": False}   # the other class's manual entry is not re-checked
     assert out["bheld"] == {"k": "spin", "day": "2026-08-25", "until": False}
     assert out["reason"] == {"k": "spin", "day": "2026-08-25", "until": False}
-    for k in ("far", "sibWait", "sibDiff", "ownOdd", "ownManual", "otherCompany"):
+    # not the 한화 case: the stock's own wait is the line's (2026-12-16, answer C: co.spHeld)
+    for k in ("far", "sibWait", "sibDiff", "otherCompany"):
+        assert out[k] == {"k": "check", "day": "2026-08-25"}, (k, out[k])
+    for k in ("ownOdd", "ownManual"):
         assert out[k] is None, (k, out[k])
 
 
@@ -251,15 +266,19 @@ def test_line_text_for_each_kind_with_its_date_and_spno_otherwise():
     const t = (w, today = TODAY) => FN.spHeldText(w, today);
     out = {
       held: t({ k: 'held', day: '2026-08-25' }), heldOld: t({ k: 'held', day: '2025-09-18' }),
+      check: t({ k: 'check', day: '2026-08-25' }), checkOld: t({ k: 'check', day: '2025-09-18' }), checkNoDay: t({ k: 'check', day: '' }),
       spin: t({ k: 'spin', day: '2026-08-25', until: true }), spinShort: t({ k: 'spin', day: '2026-08-25', until: false }),
       two: t({ k: 'two', until: true }), twoShort: t({ k: 'two', until: false }),
       none: t(null), noDay: t({ k: 'held', day: '' }), odd: t({ k: 'other' }),
       nextYear: t({ k: 'held', day: '2026-08-25' }, '2027-01-04'),
     };
     """)
-    assert out["held"] == "8월 25일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
-    assert out["heldOld"] == "2025년 9월 18일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
-    assert out["nextYear"] == "2026년 8월 25일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
+    assert out["held"] == "8월 25일에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 합계에서 뺐어요."
+    assert out["heldOld"] == "2025년 9월 18일에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 합계에서 뺐어요."
+    assert out["nextYear"] == "2026년 8월 25일에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 합계에서 뺐어요."
+    assert out["check"] == "8월 25일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
+    assert out["checkOld"] == "2025년 9월 18일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
+    assert out["checkNoDay"] == SP_NO
     assert out["spin"] == "8월 25일에 회사 분할이나 감자가 있었을 수 있어 확인될 때까지 이 종목은 합계에서 뺐어요."
     assert out["spinShort"] == "8월 25일에 회사 분할이나 감자가 있었을 수 있어 이 종목은 합계에서 뺐어요."
     assert out["two"] == SPEC["spTwo"] and out["twoShort"] == SPEC["spTwoShort"]
@@ -276,7 +295,7 @@ def test_note_renders_the_line_with_its_kind_and_spno_without_one():
     };
     """)
     assert text(out["two"]) == SPEC["spTwoShort"] and 'data-ui-v2="sp-no-held"' in out["two"] and 'data-why="two"' in out["two"]
-    assert text(out["inline"]) == "2025년 9월 18일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요."
+    assert text(out["inline"]) == "2025년 9월 18일에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 합계에서 뺐어요."
     assert 'data-why="held"' in out["inline"] and out["inline"].startswith("<span")
     assert text(out["plain"]) == SP_NO and "data-why" not in out["plain"]
     assert out["hidden"] == ""
@@ -294,3 +313,82 @@ def test_every_row_line_on_the_three_screens_passes_the_reason():
         assert len(uses) == n and all("why={" in u and "spWhyOf(" in u for u in uses), (f, uses)
     rec = open(os.path.join(ROOT, "src/v2/records.jsx"), encoding="utf-8").read()
     assert all("why=" not in u for u in re.findall(r"<SpHeldNote\b.*?/>", rec, flags=re.S))
+
+
+# ---------------- 점검 (Jack, 2026-12-16, answer A) ----------------
+SP_OUT = "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."   # Jack, 2026-12-16 (답 A), 그대로
+
+
+def test_check_leaves_out_only_a_holding_whose_day_the_daily_run_asks_about_again():
+    """점검 (pf.js pfState) leaves out alone a holding held over one day the daily run re-asks DART about (spWhy "check"): its rules and
+    weights are worked out over the other holdings and the holding is named (left). Any other held-over day keeps main's rule (no
+    weights for anyone), and so does a portfolio where one left-out holding is "check" and another is not."""
+    out = run("""
+    const A = '099910', B2 = '099920', D = '099930';
+    const stocks = [kr(A), kr(B2, { price: 30000 }), kr(D)];
+    const ctx = { state: { ok: true }, byT: new Map(stocks.map((s) => [s.t, s])), coByT: new Map(), pxDate: PX, fx: 1400 };
+    const imp = (ts) => ({ id: 'i1', name: '가진 종목', kind: 'imported', createdAt: '2024-12-01', settings: { points: {}, strict: 'normal' },
+      holdings: ts.map((t) => ({ t, nk: '시험' + t, cls: 'kr' })), imported: [], purchases: ts.map((t) => buy(t)) });
+    const set = (hold) => S.setNofile({ pxDate: PX, stocks, splitsKr: { v: 2, nofile: [], out: [], hold } }, { quiet: true });
+    const pick = (st) => ({ left: st.left || null, view: st.view.rows.map((r) => [r.t, r.w]), all: (st.rowsAll || st.view.rows).map((r) => [r.t, r.w, !!r.spl, !!r.out]),
+      ok: st.view.ok, stock: st.rules.find((r) => r.id === 'stock').state, max: (st.rules.find((r) => r.id === 'stock').max || {}).t || null });
+    set([[A, '2026-03-02', 'wait']]);
+    const wait = pick(P.pfState(imp([A, B2]), ctx, []));
+    const plain = P.pfRows(imp([A, B2]), ctx);                          // without check: main's rule
+    const homeRows = HM.holdingRows(imp([A, B2]), null, ctx).rows.map((r) => [r.t, r.w, !!r.spl]);
+    const only = pick(P.pfState(imp([A]), ctx, []));
+    set([[A, '2026-03-02', 'bheld']]);
+    const bheld = pick(P.pfState(imp([A, B2]), ctx, []));
+    set([[A, '2026-03-02', 'wait'], [D, '2026-03-02', 'bheld']]);
+    const mixed = pick(P.pfState(imp([A, B2, D]), ctx, []));
+    set([[A, '2026-03-02', 'wait'], [D, '2025-06-02', 'bwait']]);
+    const twoCheck = pick(P.pfState(imp([A, B2, D]), ctx, []));
+    set([[A, '2026-03-02', 'dq']]);
+    const dq = pick(P.pfState(imp([A, B2]), ctx, []));
+    out = { wait, plain: [plain.ok, plain.out || null, plain.rows.map((r) => r.w)], homeRows, only, bheld, mixed, twoCheck, dq };
+    """)
+    w = out["wait"]
+    assert w["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02"}]
+    assert w["view"] == [["099920", 1]] and w["ok"] is True
+    assert w["all"] == [["099910", None, True, True], ["099920", 1, False, False]]
+    assert w["stock"] != "unknown" and w["max"] == "099920"            # the rules ran, on the other holding only
+    assert out["plain"] == [False, None, [None, None]]                  # pfRows without check: unchanged
+    assert out["homeRows"] == [["099920", 1, False], ["099910", None, True]]   # 홈 shows 포트폴리오's weights
+    assert out["only"]["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02"}] and out["only"]["ok"] is False
+    assert out["only"]["stock"] == "unknown"                            # nothing left to check: the tiles say 확인하지 못했어요
+    assert out["twoCheck"]["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02"}, {"t": "099930", "nk": "시험099930", "day": "2025-06-02"}]
+    assert out["twoCheck"]["view"] == [["099920", 1]]
+    for k in ("bheld", "mixed", "dq"):                                  # no approved 점검 line there: the whole 점검 waits, as before
+        x = out[k]
+        assert x["left"] is None and x["ok"] is False and x["stock"] == "unknown", (k, x)
+        assert all(r[1] is None for r in x["all"]), (k, x)
+
+
+def test_check_line_names_the_holding_in_the_check_block():
+    out = run("""
+    const r = (p) => renderToStaticMarkup(h(FN.SpOutNote, p));
+    out = {
+      one: r({ left: [{ t: '099910', nk: '시험전자', day: '2026-03-02' }] }),
+      dark: r({ left: [{ t: '099910', nk: '시험전자', day: '2025-09-18' }], dark: true }),
+      none: r({ left: undefined }), empty: r({ left: [] }), noDay: r({ left: [{ t: '099910', nk: '시험전자', day: '' }] }),
+      copy: C.pfr.spOut,
+      text: FN.spOutText('2026-03-02', TODAY),
+    };
+    """)
+    assert out["copy"] == SP_OUT
+    assert out["text"] == "3월 2일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."
+    assert 'data-ui-v2="sp-out-row"' in out["one"] and 'data-t="099910"' in out["one"] and "시험전자" in text(out["one"])
+    assert text(out["one"]).endswith(out["text"])
+    assert "2025년 9월 18일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요." in text(out["dark"])
+    assert out["none"] == out["empty"] == out["noDay"] == ""
+
+
+def test_every_check_block_shows_the_left_out_line():
+    """포트폴리오 · old 홈 (pfview.jsx RulesHead), new 홈 (home2.jsx RulesHero) and 가진 종목 넣기's 점검 step (report.jsx) each show
+    SpOutNote with pfState's left; ImportedDeck lists every row (rowsAll), the left-out one with its "–"."""
+    for f in ("src/v2/pfview.jsx", "src/v2/home2.jsx", "src/v2/report.jsx"):
+        src = open(os.path.join(ROOT, f), encoding="utf-8").read()
+        uses = re.findall(r"<SpOutNote\b.*?/>", src, flags=re.S)
+        assert len(uses) == 1 and "left={st.left}" in uses[0], (f, uses)
+    pv = open(os.path.join(ROOT, "src/v2/pfview.jsx"), encoding="utf-8").read()
+    assert "st.rowsAll || st.view.rows" in pv

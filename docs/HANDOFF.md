@@ -5,7 +5,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-15 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-16 KST — read this first)
 
 **Jack's answers of 12-15 (design chat, relayed by Jack; every Korean line in it approved verbatim):** yes as recommended to 1 (#224's
 removal test edits: only that stock's tests, each named under 안전 규칙 변경), 3 (#235), 6 (156100 2020 off the left-out list), 9 (say-why
@@ -33,8 +33,8 @@ dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and
 out) is no.**
 
 **Share-count follow-up (지금 가진 주식 수를 알려 주세요; Jack's 12-07 idea, approved wording in his 12-13 answers section 5; branch
-`claude/v2-share-count-ask`, 2026-12-14, PR #244, draft; 2.0 screens + store + tests, no gate change; waits for Jack on two
-labels):** a 2.0 holding bought before a share-count change DART has not confirmed is left out of the totals with #213's line (#223).
+`claude/v2-share-count-ask`, 2026-12-14, PR #244, draft; 2.0 screens + store + tests, no gate change; waits for Jack on one
+label, two until 12-16):** a 2.0 holding bought before a share-count change DART has not confirmed is left out of the totals with #213's line (#223).
 When the change is one the question fits, 포트폴리오 now asks under that holding for the count the broker app shows now (Jack's card,
 word for word). On 이 수로 계산하기 the count is kept with the portfolio's records (`counts` in the store; the rule is in
 `src/v2/held.js`, with the store's own copy of the entry check, as for `fracHeld`) and read like a split on that day
@@ -57,9 +57,9 @@ stock's typed counts into its history entry with its records, so a sale at the t
 On the 12-12 publish (pxDate 12-11): 402 of 441 listed days (312 of 343 stocks) are ones the question fits. 나중에 할게요 is kept on
 the device (`<store key>.later`), so the card does not open by itself again; a button by the row's 기록 reopens it.
 **Waiting for Jack:** (1) yes on the kinds above (A), on no question for 2+ days (B) and on no question while another portfolio
-holds the stock (C); (2) wording for `share.askErrAfter` (a
-number the records cannot take; shows `askErr` meanwhile) and `share.askReopen` (the reopen button; shows the title meanwhile), both
-in `v18.3-new-strings-pending.md`; the PR must not merge before (2). **Revert cost:** an earlier 2.0 ignores `counts` (the holding is
+holds the stock (C) (all three yes on 12-15); (2) wording for `share.askErrAfter` (a
+number the records cannot take; shows `askErr` meanwhile), in `v18.3-new-strings-pending.md` (`share.askReopen` came on 12-16); the PR
+must not merge before (2). **Revert cost:** an earlier 2.0 ignores `counts` (the holding is
 left out again); a portfolio with a sale only the typed count allows is set aside by it, with its backup kept.
 Round-1 fresh-eyes review: 3 blockers (a lookbehind regex that old Safari cannot parse; 빼기 refused after a sale at the typed count;
 an agreeing count refused after a sale), 3 shoulds and nits, all fixed with tests. Round-2 review: no blocker; one should (the change
@@ -75,8 +75,23 @@ Everything else keeps `co.spNo` (session lead's decisions, 12-15): a stock's own
 병합, which the app can't tell apart), `wait`/`bwait`/`dq`, `out`/`bout`, nofile. The card line `missing.spNo` and 팔았어요's card are
 unchanged. On the 12-15 publish (pxDate 12-14), for a holding bought before every listed day: `co.spTwo` 105 stocks, `co.spTwoShort` 42,
 `co.spHeld` 5, `co.spSpinShort` 1 (000880), `co.spNo` 509. Jack's Q7c line is not used (no question in either portfolio as built).
-**Next:** Jack's wording for the two labels (`share.askErrAfter`, `share.askReopen`; their spots were sent to him on 12-15), then
-ready-for-review. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
+**Jack's answers of 12-16 (A, C, G; 2026-12-16):** (C) 「아직 확인하는 중」 only for events that really get re-checked: `co.spHeld` now shows
+on a one-day hold whose every entry the daily run asks DART about again by itself (`spWhy` "check": wait, late, fail, pend, bwait, blate,
+bfail, bpend, and no other day held over; not dq, whose day is the price date), and a `held`/`bheld` day (nothing re-checks it, no weekly
+person list) takes his new `co.spNoRatio` (「…바뀐 비율을 확인하지 못해 이 종목은 합계에서 뺐어요.」). On the 12-16 publish (pxDate 12-15), for
+a holding bought before every listed day: `co.spHeld` 388 stocks, `co.spNoRatio` 7, `co.spTwo` 83, `co.spTwoShort` 41, `co.spSpinShort` 1,
+`co.spNo` 110. The re-checked queue is slow: that run asked DART about 17 split candidates (42 of 50 calls) and 41 무상증자 candidates (98
+of 100 calls) with 205 and 484 waiting. (A) 점검 leaves out only such "check" holdings (`pf.js` `pfRows` check, `pfState` left/rowsAll)
+when every holding left out of the portfolio is one: the four rules, the report's sections and the weights on 포트폴리오, 홈 and the
+company page are worked out over the rest, and his line 「{date}에 … 이 종목은 점검에서 뺐어요.」 (`pfr.spOut`) shows beside the stock's
+logo and name in the 점검 block (`fixnote.jsx` `SpOutNote`: `pfview.jsx` `RulesHead`, `home2.jsx` `RulesHero`, `report.jsx`). Any other
+left-out holding (held/bheld, two days, a spin-off, nofile, odd, manual, dq, out) keeps the whole 점검 blank as before: no approved line
+says why there (asked of Jack). With a holding left out, the others' weights are shares of the rest, so 한 종목 / 한 업종 can read higher
+than with it in. (G) `share.askErrDec` 「주식 수는 소수점 없이 적어 주세요.」 for a decimal in a number of 1 or more; `share.askErr` for
+anything below 1; `share.askReopen` 「주식 수 알려 주기」; the field keeps only digits, commas, spaces, a decimal point, a leading minus,
+at most 11 digits (`sharecount.js` `countInput`, `countErr`).
+**Next:** Jack's wording for `share.askErrAfter` (a whole number of 1 or more the records cannot take: today it shows `askErr`, which
+is not true there; the PR must not merge before), and his 점검 line for the not-re-checked kinds, then ready-for-review. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
 own spin-off / 감자 lines and not on its 무상증자, 주식배당 or plain 병합 lines (a pipeline PR with a dry run).
 
 **주식배당 counted in whole shares, still switched off (12c, the reader; Jack's answer 20 of the 12-15 update; branch

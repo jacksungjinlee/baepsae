@@ -284,7 +284,13 @@ export function spAskDay(recs, t, s, co, pxDate) {
 //           "odd" / "manual", and some of those are not spin-offs or 감자 (the hold seed's 무상증자 and 주식배당 lines, KR_HOLD_MANUAL's plain
 //           5:1 병합), so the line could give a wrong reason. A follow-up can publish each line's kind (docs/HANDOFF.md § 0, Next).
 //   "held"  one day whose entries are all `held` / `bheld` (DART read and matched the filing; held for a person, e.g. the treasury share
-//           above 5%) -> co.spHeld (his answer 5: "in place of the held line")
+//           above 5%) -> co.spNoRatio (Jack, 2026-12-16, answer C: nothing re-checks these by itself and no list a person works through
+//           every week holds them yet, so not 「아직 확인하는 중」; his 12-15 co.spHeld went here until then)
+//   "check" one day whose entries are all ones the daily run asks DART about again by itself (CHECKING: wait, late, fail, pend · bwait,
+//           blate, bfail, bpend: the confirmation queue of splits, merges and 무상증자), and no other day held over (not even a reset-only
+//           one) -> co.spHeld (Jack, 2026-12-16, answer C: 「아직
+//           확인하는 중」 only for events that really get re-checked). Not dq (its day is the price date Daum's prices broke on, not the
+//           event's, so {date} could name the wrong day). 점검 leaves such a holding out alone with pf.js pfRows' check (his answer A).
 //   null    anything else: co.spNo
 // until (two, spin): the long form "확인될 때까지" only when the daily run re-checks every entry behind the line by itself (Jack: "Keep
 // 「확인될 때까지」 only if 뱁새 really re-checks these by itself"): wait, late, fail, pend (asked on DART as the budget allows, after the price
@@ -292,8 +298,9 @@ export function spAskDay(recs, t, s, co, pxDate) {
 // confirmation), held / bheld (DART's answer is kept), out / bout and the reasons (asked again only while young; the app cannot tell),
 // manual, odd, or a day no entry names (a mark alone). For "spin" the entries behind it are the stock's own and the other class's that
 // give the reason (manual, odd or a reason: none of them re-checked), so "spin" takes the short form.
-// -> null | { k: "two" | "spin" | "held", day (spin, held: the day {date} names), until (two, spin) }. Never throws.
+// -> null | { k: "two" | "spin" | "held" | "check", day (spin, held, check: the day {date} names), until (two, spin) }. Never throws.
 const RECHECKED = new Set(["wait", "late", "fail", "pend", "bwait", "blate", "bfail", "bpend", "dq"]);
+const CHECKING = new Set(["wait", "late", "fail", "pend", "bwait", "blate", "bfail", "bpend"]);
 const HELD_KIND = new Set(["held", "bheld"]);
 const entriesNear = (t, day) => askSrc.filter((x) => x.t === t && x.day !== "" && nearDay(x.day, day));
 // The other share classes' entries within SAME_SPLIT_DAYS of day that stop the question (spAskable's 한화 rule).
@@ -317,6 +324,8 @@ export function spWhy(recs, t, s, co) {
   const sib = own.some((x) => CLASS_NO.has(x.kind)) ? [] : siblingNo(t, day);
   if (sib.length) return { k: "spin", day, until: days.every(rechecked) && sib.every((x) => RECHECKED.has(x.kind)) };
   if (own.length > 0 && own.every((x) => HELD_KIND.has(x.kind))) return { k: "held", day };
+  // every day the records hold shares over (a reset-only one too: it can end without a confirmation) has only such entries
+  if (days.every((d) => of.get(d).length > 0 && of.get(d).every((x) => CHECKING.has(x.kind)))) return { k: "check", day };
   return null;
 }
 // The same for a holding on screen: deck as the screens read it, ctx rules.js todayCtx (byT · coByT). null when t is not in today's data.

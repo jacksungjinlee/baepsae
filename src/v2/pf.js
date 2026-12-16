@@ -24,7 +24,7 @@ import { ledger } from "./lots.js";
 import { dayState } from "./rules.js";
 import { warnings } from "./warn.js";
 import { icrOffShown, stmtCurFor, unitHeldFor, stmtNotWonFor } from "./fix.js";
-import { spHeld } from "./spheld.js";
+import { spHeld, spWhy } from "./spheld.js";
 
 export const LIMITS = { stock: 30, ind: 35 };          // Part G defaults (%), editable per portfolio (store.js limits)
 export const LOOSE_TOP = 50;                            // 넉넉하게 has no cut: the grouping and the 내 기준 rule use 50%
@@ -90,7 +90,13 @@ export function avgOf(deck, t) {
 //   price today. absent: not in today's data at all.
 //   spl (#186 follow-up; Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (spheld.js): the records count
 //   the old number of shares, so the row has no value (the screens blank it with Jack's line) and the weights wait, as for a missing price.
-export function pfRows(deck, ctx) {
+//   check (점검: pfState, and the weights the screens show beside it; Jack, 2026-12-16, answer A): when every spl stock was held over one
+//   day only and the daily run asks DART about every entry of that day again by itself (spheld.js spWhy "check": the confirmation queue of
+//   splits, merges and 무상증자), those rows are left out (out: true, no value, no weight) and the weights are worked out over the rest,
+//   so 점검 no longer goes blank for the whole portfolio; out: [{ t, nk, day }] (only when there is one) names them for his line
+//   ("{date}에 … 이 종목은 점검에서 뺐어요.", fixnote.jsx SpOutNote). Any other spl stock (held · bheld, two days, a spin-off, a nofile or
+//   odd day: nothing re-checks it, and he has no 점검 line for it yet) keeps main's rule: no weights for anyone.
+export function pfRows(deck, ctx, { check = false } = {}) {
   const rows = [], missing = [], absent = [], spl = [];
   const byT = (ctx && ctx.byT) || new Map();
   const names = new Map(((deck && deck.holdings) || []).map((h) => [h.t, h]));
@@ -110,10 +116,18 @@ export function pfRows(deck, ctx) {
     rows.push({ key: "name:" + i, t: null, nk: r.nk, cls: null, s: null, qty: null, px: null, value: r.amountWon, w: null, absent: false,
       frozen: true, date: r.date || null, byAmount: true, ccy: "KRW" });
   });
-  const ok = rows.length > 0 && rows.every((r) => r.value != null && r.value > 0);
-  const total = ok ? rows.reduce((a, r) => a + r.value, 0) : null;
-  if (ok) for (const r of rows) r.w = r.value / total;
-  return { rows, total, ok, missing, absent, ...(spl.length ? { spl } : {}) };
+  let out = null;
+  if (check && spl.length) {
+    const why = spl.map((t) => ({ t, w: spWhy(deck, t, byT.get(t), ctx && ctx.coByT ? ctx.coByT.get(t) || null : null) }));
+    if (why.every((x) => x.w && x.w.k === "check" && typeof x.w.day === "string")) {
+      out = why.map((x) => { const r = rows.find((y) => y.t === x.t); r.out = true; return { t: x.t, nk: r.nk, day: x.w.day }; });
+    }
+  }
+  const kept = out ? rows.filter((r) => !r.out) : rows;
+  const ok = kept.length > 0 && kept.every((r) => r.value != null && r.value > 0);
+  const total = ok ? kept.reduce((a, r) => a + r.value, 0) : null;
+  if (ok) for (const r of kept) r.w = r.value / total;
+  return { rows, total, ok, missing, absent, ...(spl.length ? { spl } : {}), ...(out ? { out } : {}) };
 }
 
 // ---------------- 기준 ranks (Part G 1-3) ----------------
@@ -231,10 +245,14 @@ export function warnOf(s, co) {
 //   stock: { limit, max: { t, nk, w } }        ind: { limit, top: { ind, name, w, names }, none: [names] }
 //   fit:   { limit (top), avg, cards }          warn: { flagged: [names], unknown: [names] }
 //   an unknown stock · ind · fit rule: why "noPrice" | "noInd" | "noScore" (say-why 32), only when one is true
+//   left (Jack, 2026-12-16, answer A; only when there is one): pfRows' out, the holdings 점검 leaves out alone (every number here, the
+//   report's sections and the screens' weights are worked out without them: view has the other rows only); rowsAll: every row, the
+//   left-out ones included (no weight), for the screens that list the holdings (pfview.jsx ImportedDeck).
 export function pfState(deck, ctx, stocks) {
   const state = ctx && ctx.state ? ctx.state : { ok: false, why: "loading" };
   if (!state.ok) return { ok: false, why: state.why, days: state.days ?? null };
-  const view = pfRows(deck, ctx);
+  const all = pfRows(deck, ctx, { check: true });
+  const view = all.out ? { ...all, rows: all.rows.filter((r) => !r.out) } : all;
   const stats = cardStats(view.rows, stocks || [], deck && deck.settings);
   const lim = limitsOf(deck);
   const rules = [];
@@ -302,7 +320,7 @@ export function pfState(deck, ctx, stocks) {
   const kept = rules.filter((x) => x.state === "ok").length;
   const checked = rules.filter((x) => x.state !== "unknown").length;
   return { ok: true, pxDate: ctx.pxDate || null, view, stats, ind, rules, kept, checked, unchecked: rules.length - checked,
-    broken: rules.find((x) => x.state === "broken") || null };
+    broken: rules.find((x) => x.state === "broken") || null, ...(all.out ? { left: all.out, rowsAll: all.rows } : {}) };
 }
 
 // ---------------- 어느 업종에 몰려 있나요? ----------------

@@ -39,6 +39,8 @@ SPEC = {   # jack_1213 5절, 그대로
     "askErr": "주식 수는 1주 이상으로 적어 주세요.",
     "after": "적어 주신 주식 수({n}주)로 계산했어요. 원금은 그대로 두고 1주당 평균 단가를 다시 계산했어요.",
     "differ": "공시로 확인한 주식 수({n}주)와 적어 주신 수({m}주)가 달라요. 증권사 앱에서 한 번 더 확인해 주세요.",
+    "askErrDec": "주식 수는 소수점 없이 적어 주세요.",      # Jack, 2026-12-16 (답 G), 그대로
+    "askReopen": "주식 수 알려 주기",                       # Jack, 2026-12-16 (답 G), 그대로
 }
 
 
@@ -298,6 +300,10 @@ def test_saving_from_the_screen_and_later():
     const fix = save('40', differ);
     out = {
       errs: ['', '0', '1.5', 'abc', '9999999999999'].map((x) => save(x).err || null),
+      // 2026-12-16 (Jack, answer G): below 1 "min" (주식 수는 1주 이상으로 적어 주세요.), a decimal point in 1 or more "dec" (소수점 없이)
+      errs2: ['0.5', '.5', '-3', '-1.5', '2.0', '1.', '12.75', '1,200.5', '1.2.3'].map((x) => Q.countErr(x)),
+      fine: ['1', '50', '1,200', ' 3 4 ', '99999999999'].map((x) => Q.countErr(x)),
+      kept: ['12a3', '-5', '5-', '1234567890123456', '1,234.5', '한글'].map((x) => Q.countInput(x)),
       fit: Q.countSave(storeOf([deckOf([buy('099990', 10, 50000, '2026-01-05'), buy('099990', 20, 5000, '2026-04-01')], [], { id: 'b1' })]),
         'b1', '099990', '2026-03-02', '20', TODAY, 1).err,
       counts: deck.counts, valid: St.validStore(ok.next, TODAY), v: St.versionFor(ok.next),
@@ -306,7 +312,11 @@ def test_saving_from_the_screen_and_later():
       later: [Q.readLater('k'), Q.writeLater('k', Q.askKey('b1', '099990', '2026-03-02'), TODAY), Q.readLater('k'), mem.get('k.later')],
     };
     """)
-    assert out["errs"] == ["min", "min", "min", "min", "min"]            # 13 digits is not a number the field takes
+    assert out["errs"] == ["min", "min", "dec", "min", "min"]            # 13 digits is not a number the field takes
+    assert out["errs2"] == ["min", "min", "min", "min", "dec", "dec", "dec", "dec", "min"]
+    assert out["fine"] == [None] * 5
+    # the field keeps digits (11 at most: 99,999,999,999 is under COUNT_MAX), commas, spaces, a decimal point and a leading minus
+    assert out["kept"] == ["123", "-5", "5", "12345678901", "1,234.5", ""]
     assert out["fit"] == "fit"                                            # no more than the 20 shares bought after the day
     assert out["counts"] == [{"t": "099990", "date": "2026-03-02", "n": 50, "r": 5, "at": "2026-12-13", "ts": 1700000000000}]
     assert out["valid"] is True and out["v"] == 1                     # not a version-2 part: a v1 store stays v1
@@ -652,7 +662,7 @@ def test_card_and_lines_render_the_approved_words():
     s = out["share"]
     for k, v in SPEC.items():
         assert s[k] == v, k
-    assert s["askErrAfter"] == SPEC["askErr"] and s["askReopen"] == SPEC["askTitle"]   # placeholders: approved lines until Jack's wording
+    assert s["askErrAfter"] == SPEC["askErr"]                         # placeholder: an approved line until Jack's wording
     body = SPEC["askBody"].replace("{date}", "3월 2일")
     assert SPEC["askTitle"] in out["card"] and body in out["card"] and SPEC["askLabel"] in out["card"]
     assert SPEC["askSave"] in out["card"] and SPEC["askLater"] in out["card"]
@@ -661,7 +671,7 @@ def test_card_and_lines_render_the_approved_words():
     assert differ in out["ch"] and "바뀐 비율을 아직" not in out["ch"] and out["value"]
     after = SPEC["after"].replace("{n}", "1,250")
     assert out["after"] == after and out["both"] == after + differ and out["hidden"] == after
-    assert out["btn"] == SPEC["askTitle"]
+    assert out["btn"] == SPEC["askReopen"]
 
 
 def test_no_iso_date_literal_in_the_new_code():

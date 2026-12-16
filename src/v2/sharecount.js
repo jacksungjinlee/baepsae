@@ -9,7 +9,7 @@
 // the value, 비중, 수익 and the 코스피 comparison. It is used only until DART confirms the change: then data.json's split applies when it
 // gives the same whole share count (the entry is taken out, lots.js withoutAgreedCounts), and otherwise the holding says the two differ
 // and keeps the typed count until the user types one that agrees.
-import { countsState, typedRatio, heldUnits, splitAfter } from "./held.js";
+import { countsState, typedRatio, heldUnits, splitAfter, COUNT_MAX } from "./held.js";
 import { spHeldDays, spAskDay, spSet } from "./spheld.js";
 import { recordSets } from "./lots.js";
 import { withCount } from "./store.js";
@@ -73,17 +73,38 @@ export function countView(deck, t, ctx, decks = null) {
   return { kind: "ask", day };
 }
 
+// What the field keeps of what is typed or pasted (Jack, 2026-12-16, answer G: his two lines cover a number below 1 and one with a decimal;
+// nothing else may be turned down with a line he has not given): digits, the commas, spaces and decimal point a number can carry, and a
+// minus sign at the start (each of those then gets his line: countErr); any other character is not taken, and digits stop at
+// COUNT_DIGITS (99,999,999,999 is under held.js COUNT_MAX, so a count is never too big to save). The field shows what it kept.
+export const COUNT_DIGITS = String(Math.floor(COUNT_MAX)).length - 1;
+export function countInput(text) {
+  let d = 0;
+  return [...String(text == null ? "" : text)].filter((ch, i) => {
+    if (/[0-9]/.test(ch)) { d += 1; return d <= COUNT_DIGITS; }
+    return /[.,\s]/.test(ch) || (ch === "-" && i === 0);
+  }).join("");
+}
+// The line under the field for what was typed, before the records are asked (Jack's lines): null (a whole number of 1 or more) ·
+// "min" 주식 수는 1주 이상으로 적어 주세요. (empty, 0, below 1, a minus sign, anything that is not a number) · "dec" 주식 수는 소수점 없이
+// 적어 주세요. (a decimal point in a number of 1 or more, 1.5 or 2.0; 0.5 is below 1 and gets "min").
+export function countErr(text) {
+  if (parseCount(text) >= 1) return null;
+  const s = typeof text === "string" ? text.replace(/[,\s]/g, "") : "";
+  return /^[0-9]*\.[0-9]*$/.test(s) && Number(s) >= 1 ? "dec" : "min";
+}
 // Saving what was typed: data the store as the screens read it, text the field's text, today the KST date, ts the time (ms).
 // -> { next (the store to save), n, agree (DART's split already gives n), entry (held.js typedRatio's), kept (the entry is saved: always
 //   when not agree; when agree, only if the store would not read back without it, round-1 review B3: a sale at the typed count the
 //   stored records cannot read without it. The screens then read DART's split, which gives the same count, and lots.js
 //   withoutAgreedCounts takes the entry out once data.json's split is stored) } or { err }:
-//   "min" not a whole number of 1 or more (the spec's line: 주식 수는 1주 이상으로 적어 주세요.) ·
+//   "min" · "dec" what was typed is not a whole number of 1 or more (countErr: Jack's lines) ·
 //   "fit" a number the records cannot take (held.js typedRatio: no more than the shares recorded on or after the day, a ratio out of
 //   range, a later sale then below 0, ...) or a store that would not read back (store.withCount)
 export function countSave(data, deckId, t, day, text, today, ts = null) {
+  const e = countErr(text);
+  if (e) return { err: e };
   const n = parseCount(text);
-  if (n == null || n < 1) return { err: "min" };
   const deck = data && Array.isArray(data.decks) ? data.decks.find((d) => d && d.id === deckId) : null;
   if (!deck) return { err: "fit" };
   const r = typedRatio(deck, t, day, n, today);

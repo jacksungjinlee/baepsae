@@ -1,14 +1,14 @@
 // ================= 지금 가진 주식 수를 알려 주세요 (Jack's share-count follow-up, jack_1213 section 5): the screen =================
 // The question card under a holding on 포트폴리오 (built and 가진 종목 portfolios), its button, and the lines on a holding counted with a
 // typed count (포트폴리오, 홈, the company page). What each holding shows and the saving are sharecount.js; every word is src/copy/v2.js
-// share.* (Jack's lines word for word; share.askErrAfter and share.askReopen wait for his wording, docs/tasks/v18.3-new-strings-pending.md).
+// share.* (Jack's lines word for word; share.askErrAfter waits for his wording, docs/tasks/v18.3-new-strings-pending.md).
 // No 뱁이 here: the card sits on a screen of numbers (CLAUDE.md). Colours are the theme's tokens (light and dark, v19.6 Part D).
 import React, { useState, useRef, useEffect } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH } from "../ui/tokens.js";
 import { Button } from "../ui/components.jsx";
 import { C, fill, recDate, todayKst } from "./format.js";
 import { Note, TextInput, tx } from "./ui.jsx";
-import { countView, countSave, countApply, readLater, writeLater, askKey } from "./sharecount.js";
+import { countView, countSave, countApply, readLater, writeLater, askKey, countInput } from "./sharecount.js";
 
 const shares = (n) => (Number.isFinite(n) ? Number(n).toLocaleString("ko-KR") : "");
 // The card's body, one text piece per sentence (the same words, read and shown as one paragraph): the smoke test's check that every
@@ -49,7 +49,8 @@ export function useAskOpen(storeKey) {
 }
 
 // The question for one holding (cv: sharecount.countView, kind ask, entered or differ). onSave(text) -> null when saved, else "min" ·
-// "fit" (the line under the field). The field starts empty for a question, with the typed count to change it. Enter in the field
+// "dec" · "fit" (the line under the field: share.askErr · askErrDec (Jack, 2026-12-16, answer G) · askErrAfter). The field keeps only
+// what a count can hold (sharecount.countInput). The field starts empty for a question, with the typed count to change it. Enter in the field
 // saves, as the button does. focus: () -> true when the card was opened from its button (the field takes the focus).
 export function CountAsk({ cv, t, onSave, onLater, focus = null }) {
   const [text, setText] = useState(cv.kind === "ask" ? "" : String(cv.n));
@@ -74,8 +75,8 @@ export function CountAsk({ cv, t, onSave, onLater, focus = null }) {
       <h4 data-ui-v2="share-ask-title" style={tx(SIZE.sm, WEIGHT.bold, COLOR.ink, { margin: 0, wordBreak: "keep-all" })}>{C.share.askTitle}</h4>
       <p data-ui-v2="share-ask-body" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { margin: `${SPACE(1)}px 0 0`, wordBreak: "keep-all" })}>{sentences(body)}</p>
       <TextInput label={C.share.askLabel} placeholder={C.share.askPlaceholder} inputMode="numeric" value={text} invalid={!!err}
-        onChange={(v) => { setText(v); if (err) setErr(null); }} />
-      {err && <Note tone="watch" data-ui-v2="share-ask-err" data-why={err}>{err === "min" ? C.share.askErr : C.share.askErrAfter}</Note>}
+        onChange={(v) => { setText(countInput(v)); if (err) setErr(null); }} />
+      {err && <Note tone="watch" data-ui-v2="share-ask-err" data-why={err}>{err === "min" ? C.share.askErr : err === "dec" ? C.share.askErrDec : C.share.askErrAfter}</Note>}
       <div style={{ display: "flex", gap: SPACE(2), flexWrap: "wrap", marginTop: SPACE(3) }}>
         <Button onClick={save} style={{ width: "auto", flex: "1 1 auto", padding: `0 ${SPACE(4)}px`, ...tx(SIZE.sm, WEIGHT.bold, COLOR.onPrimary) }}>
           <span data-ui-v2="share-ask-save">{C.share.askSave}</span></Button>

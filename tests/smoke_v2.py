@@ -3122,11 +3122,12 @@ SP_LEFT = "주식 수가 크게 바뀌었는데 공시로 확인하지 못한 �
 SP_DASH = "–"                                                                              # 2.0 의 빈 숫자 (0 이 아니에요)
 
 
-def sp_dash_over_line(box, what):
-    """#213 리뷰 (SHOULD 1): Jack 의 줄은 늘 비운 숫자 자리의 보이는 "–" 밑에 있어요 (co.pxBadOne 처럼). 비우지 않은 숫자 옆에만 있지 않아요."""
+def sp_dash_over_line(box, what, want=SP_HELD):
+    """#213 리뷰 (SHOULD 1): Jack 의 줄은 늘 비운 숫자 자리의 보이는 "–" 밑에 있어요 (co.pxBadOne 처럼). 비우지 않은 숫자 옆에만 있지 않아요.
+    want: 그 줄 (기본은 #213 의 co.spNo · 2026-12-16 답 C: 매일 DART 에 다시 묻는 하루는 co.spHeld)."""
     dash, line = box.locator('[data-ui-v2="sp-no-dash"]'), box.locator('[data-ui-v2="sp-no-held"]')
     assert dash.count() == 1 and line.count() == 1, (what, dash.count(), line.count())
-    assert dash.is_visible() and dash.inner_text() == SP_DASH and line.inner_text() == SP_HELD, what
+    assert dash.is_visible() and dash.inner_text() == SP_DASH and line.inner_text() == want, (what, line.inner_text())
     d, l = dash.bounding_box(), line.bounding_box()
     assert d["y"] + d["height"] <= l["y"] + 1, (what, d, l)                                 # 줄은 "–" 밑에
 
@@ -3365,8 +3366,12 @@ def scene_sp_old(R, files, width, hold=False):
     """#213 후속: 표시(spNo)가 없는 옛 '공시로 확인하지 못한 분할' (data.json splitsKr.nofile 에만) 전에 산 보유 종목도 #213 과 똑같이 — 포트폴리오 두
     종류 · 홈: 그 줄에 "–" 와 그 밑에 Jack 의 줄, 합계에서 빼고 #213 의 새 줄, 비중 멈춤과 그 줄의 포트폴리오에서 빼기. 그날 산 포트폴리오는 그대로.
     목록이 없는 파일 (시험 데이터 그대로): 같은 저장본이 예전처럼 세어지고 (비울 종목을 몰라요) console 에 한 번 말해요. 새 문구 없음.
-    hold (2026-12-08): 같은 사건이 splitsKr.hold 에만 있어도 화면이 똑같아요 (보유 종목 빼기 목록 · 목록이 없는 파일 몫은 nofile 쪽에서 봤어요)."""
+    hold (2026-12-08): 같은 사건이 splitsKr.hold 에만 있어도 화면이 똑같아요 (보유 종목 빼기 목록 · 목록이 없는 파일 몫은 nofile 쪽에서 봤어요).
+    다만 (Jack, 2026-12-16 답 C · A) 그 사건은 매일 DART 에 다시 묻는 하루 ('wait') 라 "–" 밑의 줄은 #213 의 줄 대신 Jack 의 co.spHeld 이고,
+    넣은 포트폴리오의 점검은 기아만 빼고 그 옆에 pfr.spOut 을 보여요 (만든 포트폴리오는 그대로)."""
     S = f"옛 분할 전 보유{' (hold)' if hold else ''} {width}"
+    old_day = fillp(C["app"]["ymd"], y=int(SP_OLD_DAY[:4]), m=int(SP_OLD_DAY[5:7]), d=int(SP_OLD_DAY[8:10]))
+    row_line = fillp(SW_LINES["spHeld"], date=old_day) if hold else SP_HELD
     f = sp_old_files(files, hold=hold)
     store, value = sp_old_store(files)
     left_built = fillp(SP_LEFT, n=1, names=f"{SP_NK} 10만원")
@@ -3384,19 +3389,27 @@ def scene_sp_old(R, files, width, hold=False):
         d = deck("dold")
         d.locator(f'[data-holding="{SP_T}"]').wait_for(state="visible")
         assert d.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_built
-        sp_dash_over_line(d.locator(f'[data-holding="{SP_T}"]'), "만든 포트폴리오 · 수익률 자리 (옛 분할)")
+        sp_dash_over_line(d.locator(f'[data-holding="{SP_T}"]'), "만든 포트폴리오 · 수익률 자리 (옛 분할)", row_line)
         assert d.locator('[data-holding="005930"] [data-ui-v2="sp-no-held"], [data-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
         assert d.locator('[data-ui-v2="deck-value"]').inner_text() == man(value)            # 합계는 기아를 빼고
         assert d.locator('[data-ui-v2="weights-paused"]').count() == 1 and d.locator('[data-ui-v2="weight"]').count() == 0
         assert d.locator(f'[data-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
-        assert d.locator('[data-ui-v2="missing-remove"]').count() == 1
+        assert d.locator('[data-ui-v2="missing-remove"]').count() == 1 and d.locator('[data-ui-v2="sp-out-row"]').count() == 0   # 만든 포트폴리오: 그대로
         k = deck("dnew")                                                                     # 그날 산 포트폴리오: 그대로
         assert k.locator('[data-ui-v2="sp-no-line"], [data-ui-v2="sp-no-held"], [data-ui-v2="sp-no-dash"], [data-ui-v2="weights-paused"]').count() == 0
         assert k.locator('[data-ui-v2="weight"]').count() == 2 and k.locator('[data-ui-v2="missing-remove"]').count() == 0
         i = deck("doldi")                                                                    # 가진 종목 넣기 (만든 날이 그 사건 전)
         assert i.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_imp
-        sp_dash_over_line(i.locator(f'[data-pf-holding="{SP_T}"]'), "넣은 포트폴리오 · 비중 자리 (옛 분할)")
+        sp_dash_over_line(i.locator(f'[data-pf-holding="{SP_T}"]'), "넣은 포트폴리오 · 비중 자리 (옛 분할)", row_line)
         assert i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
+        out = i.locator('[data-ui-v2="sp-out-row"]')                                     # 2026-12-16 (답 A): 점검은 기아만 빼요 (hold 일 때만)
+        if hold:
+            assert out.count() == 1 and out.get_attribute("data-t") == SP_T, out.count()
+            assert out.locator('[data-ui-v2="sp-out-line"]').inner_text() == fillp(SW_OUT, date=old_day)
+            assert i.locator('[data-pf-holding="005930"]').get_attribute("data-weight") == "100"           # 점검과 같은 비중 (나머지의 몫)
+            assert i.locator(f'[data-pf-holding="{SP_T}"]').get_attribute("data-weight") is None
+        else:
+            assert out.count() == 0 and i.locator('[data-pf-holding="005930"]').get_attribute("data-weight") is None   # nofile: 점검은 예전처럼 비워요
         no_hscroll(page, width)
         R.collect(page)
     R.check(page, S, "포트폴리오: 표시 없는 옛 분할 전 기아 줄에 \"–\" 와 그 밑에 Jack 의 줄 · 합계는 빼고 #213 의 새 줄 · 비중 멈춤 · 그 줄에 포트폴리오에서 빼기 · 그날 산 포트폴리오는 그대로 · 넣은 포트폴리오도", portfolio)
@@ -3412,7 +3425,7 @@ def scene_sp_old(R, files, width, hold=False):
         if C["home"]["held"]:
             row = page.locator(f'[data-ui-v2="home-held"][data-deck-id="dold"] [data-home-holding="{SP_T}"]')
             assert row.count() == 1 and row.locator('[data-ui-v2="home-weight"]').count() == 0
-            sp_dash_over_line(row, "홈 가진 종목 · 비중 자리 (옛 분할)")
+            sp_dash_over_line(row, "홈 가진 종목 · 비중 자리 (옛 분할)", row_line)
         assert page.locator('[data-ui-v2="home-held"][data-deck-id="dnew"] [data-ui-v2="sp-no-held"]').count() == 0
         assert not [m for m in logs if "splitsKr" in m], [m for m in logs if "splitsKr" in m]     # 목록을 읽었어요 (console 에 문제 없음)
         no_hscroll(page, width)
@@ -3540,19 +3553,26 @@ def scene_share_count(R, files, width):
 
     def wrong():
         card = deck(page, "dask").locator('[data-ui-v2="share-ask"]')
-        for text, why in (("0", "min"), ("1.5", "min"), ("", "min"), ("5000", "fit")):
+        # 2026-12-16 (Jack, answer G): below 1 his 1주 이상 line, a decimal point in 1 or more his 소수점 없이 line
+        for text, why in (("0", "min"), ("0.5", "min"), ("-3", "min"), ("1.5", "dec"), ("2.0", "dec"), ("", "min"), ("5000", "fit")):
             card.locator("input").fill(text)
             card.locator('[data-ui-v2="share-ask-save"]').click()
             err = card.locator('[data-ui-v2="share-ask-err"]')
             err.wait_for(state="visible")
             assert err.get_attribute("data-why") == why, (text, err.get_attribute("data-why"))
-            assert err.inner_text() == (A["askErr"] if why == "min" else A["askErrAfter"]), (text, err.inner_text())
+            assert err.inner_text() == {"min": A["askErr"], "dec": A["askErrDec"]}.get(why, A["askErrAfter"]), (text, err.inner_text())
+            if R.shots and why in ("min", "dec", "fit") and text in ("0", "1.5", "5000"):
+                os.makedirs(R.shots, exist_ok=True)
+                card.screenshot(path=os.path.join(R.shots, f"share-ask-err-{why}-{width}.png"))
             card.locator("input").fill("7")
             assert card.locator('[data-ui-v2="share-ask-err"]').count() == 0, text            # 다시 적으면 그 줄은 사라져요
             card.locator("input").fill("")
+        card.locator("input").fill("12a3")                                                   # the field keeps what a count can hold
+        assert card.locator("input").input_value() == "123"
+        card.locator("input").fill("")
         assert sc_counts(page, "dask") is None
         R.collect(page)
-    R.check(page, S, "틀린 수: 0 · 소수 · 빈칸은 Jack 의 줄 (1주 이상) · 기록에 맞지 않는 수 (비율 범위 밖) 는 자리 문구 (Jack 의 답 대기) · 저장 없음", wrong)
+    R.check(page, S, "틀린 수: 0 · 0.5 · -3 · 빈칸은 Jack 의 줄 (1주 이상) · 1.5 · 2.0 은 소수점 없이 · 기록에 맞지 않는 수 (비율 범위 밖) 는 자리 문구 (Jack 의 답 대기) · 글자는 칸에 남지 않아요 · 저장 없음", wrong)
 
     def enter():
         d = deck(page, "dask")
@@ -3744,6 +3764,7 @@ def scene_share_count(R, files, width):
 # 합계에서 뺀 한국 보유 종목의 줄 (Jack, 2026-12-15: 12-14 질문 5 · 7 의 답, 그대로) — src/v2/spheld.js spWhy · fixnote.jsx spHeldText
 SW_LINES = {
     "spHeld": "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 합계에서 뺐어요.",
+    "spNoRatio": "{date}에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 합계에서 뺐어요.",    # 2026-12-16 (답 C)
     "spSpinShort": "{date}에 회사 분할이나 감자가 있었을 수 있어 이 종목은 합계에서 뺐어요.",
     "spTwo": "주식 수가 바뀐 날이 두 번 이상이라 확인될 때까지 이 종목은 합계에서 뺐어요.",
     "spTwoShort": "주식 수가 바뀐 날이 두 번 이상이라 이 종목은 합계에서 뺐어요.",
@@ -3751,10 +3772,12 @@ SW_LINES = {
 # 시험 데이터에 지어낸 사건 (특정 종목의 실제 데이터에 기대지 않아요). 모두 2026-10-01 에 산 뒤의 날이에요.
 SW_HOLD = [["000270", "2026-10-05", "wait"], ["000270", "2026-10-20", "bwait"],       # 기아: 두 날, 둘 다 매일 다시 확인 -> spTwo
            ["000660", "2026-10-06", "wait"], ["000660", "2026-10-22", "odd"],         # SK하이닉스: 두 날, 하나는 사람이 확인 -> spTwoShort
-           ["005380", "2026-10-21", "bheld"],                                          # 현대차: 하루, DART 가 읽고 사람에게 넘긴 무상증자 -> spHeld
+           ["005380", "2026-10-21", "bheld"],                                          # 현대차: 하루, DART 가 읽고 사람에게 넘긴 무상증자 -> spNoRatio
+           ["035420", "2026-10-12", "wait"],                                           # NAVER: 하루, 매일 DART 에 다시 묻는 줄 -> spHeld (12-16 답 C)
            ["375500", "2026-10-15", "wait"], ["37550K", "2026-10-15", "odd"]]          # DL이앤씨: 하루, 우선주에 분할 · 감자일 수 있는 줄 -> spSpinShort
-SW_WANT = {"000270": ("two", "spTwo", None), "000660": ("two", "spTwoShort", None), "005380": ("held", "spHeld", "2026-10-21"),
-           "375500": ("spin", "spSpinShort", "2026-10-15")}
+SW_WANT = {"000270": ("two", "spTwo", None), "000660": ("two", "spTwoShort", None), "005380": ("held", "spNoRatio", "2026-10-21"),
+           "375500": ("spin", "spSpinShort", "2026-10-15"), "035420": ("check", "spHeld", "2026-10-12")}
+SW_OUT = "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."   # 2026-12-16 (Jack, 답 A), 그대로
 
 
 def scene_sp_why(R, files, width, dark=False):
@@ -3769,12 +3792,18 @@ def scene_sp_why(R, files, width, dark=False):
     assert all("spNo" not in by[t] for t in SW_WANT)
     for k, v in SW_LINES.items():
         assert C["co"][k] == v, k
+    assert C["pfr"]["spOut"] == SW_OUT
     sam = round(by["005930"]["price"])
     built = _deck("dwhy", "이유 포트폴리오", [(*SAMSUNG, 0.2, [], 2, sam)] + [(t, by[t]["nk"], 0.2, [], 1, 100000) for t in SW_WANT])
     imp = {"id": "dwhyi", "name": "넣은 이유 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": "000270", "nk": by["000270"]["nk"], "cls": "kr"}], "purchases": [],
            "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": "000270", "nk": by["000270"]["nk"], "ccy": "KRW", "qty": 3}]}
-    store = {"v": 2, "decks": [built, imp]}
+    # 2026-12-16 (Jack, answer A): NAVER's day is one the daily run asks DART about again, so 점검 leaves out only NAVER
+    chk = {"id": "dwhyc", "name": "점검 이유 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": "035420", "nk": by["035420"]["nk"], "cls": "kr"}], "purchases": [],
+           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": "035420", "nk": by["035420"]["nk"], "ccy": "KRW", "qty": 2}]}
+    store = {"v": 2, "decks": [built, imp, chk]}
+    out_text = fillp(SW_OUT, date=fillp(C["app"]["md"], m=10, d=12))
     init = f"(() => {{ try {{ if (!localStorage.getItem('baepsae2.v1')) localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(store, ensure_ascii=False))}); }} catch (e) {{}} }})();"
     screen = {"viewport": {"width": width, "height": 780}, "device_scale_factor": 2}
     srv, ctx, page, _ = R.open(build_site(f), width, init=init, device={**screen, "color_scheme": "dark" if dark else "light"})
@@ -3813,12 +3842,30 @@ def scene_sp_why(R, files, width, dark=False):
         for t in SW_WANT:
             line_of(d.locator(f'[data-holding="{t}"]'), t, "포트폴리오", "portfolio")
         assert d.locator('[data-holding="005930"] [data-ui-v2="sp-no-held"], [data-holding="005930"] [data-ui-v2="sp-no-dash"]').count() == 0
-        left = d.locator('[data-ui-v2="sp-no-line"]').inner_text()                     # 합계 밑의 줄은 #213 그대로 (네 종목)
-        assert left.startswith(SP_LEFT.split("{n}")[0] + "4개(") and all(by[t]["nk"] in left for t in SW_WANT), left
-        # #244: 하루뿐이고 물을 수 있는 현대차 (bheld) 에만 질문 카드 · 두 날 · 분할일 수 있는 날은 묻지 않아요
+        left = d.locator('[data-ui-v2="sp-no-line"]').inner_text()                     # 합계 밑의 줄은 #213 그대로 (다섯 종목)
+        assert left.startswith(SP_LEFT.split("{n}")[0] + "5개(") and all(by[t]["nk"] in left for t in SW_WANT), left
+        # #244: 하루뿐이고 물을 수 있는 현대차 (bheld) 에만 질문 카드 · 두 날 · 분할일 수 있는 날은 묻지 않아요 · NAVER 는 다른 포트폴리오
+        # (dwhyc) 도 가지고 있어 묻지 않아요 (증권사 앱의 수에 그 주식도 들어 있어요)
         assert d.locator('[data-ui-v2="share-ask"]').count() == 1 and d.locator('[data-holding="005380"] [data-ui-v2="share-ask"]').count() == 1
         i = deck("dwhyi")
         line_of(i.locator('[data-pf-holding="000270"]'), "000270", "넣은 포트폴리오", "portfolio-imported")
+        # 기아 (두 날): no approved 점검 line, so 점검 still waits for the whole portfolio, as before (no weights, every rule unknown)
+        assert i.locator('[data-ui-v2="sp-out"]').count() == 0 and i.locator('[data-pf-holding="005930"]').get_attribute("data-weight") is None
+        assert i.locator('[data-ui-v2="pf-head"]').get_attribute("data-checked") == "0"
+        # NAVER (one re-asked day): 점검 leaves out NAVER only: his line beside its logo and name in the 점검 block, 삼성전자 100%
+        c = deck("dwhyc")
+        line_of(c.locator('[data-pf-holding="035420"]'), "035420", "넣은 포트폴리오 (점검)", "portfolio-check")
+        o = c.locator('[data-ui-v2="pf-head"] [data-ui-v2="sp-out-row"]')
+        assert o.count() == 1 and o.get_attribute("data-t") == "035420" and by["035420"]["nk"] in o.inner_text()
+        assert o.locator('[data-ui-v2="sp-out-line"]').inner_text() == out_text
+        assert c.locator('[data-pf-holding="005930"]').get_attribute("data-weight") == "100"
+        assert c.locator('[data-pf-holding="035420"]').get_attribute("data-weight") is None
+        assert c.locator('[data-ui-v2="pf-head"]').get_attribute("data-checked") != "0"
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            for k, loc in (("check", c), ("held2", i)):
+                loc.evaluate("(e) => e.scrollIntoView({ block: 'start' })")
+                loc.screenshot(path=os.path.join(R.shots, f"spwhy-portfolio-deck-{k}-{tag}.png"))
         done("포트폴리오")
     R.check(page, S, "포트폴리오: 뺀 종목마다 \"–\" 밑에 그 종목에 맞는 Jack 의 줄 (두 날 · 두 날 짧은 꼴 · 확인하는 중 · 분할일 수 있음) · 합계 밑의 줄은 그대로", portfolio)
 
@@ -3835,6 +3882,19 @@ def scene_sp_why(R, files, width, dark=False):
         imp_card = page.locator('[data-ui-v2="home-held"][data-deck-id="dwhyi"]')
         imp_card.wait_for(state="visible")
         line_of(imp_card.locator('[data-home-holding="000270"]'), "000270", "홈 넣은 포트폴리오", "home-imported")
+        # 2026-12-16 (Jack, answer A): the 점검 hero of the NAVER portfolio says NAVER was left out; 기아's portfolio says nothing new
+        hero = page.locator('[data-ui-v2="home-rules"][data-deck-id="dwhyc"]')
+        hero.wait_for(state="visible")
+        assert hero.locator('[data-ui-v2="sp-out-row"]').count() == 1 and hero.locator('[data-ui-v2="sp-out-line"]').inner_text() == out_text
+        assert page.locator('[data-ui-v2="home-rules"][data-deck-id="dwhyi"] [data-ui-v2="sp-out"]').count() == 0
+        held_c = page.locator('[data-ui-v2="home-held"][data-deck-id="dwhyc"]')
+        line_of(held_c.locator('[data-home-holding="035420"]'), "035420", "홈 점검", "home-check")
+        assert held_c.locator('[data-home-holding="005930"]').get_attribute("data-weight") == "100"   # 포트폴리오's weights
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            blk = page.locator('[data-ui-v2="home-block"][data-deck-id="dwhyc"]')
+            blk.evaluate("(e) => e.scrollIntoView({ block: 'start' })")
+            blk.screenshot(path=os.path.join(R.shots, f"spwhy-home-check-{tag}.png"))
         done("홈")
     R.check(page, S, "홈 가진 종목: 같은 줄 (만든 · 넣은 포트폴리오)", home)
 

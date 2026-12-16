@@ -59,7 +59,7 @@ import { MarketGlance, Hero, calmLine } from "./today.jsx";
 import { RankCard } from "./rank.jsx";
 import { discDate } from "./company.js";
 import { filingRows, filingsChecked, holdsKorean } from "./home.js";
-import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash, SpOutNote } from "./fixnote.jsx";
 import { HeldCountNote } from "./sharecount.jsx";
 import { spWhyOf } from "./spheld.js";
 import { watchHits } from "./watch.js";
@@ -121,6 +121,8 @@ export function RulesHero({ block, many, narrow, late = false }) {
         {st.rules.map((r) => <HeroTile key={r.id} r={r} />)}
       </div>
       {whys.map((w) => <p key={w} data-ui-v2="home-rule-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(3), wordBreak: "keep-all" })}>{w}</p>)}
+      {/* Jack, 2026-12-16 (answer A): a holding 점검 leaves out alone (pf.js pfState left), with his line, in the hero's light grey */}
+      <SpOutNote left={st.left} dark style={{ marginTop: SPACE(1) }} />
       {/* 2026-11-08 (Jack): why 재무 경고 0개 could not be checked, when a Korean holding's 이자보상배율 check is off (pf.js icrOff);
           under the tiles, in the hero's light grey (a tile is too narrow for the sentence) */}
       <IcrOffLine show={st.rules.some((x) => x.id === "warn" && x.state === "unknown" && x.icrOff)} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />

@@ -19,7 +19,7 @@ import { subjectParticle } from "./track.js";
 import { MissingNote, SpNote } from "./tracking.jsx";
 import { avgOf, CHIP_GROUP } from "./pf.js";
 import { signedPct } from "./deckcalc.js";
-import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash, SpOutNote } from "./fixnote.jsx";
 import { heldUnits } from "./held.js";
 import { RecordButton } from "./records.jsx";
 import { HeldCountNote } from "./sharecount.jsx";
@@ -146,6 +146,8 @@ export function RulesHead({ st, pxDate, late = false }) {
       {st.checked > 0 && <div data-ui-v2="pf-kept" style={tx(SIZE.body, WEIGHT.heavy, COLOR.ink, { marginTop: SPACE(1) })}>{fill(C.pfr.kept, { n: st.checked, k: st.kept })}</div>}
       {line && <div data-ui-v2="pf-broken" style={tx(SIZE.sm, WEIGHT.semi, COLOR.watch, { marginTop: SPACE(1) })}>{line}</div>}
       {notCheckedN(st, late) > 0 && <Note data-ui-v2="pf-not-checked">{fill(C.daily.notChecked, { n: notCheckedN(st, late) })}</Note>}
+      {/* Jack, 2026-12-16 (answer A): a holding 점검 leaves out alone (pf.js pfState left), with his line */}
+      <SpOutNote left={st.left} />
       <RuleTiles st={st} late={late} />
     </div>
   );
@@ -182,7 +184,8 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
   if (m !== m0) lateSay(`${deck.id}: the value, money put in and return are left out (${m0.absent.map((a) => a.t).join(", ")} missing from the data; the line that says so speaks of today's data)`);
   else if (late && m && m.ok && m.cost != null && m.usdToday) lateSay(`${deck.id}: money put in and return are left out (dollar average prices converted at the data's rate, which the approved line calls today's)`);
   if (late) lateSay(`${deck.id}: the rows' day's change and no-trade line are left out (they speak of today)`);
-  const rows = st && st.ok ? st.view.rows : null;
+  // every holding, also one 점검 leaves out alone (pf.js pfState rowsAll: its row keeps its "–" and line, the others their weights)
+  const rows = st && st.ok ? st.rowsAll || st.view.rows : null;
   const shades = rows ? holdingShades(rows.map((r) => r.w)) : [];
   const n = rows ? rows.length : (deck.imported || []).length;
   const items = m && m.ok ? [{ label: C.today.value, value: wonText(m.value) }] : [];
