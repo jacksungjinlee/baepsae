@@ -247,11 +247,13 @@ def test_blanked_case_has_no_payout_on_the_whole_profit_and_no_basis_line_beside
     got = run(NA_SHAPE + """
       const one = (na) => { const L = LOAD('005930', na ? naData : () => {}, (o) => { naShape(o); if (!na) { delete o.nioMin; delete o.nioChk; o.nio3 = [80.0, 70, 60]; } });
         const s = L.byT.get('005930'), co = L.coByT.get('005930');
+        const more = page(L, '005930', 'value-more');
         return { po: K.payout(s, co), why: K.payoutWhyOf(s, co), basis: ui(page(L, '005930', 'value'), 'co-value-basis'),
+          moreBasis: count(more, 'PER은 '),
           loss: count(page(L, '005930', 'div'), C2.co.div.payoutLoss) }; };
       out = { na: one(true), plain: one(false) };""")
-    assert got["na"] == {"po": None, "why": None, "basis": 0, "loss": 0}, got
-    assert got["plain"]["po"] is not None, got
+    assert got["na"] == {"po": None, "why": None, "basis": 0, "moreBasis": 0, "loss": 0}, got
+    assert got["plain"]["po"] is not None and got["plain"]["moreBasis"] == 1, got
 
 
 def test_blanked_roe_rule_says_why_not_that_the_data_did_not_arrive():
