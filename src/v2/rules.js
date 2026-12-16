@@ -55,7 +55,7 @@ import { STALE_DAYS, daysSince, ownCloseDate, ownCarried, backstopFirst, samePub
 import { lateDays, LATE_CHECK_DAYS, tradingDaysAfter, lateSay } from "./tradedays.js";
 import { sameConfirm, planWLimit, planWOk, PLANW_MAX_X } from "./store.js";
 import { heldQty as heldOf, heldUnits } from "./held.js";
-import { unitHeld } from "../repair.js";
+import { unitHeld, nioNa } from "../repair.js";
 import { spHeld } from "./spheld.js";
 import { usdDay } from "./fxday.js";
 
@@ -400,6 +400,8 @@ function evalRoe(r, h, s, co) {
   const out = { id: "roeFloor", kind: "keep", check: "checked", input: "roe", since: us ? null : r.since, limit: r.floor };
   const fy = us || !s ? null : fyOf(s, co);
   const v = s ? num(s.roe) : null;
+  // #262 review S2: ROE blanked on purpose by the owners' profit check (repair.js nioNa): its own line, never "자료를 받지 못해"
+  if (v == null && !us && nioNa(co)) return { ...out, result: "missing", fy, na: true };
   if (v == null || (!us && (fy == null || fy < r.since))) return { ...out, result: "missing", fy };
   return { ...out, result: v < r.floor ? "fail" : "ok", fy, now: v, newer: us ? null : fy > r.since };
 }
@@ -474,7 +476,8 @@ function reasonsOf(results, unit = false) {
       if (!unitSaid) out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, unit: true });
       unitSaid = true;
     } else if (x.result === "missing" || x.missing) {
-      out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, ...(x.missingPrice ? { missingPrice: x.missingPrice } : {}) });
+      out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, ...(x.missingPrice ? { missingPrice: x.missingPrice } : {}),
+        ...(x.na ? { na: true } : {}) });
     }
     if (x.id === "divCut" && x.drops) {
       for (const d of x.drops) {

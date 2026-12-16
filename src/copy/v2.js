@@ -622,8 +622,8 @@ export const C = {
       // say-why 46 (Jack, 2026-12-15, answer 9b): 이 회사는 ROE 와 PBR 이 있는데, 같은 업종의 다른 회사 중 둘 다 있는 곳이 5곳이 안 돼
       // 지도를 그리지 않을 때 (company.js roePbrMapFew; ROE 범위로 빠진 회사도 셈에 넣어요), 지도 카드 자리에 제목과 함께
       few: "같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.",     // chat (Jack, 2026-12-15, answer 9b)
-      // 12-16 (Jack, answer H): 같은 업종에서 ROE 와 PBR 이 다 있는 다른 회사 중 ROE 가 ±100% 밖인 곳이 꼭 한 곳이라, 그 한 곳만 빼면 5곳이
-      // 되는데 지도를 그리지 않을 때 (company.js roePbrMapOneFar). 두 곳 이상이면 '한 곳'이 맞지 않아 줄 없음, 예전처럼
+      // 12-16 (Jack, answer H): 같은 업종에서 ROE 와 PBR 이 다 있는 다른 회사 중 ROE 가 ±100% 밖인 곳이 꼭 한 곳이고, 그 한 곳까지 범위
+      // 안이었으면 5곳이 되어 지도를 그렸을 때 (company.js roePbrMapOneFar). 두 곳 이상이면 '한 곳'이 맞지 않아 줄 없음, 예전처럼
       oneFar: "같은 업종에 숫자 차이가 너무 큰 회사가 한 곳 있어 이 지도는 그리지 않았어요.",     // chat (Jack, 2026-12-16, answer H)
     },
     calc: {
@@ -714,6 +714,17 @@ export const C = {
     // 다시 읽은 뒤(화면의 corp.json 에 epsBasis "owners"): 지배주주 줄이 없고 소수주주가 있는 회사(epsIn.b "t" · epsIn.nci true)에만,
     // 위 eps 줄이 있던 자리에 (src/repair.js epsTotalNeeded). 다시 읽은 뒤에는 eps 줄이 어느 회사에도 없어요.
     total: "이 회사는 지배주주 몫 순이익을 따로 공시하지 않아, PER과 EPS를 회사 전체 순이익으로 계산했어요.",   // chat (2026-11-08: Jack 승인, 전달)
+    // (2026-12-15, #262) 파이프라인의 지배주주 순이익 검사(fetch_data.py nio_guard)가 올해 지배주주 순이익을 비우고, 소수주주 몫이 작아서
+    // (nio_minority: 2% 미만) PER · EPS · ROE 를 회사 전체 순이익으로 계산한 회사(epsIn.b "t" · how "chk"): 위 total 줄이 있을 자리에
+    // (src/repair.js epsChk · src/v2/fix.js epsLineKind "chk") — 같은 기준이 없는 카드(지금 가격이 가정하는 것 · 직접 계산해 보기 · 주가 분해)는
+    // 숫자 대신 이 줄로 남아요.
+    nioChk: "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 PER·EPS·ROE는 회사 전체 순이익으로 계산했어요.",   // chat (Jack, 2026-12-16, E1 — 소수주주 몫이 2% 미만일 때만)
+    // (2026-12-16, #262) 같은 검사가 올해를 비웠는데 소수주주 몫이 작다고 할 수 없어 PER · EPS · ROE 를 비운 회사 (corp.json nioMin.ok false ·
+    // src/repair.js nioNa): 그 셋이 보일 자리와 같은 기준이 없는 카드의 숫자 자리에 (src/v2/fix.js epsLineKind "na").
+    nioNa: "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 PER·EPS·ROE를 비워 두었어요.",   // chat (Jack, 2026-12-16, E1 — 소수주주 몫이 크거나 잴 수 없을 때)
+    // (2026-12-16, #262) 같은 검사가 지난 해(fy − 2)의 지배주주 순이익을 비워 그 해가 필요한 숫자를 보여 주지 못할 때 (src/repair.js nioYear):
+    // 주가는 무엇으로 움직였나의 '자료가 없어요' 밑 · 지금 가격이 가정하는 것의 '지난 2년' 막대 자리. {year} = 비운 해.
+    nioYear: "{year}년 지배주주 순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요.",   // chat (Jack, 2026-12-16, E2)
   },
 
   // 시장 (v19.0c): 네 칸(각자 내용 날짜) + 예전 뱁새의 두 화면으로 가는 버튼. 국고채 · 원/달러는 하루 변화가 데이터에 없어 수준만.

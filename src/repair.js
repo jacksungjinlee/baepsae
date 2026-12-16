@@ -64,8 +64,18 @@ export const isForeignIssuer = (t) => typeof t === "string" && t.length === 6 &&
 export function epsInTotal(co) {
   return !!co && typeof co === "object" && !!co.epsIn && typeof co.epsIn === "object" && co.epsIn.b === "t";
 }
-// After the marker: neither line's place, except through epsTotalNeeded ("t" or a foreign issuer).
-export const epsTotalSide = (co) => epsInTotal(co) || (!!co && typeof co === "object" && isForeignIssuer(co.t));
+// (2026-12-16, #262; Jack E1) The owners' profit check blanked this year's owners' profit and could not show that the minority
+// shareholders' part of the whole company's profit is small (corp.json nioMin.ok false, fetch_data.py nio_minority): the pipeline
+// blanked PER, EPS and ROE instead of computing them from the whole company's profit (no epsIn). Its line (2.0 C.fix.nioNa, the old
+// app FIX_NIO_NA) says so; cards that need EPS's basis show no numbers (epsBase bad), never a whole-profit fallback.
+export function nioNa(co) {
+  return !!co && typeof co === "object" && !!co.nioMin && typeof co.nioMin === "object" && co.nioMin.ok === false && Array.isArray(co.nioChk);
+}
+export function nioNaNeeded(corp, co) {
+  return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && nioNa(co);
+}
+// After the marker: neither line's place, except through epsTotalNeeded ("t" or a foreign issuer). A nioNa company has no basis either.
+export const epsTotalSide = (co) => epsInTotal(co) || nioNa(co) || (!!co && typeof co === "object" && isForeignIssuer(co.t));
 export function epsFixNeeded(corp, co) {
   return !stmtNotWon(co) && !unitHeld(co) && !(epsBasisLive(corp) && (epsInFixed(co) || epsTotalSide(co)));
 }
@@ -76,6 +86,17 @@ export function epsTotalNci(co) {
 // true = the total-profit line shows for this company (corp: corp.json on screen · co: its row).
 export function epsTotalNeeded(corp, co) {
   return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && epsTotalNci(co);
+}
+// (2026-12-15, #262) epsIn.b "t" because the pipeline's owners' profit check (fetch_data.py nio_guard) blanked this year's owners'
+// profit (how "chk"): the company did report one, but it disagreed with the same report's other numbers, so the total-profit line
+// above is not true for it. Its own line (2.0: src/copy/v2.js fix.nioChk · the old app: src/fixnote.jsx FIX_NIO_CHK) waits for
+// Jack's wording. While that text is null the company is like any other "t" company: no line, and the cards that need one basis
+// are left out (2.0 fix.js epsBasisCardGone). Once it is set, the line shows where the total-profit line would, the same way.
+export function epsChk(co) {
+  return epsInTotal(co) && co.epsIn.how === "chk";
+}
+export function epsChkNeeded(corp, co) {
+  return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && epsChk(co);
 }
 
 // The net income (억원) and share count (백만주) on which this company's EPS stands, for the report year fy − i (corp.json
@@ -103,11 +124,23 @@ export function epsNiSeries(co, e) {
 }
 export function epsBase(co, i) {
   if (!co || typeof co !== "object") return null;
+  if (nioNa(co)) return { bad: true };       // PER · EPS · ROE blanked by the owners' profit check: never ni ÷ shm in their place
   const at = (arr) => (Array.isArray(arr) ? finite(arr[i]) : null);
   const e = co.epsIn;
   if (e == null) return { basis: "today", ni: at(co.ni), sharesM: finite(co.shm) };
   if (typeof e !== "object" || !(finite(e.sh) > 0) || !EPS_IN_FIXED.includes(e.b)) return { bad: true };
   return { basis: e.b, ni: at(epsNiSeries(co, e)), sharesM: e.sh / 1e6 };
+}
+
+// (2026-12-16, #262; Jack E2) The report year fy − i whose owners' profit the owners' profit check blanked (corp.json nioChk), when
+// EPS stands on the owners' profit (epsIn.b "o": its yearly series is nio3) and that year's nio3 is blank — the reason a card that
+// needs that year shows no numbers. null otherwise (another reason, or EPS on another basis).
+export function nioYear(co, i) {
+  if (!co || typeof co !== "object" || !Array.isArray(co.nioChk) || finite(co.fy) == null) return null;
+  const y = co.fy - i;
+  const e = co.epsIn;
+  if (!co.nioChk.includes(y) || !e || typeof e !== "object" || e.b !== "o") return null;
+  return Array.isArray(co.nio3) && finite(co.nio3[i]) == null ? y : null;
 }
 
 // The period behind a per-share figure, for its label ("최근 4개 분기" or "사업보고서"). in: corp.json epsIn or bpsIn. When
