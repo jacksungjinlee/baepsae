@@ -32,6 +32,7 @@
 - Row 30 is not built (say-why inventory 2026-12-14: Jack's 11-20 decision kept the US non-carry sentence; for Jack).
 """
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -379,8 +380,9 @@ def test_the_2022_line_names_beta_and_its_error():
     assert "{!(yv && yv.wide) && partial(y2022.missingOther)}" in plan
     assert "{partial(vol.missing)}" in plan                              # the yearly swing keeps the volatility line
     assert "fill(C.plan.riskPartialBeta, { pct: missingPct(est.noBetaShare) })" in rep
-    # 12-16 (Jack, answer B): the line it had only for a listing that is not a real ETF (pf.etfOut2022 fig); a real ETF gets his ETF line
-    assert "fill(C.plan.riskPartial, { pct: missingPct(eo.fig) })" in rep
+    # 12-16 evening (Jack, problem 3): the line it had only for a listing that is neither a company share nor an ETF, fund or gold
+    # (pf.noRecord2022 other); an ETF, fund or gold listing gets his line with its own share (tests/test_say_why_y2022_efg.py)
+    assert "fill(C.plan.riskPartial, { pct: missingPct(nr.other) })" in rep
     assert rep.count("fill(C.plan.riskPartial, ") == 1
     build = read("src/v2/build.jsx")
     assert "C.build.s4.eventNote" in build or "s4.eventNote" in build
@@ -390,8 +392,9 @@ def test_the_2022_beta_line_is_for_stocks_not_for_etfs_with_a_good_beta():
     # #248 review B1: SPY (β 1.01, error 0.003) has no 2022 figure of its own (only 114260 and 132030 do) and was counted under Jack's
     # beta line. An ETF or fund with no 2022 figure keeps the line it had ("베타·변동성 자료가 없어요"), with its own share; his line only
     # for a Korean or US stock (not an ETF or fund) with no beta, or an error missing or above 0.5.
-    # 12-16 (Jack, answer B): a real ETF (QQQ here) no longer gets "베타·변동성 자료가 없어요" (it has both): his ETF line instead
-    # (tests/test_say_why_h.py has the funds, 금현물 and the cases without a 2022 figure).
+    # 12-16 evening (Jack, problem 3): an ETF (QQQ here) no longer gets "베타·변동성 자료가 없어요" (it has both): his line
+    # 「2022년 가격 기록이 없는 ETF·펀드·금(비중 {pct}%)은 빼고 계산했어요.」 with its own share instead (tests/test_say_why_y2022_efg.py has the
+    # funds, 금현물 and the cases without a 2022 figure).
     got = run(r"""
 const d = clone(DATA);
 const q = d.stocks.find((s) => s.t === 'QQQ'); q.beta = 1.01; q.betaSE = 0.003;          // an ETF with a good beta, like SPY
@@ -415,14 +418,18 @@ out = { etf: kinds(etf), stock: kinds(stock), both: kinds(both),
   ea: [ea.ok, ea.missingBeta, Math.round(ea.missingOther * 1000)], eb: [eb.ok, Math.round(eb.missingBeta * 1000), eb.missingOther],
   ec: [Math.round(ec.missingBeta * 1000), Math.round(ec.missingOther * 1000), Math.round(ec.missing * 1000)],
   nk: [nkOf('QQQ'), nkOf('005380')], beta: C2.plan.riskPartialBeta, old: C2.plan.riskPartial,
-  etfLine: [etf, stock, both].map((html) => count(html, C2.plan.riskEtf)) };
+  efg: [etf, stock, both].map((html) => { const m = html.match(/data-ui-v2="y2022-efg"[^>]*>([^<]*)</g) || []; return m.map((x) => ent(x.replace(/^[^>]*>/, '').replace(/<$/, ''))); }),
+  efgShare: [[['005930', 60, null], ['QQQ', 1, null]], [['005930', 60, null], ['005380', 5, null], ['QQQ', 1, null]]].map((rows, i) =>
+    P.pfRows(deckOf(rows), ctxOf(i ? Lh : L)).rows.filter((r) => r.t === 'QQQ')[0].w * 100), efgLine: C2.rpt.y2022Efg };
 E.setDataShape(DATA);
 """)
     beta_head, old_head = got["beta"].split("{pct}")[0], got["old"].split("{pct}")[0]
-    # the ETF with a good beta: never Jack's beta line; since 12-16 (answer B) not the old line either, his ETF line instead
-    assert got["etf"] == [] and got["etfLine"][0] == 1, (got["etf"], got["etfLine"])
-    assert [k for k, _ in got["stock"]] == ["beta"] and got["stock"][0][1].startswith(beta_head) and got["etfLine"][1] == 0, got["stock"]
-    assert [k for k, _ in got["both"]] == ["beta"] and got["etfLine"][2] == 1, got["both"]   # each kind its own line
+    # the ETF with a good beta: never Jack's beta line; since 12-16 evening (Jack, problem 3) not the old line either, his ETF·펀드·금
+    # line with the ETF's own share instead (deckcalc.js missingPct: whole %, one decimal under 1%)
+    pct = [f"{math.floor(x + 0.5):,}" if x >= 1 else f"{max(x, 0.1):.1f}" for x in got["efgShare"]]
+    assert got["etf"] == [] and got["efg"][0] == [got["efgLine"].replace("{pct}", pct[0])], (got["etf"], got["efg"], pct)
+    assert [k for k, _ in got["stock"]] == ["beta"] and got["stock"][0][1].startswith(beta_head) and got["efg"][1] == [], got["stock"]
+    assert [k for k, _ in got["both"]] == ["beta"] and got["efg"][2] == [got["efgLine"].replace("{pct}", pct[1])], got   # each kind its own line and share
     assert got["a"] == [[], [got["nk"][0]], False, True] and got["b"] == [[got["nk"][1]], []], got
     assert got["ea"] == [True, 0, 100] and got["eb"] == [True, 100, 0] and got["ec"] == [100, 100, 200], got
     plan = read("src/v2/plan.jsx")
