@@ -272,6 +272,41 @@ def test_blanked_roe_rule_says_why_not_that_the_data_did_not_arrive():
     assert got["other"]["na"] is False and got["other"]["line"] == 0 and got["other"]["missing"] >= 1, got
 
 
+def test_blanked_case_with_a_whole_company_loss_has_no_payout_reason_line():
+    """(리뷰 S-C 1) PER·EPS·ROE 를 비운 회사인데 회사 전체 순이익이 적자인 꼴 (블랙야크아이앤씨 478560 의 숫자: 회사 전체 −56.4억):
+    payoutWhyOf 의 nioNa 막음이 없으면 「순이익이 없거나 적자라 배당성향을 계산하지 않았어요.」 가 나와요 (회사 전체 순이익을 지배주주 몫
+    자리에 쓰는 셈). 지금은 배당성향도 그 이유 줄도 없어요. 대조: 같은 숫자에서 nioMin 만 뺀 꼴(비운 회사가 아님)은 그 줄이 나와요."""
+    got = run(NA_SHAPE + """
+      const lossShape = (o) => { naShape(o); o.ni = [-56.4, 69.8, 62.1]; };
+      const one = (na) => { const L = LOAD('005930', naData, (o) => { lossShape(o); if (!na) delete o.nioMin; });
+        const s = L.byT.get('005930'), co = L.coByT.get('005930');
+        return { naCo: RP.nioNa(co), po: K.payout(s, co), why: K.payoutWhyOf(s, co), loss: count(page(L, '005930', 'div'), C2.co.div.payoutLoss) }; };
+      out = { na: one(true), other: one(false) };""")
+    assert got["na"] == {"naCo": True, "po": None, "why": None, "loss": 0}, got
+    assert got["other"]["naCo"] is False and got["other"]["why"] == "loss" and got["other"]["loss"] == 1, got
+
+
+def test_blanked_roe_reason_comes_through_the_daily_check_itself():
+    """(리뷰 S-C 2) 보유 종목 매일 점검(rules.js evaluateHolding → reasonsOf)이 만든 이유를 그대로 화면에 넘겨요 (손으로 만든 이유가
+    아니에요): 검사가 ROE 를 비운 회사의 이유에 na 가 실려 오고, HoldingRules · StatusLines · reasonView 가 Jack 의 줄을 보여 줘요 —
+    「ROE 자료를 받지 못해 …」 가 아니에요. 대조: 다른 까닭으로 ROE 가 없는 회사는 예전 줄 그대로예요."""
+    got = run(NA_SHAPE + """
+      const rules = [{ id: 'roeFloor', kind: 'keep', check: 'checked', input: 'roe', since: 2024, floor: 5 }];
+      const one = (na) => { const L = LOAD('005930', naData, (o) => { naShape(o); if (!na) delete o.nioMin; });
+        const ctx = { byT: L.byT, coByT: L.coByT, pxDate: L.data.pxDate, usPxDate: L.data.usPxDate };
+        const x = RU.evaluateHolding({ t: '005930', nk: '삼성전자', cls: 'kr', rules }, { holdings: [] }, ctx, { ok: false, missing: [] }, 10);
+        const names = new Map();
+        const html = renderToStaticMarkup(h(DY.HoldingRules, { x, names })) + renderToStaticMarkup(h(DY.StatusLines, { x, names, onConfirm() {} }));
+        return { status: x.status, reasons: x.reasons.map((r) => [r.code, r.rule, !!r.na]),
+          views: x.reasons.map((r) => DY.reasonView(r, x, names)).filter(Boolean).map((v) => v.pieces.join(' ')),
+          line: count(html, C2.fix.nioNa), missing: count(html, '받지 못해') }; };
+      out = { na: one(true), other: one(false) };""")
+    assert got["na"] == {"status": "check", "reasons": [["missing", "roeFloor", True]], "views": [C_NA], "line": 2, "missing": 0}, got
+    o = got["other"]
+    assert o["reasons"] == [["missing", "roeFloor", False]] and o["line"] == 0 and o["missing"] >= 1, got
+    assert len(o["views"]) == 1 and "받지 못해" in o["views"][0], got
+
+
 def test_old_app_and_pick_receipts_show_the_blank_line():
     """(리뷰 S4) 예전 뱁새 기업분석의 투자지표: 비운 회사는 PER · ROE · 배당 칸 아래 '데이터가 없어요' 류 대신 그 줄 한 번. 종목 고르기의
     근거(Receipts): ROE 줄이 없어도 그 줄. 주가 분해 · DcfCard 는 숫자 대신 그 줄 (2.0 과 같아요). 대조: 비우지 않은 꼴(nioMin 없음)은 그 줄이 없고 예전 칸 글이 있어요."""
