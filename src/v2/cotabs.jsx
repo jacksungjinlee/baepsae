@@ -45,7 +45,7 @@ import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOw
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
   divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, payoutWhyOf,
-  roePbrMapFew } from "./company.js";
+  roePbrMapFew, roePbrMapOneFar } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
@@ -657,6 +657,16 @@ function Scatter({ s, group }) {
       <Card data-ui-v2="co-map-few">
         <CardHead icon="chart-scatter" tone="value" title={M.title} />
         <Note data-ui-v2="co-map-few-line">{M.few}</Note>
+      </Card>
+    );
+  }
+  // 12-16 (Jack, answer H): no map only because exactly one other company of the group has a ROE beyond the map's ±100%
+  // (company.js roePbrMapOneFar): the card keeps its title, with his line in the chart's place
+  if (!m && all(M.title, M.oneFar) && roePbrMapOneFar(s, group)) {
+    return (
+      <Card data-ui-v2="co-map-far">
+        <CardHead icon="chart-scatter" tone="value" title={M.title} />
+        <Note data-ui-v2="co-map-far-line">{M.oneFar}</Note>
       </Card>
     );
   }

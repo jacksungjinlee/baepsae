@@ -24,7 +24,7 @@ import { CARDS, POINTS_TOTAL, uncheckedLines } from "./engine.js";
 import { CARD_PICS, dotColor } from "./pictures.js";
 import { Slot } from "./build.jsx";
 import { RuleTile, groupName, unknownWhy } from "./pfview.jsx";
-import { pfState, range2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref } from "./pf.js";
+import { pfState, range2022, etfOut2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref } from "./pf.js";
 import { missingPct } from "./deckcalc.js";
 
 const cardName = (id) => C.build.cards[id].name;
@@ -348,6 +348,14 @@ function Industry({ st, late = false }) {
 function Y2022({ st, load }) {
   const R = load.r2022;
   const est = range2022(st.view, R);
+  // 12-16 (Jack, answer B): the ETFs left out (no 2022 result of their own; 뱁새 does not use an ETF's β for 2022) get his line
+  // 「ETF의 위험 숫자는 보여 드리지 않아요.」 instead of "베타·변동성 자료가 없어요", which is not their reason (pf.etfOut2022). Only real ETFs:
+  // the listed funds and KRX 금현물 (pf.NOT_ETF) and the company shares keep the lines they had, each only where it is true for them. With
+  // no 2022 figure for the money (half · none): the old line about holdings without β · volatility shows only when those other holdings
+  // alone are more than half of it (plan.riskHalf: true for them); "담은 종목 모두 …" (plan.riskNone) never with an ETF, which has both.
+  const eo = etfOut2022(st.view, R);
+  const etfLine = eo.etf > 1e-9 && C.plan.riskEtf ? C.plan.riskEtf : null;
+  const blind = est.ok ? null : !etfLine ? est.why : eo.rest > 0.5 + 1e-9 ? "half" : null;
   const kr = R.kr * 100, us = R.usWon * 100;
   const [mineL] = around(C.deck.vsMine, "pct");
   const [kospiL] = around(C.deck.vsKospi, "pct");
@@ -377,16 +385,18 @@ function Y2022({ st, load }) {
         {row(C.rpt.sp500Won, `${MINUS}${p1(Math.abs(us))}%`, bar(Math.abs(us), CHART.compare), "sp500")}
       </div>
       {sentence && <p data-ui-v2="y2022-line" style={tx(SIZE.sm, WEIGHT.semi, COLOR.ink, { marginTop: SPACE(3) })}>{sentence}</p>}
-      {!est.ok && est.why === "half" && <Note>{C.plan.riskHalf}</Note>}
-      {!est.ok && est.why === "none" && <Note>{C.plan.riskNone}</Note>}
+      {blind === "half" && <Note>{C.plan.riskHalf}</Note>}
+      {blind === "none" && <Note>{C.plan.riskNone}</Note>}
       {/* left out, each kind with its own line: no data at all (added by name: no 2022 price, the names); in the data, a Korean or US
-          stock without a usable β (noBeta: Jack's line, say-why 33) and an ETF or fund with no 2022 figure (noFig: #83's line), each
-          with its share (pf.range2022) */}
+          stock without a usable β (noBeta: Jack's line, say-why 33) and a listing with no 2022 figure (noFig: #83's line, each with its
+          share (pf.range2022); a real ETF among them: his ETF line since 12-16, pf.etfOut2022) */}
       {est.ok && est.noPrice.length > 0 && <Note data-ui-v2="y2022-out">{fill(C.rpt.y2022Out, { n: est.noPrice.length, names: est.noPrice.join(", ") })}</Note>}
       {/* say-why 33 (Jack, 2026-12-13): the Korean or US stocks left out have no beta or one whose error is missing or above 0.5 (pf.range2022
-          noBetaShare): his line. #248 review B1: an ETF or fund with no 2022 figure (noFigShare) keeps the line it had, with its own share */}
+          noBetaShare): his line. #248 review B1: a listing that is not a company share with no 2022 figure keeps the line it had, with
+          its own share; since 12-16 (answer B) only a listed fund, KRX 금현물 or another kind (eo.fig): a real ETF gets his ETF line */}
       {est.ok && est.noBetaShare > 1e-9 && C.plan.riskPartialBeta && <Note data-ui-v2="y2022-partial" data-kind="beta">{fill(C.plan.riskPartialBeta, { pct: missingPct(est.noBetaShare) })}</Note>}
-      {est.ok && est.noFigShare > 1e-9 && <Note data-ui-v2="y2022-partial" data-kind="fig">{fill(C.plan.riskPartial, { pct: missingPct(est.noFigShare) })}</Note>}
+      {est.ok && eo.fig > 1e-9 && <Note data-ui-v2="y2022-partial" data-kind="fig">{fill(C.plan.riskPartial, { pct: missingPct(eo.fig) })}</Note>}
+      {etfLine && <Note data-ui-v2="y2022-etf">{etfLine}</Note>}
       <div style={{ marginTop: SPACE(2) }}>
         <Collapsible title={C.rpt.how}>
           <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{C.rpt.y2022How} {C.rpt.y2022Band}</p>

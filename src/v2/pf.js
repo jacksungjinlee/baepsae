@@ -366,6 +366,17 @@ export function squarify(items, x, y, w, h) {
 }
 
 // ---------------- 이 포트폴리오로 2022년을 보냈다면? (Part G 5, Part O.1) ----------------
+const coShare = (s) => (s.cls === "kr" || s.cls === "us") && !s.etf && !s.fund;   // a Korean or US company share (not an ETF or fund)
+// One holding's two 2022 ends [a, b] (range2022), or null when it has no figure: a Korean or US company share (not an ETF or fund) with a β
+// and a β error up to 0.5 uses its market's 2022 fall × (β ∓ 2 × error); any other listing only its own real 2022 result (y2022.js: the
+// two cushion ETFs). An ETF's or fund's β is never used, whatever it is.
+const ends2022 = (s, R) => {
+  if (s && coShare(s) && num(s.beta) != null && num(s.betaSE) != null && s.betaSE <= BETA_SE_MAX) {
+    const m = s.cls === "kr" ? R.kr : R.usWon;
+    return [m * (s.beta - 2 * s.betaSE), m * (s.beta + 2 * s.betaSE)];
+  }
+  return s && R.etf && num(R.etf[s.t]) != null ? [R.etf[s.t], R.etf[s.t]] : null;
+};
 // Per holding: its market's 2022 fall (y2022.js: Korea −24.9%, US in won −14.7%) × its β low and × its β high (β ∓ 2 ×
 // betaSE); the cushion ETFs use their real 2022 result (no band). Each end added up by weight over the holdings with a
 // figure; holdings without β (or a β error above 0.5) are left out (out: names, share: their weight).
@@ -383,18 +394,15 @@ export function range2022(view, R = R2022) {
   const out = [], noPrice = [], noBeta = [], noFig = [];
   for (const r of view.rows) {
     const s = r.s;
-    let a = null, b = null;
-    if (s && (s.cls === "kr" || s.cls === "us") && !s.etf && !s.fund && num(s.beta) != null && num(s.betaSE) != null && s.betaSE <= BETA_SE_MAX) {
-      const m = s.cls === "kr" ? R.kr : R.usWon;
-      a = m * (s.beta - 2 * s.betaSE); b = m * (s.beta + 2 * s.betaSE);
-    } else if (s && R.etf && num(R.etf[s.t]) != null) { a = R.etf[s.t]; b = R.etf[s.t]; }
+    const e = ends2022(s, R);
+    const a = e ? e[0] : null, b = e ? e[1] : null;
     if (a == null) {
       out.push(r.nk);
       // say-why 33 (#248 review B1): Jack's beta line only for a Korean or US stock (not an ETF or fund) with no beta, or a beta error
       // missing or above 0.5 (noBeta); an ETF or fund without its own 2022 figure, or another kind of listing, keeps the line it had
       // (noFig: "베타·변동성 자료가 없어요")
       if (!s) noPrice.push(r.nk);
-      else if ((s.cls === "kr" || s.cls === "us") && !s.etf && !s.fund) { noBeta.push(r.nk); noBetaShare += r.w || 0; }
+      else if (coShare(s)) { noBeta.push(r.nk); noBetaShare += r.w || 0; }
       else { noFig.push(r.nk); noFigShare += r.w || 0; }
       continue;
     }
@@ -410,6 +418,28 @@ export function range2022(view, R = R2022) {
   const value = view.total * known;
   if (!(small > 0)) return { ok: true, est: "uncertain", share, ...parts, known };
   return { ok: true, est: small === big ? "one" : "range", small, big, fSmall, fBig, amountSmall: value * fSmall, amountBig: value * fBig, share, ...parts, known };
+}
+
+// 12-16 (Jack, answer B: "A line that gives a wrong reason shouldn't stay up."): 「ETF의 위험 숫자는 보여 드리지 않아요.」 (plan.riskEtf) for
+// the ETFs range2022 leaves out. Their reason was never a missing β or volatility (every ETF in the data has both): 뱁새 does not use an
+// ETF's β for 2022 (ends2022) and has a real 2022 result for two ETFs only (y2022.js: 114260 · 132030); the price history in data.json
+// (about 3 years) does not reach 2022. A real ETF: an ETF or fund listing (data.json etf · fund) that is not one of the listed
+// infrastructure or real-estate funds or KRX 금현물 (NOT_ETF: "ETF의" would not be true for them, so they keep the line they had).
+// -> { etf, fig, rest } as shares of the money (view.rows' w), each over the holdings range2022 leaves out: etf = the real ETFs; fig =
+// the other listings that are not company shares (NOT_ETF, other kinds: plan.riskPartial, as before); rest = everything left out but
+// the real ETFs (fig, the company shares without a usable β, the holdings added by name). Zeros when the view cannot be read.
+export const realEtf = (s) => !!s && (s.etf === true || !!s.fund) && !NOT_ETF.has(s.t);
+export function etfOut2022(view, R = R2022) {
+  const o = { etf: 0, fig: 0, rest: 0 };
+  if (!view || !view.ok) return o;
+  for (const r of view.rows) {
+    const s = r.s, w = r.w || 0;
+    if (ends2022(s, R)) continue;
+    if (realEtf(s)) { o.etf += w; continue; }
+    o.rest += w;
+    if (s && !coShare(s)) o.fig += w;
+  }
+  return o;
 }
 
 // ---------------- 1년 배당 (Part G 6) ----------------

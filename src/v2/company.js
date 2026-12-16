@@ -660,6 +660,18 @@ export function roePbrMapFew(s, group) {
   const ok = (x) => x.t !== s.t && num(x.roe) != null && num(x.pbr) > 0;
   return (group || []).filter(ok).length < VALUE_MIN;
 }
+// 12-16 (Jack, answer H): the map above is left out only because exactly ONE other company of the group with both numbers (ROE and a PBR
+// above 0) has a ROE beyond −100% to 100% (the map's scale cut): the other VALUE_MIN − 1 are inside it, so that one company alone is
+// why the map has fewer than VALUE_MIN peers. The company has its own ROE and PBR; a Korean or US company in an industry group, not a
+// 우선주. Where two or more are beyond it (the US hardware group on the 12-15 data: AAPL, SNDK, STX, WDC), "한 곳" would not be true, and
+// where fewer would remain the map is out for too few companies (roePbrMapFew): no line from here. -> true then (co.map.oneFar).
+export function roePbrMapOneFar(s, group) {
+  if (!s || (s.cls !== "kr" && s.cls !== "us") || !hasGroup(s) || isPreferred(s)) return false;
+  if (num(s.roe) == null || !(num(s.pbr) > 0) || roePbrMap(s, group)) return false;
+  const both = (group || []).filter((x) => x.t !== s.t && num(x.roe) != null && num(x.pbr) > 0);
+  const far = both.filter((x) => Math.abs(num(x.roe)) > 100);
+  return far.length === 1 && both.length - far.length === VALUE_MIN - 1;
+}
 
 // KR only (US until v19.2), with the old DcfCard's own defaults (discount 10%, 5년 뒤 성장률 2%, the growth rate fading
 // over the 5 years to it): g is the first year's growth. Start profit: the latest 사업보고서's net income (corp.json ni[0],
