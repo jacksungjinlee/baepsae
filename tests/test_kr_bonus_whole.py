@@ -19,6 +19,7 @@ Jack (그대로): "Every 무상증자 counts whole new shares, event by event, e
  7. 확인 안 된 주식 수 날 (spheld heldOver): 두 번 세지도 · 빼먹지도 않아요
  8. 표시를 모르는 held.js (main 의 511fd6f) 와 함께면 무상증자는 예전처럼 × r 한 번만
  9. 병합 뒤 무상증자 (117670 처럼 · #269 리뷰 2차): 가게 (× r) 가 받지 않을 몫 판매는 팔았어요가 먼저 '날짜·수량·가격' 줄로 거절 (저장 줄이 아니에요)
+10. 무상증자 없는 병합 종목에서도: 앞서 판 몫을 없애는 병합 전 날짜의 샀어요는 샀어요가 먼저 같은 줄로 거절 (main 에서는 저장 줄)
 """
 import json
 import os
@@ -435,3 +436,36 @@ def test_a_merge_then_a_bonus_refuses_the_part_sale_in_the_form_never_with_the_s
     # deleting: the purchase that holds the sold part is refused with the below line, the rest delete and read back
     assert got["n2"] == 3 and sorted(got["stored"]) == [["2025-07-09", 0.1], ["2026-10-21", 2]]   # 1.5 − 0.5 = 1 → 2 · + 1
     assert got["dels"] == [["purchases", 0, "below"], ["purchases", 1, "ok"], ["sales", 0, "ok"]], got["dels"]
+
+
+def test_a_back_dated_purchase_that_would_take_a_sold_part_away_is_refused_in_the_form_on_a_merge_deck():
+    """#269 리뷰 2차 S2 (고정 값만 · 무상증자 없는 병합만의 종목): 2025-01-02 에 15주 → 병합 ×0.1 (2025-07-09) 1.5 → 2025-08-01 에 몫 0.5 판매 (저장) → 1.
+    그 뒤 병합 전 날짜 (2025-01-03) 의 샀어요 5주는 가게가 받지 않아요 (20 → 2.0: 앞서 판 0.5 의 몫이 그날 없어요). main 에서는 샀어요가 받은 뒤
+    '이 기기에서는 기록을 저장할 수 없어요' 였고, 이제는 샀어요가 먼저 '날짜·수량·가격을 다시 확인해 주세요' (why input · 수량 칸) 로 거절해요.
+    10주 (25 → 2.5) 와 병합 뒤 날짜의 1주는 저장돼요. 1–12주를 모두 넣어 봐도 받은 것은 언제나 저장되고 거절은 input 뿐이에요."""
+    got = run("""
+      const t = '111111';
+      const data = dataB([], [], [{ t, date: '2025-07-09', r: 0.1 }]);
+      const s = { t, cls: 'kr', price: 40000 };
+      const v0 = v1(deckOf(t, [buy(t, '2025-01-02', 15, 4000)]), data);
+      const c0 = Rc.checkSale(v0, t, { qty: '0.5', price: '40000', date: '2025-08-01' }, s, { today: TODAY });
+      const s0 = c0.ok ? Rc.withRecord({ v: 2, decks: [v0] }, v0.id, 'sales', c0.rec, TODAY) : null;
+      const v = v1(JSON.parse(JSON.stringify(s0.decks[0])), data);
+      const b = (qty, date) => { const c = Rc.checkPurchase(v, t, { qty: String(qty), price: '4000', date }, s, { today: TODAY });
+        return c.ok ? { ok: true, saved: Rc.withRecord({ v: 2, decks: [v] }, v.id, 'purchases', c.rec, TODAY) != null } : { ok: false, why: c.why, field: c.field }; };
+      const sweep = [];
+      for (let n = 1; n <= 12; n++) for (const date of ['2025-01-03', '2025-07-09', '2025-08-02']) sweep.push([n, date, b(n, date)]);
+      out = { before: q(v0, t), sold: c0.ok && s0 != null, after: q(v, t), five: b(5, '2025-01-03'), ten: b(10, '2025-01-03'), late: b(1, '2025-08-02'), sweep };
+    """)
+    assert got["before"] == 1.5 and got["sold"] is True and got["after"] == 1
+    assert got["five"] == {"ok": False, "why": "input", "field": "qty"}
+    assert got["ten"] == {"ok": True, "saved": True} and got["late"] == {"ok": True, "saved": True}
+    res = [r for _, _, r in got["sweep"]]
+    assert all(r["saved"] for r in res if r["ok"]), got["sweep"]                 # 받은 것은 언제나 저장 (저장 줄로 가는 길이 없어요)
+    assert {r["why"] for r in res if not r["ok"]} == {"input"}, got["sweep"]
+    # 병합 전 날짜에 n 주를 더하면 15 + n 의 1/10 · 몫이 있어야 (15 + n 이 10 의 배수가 아니어야) 앞서 판 0.5 가 읽혀요
+    for n, date, r in got["sweep"]:
+        if date == "2025-01-03":
+            assert r["ok"] is ((15 + n) % 10 != 0), (n, r)
+        else:
+            assert r == {"ok": True, "saved": True}, (n, date, r)

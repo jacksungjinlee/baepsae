@@ -330,12 +330,17 @@ export function belowZeroEach(recs, t = null) {
 //   nature, so only the first test applies to it.
 // Decided by what the records do, never by the shape of one sale: a part a later 병합 leaves, sold now, reads back (the whole count has
 // it), so it stays whole (203400: 2.4주 sells 0.4 → 2). -> Set of stocks. Remembered per record set while its lists are the same objects.
+// The memo (#269 review round 2, S1) is keyed on the purchases list (the last 8 readings of each), with an empty list and a missing one
+// alike, so the wrapper objects lots.unitsOf and the record sets build on every call still find it. It relies on record lists never being
+// changed in place: every add, delete or import in src/v2 makes new arrays (a push onto a stored list would leave a stale answer here).
 const KEEP_MEMO = new WeakMap();
-const keepKey = (r) => [r.imported, r.purchases, r.sales, r.splits, r[VIEW_SPLITS], r.sdivs, r[VIEW_SDIVS], r.createdAt];
+const keepKey = (r) => [r.imported, r.purchases, r.sales, r.splits, r[VIEW_SPLITS], r.sdivs, r[VIEW_SDIVS], r.createdAt].map((x) => (Array.isArray(x) && !x.length ? null : x == null ? null : x));
 function bonusKeep(recs, list) {
   const key = keepKey(recs);
-  const hit = KEEP_MEMO.get(recs);
-  if (hit && hit.key.every((k, i) => k === key[i])) return hit.keep;
+  const anchor = Array.isArray(recs.purchases) ? recs.purchases : Array.isArray(recs.sales) ? recs.sales : recs;
+  const hits = KEEP_MEMO.get(anchor) || [];
+  const hit = hits.find((h) => h.key.every((k, i) => k === key[i]));
+  if (hit) return hit.keep;
   const all = { ...recs, [BONUS_ALL]: true };
   const sales = Array.isArray(recs.sales) ? recs.sales : [];
   const keep = new Set();
@@ -344,11 +349,12 @@ function bonusKeep(recs, list) {
     let v = 0, low = false;
     for (const e of events(all, t)) { v += e.u; if (v < 0) { low = true; break; } }
     const amt = (Array.isArray(recs.imported) ? recs.imported : []).some((r) => r && r.t === t && byAmount(r));
+    // no currency test here (fracSalesOk above tests KRW sales only): a 무상증자 counted whole is a Korean stock's, so the two agree
     const part = !low && !amt && sales.some((x) => x && x.t === t && isNum(x.qty) && !Number.isInteger(x.qty) && typeof x.date === "string"
       && x.date >= from && !fracHeld({ ...all, sales: sales.filter((y) => y !== x) }, t, x.date));
     if (low || part) keep.add(t);
   }
-  KEEP_MEMO.set(recs, { key, keep });
+  KEEP_MEMO.set(anchor, [...hits.slice(-7), { key, keep }]);
   return keep;
 }
 setBonusKeep(bonusKeep);
