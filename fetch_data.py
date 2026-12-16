@@ -11200,11 +11200,12 @@ def roe_moves(kr_stocks, old_roe):
 # them. Treat every figure the check catches the way #262 does … take the known-wrong figures that #262 won't catch off the screen by name, with
 # those same lines, using the closest mechanism you already have.") 손으로 확인한 틀린 지배주주 순이익 목록 — data/nio_known_wrong.csv.
 # 2026-12-16 점검(발행본 pxDate 2026-12-15)이 회사 자신의 DART 사업보고서와 맞춰 틀렸다고 확인한 32개 회사-해 중 검사(nio_check)가 그날 잡지 못하는
-# 24줄 (14개 회사). nio_hand_mark 가 오늘 데이터의 그 해 값이 목록의 틀린 값(shown)과 같을 때만 fin nioHand 로 표시하고, nio_guard 가 그 해를 검사가
+# 22줄 (13개 회사 · 별도 재무제표인 디지캡의 두 해는 빼요: 화면이 회사 전체 순이익을 써서 비워도 바뀌지 않고 경고만 남아요 — 리뷰 #268 S3).
+# nio_hand_mark 가 오늘 데이터의 그 해 값이 목록의 틀린 값(shown)과 같을 때만 fin nioHand 로 표시하고, nio_guard 가 그 해를 검사가
 # 잡은 해와 같은 길로 비워요 (올해면 Jack 의 E1 줄 · 비움 줄, 지난 해면 그 해만 — 앱은 corp.json nioChk · nioMin 을 #262 와 똑같이 읽어요).
 # 발행을 멈추지 않아요: 목록을 읽지 못하거나 줄이 오늘 데이터와 맞지 않으면 (회사 · 그 해 · 숫자가 다름) 그 줄은 쓰지 않고 실행 로그에 '!!' 로
-# 이름을 남겨요 (nio_hand_report · data.json nioChk.hand · 관문의 지배주주 순이익 검사 줄이 경고). 검사가 스스로 잡은 줄도 크게 남겨요 (목록에서
-# 빼도 돼요 — 더 넓은 검사가 이 목록을 대신해요).
+# 이름을 남겨요 (nio_hand_report · data.json nioChk.hand · 관문의 지배주주 순이익 검사 줄이 경고). 검사가 스스로 잡은 줄은 그대로 비우고 '·' 줄에
+# 알리기만 해요 (목록에 그대로 둬요 — Jack: "The wider check then replaces the list" · 날마다 같은 '!!' 는 진짜 문제를 묻어요, 리뷰 #268).
 NIO_HAND_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "nio_known_wrong.csv")
 NIO_HAND_COLS = ("code", "name", "year", "field", "shown", "right", "cause", "report")
 NIO_HAND_FIELDS = ("nio3",)      # 지금은 지배주주 순이익 (corp.json nio3 의 한 해)만
@@ -11219,7 +11220,7 @@ def load_nio_hand(path=None):
     남겨요. '#' 로 시작하는 줄은 설명이에요. (순수 함수 · 파일 읽기)"""
     path = path or NIO_HAND_PATH
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:     # 엑셀로 다시 저장하면 붙는 BOM 도 읽어요 (리뷰 #268 N2)
             lines = [(n, ln) for n, ln in enumerate(f.read().splitlines(), 1) if ln.strip() and not ln.lstrip().startswith("#")]
     except Exception as e:
         return [], [f"{os.path.basename(path)} 를 읽지 못했어요 ({type(e).__name__}: {str(e)[:120]})"]
@@ -11317,7 +11318,7 @@ def nio_hand_report(mark, chk, fin_map):
             out["ofs"].append(name)
         else:
             out["left"].append(name)
-    loud = out["stale"] or out["self"] or out["ofs"] or out["left"] or out["err"]
+    loud = out["stale"] or out["ofs"] or out["left"] or out["err"]     # 검사가 스스로 잡은 줄(self)은 알리기만 (리뷰 #268)
     blanked = len(out["e1"]) + len(out["na"]) + len(out["e2"])
     log(f"{'  !! ' if loud else '· '}손으로 확인한 틀린 지배주주 순이익 (data/nio_known_wrong.csv): 목록 {out['rows']}줄 → 비움 {blanked}건 "
         f"(E1 {len(out['e1'])} · 비움 {len(out['na'])} · E2 {len(out['e2'])}) · 그중 검사가 스스로 잡은 줄 {len(out['self'])} · 별도 재무제표라 "
@@ -11326,7 +11327,8 @@ def nio_hand_report(mark, chk, fin_map):
     if blanked:
         log("  · 비운 줄: " + " · ".join(f"{k} {', '.join(out[k])}" for k in ("e1", "na", "e2") if out[k]))
     if out["self"]:
-        log(f"  !! 손 목록의 줄 중 지배주주 순이익 검사가 스스로 잡은 줄 {len(out['self'])} (목록에서 빼도 돼요): {', '.join(out['self'])}")
+        log(f"  · 손 목록의 줄 중 지배주주 순이익 검사가 스스로도 잡은 줄 {len(out['self'])} (목록에 그대로 둬요 · 더 넓은 검사가 이 목록을 "
+            f"대신해요): {', '.join(out['self'])}")
     if out["ofs"]:
         log(f"  !! 손 목록의 줄 중 별도 재무제표 회사라 #262 처럼 비우지 않은 줄 {len(out['ofs'])} (화면은 회사 전체 순이익을 써요): "
             f"{', '.join(out['ofs'])}")
@@ -11360,8 +11362,8 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
     않아요 — noBlank 로 크게 남기고 관문 경고. 한도(NIO_CHK_MAX)는 지난 발행본 기록(prev = 지난 data.json nioChk)에 없던, 새로 걸린 회사만
     세요 (기록이 없으면 모두). 먼저 모두 맞춰 본 뒤에 비워요 (맞춰 보다 멈추면 아무것도 바꾸지 않았어요). 반환: data.json nioChk 기록.
     (2026-12-16 · Jack 12-16 저녁 답 A1) 손 목록: nio_hand_mark 가 fin nioHand {i: 줄} 로 표시한 해는 검사가 잡지 않았어도 '걸린 해'예요 (까닭
-    "hand" · 같은 길로 비워요: 올해면 소수주주 몫으로 E1 · 비움, 지난 해면 그 해만). 검사가 스스로 잡은 해는 줄에 st "self" 를 적어요 (목록에서
-    빼도 돼요 · nio_hand_report 가 크게 남겨요). 사람이 DART 와 맞춰 본 줄이라 한도(NIO_CHK_MAX)에 세지 않고, 한도에 걸린 실행에서도 비워요.
+    "hand" · 같은 길로 비워요: 올해면 소수주주 몫으로 E1 · 비움, 지난 해면 그 해만). 검사가 스스로 잡은 해는 줄에 st "self" 를 적어요 (목록에
+    그대로 둬요 · nio_hand_report 가 '·' 줄로 알려요). 사람이 DART 와 맞춰 본 줄이라 한도(NIO_CHK_MAX)에 세지 않고, 한도에 걸린 실행에서도 비워요.
     (fin_map 을 바꿔요 + 로그)"""
     must = set(DIV_RANK_MUST if must is None else must)
     blank = NIO_CHK_BLANK if blank is None else blank

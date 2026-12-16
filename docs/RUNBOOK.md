@@ -442,11 +442,13 @@ that disagrees with the same 사업보고서's other figures. Some wrong years p
 error, or no 3-year evidence yet). Jack, 12-16 (answer A1): figures we know are wrong come off the screen, not just into a log. So a
 person-checked year goes on the list `data/nio_known_wrong.csv`, and the daily run treats it as a failed year: the same path,
 the same lines (this year: E1 where the minority part is under 2%, else PER·EPS·ROE blank; an older year: that year only, E2 where a
-card needs it; a company on separate statements is not blanked, as in #262).
+card needs it; a company on separate statements is not blanked, as in #262, so its rows are not listed: 2.0 already shows its whole
+profit there, and a listed row would only add a daily gate warning, #268 review S3).
 
 Each row: `code`, `name`, `year` (the figure's fiscal year), `field` (`nio3`, the only one for now), `shown` (the published wrong
 value, 억원, one decimal), `right` (the right value from the same filing, 억원, blank when the filing does not allow one), `cause`
-and `report` (the 사업보고서 receipt number, 14 digits). Lines starting with `#` are notes.
+and `report` (the 사업보고서 receipt number, 14 digits). Lines starting with `#` are notes. The file is read as UTF-8 with or without a
+BOM (re-saved from Excel).
 
 What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after it; both inside try, so nothing here stops the publish):
 - A row is used only when today's figure for that year still equals `shown` (±0.05억). Otherwise it is skipped and named with `!!`:
@@ -456,15 +458,21 @@ What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after i
   this year, as in #262 (named as "비우지 못한 줄").
 - The list's companies with a this-year row are read again once from DART for the 3-year evidence (re-read tag `nio2`, inside
   `DART_REDO_PER_RUN`), so E1 or the blank line is decided on the minority evidence, not on its absence.
-- Every run logs one line, e.g. `· 손으로 확인한 틀린 지배주주 순이익 (data/nio_known_wrong.csv): 목록 24줄 → 비움 22건 (E1 3 · 비움 2 · E2 17) ·
-  그중 검사가 스스로 잡은 줄 9 · 별도 재무제표라 비우지 않은 줄 2 · 비우지 못한 줄 0 · 목록에 있지만 오늘 데이터에 없는 줄 0 · 읽지 못한 줄 0`
-  (`!!` instead of `·` when any row needs a look), and data.json `nioChk.hand` keeps the names. The gate row 「지배주주 순이익 검사
-  (nioChk · 경고만)」 adds the counts and warns about skipped, unreadable or not-blanked rows. It never fails.
+- Every run logs one line, e.g. (the emulated first publish on the 12-15 data) `· 손으로 확인한 틀린 지배주주 순이익
+  (data/nio_known_wrong.csv): 목록 22줄 → 비움 22건 (E1 3 · 비움 2 · E2 17) · 그중 검사가 스스로 잡은 줄 9 · 별도 재무제표라 비우지 않은 줄 0 ·
+  비우지 못한 줄 0 · 목록에 있지만 오늘 데이터에 없는 줄 0 · 읽지 못한 줄 0`. It starts with `!!` instead of `·` only when a row needs a
+  look: skipped (no longer matching), unreadable, on separate statements, or not blanked. A row the check also catches by itself is
+  still blanked and only named on a `·` line (「… 검사가 스스로도 잡은 줄 n (목록에 그대로 둬요 …)」), never a warning, so a real problem
+  doesn't drown in a line that would otherwise be yellow every day. data.json `nioChk.hand` keeps the names. The gate row 「지배주주
+  순이익 검사 (nioChk · 경고만)」 adds the counts and warns about skipped, unreadable or not-blanked rows. It never fails.
 
-Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Remove a row
-when the log says the check catches it by itself ("검사가 스스로 잡은 줄 … 목록에서 빼도 돼요") or names it as no longer matching
-(read the filing again first). Jack's plan: once the wider check lands, it replaces the list, and only the rows it still misses stay.
-`tests/test_nio_hand.py` reads the shipped list and the run's handling of it.
+Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Keep rows
+the check also catches by itself: Jack's plan is that once the wider check lands, it replaces the list, and only the rows it still
+misses stay (that swap is a PR of its own). A row the log names as no longer matching does nothing any more; read the filing again,
+then correct or remove the row. Removing a row that still matches puts a known-wrong figure back on screen, so it needs a reason in the
+PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the published corp.json (the `data` branch, which CI
+reads) still has that year's figure, it equals `shown` (so a row the data has moved away from fails CI and gets looked at). It does not
+pin the rows, so adding or removing one needs no test edit.
 
 ## Unit-check gate rows (공시 단위 확인)
 

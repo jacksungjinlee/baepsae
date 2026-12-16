@@ -50,20 +50,44 @@ def write(tmp_path, body, head=HEAD):
 
 
 # ── 1. 목록 파일 ─────────────────────────────────────────────
-def test_the_shipped_list_has_the_24_rows_the_check_missed():
+def test_the_shipped_list_is_well_formed():
+    """줄 수나 회사를 묶어 두지 않아요 (줄을 빼거나 더 넓은 검사가 목록을 대신해도 시험을 고치지 않게 · 리뷰 #268 N4): 읽지 못한 줄이 없고,
+    줄마다 칸이 다 있어요 — 지배주주 순이익(nio3) · 까닭 · 사업보고서 접수번호 14자리 · 바른 값은 틀린 값과 달라요 (모르면 빈 칸)."""
     rows, errs = F.load_nio_hand()
-    assert errs == [] and len(rows) == 24 and len({r["t"] for r in rows}) == 14
-    got = {(r["t"], r["y"]) for r in rows}
-    # 2026-12-16 점검의 '확인된 틀림' 32개 중 #262 가 그날 잡은 8개 (009320 · 067290 · 091580 · 376270 2023, 075180 2025, 478560 2023–2025) 는 없어요
-    assert not got & {("009320", 2023), ("067290", 2023), ("091580", 2023), ("376270", 2023), ("075180", 2025),
-                      ("478560", 2023), ("478560", 2024), ("478560", 2025)}
-    assert {("0007C0", 2023), ("049630", 2025), ("080160", 2025), ("080520", 2025), ("182400", 2025), ("197140", 2023)} <= got
+    assert errs == [] and rows
+    with open(F.NIO_HAND_PATH, encoding="utf-8-sig") as fh:          # 머리줄 · 설명 줄 말고는 모두 줄이에요 (조용히 빠진 줄이 없어요)
+        body = [ln for ln in fh.read().splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    assert body[0] == ",".join(F.NIO_HAND_COLS) and len(body) - 1 == len(rows)
+    assert len({(r["t"], r["y"], r["f"]) for r in rows}) == len(rows)
     for r in rows:
-        assert r["f"] == "nio3" and r["cause"] and len(r["rc"]) == 14 and r["rc"].isdigit() and 2023 <= r["y"] <= 2025
-        assert r["right"] is not None or r["t"] == "080520"           # 오디텍만 바른 값을 알 수 없어요 (재무제표가 서로 맞지 않아요)
-        assert r["right"] is None or abs(r["right"] - r["shown"]) > 0.05
-    a = next(r for r in rows if r["t"] == "0007C0")
-    assert a["shown"] == -496.3 and a["right"] == -49.6 and "49,633,444,377" in a["cause"]     # 쉼표가 든 까닭은 따옴표로
+        assert r["f"] in F.NIO_HAND_FIELDS and r["nk"] and r["cause"], r
+        assert len(r["rc"]) == 14 and r["rc"].isdigit(), r
+        assert r["right"] is None or abs(r["right"] - r["shown"]) > F.NIO_HAND_TOL, r
+
+
+def test_the_shipped_list_matches_the_published_data_where_present():
+    """저장소의 corp.json (매일 발행본 · CI 는 data 브랜치의 것을 받아요)에 그 회사 · 그 해 값이 있으면 목록의 틀린 값과 같아요 (비운 해 = 빈 칸이면
+    넘어가요). 다르면 공시가 고쳐졌거나 새 사업보고서라 그 줄은 더 이상 쓰이지 않아요 (실행 로그 '!!' · 관문 경고) — 목록을 다시 봐야 해요."""
+    path = os.path.join(ROOT, "corp.json")
+    if not os.path.exists(path):
+        pytest.skip("저장소에 corp.json 이 없어요")
+    with open(path, encoding="utf-8") as fh:
+        cby = {c.get("t"): c for c in (json.load(fh).get("companies") or []) if isinstance(c, dict)}
+    rows, _ = F.load_nio_hand()
+    seen, off = 0, []
+    for r in rows:
+        c = cby.get(r["t"]) or {}
+        fy, n3 = c.get("fy"), c.get("nio3")
+        if not (isinstance(fy, int) and isinstance(n3, list) and 0 <= fy - r["y"] < min(len(n3), 3)):
+            continue
+        v = n3[fy - r["y"]]
+        if not isinstance(v, (int, float)):
+            continue
+        seen += 1
+        if abs(v - r["shown"]) > F.NIO_HAND_TOL + 1e-9:
+            off.append(f"{r['t']} {r['nk']} {r['y']}: 발행본 {v} ≠ 목록 {r['shown']}")
+    assert off == [], off
+    print(f"발행본과 맞춰 본 줄 {seen} / {len(rows)}")
 
 
 def test_the_loader_never_raises_and_names_what_it_skips(tmp_path):
@@ -86,6 +110,12 @@ def test_the_loader_never_raises_and_names_what_it_skips(tmp_path):
     assert [(r["t"], r["y"], r["shown"], r["right"]) for r in rows] == [("019990", 2025, -44.3, -41.3), ("080520", 2025, 13.2, None)]
     assert len(errs) == 8 and all("쓰지 않아요" in e for e in errs)
     assert rows[0]["line"] == 3                                       # 파일의 줄 번호 (설명 줄 · 머리줄 다음)
+    # 쉼표가 든 까닭은 따옴표로 · 엑셀로 다시 저장해 BOM 이 붙어도 읽어요 (리뷰 #268 N2: 첫 설명 줄을 머리줄로 읽어 줄이 모두 빠지지 않게)
+    p = tmp_path / "bom.csv"
+    p.write_text("\ufeff# 설명 줄\n" + HEAD + '0007C0,아크릴,2023,nio3,-496.3,-49.6,"자릿수 실수 (−49,633,444,377원)",20260318001538\n',
+                 encoding="utf-8")
+    rows, errs = F.load_nio_hand(str(p))
+    assert errs == [] and len(rows) == 1 and rows[0]["cause"] == "자릿수 실수 (−49,633,444,377원)" and rows[0]["right"] == -49.6
     p = tmp_path / "nul.csv"
     p.write_text("code,name\0,year\n", encoding="utf-8")                   # 이상한 머리줄 (NUL): 멈추지 않고 까닭 하나
     rows, errs = F.load_nio_hand(str(p))
@@ -251,12 +281,16 @@ def test_hand_rows_do_not_count_toward_the_cap_and_are_blanked_even_when_capped(
     assert hand["self"] == ["222220 2025"] and hand["na"] == ["222220 2025"] and hand["left"] == []
 
 
-def test_a_hand_year_already_caught_by_the_check_is_named_for_removal(capsys):
+def test_a_hand_year_already_caught_by_the_check_is_named_but_not_loud(capsys):
     f = fin_of("080160")
     guard([stock("080160")], {"080160": f}, [row("080160", 2024, 123.0)])
     out = capsys.readouterr().out.splitlines()
-    line = [x for x in out if "스스로 잡은 줄 1 (목록에서 빼도 돼요)" in x]
-    assert len(line) == 1 and line[0].startswith("  !! ") and "080160 2024" in line[0]
+    # 목록에 그대로 두는 줄이라 알리기만 해요 ('·' · 리뷰 #268): 날마다 같은 '!!' 는 진짜 문제를 묻어요
+    line = [x for x in out if "스스로도 잡은 줄 1 (목록에 그대로 둬요" in x]
+    assert len(line) == 1 and line[0].startswith("  · ") and "080160 2024" in line[0]
+    head = [x for x in out if "손으로 확인한 틀린 지배주주 순이익 (data/nio_known_wrong.csv)" in x]
+    assert len(head) == 1 and head[0].startswith("· ") and "그중 검사가 스스로 잡은 줄 1" in head[0]
+    assert not any(x.startswith("  !! ") and "손" in x for x in out)
 
 
 # ── 4. 기록과 로그 (nio_hand_report) ─────────────────────────────────
