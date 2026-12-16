@@ -253,7 +253,7 @@ def test_the_share_is_rounded_as_the_app_rounds_shares():
 
 def test_without_a_2022_figure_the_half_line_only_where_true():
     got = run("""
-      const L = LOADW({ '005380': noBeta, '000660': noBeta, '005930': pxOf(100000), '069500': pxOf(100000), '088980': pxOf(100000),
+      const L = LOADW({ '005380': (s) => { noBeta(s); s.price = 100000; }, '000660': noBeta, '005930': pxOf(100000), '069500': pxOf(100000), '088980': pxOf(100000),
         '04020000': pxOf(100000) });
       out = {
         etfOnly: y5(L, [['QQQ', 1]]), goldOnly: y5(L, [['04020000', 3]]), fundEtf: y5(L, [['QQQ', 1], ['088980', 50]]),
@@ -262,6 +262,7 @@ def test_without_a_2022_figure_the_half_line_only_where_true():
         restBig: y5(L, [['005930', 1], ['069500', 3]].concat([['000660', 1]])),         // stocks without β by themselves more than half
         restBigAll: y5(L, [['069500', 4], ['name:비상장 회사', 600000]]),               // all left out, the others more than half
         neither: y5(L, [['005930', 45], ['069500', 30], ['name:비상장 회사', 2500000]]),  // 30% + 25% left out: neither alone more than half
+        evenAll: y5(L, [['069500', 1], ['005380', 1]]),                                 // all left out, exactly half each: not "절반을 넘어"
         stockHalf: y5(L, [['005930', 1], ['005380', 10]]), stockNone: y5(L, [['005380', 10]]) };   // no ETF, fund or gold: as before""")
     for k in ("etfOnly", "goldOnly", "fundEtf", "etfBig", "etfBigAll"):
         g = got[k]
@@ -273,9 +274,11 @@ def test_without_a_2022_figure_the_half_line_only_where_true():
         g = got[k]
         assert not g["ok"] and 0 < g["efg"] <= 0.5 and g["rest"] > 0.5, (k, g)
         assert g["notes"] == [] and g["half"] == 1 and g["none"] == 0 and g["efgHalf"] == 0 and g["mineRow"] == 0, (k, g)
-    g = got["neither"]
-    assert not g["ok"] and g["why"] == "half" and 0 < g["efg"] <= 0.5 and 0 < g["rest"] <= 0.5, g
-    assert g["notes"] == [] and g["half"] == 0 and g["none"] == 0 and g["efgHalf"] == 0 and g["oldWords"] == 0 and g["mineRow"] == 0, g
+    for k, why in (("neither", "half"), ("evenAll", "none")):
+        g = got[k]
+        assert not g["ok"] and g["why"] == why and 0 < g["efg"] <= 0.5 and 0 < g["rest"] <= 0.5, (k, g)
+        assert g["notes"] == [] and g["half"] == 0 and g["none"] == 0 and g["efgHalf"] == 0 and g["oldWords"] == 0 and g["mineRow"] == 0, (k, g)
+    assert abs(got["evenAll"]["efg"] - 0.5) < 1e-12, got["evenAll"]
     assert got["stockHalf"]["half"] == 1 and got["stockHalf"]["none"] == 0 and got["stockHalf"]["efgHalf"] == 0
     assert got["stockNone"]["none"] == 1 and got["stockNone"]["half"] == 0 and got["stockNone"]["efgHalf"] == 0
     assert got["etfOnly"]["why"] == "none" and got["etfBig"]["why"] == "half"
