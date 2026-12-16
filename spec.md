@@ -1,0 +1,109 @@
+# To Code: 뱁새 비율 test 02 (multi-year). Research only. (Jack, 12-16, via the design chat)
+
+Jack approved this test today. It decides whether 뱁새 비율 may be described as tested, or only as a description.
+**Everything below is fixed before any result exists. Do not change a formula, a threshold or a claim after seeing numbers.**
+If something can't be done as written, do the closest thing, and list it under "Deviations" in the report.
+
+## Rules
+
+- Read-only research. Nothing here touches the site, the pipeline, `validate_data.py`, tests or `main`.
+- Branch `research/br-test-02`, pushed, no PR, nothing merged, none of the four data files on it.
+- **Commit this text (Part B) to the branch as `spec.md` first, before any data is pulled.** That commit is the record that the rules came first.
+- Model: Opus 5.5 Extra high. Up to 4 helpers. This ranks below emergencies and the open PRs.
+- DART: session calls only, no workflow run. Pull only between 15:30 and 23:30 KST, at most 40% of the key's daily allowance per day, count every call, stop at the first over-limit reply. Save extracted values to the branch as you go so the pull can resume the next day. You may start tonight.
+- Before reporting results, one fresh helper checks the code for look-ahead: every statement used at a start date must come from a report whose DART receipt date is before that date.
+
+## Step 0. Can the past be rebuilt? (report this before pulling everything)
+
+The test needs the companies that were listed **at each start date**, including those delisted since.
+- Find a way to list them (for example DART `list.json` annual-report filers by year and market, or any KRX listing history you can reach).
+- Say how many companies each start date has, and how many of them are no longer listed.
+- If delisted companies can't be recovered, say so, run on today's survivors, and label every table "survivors only".
+
+## Start dates and outcomes
+
+- **Start dates:** the first trading day of April in 2017, 2018, 2019, 2020, 2021, 2022 and 2023.
+- **Universe at each date:** KOSPI and KOSDAQ common stocks listed that day. Leave out 우선주, SPAC, ETF and funds, REIT and infrastructure funds, foreign issuers, KONEX, and financial companies (DART has no structured statements for them before FY2023).
+- **Main outcome:** total return over the next 3 years = adjusted price change plus dividends paid in the window (no reinvestment). Also report 1 year, and 5 years where the data reaches.
+- **Prices:** the pipeline's cleaned Naver adjusted series. Stocks with a `pxBad` or unresolved share-count day inside a window are left out of the main tables and counted.
+- **Gone:** no price on the outcome date. It is its own outcome. Report its rate in every table, and repeat the main tables with gone stocks counted as −100%.
+
+## Inputs, as known on the start date
+
+From annual reports received by DART before the date (if last year's report was late, use the year before):
+- 지배주주 순이익 and 지배기업 소유주지분 for up to the 5 latest fiscal years, at least 3 (where a company has no subsidiaries: 순이익 and 자본총계);
+- 주당 배당금 for the latest year;
+- year-end 유통주식수 (issued minus treasury; issued if that is all there is) for the latest year and up to 3 years before;
+- all per-share figures on one share basis, using the confirmed split, 병합, 무상증자 and 감자 events.
+
+If a year-end share count is missing (your study found the 2015 table blank for 삼성전자 and six others), use the nearest year inside the 3-year window. If none exists, set n to 0 and count the company under "no share count".
+
+## Data checks (before any measure is calculated)
+
+Your sweep found filings whose 지배주주 순이익 doesn't add up (아크릴 2023 is ten times too large). The test must not run on such figures.
+- Drop a company-year when 지배주주 순이익 plus 비지배지분 순이익 differs from 연결 순이익 by more than 1% of it (and by more than 1억원), or when 지배주주 EPS × shares differs from 지배주주 순이익 by more than a factor of 3. Reuse #262's check and the sweep's where they already do this.
+- A company is left out at a start date when its latest year is dropped, or when fewer than 3 good years remain.
+- Report the dropped company-years and the left-out companies per start date, by reason.
+
+## Measures (r = 8%)
+
+| Name | Formula |
+|---|---|
+| ROE of year k | 지배주주 순이익 ÷ year-end 지배기업 소유주지분 |
+| Normal ROE | mean of the yearly ROEs held (3 to 5 years) |
+| y (normal profit yield) | normal ROE × latest book value per share ÷ price |
+| y1 (one-year profit yield) | latest-year 지배주주 EPS ÷ price |
+| d | latest 주당 배당금 ÷ price |
+| n (net new shares per year) | average yearly growth of 유통주식수 over up to 3 years, same share basis |
+| s (cash that reached the share) | d − n |
+| RPM, 유보 환산율 | normal ROE ÷ r, kept between 0 and 1 |
+| yc (counted yield) | s + RPM × (y − s), and never more than y |
+| GAS, 성장 가정 비중 | 1 − y ÷ r |
+| GAS1 | 1 − y1 ÷ r |
+| BR, 뱁새 비율 | 1 − yc ÷ r |
+| GAP | BR − GAS |
+| Comparators | PBR, dividend yield, normal ROE |
+
+## Statistics
+
+- For each start date separately: Spearman rank correlation of each measure with the outcome, and fifths (count, median outcome, share above zero, gone rate).
+- "Holding X fixed" means: rank everything, take the residual of the measure's rank and of the outcome's rank on X's rank, and correlate the residuals.
+- Across the 7 dates: the mean of the yearly values, the number of dates with the expected sign, and t = mean ÷ (standard deviation ÷ √7). The windows overlap, so report t as a rough guide only.
+
+## Claims (pass or fail exactly as written)
+
+| # | Claim | Passes if |
+|---|---|---|
+| C1 | Normal profit is a better basis than one year's profit | GAS has a stronger link with the outcome than GAS1 in at least 5 of 7 dates and on average |
+| C2 | 뱁새 비율 adds to 성장 가정 비중 | BR's link with the outcome, holding GAS fixed, has the right sign (lower BR, better outcome) in at least 5 of 7 dates, and \|t\| ≥ 2 |
+| C3 | Among weak earners, cash to the share matters | For companies with normal ROE between 0 and r: the third with the lowest s ÷ y has a lower median outcome than the rest in at least 5 of 7 dates |
+| C4 | 뱁새 비율 adds to the simple measures | As C2, holding PBR fixed, and again holding dividend yield fixed |
+| C5 | High 뱁새 비율 marks stocks that disappear | The top fifth by BR has at least 3 times the gone rate of the bottom fifth, on average |
+
+**No claim, report only:**
+- GAP inside the cheapest fifth by GAS: its link with the outcome at each date, with the sign. Show the dates whose window ends before 2024 next to the ones that run into 2024–2026.
+- 주당 귀속률 (PIPE) over 5 years at each date (per-share 지배주주 profit growth against whole-company profit growth): its distribution only.
+- RPM measured from history where 8 or more years exist (2021 start dates onward): (mean profit of the last 3 years − mean of the first 3) ÷ (profit kept plus net new share money in between). How many companies it can be calculated for, its spread, and BR's link with the outcome using it.
+
+## Robustness (same tables, no new claims)
+
+- The 500 largest companies by market value at each date.
+- Leaving out companies with normal ROE at or below zero.
+- r = 6% and r = 10%.
+- Normal ROE on 3 years only, and on every year available.
+- Price change only (no dividends).
+
+## Cross-check of test 01
+
+Repeat the design chat's first test with your data: start date 2021-11-03, universe and statements from the public repo `hyunyulhenry/quant_cookbook` at commit `2caa97b` (folder `data/`, files in CP949), outcome on 2026-12-15 from the cleaned adjusted prices. The design chat got, for 1,420 stocks: GAS1 0.20, GAS 0.24, BR 0.23, PBR 0.29, dividend yield 0.27 (rank link, sign set so higher is better). Report your numbers next to these.
+
+## Report (`results.md` on the branch)
+
+1. Step 0 answer and the counts per date.
+2. One table per claim with the 7 yearly values, the mean, and **PASS or FAIL**.
+3. The report-only and robustness tables.
+4. Deviations from this file, each with its reason.
+5. DART calls used per day.
+6. The scripts and the extracted company-year table.
+
+In each evening update until it's done: calls used, companies finished, and the expected finish date.
