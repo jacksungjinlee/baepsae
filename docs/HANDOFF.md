@@ -47,23 +47,28 @@ needs must compare, on a report from the purchase year or later; otherwise 준�
 Never compared: marks 3 and 4, the #241 unsure list (divCheck proof.failT · proof.dataT · why.failT · raw.contra · prefOnly · dpsBad),
 우선주, US stocks, files before exact data; a blank year is never read as 0, and a company that has not filed this year's report still has
 last year's `fy`. The rule book (매수 계획) and 후보 고르기's 배당 감소 caution read the same pair. **On the 12-11 data, through 2.0's
-modules:** a holding bought on last year's report (what the check gives once next year's reports arrive) changes for 55 stocks: 30 from
-준비 중 to 확인 필요 (23 cuts to 0 on any basis, the 10 "nc" ones that showed the row-9 line among them: 삼성SDI 1,000 → 0, SK이노베이션
-2,000 → 0, 한화솔루션 300 → 0 …, and 13 "nd" such as AK홀딩스 400 → 0; OCI 2,200 → 0, 이닉스 and 신흥에스이씨 to 0 on today's basis;
-에코프로에이치엔 300 → 200, 우진엔텍 200 → 150, 디앤디플랫폼리츠 139 → 126, 신한알파리츠 175 → 173) and 25 from 준비 중 to 괜찮아요 (HMM 600 →
-700, 효성 3,000 → 5,000 …); a holding bought on today's report (every 2.0 holding saved so far) and 매수 계획 change for 30 payers (준비 중 → the
-rule with its numbers; the 4 smaller cuts show as the pre-purchase 확인 필요 pair on 매수 계획); 후보 고르기 names 배당 as checked for 89
-more stocks, 30 of them with the 배당 감소 caution. The row-9 line still shows for 37 held-last-year cases and 38 on 매수 계획 (this year
-or last year really not on today's basis, e.g. 한화에어로스페이스). Test edit (listed in the PR): `tests/test_say_why_3.py`'s HMM · OCI ·
+modules (this head):** a holding bought on last year's report (what the check gives once next year's reports arrive) gets a verdict for
+52 stocks: 27 from 준비 중 to 확인 필요 (22 cuts to 0 on any basis, the 10 "nc" ones that showed the row-9 line among them: 삼성SDI 1,000 →
+0, SK이노베이션 2,000 → 0, 한화솔루션 300 → 0 …, and 12 "nd" such as AK홀딩스 400 → 0; OCI 2,200 → 0, 이닉스 and 신흥에스이씨 to 0 on
+today's basis; 에코프로에이치엔 300 → 200, 우진엔텍 200 → 150) and 25 from 준비 중 to 괜찮아요 (HMM 600 → 700, 효성 3,000 → 5,000 …); the
+two REITs stay 준비 중 with the row-9 line (below). A holding bought on today's report (every 2.0 holding saved so far) and 매수 계획 change
+for 30 payers (28 from 준비 중 to the rule with its numbers, the 2 smaller cuts as the pre-purchase 확인 필요 pair on 매수 계획; the two REITs to
+the row-9 line); 후보 고르기 names 배당 as checked for 86 more stocks, 27 of them with the 배당 감소 caution. The row-9 line shows for 39
+held-last-year cases and 40 on 매수 계획 (this year or last year really not on today's basis, e.g. 한화에어로스페이스, and the two REITs). Test edit (listed in the PR): `tests/test_say_why_3.py`'s HMM · OCI ·
 삼성SDI-like rows now expect the compared results (they pinned the old 준비 중, marked "not compared yet: follow-up"). **Company page (Jack's decision of
 12-16 evening):** where only the year two back could not be put on today's share count (`engine.divTwoYears`: `divShareChanged`, the
 cut check's first pair as the report gave it, the year two back with a report figure but no `dps3a`, a payer with a verified yield) and
 the two years were paid on about the same number of shares (corp.json `cash3` ÷ `dps3` within 15%, the pipeline's `DRIFT_TOL`), `divKr`
 gives the trend on those two years with `leftOut`: the 배당 tab shows the trend headline, two bars and Jack's line
 「{y}년 배당은 지금 주식 수 기준으로 맞추지 못해 빼고 최근 2년만 비교했어요.」 (`co.div.twoYears`) instead of #241's years line, and the 요약
-tile shows the same trend. On the 12-16 data 24 pages (17 늘렸어요, 5 비슷하게, 2 줄였어요: 에코프로에이치엔 300 → 200, 우진엔텍 200 → 150),
-all with 2023 left out. Left as they were: 신한알파리츠 and 디앤디플랫폼리츠 (shares paid +34% and +37% between 2024 and 2025: a 주주배정
-rights issue sits between the two compared years too, so 2024 is not clearly on today's share count) and the four divSt nd pages with the
+tile shows the same trend. On the 12-16 data 22 pages (15 늘렸어요, 5 비슷하게, 2 줄였어요: 에코프로에이치엔 300 → 200, 우진엔텍 200 → 150),
+all with 2023 left out. Left as they were: 동운아나텍 and 케이엠 (#249 review B1: a 주식배당 after 2024's record date, 동운아나텍 10% on
+2024-12-27 and 케이엠 5% on 2024-12-27 and 2025-12-29, so 2024 is not on today's share count either and Jack's line would not be true;
+`splitsKr.sdiv.held` lists only the newest 30 of 280 rows, so `engine.DIV_TWO_YEARS_HOLD` names them, code → the last year paid on fewer
+shares, with the seed rows in its comment; a test checks every row against `data/kr_sdiv_seed.csv`, and #263's data rule replaces it; the
+other 22 pages have no share count event in any of the repo's lists after their 2024 record date), 신한알파리츠 and 디앤디플랫폼리츠 (shares
+paid +34% and +37% between 2024 and 2025: a 주주배정 rights issue sits between the two compared years too, so 2024 is not clearly on
+today's share count) and the four divSt nd pages with the
 same gap (SFA, 티쓰리, TBH글로벌, 포시에스: nd only says the factor could not be derived; SFA's and TBH글로벌's 2023 dividend tables don't add up
 with their share counts). New test `tests/test_div_two_years.py`; `tests/test_say_why_3.py`'s HMM row now expects the new line instead
 of the years line. **The cut check reads the same test (the session lead's decision, Jack's rule that a cut verdict which may exist only
@@ -72,7 +77,12 @@ were paid on about the same number of shares (`engine.divPaidShares`, within 15%
 needs no count). On the 12-16 data that changes only the two REITs on 후보 고르기, 매수 계획 and the daily check: back to 준비 중 (as on
 `main` before #249), now with #241's 「주식 수가 바뀌어 작년 배당과 비교할 수 없어요.」 (`divNcVsLastYear`: an "nc" pair as reported whose
 shares paid are apart), and no 배당 감소 caution. `tests/test_div_cut_pairs.py` fixtures carry report totals, plus a narrowing test.
-**Next:** 포시에스 and other divSt nd pages whose count really changed (a rule for "nd" pages, for Jack); 후보 고르기 has no line saying
+Two stricter rules from the review (fixture tests in the same file): case (a) needs the earlier year's `cash3` blank or above 0 (S1: 국전's
+10원 a share with a total of 0 is not a cut to 0, back to `main`'s 준비 중; EG's pair one year back likewise), and case (b) gives no verdict
+when the drop is no bigger than the rise in shares paid (S2, `divDropWithinShareRise`: the total paid did not fall; 준비 중 with the row-9
+line on an "nc" stock, the generic line otherwise; 0 cases on the 12-16 data).
+**Next:** #263 (주식배당 switch-on) replaces `engine.DIV_TWO_YEARS_HOLD` and its guard test with a data rule; 포시에스 and other divSt nd
+pages whose count really changed (a rule for "nd" pages, for Jack); 후보 고르기 has no line saying
 why 배당 isn't among a REIT's checks (design chat); 탑런토탈솔루션's 「감소」 in the old app (raw 100 → 75; 50 → 75 per today's share),
 pre-existing.
 

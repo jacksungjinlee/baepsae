@@ -9,9 +9,12 @@ even when the years the check reads could be compared. Now (engine.divCutPairs) 
   1: 탑런토탈솔루션's 100 → 50 after a 1:1 무상증자) is never compared, because the rule has no line saying a figure was recalculated
   (#249 review, SHOULD 2): that pair stays 준비 중 as before. Two paying years must also have been paid on about the same number
   of shares by the report's own totals (engine.divPaidShares: corp.json cash3 ÷ dps3 within 15%; #249, 2026-12-16 evening): a
-  rights issue between them (the REIT shape) gives no verdict, with say-why 9's line on an "nc" stock;
+  rights issue between them (the REIT shape) gives no verdict, with say-why 9's line on an "nc" stock. Inside that band, a drop
+  that the rise in shares paid can explain (the total paid did not fall: a 주식배당 of up to 15%, then 100 → 95) gives no verdict
+  either (#249 review S2), with say-why 9's line on an "nc" stock and the generic line otherwise;
 - (a) the later year paid nothing (dps3 and dps3a both 0) after a year that paid more than 0 as reported (dps3[i + 1] > 0): a cut to
-  0 is a cut on any share basis (삼성SDI 1,000 → 0). The earlier year is shown as the report gave it.
+  0 is a cut on any share basis (삼성SDI 1,000 → 0). The earlier year is shown as the report gave it. Its report total (cash3) must
+  be blank or above 0 (#249 review S1: 국전's 10원 a share with a total of 0 contradicts itself, so it is not compared).
 Every pair the check needs must compare, on a report from the purchase year or later; otherwise 준비 중 exactly as before (with
 "주식 수가 바뀌어 작년 배당과 비교할 수 없어요." where #241 put it). Never compared: a stock the pipeline doubts (dvLine 3 · 4,
 divCheck proof.failT · proof.dataT · why.failT · raw.contra · prefOnly · dpsBad), a 우선주, a US stock, files before exact data.
@@ -317,7 +320,7 @@ out = {
   reitNd: look({ ...REIT, divSt: 'nd' }, REIT_CO),                   // the same gap on an "nd" stock: no verdict, generic line
   reitNoTotals: look(REIT, null),                                     // no report totals: cannot tell, so no verdict, generic line
   reitFlat: look(REIT, reitFlat),                                     // the same figures paid on one share count: 175 → 173 is a drop
-  in14: look(REIT, scale(reitFlat, 1.14)),                            // +14%: inside the band, compared
+  in14: look(REIT, scale(reitFlat, 0.86)),                            // −14% (shares paid fell): inside the band, compared
   out16: look(REIT, scale(reitFlat, 1.16)),                           // +16%: outside, not compared
   out16down: look(REIT, scale(reitFlat, 0.84)),                       // −16% (shares paid fell): outside too
   woojin: look(WOOJIN, flatCo(WOOJIN)),                               // a flat-share cut still gets its verdict
@@ -355,3 +358,92 @@ out = {
     assert got["ociNoTotals"]["A"] == ["check", False, [2200, 0], [[2025, 2200, 0, None]]] and got["ociNoTotals"]["paid"] == "same"
     t = got["toprunApart"]
     assert t["paid"] == "apart" and t["A"] == ["pending", False, None, []] and t["lines"] == [0, 1] and t["whyPlan"] is False
+
+
+def test_a_drop_the_rise_in_shares_paid_explains_gets_no_verdict():
+    """#249 review S2: inside the shares-paid band, a smaller dividend per share is no cut when the rise in shares paid can explain
+    it (b ≥ a × N_earlier ÷ N_later: the total paid did not fall). No verdict on any screen (daily check, 매수 계획, 후보 고르기):
+    준비 중 with say-why 9's line on an "nc" stock (the shares paid did change), the generic line on an "nd" stock. A drop larger
+    than the rise, or with shares paid level or lower, keeps its verdict. Fixture-only."""
+    got = run("""
+const ctx = E.cautionContext([]);
+const look = (s, co, since = 2024) => {
+  const A = ev(s, since, [], co);
+  const html = text(rulesHtml(s, A));
+  const book = E.ruleBook(s, co, { stable: 0 }, 0.1).find((x) => x.id === 'divCut') || null;
+  const c = E.cautions(s, co, ctx);
+  return { A: brief(A), pairs: E.divCutPairs(s, co), paid: E.divPaidShares(s, co, 0), two: E.divTwoYears(s, co),
+    whyPlan: !!book && book.comparable === false && E.divNcVsLastYear(s, co), comparable: book ? book.comparable ?? null : 'none',
+    ran: c.ran.includes('div'), drop: c.items.filter((x) => x.code === 'divDrop').length,
+    lines: [WHY, GEN].map((l) => count(html, l)), pair: (html.match(/주당 [0-9,]+원 → [0-9,]+원/g) || []).length };
+};
+// 100만 shares paid last year; this year's total is b × the shares paid this year (억원 = won × 백만 ÷ 1억 = won × 0.01)
+const mk = (b, k, divSt = 'nc') => {
+  const s = { ...BASE, divSt, dps: b, dps3: [b, 100, 300], dps3a: [b, 100, null], dpsF: [1, 1, null] };
+  return [s, { t: s.t, cash3: [b * 0.01 * k, 1, 3] }];
+};
+out = {
+  up10at95: look(...mk(95, 1.10)),            // +10% shares paid, 100 → 95: 95 ≥ 90.9, the total paid rose
+  up10at91: look(...mk(91, 1.10)),            // 91 ≥ 90.9: still no verdict
+  up10at90: look(...mk(90, 1.10)),            // 90 < 90.9: the total paid fell, a cut
+  up10at95nd: look(...mk(95, 1.10, 'nd')),    // the same on an "nd" stock: no verdict, the generic line
+  down10at95: look(...mk(95, 0.90)),          // shares paid fell 10%: 100 → 95 is a cut
+  level95: look(...mk(95, 1)),                // level: a cut
+};
+// pair 1 (last year against the year before): bought two reports ago, the check needs both pairs, so 준비 중 with the generic line
+const p1 = { ...BASE, divSt: 'nc', dps: 100, dps3: [100, 95, 100], dps3a: [100, 95, null], dpsF: [1, 1, null] };
+out.pair1 = look(p1, { t: p1.t, cash3: [1.045, 1.045, 1] }, 2023);   // 95 paid on +10% shares: 95 ≥ 90.9
+""".replace("WHY", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GEN", json.dumps(GENERIC, ensure_ascii=False)),
+              BASE=kr("990020", nk="주식배당", dy=1.0, dyt=1.0))
+    for k in ("up10at95", "up10at91"):
+        g = got[k]
+        assert g["paid"] == "same" and g["pairs"] == [None, None] and g["two"] is None, (k, g)     # inside the band, no pair
+        assert g["A"] == ["pending", True, None, []] and g["lines"] == [1, 0] and g["pair"] == 0, (k, g)
+        assert g["comparable"] is False and g["whyPlan"] is True and g["ran"] is False and g["drop"] == 0, (k, g)
+    nd = got["up10at95nd"]
+    assert nd["pairs"] == [None, None] and nd["A"] == ["pending", False, None, []] and nd["lines"] == [0, 1]
+    assert nd["whyPlan"] is False and nd["ran"] is False and nd["drop"] == 0
+    for k, b in (("up10at90", 90), ("down10at95", 95), ("level95", 95)):
+        g = got[k]
+        assert g["paid"] == "same" and g["pairs"][0] == {"a": 100, "b": b}, (k, g)
+        assert g["A"] == ["check", False, [100, b], [[2025, 100, b, None]]] and g["ran"] is True and g["drop"] == 1, (k, g)
+        assert g["two"] == [b, 100, None], (k, g)
+    p1 = got["pair1"]
+    assert p1["pairs"] == [{"a": 95, "b": 100}, None]
+    assert p1["A"] == ["pending", False, None, []] and p1["lines"] == [0, 1]
+
+
+GUKJEON = kr("307750", nk="국전", dps=0.0, dy=0.0, dps3=[0.0, 10.0, 10.0], dps3a=[0.0, None, None], dpsF=[None, None, None], divSt="nd",
+             dyt=0.0)
+EG = kr("037370", nk="EG", dps=0.0, dy=0.0, dps3=[0.0, 0.0, 50.0], dps3a=[0.0, 0.0, None], dpsF=[None, None, None], divSt="nd", dyt=0.0)
+
+
+def test_a_paying_year_whose_total_is_zero_is_never_a_cut_to_zero():
+    """#249 review S1: a cut to 0 (divCutPairs case a) needs the earlier year's report total (cash3) blank or above 0. 국전 on the
+    12-16 data: 10원 a share in 2024 with a 현금배당금총액 of 0 contradicts itself, so 10 → 0 is not compared (as on main: 준비 중,
+    the generic line, no 배당 감소 caution). A blank total, or one above 0, still gives the cut. EG's shape (two years back 50원
+    with a total of 0) leaves pair 1 out the same way."""
+    got = run("""
+const ctx = E.cautionContext([]);
+const look = (s, co) => { const A = ev(s, 2024, [], co); const c = E.cautions(s, co, ctx);
+  return { pairs: E.divCutPairs(s, co), A: brief(A), lines: [WHY, GEN].map((l) => count(text(rulesHtml(s, A)), l)), ran: c.ran.includes('div'),
+    drop: c.items.filter((x) => x.code === 'divDrop').length }; };
+out = {
+  zero: look(GUKJEON, { t: GUKJEON.t, cash3: [0, 0, 4.9] }),
+  blank: look(GUKJEON, { t: GUKJEON.t, cash3: [0, null, 4.9] }),
+  noCo: look(GUKJEON, null),
+  paid: look(GUKJEON, { t: GUKJEON.t, cash3: [0, 0.5, 4.9] }),
+  eg: E.divCutPairs(EG, { t: EG.t, cash3: [0, 0, 0] }),
+  egPaid: E.divCutPairs(EG, { t: EG.t, cash3: [0, 0, 2.5] }),
+};
+""".replace("WHY", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GEN", json.dumps(GENERIC, ensure_ascii=False)),
+              GUKJEON=GUKJEON, EG=EG)
+    z = got["zero"]
+    assert z["pairs"] == [None, None] and z["A"] == ["pending", False, None, []] and z["lines"] == [0, 1]
+    assert z["ran"] is False and z["drop"] == 0
+    for k in ("blank", "noCo", "paid"):
+        g = got[k]
+        assert g["pairs"] == [{"a": 10, "b": 0, "raw": True}, None], (k, g)
+        assert g["A"] == ["check", False, [10, 0], [[2025, 10, 0, None]]] and g["ran"] is True and g["drop"] == 1, (k, g)
+    assert got["eg"] == [{"a": 0, "b": 0}, None]                       # pair 0 (0 → 0) as before; pair 1 not compared
+    assert got["egPaid"] == [{"a": 0, "b": 0}, {"a": 50, "b": 0, "raw": True}]

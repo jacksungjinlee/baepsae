@@ -10,8 +10,12 @@ years like any other stock (the trend headline, the 요약 tile's phrase, two ba
 「{y}년 배당은 지금 주식 수 기준으로 맞추지 못해 빼고 최근 2년만 비교했어요.」 ({y}: the year left out). The old line no longer shows
 there. Everything else stays as it was: divSt nd (the factor could not be derived), last year not on today's share count, a
 recalculated last year, a year two back with no report figure, a pipeline mark 3 · 4 or an unsure check, no verified yield, a
-우선주, a US stock and files before exact data. Fixture-only: no stock or day of real data is needed.
+우선주, a US stock and files before exact data, and (#249 review B1) a stock on engine.DIV_TWO_YEARS_HOLD while its last year is
+too old: a share count change after the earlier kept year's record date (a 주식배당 the published data cannot show yet) means the
+years drawn would not both be on today's share count, so Jack's line would not be true there. Fixture-only: no stock or day of
+real data is needed (the hold list's guard reads data/kr_sdiv_seed.csv, the repo's own seed).
 """
+import csv
 import json
 import os
 import re
@@ -74,7 +78,9 @@ def cleanup():
 #   034730 no yield      nc, [8000, 7000, -] but no verified yield (dyt blank)   -> as before: no line, no trend
 #   066570 all three     nc, yet all three years on today's count (nothing left out) -> as before: the years line
 #   000150 no dividend   nc, 0 this year and last ([0, 0, -])                    -> as before: 배당이 없어요
-#   042700 drift 9.7%    nc, [800, 720, -], shares paid +9.7% between the two years -> raised, Jack's line (within the 15% band)
+#   094170 주식배당      nc, [800, 720, -], shares paid +9.7% between the two years: the fixture 042700 under the code of a stock on
+#                        engine.DIV_TWO_YEARS_HOLD (a 10% 주식배당 after 2024's record date, data/kr_sdiv_seed.csv) -> as before:
+#                        the years line (2024 is not on today's share count either, #249 review B1)
 #   024110 rights issue  nc, [1048, 1065, -], shares paid +48% between the two years -> as before: the years line (2024 not clearly
 #                        on today's share count either: 신한알파리츠 · 디앤디플랫폼리츠 on the 12-16 data)
 #   033780 no totals     nc, [6000, 5400, -], no 현금배당금총액                     -> as before: the years line
@@ -105,6 +111,8 @@ set('066570', { divSt: 'nc', dps3a: [1350, 1000, 800], dpsF: [1, 1, 1] });
 set('000150', { divSt: 'nc', dps: 0, dps3: [0, 0, 2000], dps3a: [0, 0, null], dpsF: [null, null, null], dyt: 0 });
 set('042700', { divSt: 'nc', dps3a: [800, 720, null], dpsF: [1, 1, null] });
 cash('042700', [836, 686.2, 400]);                                  // 동운아나텍-like: 104.5M · 95.3M shares paid (+9.7%: a 10% 주식배당)
+// the 주식배당 itself: the app knows it only by its list (engine.DIV_TWO_YEARS_HOLD), so the fixture stock takes a listed code
+st('042700').t = '094170'; CORP.companies.find((x) => x.t === '042700').t = '094170';
 set('024110', { divSt: 'nc', dps3a: [1048, 1065, null], dpsF: [1, 1, null] });
 cash('024110', [1310, 900, 850]);                                   // 신한알파리츠-like: 125M · 84.5M shares paid (+48%: a rights issue)
 set('033780', { divSt: 'nc', dps3a: [6000, 5400, null], dpsF: [1, 1, null] });
@@ -116,7 +124,7 @@ DATA.divCheck = { v: 1, proof: { dataT: ['012330'] } };
 E.setDataShape(DATA);
 """
 CODES = ["011200", "017670", "003670", "051910", "012450", "010950", "086520", "000270", "012330", "034730", "066570", "000150",
-         "042700", "024110", "033780", "005935", "005930"]
+         "094170", "024110", "033780", "005935", "005930"]
 
 
 def run(body):
@@ -170,7 +178,7 @@ def test_only_the_oldest_year_left_out_compares_the_last_two_years():
         "034730": ["pays", None, None, [8000, 7000, None]],               # no verified yield: the page draws nothing
         "066570": ["pays", None, None, None],                             # no year left out: nothing to name
         "000150": ["none", None, None, None],                             # pays nothing this year: no trend to show
-        "042700": ["raised", [800, 720, None], 2023, [800, 720, None]],  # within the pipeline's 15% band (DRIFT_TOL)
+        "094170": ["pays", None, None, None],                             # a 주식배당 after 2024's record date: 2024 is off today's count too
         "024110": ["pays", None, None, None],                             # a share count change between the two years too
         "033780": ["pays", None, None, None],                             # no totals to count the shares paid
         "005935": ["pays", None, None, None],                             # 우선주
@@ -196,7 +204,7 @@ def test_the_tab_draws_two_bars_with_jacks_line_and_drops_the_old_line():
     assert by["011200"]["bars"] == [[2024, 600], [2025, 700]] and by["011200"]["head"] == "raised"
     assert by["017670"]["bars"] == [[2024, 3540], [2025, 1660]] and by["017670"]["head"] == "cut"
     assert by["003670"]["bars"] == [[2024, 0], [2025, 250]] and by["003670"]["head"] == "raised"
-    for code in ("011200", "017670", "003670", "042700"):
+    for code in ("011200", "017670", "003670"):
         x = by[code]
         assert x["two"] == 1 and x["anyTwo"] == 1 and x["years"] == 0, (code, x)       # Jack's line once, the old line gone
         assert -1 < x["order"][0] < x["order"][1] < x["order"][2], (code, x["order"])   # under the bars, in the first card
@@ -204,7 +212,7 @@ def test_the_tab_draws_two_bars_with_jacks_line_and_drops_the_old_line():
         assert by[code]["anyTwo"] == 0, code
     for code in ("051910", "000270", "012330", "034730"):
         assert by[code]["bars"] == [] and by[code]["years"] == 0, (code, by[code])      # as before: no bars, no line
-    for code in ("012450", "010950", "086520", "066570", "024110", "033780", "005935"):
+    for code in ("012450", "010950", "086520", "066570", "094170", "024110", "033780", "005935"):
         assert by[code]["bars"] == [] and by[code]["years"] == 1 and by[code]["head"] == "pays", (code, by[code])   # the old line stays true there
     assert len(by["005930"]["bars"]) == 3 and by["005930"]["years"] == 0
     size = re.search(r"font-size:(\d+)px", css)
@@ -236,3 +244,43 @@ def test_the_line_is_built_once_into_the_app_and_sits_under_the_bars():
             '{fill(Dv.twoYears, { y: r.leftOut })}</Note>}')
     assert line in tab
     assert tab.index("{bars && <Bars") < tab.index(line) < tab.index("{showDps && <Src>{yearText(fy)}</Src>}")
+
+
+def test_a_stock_on_the_hold_list_keeps_the_years_line_until_its_last_year_is_newer():
+    """#249 review B1: a stock on engine.DIV_TWO_YEARS_HOLD (code -> Y, the last year paid on fewer shares than today) keeps the
+    years line while last year (fy - 1) is Y or older, and gets the two years again once its report is new enough (the drawn years
+    are then both after the change). The same shapes off the list are compared: the list, not the band, decides."""
+    got = run("""
+      const s = S('094170'), co = O('094170');
+      const at = (fy) => { s.fy = fy; co.fy = fy; return E.divTwoYears(s, co); };
+      out = { hold: [...E.DIV_TWO_YEARS_HOLD], at2025: at(2025), at2026: at(2026), atNone: at(null) };
+      s.fy = 2025; co.fy = 2025; s.t = '042700'; out.offList = E.divTwoYears(s, co); s.t = '094170';""")
+    assert got["hold"] == [["094170", 2024], ["083550", 2025]]
+    assert got["at2025"] is None and got["atNone"] is None
+    assert got["at2026"] == [800, 720, None]            # last year 2025 is after the 2024 주식배당: both years on today's count
+    assert got["offList"] == [800, 720, None]           # the same shape under another code: inside the band, compared
+
+
+def _seed_rows():
+    rows = []
+    with open(os.path.join(ROOT, "data", "kr_sdiv_seed.csv"), encoding="utf-8", newline="") as f:
+        lines = [ln for ln in f if not ln.startswith("#")]
+    for r in csv.DictReader(lines):
+        rows.append(r)
+    return rows
+
+
+def test_every_stock_on_the_hold_list_has_its_share_count_event_in_the_seed():
+    """The list cannot drift silently: every code on engine.DIV_TWO_YEARS_HOLD has a 주식배당 in data/kr_sdiv_seed.csv whose record
+    date is 31 December of its year Y (its new shares did not get Y's cash dividend), Y is that stock's newest event in the seed,
+    and the engine's comment names that row by its receipt number (rcept_no)."""
+    hold = run("out = [...E.DIV_TWO_YEARS_HOLD];")
+    assert hold, "the list is empty: remove the hold from engine.divTwoYears instead"
+    rows = _seed_rows()
+    src = read("src/v2/engine.js")
+    for code, year in hold:
+        mine = [r for r in rows if r["code"] == code]
+        assert mine, (code, "no 주식배당 in the seed")
+        newest = max(mine, key=lambda r: r["record_date"])
+        assert newest["record_date"] == f"{year}-12-31", (code, year, newest["record_date"])
+        assert float(newest["x"]) > 0 and newest["rcept_no"] in src, (code, newest["rcept_no"])
