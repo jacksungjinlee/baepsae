@@ -293,3 +293,17 @@ def test_the_plan_cannot_hold_an_etf_fund_or_gold_without_a_2022_figure():
         pin: DC.pinnable(L, 'KODEX', []).concat(DC.pinnable(L, 'QQQ', []), DC.pinnable(L, '088980', []), DC.pinnable(L, '금현물', [])).map((s) => s.t),
         cushion: E.CUSHION_ASSETS.map((c) => Y.R2022.etf[c.t] != null) };""")
     assert got["uni"] == [] and got["pin"] == [] and got["cushion"] == [True, True], got
+
+
+def test_an_uncertain_figure_still_says_which_etf_fund_or_gold_it_left_out():
+    # #264 round-2 review N1: the figure is "uncertain" (its low end is not a fall: β 0.1 ∓ 2 × 0.1), so the card says
+    # 「오차가 너무 커서 추정하지 않았어요.」 with no 내 포트폴리오 row; the ETF it left out still gets Jack's line with its exact share
+    got = run("""
+      const L = LOADW({ '005930': (s) => { s.beta = 0.1; s.betaSE = 0.1; } });
+      out = { g: y5(L, [['005930', 60], ['069500', 40]]), unsure: C2.rpt.y2022Unsure };""")
+    g = got["g"]
+    assert g["ok"] and g["mineRow"] == 0 and g["mine"] == 1 and g["efg"] > 0, g
+    assert g["notes"] == [["efg", part(g["pEfg"])]], g["notes"]
+    assert abs(g["efg"] - (1 - g["known"])) < 1e-9, g
+    assert g["half"] == 0 and g["none"] == 0 and g["efgHalf"] == 0 and g["oldWords"] == 0, g
+    accounted(g)
