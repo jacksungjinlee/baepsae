@@ -7,7 +7,9 @@ even when the years the check reads could be compared. Now (engine.divCutPairs) 
 - (b) both years are on today's share basis (dps3a[i] and dps3a[i + 1] present) as the report gave them (that year's dpsF exactly
   1, or the year paid 0): HMM 600 → 700, OCI 2,200 → 0 on the 12-11 data. A year recalculated for a split or bonus issue (dpsF not
   1: 탑런토탈솔루션's 100 → 50 after a 1:1 무상증자) is never compared, because the rule has no line saying a figure was recalculated
-  (#249 review, SHOULD 2): that pair stays 준비 중 as before;
+  (#249 review, SHOULD 2): that pair stays 준비 중 as before. Two paying years must also have been paid on about the same number
+  of shares by the report's own totals (engine.divPaidShares: corp.json cash3 ÷ dps3 within 15%; #249, 2026-12-16 evening): a
+  rights issue between them (the REIT shape) gives no verdict, with say-why 9's line on an "nc" stock;
 - (a) the later year paid nothing (dps3 and dps3a both 0) after a year that paid more than 0 as reported (dps3[i + 1] > 0): a cut to
   0 is a cut on any share basis (삼성SDI 1,000 → 0). The earlier year is shown as the report gave it.
 Every pair the check needs must compare, on a report from the purchase year or later; otherwise 준비 중 exactly as before (with
@@ -64,7 +66,11 @@ const count = (html, s) => text(html).split(s).length - 1;
 const EXACT = { divCheck: { v: 1 } };
 E.setDataShape(EXACT);
 const rule = (since) => ({ id: 'divCut', kind: 'sell', check: 'checked', input: 'dps', since, fy: since });
-const ev = (s, since = 2024, confirms = [], co = null) => R.evalRule(rule(since), { t: s.t, cls: s.cls }, s, co, { confirms }, null);
+// corp.json's report totals (cash3, 억원) for a fixture: every year paid on the same 100만 shares (dps × 0.01), so the shares-paid
+// test (engine.divPaidShares) passes and each case is decided by what it is about; the narrowing has its own test below
+const coOf = (s) => (s && Array.isArray(s.dps3) ? { t: s.t, cash3: s.dps3.map((d) => (d == null ? null : d * 0.01)) } : null);
+const pairsOf = (s) => E.divCutPairs(s, coOf(s));
+const ev = (s, since = 2024, confirms = [], co = coOf(s)) => R.evalRule(rule(since), { t: s.t, cls: s.cls }, s, co, { confirms }, null);
 const brief = (r) => [r.result, !!r.nc, r.now ? [r.now.a, r.now.b] : null, (r.drops || []).map((d) => [d.fy, d.a, d.b, d.answer])];
 const rulesHtml = (s, r) => renderToStaticMarkup(h(DY.HoldingRules, { x: { t: s.t, unit: false, rules: [r] }, names: {} }));
 const ctxOf = (stocks) => ({ state: { ok: true }, byT: new Map(stocks.map((s) => [s.t, s])), coByT: new Map(), fx: 1400, pxDate: '2026-12-11' });
@@ -112,7 +118,7 @@ const one = (s) => { const r = ev(s); const html = rulesHtml(s, r); return { r: 
 out = { sdi: one(SDI), ski: one(SKI), ak: one(AK),
   cut: brief(ev(SDI, 2024, [{ t: SDI.t, rule: 'divCut', fy: 2025, a: 1000, b: 0, answer: 'cut' }])),
   notCut: brief(ev(SDI, 2024, [{ t: SDI.t, rule: 'divCut', fy: 2025, a: 1000, b: 0, answer: 'notCut' }])),
-  pairs: [SDI, SKI, AK].map((s) => E.divCutPairs(s)) };
+  pairs: [SDI, SKI, AK].map((s) => pairsOf(s)) };
 // the whole flow: the deck's status and the 확인 필요 pair with its answer buttons (daily.jsx DividendAnswers)
 const deck = { id: 'd1', name: 'deck', createdAt: '2025-06-01', holdings: [SDI, OTHER].map((s) => ({ t: s.t, nk: s.nk, cls: s.cls, kind: 'core',
   target: 0.5, rules: [rule(2024)] })), purchases: [SDI, OTHER].map((s) => ({ t: s.t, date: '2025-06-01', qty: 100, price: s.price, ccy: 'KRW' })) };
@@ -176,7 +182,7 @@ out = {
   rawNotZero: brief(ev({ ...SDI, dps3: [5, 1000, 1000] })),                  // dps3 and dps3a disagree about this year: never a 0
   lastZero: brief(ev({ ...SDI, dps3: [0, 0, 1000], dps3a: [0, 0, null] })),   // 0 → 0: compared, no cut
   hanwha: brief(ev(HANWHA)),                                                // a payer whose last year is not on today's basis
-  hanwhaPairs: E.divCutPairs(HANWHA),
+  hanwhaPairs: pairsOf(HANWHA),
 };""", SDI=SDI, HANWHA=HANWHA)
     assert got["lastBlank"] == ["pending", True, None, []]
     assert got["thisBlank"] == ["pending", True, None, []]
@@ -193,16 +199,16 @@ const lists = { failT: { proof: { failT: [SDI.t] } }, dataT: { proof: { dataT: [
 out = { unsure: {}, marks: {} };
 for (const [k, c] of Object.entries(lists)) {
   E.setDataShape({ divCheck: { v: 1, ...c } });
-  out.unsure[k] = [brief(ev(SDI)), brief(ev({ ...HMM, t: SDI.t })), E.divCutPairs(SDI), E.cautions(SDI, null, E.cautionContext([])).ran.includes('div')];
+  out.unsure[k] = [brief(ev(SDI)), brief(ev({ ...HMM, t: SDI.t })), pairsOf(SDI), E.cautions(SDI, coOf(SDI), E.cautionContext([])).ran.includes('div')];
 }
 E.setDataShape(EXACT);
 for (const m of [1, 2, 3, 4]) out.marks[m] = [brief(ev({ ...SDI, dvLine: m }))[0], brief(ev({ ...HMM, dvLine: m }))[0]];
-out.pref = [brief(ev({ ...SDI, t: '006405' })).filter((x, i) => i !== 1), E.divCutPairs({ ...SDI, t: '006405' })];   // a 우선주 ticker
+out.pref = [brief(ev({ ...SDI, t: '006405' })).filter((x, i) => i !== 1), pairsOf({ ...SDI, t: '006405' })];   // a 우선주 ticker
 const US = { t: 'XYZ', nk: 'XYZ', cls: 'us', price: 100, dy: 2.0, divSt: 'nc' };     // US rows carry no per-share history
-out.us = [E.divCutPairs({ ...SDI, t: 'XYZ', cls: 'us' }), R.evalRule(rule(2024), { t: 'XYZ', cls: 'us' }, US, null, { confirms: [] }, null).result];
+out.us = [pairsOf({ ...SDI, t: 'XYZ', cls: 'us' }), R.evalRule(rule(2024), { t: 'XYZ', cls: 'us' }, US, null, { confirms: [] }, null).result];
 out.same = brief(ev({ ...SDI, divSt: 'same' }));                            // a comparable history: the old path ('자료를 받지 못해' for a blank year)
 E.setDataShape({});                                                          // a file before exact data: the switch, as before
-out.old = [brief(ev(SDI)), E.divCutPairs(SDI), E.ruleBook(HMM, null, { stable: 0 }, 0.1)[0].basis ?? null];
+out.old = [brief(ev(SDI)), pairsOf(SDI), E.ruleBook(HMM, coOf(HMM), { stable: 0 }, 0.1)[0].basis ?? null];
 E.setDataShape(EXACT);""", SDI=SDI, HMM=HMM)
     for k, v in got["unsure"].items():
         assert v[0] == ["pending", False, None, []] and v[1] == ["pending", False, None, []], (k, v)
@@ -217,8 +223,8 @@ E.setDataShape(EXACT);""", SDI=SDI, HMM=HMM)
 def test_the_rule_book_and_the_caution_read_the_same_pair():
     got = run("""
 const ctx = E.cautionContext([]);
-const book = (s) => E.ruleBook(s, null, { stable: 0 }, 0.1).find((x) => x.id === 'divCut') || null;
-const caut = (s) => { const c = E.cautions(s, null, ctx); return [c.ran.includes('div'), c.items.filter((x) => x.code === 'divDrop')]; };
+const book = (s) => E.ruleBook(s, coOf(s), { stable: 0 }, 0.1).find((x) => x.id === 'divCut') || null;
+const caut = (s) => { const c = E.cautions(s, coOf(s), ctx); return [c.ran.includes('div'), c.items.filter((x) => x.code === 'divDrop')]; };
 out = { hmm: book(HMM), woojin: book(WOOJIN), toprun: book(TOPRUN), hanwha: book(HANWHA), sdi: book(SDI), oci: book(OCI), mark3: book({ ...HMM, dvLine: 3 }),
   same: book(SAME), caut: Object.fromEntries(Object.entries({ SDI, HMM, OCI, WOOJIN, HANWHA, TOPRUN, SAME, mark3: { ...SDI, dvLine: 3 } }).map(([k, s]) => [k, caut(s)])) };
 """, HMM=HMM, WOOJIN=WOOJIN, TOPRUN=TOPRUN, HANWHA=HANWHA, SDI=SDI, OCI=OCI, SAME=SAME)
@@ -255,16 +261,16 @@ out = {};
 for (const [k, s] of Object.entries(cases)) {
   const r = ev(s);
   const h0 = html(s, r);
-  out[k] = [brief(r), E.divCutPairs(s), (E.ruleBook(s, null, { stable: 0 }, 0.1).find((x) => x.id === 'divCut') || {}).basis ?? null,
-    E.cautions(s, null, E.cautionContext([])).ran.includes('div'), count(h0, GEN), (h0.match(/주당 [0-9,]+원 → [0-9,]+원/g) || []).length];
+  out[k] = [brief(r), pairsOf(s), (E.ruleBook(s, coOf(s), { stable: 0 }, 0.1).find((x) => x.id === 'divCut') || {}).basis ?? null,
+    E.cautions(s, coOf(s), E.cautionContext([])).ran.includes('div'), count(h0, GEN), (h0.match(/주당 [0-9,]+원 → [0-9,]+원/g) || []).length];
 }
 // two years back recalculated: bought on last year's report only this report vs last year is read (compared); bought two reports
 // back, last year vs the year before is needed too and is not compared
 const twoBack = { ...HMM, dps3: [700, 600, 700], dps3a: [700, 600, 350], dpsF: [1, 1, 2] };
-out.twoBack = [brief(ev(twoBack, 2024)), brief(ev(twoBack, 2023)), E.divCutPairs(twoBack)];
+out.twoBack = [brief(ev(twoBack, 2024)), brief(ev(twoBack, 2023)), pairsOf(twoBack)];
 // a cut to 0 after a recalculated year: case (a), shown as the report gave it (100 → 0), never the recalculated 50
 const zeroAfter = { ...TOPRUN, dps: 0, dps3: [0, 100, 350], dps3a: [0, 50, null], dpsF: [null, 2, null] };
-out.zeroAfter = [brief(ev(zeroAfter)), E.divCutPairs(zeroAfter)];
+out.zeroAfter = [brief(ev(zeroAfter)), pairsOf(zeroAfter)];
 """.replace("GEN", json.dumps(GENERIC, ensure_ascii=False)), TOPRUN=TOPRUN, HMM=HMM)
     for k in ("toprun", "thisYear", "small", "noF"):
         assert got[k] == [["pending", False, None, []], [None, None], "report", False, 1, 0], (k, got[k])
@@ -273,3 +279,79 @@ out.zeroAfter = [brief(ev(zeroAfter)), E.divCutPairs(zeroAfter)];
     assert got["twoBack"][2] == [{"a": 600, "b": 700}, None]
     assert got["zeroAfter"][0] == ["check", False, [100, 0], [[2025, 100, 0, None]]]
     assert got["zeroAfter"][1] == [{"a": 100, "b": 0, "raw": True}, None]
+
+
+# #249, 2026-12-16 evening (the session lead's decision, Jack's rule: a cut verdict that may exist only because the share count changed is
+# a wrong verdict, and a wrong verdict is worse than none). A REIT-like shape: both years on today's basis as reported (dpsF 1), but the
+# report's own totals (corp.json cash3, 억원) show last year's dividend was paid on 97.5M shares and this year's on 130.5M (+34%: a
+# 주주배정 rights issue between them), as 신한알파리츠 on the 12-16 data. Fixture-only: the ticker and figures are a shape, not a lookup.
+REIT = kr("990010", nk="리츠", dps=173.0, dy=5.0, dps3=[173.0, 175.0, 642.0], dps3a=[173.0, 175.0, None], dpsF=[1.0, 1.0, None],
+          divSt="nc", dyt=5.1)
+REIT_CO = {"t": "990010", "cash3": [225.67, 170.70, 582.12]}
+
+
+def test_two_years_paid_on_different_share_counts_get_no_cut_verdict():
+    """The cut check (daily check, 매수 계획's rule book, 후보 고르기's caution) compares two paying years only when the report's own
+    figures show they were paid on about the same number of shares (engine.divPaidShares: cash3 ÷ dps3 within DIV_SHARES_DRIFT, 15%,
+    fetch_data.py DRIFT_TOL). Further apart: no verdict, 준비 중 with say-why 9's approved line where it is true ("nc": the share
+    count changed between the two years), the generic line otherwise. A flat-share stock still gets its verdict."""
+    got = run("""
+const ctx = E.cautionContext([]);
+const shares = (s, co) => (s.dps3 || []).map((d, i) => (co && co.cash3 && d > 0 && co.cash3[i] > 0 ? co.cash3[i] / d : null));
+const look = (s, co) => {
+  const A = ev(s, 2024, [], co), B = ev(s, 2025, [], co);
+  const html = text(rulesHtml(s, A));
+  const book = E.ruleBook(s, co, { stable: 0 }, 0.1).find((x) => x.id === 'divCut') || null;
+  const c = E.cautions(s, co, ctx);
+  return { A: brief(A), B: brief(B), pairs: E.divCutPairs(s, co), paid: E.divPaidShares(s, co, 0), whyPlan: !!book && book.comparable === false && E.divNcVsLastYear(s, co),
+    book: book ? [book.check, book.comparable ?? null, book.basis ?? null, book.droppedBefore ?? null] : null,
+    ran: c.ran.includes('div'), drop: c.items.filter((x) => x.code === 'divDrop').length,
+    lines: [WHY, GEN].map((l) => count(html, l)), pair: (html.match(/주당 [0-9,]+원 → [0-9,]+원/g) || []).length };
+};
+const scale = (co, k) => ({ ...co, cash3: co.cash3.map((v, i) => (i === 0 ? v * k : v)) });   // this year's total only
+const flatCo = (s) => ({ t: s.t, cash3: s.dps3.map((d) => (d == null ? null : d * 0.01)) });  // the same 100만 shares every year
+const reitFlat = flatCo(REIT);
+out = {
+  reit: look(REIT, REIT_CO),
+  reitShares: shares(REIT, REIT_CO).map((x) => (x == null ? null : Math.round(x * 1000) / 1000)),
+  reitNd: look({ ...REIT, divSt: 'nd' }, REIT_CO),                   // the same gap on an "nd" stock: no verdict, generic line
+  reitNoTotals: look(REIT, null),                                     // no report totals: cannot tell, so no verdict, generic line
+  reitFlat: look(REIT, reitFlat),                                     // the same figures paid on one share count: 175 → 173 is a drop
+  in14: look(REIT, scale(reitFlat, 1.14)),                            // +14%: inside the band, compared
+  out16: look(REIT, scale(reitFlat, 1.16)),                           // +16%: outside, not compared
+  out16down: look(REIT, scale(reitFlat, 0.84)),                       // −16% (shares paid fell): outside too
+  woojin: look(WOOJIN, flatCo(WOOJIN)),                               // a flat-share cut still gets its verdict
+  ociNoTotals: look(OCI, null),                                       // a year that paid 0 needs no count: 2,200 → 0 is a cut
+  toprunApart: look(TOPRUN, { t: TOPRUN.t, cash3: [75 * 2, 100, 350] }),   // a recalculated year whose shares doubled: as before (generic)
+};
+""".replace("WHY", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GEN", json.dumps(GENERIC, ensure_ascii=False)),
+              REIT=REIT, REIT_CO=REIT_CO, WOOJIN=WOOJIN, OCI=OCI, TOPRUN=TOPRUN)
+    r = got["reit"]
+    assert got["reitShares"] == [1.304, 0.975, 0.907]                 # 1억 shares: 97.5M → 130.5M paid, +34%
+    assert r["paid"] == "apart" and r["pairs"] == [None, None]
+    # daily check, bought on last year's report and on this one: 준비 중 with the approved line, no "주당 175원 → 173원" anywhere
+    assert r["A"] == ["pending", True, None, []] and r["B"] == ["pending", True, None, []]
+    assert r["lines"] == [1, 0] and r["pair"] == 0
+    # 매수 계획: the rule is saved as not comparable and plan.jsx shows it 준비 중 with the same line (test_say_why_3 pins that source line)
+    assert r["book"] == ["checked", False, "report", None] and r["whyPlan"] is True
+    # 후보 고르기: the 배당 check does not run, so no 배당 감소 caution and 배당 is not named among the checks that ran
+    assert r["ran"] is False and r["drop"] == 0
+    for k in ("reitNd", "reitNoTotals"):
+        g = got[k]
+        assert g["pairs"] == [None, None] and g["A"] == ["pending", False, None, []] and g["B"] == ["pending", False, None, []], (k, g)
+        assert g["lines"] == [0, 1] and g["pair"] == 0 and g["whyPlan"] is False and g["ran"] is False and g["drop"] == 0, (k, g)
+    assert got["reitNoTotals"]["paid"] is None and got["reitNd"]["paid"] == "apart"
+    # the same figures on one share count, and drift inside the band: the verdict stays
+    for k in ("reitFlat", "in14"):
+        g = got[k]
+        assert g["paid"] == "same" and g["pairs"] == [{"a": 175, "b": 173}, None], (k, g)
+        assert g["A"] == ["check", False, [175, 173], [[2025, 175, 173, None]]] and g["ran"] is True and g["drop"] == 1, (k, g)
+        assert g["book"] == ["checked", None, "today", True], (k, g)
+    for k in ("out16", "out16down"):
+        g = got[k]
+        assert g["paid"] == "apart" and g["A"] == ["pending", True, None, []] and g["ran"] is False and g["drop"] == 0, (k, g)
+    w = got["woojin"]
+    assert w["A"] == ["check", False, [200, 150], [[2025, 200, 150, None]]] and w["drop"] == 1 and w["book"][3] is True
+    assert got["ociNoTotals"]["A"] == ["check", False, [2200, 0], [[2025, 2200, 0, None]]] and got["ociNoTotals"]["paid"] == "same"
+    t = got["toprunApart"]
+    assert t["paid"] == "apart" and t["A"] == ["pending", False, None, []] and t["lines"] == [0, 1] and t["whyPlan"] is False
