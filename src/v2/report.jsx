@@ -20,11 +20,11 @@ import { Card, LoadFail, Note, OwnCloseNote, CardPic, tx, useHeld } from "./ui.j
 import { ownCloses } from "./stocklist.js";
 import { ownCarried } from "../data.js";
 import { CoMark } from "./logo.jsx";
-import { CARDS, POINTS_TOTAL, uncheckedLines } from "./engine.js";
+import { CARDS, POINTS_TOTAL, uncheckedLines, overHalf } from "./engine.js";
 import { CARD_PICS, dotColor } from "./pictures.js";
 import { Slot } from "./build.jsx";
 import { RuleTile, groupName, unknownWhy } from "./pfview.jsx";
-import { pfState, range2022, noRecord2022, overHalf, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref } from "./pf.js";
+import { pfState, range2022, noRecord2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref } from "./pf.js";
 import { missingPct } from "./deckcalc.js";
 
 const cardName = (id) => C.build.cards[id].name;

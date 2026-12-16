@@ -17,6 +17,7 @@
 // - Nothing is invented: no 평균 단가 is filled in, no quantity is guessed from a partial name, no number for a missing input.
 import {
   num, CARDS, NA, universe, cardRaw, percentileScores, strictTop, hasGroup, annualDividend, fyOf, isStockLike, isPreferred, usPreferredLike,
+  overHalf,
 } from "./engine.js";
 import { R2022 } from "./y2022.js";
 import { heldQty, byAmount, importedUnits } from "./held.js";
@@ -367,7 +368,6 @@ export function squarify(items, x, y, w, h) {
 
 // ---------------- 이 포트폴리오로 2022년을 보냈다면? (Part G 5, Part O.1) ----------------
 const coShare = (s) => (s.cls === "kr" || s.cls === "us") && !s.etf && !s.fund;   // a Korean or US company share (not an ETF or fund)
-export const overHalf = (share) => share > 0.5 + EPS;                              // more than half of the money (range2022 "half")
 // One holding's two 2022 ends [a, b] (range2022), or null when it has no figure: a Korean or US company share (not an ETF or fund) with a β
 // and a β error up to 0.5 uses its market's 2022 fall × (β ∓ 2 × error); any other listing only its own real 2022 result (y2022.js: the
 // two cushion ETFs). An ETF's or fund's β is never used, whatever it is.
@@ -413,7 +413,7 @@ export function range2022(view, R = R2022) {
   const share = Math.max(0, 1 - known);
   const parts = { out, noPrice, noBeta, noBetaShare, noFig, noFigShare };
   if (!(known > 0)) return { ok: false, why: "none", share, out };
-  if (overHalf(share)) return { ok: false, why: "half", share, out };
+  if (overHalf(share)) return { ok: false, why: "half", share, out };       // engine.overHalf: the same > 0.5 + 1e-9 as before
   const fSmall = -lo / known, fBig = -hi / known;                // size of the fall over the holdings with a figure
   const small = Math.round(fSmall * 100), big = Math.round(fBig * 100);
   const value = view.total * known;
