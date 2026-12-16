@@ -67,7 +67,8 @@ def test_the_shipped_list_is_well_formed():
 
 def test_the_shipped_list_matches_the_published_data_where_present():
     """저장소의 corp.json (매일 발행본 · CI 는 data 브랜치의 것을 받아요)에 그 회사 · 그 해 값이 있으면 목록의 틀린 값과 같아요 (비운 해 = 빈 칸이면
-    넘어가요). 다르면 공시가 고쳐졌거나 새 사업보고서라 그 줄은 더 이상 쓰이지 않아요 (실행 로그 '!!' · 관문 경고) — 목록을 다시 봐야 해요."""
+    넘어가요). 다르면 공시가 고쳐졌거나 새 사업보고서라 그 줄은 더 이상 쓰이지 않아요 (실행 로그 '!!' · 관문 경고) — 목록을 다시 봐야 해요.
+    첫 발행 뒤에는 목록의 해가 모두 비어 있어 이 시험은 알림용이에요 (비교할 값이 남은 줄 = 더 이상 맞지 않는 줄만 봐요)."""
     path = os.path.join(ROOT, "corp.json")
     if not os.path.exists(path):
         pytest.skip("저장소에 corp.json 이 없어요")

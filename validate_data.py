@@ -8356,7 +8356,8 @@ def nio_chk_problems(data, comps):
             warns.append(f"사업연도를 몰라 보지 않은 회사 {rec['nofy']}")
         if rec.get("capped"):
             # (리뷰 #268 N3) 한도에 걸린 실행도 손 목록(data/nio_known_wrong.csv)의 해는 비워요 — 글만 고쳤어요 (판정은 그대로 경고)
-            warns.append(f"새로 걸린 회사가 한도({rec.get('max')})를 넘어 검사가 잡은 해는 비우지 않았어요 (손 목록의 해만 비웠어요)")
+            warns.append(f"새로 걸린 회사가 한도({rec.get('max')})를 넘어 검사가 잡은 해는 비우지 않았어요"
+                         + (" (손 목록의 해만 비웠어요)" if bad else ""))
         if not rec.get("on", True):
             warns.append("비우기가 꺼져 있어요 (NIO_CHK_BLANK)")
         if rec.get("kept"):

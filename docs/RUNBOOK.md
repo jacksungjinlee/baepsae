@@ -471,8 +471,10 @@ the check also catches by itself: Jack's plan is that once the wider check lands
 misses stay (that swap is a PR of its own). A row the log names as no longer matching does nothing any more; read the filing again,
 then correct or remove the row. Removing a row that still matches puts a known-wrong figure back on screen, so it needs a reason in the
 PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the published corp.json (the `data` branch, which CI
-reads) still has that year's figure, it equals `shown` (so a row the data has moved away from fails CI and gets looked at). It does not
-pin the rows, so adding or removing one needs no test edit.
+reads) still has that year's figure, it equals `shown`. When the data has moved away from a row, the test skips and names the row instead of
+failing, so unrelated PRs' CI isn't blocked (#260's lesson); the run log's `!!` line and the gate warning are what flag the drift, every
+day. After the first publish every listed year is blank in corp.json, so the test then only acts on a stale row. It does not pin the
+rows, so adding or removing one needs no test edit.
 
 ## Unit-check gate rows (공시 단위 확인)
 
