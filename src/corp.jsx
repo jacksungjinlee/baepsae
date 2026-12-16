@@ -10,8 +10,8 @@ import { Bird, store, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, T_
 import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold, krDivAdjBars } from "./data.js";
 // 2026-11-08 (Jack): PER · EPS (와 같은 순이익으로 계산한 ROE · 배당성향 · 주가 분해 · DCF) 칸마다 한 줄, 이자보상배율이 꺼진 회사의
 // 재무 신호 밑에 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED } from "./fixnote.jsx";
-import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull, pxAdjFull } from "./repair.js";
+import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED, FIX_NIO_NA } from "./fixnote.jsx";
+import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull, pxAdjFull, nioNaNeeded } from "./repair.js";
 
 const KEY_DCF = "baepsae_v12_dcf";
 
@@ -1152,6 +1152,8 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
   // 숫자 없이 빈 칸(3개년 실적 흐름 · 주가는 무엇으로 움직였나)은 보이지 않아요. 글을 새로 쓰지 않고 숨기기만 해요.
   // 2026-11-13 (Jack): 공시 단위 확인에 걸린 회사(corp.json unitChk)도 재무제표로 만든 숫자가 비어요 — 같은 것을 숨기고 이유는 UnitChkLine 한 줄
   const cur = stmtNotWon(c) || unitHeld(c);       // 읽을 수 없는 코드("XXX")여도 숨겨요 (통화 줄은 읽을 수 있을 때만: StmtCurLine)
+  // #262 (Jack, 2026-12-16 E1): 지배주주 순이익 검사가 PER · EPS · ROE 를 비운 회사 (repair.js nioNaNeeded) — 맞지 않는 칸 아래 이유는 빼고 투자지표 칸에 그 줄
+  const naC = !cur && nioNaNeeded(data, c) && !!FIX_NIO_NA;
   const volTxt = c.beta == null ? null : c.beta > 1.15 ? "시장보다 출렁임이 큰 편" : c.beta < 0.85 ? "시장보다 출렁임이 작은 편" : "시장과 비슷하게 움직이는 편";
   const payout = c.dps && c.eps && c.eps > 0 ? c.dps / c.eps * 100 : null;
 
@@ -1279,7 +1281,7 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
         <div className="mgrid" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginTop: 12 }}>
           <MTile label="PER" val={c.per != null ? c.per + "배" : "—"} onWhy={() => setExplain("per")}
             band={<QuartBand q={sec?.perQ} v={c.per} max={60} />}
-            cap={c.per == null ? (cur ? null : "적자이거나 데이터가 없어요") : sec?.perQ ? `업종 중간 ${sec.perQ[1]}배보다 ${c.per > sec.perQ[1] ? "높아요" : "낮아요"}` : "업종 표본 부족"} />
+            cap={c.per == null ? (cur || naC ? null : "적자이거나 데이터가 없어요") : sec?.perQ ? `업종 중간 ${sec.perQ[1]}배보다 ${c.per > sec.perQ[1] ? "높아요" : "낮아요"}` : "업종 표본 부족"} />
           <MTile label="PBR" val={c.pbr != null ? c.pbr + "배" : "—"} onWhy={() => setExplain("pbr")}
             band={<QuartBand q={sec?.pbrQ} v={c.pbr} max={8} />}
             cap={c.pbr == null ? (cur ? null : "데이터가 없어요") : sec?.pbrQ ? `업종 중간 ${sec.pbrQ[1]}배 · ROE와 함께 읽기` : "업종 표본 부족"} />
@@ -1291,7 +1293,7 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
             cap={c.pcf != null ? (sec?.pcfQ ? `업종 중간 ${sec.pcfQ[1]}배 · 현금 기준 가격` : "실제 들어온 현금 기준") : cur ? null : "현금흐름 데이터가 없어요"} />
           <MTile label="ROE" val={pc(c.roe)} onWhy={() => setExplain("roe")}
             band={<div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>업종 중간 {pc(sec?.roe)}</div>}
-            cap={c.roe == null ? (cur ? null : "데이터가 없어요") : `주주 돈 100원으로 연 ${c.roe}원${c.debt != null && c.debt > 200 ? " · 부채비율 " + c.debt + "% 감안" : ""}`} />
+            cap={c.roe == null ? (cur || naC ? null : "데이터가 없어요") : `주주 돈 100원으로 연 ${c.roe}원${c.debt != null && c.debt > 200 ? " · 부채비율 " + c.debt + "% 감안" : ""}`} />
           <MTile label="배당수익률" val={pc(c.dy)} onWhy={() => setExplain("payout")}
             band={dps3 && dps3[0] != null ? (<>
               <div style={{ height: 20, display: "flex", alignItems: "flex-end", gap: 3 }}>
@@ -1303,9 +1305,10 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
               </div>
               {divAdj && divAdj.line && <div data-div-line="barsAdj" style={{ fontSize: 10.5, color: C.sub, lineHeight: 1.5 }}>{divAdj.line}</div>}
             </>) : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
-            cap={payout == null ? (cur ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
+            cap={payout == null ? (cur || naC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
         </div>
-        <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null} style={{ marginTop: 10 }} />
+        {/* #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check (nioNa): the tiles' "—" without a cap, his line here */}
+        <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null || naC} style={{ marginTop: 10 }} />
         <button onClick={() => setExplain("trap")} style={{ marginTop: 14, background: C.apricotSoft, border: "none", borderRadius: 999, padding: "7px 14px", fontSize: 12, fontWeight: 800, color: C.apricotDeep, cursor: "pointer", fontFamily: FONT }}>싼 값이 오래 싼 값으로 남는 이유 →</button>
       </Card>
 
