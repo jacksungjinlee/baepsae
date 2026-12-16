@@ -18,6 +18,7 @@ Jack (그대로): "Every 무상증자 counts whole new shares, event by event, e
     (#269 리뷰 B1 · S1) · 지금 받아 주는 판매 (병합이 남긴 몫 · 금액으로 넣은 종목을 다 팔기) 는 읽는 법을 바꾸지 않아요 · 넘치는 판매는 거절
  7. 확인 안 된 주식 수 날 (spheld heldOver): 두 번 세지도 · 빼먹지도 않아요
  8. 표시를 모르는 held.js (main 의 511fd6f) 와 함께면 무상증자는 예전처럼 × r 한 번만
+ 9. 병합 뒤 무상증자 (117670 처럼 · #269 리뷰 2차): 가게 (× r) 가 받지 않을 몫 판매는 팔았어요가 먼저 '날짜·수량·가격' 줄로 거절 (저장 줄이 아니에요)
 """
 import json
 import os
@@ -368,3 +369,69 @@ def test_pond_group_through_the_app_path_reads_12_and_refuses_the_part():
     assert got["line"] == [part("1월 2일", "0.780175")]
     assert got["part"] == {"ok": False, "why": "input"} and got["more"] == {"ok": False, "why": "input"}
     assert got["all"] == {"ok": True, "qty": 12} and got["over"] == {"ok": False, "why": "tooMany"}
+
+
+def test_a_merge_then_a_bonus_refuses_the_part_sale_in_the_form_never_with_the_storage_line():
+    """#269 리뷰 2차 (117670 처럼 · 고정 값만): 2025-01-02 에 15주 → 병합 ×0.1 (2025-07-09) 1.5 (몫 0.5 는 예전처럼 남아요) → 무상증자 ×2
+    (2026-10-21) 1.5 + floor(1.5) = 2.5. 가게는 저장한 분할로 × r 이라 3 (몫 없음): 무상증자 뒤 날짜의 몫 판매 0.5 는 가게가 받지 않아요.
+    그래서 팔았어요의 검사가 가게의 검사도 먼저 해서 '날짜·수량·가격을 다시 확인해 주세요' (why input · 수량 칸) 로 거절해요 ('이 기기에서는
+    기록을 저장할 수 없어요' 가 아니에요). 같은 0.5 를 병합 날 (그리고 무상증자 전날) 에 판 것으로 적으면 저장돼요. 팔고 빼기 (2.5 · 무상증자 뒤)
+    도 같은 줄로 거절 · 병합 날의 1.5 는 저장. 날짜 · 수량을 모두 돌려 봐도 검사가 받은 기록은 언제나 저장되고 (withRecord 가 null 이 아니에요)
+    거절은 input · tooMany 뿐이에요. 샀어요와 지우기도 저장의 줄 (store-fail) 로 가는 길이 없어요."""
+    got = run("""
+      const t = '111111';
+      const data = dataB([], [{ t, date: '2026-10-21', r: 2 }], [{ t, date: '2025-07-09', r: 0.1 }]);
+      const s = { t, cls: 'kr', price: 20000 };
+      const v = v1(deckOf(t, [buy(t, '2025-01-02', 15, 2000)]), data);
+      const store = { v: 2, decks: [v] };
+      const sale = (deck, qty, date) => {
+        const st = { v: 2, decks: [deck] };
+        const c = Rc.checkSale(deck, t, { qty: String(qty), price: '20000', date }, s, { today: TODAY });
+        return c.ok ? { ok: true, saved: Rc.withRecord(st, deck.id, 'sales', c.rec, TODAY) != null } : { ok: false, why: c.why, field: c.field };
+      };
+      const sweep = [];
+      for (const date of ['2025-07-09', '2025-07-10', '2026-10-20', '2026-10-21', '2026-12-01', TODAY])
+        for (const qty of ['0.5', '1', '1.5', '2', '2.5', '3', '0.25']) sweep.push([date, qty, sale(v, qty, date)]);
+      const all = (date) => { const u = H.sellAllUnits(v, t, date); return { qty: u == null ? null : u / UNIT, res: u == null ? null : sale(v, u / UNIT, date) }; };
+      const b = Rc.checkPurchase(v, t, { qty: '1', price: '20000', date: '2026-12-01' }, s, { today: TODAY });
+      const b2 = Rc.checkPurchase(v, t, { qty: '5', price: '2000', date: '2025-01-03' }, s, { today: TODAY });
+      // a portfolio that sold the part on the 병합 day and bought more after the 무상증자, saved through the forms (the store keeps the
+      // splits they need): every record deleted in turn
+      const keep = (deck, list, c) => JSON.parse(JSON.stringify(Rc.withRecord({ v: 2, decks: [deck] }, deck.id, list, c.rec, TODAY).decks[0]));
+      let d2 = keep(v, 'sales', Rc.checkSale(v, t, { qty: '0.5', price: '20000', date: '2025-07-09' }, s, { today: TODAY }));
+      d2 = keep(v1(d2, data), 'purchases', Rc.checkPurchase(v1(d2, data), t, { qty: '1', price: '20000', date: '2026-12-01' }, s, { today: TODAY }));
+      const v2 = v1(d2, data);
+      const dels = ['purchases', 'sales'].flatMap((list) => v2[list].map((rec, index) => {
+        const r = Rc.withoutRecord({ v: 2, decks: [v2] }, v2.id, { list, index, rec, entry: null }, TODAY);
+        return [list, index, r.ok ? (St.deckProblem(r.data.decks[0], TODAY) ? 'unreadable' : 'ok') : r.why];
+      }));
+      out = { n: q(v, t), frac: Rc.fracSaleOk(v, t, '2026-12-01'), fracMerge: Rc.fracSaleOk(v, t, '2025-07-09'), sweep,
+              allAfter: all('2026-12-01'), allMerge: all('2025-07-09'),
+              buy: b.ok ? Rc.withRecord(store, v.id, 'purchases', b.rec, TODAY) != null : b.why,
+              buyBefore: b2.ok ? Rc.withRecord(store, v.id, 'purchases', b2.rec, TODAY) != null : b2.why,
+              n2: q(v2, t), stored: (d2.splits || []).map((x) => [x.date, x.r]), dels, line: lines(v, t, data) };
+    """)
+    assert got["n"] == 2.5 and got["frac"] is True and got["fracMerge"] is True
+    assert got["line"][-1] == part("10월 21일", "1")          # 1.5 × 1 = 1.5 → 1 (0.5 는 빼요)
+    res = {(d, qty): r for d, qty, r in got["sweep"]}
+    # the part sale after the 무상증자: refused by the form, on the quantity, with the input line (never taken and then not saved)
+    for d in ("2026-10-21", "2026-12-01", "2026-12-15"):
+        assert res[(d, "0.5")] == {"ok": False, "why": "input", "field": "qty"}, (d, res[(d, "0.5")])
+        assert res[(d, "2.5")] == {"ok": False, "why": "input", "field": "qty"}, (d, res[(d, "2.5")])
+        assert res[(d, "2")] == {"ok": True, "saved": True} and res[(d, "1")] == {"ok": True, "saved": True}
+        assert res[(d, "3")]["why"] == "tooMany"
+    # the same part sale dated on the 병합 (or any day before the 무상증자): saved
+    for d in ("2025-07-09", "2025-07-10", "2026-10-20"):
+        assert res[(d, "0.5")] == {"ok": True, "saved": True}, (d, res[(d, "0.5")])
+        assert res[(d, "1.5")] == {"ok": True, "saved": True} and res[(d, "2")]["why"] == "tooMany"
+    # no path to the storage line: whatever the form takes is saved, and it refuses only with input or tooMany
+    assert all(r["saved"] for r in res.values() if r["ok"]), got["sweep"]
+    assert {r["why"] for r in res.values() if not r["ok"]} <= {"input", "tooMany"}, got["sweep"]
+    # 팔고 빼기: every share held on the date. After the 무상증자 2.5 is refused like the part sale; on the 병합 day 1.5 is saved
+    assert got["allAfter"] == {"qty": 2.5, "res": {"ok": False, "why": "input", "field": "qty"}}
+    assert got["allMerge"] == {"qty": 1.5, "res": {"ok": True, "saved": True}}
+    # 샀어요 after the 무상증자 and before the 병합: taken and saved
+    assert got["buy"] is True and got["buyBefore"] is True
+    # deleting: the purchase that holds the sold part is refused with the below line, the rest delete and read back
+    assert got["n2"] == 3 and sorted(got["stored"]) == [["2025-07-09", 0.1], ["2026-10-21", 2]]   # 1.5 − 0.5 = 1 → 2 · + 1
+    assert got["dels"] == [["purchases", 0, "below"], ["purchases", 1, "ok"], ["sales", 0, "ok"]], got["dels"]

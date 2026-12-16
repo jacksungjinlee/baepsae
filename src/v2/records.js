@@ -256,6 +256,9 @@ export function checkSale(deck, t, input, s, env) {
   // refuse the portfolio): refused here with the same check and the quantity line, as a part on a whole holding is
   if (!usd && !fracSalesOk({ ...next, splits: splitsToStore(next, t) || deck.splits }, t)) return { ok: false, why: "input", field: "qty" };
   if (belowZero({ ...next, splits: splitsToStore(next, t) || deck.splits })) return { ok: false, why: "tooMany", field: "qty" };
+  // #269 round 2: the store's own check, on the portfolio exactly as withRecord would save it (never the storage line for a sale the form took)
+  const no = storeRefusal(deck, "sales", rec, env.today, st.byAmount ? "amount" : "qty");
+  if (no) return no;
   return { ok: true, rec };
 }
 
@@ -279,7 +282,11 @@ export function checkPurchase(deck, t, input, s, env) {
   if (!pos(price)) return { ok: false, why: "noPrice", field: "price" };
   const r = usd ? rateFor(date, env) : { ok: true, fx: null };
   if (!r.ok) return { ok: false, why: "rate", field: "date", rate: r.why };
-  return { ok: true, rec: { id: recordId(), t, date, qty: q, price, ccy: usd ? "USD" : "KRW", ...(usd ? ratePart(r) : {}) } };
+  const rec = { id: recordId(), t, date, qty: q, price, ccy: usd ? "USD" : "KRW", ...(usd ? ratePart(r) : {}) };
+  // #269 round 2: the store's own check, as for a sale (a purchase can leave an earlier part-share sale with no part on its date)
+  const no = storeRefusal(deck, "purchases", rec, env.today, "qty");
+  if (no) return no;
+  return { ok: true, rec };
 }
 
 // A dividend received (after tax, as the brokerage deposit shows it): Korea whole won, US dollars with up to 2 decimals.
@@ -302,6 +309,14 @@ export function checkDiv(deck, t, input, s, env) {
 // -> the new store, or null when the result would not pass store.js (nothing to save; the console says why).
 export function withRecord(data, deckId, kind, rec, today) {
   const deck = data && Array.isArray(data.decks) ? data.decks.find((d) => d && d.id === deckId) : null;
+  const next = deckWith(deck, kind, rec);
+  if (!next) return null;
+  const p = deckProblem(stripView(next), today);
+  if (p) { console.warn("[v2] record not saved: " + problemText(next, p)); return null; }
+  return { ...data, decks: data.decks.map((d) => (d && d.id === deckId ? next : d)) };
+}
+// The portfolio with one record more, as withRecord saves it (before the store's check). -> the deck, or null (nothing to add it to)
+function deckWith(deck, kind, rec) {
   if (!deck || !rec || !["purchases", "sales", "divs"].includes(kind)) return null;
   const t = rec.t;
   const holds = (deck.holdings || []).some((h) => h && h.t === t);
@@ -318,9 +333,24 @@ export function withRecord(data, deckId, kind, rec, today) {
   // 12c: likewise a 주식배당 a record of this stock now lies before (sdiv.js sdivsToStore), so the store counts its new shares
   const sd = sdivsToStore(next, t, splitDateOf);
   if (sd) next.sdivs = sd;
+  return next;
+}
+// #269 round 2 (the 117670 case): the store's own check of a new sale or purchase, run by the form's check before 저장, so a record the
+// form takes is never refused afterwards with the storage line (C.store.unavailable: the wrong reason). The store reads every 무상증자 x r
+// (its stored split) while the screens may count it in whole new shares (sdiv.js bonusSplits), so after a 병합 then a 무상증자 the screen's
+// count can have part of a share where the store's has none (2.5 against 3): a part-share sale dated after the 무상증자 is refused by the
+// store. Never loosened here: the form refuses it itself, with the line already true for that case: the store's part-share refusal of this
+// stock ("a Korean sale is whole shares", store.js saleProblem) becomes why "input" on the quantity (amount for a holding put in by
+// amount), the line the form already gives a part on a whole holding (fracSalesOk above). Anything else, or a portfolio the store refuses
+// already (never one the app loaded), is left as before (null: withRecord refuses it and the sheet keeps its store line); the store finds
+// more sold than held only where the screen's own count says otherwise, so the 가진 수량 line would not be true there.
+// -> { ok: false, why: "input", field } | null
+const STORE_PART = "a Korean sale is whole shares";
+function storeRefusal(deck, kind, rec, today, field) {
+  const next = deckWith(deck, kind, rec);
+  if (!next || deckProblem(stripView(deck), today)) return null;
   const p = deckProblem(stripView(next), today);
-  if (p) { console.warn("[v2] record not saved: " + problemText(next, p)); return null; }
-  return { ...data, decks: data.decks.map((d) => (d && d.id === deckId ? next : d)) };
+  return p && p.t === rec.t && /(^|\.)sales$/.test(p.part) && p.why === STORE_PART ? { ok: false, why: "input", field } : null;
 }
 const stripView = (d) => { if (!d || (!d[VIEW_SPLITS] && !d[VIEW_SDIVS])) return d; const { [VIEW_SPLITS]: _v, [VIEW_SDIVS]: _s, ...rest } = d; return rest; };
 
