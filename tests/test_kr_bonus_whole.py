@@ -20,6 +20,7 @@ Jack (그대로): "Every 무상증자 counts whole new shares, event by event, e
 """
 import json
 import os
+import shutil
 import sys
 
 import pytest
@@ -29,7 +30,16 @@ import test_kr_sdiv_whole as W  # noqa: E402  (같은 Node 꾸러미: sdiv · he
 
 ROOT = W.ROOT
 pytestmark = W.pytestmark
-_cleanup = W._cleanup
+
+
+# 꾸러미는 W 의 것을 같이 써요. 이 파일이 끝나면 폴더를 지우고 W._B 에서도 빼요 (그래야 다음 파일 test_kr_sdiv_whole 이 새로 만들어요:
+# W._cleanup 을 그대로 빌려 쓰면 폴더만 지워지고 경로가 남아 그 파일의 시험이 모두 실패해요)
+@pytest.fixture(scope="module", autouse=True)
+def _cleanup():
+    yield
+    p = W._B.pop("p", None)
+    if p:
+        shutil.rmtree(p, ignore_errors=True)
 
 PART = "{date} 전에 갖고 있던 주식은 무상증자로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요."
 OLD = "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요."
