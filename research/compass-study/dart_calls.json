@@ -1,0 +1,22 @@
+{
+ "total": 3149,
+ "byEndpoint": {
+  "fnlttSinglAcntAll.json": 863,
+  "alotMatter.json": 664,
+  "stockTotqySttus.json": 574,
+  "list.json": 406,
+  "cvbdIsDecsn.json": 201,
+  "bdwtIsDecsn.json": 201,
+  "exbdIsDecsn.json": 201,
+  "detScritsIsuAcmslt.json": 37,
+  "document.xml": 2
+ },
+ "byStatus": {
+  "000": 2238,
+  "013": 905,
+  "EXC-ConnectionError": 2,
+  "EXC-ChunkedEncodingError": 2,
+  "000-zip": 1,
+  "EXC-proxy-reset": 1
+ }
+}
