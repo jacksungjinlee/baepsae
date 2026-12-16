@@ -2685,7 +2685,7 @@ same first-read date): Wikipedia is refusing the runner's requests, or the list'
 the block; a second, independent source for the S&P 500 list is Jack's decision (outside services). A format change needs a code
 fix in `us_tickers` (with a test). Rolling back: a revert PR; the old code ignores `spCarried` and the old gate has no such row.
 
-## When Yahoo's S&P 500 close is blank (S&P 500 종가 빈 칸, since #TBD)
+## When Yahoo's S&P 500 close is blank (S&P 500 종가 빈 칸, since #270)
 
 **What happened.** On 2026-12-16 from about 17:50 to 22:22 KST, Yahoo's ^GSPC daily series had no close for 12-15 (it had it at 06:33
 and again the next morning). `_yf_close` drops a blank row, so five runs set the US date (`usPxDate`, "the last S&P 500 bar") to 12-14,
@@ -2700,7 +2700,9 @@ same request): D = the last finished US trading day (`us_last_complete_day`, the
 that value only, when all of these hold:
 1. the previous publish has D: `data.json` `usPxDate` = D, `macro.json` `idxHist.SP500` last row and `asOf` = D, and both files have the
    same `publishedAt`;
-2. the 5 rows before it agree with Yahoo within 1 cent (`US_IDX_PREV_TOL`; at least 3 days compared, none off);
+2. Yahoo's last ^GSPC bar is the US trading day right before D (by the same table), so Yahoo is blank on D alone, and the 5 rows
+   before D in that publish all agree with Yahoo within 1 cent (`US_IDX_PREV_TOL`; all 5 compared, none off). If Yahoo is blank on more
+   than one day, nothing is reused: reusing D then would publish an S&P 500 history with holes (review of #270);
 3. at least 98% (`US_IDX_PREV_BARS_PCT`) of the requested US tickers have their own finite, positive D bar in the download, counted
    before anything is cut.
 Log: `!! 야후 S&P 500 종가가 비어 있어요 (D) → 직전 발행본의 같은 날 종가 X 를 썼어요 · 그날 봉이 있는 미국 종목 n / N (…% · 98% 이상) ·

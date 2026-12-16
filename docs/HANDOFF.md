@@ -16,15 +16,15 @@ before Wed 12-16 21:00 KST), 17, 18c and 19 (negative-equity PBR line), 20 (주�
 Facts or wording first: 4 (나노 2018), 12 (ETF risk line: take the wrong line off now; answered 12-16 evening with two lines, shipped in #264), 13, 16 (#255: before → after to Jack), 18a/b.
 v17.6 3c (lock `main`) waits for Jack's clicks: the session's GitHub access refused to create the ruleset (2026-12-15).
 
-**Yahoo's blank S&P 500 close (branch `claude/us-index-blank`, 2026-12-17, #TBD; `fetch_data.py`, `already_published.py`, one warning-only
+**Yahoo's blank S&P 500 close (branch `claude/us-index-blank`, 2026-12-17, #270; `fetch_data.py`, `already_published.py`, one warning-only
 gate row in `validate_data.py`, two new test files, RUNBOOK; no screen, wording or source change; live from the first run after the merge):**
 on 12-16 Yahoo's ^GSPC close for 12-15 was blank for hours; `_yf_close` drops a blank row, so five evening runs set the US date to 12-14 and
 were held (「날짜가 뒤로 가요」), and `already_published.py` (which built its US calendar from ^GSPC days with a close) started them as full runs.
 (1) `fetch_us` now downloads the stocks before it sets the US date, and `us_index_prev`: when ^GSPC has no close for D, the last finished
 US trading day (`us_last_complete_day` judged against `data/market_holidays.csv`, so a real US holiday never triggers it and a day the
 table does not cover is never judged), it reuses the previous publish's D close as the D row only if that publish has D (data.json
-`usPxDate` = D, macro.json `idxHist.SP500` last row and `asOf` = D, both files the same `publishedAt`), the 5 rows before it match Yahoo
-within 1 cent (at least 3 compared, none off), and at least 98% of the requested US tickers have their own finite D bar (counted before any
+`usPxDate` = D, macro.json `idxHist.SP500` last row and `asOf` = D, both files the same `publishedAt`), Yahoo's last bar is the trading day right before D (blank on D
+alone) and the 5 rows before it all match Yahoo within 1 cent, and at least 98% of the requested US tickers have their own finite D bar (counted before any
 cut). Then the US date stays D, every US stock keeps its D close, `idxHist.SP500` ends on D (the gate's 「지수 이력」 row still checks
 last row = `usPxDate`), the log says 「!! 야후 S&P 500 종가가 비어 있어요 (D) → 직전 발행본의 같은 날 종가 X 를 썼어요 · 그날 봉이 있는
 미국 종목 n / N …」, data.json `usSrc.idx` records it (only on such a day; a normal day's file is unchanged) and the new row 「S&P 500

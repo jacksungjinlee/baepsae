@@ -14937,13 +14937,14 @@ def us_d1(px, us_px_date):
 # 규칙: 마지막 끝난 미국 거래일 D (us_last_complete_day 이하 · 휴장일 표로 판단 — 진짜 휴장일에는 일어나지 않아요) 의 종가가 야후에 없을 때, 아래가
 # 모두 맞으면 직전 발행본의 D 종가를 ^GSPC 의 D 줄로 써요 (미국 기준일이 D 에 남아요). 새 출처는 없어요 (네이버는 Jack 의 yes 전이라 쓰지 않아요).
 #   ① 직전 발행본이 D 를 발행했어요: data.json usPxDate = D · macro.json idxHist.SP500 의 마지막 줄과 asOf = D · 두 파일의 publishedAt 이 같음
-#   ② 그 앞 거래일 종가가 직전 발행본과 야후에서 1센트 안으로 같아요 (마지막 줄 앞 5줄 중 야후에도 있는 날 3일 이상 · 다른 날 0)
+#   ② 야후의 마지막 봉이 D 바로 앞 거래일이고 (휴장일 표로 판단 · 야후가 여러 날 비면 쓰지 않아요), 직전 발행본의 마지막 줄 앞 5줄이 모두 야후에도
+#      있고 1센트 안으로 같아요 (리뷰 12-17: 3일만 맞춰 보면 여러 날 빈 칸에도 D 를 이어 써 지수 이력에 구멍이 났어요)
 #   ③ 그날 봉이 있는 미국 종목 (요청한 티커 중 · 기준일로 자르기 전 · 유한하고 0 보다 큰 종가) 이 98% 이상
 # 하나라도 아니면 예전 그대로예요 (미국 기준일은 야후의 마지막 봉 · 까닭을 크게 남겨요). D 가 아닌 날 · 발행한 적 없는 날의 종가는 만들지도 이어 쓰지도
 # 않아요. 기록 data.json usSrc.idx (다시 쓴 날만 · 보통 날의 파일은 예전과 같아요) · 관문 'S&P 500 종가 출처' 줄이 경고해요 (실패 없음).
 US_IDX_PREV_BARS_PCT = 98.0        # ③ — 관문 '미국 d1 채움' 의 US_D1_COVER 와 같은 값 (그 값과 따로 둬요: 관문 쪽이 바뀌어도 이 조건은 그대로)
 US_IDX_PREV_CHECK_DAYS = 5         # ② 직전 발행본의 마지막 줄 앞 이만큼의 줄을 야후와 맞춰 봐요
-US_IDX_PREV_CHECK_MIN = 3          # ② 그중 야후에도 있어 맞춰 본 날이 이만큼은 있어야 해요
+US_IDX_PREV_CHECK_MIN = 5          # ② 그중 야후에도 있어 맞춰 본 날이 이만큼은 있어야 해요 (다섯 줄 모두 · 리뷰 12-17 에 3 → 5)
 US_IDX_PREV_TOL = 0.01             # ② 1센트 (직전 발행본은 소수 둘째 자리로 반올림해 실어요)
 
 
@@ -14995,6 +14996,11 @@ def us_index_prev(spx, last_ok, hol, prev, prev_macro, data, syms):
     if last_y is not None and last_y >= day:
         return spx, None, None                  # 보통 날: 야후에 그날 종가가 있어요
     ds, why = day.isoformat(), []
+    before = us_last_session(day - dt.timedelta(days=1), hol)
+    if before is None:
+        why.append("그 앞 미국 거래일을 휴장일 표로 판단할 수 없음")
+    elif last_y != before:
+        why.append(f"야후에 그 앞 거래일 {before} 종가도 없음 (마지막 봉 {last_y})")
     prev = prev if isinstance(prev, dict) else {}
     prev_macro = prev_macro if isinstance(prev_macro, dict) else {}
     if prev.get("usPxDate") != ds:

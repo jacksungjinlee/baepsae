@@ -203,6 +203,32 @@ def test_a_previous_publish_that_does_not_check_out_is_not_used(tmp_path, monkey
     assert any(x.startswith(LINE_NO) and why in x for x in new[2]), new[2]
 
 
+@pytest.mark.parametrize("blank, why", [
+    ((D, dt.date(2026, 12, 14)), "야후에 그 앞 거래일 2026-12-14 종가도 없음 (마지막 봉 2026-12-11)"),
+    ((D, dt.date(2026, 12, 14), dt.date(2026, 12, 11)), "야후에 그 앞 거래일 2026-12-14 종가도 없음 (마지막 봉 2026-12-10)"),
+    ((D, dt.date(2026, 12, 10)), "앞 거래일 종가를 야후와 맞춰 본 날이 4일 (5일보다 적음)"),
+])
+def test_yahoo_blank_on_more_than_the_one_day_behaves_exactly_as_before(tmp_path, monkeypatch, blank, why):
+    """리뷰 12-17 (S1): 야후가 그날과 그 앞 거래일까지 비우거나, 맞춰 볼 앞 다섯 줄 중 하나가 비면 이어 쓰지 않아요 — 이어 쓰면 지수 이력에
+    구멍이 난 채 (12-10, 12-11, 12-15 처럼) 발행돼요. 예전처럼 미국 기준일은 야후의 마지막 봉이고, 까닭을 크게 남겨요."""
+    syms, series = world()
+    prev, pmacro = prev_pair(series, syms)
+    new = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank_spx=blank, tag="a")
+    old = run_us(tmp_path, monkeypatch, series, syms, prev, None, None, blank_spx=blank, tag="b")
+    assert "idx" not in new[1]["usSrc"]
+    assert new[1]["usPxDate"] == old[1]["usPxDate"] != D.isoformat()
+    same_files(new[:2], old[:2])
+    assert any(x.startswith(LINE_NO) and why in x for x in new[2]), new[2]
+
+
+def test_the_session_before_a_table_edge_is_not_judged():
+    """그 앞 거래일을 표로 판단할 수 없으면 (표가 그날부터 시작) 이어 쓰지 않아요."""
+    spx, data_, syms, prev, pmacro = pure_world(D)
+    edge = dict(HOL, start=D)
+    out, rec, line = F.us_index_prev(spx, D, edge, prev, pmacro, data_, syms)
+    assert out is spx and rec is None and "그 앞 미국 거래일을 휴장일 표로 판단할 수 없음" in line
+
+
 def test_one_cent_of_rounding_still_checks_out(tmp_path, monkeypatch):
     syms, series = world()
     prev, pmacro = prev_pair(series, syms)
