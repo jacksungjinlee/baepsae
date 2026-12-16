@@ -66,8 +66,15 @@ all with 2023 left out. Left as they were: 신한알파리츠 and 디앤디플�
 rights issue sits between the two compared years too, so 2024 is not clearly on today's share count) and the four divSt nd pages with the
 same gap (SFA, 티쓰리, TBH글로벌, 포시에스: nd only says the factor could not be derived; SFA's and TBH글로벌's 2023 dividend tables don't add up
 with their share counts). New test `tests/test_div_two_years.py`; `tests/test_say_why_3.py`'s HMM row now expects the new line instead
-of the years line. **Next:** the lead's call on the two REITs' cut verdicts on 후보 고르기 · 매수 계획 (175 → 173 and 139 → 126 straddle
-the rights issue; see the PR), and 탑런토탈솔루션's 「감소」 in the old app (raw 100 → 75; 50 → 75 per today's share), pre-existing.
+of the years line. **The cut check reads the same test (the session lead's decision, Jack's rule that a cut verdict which may exist only
+because the share count changed is wrong):** `divCutPairs` case (b) compares two paying years only when the report's totals show they
+were paid on about the same number of shares (`engine.divPaidShares`, within 15%; without the totals, not compared; a year that paid 0
+needs no count). On the 12-16 data that changes only the two REITs on 후보 고르기, 매수 계획 and the daily check: back to 준비 중 (as on
+`main` before #249), now with #241's 「주식 수가 바뀌어 작년 배당과 비교할 수 없어요.」 (`divNcVsLastYear`: an "nc" pair as reported whose
+shares paid are apart), and no 배당 감소 caution. `tests/test_div_cut_pairs.py` fixtures carry report totals, plus a narrowing test.
+**Next:** 포시에스 and other divSt nd pages whose count really changed (a rule for "nd" pages, for Jack); 후보 고르기 has no line saying
+why 배당 isn't among a REIT's checks (design chat); 탑런토탈솔루션's 「감소」 in the old app (raw 100 → 75; 50 → 75 per today's share),
+pre-existing.
 
 **Owners' profit check (branch `claude/kr-owners-profit-guard`, 2026-12-15, #262; `fetch_data.py` + a warning-only gate row in
 `validate_data.py` + tests + Jack's three lines of 12-16 (E1, E2) in both apps; live from the first DART-on publish after the merge):** corp.json `nio3`
