@@ -20884,7 +20884,7 @@ def kr_sdiv_explained_line(sp_fields, prev=None):
     except Exception as e:
         return f"  !! 주식배당으로 설명된 비율 변경: 세지 못했어요 ({type(e).__name__}: {str(e)[:120]}) — 관문의 '주식 분할 목록 (splits)' 줄이 다시 세요"
     odd = sum(1 for t, d, r in hit if not _gate_simple_ratio(r))
-    return (f"· 주식배당으로 설명된 비율 변경: {len(hit):,}건 — 깨끗한 분수가 아닌 배율 {odd:,}건 · 오늘 새 줄 {sum(1 for t, d, r in hit if (t, d) in new):,}건 "
+    return (f"· 주식배당으로 설명된 비율 변경: {len(hit):,}건 — 깨끗한 분수가 아닌 배율 {odd:,}건 · 오늘 처음 싣는 줄 {sum(1 for t, d, r in hit if (t, d) in new):,}건 "
             "(공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)")
 
 

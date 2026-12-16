@@ -5308,7 +5308,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     (row date = receipt date = its 배당락 = the filing's 배당기준일's T+2 배당락, above) and the ratio (above): Jack's answer F1 of
     2026-12-16, "Yes (Jack's decision: this loosens a publish check). Conditions: the DART 주식배당 filing must match on both the date
     and the ratio; both changes are listed by name under 안전 규칙 변경, with two reviewers; every run logs the count". **The count,
-    every run:** the pipeline logs `· 주식배당으로 설명된 비율 변경: n건 — 깨끗한 분수가 아닌 배율 k건 · 오늘 새 줄 m건 (…)` right after
+    every run:** the pipeline logs `· 주식배당으로 설명된 비율 변경: n건 — 깨끗한 분수가 아닌 배율 k건 · 오늘 처음 싣는 줄 m건 (…)` right after
     the splitBlank line (`kr_sdiv_explained_line`, the gate's own count), and the gate prints the same line and adds
     `주식배당으로 설명된 비율 변경 n건 (…)` to the '주식 분할 목록 (splits)' row's value: n rows whose ratio a matching receipt explains,
     k of them not simple fractions (loosening 1), m new today (loosening 2). Expected: 0 before the first publish with rows, 280 · 177 ·

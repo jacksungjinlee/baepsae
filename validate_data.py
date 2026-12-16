@@ -4290,8 +4290,8 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
               if isinstance(x, list) and len(x) == 3 and isinstance(x[0], str) and isinstance(x[1], str)
               and json_num(x[2]) is not None and same_ratio(sdiv_ok.get((x[0], x[1])), json_num(x[2]))]
     sd_odd, sd_new = sum(1 for t, d, r in sd_hit if not simple_ratio(r)), sum(1 for t, d, r in sd_hit if (t, d) in new_k)
-    sd_text = f"주식배당으로 설명된 비율 변경 {len(sd_hit):,}건 (깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 새 줄 {sd_new:,}건)"
-    print(f"· 주식배당으로 설명된 비율 변경: {len(sd_hit):,}건 — 깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 새 줄 {sd_new:,}건 "
+    sd_text = f"주식배당으로 설명된 비율 변경 {len(sd_hit):,}건 (깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 처음 싣는 줄 {sd_new:,}건)"
+    print(f"· 주식배당으로 설명된 비율 변경: {len(sd_hit):,}건 — 깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 처음 싣는 줄 {sd_new:,}건 "
           "(공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)", flush=True)
     if sp is None:
         had = bool(pdata) and "splits" in pdata

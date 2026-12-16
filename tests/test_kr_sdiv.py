@@ -1300,14 +1300,14 @@ def test_f1_the_gate_logs_the_count_every_run(capsys):
     capsys.readouterr()
     rep = T196.check(cur, prev, final)
     out = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith(LOG_HEAD)]
-    assert out == [LOG_HEAD + "0건 — 깨끗한 분수가 아닌 배율 0건 · 오늘 새 줄 0건 (공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)"], out
-    assert "· 주식배당으로 설명된 비율 변경 0건 (깨끗한 분수가 아닌 배율 0건 · 오늘 새 줄 0건)" in T196.row(rep, SPL)[1]
+    assert out == [LOG_HEAD + "0건 — 깨끗한 분수가 아닌 배율 0건 · 오늘 처음 싣는 줄 0건 (공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)"], out
+    assert "· 주식배당으로 설명된 비율 변경 0건 (깨끗한 분수가 아닌 배율 0건 · 오늘 처음 싣는 줄 0건)" in T196.row(rep, SPL)[1]
     for receipts, row_r, n, verdict in (([sdiv_rc(t)], 1.0644504, 1, "PASS"), ([sdiv_rc(t, dr="2026-03-31")], 1.0644504, 0, "FAIL"),
                                         ([sdiv_rc(t)], 1.06445, 0, "FAIL"), ([], 1.0644504, 0, "FAIL")):
         rep, row = gate(t, receipts, row_r=row_r)
         out = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith(LOG_HEAD)]
-        assert len(out) == 1 and out[0].startswith(LOG_HEAD + f"{n}건 — 깨끗한 분수가 아닌 배율 {n}건 · 오늘 새 줄 {n}건 "), (receipts, out)
-        assert row[3] == verdict and f"주식배당으로 설명된 비율 변경 {n}건 (깨끗한 분수가 아닌 배율 {n}건 · 오늘 새 줄 {n}건)" in row[1], row
+        assert len(out) == 1 and out[0].startswith(LOG_HEAD + f"{n}건 — 깨끗한 분수가 아닌 배율 {n}건 · 오늘 처음 싣는 줄 {n}건 "), (receipts, out)
+        assert row[3] == verdict and f"주식배당으로 설명된 비율 변경 {n}건 (깨끗한 분수가 아닌 배율 {n}건 · 오늘 처음 싣는 줄 {n}건)" in row[1], row
 
 
 def test_f1_the_pipeline_logs_the_same_count_every_run(monkeypatch):
@@ -1315,11 +1315,11 @@ def test_f1_the_pipeline_logs_the_same_count_every_run(monkeypatch):
     · 주식배당이 없으면 0건 · 세다 멈추면 크게."""
     rows, info = run(bundle(SEED))
     line = F.kr_sdiv_explained_line({"splits": rows, "splitsKr": info}, None)
-    assert line == LOG_HEAD + "280건 — 깨끗한 분수가 아닌 배율 177건 · 오늘 새 줄 280건 (공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)", line
+    assert line == LOG_HEAD + "280건 — 깨끗한 분수가 아닌 배율 177건 · 오늘 처음 싣는 줄 280건 (공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)", line
     prev = next_prev(rows, info)
     rows2, info2 = run(bundle(SEED), prev=prev)
-    assert F.kr_sdiv_explained_line({"splits": rows2, "splitsKr": info2}, prev).startswith(LOG_HEAD + "280건 — 깨끗한 분수가 아닌 배율 177건 · 오늘 새 줄 0건 ")
-    assert F.kr_sdiv_explained_line({"splits": [], "splitsKr": {"rows": [], "new": []}}).startswith(LOG_HEAD + "0건 — 깨끗한 분수가 아닌 배율 0건 · 오늘 새 줄 0건 ")
+    assert F.kr_sdiv_explained_line({"splits": rows2, "splitsKr": info2}, prev).startswith(LOG_HEAD + "280건 — 깨끗한 분수가 아닌 배율 177건 · 오늘 처음 싣는 줄 0건 ")
+    assert F.kr_sdiv_explained_line({"splits": [], "splitsKr": {"rows": [], "new": []}}).startswith(LOG_HEAD + "0건 — 깨끗한 분수가 아닌 배율 0건 · 오늘 처음 싣는 줄 0건 ")
     assert F.kr_sdiv_explained_line(None).startswith(LOG_HEAD + "0건 ")
     hurt = copy.deepcopy(info)
     for x in hurt["rows"]:
