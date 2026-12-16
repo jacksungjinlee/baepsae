@@ -2943,8 +2943,17 @@ for `unknown`, for basis `error`, for a day the S&P 500 list was not trusted, an
 in `set`. A file without `set` (before
 #PR) is read as before: the 21 only.
 
-BHP and Rio Tinto have no 업종 group (Yahoo's "Other Industrial Metals & Mining" is not in `data/industry_us.csv`; Jack,
-2026-11-14: keep it that way). EPD, ET and BNS stay out (Jack, 2026-11-14). Unilever's Yahoo "split" of 2025-12-09 (×0.888)
+BHP and Rio Tinto had no 업종 group until #266 (Yahoo's "Other Industrial Metals & Mining" was not in `data/industry_us.csv`;
+Jack, 2026-11-14: keep it that way). Jack's 12-16 answers (H, the 12-16 update's question H4 "map the 5 Yahoo industries 뱁새
+doesn't know yet") map it to `metals` 철강·금속 (iron ore, copper, aluminium miners: the umbrella of 철강 + 비철금속), with "Broadcasting"
+→ `entertainment` (NXST, beside FOX · FOXA · SKYD · DIS · SIRI, which Yahoo files under Entertainment; #266 review S1), "Mortgage
+Finance" → `finance` (RKT; KSIC 649) and SharkNinja (SN) → `appliance` by company in `data/industry_overrides.csv` (Yahoo's
+"Furnishings, Fixtures & Appliances" also holds furniture makers, so that name stays unmapped and the run log names a new company
+there). A company whose group still has fewer than 5 US companies after merging into its parent carries `data.json` `indSmall` (the
+dropped group's id; run log "· 업종 회사가 5곳이 안 되는 미국 회사: n"), and 2.0 shows 「같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지
+않았어요.」 for it, but only when no group under the dropped one was kept in that market, so the whole family has fewer than 5
+(#266 review B1; 3 companies on the 12-15 data: CRH, MLM, VMC). The others (APP · OMC · TTD beside 엔터·콘텐츠, NTES · TTWO beside
+소프트웨어, DOW beside 정밀화학·소재) get no mark and are logged on their own line: "· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 미국 회사: n". EPD, ET and BNS stay out (Jack, 2026-11-14). Unilever's Yahoo "split" of 2025-12-09 (×0.888)
 is a real 8-for-9 share consolidation (shares and ADSs, the ADS stays one share) on the day of the Magnum Ice Cream
 demerger, which Yahoo merged with the demerger adjustment; it is in `SPLIT_OVERRIDES` as 8:9 with its sources (Unilever
 RNS 2025-12-08, the shareholder circular, IRS Form 8937).
