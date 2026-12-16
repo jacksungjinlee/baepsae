@@ -121,9 +121,14 @@ from validate_data import KR_SPLIT_BLANK_REC, KR_SPLIT_BLANK_WHY, KR_SPLIT_BLANK
 # (영수증의 m 은 6자리로 반올림돼요 — 그래서 자기주식 몫의 아래 끝도 관문의 수 · 검사 코드는 따로)
 from validate_data import (KR_BONUS_RC_PX_TOL, KR_BONUS_RC_SHR_TOL, KR_BONUS_RC_TAU_AUTO, KR_BONUS_RC_TAU_FLOOR, KR_BONUS_RC_HOLIDAY_DAYS,
                            KR_BONUS_RC_LIST_SPAN, KR_BONUS_RC_MOVE, KR_BONUS_RC_SMALL_MOVE, KR_BONUS_SMALL_STALE)
-# 2026-12-14 (12c): 주식배당 영수증의 확인 (kr_sdiv_check · kr_sdiv_rc_pass) 도 관문 kr_sdiv_receipt_ok 와 같은 수 · 정확한 배율 스위치 (질문 8b · 켜는 PR claude/kr-sdiv-flip 에서 켜요)
+# 2026-12-14 (12c): 주식배당 영수증의 확인 (kr_sdiv_check · kr_sdiv_rc_pass) 도 관문 kr_sdiv_receipt_ok 와 같은 수 · 정확한 배율 스위치 (질문 8b · 켜는 PR claude/kr-sdiv-switch-on 에서 켜요)
 from validate_data import (KR_SDIV_RC_TIE, KR_SDIV_RC_TAU, KR_SDIV_RC_X_MAX, KR_SDIV_RC_PX_TOL, KR_SDIV_RC_SHR_TOL, KR_SDIV_RC_DD_TOL, KR_SDIV_RC_REC_DAYS,
                            KR_SDIV_RC_LIST_SPAN, KR_SDIV_RC_FILE_BACK, KR_SDIV_EXACT_ON, KR_SDIV_ROWS_ON)
+# 2026-12-16 (Jack 12-16 답 F1 — 공시와 날짜 · 배율이 모두 맞아야 해요): 주식배당 줄의 날짜가 공시의 배당기준일이 말하는 바로 그 배당락 날인지 (T+2 · 휴장일 표) 는
+# 관문의 함수 그대로 불러요 — 같은 표 · 같은 규칙이라 관문이 거절할 줄을 싣지 않아요 (공시에서 찾은 줄은 kr_sdiv_daum_step 이 그 종목의 거래일로도 따로 봐요)
+from validate_data import kr_sdiv_day_ok
+# 같은 날 (Jack F1: "every run logs the count, e.g. "· 주식배당으로 설명된 비율 변경: n건"") — 파이프라인의 로그 줄도 관문과 같은 셈 (kr_sdiv_explained_line)
+from validate_data import kr_sdiv_exact as _gate_kr_sdiv_exact, same_ratio as _gate_same_ratio, simple_ratio as _gate_simple_ratio
 # 2026-11-14 (Q5 리뷰 S1 · S2): 외국 회사 검사의 '맞춰 볼 값이 없음' 스위치와 그 사유 글, S&P 500 목록을 믿을 최소 겹침도 관문 파일에 있어요
 from validate_data import US_FGN_NOCMP, US_FGN_NOCMP_KIND, US_FGN_NOCMP_WHY, US_FGN_NOREC_WHY, US_FGN_NOREC, US_SP500_MIN, US_SP500_MAX
 # 2026-11-24 (#188 리뷰 1차 S1): 최근 분할한 미국 회사 검사의 허용 폭 — #176 의 관문 줄과 같은 함수 · 같은 바닥 (max(1.5, √배율))
@@ -20302,7 +20307,7 @@ def kr_prev_splits(prev):
 #     실행당 KR_SDIV_DART_PER_RUN · 무상증자의 시간 상한 KR_BONUS_DART_MAX_SEC 안) splitsKr.sdiv.dec 에 적어 둬요. 새 주식이 상장되면 (다음 일별 시세 ·
 #     실행당 KR_SDIV_DAUM_MAX) 같은 확인으로 줄 (src doc).
 # 싣는 스위치 KR_SDIV_ROWS_ON 은 관문 파일 (validate_data) 에 있어요 (위에서 불러요 · 관문의 영수증 갈래와 한 값): 2.0 기록 시트의 주식배당 줄 (src/copy/v2.js
-# rec.sdiv · Jack 2026-12-15 답 20) 은 읽는 쪽 #256 에 있어요 — 켜는 PR (claude/kr-sdiv-flip · 질문 8a · 8b) 에서 켜요. 꺼져 있으면 새 확인은 splitsKr.sdiv.held
+# rec.sdiv · Jack 2026-12-15 답 20) 은 읽는 쪽 #256 에 있어요 — 켜는 PR (claude/kr-sdiv-switch-on · 질문 8a · 8b) 에서 켜요. 꺼져 있으면 새 확인은 splitsKr.sdiv.held
 # 'off' · 결정은 그대로 · RUNBOOK '주식배당'.
 KR_SDIV_SEED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "kr_sdiv_seed.csv")
 KR_SDIV_SEED_HEAD = "code,date,record_date,list_date,x,div_shares,issued,base_shares,rcept_no,close,base,shares_before,shares_after"
@@ -20420,6 +20425,8 @@ def kr_sdiv_rc_pass(x):
     tau = 1 - (m - 1) / xx
     if not (KR_SDIV_RC_TAU[0] <= tau <= KR_SDIV_RC_TAU[1]):
         return False
+    if not kr_sdiv_day_ok(dx, dr):              # 2026-12-16 (Jack F1): 배당락 날 = 배당기준일의 T+2 배당락 날 (관문의 함수 그대로)
+        return False
     return abs(px / m - 1) <= min(KR_SDIV_RC_PX_TOL, (m - 1) / 2) and abs(shr / m - 1) <= KR_SDIV_RC_SHR_TOL and abs(dd - 1) <= KR_SDIV_RC_DD_TOL
 
 
@@ -20446,7 +20453,7 @@ def kr_sdiv_check(e, src):
     if kr_sdiv_rc_pass(rec):
         return rec, None
     a, b, l0 = (dt.date.fromisoformat(v) for v in (d, dr, dl))
-    if not (a < b < l0) or (b - a).days > KR_SDIV_RC_REC_DAYS:
+    if not (a < b < l0) or (b - a).days > KR_SDIV_RC_REC_DAYS or not kr_sdiv_day_ok(a, b):
         return None, "date"
     if (l0 - a).days > KR_SDIV_RC_LIST_SPAN or abs(chk["dD"] - 1) > KR_SDIV_RC_DD_TOL:
         return None, "list"
@@ -20858,6 +20865,27 @@ def _kr_sdiv_fields(sdiv, prev_rows, prev_rec, new, skip, client, cmap, today, c
         + (f" · 확인이 맞지 않아 버린 결정 {n['bad']:,}" if n["bad"] else "")
         + (f" · 조회 실패 {len(fail):,} (다음 실행에): " + ", ".join(f"{show(x)} ({x[2]})" for x in fail[:KR_SPLIT_SHOW]) if fail else ""))
     return rows, recs, info, used
+
+
+def kr_sdiv_explained_line(sp_fields, prev=None):
+    """2026-12-16 (Jack 12-16 답 F1, 그대로: "every run logs the count, e.g. "· 주식배당으로 설명된 비율 변경: n건""): 쓰기 앞 (마지막 확인 뒤) splits 의 줄 중
+    배율을 주식배당 공시가 날짜 · 배율 모두 맞게 설명하는 줄의 수 → 로그 한 줄 (실행마다 · 0건이어도). 관문의 '주식 분할 목록 (splits)' 줄과 같은 셈
+    (validate_data.kr_sdiv_exact: 그 줄 하나뿐인 "sdiv" 영수증이 kr_sdiv_receipt_ok 를 지나고 배율이 같아요) · 그중 깨끗한 분수가 아닌 배율 (그 실패 줄이 영수증으로만
+    받아요) · 오늘 새 줄 (빈 숫자 검사가 그 영수증으로 나쁜 새 줄로 세지 않아요). 세다 멈추면 크게 (발행은 관문이 봐요)."""
+    try:
+        sp = sp_fields.get("splits") if isinstance(sp_fields, dict) else None
+        info = sp_fields.get("splitsKr") if isinstance(sp_fields, dict) else None
+        ok = _gate_kr_sdiv_exact({"splitsKr": info} if isinstance(info, dict) else {}, prev if isinstance(prev, dict) else None)
+        new = {(y[0], y[1]) for y in info.get("new") if isinstance(y, list) and len(y) >= 2 and isinstance(y[0], str) and isinstance(y[1], str)} \
+            if isinstance(info, dict) and isinstance(info.get("new"), list) else set()
+        hit = [(x[0], x[1], _kr_rc_num(x[2])) for x in (sp if isinstance(sp, list) else [])
+               if isinstance(x, list) and len(x) == 3 and isinstance(x[0], str) and isinstance(x[1], str)
+               and _gate_same_ratio(ok.get((x[0], x[1])), _kr_rc_num(x[2]))]
+    except Exception as e:
+        return f"  !! 주식배당으로 설명된 비율 변경: 세지 못했어요 ({type(e).__name__}: {str(e)[:120]}) — 관문의 '주식 분할 목록 (splits)' 줄이 다시 세요"
+    odd = sum(1 for t, d, r in hit if not _gate_simple_ratio(r))
+    return (f"· 주식배당으로 설명된 비율 변경: {len(hit):,}건 — 깨끗한 분수가 아닌 배율 {odd:,}건 · 오늘 새 줄 {sum(1 for t, d, r in hit if (t, d) in new):,}건 "
+            "(공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)")
 
 
 def kr_sdiv_unload(s_info, drops):
@@ -25099,6 +25127,7 @@ def main():
         log(f"  !! 분할 검사로 비우는 단계가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — splitBlank err · 관문이 발행을 막아요 (Jack 2026-12-07 답 5 · 남은 숫자는 '비움' 줄)")
     split_blank = kr_split_blank_rec(split_rc, split_last + split_hide, err=split_blank_err)
     log(kr_split_blank_line(split_blank, kr + us + bonds + funds))
+    log(kr_sdiv_explained_line(sp_fields, prev))     # 2026-12-16 (Jack F1): 실행마다 · 관문과 같은 셈
     # 2026-11-27 (Jack, answer 12): 펀드의 PBR 과 그 PBR 로 매긴 가치 점수는 싣지 않아요 — 점수를 매기기 앞에 비워요 (data.json fundPb · 관문 경고 줄)
     fund_pb = fund_book_blank(kr + us + bonds + funds)
     log(fund_book_line(fund_pb, kr + us + bonds + funds))

@@ -21,7 +21,7 @@ import { spSaleOver } from "./spheld.js";
 import { SpDash } from "./fixnote.jsx";
 import {
   stockState, checkSale, checkPurchase, checkDiv, withRecord, withoutRecord, recordsOf, salePreview, soldOutNow, rateEnv, typed, decksFor, recordCcy,
-  closeIsDefault, rateRefusal, fracSaleOk, recordToday, hasTempRate,
+  closeIsDefault, rateRefusal, fracSaleOk, recordToday, hasTempRate, sdivSince,
 } from "./records.js";
 
 const usdText = (v) => "$" + nf(v, 2);
@@ -248,6 +248,10 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
   // the dividend and by-amount forms have no 수량 · 가격: their own line (rec.badAmount), never "날짜·수량·가격을 다시 확인해
   // 주세요" (round-2 review)
   const badLine = kind === "div" || byAmount ? C.rec.badAmount : C.plan.badInput;
+  // 12c (Jack, 2026-12-16, answer F2, his line): a 샀어요 · 팔았어요 dated before a 주식배당 of this stock, its price left blank, is refused (today's
+  // close is on another share basis: records.closeIsDefault); his line asks for the price, in place of badLine. Only then: a blank price before a
+  // split alone, or a refusal for anything else, keeps badLine (records.sdivSince)
+  const sdivPx = why === "noPrice" && kind !== "div" && !byAmount && typed(v.price) == null && sdivSince(deck, t, v.date || day, today) && !!C.rec.sdivPrice;
   return (
     <BottomSheet open title={title} onClose={close} closeLabel={C.app.close} shift={shift}>
       {sample}
@@ -292,7 +296,8 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
         {rateLine && <Note tone="watch" data-ui-v2="rec-no-rate" data-why={rateNo}>{rateLine}</Note>}
         {why === "tooMany" && <Note tone="watch" data-ui-v2="rec-too-many">{C.rec.tooMany}</Note>}
         {why === "tooEarly" && <Note tone="watch" data-ui-v2="rec-too-early">{C.rec.tooEarly}</Note>}
-        {(why === "input" || why === "noPrice") && badLine && <Note tone="watch" data-ui-v2="bad-input">{badLine}</Note>}
+        {(why === "input" || why === "noPrice") && badLine && !sdivPx && <Note tone="watch" data-ui-v2="bad-input">{badLine}</Note>}
+        {sdivPx && <Note tone="watch" data-ui-v2="rec-sdiv-price">{C.rec.sdivPrice}</Note>}
         {fail === true && <Note tone="watch" data-ui-v2="store-fail">{C.store.unavailable}</Note>}
         {fail === "refused" && <Note tone="watch" data-ui-v2="edit-save-fail">{C.edit.saveFail}</Note>}
         <div style={{ marginTop: SPACE(4) }}><Button onClick={submit}>{C.plan.save}</Button></div>

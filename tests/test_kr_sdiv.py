@@ -3,7 +3,7 @@
 
 Jack, 2026-12-13 (그대로): "12a no. 12b yes. 12c yes, after b." — 12c 로 물은 것: "Convert 주식배당 by the exact ratio in the company's filing?"
 #243 은 두 스위치를 꺼서 실었어요 (#243 리뷰 B1). #256 (읽는 쪽) 은 2.0 이 주식배당 줄을 온주로만 세게 했어요 (Jack 2026-12-15 답 20: "Yes. Count whole shares
-only, and keep it off until it's built."). 켜는 PR (claude/kr-sdiv-flip · 범주 2) 이 둘 다 켜요 — test_switches_are_on_after_jacks_yes 만 실리는 값을 봐요. 이 파일의 다른 시험은 스위치를 직접 정해요 (아래 _switches_on · _off_tests_switch_off): 이름이 test_off_ 로 시작하면 둘 다 끄고, 나머지는 둘 다 켜고:
+only, and keep it off until it's built."). 켜는 PR (claude/kr-sdiv-switch-on · 범주 2) 이 둘 다 켜요 — test_switches_are_on_after_jacks_yes 만 실리는 값을 봐요. 이 파일의 다른 시험은 스위치를 직접 정해요 (아래 _switches_on · _off_tests_switch_off): 이름이 test_off_ 로 시작하면 둘 다 끄고, 나머지는 둘 다 켜고:
 - Q1 = 질문 8a (범주 1): 기록 시트의 줄 rec.sdiv — Jack 2026-12-15 답 20 의 줄 「{date} 전에 갖고 있던 주식은 주식배당으로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은
   현금으로 주기 때문에 주식 수에는 넣지 않았어요.」 (12-14 에 물은 「{date} 주식배당으로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」 대신)
   (KR_SDIV_ROWS_ON: 파이프라인이 주식배당 줄을 싣고, 관문 · 다시 보기가 "sdiv" 영수증을 주식배당의 확인으로 봐요).
@@ -82,7 +82,7 @@ def _switches_on(request, monkeypatch):
 @pytest.fixture(autouse=True)
 def _off_tests_switch_off(request, monkeypatch):
     """#256: test_off_ 로 시작하는 시험은 실리는 값에 기대지 않고 둘 다 끄고 봐요 (끈 길이 #243 앞의 main 과 같은지) — 꺼져 실리는 동안은 아무것도 바꾸지 않고,
-    켠 뒤 (claude/kr-sdiv-flip) 에는 나중에 끈 날처럼."""
+    켠 뒤 (claude/kr-sdiv-switch-on) 에는 나중에 끈 날처럼."""
     if request.node.name.startswith("test_off_"):
         for mod in (F, V):
             monkeypatch.setattr(mod, "KR_SDIV_ROWS_ON", False)
@@ -90,7 +90,7 @@ def _off_tests_switch_off(request, monkeypatch):
 
 
 def test_switches_are_on_after_jacks_yes():
-    # #243 은 둘 다 꺼서 실었어요 (리뷰 B1). 켜는 PR (claude/kr-sdiv-flip) 이 둘 다 켜요 — 질문 8a (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 와 8b (관문이
+    # #243 은 둘 다 꺼서 실었어요 (리뷰 B1). 켜는 PR (claude/kr-sdiv-switch-on) 이 둘 다 켜요 — 질문 8a (기록 시트의 주식배당 줄 rec.sdiv — 범주 1) 와 8b (관문이
     # 깨끗하지 않은 주식배당 배율을 그 줄의 영수증으로 받음 — 범주 2) 에 Jack 이 "yes" 라고 한 뒤에만 머지해요 (Jack 2026-12-15 답 20 · 질문 8 은 "8. Covered under
     # 20"), 읽는 쪽 #256 이 실리고 하루 넘게 지난 뒤에 (#256 리뷰 S1). 실린 줄은 2.0 이 사용자 포트폴리오에 저장해요 (lots.js withStoredSdivsChecked · deck.sdivs) —
     # 이 PR 만 되돌리는 것은 괜찮아요 (test_off_rows_published_while_on_stay_counted_after_the_switches_go_off) · 줄이 실린 뒤 읽는 쪽은 되돌리지 않아요 (RUNBOOK '주식배당')
@@ -132,12 +132,16 @@ def test_parser_refuses_what_it_cannot_confirm():
 # ── 2. 영수증의 확인 (파이프라인 · 관문 같은 수 · 코드는 따로) ──────────────────────────────────────────────────────────
 
 def sdiv_rc(t, d="2026-03-26", x=0.0644504, N=10_000_000, treas=0, src="seed", rc="20260310000001", **change):
-    """확인을 지나는 주식배당 영수증 (배당락 d · 기준일 d + 5 · 상장 d + 25 · 시세 = m)."""
+    """확인을 지나는 주식배당 영수증 (배당락 d · 기준일 = d 다음 평일 (T+2 의 배당락 날이 d · 2026-12-16 Jack F1 — 예전 d + 5 는 날짜가 정확히 맞지 않아요) ·
+    상장 d + 25 · 시세 = m)."""
     d0 = dt.date.fromisoformat(d)
+    r0 = d0 + dt.timedelta(days=1)
+    while r0.weekday() >= 5:
+        r0 += dt.timedelta(days=1)
     B = N - treas
     D = round(x * B)
     m = 1 + D / N
-    c = {"rule": "sdiv", "dx": d, "dr": (d0 + dt.timedelta(days=5)).isoformat(), "dl": (d0 + dt.timedelta(days=25)).isoformat(), "x": x,
+    c = {"rule": "sdiv", "dx": d, "dr": r0.isoformat(), "dl": (d0 + dt.timedelta(days=25)).isoformat(), "x": x,
          "D": float(D), "N": float(N), "B": float(B), "m": round(m, 9), "tau": round(1 - (m - 1) / x, 6), "px": round(m, 6), "shr": round(m, 6), "dD": 1.0}
     c.update(change)
     return [t, d, round(1 + x, 9), "sdiv", rc, src, c]
@@ -161,7 +165,8 @@ def test_every_seed_receipt_passes_both_checks():
     ({"shr_off": 1.009}, True), ({"shr_off": 1.011}, False),                         # 상장일 주식 수의 비: m ± 1%
     ({"px_off": 1.009}, True), ({"px_off": 1.012}, False),                           # 배당락 기준가의 비: m ± min(1%, 움직임의 반)
     ({"x": 1.01}, False), ({"treas": 6_000_000}, False),                            # x > 1 · τ > 50%
-    ({"dr": "2026-03-26"}, False), ({"dr": "2026-04-10"}, True), ({"dr": "2026-04-11"}, False),   # 기준일: 배당락 뒤 15일 안
+    ({"dr": "2026-03-26"}, False), ({"dr": "2026-04-10"}, False), ({"dr": "2026-04-11"}, False),  # 기준일: 배당락 뒤 15일 안이어도 그 배당락 날이 아니면 (Jack F1)
+    ({"dr": "2026-03-28"}, True), ({"dr": "2026-03-29"}, True), ({"dr": "2026-03-30"}, False),    # 토 · 일인 기준일 (그 앞 거래일 금 3-27 의 앞 거래일이 3-26) · 월이면 3-27
     ({"dl": "2026-09-02"}, True), ({"dl": "2026-09-03"}, False),                    # 상장: 배당락 뒤 160일 안
     ({"rc": "20251226000001"}, True), ({"rc": "20251225000001"}, False),            # 접수번호의 날: 배당락 앞 90일 ~ 상장일
     ({"rc": "20260421000001"}, False), ({"rc": "2026031000001"}, False),
@@ -1058,7 +1063,7 @@ def test_every_seed_event_shows_its_filings_x_exactly():
 
 @need_node
 def test_off_rows_published_while_on_stay_counted_after_the_switches_go_off(monkeypatch):
-    """#256 리뷰 B1 (되돌리기): 켠 PR (claude/kr-sdiv-flip) 만 되돌리면 — 켜져 있을 때 실린 주식배당 줄 (깨끗한 배율 ×1.05 와 정확한 배율 ×1.0429778) 은
+    """#256 리뷰 B1 (되돌리기): 켠 PR (claude/kr-sdiv-switch-on) 만 되돌리면 — 켜져 있을 때 실린 주식배당 줄 (깨끗한 배율 ×1.05 와 정확한 배율 ×1.0429778) 은
     다음 실행에도 그 영수증과 함께 그대로 실리고 (파이프라인 place 의 'pub'), 관문은 그 줄을 받아요 (깨끗하지 않은 배율은 kr_sdiv_exact 의 이미 실린 줄 길 ·
     splitBlank 은 오늘 새 줄만 봐요), 앱 (읽는 쪽) 은 그대로 온주로 세요 (2016 에 산 셀트리온 100주 → 105 · HLB 24주 → 25). 새 주식배당 줄은 더 싣지 않아요 ('off')."""
     keys = [(CEL, CEL_D), ("028300", "2022-12-28")]
@@ -1144,3 +1149,198 @@ def test_pipeline_rows_to_the_app_share_count():
     assert got["before"] == 105 and got["on"] == 100 and got["wonBefore"] == 19150000
     assert abs(got["avgBefore"] - 19150000 / 105) < 1e-6
     assert got["ild"] == 7 and got["ild20"] == 21                                             # 7 × 0.05 = 0.35 → 0 · 20 × 0.05 = 1
+
+
+# ── 7. Jack 2026-12-16 답 F1: 공시와 날짜 · 배율이 모두 맞아야 · 실행마다 그 수 ─────────────────────────────────────────────────────
+# 그대로: "Yes (Jack's decision: this loosens a publish check). Conditions: the DART 주식배당 filing must match on both the date and the ratio; both changes
+# are listed by name under 안전 규칙 변경, with two reviewers; every run logs the count, e.g. "· 주식배당으로 설명된 비율 변경: n건"."
+# 날짜: 줄의 날짜 = 영수증의 날짜 = 영수증의 배당락 날 dx (예전부터) · 그리고 dx = 공시의 배당기준일 dr 의 T+2 배당락 날 (새로: kr_sdiv_day_ok — 휴장일 표가 덮는 해는
+# 정확히, 덮지 않는 해는 주말 규칙만 · 그 해의 줄은 모두 시드라 아래 달력 시험이 정확히 지켜요). 배율: 줄의 배율 = 영수증의 배율 (1e-9 · 소수 아홉째 자리 반올림)
+# = 1 + 공시의 x (1e-9) · x × B = D (± 1.5주 + D 의 백만분의 1) (예전부터).
+
+# 한국거래소가 닫은 평일 2016 ~ 2025 (코스피 지수 ^KS11 일봉이 없는 평일 · 야후 2015-12 ~ 2026-12-15 에서 · 2026 은 휴장일 표와 같았어요 · 2026-12-16)
+KRX_CLOSED = {
+    2016: "0101 0208 0209 0210 0301 0413 0505 0506 0606 0815 0914 0915 0916 1003 1230",
+    2017: "0127 0130 0301 0501 0503 0505 0509 0606 0815 0922 1002 1003 1004 1005 1006 1009 1220 1225 1229",
+    2018: "0101 0215 0216 0301 0501 0507 0522 0606 0613 0815 0924 0925 0926 1003 1009 1225 1231",
+    2019: "0101 0204 0205 0206 0301 0501 0506 0606 0815 0912 0913 1003 1009 1225 1231",
+    2020: "0101 0124 0127 0415 0430 0501 0505 0817 0930 1001 1002 1009 1225 1231",
+    2021: "0101 0211 0212 0301 0505 0519 0816 0920 0921 0922 1004 1011 1231",
+    2022: "0103 0131 0201 0202 0301 0309 0505 0509 0601 0606 0815 0909 0912 1003 1010 1230",
+    2023: "0123 0124 0301 0501 0505 0529 0606 0815 0928 0929 1002 1003 1009 1225 1229",
+    2024: "0101 0209 0212 0301 0410 0501 0506 0515 0606 0815 0916 0917 0918 1001 1003 1009 1225 1231",
+    2025: "0101 0127 0128 0129 0130 0303 0501 0505 0506 0603 0606 0815 1003 1006 1007 1008 1009 1225 1231",
+}
+
+
+def krx_closed():
+    out = {dt.date(y, int(s[:2]), int(s[2:])) for y, v in KRX_CLOSED.items() for s in v.split()}
+    hol, _end = V.load_holidays()
+    return out | {d for d in hol["KR"] if d.year == 2026}
+
+
+D_ = dt.date.fromisoformat
+
+
+def test_f1_every_seed_row_is_the_exact_exdate_of_its_filing_on_the_krx_calendar():
+    """시드 280줄 (2016 ~ 2026) 모두: 줄의 날짜 = 배당기준일 (휴장이면 그 앞 마지막 거래일) 의 앞 거래일 — 한국거래소의 실제 거래일로 (위 표 · 2026 은 휴장일 표).
+    관문의 규칙 (kr_sdiv_day_ok) 도 그 거래일을 다 알 때 280줄 모두 받고, 한 거래일 앞이나 뒤의 날은 모두 거절해요. 휴장일 표만 쓰는 지금의 관문도 280줄을 받아요."""
+    closed = krx_closed()
+    assert len(closed) == 161 + 17 and all(len(v.split()) >= 13 for v in KRX_CLOSED.values())
+    is_open = lambda d: d.weekday() < 5 and d not in closed          # noqa: E731
+
+    def step(d, k):
+        d += dt.timedelta(days=k)
+        while not is_open(d):
+            d += dt.timedelta(days=k)
+        return d
+    cal = (frozenset(closed), dt.date(2016, 1, 1), dt.date(2026, 12, 31))
+    bad = []
+    for e in SEED:
+        dx, dr = D_(e["d"]), D_(e["rec"][6]["dr"])
+        last = dr if is_open(dr) else step(dr, -1)
+        if step(last, -1) != dx or e["rec"][6]["dx"] != e["d"] or e["rec"][1] != e["d"]:
+            bad.append((e["t"], e["d"], e["rec"][6]["dr"]))
+        if not (V.kr_sdiv_day_ok(dx, dr, cal) and V.kr_sdiv_day_ok(dx, dr)):
+            bad.append((e["t"], e["d"], "rule"))
+        if V.kr_sdiv_day_ok(step(dx, -1), dr, cal) or V.kr_sdiv_day_ok(step(dx, 1), dr, cal):
+            bad.append((e["t"], e["d"], "off by one"))
+    assert len(SEED) == 280 and not bad, bad[:10]
+
+
+@pytest.mark.parametrize("dx, dr, ok", [
+    ("2026-03-26", "2026-03-27", True), ("2026-03-26", "2026-03-28", True), ("2026-03-26", "2026-03-29", True),     # 기준일 금 · 토 · 일
+    ("2026-03-26", "2026-03-30", False), ("2026-03-26", "2026-03-31", False), ("2026-03-26", "2026-03-26", False),  # 월 (배당락 3-27) · 화 · 같은 날
+    ("2026-03-25", "2026-03-27", False), ("2026-03-27", "2026-03-27", False), ("2026-03-28", "2026-03-31", False),  # 하루 이른 · 늦은 날 · 토요일 배당락
+    ("2026-04-29", "2026-05-01", True), ("2026-04-30", "2026-05-01", False),                                        # 기준일이 휴장 (노동절 금)
+    ("2026-04-30", "2026-05-04", True), ("2026-04-30", "2026-05-05", True), ("2026-04-30", "2026-05-06", False),    # 5-01 · 5-05 휴장 사이
+    ("2026-05-05", "2026-05-07", False),                                                                            # 휴장일 배당락
+    ("2026-12-29", "2026-12-31", True), ("2026-12-30", "2026-12-31", False),                                        # 연말 휴장 (12-31)
+    ("2024-12-27", "2024-12-31", True), ("2024-12-28", "2024-12-31", False), ("2024-12-27", "2024-12-28", False),   # 표 밖: 주말 규칙만
+    ("2024-12-27", "2024-12-27", False),
+])
+def test_f1_the_exdate_rule_on_the_holiday_table(dx, dr, ok):
+    assert V.kr_sdiv_day_ok(D_(dx), D_(dr)) is ok
+    rc = sdiv_rc("123450", d=dx, dr=dr, rc=(D_(dx) - dt.timedelta(days=10)).strftime("%Y%m%d") + "000001")
+    assert both(rc) is ok, (dx, dr)                                         # 파이프라인 · 관문 같은 답 (같은 함수)
+
+
+def test_f1_outside_the_table_or_without_it_the_rule_never_refuses_a_right_date(monkeypatch):
+    """표가 덮지 않는 해는 주말만 알아서 틀림없이 말할 수 있는 것만 (배당락이 주말 아님 · 그다음 평일 ≤ 기준일) — 휴장일 때문에 맞는 줄을 거절하지 않아요 (2024-12-26 → 12-31
+    은 받아요: 그 해의 줄은 시드뿐이고 위 달력 시험이 정확히 지켜요). 휴장일 표를 읽지 못하면 2026 도 주말 규칙만 — 더 엄해지지 않아요 (발행이 멈추지 않아요)."""
+    assert V.kr_sdiv_day_ok(D_("2024-12-26"), D_("2024-12-31")) is True
+    assert V.kr_sdiv_day_ok(D_("2024-12-26"), D_("2024-12-27")) is True and V.kr_sdiv_day_ok(D_("2024-12-26"), D_("2024-12-26")) is False
+    for x in (None, "2026-03-26", 5):
+        assert V.kr_sdiv_day_ok(x, D_("2026-03-27")) is False and V.kr_sdiv_day_ok(D_("2026-03-26"), x) is False
+    assert V.kr_sdiv_day_ok(D_("2026-04-30"), D_("2026-05-01"), None) is True          # 주말 규칙만: 5-01 을 모르면 받아요
+    real = V.load_holidays
+    monkeypatch.setattr(V, "_KR_SDIV_CAL", {})
+    monkeypatch.setattr(V, "load_holidays", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("표가 깨졌어요")))
+    assert V.kr_sdiv_cal() is None
+    assert V.kr_sdiv_day_ok(D_("2026-04-30"), D_("2026-05-01")) is True and V.kr_sdiv_day_ok(D_("2026-04-29"), D_("2026-05-01")) is True
+    assert V.kr_sdiv_day_ok(D_("2026-03-28"), D_("2026-03-31")) is False                # 주말 배당락은 표 없이도 거절
+    assert all(both(e["rec"]) for e in SEED)
+    monkeypatch.setattr(V, "load_holidays", real)                                         # 다시 읽으면 표대로
+    monkeypatch.setattr(V, "_KR_SDIV_CAL", {})
+    assert V.kr_sdiv_day_ok(D_("2026-04-30"), D_("2026-05-01")) is False
+
+
+def test_f1_the_gate_refuses_a_row_whose_date_is_not_the_filings_exdate(monkeypatch):
+    """'주식 분할 목록 (splits)' 실패 줄 (느슨하게 한 첫째) 과 빈 숫자 검사 (splitBlank · 둘째) 가 깨끗한 분수가 아닌 주식배당 배율을 받는 것은 영수증의 날짜가 맞을
+    때만: 줄 · 영수증 3-26 · 기준일 3-27 은 받아요 · 기준일이 3-31 (배당락 3-27 의 날) 이거나 줄 · 영수증이 3-25 (기준일 3-27 의 배당락은 3-26) 면 실패."""
+    monkeypatch.setattr(V, "_KR_SDIV_CAL", {})
+    t = kr_code()
+    for d, dr, ok in (("2026-03-26", "2026-03-27", True), ("2026-03-26", "2026-03-31", False), ("2026-03-25", "2026-03-27", False),
+                      ("2026-03-26", "2026-03-30", False)):
+        rc = sdiv_rc(t, d=d, dr=dr)
+        rep, row = gate(t, [rc], d=d)
+        assert (row[3] == "PASS") is ok and (rep.failed is not ok), (d, dr, row, rep.table())
+        if not ok:
+            assert ODD in row[1], row
+        new = {"splitsKr": {"new": [[t, d, rc[2]]], "rows": [rc]}}
+        assert V.kr_split_new_bad(new) == ([] if ok else [f"{t} {d}"]), (d, dr)
+        assert V.kr_sdiv_exact(new) == ({(t, d): rc[2]} if ok else {}), (d, dr)
+    rc = sdiv_rc(t)                                                                              # 영수증 3-26 · 줄 3-27
+    assert V.kr_split_new_bad({"splitsKr": {"new": [[t, "2026-03-27", rc[2]]], "rows": [rc]}}) == [f"{t} 2026-03-27"]
+    rep, row = gate(t, [rc], d="2026-03-27")
+    assert row[3] == "FAIL" and ODD in row[1]
+
+
+def test_f1_the_gate_refuses_a_ratio_that_is_not_the_filings():
+    """배율: 줄 = 영수증 (1e-9 · round(1 + x, 9) 의 반올림만) · 영수증 = 1 + 공시의 x (1e-9) · x × B = D (± 1.5주 + D 의 백만분의 1). 하나라도 어긋나면 두 검사
+    모두 받지 않아요."""
+    t = kr_code()
+    good = sdiv_rc(t)
+    r = good[2]
+    for row_r, ok in ((r, True), (r + 4e-10, True), (r + 3e-9, False), (1.06445, False), (1.0644505, False), (1.064, False)):
+        rep, row = gate(t, [good], row_r=row_r)
+        assert (row[3] == "PASS") is ok, (row_r, row)
+        assert V.kr_split_new_bad({"splitsKr": {"new": [[t, "2026-03-26", row_r]], "rows": [good]}}) == ([] if ok else [f"{t} 2026-03-26"])
+    off_x = copy.deepcopy(good)
+    off_x[6]["x"] = 0.0644514                                                                    # 영수증의 배율 ≠ 1 + 공시의 x
+    off_d = copy.deepcopy(good)
+    off_d[6]["D"] = good[6]["D"] + 5                                                             # x × B ≠ D (5주 · 허용은 1.5주 + D 의 백만분의 1 = 2.1주)
+    ok_d = copy.deepcopy(good)
+    ok_d[6]["D"] = good[6]["D"] + 1                                                              # 1주는 반올림 안
+    assert not both(off_x) and not both(off_d) and both(ok_d)
+    for rc in (off_x, off_d):
+        rep, row = gate(t, [rc])
+        assert row[3] == "FAIL" and ODD in row[1]
+        assert V.kr_split_new_bad({"splitsKr": {"new": [[t, "2026-03-26", r]], "rows": [rc]}}) == [f"{t} 2026-03-26"]
+
+
+LOG_HEAD = "· 주식배당으로 설명된 비율 변경: "
+
+
+def test_f1_the_gate_logs_the_count_every_run(capsys):
+    """관문은 실행마다 (0건이어도) 한 줄을 남기고 같은 수를 '주식 분할 목록 (splits)' 줄의 값에도 적어요: 받은 영수증 하나 → 1건 (깨끗한 분수가 아닌 배율 1 · 오늘 새 줄 1) ·
+    없거나 날짜 · 배율이 어긋나면 0건."""
+    t = kr_code()
+    cur, prev, final = K.gate_pair()
+    capsys.readouterr()
+    rep = T196.check(cur, prev, final)
+    out = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith(LOG_HEAD)]
+    assert out == [LOG_HEAD + "0건 — 깨끗한 분수가 아닌 배율 0건 · 오늘 새 줄 0건 (공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)"], out
+    assert "· 주식배당으로 설명된 비율 변경 0건 (깨끗한 분수가 아닌 배율 0건 · 오늘 새 줄 0건)" in T196.row(rep, SPL)[1]
+    for receipts, row_r, n, verdict in (([sdiv_rc(t)], 1.0644504, 1, "PASS"), ([sdiv_rc(t, dr="2026-03-31")], 1.0644504, 0, "FAIL"),
+                                        ([sdiv_rc(t)], 1.06445, 0, "FAIL"), ([], 1.0644504, 0, "FAIL")):
+        rep, row = gate(t, receipts, row_r=row_r)
+        out = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith(LOG_HEAD)]
+        assert len(out) == 1 and out[0].startswith(LOG_HEAD + f"{n}건 — 깨끗한 분수가 아닌 배율 {n}건 · 오늘 새 줄 {n}건 "), (receipts, out)
+        assert row[3] == verdict and f"주식배당으로 설명된 비율 변경 {n}건 (깨끗한 분수가 아닌 배율 {n}건 · 오늘 새 줄 {n}건)" in row[1], row
+
+
+def test_f1_the_pipeline_logs_the_same_count_every_run(monkeypatch):
+    """파이프라인 (main 이 쓰기 앞에 한 번 · kr_sdiv_explained_line): 시드 280줄을 처음 싣는 날 280건 (깨끗한 분수가 아닌 배율 177 · 오늘 새 줄 280) · 다음 날 280 · 177 · 0
+    · 주식배당이 없으면 0건 · 세다 멈추면 크게."""
+    rows, info = run(bundle(SEED))
+    line = F.kr_sdiv_explained_line({"splits": rows, "splitsKr": info}, None)
+    assert line == LOG_HEAD + "280건 — 깨끗한 분수가 아닌 배율 177건 · 오늘 새 줄 280건 (공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)", line
+    prev = next_prev(rows, info)
+    rows2, info2 = run(bundle(SEED), prev=prev)
+    assert F.kr_sdiv_explained_line({"splits": rows2, "splitsKr": info2}, prev).startswith(LOG_HEAD + "280건 — 깨끗한 분수가 아닌 배율 177건 · 오늘 새 줄 0건 ")
+    assert F.kr_sdiv_explained_line({"splits": [], "splitsKr": {"rows": [], "new": []}}).startswith(LOG_HEAD + "0건 — 깨끗한 분수가 아닌 배율 0건 · 오늘 새 줄 0건 ")
+    assert F.kr_sdiv_explained_line(None).startswith(LOG_HEAD + "0건 ")
+    hurt = copy.deepcopy(info)
+    for x in hurt["rows"]:
+        if x[3] == "sdiv" and (x[0], x[1]) == (CEL, CEL_D):
+            x[6]["dr"] = "2024-12-31"                                                        # 배당락 12-27 의 기준일은 12-30 (12-31 은 휴장) — 표 밖이라 받아요
+            x[6]["dx"] = "2024-12-26"                                                        # 영수증의 배당락이 줄과 달라요 → 그 줄은 빠져요
+    assert F.kr_sdiv_explained_line({"splits": rows, "splitsKr": hurt}, None).startswith(LOG_HEAD + "279건 ")
+    monkeypatch.setattr(F, "_gate_kr_sdiv_exact", lambda *a: 1 / 0)
+    bad = F.kr_sdiv_explained_line({"splits": rows, "splitsKr": info}, None)
+    assert bad.startswith("  !! 주식배당으로 설명된 비율 변경: 세지 못했어요 (ZeroDivisionError") and "관문의 '주식 분할 목록 (splits)' 줄이 다시 세요" in bad
+    import inspect
+    src = inspect.getsource(F.main)
+    assert src.count("log(kr_sdiv_explained_line(sp_fields, prev))") == 1
+    assert src.index("log(kr_split_blank_line(") < src.index("log(kr_sdiv_explained_line(") < src.index("write_json(")
+
+
+def test_f1_a_bonus_on_the_same_day_as_an_sdiv_holds_the_sdiv_for_a_person():
+    """주식배당 + 무상증자 같은 날 (이미 실린 무상증자 줄 · 영수증 bonus): 주식배당 줄은 싣지 않고 사람에게 ('dup') — 한 날 한 종목에 두 사건을 앱이 어느 순서로 셀지
+    정하지 않아요 (같은 날의 분할 줄은 test_same_day_and_in_between_rows_are_held_for_a_person)."""
+    e = SEED_BY[(CEL, CEL_D)]
+    prev = {"splits": [[CEL, CEL_D, 1.5]], "splitsKr": {"rows": [[CEL, CEL_D, 1.5, "bonus", "20241201000001", "fric", {"rule": "bonus", "dx": CEL_D}]]}}
+    rows, info = run(bundle([e]), prev=prev)
+    assert [x[3] for x in info["sdiv"]["held"]] == ["dup"] and not info["sdiv"]["new"]
+    assert [CEL, CEL_D, 1.05] not in rows and F.kr_sdiv_explained_line({"splits": rows, "splitsKr": info}, prev).startswith(LOG_HEAD + "0건 ")

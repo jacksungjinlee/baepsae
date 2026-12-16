@@ -5256,8 +5256,14 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     the first day within 160 days on which Daum's listed shares rise by D ± 3%. **Checks** (`kr_sdiv_check` → `kr_sdiv_rc_pass`,
     the gate's twin `validate_data.kr_sdiv_receipt_ok`, same `KR_SDIV_RC_*` constants): 0 < x ≤ 1; |x·B − D| ≤ 1.5 + 10⁻⁶·D, B ≤ N;
     τ in [−0.00001, 0.5]; the 배당락 base ÷ the day before's close within min(1%, half the move) of m; the listing day's share ratio
-    m ± 1% and its increase D ± 3%; 0 < dr − 배당락 ≤ 15 days; the listing ≤ 160 days after; the receipt dated 90 days before the
-    배당락 to the listing. The receipt is `[code, 배당락, 1+x, "sdiv", rcept_no, "seed"|"doc", {rule, dx, dr, dl, x, D, N, B, m, tau,
+    m ± 1% and its increase D ± 3%; 0 < dr − 배당락 ≤ 15 days, and (Jack's answer F1 of 2026-12-16: the filing must match the row on
+    both the date and the ratio) the 배당락 is exactly dr's 배당락 day under T+2 settlement (`kr_sdiv_day_ok`, one function for both
+    checks: the 배당락 is a trading day and its next trading day n1 ≤ dr < the trading day after n1; trading days are weekdays minus the
+    KR days of `data/market_holidays.csv`; in a year the table does not cover, only the weekend part, which never refuses a right
+    date; the 2016–2025 seed rows are pinned to KRX's real calendar by `test_f1_every_seed_row_is_the_exact_exdate_of_its_filing_on_the_krx_calendar`;
+    if the table cannot be read, the weekend part only, so this check never stops a publish on its own); the listing ≤ 160 days after;
+    the receipt dated 90 days before the 배당락 to the listing. The ratio match is exact: the row's ratio = the receipt's within 10⁻⁹
+    (the 9-decimal rounding of 1 + x), and the receipt's = 1 + the filed x within 10⁻⁹. The receipt is `[code, 배당락, 1+x, "sdiv", rcept_no, "seed"|"doc", {rule, dx, dr, dl, x, D, N, B, m, tau,
     px, shr, dD}]`. **Not a row** (one per (stock, day)): another row of the stock on the same day (`dup`) or between the 배당락 and
     the listing (`near`: multiplied rows would overstate, e.g. 아이윈 2021-12-29 with a 무상증자 the same day); a 우선주 (no listed
     preferred paid one since 2016; 종류주식 ratios are ignored); CJ 2018 (paid in 신형우선주, no 보통주 ratio). **Past events = seed**
@@ -5298,7 +5304,19 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     hold 982, nofile 5, all identical; `splitsKr.sdiv` 1.3 KB). **What the switch-on loosens (category 2):** (1) the splits FAIL row
     accepts a ratio that is not a simple fraction when that (code, date) has exactly one receipt, of kind `sdiv`, passing
     `kr_sdiv_receipt_ok`, with the row's ratio (`kr_sdiv_exact`); (2) splitBlank no longer counts a new row whose `sdiv` receipt passes
-    those checks as a bad new row (`kr_split_receipt_ok` → `kr_split_new_bad`). `kr_sdiv_receipt_ok` checks the receipt's shape and
+    those checks as a bad new row (`kr_split_receipt_ok` → `kr_split_new_bad`). Both only when the receipt matches the row on the date
+    (row date = receipt date = its 배당락 = the filing's 배당기준일's T+2 배당락, above) and the ratio (above): Jack's answer F1 of
+    2026-12-16, "Yes (Jack's decision: this loosens a publish check). Conditions: the DART 주식배당 filing must match on both the date
+    and the ratio; both changes are listed by name under 안전 규칙 변경, with two reviewers; every run logs the count". **The count,
+    every run:** the pipeline logs `· 주식배당으로 설명된 비율 변경: n건 — 깨끗한 분수가 아닌 배율 k건 · 오늘 새 줄 m건 (…)` right after
+    the splitBlank line (`kr_sdiv_explained_line`, the gate's own count), and the gate prints the same line and adds
+    `주식배당으로 설명된 비율 변경 n건 (…)` to the '주식 분할 목록 (splits)' row's value: n rows whose ratio a matching receipt explains,
+    k of them not simple fractions (loosening 1), m new today (loosening 2). Expected: 0 before the first publish with rows, 280 · 177 ·
+    280 on it, 280 · 177 · 0 after (more when new 주식배당 publish). A line `!! 주식배당으로 설명된 비율 변경: 세지 못했어요` means the
+    pipeline's count stopped (the gate counts again). **Holiday table:** the date check reads the KR days of `data/market_holidays.csv`
+    for 2026–2027. A correct edit cannot make a published row fail; a wrong one (a KR holiday missing or added near a 배당기준일) can
+    make that row's receipt fail and stop the publish at '주식 분할 목록 (splits)'; the gate's '휴장일 표' row checks the table against
+    the index's daily bars. `kr_sdiv_receipt_ok` checks the receipt's shape and
     dates, x × B ≈ D (±1.5 shares), r = 1 + x, the treasury share τ = 1 − (m − 1) ÷ x within −0.00001 … 0.5 (a wide window: DI동일 is
     about 27%), and the market (price ±1%, listed shares ±1%, new shares ±3%); it cannot look the receipt number up offline.
     **The switch-on (offline on the 12-11 publication, no DART, no Daum):**
