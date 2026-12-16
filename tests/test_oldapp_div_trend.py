@@ -44,7 +44,6 @@ CONVERTED = {
     "212560": ("네오오토", 200.0, [200.0, 200.0, 150.0], [200.0, 133.33, 100.0], [1.0, 1.5, 1.5], "adj", 1.28, "유지", "증가", [100, 133, 200], "2023·2024"),
     "049520": ("유아이엘", 400.0, [400.0, 400.0, 0.0], [400.0, 266.67, 0.0], [1.0, 1.5, None], "adj", 10.81, "유지", "증가", [0, 267, 400], "2024"),
     "900003": ("adj · 무상증자를 빼고도 줄임 (헥토파이낸셜)", 220.0, [220.0, 350.0, 350.0], [220.0, 233.33, 233.33], [1.0, 1.5, 1.5], "adj", 0.87, "감소", "감소", [233, 233, 220], "2023·2024"),
-    "900018": ("adj · 결산 뒤 병합 (세 해 모두 다시 계산)", 60.0, [60.0, 50.0, 40.0], [120.0, 100.0, 80.0], [0.5, 0.5, 0.5], "adj", 8.43, "증가", "증가", [80, 100, 120], "2023·2024"),
 }
 # main 과 똑같이 그리는 회사: 이름, 칸
 AS_BEFORE = {
@@ -65,9 +64,16 @@ AS_BEFORE = {
     "900021": ("adj · 확인된 수익률 없음 (2.0 배당 탭도 막대가 없어요)", dict(dps=300.0, dps3=[300.0, 600.0, 600.0], dps3a=[300.0, 300.0, 300.0], dpsF=[1.0, 2.0, 2.0], divSt="adj")),
     "900022": ("adj · 0 으로 줄임 (SK증권)", dict(dps=0.0, dps3=[0.0, 1.0, 2.0], dps3a=[0.0, 2.0, 4.0], dpsF=[None, 0.5, 0.5], divSt="adj", dyt=0.0)),
     "900023": ("adj · 배당수익률 30% 넘음 (믿지 않아요)", dict(dps=300.0, dps3=[300.0, 600.0, 600.0], dps3a=[300.0, 300.0, 300.0], dpsF=[1.0, 2.0, 2.0], divSt="adj", dyt=35.0)),
-    # 이번 해만 다시 계산하고 앞 두 해는 0 (알테오젠 등 10곳): 지금 1주 기준으로 그려도 막대 모양 · 이름표가 main 과 같아요
+}
+# 이번 해도 다시 계산한 adj (dpsF[0] ≠ 1: 마지막 사업보고서 뒤에 주식 수가 바뀜, 2026-12-16 발행에서 37곳): main 과 똑같이 그려요 (#265 리뷰 B1).
+# 2.0 은 barsAdj 줄을 이번 해 숫자 밑의 adjNote 와 함께 보이는데, 예전 칸에는 그 숫자가 없어서 줄만 보이면 이번 해가 그대로인 것처럼 읽혀요.
+AFTER_REPORT = {
+    "010120": ("LS ELECTRIC (2026 5:1 분할, 세 해 같은 배율)", dict(dps=3000.0, dps3=[3000.0, 2900.0, 2800.0], dps3a=[600.0, 580.0, 560.0], dpsF=[5.0, 5.0, 5.0], divSt="adj", dyt=0.41)),
+    "262840": ("아이퀘스트 (2026 병합, 2023 은 배율 1)", dict(dps=70.0, dps3=[70.0, 43.0, 100.0], dps3a=[140.0, 86.0, 100.0], dpsF=[0.5, 0.5, 1.0], divSt="adj", dyt=4.76)),
+    "900018": ("adj · 결산 뒤 병합 (세 해 모두 다시 계산)", dict(dps=60.0, dps3=[60.0, 50.0, 40.0], dps3a=[120.0, 100.0, 80.0], dpsF=[0.5, 0.5, 0.5], divSt="adj", dyt=8.43)),
     "900024": ("adj · 이번 해만 다시 계산, 앞 해 0 (알테오젠)", dict(dps=371.0, dps3=[371.0, 0.0, 0.0], dps3a=[285.38, 0.0, 0.0], dpsF=[1.3, None, None], divSt="adj", dyt=0.16)),
 }
+AS_BEFORE.update(AFTER_REPORT)
 _B = {}
 
 
@@ -144,7 +150,8 @@ def run(body):
             "const TAB = (t) => { const html = renderToStaticMarkup(h(CT.DivTab, { load: LOAD, s: S(t) })); const r = K.divKr(S(t), O(t));"
             " const b0 = html.indexOf('data-ui-v2=\"bars\"'), b1 = b0 < 0 ? -1 : html.indexOf('data-ui-v2=', b0 + 10);"
             " const bars = b0 < 0 ? null : [...html.slice(b0, b1 > 0 ? b1 : undefined).matchAll(/data-year=\"(\\d+)\" data-v=\"([^\"]+)\"/g)].map((m) => Number(m[2]));"
-            " const m = /data-ui-v2=\"co-bars-adj\"[^>]*>([^<]*)</.exec(html); return { rule: r.rule, bars, barsAdj: m ? ent(m[1]) : null }; };\n"
+            " const note = (ui) => { const m = new RegExp('data-ui-v2=\"' + ui + '\"[^>]*>([^<]*)<').exec(html); return m ? ent(m[1]) : null; };"
+            " return { rule: r.rule, bars, barsAdj: note('co-bars-adj'), dpsAdj: note('co-dps-adj') }; };\n"
             "let out;\n" + body + "\nconsole.log(JSON.stringify(out));")
     tmp = bundle_dir()
     fd, path = tempfile.mkstemp(suffix=".mjs", dir=tmp)
@@ -173,9 +180,7 @@ def test_split_pages_compare_on_todays_share():
         g = got[t]
         assert g["mainLabel"] == before, (t, nk, g)                       # main 은 사업보고서 숫자로 이 이름표였어요
         assert g["label"] == after, (t, nk, g)
-        assert g["hasConv"], (t, nk, g)                                   # 막대 · 이름표는 지금 1주 기준 숫자로
-        if t != "900018":                                                 # 900018: 세 해 모두 같은 배율이라 막대 모양은 main 과 같아요
-            assert not g["hasMain"], (t, nk)
+        assert g["hasConv"] and not g["hasMain"], (t, nk, g)              # 막대 · 이름표는 지금 1주 기준 숫자로 (main 의 막대가 아니에요)
         assert g["fn"]["d3"] == list(reversed(bars)), (t, g["fn"])
         assert (g["line"], g["lineText"], g["lines"]) == ("barsAdj", BARS_ADJ.format(years=years), 1), (t, g)
     for t in ("058470", "082920", "000670", "194370", "000860", "460940", "217190", "072990", "419120", "415380"):
@@ -191,25 +196,36 @@ def test_everything_else_renders_as_on_main():
               " fn: D.krDivAdjBars(c) }]; }));")
     for t, (nk, _f) in AS_BEFORE.items():
         g = got[t]
-        assert g["hasMain"] and g["lines"] == 0 and g["label"] == g["mainLabel"], (t, nk, g)
-        if t != "900024":
-            assert g["fn"] is None, (t, g["fn"])
+        assert g["hasMain"] and g["lines"] == 0 and g["label"] == g["mainLabel"] and g["fn"] is None, (t, nk, g)
     assert got["336680"]["label"] == "감소" and got["900002"]["label"] == "감소" and got["900011"]["label"] == "감소"   # nc · 진짜 감소 · 0 으로 줄임
     assert got["900022"]["label"] == "감소"                               # adj 라도 이번 해 0 이면 main 그대로 (2.0: 배당이 없어요)
     assert got["900016"]["noData"] and got["900016"]["label"] is None
     assert got["900019"]["label"] == "유지"
-    assert got["900024"]["fn"]["d3"] == [285, 0, 0] and got["900024"]["label"] == "증가"
+    assert got["262840"]["label"] == "증가" and got["010120"]["label"] == "증가"
+
+
+def test_a_share_change_after_the_latest_report_renders_as_on_main():
+    """dpsF[0] ≠ 1: 2.0 은 세 해를 모두 다시 계산하고 barsAdj 줄을 adjNote 와 함께 보여요. 예전 칸은 main 그대로 (사업보고서 숫자, 줄 없음).
+    아이퀘스트는 main 처럼 2023 막대가 가장 높아요 (지금 1주 기준이면 2025): 이미 있던 차이로 Jack 에게 남겨요."""
+    got = run("out = Object.fromEntries(" + json.dumps(list(AFTER_REPORT)) + ".map((t) => { const c = O(t); const v = VIEW(t); const w = TAB(t);"
+              " return [t, { same: v.tile.includes(MAIN_BAND(c)), lines: v.lines, fn: D.krDivAdjBars(c), v2: w }]; }));")
+    for t, (nk, _f) in AFTER_REPORT.items():
+        g = got[t]
+        assert g["same"] and g["lines"] == 0 and g["fn"] is None, (t, nk, g)
+        if t != "900024":                                                 # 앞 해가 0 이면 2.0 도 barsAdj 줄이 없어요
+            assert g["v2"]["barsAdj"] and g["v2"]["dpsAdj"], (t, g["v2"])   # 2.0 은 두 줄을 함께 보여요
 
 
 def test_the_line_and_bars_match_2_0s_company_page():
-    """같은 데이터에서: 줄은 2.0 배당 탭이 barsAdjNote 를 보이는 곳에만 같은 글자로, 지금 1주 기준으로 그린 막대는 2.0 막대와 같은 숫자,
+    """같은 데이터에서: 줄은 2.0 배당 탭이 barsAdjNote 를 보이는 곳에만 같은 글자로 (2.0 이 이번 해 숫자 밑 adjNote 와 함께 보이는 곳은 빼고:
+    위), 지금 1주 기준으로 그린 막대는 2.0 막대와 같은 숫자,
     이름표는 2.0 과 방향이 어긋나지 않아요 (감소면 2.0 도 줄였어요, 증가면 늘렸어요 · N년 연속)."""
     got = run("out = Object.keys(CASES).map((t) => ({ t, old: VIEW(t), v2: TAB(t), fn: D.krDivAdjBars(O(t)) }));")
     shown = 0
     for g in got:
         t, old, v2, fn = g["t"], g["old"], g["v2"], g["fn"]
-        assert old["lineText"] == v2["barsAdj"], (t, old["lineText"], v2)
-        shown += bool(v2["barsAdj"])
+        assert old["lineText"] == (None if v2["dpsAdj"] else v2["barsAdj"]), (t, old["lineText"], v2)
+        shown += bool(old["lineText"])
         if fn is None:
             continue
         assert v2["bars"] is not None and [int(b) for b in v2["bars"]] == [x for x in reversed(fn["d3"]) if x is not None], (t, fn, v2)
