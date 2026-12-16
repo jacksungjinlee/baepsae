@@ -24,9 +24,11 @@ arf = None
 if os.path.exists(os.path.join(STEP0, "dart_ar_filers.csv")):
     arf = pd.read_csv(os.path.join(STEP0, "dart_ar_filers.csv"), dtype=str)
 desc_now = iv[iv.src == "krx_desc"].set_index("code")
+_d = __import__("common").load_desc().set_index("Code")
+desc_now["products"] = _d["Products"].reindex(desc_now.index)
 TODAY_MAIN = set(desc_now[desc_now.market.isin(["KOSPI", "KOSDAQ"])].index)
 TODAY_KONEX = set(desc_now[desc_now.market == "KONEX"].index)
-SPAC_RE = re.compile(r"스팩|기업인수목적|SPAC", re.I)
+SPAC_RE = re.compile(r"(스팩|SPAC)$|스팩\s*제?\d+호|기업인수목적", re.I)
 REIT_RE = re.compile(r"리츠|REIT|부동산투자회사", re.I)
 FINHOLD_RE = re.compile(r"금융지주|금융그룹|신한지주|KB금융|하나금융|우리금융|메리츠금융|한국금융지주|iM금융")
 INFRA_CODES = {"088980": "맥쿼리인프라", "415640": "KB발해인프라"}
@@ -42,8 +44,10 @@ def reason_group(reason):
     r = str(reason or "")
     if not r or r == "nan":
         return "unknown"
-    if "스팩" in r and "합병" in r:
-        return "merger"
+    if "파산" in r or "감사" in r:
+        return "failure_or_forced"
+    if r.startswith("해산"):          # dissolution without bankruptcy: in this list these are companies merged away
+        return "merger_or_takeover"
     if MERGER_RE.search(r):
         return "merger_or_takeover"
     if VOL_RE.search(r) and "미제출" not in r:
@@ -60,14 +64,54 @@ def ksic(code):
     return "", corp or "", ""
 
 
-def financial(code, name, k):
-    """KSIC 64/65/66 (finance, insurance, finance services). 64992 / 649 (지주회사 · 기타 금융업) count only for financial
-    holding companies (by name): the other holding companies have ordinary statements."""
+VC_RE = re.compile(r"인베스트|벤처|파트너스|창업투자|창투|기술투자|아이비투자|캐피탈")
+HOLD_RE = re.compile(r"지주|자회사")
+PRODUCTS = dict(zip(desc_now.index, desc_now.get("products", pd.Series(dtype=str)))) if "products" in desc_now else {}
+
+
+def financial(code, names, k):
+    """KSIC section K: 64 (finance), 65 (insurance), 66 (finance services). Inside 64992 (지주회사) and the wider
+    649 / 6499 / 64999 / 6491 / 64991 (기타 금융업) only financial holding companies and venture-capital / private-equity
+    firms count; the other holding companies are ordinary groups with ordinary statements and stay in."""
     if not k or k[:2] not in ("64", "65", "66"):
         return False
-    if k.startswith("64992") or k == "649":
-        return bool(FINHOLD_RE.search(name))
+    if k.startswith("6499") or k in ("649", "6491", "64991"):
+        if FINHOLD_RE.search(names):
+            return True
+        if HOLD_RE.search(str(PRODUCTS.get(code, ""))):
+            return False
+        return bool(VC_RE.search(names))
     return True
+
+
+def spac_until(code, frm, est):
+    """A company that is listed today under its own name but was a SPAC when it listed (the SPAC survived the
+    merger and took the target's name and business). Signature: founded 50 to 450 days before listing (a SPAC is
+    founded a few months before its IPO; spin-offs list within about 45 days) and either a flat price over its first
+    20 Naver bars (range at most 10%, median daily move at most 0.5%) or a trading halt of 20 or more bars within
+    3 years of listing. Returns the day trading resumed after the first such halt (the merger), '' if it was not
+    SPAC-born, or 'unknown' if SPAC-born with no halt found."""
+    if code not in nav.index or not est or len(est) != 8 or not frm:
+        return ""
+    gap = (pd.Timestamp(frm) - pd.Timestamp(f"{est[:4]}-{est[4:6]}-{est[6:]}")).days
+    if not (50 <= gap <= 450):
+        return ""
+    r = nav.loc[code]
+    covered = str(r["first"]) <= (pd.Timestamp(frm) + pd.Timedelta(days=7)).strftime("%Y%m%d")
+    try:
+        flat = covered and float(r["flat20"]) <= 1.10 and float(r["medchg20_pct"]) <= 0.5
+    except (TypeError, ValueError):
+        flat = False
+    halts = [h.split(":") for h in str(r.get("halts") or "").split(";") if ":" in h]
+    lim = (pd.Timestamp(frm) + pd.Timedelta(days=3 * 365 + 60)).strftime("%Y%m%d")
+    long_halts = [h for h in halts if h[0] >= frm.replace("-", "") and h[0] <= lim and
+                  len(pd.bdate_range(h[0], h[1])) >= 20]
+    if not (flat or long_halts):
+        return ""
+    if not long_halts:
+        return "unknown"
+    end = pd.Timestamp(long_halts[0][1]) + pd.Timedelta(days=1)
+    return end.strftime("%Y-%m-%d")
 
 
 def nbar(code, D):
@@ -105,7 +149,7 @@ for D in DATES:
         if r.code in seen or not nbar(r.code, D):
             continue
         seen.add(r.code)
-        mt = "KOSDAQ (moved to KOSPI later; inferred)" if r.market == "KOSPI" else "KONEX or earlier form (inferred)"
+        mt = "KOSDAQ (moved to KOSPI later; inferred)" if r.market == "KOSPI" else "KONEX (moved to KOSDAQ later; inferred)"
         rows.append(dict(start_date=D, stock_code=r.code, name=r.name, market_then=mt, market_basis="naver_bar+krx_later",
                          listed_then="Y", listed_from="", delisted_on=r.to or "", delist_reason=r.reason or "",
                          secu=r.secu, kind=r.kind, industry_krx=r.industry_krx, later_listing=f"{r.market} {r.frm}"))
@@ -124,6 +168,14 @@ for x in U.to_dict("records"):
     code, name, D = x["stock_code"], str(x.get("name") or ""), x["start_date"]
     k, corp, est = ksic(code)
     x["corp_code"], x["ksic"], x["est_dt"] = corp, k, est
+    dname = str(comp.at[corp, "corp_name"]) if corp in comp.index else ""
+    lf = str(x.get("listed_from") or "")
+    # a SPAC must merge within 3 years of listing, so only listings in the 3 years before D can still be SPACs at D
+    recent = bool(lf) and (pd.Timestamp(D) - pd.Timestamp(lf)).days <= 3 * 365 + 60
+    su = spac_until(code, lf, est) if x["listed_then"] == "Y" and recent else ""
+    x["spac_born_until"] = su
+    if su and su != "unknown" and D >= su:
+        x["note"] = f"listed as a SPAC; merged, trading resumed {su}"
     f, l, n = traded_span(code)
     x["naver_first"], x["naver_last"], x["traded_on_date"] = f or "", l or "", {True: "Y", False: "N", None: ""}[nbar(code, D)]
     x["still_listed_today"] = "Y" if code in TODAY_MAIN else ("KONEX" if code in TODAY_KONEX else "N")
@@ -138,13 +190,17 @@ for x in U.to_dict("records"):
         ex = "우선주"
     elif code.startswith("9") or x.get("secu") in ("외국주권", "주식예탁증권"):
         ex = "foreign"
-    elif SPAC_RE.search(name):
+    elif SPAC_RE.search(name) or SPAC_RE.search(dname):
         ex = "SPAC"
     elif x.get("secu") in ("투자회사", "선박투자회사") or code in FUND_CODES:
         ex = "ETF/fund"
-    elif x.get("secu") in ("부동산투자회사", "인프라투융자회사") or REIT_RE.search(name) or code in INFRA_CODES:
+    elif (x.get("secu") in ("부동산투자회사", "인프라투융자회사") or code in INFRA_CODES or name.endswith("리츠") or
+          dname.endswith("부동산투자회사") or (REIT_RE.search(name + " " + dname) and k[:2] == "68")):
         ex = "REIT/infra"
-    elif financial(code, name, k):
+    elif su and (su == "unknown" or D < su):
+        ex = "SPAC"
+        x["note"] = f"SPAC at this date (listed as a SPAC, merged later; trading resumed {su})"
+    elif financial(code, name + " " + dname, k):
         ex = "financial"
     x["excluded"] = ex
     x["in_universe"] = "Y" if not ex and mt.split(" ")[0] in ("KOSPI", "KOSDAQ") else "N"
@@ -152,7 +208,8 @@ for x in U.to_dict("records"):
 U = pd.DataFrame(out)
 cols = ["start_date", "stock_code", "corp_code", "name", "market_then", "market_basis", "listed_then", "listed_from",
         "later_listing", "still_listed_today", "delisted_on", "delist_reason", "delist_group", "excluded", "in_universe",
-        "ksic", "industry_krx", "est_dt", "secu", "kind", "traded_on_date", "naver_first", "naver_last", "filed_ar_by_date"]
+        "ksic", "industry_krx", "est_dt", "spac_born_until", "secu", "kind", "traded_on_date", "naver_first", "naver_last",
+        "filed_ar_by_date", "note"]
 for c in cols:
     if c not in U.columns:
         U[c] = ""
@@ -163,16 +220,16 @@ U.to_csv(os.path.join(STEP0, "universe.csv"), index=False)
 cnt = []
 for D in DATES:
     u = U[U.start_date == D]
-    m = u[(u.listed_then == "Y") & u.market_then.str.match(r"^(KOSPI|KOSDAQ)")]
+    m = u[(u.listed_then == "Y") & u.market_then.str.match(r"^(KOSPI|KOSDAQ)") & (u.excluded != "우선주")]
     uni = u[u.in_universe == "Y"]
-    row = {"start_date": D, "listed_kospi_kosdaq_all_securities": len(m),
+    row = {"start_date": D, "listed_kospi_kosdaq_excl_preferred": len(m),
            "in_universe": len(uni), "universe_kospi": int((uni.market_then == "KOSPI").sum()),
            "universe_kosdaq": int(uni.market_then.str.startswith("KOSDAQ").sum()),
            "universe_no_longer_listed": int((uni.still_listed_today != "Y").sum())}
     row["universe_no_longer_listed_pct"] = round(100 * row["universe_no_longer_listed"] / max(1, len(uni)), 1)
-    for g in ("merger_or_takeover", "merger", "failure_or_forced", "voluntary", "other", "unknown"):
+    for g in ("merger_or_takeover", "failure_or_forced", "voluntary", "other", "unknown"):
         row[f"gone_{g}"] = int(((uni.still_listed_today != "Y") & (uni.delist_group == g)).sum())
-    for e in ("우선주", "SPAC", "ETF/fund", "REIT/infra", "foreign", "financial"):
+    for e in ("SPAC", "ETF/fund", "REIT/infra", "foreign", "financial"):
         row[f"excl_{e}"] = int((m.excluded == e).sum())
     row["konex_listed"] = int(((u.listed_then == "Y") & u.market_then.str.startswith("KONEX")).sum())
     row["movers_inferred"] = int(u.market_basis.eq("naver_bar+krx_later").sum())

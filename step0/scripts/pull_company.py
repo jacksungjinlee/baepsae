@@ -8,8 +8,7 @@ cand = pd.read_csv(os.path.join(STEP0, "work_candidates.csv"), dtype=str)
 cand = cand[cand.corp_code.notna() & ~cand.kind.fillna("").str.contains("우선|종류")]
 codes = sorted(set(cand.corp_code))
 OUT = os.path.join(STEP0, "dart_company.csv")
-FIELDS = ["corp_code", "status", "corp_name", "stock_code", "stock_name", "corp_cls", "induty_code", "est_dt", "acc_mt",
-          "jurir_no"]
+FIELDS = ["corp_code", "status", "corp_name", "stock_code", "stock_name", "corp_cls", "induty_code", "est_dt", "acc_mt"]
 d = Dart()
 rows, stopped = [], None
 

@@ -1,0 +1,8 @@
+start_date,listed_kospi_kosdaq_excl_preferred,in_universe,universe_kospi,universe_kosdaq,universe_no_longer_listed,universe_no_longer_listed_pct,gone_merger_or_takeover,gone_failure_or_forced,gone_voluntary,gone_other,gone_unknown,excl_SPAC,excl_ETF/fund,excl_REIT/infra,excl_foreign,excl_financial,konex_listed,movers_inferred,dart_filer_unplaced,universe_no_ar_by_date,universe_no_bar_on_date
+2017-04-03,1993,1831,691,1140,210,11.5,61,143,6,0,0,46,25,5,20,66,134,47,136,33,0
+2018-04-02,2045,1908,709,1199,207,10.8,61,140,6,0,0,34,12,5,20,66,142,41,134,29,0
+2019-04-01,2122,1973,722,1251,195,9.9,56,134,5,0,0,41,12,7,20,69,142,38,131,31,0
+2020-04-01,2211,2046,729,1317,186,9.1,51,130,5,0,0,53,12,8,21,71,138,32,131,44,0
+2021-04-01,2299,2131,733,1398,170,8.0,47,117,6,0,0,51,7,14,24,72,129,23,140,37,0
+2022-04-01,2374,2200,742,1458,139,6.3,36,97,6,0,0,49,6,20,23,76,118,11,147,42,0
+2023-04-03,2456,2260,748,1512,118,5.2,32,82,4,0,0,71,4,23,22,76,121,6,152,30,0
