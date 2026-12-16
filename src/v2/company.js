@@ -8,7 +8,7 @@
 // Units: corp.json op / ni / rev are 억원; KR prices are 원; US prices are $ (data.json units).
 import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
   krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand,
-  divShareChanged, divNcYear, isPreferred, noTradeOf, BETA_SE_MAX } from "./engine.js";
+  divShareChanged, divNcYear, divTwoYears, isPreferred, noTradeOf, BETA_SE_MAX } from "./engine.js";
 import { noStmtFor, stmtNotWonFor, unitHeldFor } from "./fix.js";
 import { fcurBlankOf, pbrZeroOf, fgnBlank } from "./fcur.js";
 import { STALE_DAYS } from "../data.js";
@@ -119,7 +119,8 @@ export function valueTile(s, group) {
 //   on:  the trend rules below; a yield with no earlier year to compare -> noPrev (작년과 비교할 기록이 없어요).
 // v19.1b: that history now exists (dps3a, PR #50). With such a file (engine.exactData) divKr reads it: the trend is on for
 // every comparable stock (engine.krDivHistory: divSt same · adj · zero) and off (pays · none · na, as above) for nc · nd,
-// whatever the switch says. The switch stays for files published before v19.1b.
+// whatever the switch says (one exception since 2026-12-16, #249: engine.divTwoYears, divKrExact below). The switch stays for
+// files published before v19.1b.
 export { KR_DIV_TREND };
 
 // KR yield on today's price and the interim split guard (Jack, 2026-11-05): engine.js krYieldToday · splitGuarded ·
@@ -205,7 +206,8 @@ export function divKr(s, co, trend = KR_DIV_TREND) {
 // (dpsOk), the yield with a report year as before.
 //   dps missing -> na · dps 0 -> none · a payer: not comparable (divSt nc · nd, or no dps3a) -> pays (배당을 줘요), never
 //   a trend · comparable -> the trend rules on whole won (cut · streak · raised · steady), noPrev when last year is blank
-//   and a yield is shown (else na).
+//   and a yield is shown (else na). One exception to "never a trend" (Jack, 2026-12-16 evening, #249): an nc payer whose only
+//   unreadable year is the year two back (engine.divTwoYears) gets the trend rules on its last two years, with leftOut = that year.
 function divKrExact(s, co) {
   const fy = num(s && s.fy) ?? (co ? num(co.fy) : null);
   const st = krDivState(s, co);
@@ -226,11 +228,16 @@ function divKrExact(s, co) {
   // change (that year's dpsF is not 1), oldest first, for the note under the bars. Only years that have a bar.
   const F = (s && Array.isArray(s.dpsF) ? s.dpsF : co && Array.isArray(co.dpsF) ? co.dpsF : null) || [];
   const adjYearsOf = (d3) => (fy == null ? [] : [2, 1].filter((i) => d3[i] != null && num(F[i]) != null && num(F[i]) !== 1).map((i) => fy - i));
-  const d3 = krDivHistory(s, co);                          // whole won
+  // Jack's decision of 2026-12-16 evening (#249): a payer whose share count changed, where only the year two back could not be put
+  // on today's share count (engine.divTwoYears), is compared on its last two years like any other stock, with a shown yield and
+  // amount and a report year only (the 배당 tab draws them as two bars with co.div.twoYears, which names leftOut, the year left out).
+  const hist = krDivHistory(s, co);                        // whole won
+  const two = !hist && fy != null && yieldPct != null && st.now != null ? divTwoYears(s, co) : null;
+  const d3 = hist || two;
   if (!d3 || !(d3[0] > 0)) return { rule: "pays", ...view };
   const cur = d3[0], prev = d3[1];
   if (prev == null) return { rule: yieldPct != null ? "noPrev" : "na", ...view, ...(yieldPct != null ? {} : { dps: null, dpsOk: false }) };
-  const base = { ...view, d3, adjYears: adjYearsOf(d3) };
+  const base = { ...view, d3, adjYears: adjYearsOf(d3), ...(two ? { leftOut: fy - 2 } : {}) };
   if (cur < prev) return { rule: "cut", ...base };
   const n = dividendStreak(d3);
   if (n >= 2) return { rule: "streak", n, ...base };
