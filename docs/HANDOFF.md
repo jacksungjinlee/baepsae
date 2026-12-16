@@ -37,6 +37,48 @@ out) is no.**
 
 **US groups dropped for size get a mark (Jack's 12-16 answers, H: "Pipeline mark for the 9 dropped US groups: yes"; branch `claude/us-small-groups`, 2026-12-16; pipeline (`fetch_data.assign_industries` · `ind_small_lines`, `data/industry_us.csv`, `data/industry_overrides.csv`) + `src/v2` + tests + docs; no new words, no gate change; live from the first publish after the merge):** `assign_industries` drops a group with fewer than 5 companies in its market (after merging it into its parent); each company of such a group now carries data.json `indSmall` = that group's id, but only when no group under the dropped one was kept in that market, so the whole family has fewer than 5 (review B1, Jack's 12-16 "Use each one only where it is true": DOW, merged into 화학·소재 and dropped while 정밀화학·소재 keeps 12 US chemical companies, would otherwise read 「같은 업종 회사가 5곳이 안 돼 …」, which is false). Never with `ind`, never on a 우선주, ETF or fund; cleared on every run. The run logs "· 업종 회사가 5곳이 안 되는 미국 회사: n (…)" and the same for 국내 (0 today), and on a line of its own the companies left unmarked for that reason, with the kept groups ("· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 미국 회사: n"). 2.0 reads the mark through company.js `smallGroupOf` (only when the data agrees: no listing keeps that group, fewer than 5 listings carry it; otherwise no line and one console warning) and shows Jack's existing row-48 line `co.fit.indFew` in the 8-card sheet (same place as for Korean companies) and #261's map line `co.map.few` on 가치 자세히 (`roePbrMapFewSmall`). Mapping (only where they belong): Yahoo "Other Industrial Metals & Mining" → metals 철강·금속 (BHP, RIO), "Broadcasting" → entertainment 엔터·콘텐츠 (NXST, beside FOX · FOXA · SKYD · DIS · SIRI; review S1), "Mortgage Finance" → finance (RKT; KSIC 649), and SharkNinja SN → appliance by company (`industry_overrides.csv`; Yahoo's "Furnishings, Fixtures & Appliances" also holds furniture makers, so the industry name stays unmapped and a new company there is logged). Offline replay of the step on the 12-15 publish (the replay with `main`'s tables reproduces every live US group): marked 3 (CRH · MLM · VMC, 시멘트·유리·건자재), each page gains both lines; left unmarked and unchanged 6 (APP · OMC · TTD beside 엔터·콘텐츠 14, NTES · TTWO beside 소프트웨어 66 · IT 서비스 13 · 인터넷 8, DOW beside 정밀화학·소재 12); BHP · RIO (metals 5 → 7), NXST (entertainment 13 → 14), RKT (finance 39 → 40), SN (hardware 11 → 12; US 가전 has under 5 and merges into it) gain 업종 rankings and a map; RKT, now a financial company (engine.isFin), shows 「금융회사는 해당 없음」 on 재무 안정 like the other 기타 금융 companies; knock-on: FCX · NEM · NUE · RGLD · STLD get a map instead of the too-few line, ANET · LOGI · P · SMCI · SONY get a map where they had none (5 of the 10 "one extreme peer" pages of 12-16 H), NWS's 가치 verdict moves 비슷 → 싼 편 (NXST raises the 엔터·콘텐츠 PBR median 2.19 → 2.32), the members of metals, entertainment, finance and hardware see their 업종 percentiles move by a few points, and 36 other US pages' market-wide 재무 안정 rank moves by 1 point (RKT leaves that pool). FISV (no Yahoo industry) has no mark and no line. Gate on the replayed copy: only "미국 업종 그룹 채움" moves; every group still ≥ 5. **Before the merge:** Jack's yes that BHP and RIO join 철강·금속: on 11-14 he answered "BHP/RIO without an 업종 group" (RUNBOOK, PR #126), and the 12-16 question H4 ("Also map the 5 Yahoo industries 뱁새 doesn't know yet") did not remind him of it. If he says keep them out, take the `Other Industrial Metals & Mining` row out of `data/industry_us.csv` with its test rows and these docs: BHP and RIO then keep no group, no mark and no line (as FISV), metals stays at 5 and FCX · NEM · NUE · RGLD · STLD keep #261's too-few line. **Next:** after the merge, the first publish's log lines (미국 3 marked · 6 unmarked; 국내 0 · 0) and data.json `indSmall` on CRH, MLM and VMC only, then on the live site: CRH (기준 카드 8개 모두 보기 → the line; 가치 자세히 → the map line), DOW and APP (neither, as today), BHP and NXST (업종 안에서 switch and a map), FISV (neither).
 
+**Owners' profit check (branch `claude/kr-owners-profit-guard`, 2026-12-15, #262; `fetch_data.py` + a warning-only gate row in
+`validate_data.py` + tests + Jack's three lines of 12-16 (E1, E2) in both apps; live from the first DART-on publish after the merge):** corp.json `nio3`
+(지배주주 순이익 [fy, fy−1, fy−2], 억원) was copied from the 사업보고서's income statement with no check, and two pages were wrong without
+saying so. 블랙야크아이앤씨 478560: its 2025 filing swapped the owners' and minority rows (owners 0.9 · 0.0 · 0.0억, minority −57.3 · 69.8 ·
+62.1억, basic EPS −299 · 355 · 327원), so the page showed ROE 0.2% (really about −15%), PER 5.5 on an owners' TTM of 156.2억 (really about
+98억) and a 지금 가격이 가정하는 것 sentence worked from a 0.9억 profit. HEM파마 376270: the 2023 owners' cell is 0 (whole −116.7억, EPS
+−1,938원). Now `parse_dart_list` also keeps, per year of the same report, the minority profit and the company's basic EPS (`nioEv`: the
+coded EPS row, else one uncoded row named 기본…주당…이익/손익/손실, which is where 478560's is), and `nio_guard` (after `blank_non_won`,
+before EPS, ROE and corp.json) checks each year: owners + minority = whole within 0.2억, and the owners' figure has the EPS sign when EPS ×
+today's shares is at least 1억 (on the loss side after that year's owners' hybrid payouts; skipped when they are unknown). A failing year's
+owners' figure is blanked, never set to 0 or derived, because the check alone cannot tell which row is wrong (in 478560's swap the minority
+row is wrong too). This year blanked: EPS/PER on the whole company's profit (`epsIn.b` "t", new `how` "chk", so the approved '지배주주 몫
+순이익을 따로 공시하지 않아' line, which is for `how` "total" only, does not show: it would not be true), ROE whole ÷ whole, and corp.json
+`nioChk` lists the blanked years; data.json `nioChk` keeps the run's counts. Must-have stocks keep this year's figure (blanking it would stop
+the publish; a warning instead). A company on separate statements (`fs` OFS) is not blanked: its owners' figure is its whole profit, so
+blanking changes nothing it shows; it is listed in data.json `nioChk.noBlank` with a loud log line and a gate warning. More than 25 hits
+that are new against the last publish's record (`nioChk.hy`; all hits when there is no record; after a capped run only what it blanked)
+blank nothing, and the gate row 「지배주주 순이익 검사 (nioChk · 경고만)」 warns (new hits by name, old ones as a count, every
+not-blanked case), never fails. Companies without an integer `fy` are skipped and logged. Entries cached before this read have no evidence, so this year's coded EPS (`epsRep`) is the only check until they are
+read again: the suspect consolidated statements (owners 0.0 with a whole figure, or opposite signs; 88 on the 12-15 data, one of them on
+separate statements, so at most 87) once in the first DART-on run (tag `nio1`, inside `DART_REDO_PER_RUN`), the rest through the 90-day
+revalidation (about 300 a run), which reaches the statements cached around 2026-11-08 only from about February 2027 (or with the March 2027
+사업보고서). DART checks of 38 statements (30 calls) also found
+JW신약 067290 2023 (owners 14.0억 + minority −0.2억 ≠ whole −374.0억), 아진전자부품 009320 2023 and 새론오토모티브 075180 2025 (both copy the
+comprehensive-income owners' row into the profit row; caught only where the sign differs). Of the 29 other pages on the 12-15 list of
+owners/whole gaps, 28 were checked against DART (042370's download failed) and pass, except 009320, which is wrong data after all (EPS +5원
+against owners −4.6억); 한일철강 002220 2023 passes (0.0 is right: 740,696원). What users see after the first DART-on publish: 478560 PER 8.7 (EPS 385원, receipt "주당순이익 385원") with Jack's E1 line, the
+지금 가격이 가정하는 것 card holding that line instead of its numbers, and 「순이익이 없거나 적자라 배당성향을 계산하지 않았어요.」 on its 배당 tab;
+376270's 주가는 무엇으로 움직였나 reads 「2023년 지배주주 순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요.」 instead of 「적자인 해가 있어서 …」. **Jack's lines (12-16, E1–E3):** where this year is blanked, `nio_minority` measures the minority part from the same reports (the profit rows
+are the suspect ones), and every measure must be under 2%: minority equity at the start and end of the year and at the latest quarter, each ÷
+the smaller of the whole profit and equity, and the minority's share of comprehensive income (`nioEv` c, read by the same re-read) ÷ the
+whole profit; a missing share counts as not small unless the company has no minority rows at all and equity = owners' equity at both ends
+(review B1: a minority that leaves during the year shows 0 at year end). In practice E1 means a company with almost no minority holders → PER, EPS and ROE on the whole company's profit with 「공시된 지배주주 순이익이 다른
+재무 숫자와 맞지 않아 PER·EPS·ROE는 회사 전체 순이익으로 계산했어요.」 (`fix.nioChk`, old app `FIX_NIO_CHK`), which also stands in the three
+cards (478560 1.6%: 0.9억 ÷ 56.4억, its comprehensive-income share the same 0.9억; 075180: no minority rows at all); otherwise or unmeasurable → PER, EPS and ROE blank (`nioNa`, corp.json
+`nioMin.ok` false, no epsIn) with 「…PER·EPS·ROE를 비워 두었어요.」 (`fix.nioNa`, `FIX_NIO_NA`); its 배당성향 is blank too, with no line (no approved line names 배당성향: a latent case for Jack), and a held stock's ROE rule shows that line instead of 「…자료를 받지 못해…」. A year two back blanked: 「{year}년 지배주주
+순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요.」 (`fix.nioYear`) on 주가는 무엇으로 움직였나 and in place of 지금 가격이 가정하는 것's 지난 2년
+bar. Still open (category 2): whether a tripped cap, a kept must-have or a blanked year still filled should ever stop the publish (all warn
+only). **Next:** after the
+merge, the first DART-on run's log line 「지배주주 순이익 검사: …곳 중 어긋남 N (…)」 names every hit; check each against DART before
+trusting the blanks, and the gate row's count.
+
 **주식배당 counted in whole shares, still switched off (12c, the reader; Jack's answer 20 of the 12-15 update; branch
 `claude/kr-sdiv-on`, 2026-12-16, #256, draft; `src/v2/sdiv.js` (new) with `held.js`, `lots.js`, `store.js`, `records.js`, `app.jsx`, the
 기록 sheet and `src/copy/v2.js`, tests, docs; no gate change; no change for users until the switch-on):** 2.0 learns to count a
@@ -164,6 +206,7 @@ holdings' last move again, as main does for won-only ones (`fxHist` has rows on 
 (−1.95%), shown "오늘 −12만원 (−2.0%)". **Open for Jack:** the US rows under 가진 종목 still show the dollar % (AAPL −0.8%) while 오늘 now
 includes the rate's move (no line says so; new wording would be needed); no line on the "date" days above (new wording needed). **Next:** after the merge, check 시장's 원/달러 tile and a
 dollar portfolio's 오늘 on the live site (the edited tests are listed in the PR's 안전 규칙 변경).
+
 **아이윈 090150's same-day 무상증자 + 주식배당 on the hold list (branch `claude/kr-hold-seed-aiwin`, 2026-12-14, #258; one line in
 `data/kr_hold_seed.csv` + tests + RUNBOOK, no app code, wording or gate change; live from the next publish once merged; covered by Jack's
 #232 yes):** found by #256's reviewer. On 2021-12-29 아이윈's 무상증자 (1 per share, 20211217000406, listed 2022-01-20) and 주식배당 (0.1 per
