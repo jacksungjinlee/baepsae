@@ -488,7 +488,7 @@ def test_the_six_small_filing_errors_are_caught_and_shown_with_the_right_line(t,
         assert i > 0 and i in f["nioBad"]
 
 
-# 2026-12-17 에 data/nio_known_wrong.csv 에서 뺀 18줄 — 이제 검사가 스스로 잡아요 (증거가 있을 때 · 더 넓은 검사 또는 #262)
+# data/nio_known_wrong.csv 의 18줄 — 이제 검사가 스스로 잡아요 (증거가 있을 때 · 더 넓은 검사 또는 #262) · 첫 실제 발행에서 모두 self 로 나온 뒤 다음 PR 에서 목록에서 빼요
 REMOVED = [("0007C0", 2023), ("001260", 2024), ("014950", 2023), ("014950", 2024), ("019990", 2025), ("022220", 2024), ("025560", 2023),
            ("025560", 2024), ("049630", 2023), ("049630", 2024), ("049630", 2025), ("075180", 2023), ("075180", 2024), ("080520", 2023),
            ("080520", 2024), ("080520", 2025), ("182400", 2025), ("302430", 2024)]
@@ -499,7 +499,7 @@ KEPT = [("080160", 2023), ("080160", 2024), ("080160", 2025), ("347860", 2023)]
 def test_the_rows_taken_off_the_hand_list_are_caught_by_the_checks():
     rows, errs = F.load_nio_hand()
     listed = {(r["t"], r["y"]) for r in rows}
-    assert errs == [] and not listed & set(REMOVED) and set(KEPT) <= listed
+    assert errs == [] and set(REMOVED) <= listed and set(KEPT) <= listed       # 18줄은 첫 실제 발행에서 self 를 본 뒤에 빼요
     for t, y in REMOVED:
         f = fin_of(t)
         i = 2025 - y
