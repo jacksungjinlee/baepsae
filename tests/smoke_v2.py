@@ -3778,7 +3778,8 @@ SW_HOLD = [["000270", "2026-10-05", "wait"], ["000270", "2026-10-20", "bwait"], 
            ["000660", "2026-10-06", "wait"], ["000660", "2026-10-22", "odd"],         # SK하이닉스: 두 날, 하나는 사람이 확인 -> spTwoShort
            ["005380", "2026-10-21", "bheld"],                                          # 현대차: 하루, DART 가 읽고 사람에게 넘긴 무상증자 -> spNoRatio
            ["035420", "2026-10-12", "wait"],                                           # NAVER: 하루, 매일 DART 에 다시 묻는 줄 -> spHeld (12-16 답 C)
-           ["375500", "2026-10-15", "wait"], ["37550K", "2026-10-15", "odd"]]          # DL이앤씨: 하루, 우선주에 분할 · 감자일 수 있는 줄 -> spSpinShort
+           ["375500", "2026-10-15", "wait"], ["37550K", "2026-10-15", "odd"],          # DL이앤씨: 하루, 우선주에 분할 · 감자일 수 있는 줄 -> spSpinShort
+           ["051910", "2026-10-23", "odd"]]                                            # LG화학: 하루, 사람이 판정한 줄 -> 줄은 co.spNo · 점검은 spOutNoRatio
 SW_WANT = {"000270": ("two", "spTwo", None), "000660": ("two", "spTwoShort", None), "005380": ("held", "spNoRatio", "2026-10-21"),
            "375500": ("spin", "spSpinShort", "2026-10-15"), "035420": ("check", "spHeld", "2026-10-12")}
 SW_OUT = "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."   # 2026-12-16 (Jack, 답 A), 그대로
@@ -3807,8 +3808,15 @@ def scene_sp_why(R, files, width, dark=False):
     chk = {"id": "dwhyc", "name": "점검 이유 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": "035420", "nk": by["035420"]["nk"], "cls": "kr"}], "purchases": [],
            "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": "035420", "nk": by["035420"]["nk"], "ccy": "KRW", "qty": 2}]}
-    store = {"v": 2, "decks": [built, imp, chk]}
+    # 2026-12-17 (Jack, answer 5): LG화학's day is one nothing re-checks (a person-judged 'odd' line), so 점검 leaves out only LG화학, with
+    # his second line
+    rat = {"id": "dwhyr", "name": "점검 비율 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": "051910", "nk": by["051910"]["nk"], "cls": "kr"}], "purchases": [],
+           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": "051910", "nk": by["051910"]["nk"], "ccy": "KRW", "qty": 1}]}
+    store = {"v": 2, "decks": [built, imp, chk, rat]}
     out_text = fillp(SW_OUT, date=fillp(C["app"]["md"], m=10, d=12))
+    ratio_text = fillp(SW_OUT_NO_RATIO, date=fillp(C["app"]["md"], m=10, d=23))
+    assert C["pfr"]["spOutNoRatio"] == SW_OUT_NO_RATIO
     init = f"(() => {{ try {{ if (!localStorage.getItem('baepsae2.v1')) localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(store, ensure_ascii=False))}); }} catch (e) {{}} }})();"
     screen = {"viewport": {"width": width, "height": 780}, "device_scale_factor": 2}
     srv, ctx, page, _ = R.open(build_site(f), width, init=init, device={**screen, "color_scheme": "dark" if dark else "light"})
@@ -3870,9 +3878,18 @@ def scene_sp_why(R, files, width, dark=False):
         for rid in ("stock", "ind", "fit"):
             assert c.locator(f'[data-ui-v2="pf-rule"][data-rule="{rid}"]').get_attribute("data-state") == "unknown", rid
         assert "100%" not in c.locator('[data-ui-v2="pf-head"]').inner_text()
+        # LG화학 (one day nothing re-checks): 점검 leaves out LG화학 only, with Jack's 12-17 line; no weights, the weight rules unknown
+        r = deck("dwhyr")
+        o = r.locator('[data-ui-v2="pf-head"] [data-ui-v2="sp-out-row"]')
+        assert o.count() == 1 and o.get_attribute("data-t") == "051910" and o.get_attribute("data-why") == "ratio" and by["051910"]["nk"] in o.inner_text()
+        assert o.locator('[data-ui-v2="sp-out-line"]').inner_text() == ratio_text
+        assert r.locator('[data-pf-holding="005930"]').get_attribute("data-weight") is None
+        assert r.locator('[data-pf-holding="051910"] [data-ui-v2="sp-no-dash"]').count() == 1
+        for rid in ("stock", "ind", "fit"):
+            assert r.locator(f'[data-ui-v2="pf-rule"][data-rule="{rid}"]').get_attribute("data-state") == "unknown", rid
         if R.shots:
             os.makedirs(R.shots, exist_ok=True)
-            for k, loc in (("check", c), ("held2", i)):
+            for k, loc in (("check", c), ("held2", i), ("ratio", r)):
                 loc.evaluate("(e) => e.scrollIntoView({ block: 'start' })")
                 loc.screenshot(path=os.path.join(R.shots, f"spwhy-portfolio-deck-{k}-{tag}.png"))
         done("포트폴리오")
@@ -3896,6 +3913,9 @@ def scene_sp_why(R, files, width, dark=False):
         hero.wait_for(state="visible")
         assert hero.locator('[data-ui-v2="sp-out-row"]').count() == 1 and hero.locator('[data-ui-v2="sp-out-line"]').inner_text() == out_text
         assert page.locator('[data-ui-v2="home-rules"][data-deck-id="dwhyi"] [data-ui-v2="sp-out"]').count() == 0
+        hero_r = page.locator('[data-ui-v2="home-rules"][data-deck-id="dwhyr"]')
+        hero_r.wait_for(state="visible")
+        assert hero_r.locator('[data-ui-v2="sp-out-row"]').count() == 1 and hero_r.locator('[data-ui-v2="sp-out-line"]').inner_text() == ratio_text
         held_c = page.locator('[data-ui-v2="home-held"][data-deck-id="dwhyc"]')
         line_of(held_c.locator('[data-home-holding="035420"]'), "035420", "홈 점검", "home-check")
         assert held_c.locator('[data-home-holding="005930"]').get_attribute("data-weight") is None    # no weights while NAVER is left out
