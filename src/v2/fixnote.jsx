@@ -142,21 +142,24 @@ export function SpHeldNote({ show = true, t = null, block = true, why = null, st
   return <span data-ui-v2="sp-no-held" data-t={t || undefined} data-why={k} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>;
 }
 
-// Jack, 2026-12-16 (answer A): 점검 leaves out alone a holding held over one day the daily run asks DART about again by itself (pf.js
-// pfRows check · pfState left) and says so with his line, "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."
-// (pfr.spOut), once per holding, in the 점검 block: 포트폴리오 and the old 홈 (pfview.jsx RulesHead), the new 홈 (home2.jsx RulesHero, dark)
-// and 가진 종목 넣기's 점검 step (report.jsx). 점검 lists no rows there, so 이 종목 is the logo and name the line stands beside.
-export function spOutText(day, today = todayKst()) {
+// Jack, 2026-12-16 (answer A) and 2026-12-17 (answer 5): 점검 leaves out alone a holding held over one day (pf.js pfRows check · pfState
+// left; spheld.js spOutWhy) and says so with his line, once per holding, in the 점검 block: 포트폴리오 and the old 홈 (pfview.jsx RulesHead),
+// the new 홈 (home2.jsx RulesHero, dark) and 가진 종목 넣기's 점검 step (report.jsx). 점검 lists no rows there, so 이 종목 is the logo and name
+// the line stands beside. k "check" (the daily run asks DART about it again by itself): "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이
+// 종목은 점검에서 뺐어요." (pfr.spOut) · k "ratio" (nothing re-checks it): "{date}에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은
+// 점검에서 뺐어요." (pfr.spOutNoRatio). Any other k, or no day: no line.
+export function spOutText(day, today = todayKst(), k = "check") {
+  const key = k === "check" ? "spOut" : k === "ratio" ? "spOutNoRatio" : null;
   const date = typeof day === "string" && day ? recDate(day, today) || day : null;
-  return date && C.pfr && C.pfr.spOut ? fill(C.pfr.spOut, { date }) : null;
+  return date && key && C.pfr && C.pfr[key] ? fill(C.pfr[key], { date }) : null;
 }
 export function SpOutNote({ left, dark = false, style }) {
-  const list = (Array.isArray(left) ? left : []).map((x) => ({ ...x, text: x ? spOutText(x.day) : null })).filter((x) => x.text);
+  const list = (Array.isArray(left) ? left : []).map((x) => ({ ...x, text: x ? spOutText(x.day, todayKst(), x.k) : null })).filter((x) => x.text);
   if (!list.length) return null;
   return (
     <div data-ui-v2="sp-out" style={style}>
       {list.map((x) => (
-        <div key={x.t} data-ui-v2="sp-out-row" data-t={x.t} style={{ display: "flex", alignItems: "flex-start", gap: SPACE(2), marginTop: SPACE(2) }}>
+        <div key={x.t} data-ui-v2="sp-out-row" data-t={x.t} data-why={x.k} style={{ display: "flex", alignItems: "flex-start", gap: SPACE(2), marginTop: SPACE(2) }}>
           <CoMark t={x.t} name={x.nk} size={SPACE(7)} />
           <span style={{ minWidth: 0, flex: 1 }}>
             <span style={tx(SIZE.xs, WEIGHT.bold, dark ? COLOR.onPrimary : COLOR.ink, { display: "block" })}>{x.nk}</span>

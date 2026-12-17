@@ -98,22 +98,25 @@ export function countErr(text) {
 //   when not agree; when agree, only if the store would not read back without it, round-1 review B3: a sale at the typed count the
 //   stored records cannot read without it. The screens then read DART's split, which gives the same count, and lots.js
 //   withoutAgreedCounts takes the entry out once data.json's split is stored) } or { err }:
-//   "min" · "dec" what was typed is not a whole number of 1 or more (countErr: Jack's lines) ·
-//   "fit" a number the records cannot take (held.js typedRatio: no more than the shares recorded on or after the day, a ratio out of
-//   range, a later sale then below 0, ...) or a store that would not read back (store.withCount)
+//   "min" · "dec" what was typed is not a whole number of 1 or more (countErr: Jack's lines, share.askErr · askErrDec) ·
+//   "fit" a whole number of 1 or more the records cannot take (held.js typedRatio: no more than the shares recorded on or after the day,
+//   a ratio out of range, a later sale then below 0, nothing held over the day, a record dated after today, a later split of the stock)
+//   or a store that would not read back with it (store.withCount): Jack's line share.askErrAfter (2026-12-17, answer 5) ·
+//   "gone" the portfolio is no longer there or the day cannot be read (the card never offers either: said in the console, no line under
+//   the field, since neither of Jack's lines is about it)
+const FIT_WHY = { below: "not more than the shares recorded on or after that day", range: "the ratio it gives is out of range",
+  sold: "a later sale would then go below 0", none: "nothing held over that day", after: "a record is dated after today",
+  split: "a split of the stock is dated after that event" };
 export function countSave(data, deckId, t, day, text, today, ts = null) {
   const e = countErr(text);
   if (e) return { err: e };
   const n = parseCount(text);
   const deck = data && Array.isArray(data.decks) ? data.decks.find((d) => d && d.id === deckId) : null;
-  if (!deck) return { err: "fit" };
+  if (!deck) { console.warn(`[v2] ${deckId}: share count of ${t} for ${day} not saved (the portfolio is not in the records any more): ${n}`); return { err: "gone" }; }
   const r = typedRatio(deck, t, day, n, today);
   if (r.why) {
-    console.warn(`[v2] ${deckId}: share count of ${t} for ${day} not saved (${r.why === "n" ? "not a whole number from 1" : r.why === "below"
-      ? "not more than the shares recorded on or after that day" : r.why === "range" ? "the ratio it gives is out of range" : r.why === "sold"
-      ? "a later sale would then go below 0" : r.why === "none" ? "nothing held over that day" : r.why === "split"
-      ? "a split of the stock is dated after that event" : r.why}): ${n}`);
-    return { err: "fit" };
+    console.warn(`[v2] ${deckId}: share count of ${t} for ${day} not saved (${FIT_WHY[r.why] || (r.why === "date" ? "the day cannot be read" : r.why)}): ${n}`);
+    return { err: FIT_WHY[r.why] ? "fit" : "gone" };
   }
   const put = (cur) => {
     if (!r.agree) { const x = withCount(cur, deckId, t, day, r.entry, today, ts); return x ? { x, kept: true } : null; }

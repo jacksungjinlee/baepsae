@@ -315,14 +315,56 @@ def test_every_row_line_on_the_three_screens_passes_the_reason():
     assert all("why=" not in u for u in re.findall(r"<SpHeldNote\b.*?/>", rec, flags=re.S))
 
 
-# ---------------- 점검 (Jack, 2026-12-16, answer A) ----------------
+# ---------------- 점검 (Jack, 2026-12-16 answer A; 2026-12-17 answer 5) ----------------
 SP_OUT = "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."   # Jack, 2026-12-16 (답 A), 그대로
+SP_OUT_NO_RATIO = "{date}에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 점검에서 뺐어요."   # Jack, 2026-12-17 (답 5), 그대로
 
 
-def test_check_leaves_out_only_a_holding_whose_day_the_daily_run_asks_about_again():
-    """점검 (pf.js pfState) leaves out alone a holding held over one day the daily run re-asks DART about (spWhy "check"): its rules and
-    weights are worked out over the other holdings and the holding is named (left). Any other held-over day keeps main's rule (no
-    weights for anyone), and so does a portfolio where one left-out holding is "check" and another is not."""
+def test_which_point_line_fits_each_held_over_day():
+    """spheld.js spOutWhy: "check" (pfr.spOut) where spWhy is "check"; "ratio" (pfr.spOutNoRatio) for any other single day the share count
+    changed on whose ratio is not confirmed; null (neither line is true: no line, 점검 keeps the holding in as before) for two or more
+    days, one event dated on two days, a dq day (the price date, not the event's), reset only (the count did not change), a mark alone, or a
+    kind the list does not know."""
+    out = run("""
+    const T = '099940';
+    const ow = (splitsKr, { stock = kr(T), deck = deckOf([T]) } = {}) => {
+      S.setNofile({ pxDate: PX, stocks: [stock], splitsKr: { v: 2, nofile: [], out: [], ...splitsKr } }, { quiet: true });
+      return S.spOutWhy(deck, T, stock, null);
+    };
+    const one = (kind, more = {}) => ow({ hold: [[T, '2026-03-02', kind]], ...more });
+    out = {
+      wait: one('wait'), late: one('late'), pend: one('pend'), bwait: one('bwait'), bfail: one('bfail'),
+      held: one('held'), bheld: one('bheld'), odd: one('odd'), manual: one('manual'),
+      out: one('out', { out: [[T, '2026-03-02', 'nodoc']] }), bout: one('bout', { bonus: { out: [[T, '2026-03-02', 'diff', '2026-03-10']] } }),
+      nofile: ow({ nofile: [[T, '2026-03-02', 0.5, 'unread']] }),
+      mix: ow({ hold: [[T, '2026-03-02', 'wait'], [T, '2026-03-02', 'out']], out: [[T, '2026-03-02', 'diff']] }),
+      spin: ow({ hold: [[T, '2026-08-25', 'wait'], ['099945', '2026-08-25', 'manual']] }),
+      waitReset: ow({ hold: [[T, '2026-03-02', 'wait'], [T, '2025-06-02', 'reset']] }),
+      dq: one('dq'), reset: one('reset'), unknown: one('zzz'), blank: one(''),
+      two: ow({ hold: [[T, '2025-05-02', 'bheld'], [T, '2026-03-02', 'held']] }),
+      twoDates: ow({ hold: [[T, '2026-03-02', 'wait'], [T, '2026-03-05', 'bwait']] }),
+      waitDq: ow({ hold: [[T, '2026-03-02', 'wait'], [T, '2026-03-02', 'dq']] }),
+      resetMix: ow({ hold: [[T, '2026-03-02', 'held'], [T, '2026-03-02', 'reset']] }),
+      mark: ow({ hold: [] }, { stock: kr(T, { spNo: '2026-03-02' }) }),
+      unread: ow({ hold: [[T, 'x', 'wait']] }),
+      after: ow({ hold: [[T, '2026-03-02', 'held']] }, { deck: { ...deckOf([T]), purchases: [buy(T, '2026-04-01')] } }),
+      notKr: ow({ hold: [[T, '2026-03-02', 'held']] }, { stock: kr(T, { cls: 'us' }) }),
+    };
+    """)
+    for k in ("wait", "late", "pend", "bwait", "bfail"):
+        assert out[k] == {"k": "check", "day": "2026-03-02"}, (k, out[k])
+    for k in ("held", "bheld", "odd", "manual", "out", "bout", "nofile", "mix", "waitReset"):
+        assert out[k] == {"k": "ratio", "day": "2026-03-02"}, (k, out[k])
+    assert out["spin"] == {"k": "ratio", "day": "2026-08-25"}
+    for k in ("dq", "reset", "unknown", "blank", "two", "twoDates", "waitDq", "resetMix", "mark", "unread", "after", "notKr"):
+        assert out[k] is None, (k, out[k])
+
+
+def test_point_leaves_out_alone_and_never_weighs_the_rest_as_the_whole():
+    """점검 (pf.js pfState) leaves out alone a holding one of Jack's two lines fits (left, with its kind). Its value is unknown, so no row
+    has a weight while it is held: the weight rules are unknown (never 「…100%예요」 on the rest), as on main. 재무 경고 is worked out
+    without the left-out holding. A holding neither line fits stays in, as on main, with no 점검 line. 홈 and the company page read
+    main's weights."""
     out = run("""
     const A = '099910', B2 = '099920', D = '099930';
     const stocks = [kr(A), kr(B2, { price: 30000 }), kr(D)];
@@ -330,11 +372,16 @@ def test_check_leaves_out_only_a_holding_whose_day_the_daily_run_asks_about_agai
     const imp = (ts) => ({ id: 'i1', name: '가진 종목', kind: 'imported', createdAt: '2024-12-01', settings: { points: {}, strict: 'normal' },
       holdings: ts.map((t) => ({ t, nk: '시험' + t, cls: 'kr' })), imported: [], purchases: ts.map((t) => buy(t)) });
     const set = (hold) => S.setNofile({ pxDate: PX, stocks, splitsKr: { v: 2, nofile: [], out: [], hold } }, { quiet: true });
+    const rule = (st, id) => st.rules.find((r) => r.id === id);
     const pick = (st) => ({ left: st.left || null, view: st.view.rows.map((r) => [r.t, r.w]), all: (st.rowsAll || st.view.rows).map((r) => [r.t, r.w, !!r.spl, !!r.out]),
-      ok: st.view.ok, stock: st.rules.find((r) => r.id === 'stock').state, max: (st.rules.find((r) => r.id === 'stock').max || {}).t || null });
+      ok: st.view.ok, total: st.view.total, stock: rule(st, 'stock').state, max: rule(st, 'stock').max || null, ind: rule(st, 'ind').state,
+      indTop: rule(st, 'ind').top || null, fit: rule(st, 'fit').state, warn: rule(st, 'warn').unknown });
+    set([]);
+    const none = pick(P.pfState(imp([A, D]), ctx, []));
     set([[A, '2026-03-02', 'wait']]);
+    const equal = pick(P.pfState(imp([A, D]), ctx, []));              // two equal holdings, one left out
     const wait = pick(P.pfState(imp([A, B2]), ctx, []));
-    const plain = P.pfRows(imp([A, B2]), ctx);                          // without check: main's rule
+    const plain = P.pfRows(imp([A, B2]), ctx);                          // without check
     const homeRows = HM.holdingRows(imp([A, B2]), null, ctx).rows.map((r) => [r.t, r.w, !!r.spl]);
     const only = pick(P.pfState(imp([A]), ctx, []));
     set([[A, '2026-03-02', 'bheld']]);
@@ -345,42 +392,63 @@ def test_check_leaves_out_only_a_holding_whose_day_the_daily_run_asks_about_agai
     const twoCheck = pick(P.pfState(imp([A, B2, D]), ctx, []));
     set([[A, '2026-03-02', 'dq']]);
     const dq = pick(P.pfState(imp([A, B2]), ctx, []));
-    out = { wait, plain: [plain.ok, plain.out || null, plain.rows.map((r) => r.w)], homeRows, only, bheld, mixed, twoCheck, dq };
+    set([[A, '2026-03-02', 'wait'], [D, '2025-06-02', 'held'], [D, '2026-03-02', 'held']]);
+    const withTwo = pick(P.pfState(imp([A, B2, D]), ctx, []));
+    out = { none, equal, wait, plain: [plain.ok, plain.out || null, plain.rows.map((r) => r.w)], homeRows, only, bheld, mixed, twoCheck, dq, withTwo };
     """)
+    n = out["none"]                                                     # nothing left out: main's rules, both ran
+    assert n["left"] is None and n["ok"] is True and n["stock"] == "broken" and n["max"]["w"] == 0.5
+    e = out["equal"]
+    assert e["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02", "k": "check"}]
+    assert e["view"] == [["099930", None]] and e["ok"] is False and e["total"] is None
+    for k in ("stock", "ind", "fit"):                                   # not judged on the rest (it would read 100%): unknown, as on main
+        assert e[k] == "unknown", (k, e)
+    assert e["max"] is None and e["indTop"] is None
+    assert e["warn"] == ["시험099930"]                                   # 재무 경고 without the left-out holding
     w = out["wait"]
-    assert w["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02"}]
-    assert w["view"] == [["099920", 1]] and w["ok"] is True
-    assert w["all"] == [["099910", None, True, True], ["099920", 1, False, False]]
-    assert w["stock"] != "unknown" and w["max"] == "099920"            # the rules ran, on the other holding only
-    assert out["plain"] == [False, None, [None, None]]                  # pfRows without check: unchanged
-    assert out["homeRows"] == [["099920", 1, False], ["099910", None, True]]   # 홈 shows 포트폴리오's weights
-    assert out["only"]["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02"}] and out["only"]["ok"] is False
-    assert out["only"]["stock"] == "unknown"                            # nothing left to check: the tiles say 확인하지 못했어요
-    assert out["twoCheck"]["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02"}, {"t": "099930", "nk": "시험099930", "day": "2025-06-02"}]
-    assert out["twoCheck"]["view"] == [["099920", 1]]
-    for k in ("bheld", "mixed", "dq"):                                  # no approved 점검 line there: the whole 점검 waits, as before
+    assert w["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02", "k": "check"}]
+    assert w["all"] == [["099910", None, True, True], ["099920", None, False, False]] and w["stock"] == "unknown"
+    assert out["plain"] == [False, None, [None, None]]                  # pfRows without check: main's
+    assert sorted(out["homeRows"]) == [["099910", None, True], ["099920", None, False]]   # 홈: no weight while one is left out
+    assert out["only"]["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02", "k": "check"}] and out["only"]["stock"] == "unknown"
+    assert out["bheld"]["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02", "k": "ratio"}]
+    assert out["mixed"]["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02", "k": "check"},
+                                    {"t": "099930", "nk": "시험099930", "day": "2026-03-02", "k": "ratio"}]
+    assert out["twoCheck"]["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02", "k": "check"},
+                                       {"t": "099930", "nk": "시험099930", "day": "2025-06-02", "k": "check"}]
+    assert out["dq"]["left"] is None and out["dq"]["view"] == [["099910", None], ["099920", None]]   # neither line: in, as on main
+    assert out["withTwo"]["left"] == [{"t": "099910", "nk": "시험099910", "day": "2026-03-02", "k": "check"}]   # D (two days) stays in
+    assert [r[0] for r in out["withTwo"]["view"]] == ["099920", "099930"]
+    for k in ("wait", "only", "bheld", "mixed", "twoCheck", "dq", "withTwo"):
         x = out[k]
-        assert x["left"] is None and x["ok"] is False and x["stock"] == "unknown", (k, x)
-        assert all(r[1] is None for r in x["all"]), (k, x)
+        assert x["ok"] is False and all(r[1] is None for r in x["all"]), (k, x)
+        assert x["stock"] == x["ind"] == x["fit"] == "unknown" and x["max"] is None, (k, x)
 
 
-def test_check_line_names_the_holding_in_the_check_block():
+def test_point_line_names_the_holding_in_the_check_block():
     out = run("""
     const r = (p) => renderToStaticMarkup(h(FN.SpOutNote, p));
     out = {
-      one: r({ left: [{ t: '099910', nk: '시험전자', day: '2026-03-02' }] }),
-      dark: r({ left: [{ t: '099910', nk: '시험전자', day: '2025-09-18' }], dark: true }),
-      none: r({ left: undefined }), empty: r({ left: [] }), noDay: r({ left: [{ t: '099910', nk: '시험전자', day: '' }] }),
-      copy: C.pfr.spOut,
-      text: FN.spOutText('2026-03-02', TODAY),
+      one: r({ left: [{ t: '099910', nk: '시험전자', day: '2026-03-02', k: 'check' }] }),
+      dark: r({ left: [{ t: '099910', nk: '시험전자', day: '2025-09-18', k: 'check' }], dark: true }),
+      ratio: r({ left: [{ t: '099910', nk: '시험전자', day: '2026-03-02', k: 'check' }, { t: '099930', nk: '시험화학', day: '2025-09-18', k: 'ratio' }] }),
+      none: r({ left: undefined }), empty: r({ left: [] }), noDay: r({ left: [{ t: '099910', nk: '시험전자', day: '', k: 'ratio' }] }),
+      odd: r({ left: [{ t: '099910', nk: '시험전자', day: '2026-03-02', k: 'two' }] }),
+      copy: [C.pfr.spOut, C.pfr.spOutNoRatio],
+      text: [FN.spOutText('2026-03-02', TODAY), FN.spOutText('2026-03-02', TODAY, 'check'), FN.spOutText('2026-03-02', TODAY, 'ratio')],
     };
     """)
-    assert out["copy"] == SP_OUT
-    assert out["text"] == "3월 2일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."
-    assert 'data-ui-v2="sp-out-row"' in out["one"] and 'data-t="099910"' in out["one"] and "시험전자" in text(out["one"])
-    assert text(out["one"]).endswith(out["text"])
+    assert out["copy"] == [SP_OUT, SP_OUT_NO_RATIO]
+    check = "3월 2일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."
+    ratio = "3월 2일에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 점검에서 뺐어요."
+    assert out["text"] == [check, check, ratio]
+    assert 'data-ui-v2="sp-out-row"' in out["one"] and 'data-t="099910"' in out["one"] and 'data-why="check"' in out["one"]
+    assert "시험전자" in text(out["one"]) and text(out["one"]).endswith(check)
     assert "2025년 9월 18일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요." in text(out["dark"])
-    assert out["none"] == out["empty"] == out["noDay"] == ""
+    t = text(out["ratio"])
+    assert check in t and "2025년 9월 18일에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 점검에서 뺐어요." in t
+    assert 'data-why="ratio"' in out["ratio"] and "시험화학" in t
+    assert out["none"] == out["empty"] == out["noDay"] == out["odd"] == ""
 
 
 def test_every_check_block_shows_the_left_out_line():

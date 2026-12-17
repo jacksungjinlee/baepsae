@@ -3368,7 +3368,8 @@ def scene_sp_old(R, files, width, hold=False):
     목록이 없는 파일 (시험 데이터 그대로): 같은 저장본이 예전처럼 세어지고 (비울 종목을 몰라요) console 에 한 번 말해요. 새 문구 없음.
     hold (2026-12-08): 같은 사건이 splitsKr.hold 에만 있어도 화면이 똑같아요 (보유 종목 빼기 목록 · 목록이 없는 파일 몫은 nofile 쪽에서 봤어요).
     다만 (Jack, 2026-12-16 답 C · A) 그 사건은 매일 DART 에 다시 묻는 하루 ('wait') 라 "–" 밑의 줄은 #213 의 줄 대신 Jack 의 co.spHeld 이고,
-    넣은 포트폴리오의 점검은 기아만 빼고 그 옆에 pfr.spOut 을 보여요 (만든 포트폴리오는 그대로)."""
+    넣은 포트폴리오의 점검은 기아만 빼고 그 옆에 pfr.spOut 을 보여요 (만든 포트폴리오는 그대로). nofile ('gone': 다시 묻지 않아요) 이면
+    pfr.spOutNoRatio (2026-12-17 답 5). 어느 쪽이든 기아의 값을 모르니 비중은 비고 비중 규칙은 확인하지 못했어요 (main 과 같아요)."""
     S = f"옛 분할 전 보유{' (hold)' if hold else ''} {width}"
     old_day = fillp(C["app"]["ymd"], y=int(SP_OLD_DAY[:4]), m=int(SP_OLD_DAY[5:7]), d=int(SP_OLD_DAY[8:10]))
     row_line = fillp(SW_LINES["spHeld"], date=old_day) if hold else SP_HELD
@@ -3402,14 +3403,15 @@ def scene_sp_old(R, files, width, hold=False):
         assert i.locator('[data-ui-v2="sp-no-line"]').inner_text() == left_imp
         sp_dash_over_line(i.locator(f'[data-pf-holding="{SP_T}"]'), "넣은 포트폴리오 · 비중 자리 (옛 분할)", row_line)
         assert i.locator(f'[data-pf-holding="{SP_T}"] [data-ui-v2="missing-remove"] button').inner_text() == C["missing"]["remove"]
-        out = i.locator('[data-ui-v2="sp-out-row"]')                                     # 2026-12-16 (답 A): 점검은 기아만 빼요 (hold 일 때만)
-        if hold:
-            assert out.count() == 1 and out.get_attribute("data-t") == SP_T, out.count()
-            assert out.locator('[data-ui-v2="sp-out-line"]').inner_text() == fillp(SW_OUT, date=old_day)
-            assert i.locator('[data-pf-holding="005930"]').get_attribute("data-weight") == "100"           # 점검과 같은 비중 (나머지의 몫)
-            assert i.locator(f'[data-pf-holding="{SP_T}"]').get_attribute("data-weight") is None
-        else:
-            assert out.count() == 0 and i.locator('[data-pf-holding="005930"]').get_attribute("data-weight") is None   # nofile: 점검은 예전처럼 비워요
+        # 2026-12-16 (답 A) · 2026-12-17 (답 5): 점검은 기아만 빼고 그 까닭을 Jack 의 줄로 (hold 'wait': 다시 묻는 중 · nofile 'gone': 다시 묻지 않아요)
+        out = i.locator('[data-ui-v2="sp-out-row"]')
+        assert out.count() == 1 and out.get_attribute("data-t") == SP_T, out.count()
+        assert out.get_attribute("data-why") == ("check" if hold else "ratio")
+        assert out.locator('[data-ui-v2="sp-out-line"]').inner_text() == fillp(SW_OUT if hold else SW_OUT_NO_RATIO, date=old_day)
+        # 기아의 값을 모르니 비중은 아무 줄에도 없어요 (나머지를 전체처럼 나누지 않아요: 삼성전자 100% 가 아니에요)
+        assert i.locator('[data-pf-holding="005930"]').get_attribute("data-weight") is None
+        assert i.locator(f'[data-pf-holding="{SP_T}"]').get_attribute("data-weight") is None
+        assert i.locator('[data-ui-v2="pf-rule"][data-rule="stock"]').get_attribute("data-state") == "unknown"
         no_hscroll(page, width)
         R.collect(page)
     R.check(page, S, "포트폴리오: 표시 없는 옛 분할 전 기아 줄에 \"–\" 와 그 밑에 Jack 의 줄 · 합계는 빼고 #213 의 새 줄 · 비중 멈춤 · 그 줄에 포트폴리오에서 빼기 · 그날 산 포트폴리오는 그대로 · 넣은 포트폴리오도", portfolio)
@@ -3553,7 +3555,9 @@ def scene_share_count(R, files, width):
 
     def wrong():
         card = deck(page, "dask").locator('[data-ui-v2="share-ask"]')
-        # 2026-12-16 (Jack, answer G): below 1 his 1주 이상 line, a decimal point in 1 or more his 소수점 없이 line
+        # 2026-12-16 (Jack, answer G): below 1 his 1주 이상 line, a decimal point in 1 or more his 소수점 없이 line; 2026-12-17 (answer 5): a
+        # whole number the records cannot take, his 매매 기록과 맞지 않아요 line
+        assert A["askErrAfter"] == "이 주식 수는 적어 두신 매매 기록과 맞지 않아요. 증권사 앱에서 지금 주식 수를 다시 확인해 주세요."
         for text, why in (("0", "min"), ("0.5", "min"), ("-3", "min"), ("1.5", "dec"), ("2.0", "dec"), ("", "min"), ("5000", "fit")):
             card.locator("input").fill(text)
             card.locator('[data-ui-v2="share-ask-save"]').click()
@@ -3572,7 +3576,7 @@ def scene_share_count(R, files, width):
         card.locator("input").fill("")
         assert sc_counts(page, "dask") is None
         R.collect(page)
-    R.check(page, S, "틀린 수: 0 · 0.5 · -3 · 빈칸은 Jack 의 줄 (1주 이상) · 1.5 · 2.0 은 소수점 없이 · 기록에 맞지 않는 수 (비율 범위 밖) 는 자리 문구 (Jack 의 답 대기) · 글자는 칸에 남지 않아요 · 저장 없음", wrong)
+    R.check(page, S, "틀린 수: 0 · 0.5 · -3 · 빈칸은 Jack 의 줄 (1주 이상) · 1.5 · 2.0 은 소수점 없이 · 기록에 맞지 않는 수 (비율 범위 밖) 는 Jack 의 줄 (매매 기록과 맞지 않아요) · 글자는 칸에 남지 않아요 · 저장 없음", wrong)
 
     def enter():
         d = deck(page, "dask")
@@ -3778,6 +3782,7 @@ SW_HOLD = [["000270", "2026-10-05", "wait"], ["000270", "2026-10-20", "bwait"], 
 SW_WANT = {"000270": ("two", "spTwo", None), "000660": ("two", "spTwoShort", None), "005380": ("held", "spNoRatio", "2026-10-21"),
            "375500": ("spin", "spSpinShort", "2026-10-15"), "035420": ("check", "spHeld", "2026-10-12")}
 SW_OUT = "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."   # 2026-12-16 (Jack, 답 A), 그대로
+SW_OUT_NO_RATIO = "{date}에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 점검에서 뺐어요."   # 2026-12-17 (Jack, 답 5), 그대로
 
 
 def scene_sp_why(R, files, width, dark=False):
@@ -3852,15 +3857,19 @@ def scene_sp_why(R, files, width, dark=False):
         # 기아 (두 날): no approved 점검 line, so 점검 still waits for the whole portfolio, as before (no weights, every rule unknown)
         assert i.locator('[data-ui-v2="sp-out"]').count() == 0 and i.locator('[data-pf-holding="005930"]').get_attribute("data-weight") is None
         assert i.locator('[data-ui-v2="pf-head"]').get_attribute("data-checked") == "0"
-        # NAVER (one re-asked day): 점검 leaves out NAVER only: his line beside its logo and name in the 점검 block, 삼성전자 100%
+        # NAVER (one re-asked day): 점검 leaves out NAVER only: his line beside its logo and name in the 점검 block. Its value is not known, so
+        # no row has a weight and the weight rules are not judged on 삼성전자 alone (it is not 100% of the portfolio)
         c = deck("dwhyc")
         line_of(c.locator('[data-pf-holding="035420"]'), "035420", "넣은 포트폴리오 (점검)", "portfolio-check")
         o = c.locator('[data-ui-v2="pf-head"] [data-ui-v2="sp-out-row"]')
         assert o.count() == 1 and o.get_attribute("data-t") == "035420" and by["035420"]["nk"] in o.inner_text()
+        assert o.get_attribute("data-why") == "check"
         assert o.locator('[data-ui-v2="sp-out-line"]').inner_text() == out_text
-        assert c.locator('[data-pf-holding="005930"]').get_attribute("data-weight") == "100"
+        assert c.locator('[data-pf-holding="005930"]').get_attribute("data-weight") is None
         assert c.locator('[data-pf-holding="035420"]').get_attribute("data-weight") is None
-        assert c.locator('[data-ui-v2="pf-head"]').get_attribute("data-checked") != "0"
+        for rid in ("stock", "ind", "fit"):
+            assert c.locator(f'[data-ui-v2="pf-rule"][data-rule="{rid}"]').get_attribute("data-state") == "unknown", rid
+        assert "100%" not in c.locator('[data-ui-v2="pf-head"]').inner_text()
         if R.shots:
             os.makedirs(R.shots, exist_ok=True)
             for k, loc in (("check", c), ("held2", i)):
@@ -3889,7 +3898,7 @@ def scene_sp_why(R, files, width, dark=False):
         assert page.locator('[data-ui-v2="home-rules"][data-deck-id="dwhyi"] [data-ui-v2="sp-out"]').count() == 0
         held_c = page.locator('[data-ui-v2="home-held"][data-deck-id="dwhyc"]')
         line_of(held_c.locator('[data-home-holding="035420"]'), "035420", "홈 점검", "home-check")
-        assert held_c.locator('[data-home-holding="005930"]').get_attribute("data-weight") == "100"   # 포트폴리오's weights
+        assert held_c.locator('[data-home-holding="005930"]').get_attribute("data-weight") is None    # no weights while NAVER is left out
         if R.shots:
             os.makedirs(R.shots, exist_ok=True)
             blk = page.locator('[data-ui-v2="home-block"][data-deck-id="dwhyc"]')

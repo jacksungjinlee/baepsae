@@ -41,6 +41,7 @@ SPEC = {   # jack_1213 5절, 그대로
     "differ": "공시로 확인한 주식 수({n}주)와 적어 주신 수({m}주)가 달라요. 증권사 앱에서 한 번 더 확인해 주세요.",
     "askErrDec": "주식 수는 소수점 없이 적어 주세요.",      # Jack, 2026-12-16 (답 G), 그대로
     "askReopen": "주식 수 알려 주기",                       # Jack, 2026-12-16 (답 G), 그대로
+    "askErrAfter": "이 주식 수는 적어 두신 매매 기록과 맞지 않아요. 증권사 앱에서 지금 주식 수를 다시 확인해 주세요.",   # Jack, 2026-12-17 (답 5), 그대로
 }
 
 
@@ -645,6 +646,60 @@ def test_no_change_card_while_a_later_split_would_refuse_every_count():
     assert out["saves"] == ["fit", "fit", "fit"] and out["ratio"] == {"why": "split"}   # what the hidden card would have said
 
 
+def test_a_count_the_records_cannot_take_gets_jacks_line_and_nothing_else_does():
+    """Jack, 2026-12-17 (answer 5): a whole number of 1 or more the records cannot take is "fit" (share.askErrAfter): no more than the
+    shares recorded on or after the day, a ratio out of range, a later sale then below 0, nothing held over the day, a later split. Below 1
+    stays "min", a decimal "dec" (his lines of 12-16). A portfolio that is gone or a day that cannot be read is "gone": no line (the card
+    never offers either)."""
+    out = run("""
+    const D = '2026-03-02';
+    const one = (purchases, sales, text, { view = null, day = D, id = 'b1' } = {}) => {
+      let d = deckOf(purchases, sales, { id: 'b1' });
+      if (view) d = withView(d, view);
+      return Q.countSave(storeOf([d]), id, '099990', day, text, TODAY, 1).err || null;
+    };
+    const B0 = [buy('099990', 10, 50000, '2026-01-05')];
+    out = {
+      below: one([...B0, buy('099990', 20, 10000, '2026-04-01')], [], '20'),
+      range: one([buy('099990', 1, 50000, '2026-01-05')], [], '2000000'),
+      sold: one([...B0, buy('099990', 30, 10000, '2026-05-01')], [sell('099990', 30, 10000, '2026-04-01')], '10'),
+      none: one([buy('099990', 10, 10000, '2026-04-01')], [], '20'),
+      split: one(B0, [], '80', { view: [{ t: '099990', date: '2026-09-01', r: 2 }] }),
+      min: one(B0, [], '0'), dec: one(B0, [], '2.5'), ok: one(B0, [], '50'),
+      gone: one(B0, [], '50', { id: 'nope' }), date: one(B0, [], '50', { day: '2026-02-30' }),
+      lines: C.share,
+    };
+    """)
+    for k in ("below", "range", "sold", "none", "split"):
+        assert out[k] == "fit", (k, out[k])
+    assert out["min"] == "min" and out["dec"] == "dec" and out["ok"] is None
+    assert out["gone"] == "gone" and out["date"] == "gone"
+    assert out["lines"]["askErrAfter"] == SPEC["askErrAfter"]
+    jsx = open(os.path.join(ROOT, "src/v2/sharecount.jsx"), encoding="utf-8").read()
+    assert 'const ERR_LINE = { min: "askErr", dec: "askErrDec", fit: "askErrAfter" };' in jsx   # "gone": no line, the field unmarked
+
+
+def test_a_typed_count_stands_for_a_bonus_issue_counted_in_whole_shares():
+    """#269 counts a 무상증자 (a data.json split marked bonus) in whole new shares. A typed count for its event stands for it (sdiv.js
+    sdivAdds typedCovers): its new shares are not added on top of the typed ratio, so the ratio, the count and DART's count are read once."""
+    out = run("""
+    const v = (d) => withView(d, [{ t: '099990', date: '2026-03-04', r: 1.5, bonus: true }]);
+    const recs = () => deckOf([buy('099990', 10, 50000, '2026-01-05')]);
+    const d0 = v(recs());
+    const e16 = H.typedRatio(d0, '099990', '2026-03-02', 16, TODAY), e15 = H.typedRatio(d0, '099990', '2026-03-02', 15, TODAY);
+    const d16 = v({ ...recs(), counts: [e16.entry] }), d15 = v({ ...recs(), counts: [e15.entry] });
+    out = { plain: H.heldQty(d0).get('099990'), r16: e16.r, agree15: e15.agree,
+      q16: H.heldQty(d16).get('099990'), st16: H.countsState(d16).map((s) => [s.use, s.dartN, s.typedN, s.dartShown]),
+      q15: H.heldQty(d15).get('099990'), st15: H.countsState(d15).map((s) => [s.use, s.dartN, s.typedN]),
+      sp16: [...H.splitsOf(d16).get('099990')] };
+    """)
+    assert out["plain"] == 15                                        # 10 + 5 whole new shares (#269)
+    assert out["r16"] == 1.6 and out["q16"] == 16                     # 16 typed: 10 x 1.6, the 무상증자's 5 not added on top
+    assert out["st16"] == [[True, 15, 16, 15]]                        # DART's count 15 differs: the typed count stays, the line says 15
+    assert out["sp16"] == [{"date": "2026-03-02", "r": 1.6, "typed": True, "n": 16, "at": "2026-12-13"}]
+    assert out["agree15"] is True and out["q15"] == 15 and out["st15"] == [[False, 15, 15]]
+
+
 # ---------------- the screen ----------------
 
 def test_card_and_lines_render_the_approved_words():
@@ -662,7 +717,6 @@ def test_card_and_lines_render_the_approved_words():
     s = out["share"]
     for k, v in SPEC.items():
         assert s[k] == v, k
-    assert s["askErrAfter"] == SPEC["askErr"]                         # placeholder: an approved line until Jack's wording
     body = SPEC["askBody"].replace("{date}", "3월 2일")
     assert SPEC["askTitle"] in out["card"] and body in out["card"] and SPEC["askLabel"] in out["card"]
     assert SPEC["askSave"] in out["card"] and SPEC["askLater"] in out["card"]

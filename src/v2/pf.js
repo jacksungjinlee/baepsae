@@ -25,7 +25,7 @@ import { ledger } from "./lots.js";
 import { dayState } from "./rules.js";
 import { warnings } from "./warn.js";
 import { icrOffShown, stmtCurFor, unitHeldFor, stmtNotWonFor } from "./fix.js";
-import { spHeld, spWhy } from "./spheld.js";
+import { spHeld, spOutWhy } from "./spheld.js";
 
 export const LIMITS = { stock: 30, ind: 35 };          // Part G defaults (%), editable per portfolio (store.js limits)
 export const LOOSE_TOP = 50;                            // 넉넉하게 has no cut: the grouping and the 내 기준 rule use 50%
@@ -91,12 +91,13 @@ export function avgOf(deck, t) {
 //   price today. absent: not in today's data at all.
 //   spl (#186 follow-up; Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (spheld.js): the records count
 //   the old number of shares, so the row has no value (the screens blank it with Jack's line) and the weights wait, as for a missing price.
-//   check (점검: pfState, and the weights the screens show beside it; Jack, 2026-12-16, answer A): when every spl stock was held over one
-//   day only and the daily run asks DART about every entry of that day again by itself (spheld.js spWhy "check": the confirmation queue of
-//   splits, merges and 무상증자), those rows are left out (out: true, no value, no weight) and the weights are worked out over the rest,
-//   so 점검 no longer goes blank for the whole portfolio; out: [{ t, nk, day }] (only when there is one) names them for his line
-//   ("{date}에 … 이 종목은 점검에서 뺐어요.", fixnote.jsx SpOutNote). Any other spl stock (held · bheld, two days, a spin-off, a nofile or
-//   odd day: nothing re-checks it, and he has no 점검 line for it yet) keeps main's rule: no weights for anyone.
+//   check (점검: pfState; Jack, 2026-12-16 answer A and 2026-12-17 answer 5): an spl stock held over one day that one of his two 점검 lines
+//   names truly (spheld.js spOutWhy: "check", the daily run asks DART about it again by itself, or "ratio", it does not) is left out of
+//   점검 alone (out: true on its row; out: [{ t, nk, day, k }], only when there is one, for his line: fixnote.jsx SpOutNote). Its value is
+//   unknown, so the weights stay blank for every row as long as it is held (below): the rules and sections that need weights are not
+//   judged (pfState: unknown, as on main), never judged on the rest as if it were the whole. The checks that do not need its share count
+//   (재무 경고, the 기준 scores) leave it out and say so. Any other spl stock (two days, a dq or reset day, ...: neither line is true)
+//   stays in them, as on main, with its row's own line.
 export function pfRows(deck, ctx, { check = false } = {}) {
   const rows = [], missing = [], absent = [], spl = [];
   const byT = (ctx && ctx.byT) || new Map();
@@ -119,15 +120,19 @@ export function pfRows(deck, ctx, { check = false } = {}) {
   });
   let out = null;
   if (check && spl.length) {
-    const why = spl.map((t) => ({ t, w: spWhy(deck, t, byT.get(t), ctx && ctx.coByT ? ctx.coByT.get(t) || null : null) }));
-    if (why.every((x) => x.w && x.w.k === "check" && typeof x.w.day === "string")) {
-      out = why.map((x) => { const r = rows.find((y) => y.t === x.t); r.out = true; return { t: x.t, nk: r.nk, day: x.w.day }; });
+    for (const t of spl) {
+      const w = spOutWhy(deck, t, byT.get(t), ctx && ctx.coByT ? ctx.coByT.get(t) || null : null);
+      if (!w || typeof w.day !== "string") continue;
+      const r = rows.find((y) => y.t === t);
+      r.out = true;
+      (out || (out = [])).push({ t, nk: r.nk, day: w.day, k: w.k });
     }
   }
-  const kept = out ? rows.filter((r) => !r.out) : rows;
-  const ok = kept.length > 0 && kept.every((r) => r.value != null && r.value > 0);
-  const total = ok ? kept.reduce((a, r) => a + r.value, 0) : null;
-  if (ok) for (const r of kept) r.w = r.value / total;
+  // weights only over every row (main's rule): a row left out (out) has no value, so no row gets a weight while one is left out, and
+  // no weight, 비중 or weight rule is ever worked out on a total without it (a 50 : 50 portfolio would read 100% on the one kept)
+  const ok = rows.length > 0 && rows.every((r) => r.value != null && r.value > 0);
+  const total = ok ? rows.reduce((a, r) => a + r.value, 0) : null;
+  if (ok) for (const r of rows) r.w = r.value / total;
   return { rows, total, ok, missing, absent, ...(spl.length ? { spl } : {}), ...(out ? { out } : {}) };
 }
 
@@ -246,9 +251,10 @@ export function warnOf(s, co) {
 //   stock: { limit, max: { t, nk, w } }        ind: { limit, top: { ind, name, w, names }, none: [names] }
 //   fit:   { limit (top), avg, cards }          warn: { flagged: [names], unknown: [names] }
 //   an unknown stock · ind · fit rule: why "noPrice" | "noInd" | "noScore" (say-why 32), only when one is true
-//   left (Jack, 2026-12-16, answer A; only when there is one): pfRows' out, the holdings 점검 leaves out alone (every number here, the
-//   report's sections and the screens' weights are worked out without them: view has the other rows only); rowsAll: every row, the
-//   left-out ones included (no weight), for the screens that list the holdings (pfview.jsx ImportedDeck).
+//   left (Jack, 2026-12-16 answer A, 2026-12-17 answer 5; only when there is one): pfRows' out, the holdings 점검 leaves out alone, each
+//   with his line (view has the other rows only: 재무 경고 and the 기준 scores are worked out without them; view.ok stays false while one is
+//   held, so the weight rules are unknown and the report's weight sections wait, as on main); rowsAll: every row, the left-out ones
+//   included, for the screens that list the holdings (pfview.jsx ImportedDeck).
 export function pfState(deck, ctx, stocks) {
   const state = ctx && ctx.state ? ctx.state : { ok: false, why: "loading" };
   if (!state.ok) return { ok: false, why: state.why, days: state.days ?? null };

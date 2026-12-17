@@ -181,11 +181,9 @@ function usdCounted(deck, per, ctx) {
 // has no such weight (its 비중 규칙 is off), every row of that portfolio takes its share of the whole instead (pf.pfRows),
 // so no row is blank and every number under "비중" is a share of the same whole.
 export function holdingRows(deck, de, ctx) {
-  const imp = isImported(deck);
-  // a 가진 종목 portfolio: the weights 점검 uses (pf.js pfRows check: a holding 점검 leaves out alone has none, the others their share
-  // of the rest), so 홈 shows the weights 포트폴리오 shows (Jack, 2026-12-16, answer A)
-  const v = pfRows(deck, ctx, { check: imp });
+  const v = pfRows(deck, ctx);
   const ev = new Map(((de && de.holdings) || []).map((x) => [x.t, x]));
+  const imp = isImported(deck);
   const own = !imp && v.rows.every((r) => { const x = r.t ? ev.get(r.t) : null; return !!x && num(x.w) != null; });
   const rows = v.rows.map((r, i) => {
     const x = r.t ? ev.get(r.t) : null;

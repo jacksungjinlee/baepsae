@@ -62,8 +62,8 @@ dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and
 out) is no.**
 
 **Share-count follow-up (지금 가진 주식 수를 알려 주세요; Jack's 12-07 idea, approved wording in his 12-13 answers section 5; branch
-`claude/v2-share-count-ask`, 2026-12-14, PR #244, draft; 2.0 screens + store + tests, no gate change; waits for Jack on one
-label, two until 12-16):** a 2.0 holding bought before a share-count change DART has not confirmed is left out of the totals with #213's line (#223).
+`claude/v2-share-count-ask`, 2026-12-14, PR #244, draft; 2.0 screens + store + tests, no gate change; every line approved since
+Jack's answers of 12-17 midday, answer 5):** a 2.0 holding bought before a share-count change DART has not confirmed is left out of the totals with #213's line (#223).
 When the change is one the question fits, 포트폴리오 now asks under that holding for the count the broker app shows now (Jack's card,
 word for word). On 이 수로 계산하기 the count is kept with the portfolio's records (`counts` in the store; the rule is in
 `src/v2/held.js`, with the store's own copy of the entry check, as for `fracHeld`) and read like a split on that day
@@ -85,10 +85,8 @@ confirms it (round 2: a row further on may be another event's); 빼기 and the t
 stock's typed counts into its history entry with its records, so a sale at the typed count stays readable.
 On the 12-12 publish (pxDate 12-11): 402 of 441 listed days (312 of 343 stocks) are ones the question fits. 나중에 할게요 is kept on
 the device (`<store key>.later`), so the card does not open by itself again; a button by the row's 기록 reopens it.
-**Waiting for Jack:** (1) yes on the kinds above (A), on no question for 2+ days (B) and on no question while another portfolio
-holds the stock (C) (all three yes on 12-15); (2) wording for `share.askErrAfter` (a
-number the records cannot take; shows `askErr` meanwhile), in `v18.3-new-strings-pending.md` (`share.askReopen` came on 12-16); the PR
-must not merge before (2). **Revert cost:** an earlier 2.0 ignores `counts` (the holding is
+Jack said yes on 12-15 to the kinds above (A), to no question for 2+ days (B) and to no question while another portfolio holds
+the stock (C). **Revert cost:** an earlier 2.0 ignores `counts` (the holding is
 left out again); a portfolio with a sale only the typed count allows is set aside by it, with its backup kept.
 Round-1 fresh-eyes review: 3 blockers (a lookbehind regex that old Safari cannot parse; 빼기 refused after a sale at the typed count;
 an agreeing count refused after a sale), 3 shoulds and nits, all fixed with tests. Round-2 review: no blocker; one should (the change
@@ -110,17 +108,25 @@ bfail, bpend, and no other day held over; not dq, whose day is the price date), 
 person list) takes his new `co.spNoRatio` (「…바뀐 비율을 확인하지 못해 이 종목은 합계에서 뺐어요.」). On the 12-16 publish (pxDate 12-15), for
 a holding bought before every listed day: `co.spHeld` 388 stocks, `co.spNoRatio` 7, `co.spTwo` 83, `co.spTwoShort` 41, `co.spSpinShort` 1,
 `co.spNo` 110. The re-checked queue is slow: that run asked DART about 17 split candidates (42 of 50 calls) and 41 무상증자 candidates (98
-of 100 calls) with 205 and 484 waiting. (A) 점검 leaves out only such "check" holdings (`pf.js` `pfRows` check, `pfState` left/rowsAll)
-when every holding left out of the portfolio is one: the four rules, the report's sections and the weights on 포트폴리오, 홈 and the
-company page are worked out over the rest, and his line 「{date}에 … 이 종목은 점검에서 뺐어요.」 (`pfr.spOut`) shows beside the stock's
-logo and name in the 점검 block (`fixnote.jsx` `SpOutNote`: `pfview.jsx` `RulesHead`, `home2.jsx` `RulesHero`, `report.jsx`). Any other
-left-out holding (held/bheld, two days, a spin-off, nofile, odd, manual, dq, out) keeps the whole 점검 blank as before: no approved line
-says why there (asked of Jack). With a holding left out, the others' weights are shares of the rest, so 한 종목 / 한 업종 can read higher
-than with it in. (G) `share.askErrDec` 「주식 수는 소수점 없이 적어 주세요.」 for a decimal in a number of 1 or more; `share.askErr` for
-anything below 1; `share.askReopen` 「주식 수 알려 주기」; the field keeps only digits, commas, spaces, a decimal point, a leading minus,
+of 100 calls) with 205 and 484 waiting. (A) 점검 leaves out alone each such "check" holding with his line 「{date}에 … 아직 확인하는 중이라 이 종목은 점검에서 뺐어요.」
+(`pfr.spOut`), beside the stock's logo and name in the 점검 block (`fixnote.jsx` `SpOutNote`: `pfview.jsx` `RulesHead`, `home2.jsx`
+`RulesHero`, `report.jsx`). **12-17 midday (answer 5):** any other one-day hold whose ratio is not confirmed (held, bheld, out, bout,
+nofile, odd, manual, another class's person-checked event, a mix) is left out alone the same way with his second line
+「{date}에 … 바뀐 비율을 확인하지 못해 이 종목은 점검에서 뺐어요.」 (`pfr.spOutNoRatio`; `spheld.js` `spOutWhy` "check" / "ratio"). Neither
+line is true for two or more days, a dq day (the price date), reset only or a mark alone: those holdings stay in 점검's other checks
+with no line, as on `main`. **False-verdict fix (session lead, 12-17):** weights are worked out only over every holding (`pf.js`
+`pfRows`, `main`'s rule), so while one is left out no holding has a weight, 한 종목 / 한 업종 / 내 기준 stay 확인하지 못했어요 and the
+report's weight sections wait, as on `main` with any such holding (never 「삼성전자가 100%예요」 on the rest); 재무 경고 and the 기준
+scores leave the holding out. 홈 and the company page read `main`'s weights again. On the 12-17 publish (pxDate 12-16), for a holding
+bought before every listed day: `pfr.spOut` 149 stocks, `pfr.spOutNoRatio` 157 (odd 95, held/bheld 25, nofile 18, bout 7, manual 7,
+out 3, a spin-off class 1, bwait with a reset day 1), neither 69 (two or more days 65, dq 2, reset only 2).
+(G) `share.askErrDec` 「주식 수는 소수점 없이 적어 주세요.」 for a decimal in a number of 1 or more; `share.askErr` for
+anything below 1; (12-17, answer 5) `share.askErrAfter` 「이 주식 수는 적어 두신 매매 기록과 맞지 않아요. 증권사 앱에서 지금 주식 수를
+다시 확인해 주세요.」 for a whole number of 1 or more the records cannot take (`countSave` "fit"; a portfolio gone or a day that cannot
+be read shows no line); `share.askReopen` 「주식 수 알려 주기」; the field keeps only digits, commas, spaces, a decimal point, a leading minus,
 at most 11 digits (`sharecount.js` `countInput`, `countErr`).
-**Next:** Jack's wording for `share.askErrAfter` (a whole number of 1 or more the records cannot take: today it shows `askErr`, which
-is not true there; the PR must not merge before), and his 점검 line for the not-re-checked kinds, then ready-for-review. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
+Merged with `main` on 12-17 (#269: a typed count stands for a 무상증자 counted in whole new shares, `sdiv.js` `sdivAdds`, so its new
+shares are never added on top of the typed ratio). **Next:** the fresh-eyes review, then ready-for-review and merge. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
 own spin-off / 감자 lines and not on its 무상증자, 주식배당 or plain 병합 lines (a pipeline PR with a dry run).
 **US groups dropped for size get a mark (Jack's 12-16 answers, H: "Pipeline mark for the 9 dropped US groups: yes"; branch `claude/us-small-groups`, 2026-12-16; pipeline (`fetch_data.assign_industries` · `ind_small_lines`, `data/industry_us.csv`, `data/industry_overrides.csv`) + `src/v2` + tests + docs; no new words, no gate change; live from the first publish after the merge):** `assign_industries` drops a group with fewer than 5 companies in its market (after merging it into its parent); each company of such a group now carries data.json `indSmall` = that group's id, but only when no group under the dropped one was kept in that market, so the whole family has fewer than 5 (review B1, Jack's 12-16 "Use each one only where it is true": DOW, merged into 화학·소재 and dropped while 정밀화학·소재 keeps 12 US chemical companies, would otherwise read 「같은 업종 회사가 5곳이 안 돼 …」, which is false). Never with `ind`, never on a 우선주, ETF or fund; cleared on every run. The run logs "· 업종 회사가 5곳이 안 되는 미국 회사: n (…)" and the same for 국내 (0 today), and on a line of its own the companies left unmarked for that reason, with the kept groups ("· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 미국 회사: n"). 2.0 reads the mark through company.js `smallGroupOf` (only when the data agrees: no listing keeps that group, fewer than 5 listings carry it; otherwise no line and one console warning) and shows Jack's existing row-48 line `co.fit.indFew` in the 8-card sheet (same place as for Korean companies) and #261's map line `co.map.few` on 가치 자세히 (`roePbrMapFewSmall`). Mapping (only where they belong): Yahoo "Other Industrial Metals & Mining" → metals 철강·금속 (BHP, RIO), "Broadcasting" → entertainment 엔터·콘텐츠 (NXST, beside FOX · FOXA · SKYD · DIS · SIRI; review S1), "Mortgage Finance" → finance (RKT; KSIC 649), and SharkNinja SN → appliance by company (`industry_overrides.csv`; Yahoo's "Furnishings, Fixtures & Appliances" also holds furniture makers, so the industry name stays unmapped and a new company there is logged). Offline replay of the step on the 12-15 publish (the replay with `main`'s tables reproduces every live US group): marked 3 (CRH · MLM · VMC, 시멘트·유리·건자재), each page gains both lines; left unmarked and unchanged 6 (APP · OMC · TTD beside 엔터·콘텐츠 14, NTES · TTWO beside 소프트웨어 66 · IT 서비스 13 · 인터넷 8, DOW beside 정밀화학·소재 12); BHP · RIO (metals 5 → 7), NXST (entertainment 13 → 14), RKT (finance 39 → 40), SN (hardware 11 → 12; US 가전 has under 5 and merges into it) gain 업종 rankings and a map; RKT, now a financial company (engine.isFin), shows 「금융회사는 해당 없음」 on 재무 안정 like the other 기타 금융 companies; knock-on: FCX · NEM · NUE · RGLD · STLD get a map instead of the too-few line, ANET · LOGI · P · SMCI · SONY get a map where they had none (5 of the 10 "one extreme peer" pages of 12-16 H), NWS's 가치 verdict moves 비슷 → 싼 편 (NXST raises the 엔터·콘텐츠 PBR median 2.19 → 2.32), the members of metals, entertainment, finance and hardware see their 업종 percentiles move by a few points, and 36 other US pages' market-wide 재무 안정 rank moves by 1 point (RKT leaves that pool). FISV (no Yahoo industry) has no mark and no line. Gate on the replayed copy: only "미국 업종 그룹 채움" moves; every group still ≥ 5. **BHP and RIO join 철강·금속 on Jack's yes of the 12-16 evening (Q5: "BHP and RIO go under 철강·금속. The other effects listed in #266, including NWS moving to 싼 편, are accepted"; it replaces his 11-14 "BHP/RIO without an 업종 group", RUNBOOK, PR #126).** To undo it, take the `Other Industrial Metals & Mining` row out of `data/industry_us.csv` with its test rows and these docs: BHP and RIO then keep no group, no mark and no line (as FISV), metals stays at 5 and FCX · NEM · NUE · RGLD · STLD keep #261's too-few line. **Next:** after the merge, the first publish's log lines (미국 3 marked · 6 unmarked; 국내 0 · 0) and data.json `indSmall` on CRH, MLM and VMC only, then on the live site: CRH (기준 카드 8개 모두 보기 → the line; 가치 자세히 → the map line), DOW and APP (neither, as today), BHP and NXST (업종 안에서 switch and a map), FISV (neither).
 
