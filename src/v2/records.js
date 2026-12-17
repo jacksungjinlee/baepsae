@@ -408,7 +408,8 @@ export function withoutRecord(data, deckId, item, today) {
     if (!l) return { ok: false, why: "gone" };
     const ne = { ...e, [item.list]: l };
     const setOf = (x) => ({ imported: x.imported ? [x.imported] : [], purchases: x.purchases || [], sales: x.sales || [], splits: deck.splits,
-      [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], createdAt: deck.createdAt });
+      [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], ...(Array.isArray(x.counts) ? { counts: x.counts } : {}),
+      createdAt: deck.createdAt });
     if (belowZero({ ...setOf(ne), [BONUS_KEEP]: bonusKept(setOf(e)) })) return { ok: false, why: "below" };
     next = { ...deck, history: deck.history.map((x, j) => (j === item.entry ? ne : x)) };
   }

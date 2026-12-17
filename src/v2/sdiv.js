@@ -147,7 +147,12 @@ export function sdivAdds(recs, t, h) {
   if (!all.length) return [];
   const sp = h.splitsOf(recs);
   const applied = (e) => (sp.get(t) || []).some((s) => s.date === e.date && Math.abs(s.r - (1 + e.x)) <= 1e-9 * Math.max(1, s.r));
-  const list = all.filter((e) => !(e.bonus && applied(e)));
+  // A share count the user typed (held.js `counts`, a typed entry of sp) stands for its event: a 무상증자 inside it (held.js inCountEvent:
+  // from SAME_DAYS days before its date to the later of its `at` and SAME_DAYS days after its date) adds no whole new shares, since the
+  // broker app's count already holds them (the typed ratio does).
+  const typedCovers = (e) => (sp.get(t) || []).some((s) => s.typed && typeof s.at === "string" && DAY.test(s.at)
+    && dayNo(e.date) >= dayNo(s.date) - SAME_DAYS && dayNo(e.date) <= Math.max(dayNo(s.date) + SAME_DAYS, dayNo(s.at)));
+  const list = all.filter((e) => !(e.bonus && (applied(e) || typedCovers(e))));
   if (!list.length) return [];
   const recsT = [];
   const add = (l, sign, units) => {

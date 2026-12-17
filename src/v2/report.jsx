@@ -26,6 +26,7 @@ import { Slot } from "./build.jsx";
 import { RuleTile, groupName, unknownWhy } from "./pfview.jsx";
 import { pfState, range2022, noRecord2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref, unscoredPrefEtfOnly } from "./pf.js";
 import { missingPct } from "./deckcalc.js";
+import { SpOutNote } from "./fixnote.jsx";
 
 const cardName = (id) => C.build.cards[id].name;
 const pct0 = (w) => Math.round(w * 100);
@@ -129,6 +130,9 @@ function Headline({ st, deck, load, late = false }) {
         <Note data-ui-v2="report-unscored" data-key={unscoredKey(s.unscored, load.data.stocks)}>
           {fill(C.rpt[unscoredKey(s.unscored, load.data.stocks)], { n: s.unscored.length, names: s.unscored.map((r) => r.nk).join(", ") })}</Note>
       )}
+      {/* Jack, 2026-12-16 (answer A): a holding 점검 leaves out alone (pf.js pfState left: every section below is worked out without it),
+          with his line */}
+      <SpOutNote left={st.left} />
       <div data-ui-v2="report-mine" style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { marginTop: SPACE(3) })}>
         {[C.rpt.mine, ...s.cards.map((c) => fill(C.build.s1.slot, { card: cardName(c.id), n: c.pts }))].join(" · ")}
       </div>
