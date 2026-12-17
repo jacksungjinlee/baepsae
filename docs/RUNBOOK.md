@@ -2685,6 +2685,49 @@ same first-read date): Wikipedia is refusing the runner's requests, or the list'
 the block; a second, independent source for the S&P 500 list is Jack's decision (outside services). A format change needs a code
 fix in `us_tickers` (with a test). Rolling back: a revert PR; the old code ignores `spCarried` and the old gate has no such row.
 
+## When Yahoo's S&P 500 close is blank (S&P 500 종가 빈 칸, since #270)
+
+**What happened.** On 2026-12-16 from about 17:50 to 22:22 KST, Yahoo's ^GSPC daily series had no close for 12-15 (it had it at 06:33
+and again the next morning). `_yf_close` drops a blank row, so five runs set the US date (`usPxDate`, "the last S&P 500 bar") to 12-14,
+cut every US stock to 12-14, and the publish decision held them (「날짜가 뒤로 가요」, the published US date was 12-15). The check job
+(`already_published.py`) built its US calendar from ^GSPC days with a close, so it expected 12-14, saw 12-15 published and started
+each of them as a full run (about 3 hours of runner time). Had the blank hit the first run of a day, the US side would have published
+a day behind and later runs would have skipped.
+
+**What the run does now** (`fetch_data.us_index_prev`, in `fetch_us` before the US date is set; the stock download moved up for it,
+same request): D = the last finished US trading day (`us_last_complete_day`, then back over weekends and the US holidays in
+`data/market_holidays.csv`). If ^GSPC has no close for D, the run reuses the previous publish's D close as ^GSPC's D row, that day and
+that value only, when all of these hold:
+1. the previous publish has D: `data.json` `usPxDate` = D, `macro.json` `idxHist.SP500` last row and `asOf` = D, and both files have the
+   same `publishedAt`;
+2. Yahoo's last ^GSPC bar is the US trading day right before D (by the same table), so Yahoo is blank on D alone, and the 5 rows
+   before D in that publish all agree with Yahoo within 1 cent (`US_IDX_PREV_TOL`; all 5 compared, none off). If Yahoo is blank on more
+   than one day, nothing is reused: reusing D then would publish an S&P 500 history with holes (review of #270);
+3. at least 98% (`US_IDX_PREV_BARS_PCT`) of the requested US tickers have their own finite, positive D bar in the download, counted
+   before anything is cut.
+Log: `!! 야후 S&P 500 종가가 비어 있어요 (D) → 직전 발행본의 같은 날 종가 X 를 썼어요 · 그날 봉이 있는 미국 종목 n / N (…% · 98% 이상) ·
+앞 거래일 k일 종가가 야후와 같아요 (직전 발행본 … · usSrc.idx)`. Record: `data.json` `usSrc.idx` = `{v, src: "prev", d, close, from, bars:
+[n, N], chk}`, only on such a day. Then everything downstream sees D as on a normal day (US closes, d1, beta, `usVol`, c1w, `nextPub`),
+and `idxHist.SP500` ends on D, so the gate's 「지수 이력」 row (last row = `usPxDate`) passes honestly.
+Otherwise nothing changes: the US date is Yahoo's last bar as before, and the log says why (`… → 직전 발행본의 종가를 쓰지 않아요 (…)`).
+A real US holiday never triggers this (D comes from the table), a day the table does not cover is not judged, and no close is ever
+made up or carried to a day 뱁새 never published. No new source: a second source (Naver) would need Jack's yes.
+
+**Gate row "S&P 500 종가 출처 (usSrc.idx · 경고만)"** (`check_us_idx_src`, warning only, never fails, also when its own check crashes):
+PASS 「야후」 on a normal day; WARN naming the day, the close, the previous publish and the bar count on a reuse day, plus 「그런데 …」
+when the record's day is not `usPxDate` or `idxHist.SP500`'s row for it is not that close, or 「모양이 잘못됨」 for a malformed record.
+
+**The check job** (`already_published.py`): the expected US day comes from the same holiday table; Yahoo's ^GSPC days are only a
+cross-check (a Yahoo close on a day the table calls a holiday raises the expectation; a Yahoo blank does not lower it). The US side
+counts as in when the published `usPxDate` is at least the expected day and not after the last finished weekday. Without the table, or
+without Yahoo's calendar to compare with, it uses the weekday rule (runs on US holidays, never skips a late day). The log names the table
+(「· 미국 휴장일 표: …」) and any disagreement (「야후 ^GSPC 의 마지막 종가는 …」).
+
+**What to do.** A reuse day: nothing; check the next morning's publish has the next US date. A day the table does not know is closed
+(an unscheduled US closure): that day's scheduled runs are full runs that publish nothing; add the day to `data/market_holidays.csv` in a
+PR. Never loosen the 98% or the 1-cent conditions without Jack's yes. Rolling back: a revert PR (the old code ignores `usSrc.idx`; the
+old gate has no such row).
+
 ## US stocks added by hand (EXTRA_US)
 
 The US list is the S&P 500 (FinanceDataReader's list), Nasdaq's first 400 and `EXTRA_US` in `fetch_data.py`, every ticker in

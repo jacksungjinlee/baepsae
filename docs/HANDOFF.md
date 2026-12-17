@@ -5,7 +5,7 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-16 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-17 KST — read this first)
 
 **Jack's answers of 12-15 (design chat, relayed by Jack; every Korean line in it approved verbatim):** yes as recommended to 1 (#224's
 removal test edits: only that stock's tests, each named under 안전 규칙 변경), 3 (#235), 6 (156100 2020 off the left-out list), 9 (say-why
@@ -15,6 +15,26 @@ DART reader would stop nearly every publish (23 of 23 simulated runs) instead of
 before Wed 12-16 21:00 KST), 17, 18c and 19 (negative-equity PBR line), 20 (주식배당: whole shares only, two lines; switch on once built).
 Facts or wording first: 4 (나노 2018), 12 (ETF risk line: take the wrong line off now; answered 12-16 evening with two lines, shipped in #264), 13, 16 (#255: before → after to Jack), 18a/b.
 v17.6 3c (lock `main`) waits for Jack's clicks: the session's GitHub access refused to create the ruleset (2026-12-15).
+
+**Yahoo's blank S&P 500 close (branch `claude/us-index-blank`, 2026-12-17, #270; `fetch_data.py`, `already_published.py`, one warning-only
+gate row in `validate_data.py`, two new test files, RUNBOOK; no screen, wording or source change; live from the first run after the merge):**
+on 12-16 Yahoo's ^GSPC close for 12-15 was blank for hours; `_yf_close` drops a blank row, so five evening runs set the US date to 12-14 and
+were held (「날짜가 뒤로 가요」), and `already_published.py` (which built its US calendar from ^GSPC days with a close) started them as full runs.
+(1) `fetch_us` now downloads the stocks before it sets the US date, and `us_index_prev`: when ^GSPC has no close for D, the last finished
+US trading day (`us_last_complete_day` judged against `data/market_holidays.csv`, so a real US holiday never triggers it and a day the
+table does not cover is never judged), it reuses the previous publish's D close as the D row only if that publish has D (data.json
+`usPxDate` = D, macro.json `idxHist.SP500` last row and `asOf` = D, both files the same `publishedAt`), Yahoo's last bar is the trading day right before D (blank on D
+alone) and the 5 rows before it all match Yahoo within 1 cent, and at least 98% of the requested US tickers have their own finite D bar (counted before any
+cut). Then the US date stays D, every US stock keeps its D close, `idxHist.SP500` ends on D (the gate's 「지수 이력」 row still checks
+last row = `usPxDate`), the log says 「!! 야후 S&P 500 종가가 비어 있어요 (D) → 직전 발행본의 같은 날 종가 X 를 썼어요 · 그날 봉이 있는
+미국 종목 n / N …」, data.json `usSrc.idx` records it (only on such a day; a normal day's file is unchanged) and the new row 「S&P 500
+종가 출처 (usSrc.idx · 경고만)」 warns (never fails; PASS 「야후」 otherwise). Anything else is exactly as before, with a log line saying
+why. (2) `already_published.py` takes the expected US day from the holiday table, Yahoo only as a cross-check (a Yahoo close on a day the
+table calls a holiday raises the expectation), counts the US side as in when the published `usPxDate` is at least that day and not after the
+last finished weekday, and uses the weekday rule when the table can't be read or the Yahoo calendar is missing (as before). Korea is
+unchanged. Known trade-off: an unscheduled US closure the table doesn't know (e.g. a day of mourning) makes that day's scheduled runs full
+runs that publish nothing (the safe direction). Naver as a second S&P 500 source needs Jack's yes and is not used. **Next:** after the
+merge, the next scheduled runs' check lines (「· 미국 휴장일 표: …」, and on a blank day the note 「야후 ^GSPC 의 마지막 종가는 …」).
 
 **Known-wrong owners' profit figures off the screen by name (branch `claude/owners-known-wrong`, 2026-12-16, #268; new `data/nio_known_wrong.csv`, `fetch_data.py` load_nio_hand · nio_hand_mark · nio_hand_report + a hand reason in `nio_guard` + re-read tag `nio2`, a warning-only addition to the 「지배주주 순이익 검사」 gate row, new `tests/test_nio_hand.py`; no app or wording change; live from the first DART-on publish after the merge):** Jack's answer A1 of 12-16 ("A warning in the log is not enough for figures we know are wrong … take the known-wrong figures that #262 won't catch off the screen by name, with those same lines"). The 12-16 sweep confirmed 32 wrong owners' profit company-years in 19 companies; #262 catches 8. 22 of the other 24 (13 companies) are rows in the list (디지캡's 2 are left out: it is on separate statements, which #262 never blanks, 2.0 already shows its whole profit, and listing them only added a daily gate warning; review S3), each with the code, name, year, field (`nio3`), the published value, the right value from the same filing (blank for 오디텍, whose filing contradicts itself), the cause and the 사업보고서 receipt. Before `nio_guard`, `nio_hand_mark` marks a row only when today's figure for that year still equals the listed value (±0.05억); `nio_guard` then treats it as a failed year (reason `hand`), so it takes #262's own path: this year → E1 where the minority part is under 2% (`nio_minority`), else PER·EPS·ROE blank; an older year → that year only (E2 where a card needs it); a listed company on separate statements would not be blanked, as in #262. Listed years don't count toward the 25-company cap and are blanked even in a capped run. The list never stops the publish: an unreadable file or row, or a row that no longer matches (company gone, year out of the 3, value changed), is skipped and named with '!!' in the run log and as a gate warning (data.json `nioChk.hand`); a row the check now catches by itself stays on the list, is still blanked and is only named on a '·' line, never a warning (review: a row yellow every day would hide a real problem). Every run logs "손으로 확인한 틀린 지배주주 순이익: 목록 N줄 → 비움 n건 (E1 a · 비움 b · E2 c) …". The list's this-year companies are read again once for the 3-year evidence (tag `nio2`, ≤ 5 statements, inside `DART_REDO_PER_RUN`). Emulated first publish on the 12-15 data: 22 of 22 blanked (E1 3: 에너토크, 재영솔루텍, 모두투어 · blank 2: 오디텍, 엔케이젠바이오텍코리아 · older years 17, of which 미래산업 and 알체라 show E2 and 15 were on no screen), 9 rows then caught by the check itself after the re-read, 0 stale; the count line is '·'. Review round 1 found 6 more years with the same filing error, all small (삼익제약 2025, 티케이지애강 2025 and 2023, 이노메트리 2025 and 2023, 남광토건 2023: the owners' line carries total comprehensive income in all three years of those filings), so the total is at least 38 company-years; they are not listed because #262's rule would blank PER·EPS·ROE on two this-year ones over a 1.7–4.5% error (삼익제약, 티케이지애강; 이노메트리 2025 would get E1) and blank the older-year cards of three over a 0.4–2% error (Jack decides). Open wording question for Jack: 오디텍's 배당성향 card leaves the 배당 tab with no line (#262's choice for blanked companies). Per-row table for Jack: the PR body. **Next:** after the first DART-on publish, read the log line and open 049630, 080160, 080520 and 025560; once the wider check (sum test without a minority line, and on separate statements) lands, it replaces the list and only the rows it still misses stay.
 
