@@ -1,0 +1,163 @@
+# 한국거래소가 닫은 평일 2016-01-01 ~ 2025-12-31 (157일). 2026-01-01 부터는 data/market_holidays.csv 의 KR 줄이 이어요 (두 표를 이어 2016 ~ 그 표의 마지막 날을 덮어요).
+# 읽는 곳: validate_data.kr_sdiv_cal 하나뿐 — 주식배당 줄의 날짜가 공시의 배당기준일이 말하는 바로 그 배당락 날인지 (Jack 2026-12-16 답 F1: 날짜와 배율이 모두 맞아야 해요).
+# market_holidays.csv 와 따로 두는 까닭: 그 표는 해마다 한국 · 미국 줄을 함께 요구하고 (load_holidays) 다음 발행 예정 (nextPub · staleAfter) 이 그 표의 첫날 · 마지막 날을 써요 — 지난 해를 넣으면 그 뜻이 바뀌어요.
+# 출처 (2026-12-16): 평일 중 네이버 코스피 지수 일봉 (siseJson KOSPI) 이 없는 날 = 네이버 005930 일봉이 없는 날 = exchange_calendars 4.13.4 XKRX 의 휴장일 (157일 모두 같음). 야후 ^KS11 은 이 157일에 더해 거래일 4일 (2017-09-22 · 2017-12-20 · 2022-01-03 · 2022-05-09) 에 봉이 없어요 (야후의 빈칸 · 넣지 않았어요).
+# 이름: holidays 0.108 KR (근로자의 날 · 연말 휴장일은 한국거래소 휴장). 고치면 tests/test_kr_sdiv.py 의 달력 시험이 알려요.
+date,name,source
+2016-01-01,신정연휴,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-02-08,설날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-02-09,설날 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-02-10,설날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-03-01,삼일절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-04-13,국회의원 선거일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-05-05,어린이날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-05-06,임시공휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-06-06,현충일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-08-15,광복절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-09-14,추석 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-09-15,추석,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-09-16,추석 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-10-03,개천절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2016-12-30,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-01-27,설날 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-01-30,설날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-03-01,삼일절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-05-01,근로자의 날 (한국거래소 휴장),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-05-03,부처님오신날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-05-05,어린이날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-05-09,대통령 선거일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-06-06,현충일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-08-15,광복절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-10-02,임시공휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-10-03,개천절; 추석 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-10-04,추석,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-10-05,추석 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-10-06,추석 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-10-09,한글날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-12-25,기독탄신일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2017-12-29,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-01-01,신정연휴,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-02-15,설날 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-02-16,설날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-03-01,삼일절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-05-01,근로자의 날 (한국거래소 휴장),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-05-07,어린이날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-05-22,부처님오신날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-06-06,현충일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-06-13,지방선거일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-08-15,광복절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-09-24,추석,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-09-25,추석 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-09-26,추석 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-10-03,개천절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-10-09,한글날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-12-25,기독탄신일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2018-12-31,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-01-01,신정연휴,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-02-04,설날 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-02-05,설날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-02-06,설날 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-03-01,삼일절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-05-01,근로자의 날 (한국거래소 휴장),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-05-06,어린이날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-06-06,현충일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-08-15,광복절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-09-12,추석 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-09-13,추석,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-10-03,개천절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-10-09,한글날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-12-25,기독탄신일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2019-12-31,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-01-01,신정연휴,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-01-24,설날 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-01-27,설날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-04-15,국회의원 선거일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-04-30,부처님오신날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-05-01,근로자의 날 (한국거래소 휴장),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-05-05,어린이날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-08-17,임시공휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-09-30,추석 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-10-01,추석,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-10-02,추석 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-10-09,한글날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-12-25,기독탄신일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2020-12-31,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-01-01,신정연휴,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-02-11,설날 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-02-12,설날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-03-01,삼일절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-05-05,어린이날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-05-19,부처님오신날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-08-16,광복절 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-09-20,추석 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-09-21,추석,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-09-22,추석 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-10-04,개천절 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-10-11,한글날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2021-12-31,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-01-31,설날 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-02-01,설날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-02-02,설날 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-03-01,삼일절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-03-09,대통령 선거일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-05-05,어린이날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-06-01,지방선거일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-06-06,현충일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-08-15,광복절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-09-09,추석 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-09-12,추석 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-10-03,개천절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-10-10,한글날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2022-12-30,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-01-23,설날 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-01-24,설날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-03-01,삼일절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-05-01,근로자의 날 (한국거래소 휴장),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-05-05,어린이날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-05-29,부처님오신날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-06-06,현충일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-08-15,광복절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-09-28,추석 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-09-29,추석,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-10-02,임시공휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-10-03,개천절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-10-09,한글날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-12-25,기독탄신일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2023-12-29,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-01-01,신정연휴,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-02-09,설날 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-02-12,설날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-03-01,삼일절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-04-10,국회의원 선거일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-05-01,근로자의 날 (한국거래소 휴장),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-05-06,어린이날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-05-15,부처님오신날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-06-06,현충일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-08-15,광복절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-09-16,추석 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-09-17,추석,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-09-18,추석 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-10-01,국군의 날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-10-03,개천절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-10-09,한글날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-12-25,기독탄신일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2024-12-31,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-01-01,신정연휴,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-01-27,임시공휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-01-28,설날 전날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-01-29,설날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-01-30,설날 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-03-03,삼일절 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-05-01,근로자의 날 (한국거래소 휴장),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-05-05,부처님오신날; 어린이날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-05-06,부처님오신날 대체 휴일; 어린이날 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-06-03,대통령 선거일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-06-06,현충일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-08-15,광복절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-10-03,개천절,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-10-06,추석,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-10-07,추석 다음날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-10-08,추석 대체 휴일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-10-09,한글날,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-12-25,기독탄신일,네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
+2025-12-31,연말 휴장일 (한국거래소),네이버 코스피 일봉 없음 · 야후 ^KS11 일봉 없음 · exchange_calendars 4.13.4 XKRX 휴장
