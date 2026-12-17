@@ -284,9 +284,14 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
     not blanked; the next run asks Yahoo again. Look at their PBR on the site if the same name stays for days. Since 2026-12-17 an
     S&P 500 member without a currency is counted as dollar statements by the foreign-company check's S&P 500 rule and is not on
     this row (log line "… S&P 500 회사라 달러 재무제표로 본 회사 n곳", data.json `usFill.cur`); FISV comes back here only on a day the
-    S&P 500 list can't be trusted. The same step (`us_fill_step`) fills Yahoo's missing revenue growth from the quarterly revenue (only
-    for a company whose Yahoo record has no financials at all) and a missing yield with 0 under Jack's 11-13 rule, and logs what it
-    could not fill with the reason ("!! … 채우지 못한 회사 n곳"): a name there is a blank on the site, as before, never a wrong number.
+    S&P 500 list can't be trusted or the previous publish could not be read ("!! 지난 발행본(data.json)을 읽지 못해 …"). A company the
+    previous publish had with non-dollar statements (`fcur`) is never counted as dollar this way ("!! S&P 500 회사인데 … 지난 발행본에는
+    달러가 아닌 재무제표 통화(fcur)가 있던 회사 n곳"), so "어제 재무제표 통화가 있던 미국 종목이 오늘 통화 없음" fails as before. The
+    same step (`us_fill_step`) fills Yahoo's missing revenue growth from the quarterly revenue and a missing yield with 0 under Jack's
+    11-13 rule, both only for a company whose Yahoo record has no financials at all (growth only when both quarters' revenue is above 0;
+    the yield only when the 365-day price download has a dividend value, not a blank, on every day it has a row and none above 0), and
+    logs what it could not fill with the reason ("!! … 채우지 못한 회사 n곳"): a name there is a blank on the site, as before, never a
+    wrong number.
   - "미국 상세 정보가 일부만 온 종목 (예전 값으로 채움 · 경고만)" names the stocks whose details were filled from the cache
     today, with their share of all US stocks. The "미국 설명 채움" row cannot see a bad Yahoo day any more (the cache fills
     the gaps), so this row is where it shows. A few names: nothing to do, the next run asks again. Many (more than about
