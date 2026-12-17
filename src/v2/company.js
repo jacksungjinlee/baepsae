@@ -387,6 +387,17 @@ export function perMillionKr(s, co = null) {
 // Exact data (v19.1b): the report's own totals, 현금배당금총액 over 당기순이익 (corp.json cash3[0] / ni[0], both 억원, the
 // same 사업보고서), for a payer (engine.krDivState: dps above 0). No share count and no per-share figure, so no split can
 // enter it, and no guess (no cross-check, no split guard). The same 0-100% rule.
+// Design chat item 3 (Jack, 2026-12-17: 오디텍): a payer (this year's cash dividends above 0, payoutIn's rule) whose 배당성향 card
+// is gone because the owners' profit check blanked this year's owners' profit (repair.js nioNa: #262's check, or #268's known-wrong
+// list, which takes the same path) -> true: his line goes where the card would be. Not on a page that already says why (ownLine: no
+// statements, 우선주, statements not in won, the unit check), not on a file before exact data, not for a company that pays nothing.
+// The whole company's profit never stands in (payout): 배당성향 stays blank, and the line says so.
+export function payoutNioOf(s, co) {
+  if (!s || s.cls !== "kr" || !co || !exactData() || ownLine(s, co) || !nioNa(co)) return false;
+  const { cash, fy0, pays } = payoutIn(s, co);
+  return !!pays && cash > 0 && fy0 != null;
+}
+
 // 2026-11-08 (data review of the DART re-read): for a group company the payout ratio is dividends ÷ the OWNERS' net income.
 // After the re-read (corp.json epsIn, nio3 in 억원): epsIn.b "o" -> cash3[0] / nio3[0] (basis "o"; no nio3[0] -> no ratio,
 // as for any ratio that cannot be computed). "s" (separate statements: total = owners') and files before the re-read (no
@@ -395,7 +406,7 @@ export function perMillionKr(s, co = null) {
 export function payout(s, co) {
   if (!s || s.cls !== "kr" || !co) return null;
   // #262 review S1: PER · EPS · ROE blanked by the owners' profit check (repair.js nioNa) -> no payout either: never the whole
-  // company's profit in the owners' place (no line: none of the approved ones names 배당성향 — a latent case for Jack)
+  // company's profit in the owners' place (a payer says why in the card's place: payoutNioOf, Jack's line of 2026-12-17)
   if (nioNa(co)) return null;
   if (exactData()) {
     const { e, basis, cash, ni0, fy0, pays } = payoutIn(s, co);
