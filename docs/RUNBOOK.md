@@ -2963,7 +2963,7 @@ there). A company whose group still has fewer than 5 US companies after merging 
 dropped group's id; run log "· 업종 회사가 5곳이 안 되는 미국 회사: n"), and 2.0 shows 「같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지
 않았어요.」 for it, but only when no group under the dropped one was kept in that market, so the whole family has fewer than 5
 (#266 review B1; 3 companies on the 12-15 data: CRH, MLM, VMC). The others (APP · OMC · TTD beside 엔터·콘텐츠, NTES · TTWO beside
-소프트웨어, DOW beside 정밀화학·소재) get no mark and are logged on their own line: "· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 미국 회사: n". EPD, ET and BNS stay out (Jack, 2026-11-14). Unilever's Yahoo "split" of 2025-12-09 (×0.888)
+소프트웨어, DOW beside 정밀화학·소재) get no mark and are logged on their own line: "· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 미국 회사: n". Since 2026-12-17 (Jack's 12-17 answers, design chat item 2) each of them whose own fine group (the group the table first gave it) has fewer than 5 US companies and no kept group under it carries `data.json` `indFine` (that fine group's id; run log "· 세부 업종이 5곳이 안 되는 미국 회사: n"), and 2.0 shows 「세부 업종이 같은 미국 회사가 5곳이 안 돼 …」 in the 8-card sheet, on 가치 and on 가치 자세히 (company.js `fineGroupOf`). EPD, ET and BNS stay out (Jack, 2026-11-14). Unilever's Yahoo "split" of 2025-12-09 (×0.888)
 is a real 8-for-9 share consolidation (shares and ADSs, the ADS stays one share) on the day of the Magnum Ice Cream
 demerger, which Yahoo merged with the demerger adjustment; it is in `SPLIT_OVERRIDES` as 8:9 with its sources (Unilever
 RNS 2025-12-08, the shareholder circular, IRS Form 8937).
