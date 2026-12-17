@@ -476,15 +476,17 @@ What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after i
   doesn't drown in a line that would otherwise be yellow every day. data.json `nioChk.hand` keeps the names. The gate row 「지배주주
   순이익 검사 (nioChk · 경고만)」 adds the counts and warns about skipped, unreadable or not-blanked rows. It never fails.
 
-Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Keep rows
-the check also catches by itself: Jack's plan is that once the wider check lands, it replaces the list, and only the rows it still
-misses stay (that swap is a PR of its own). A row the log names as no longer matching does nothing any more; read the filing again,
-then correct or remove the row. Removing a row that still matches puts a known-wrong figure back on screen, so it needs a reason in the
-PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the published corp.json (the `data` branch, which CI
-reads) still has that year's figure, it equals `shown`. When the data has moved away from a row, the test skips and names the row instead of
-failing, so unrelated PRs' CI isn't blocked (#260's lesson); the run log's `!!` line and the gate warning are what flag the drift, every
-day. After the first publish every listed year is blank in corp.json, so the test then only acts on a stale row. It does not pin the
-rows, so adding or removing one needs no test edit.
+Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Jack's plan
+was that once the wider check landed (#274), it replaces the list and only the rows it still misses stay: after the first live publish
+with the wider check (12-18) showed all 18 rows it catches as `self`, with the same years and lines, #278 took them off. 4 rows stay
+(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). A row the log names as no longer matching does
+nothing any more; read the filing again, then correct or remove the row. Removing a row that still matches puts a known-wrong figure
+back on screen, so it needs a reason in the PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the
+published corp.json (the `data` branch, which CI reads) still has that year's figure, it equals `shown`. When the data has moved away
+from a row, the test skips and names the row instead of failing, so unrelated PRs' CI isn't blocked (#260's lesson); the run log's
+`!!` line and the gate warning are what flag the drift, every day. After the first publish every listed year is blank in corp.json, so
+the test then only acts on a stale row. It does not pin the rows, so adding one needs no test edit. `tests/test_nio_wide.py` checks
+that the 4 rows above stay listed and that the 18 removed ones are blanked by the checks alone, the same way.
 
 ## Unit-check gate rows (공시 단위 확인)
 
