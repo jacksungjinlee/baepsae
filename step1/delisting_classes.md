@@ -30,7 +30,7 @@ company, or a tender offer for its shares, is the documented reason that holders
 
 Merged and taken over are one class for the tables ("merged / taken over"); the detail column keeps which.
 
-## Counts (235 companies that left the market; DART lookups: 21, of which 21 new calls this run and 0 from the cache)
+## Counts (235 companies that left the market; DART lookups: 21, answers 000 21)
 
 | Class | Detail | Rule | Source | Companies |
 |---|---|---|---|---:|

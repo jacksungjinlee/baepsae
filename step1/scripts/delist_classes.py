@@ -268,9 +268,9 @@ def write_md(path, out, log, pending=False):
     if pending:
         lines.append("## Counts\n\n**Pending:** the DART part (R4 and R5) runs in the 15:30–23:30 KST window. The KRX-only part:\n")
     else:
-        n_calls = sum(1 for x in log if x["how"] == "call")
-        lines.append(f"## Counts ({len(out)} companies that left the market; DART lookups: {len(log)}, "
-                     f"of which {n_calls} new calls this run and {len(log) - n_calls} from the cache)\n")
+        sts = collections.Counter(x["status"] for x in log)
+        lines.append(f"## Counts ({len(out)} companies that left the market; DART lookups: {len(log)}, answers "
+                     + ", ".join(f"{k} {v}" for k, v in sorted(sts.items())) + ")\n")
     lines.append("| Class | Detail | Rule | Source | Companies |\n|---|---|---|---|---:|")
     for (c, d, r, s), n in sorted(by.items(), key=lambda x: (x[0][0], x[0][2], x[0][3])):
         lines.append(f"| {c} | {d} | {r} | {s} | {n} |")
@@ -301,7 +301,8 @@ def write_md(path, out, log, pending=False):
 
 def write_all(out_dir, out, log, write_csv, pending=False):
     write_csv(os.path.join(out_dir, "delisting_classes.csv"), out)
-    write_csv(os.path.join(out_dir, "delisting_dart.csv"), log)
+    write_csv(os.path.join(out_dir, "delisting_dart.csv"),          # "how" (call / cache) changes run to run: not kept
+              [{k: v for k, v in x.items() if k != "how"} for x in log])
     write_md(os.path.join(out_dir, "delisting_classes.md"), out, log, pending=pending)
 
 
