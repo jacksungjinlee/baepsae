@@ -3036,6 +3036,42 @@ def check_us_new_wait(rep, data, pdata):
                [t + (" (지난 발행본부터 이어서)" if t in again else "") for t in nw])
 
 
+US_IDX_SRC_ROW = "S&P 500 종가 출처 (usSrc.idx · 경고만)"
+
+
+def check_us_idx_src(rep, data, macro):
+    """2026-12-17 (12-16 저녁 야후 S&P 500 종가 빈 칸): 야후 ^GSPC 의 마지막 끝난 미국 거래일 종가가 비어 파이프라인(fetch_data.us_index_prev)이
+    직전 발행본의 같은 날 종가를 그날 줄로 쓴 날 data.json usSrc.idx 에 적어요 (있을 때만). 이 줄은 **경고만** 해요 — 실패하지 않아요 (발행 · 사이트
+    점검 모두): 칸이 없으면 야후 (보통 날 · 통과). 있으면 출처 · 그날 · 종가 · 그날 봉이 있는 미국 종목 수를 적고 경고해요. 그날이 usPxDate 가 아니거나
+    macro.json idxHist.SP500 의 그날 줄이 그 종가가 아니거나 모양이 틀린 것도 같은 줄에 적어요 (경고). 지수 이력의 마지막 줄 = usPxDate 는 '지수 이력'
+    줄이 그대로 봐요 (실패)."""
+    rule = "야후 ^GSPC 종가가 아니면 경고 (직전 발행본의 같은 날 종가를 다시 쓴 날 · 실패 없음)"
+    src = data.get("usSrc") if isinstance(data, dict) else None
+    if not isinstance(src, dict) or "idx" not in src:
+        rep.add(US_IDX_SRC_ROW, True, "야후", rule)
+        return
+    rec = src["idx"]
+    bars = rec.get("bars") if isinstance(rec, dict) else None
+    ok = (isinstance(rec, dict) and rec.get("src") == "prev" and isinstance(rec.get("d"), str) and len(rec["d"]) == 10 and is_day(rec["d"])
+          and (num(rec.get("close")) or 0) > 0
+          and isinstance(bars, list) and len(bars) == 2 and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in bars))
+    if not ok:
+        rep.add(US_IDX_SRC_ROW, True, f"usSrc.idx 모양이 잘못됨 ({str(rec)[:80]})", rule, warn=True)
+        return
+    close = num(rec["close"])
+    parts = [f"직전 발행본의 같은 날 종가 ({rec['d']} · {close:,.2f} · 발행 {rec.get('from')})",
+             f"그날 봉이 있는 미국 종목 {bars[0]:,} / {bars[1]:,}"]
+    if isinstance(rec.get("chk"), int):
+        parts.append(f"앞 거래일 {rec['chk']}일 야후와 같음")
+    if rec["d"] != data.get("usPxDate"):
+        parts.append(f"그런데 그날이 usPxDate ({data.get('usPxDate')}) 가 아님")
+    rows = (((macro or {}).get("idxHist") or {}).get("SP500") or {}).get("rows") if isinstance(macro, dict) else None
+    hit = [r for r in (rows if isinstance(rows, list) else []) if isinstance(r, list) and len(r) == 2 and r[0] == rec["d"]]
+    if not hit or num(hit[-1][1]) is None or abs(num(hit[-1][1]) - close) > 0.005:
+        parts.append("그런데 macro.json idxHist.SP500 의 그날 줄이 그 종가가 아님")
+    rep.add(US_IDX_SRC_ROW, True, " · ".join(parts), rule, warn=True)
+
+
 # ── v19.5b 후속 (Jack, 2026-11-13: "v19.5b's US minimum sizes (25억원 of quarterly revenue, 100억원 of equity, at the day's rate)
 # need a small data PR first") — 미국 회사의 최근 분기 매출 qrev · 자본 qeq (달러 · fetch_data.us_size_step). 경고만: 실패하지 않아요 ──
 US_SIZE_ROW = "미국 회사 크기 (qrev · qeq · 경고만)"
@@ -3829,6 +3865,10 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_kr_own_close(rep, data, macro, pdata)   # 2026-11-19 (Jack): 국내 종목의 마지막 확인 종가 (pxd · 미국 pxd 줄과 같은 실패 + 경고 줄)
     check_us_own_close(rep, data, macro, pdata)   # 2026-11-20 (Jack): 미국 종목의 마지막 확인 종가 (pxc · 날짜가 깨졌거나 d1 이 옆에 있으면 실패 · 나머지는 경고)
     check_us_new_wait(rep, data, pdata)   # 2026-11-22 (Jack): 미국 기준일 종가를 기다리는 새 미국 종목 (usSrc.newWait · 경고만 · 실패 없음)
+    try:                                   # 2026-12-17: S&P 500 종가가 야후가 아니면 (직전 발행본의 같은 날 종가 · usSrc.idx) 경고만 · 실패 없음 · 멈춰도 경고
+        check_us_idx_src(rep, data, macro)
+    except Exception as e:
+        rep.add(US_IDX_SRC_ROW, True, f"확인하다 오류 ({type(e).__name__}: {str(e)[:120]}) — data.json usSrc.idx 를 보세요", "경고만", warn=True)
     check_us_size(rep, data, pdata)       # v19.5b 후속: 미국 회사 크기 qrev · qeq (종목 순위의 미국 최소 크기 · 경고만 · 실패 없음)
     check_us_split_pbr(rep, data)         # 2026-11-23 (감사 · #176): 최근 분할한 미국 회사의 PBR ↔ PER × ROE · usSrc.split (경고만 · 실패 없음 · 멈춰도 경고)
     check_factor_pool(rep, data)          # 2026-11-24 (#189): 팩터 점수를 다시 매겨 맞춰 봐요 — 회사끼리 순위 · 펀드는 회사 분포에 견줌 (경고만 · 실패 없음 · 멈춰도 경고)
@@ -8355,13 +8395,29 @@ def nio_chk_problems(data, comps):
         if rec.get("nofy"):
             warns.append(f"사업연도를 몰라 보지 않은 회사 {rec['nofy']}")
         if rec.get("capped"):
-            warns.append(f"새로 걸린 회사가 한도({rec.get('max')})를 넘어 하나도 비우지 않았어요")
+            # (리뷰 #268 N3) 한도에 걸린 실행도 손 목록(data/nio_known_wrong.csv)의 해는 비워요 — 글만 고쳤어요 (판정은 그대로 경고)
+            warns.append(f"새로 걸린 회사가 한도({rec.get('max')})를 넘어 검사가 잡은 해는 비우지 않았어요"
+                         + (" (손 목록의 해만 비웠어요)" if bad else ""))
         if not rec.get("on", True):
             warns.append("비우기가 꺼져 있어요 (NIO_CHK_BLANK)")
         if rec.get("kept"):
             warns.append(f"필수 종목이라 올해를 비우지 않음: {', '.join(rec['kept'])}")
         if set(bad) != set(marked):
             warns.append(f"기록의 비운 회사 {len(bad)} ≠ corp.json nioChk {len(marked)}")
+        # (2026-12-16 · Jack 12-16 저녁 답 A1) 손으로 확인한 틀린 지배주주 순이익 목록(data/nio_known_wrong.csv)의 결과 — 오늘 데이터와 맞지 않아 쓰지
+        # 않은 줄 · 읽지 못한 줄 · 비우지 못한 줄은 경고 (검사가 스스로 잡은 줄은 목록에 그대로 두는 줄이라 요약에만 · 별도 재무제표 줄은 위 noBlank 가
+        # 경고해요 — 2026-12-16 리뷰 #268 S3 로 목록에서 뺐어요)
+        hd = rec.get("hand") if isinstance(rec.get("hand"), dict) else None
+        if hd:
+            ls = lambda k: hd.get(k) if isinstance(hd.get(k), list) else []     # noqa: E731
+            head += (f" · 손 목록 {hd.get('rows', 0)}줄: 비움 {len(ls('e1')) + len(ls('na')) + len(ls('e2'))} (E1 {len(ls('e1'))} · 비움 "
+                     f"{len(ls('na'))} · E2 {len(ls('e2'))}) · 검사가 스스로 잡음 {len(ls('self'))} · 오늘 데이터와 맞지 않음 {len(ls('stale'))}")
+            if ls("stale"):
+                warns.append(f"손 목록의 줄이 오늘 데이터와 맞지 않아 쓰지 않음 {len(ls('stale'))}: {', '.join(ls('stale')[:6])}")
+            if ls("err"):
+                warns.append(f"손 목록을 읽지 못한 줄 {len(ls('err'))}")
+            if ls("left"):
+                warns.append(f"손 목록의 줄을 비우지 못함 (틀린 값이 나가요): {', '.join(ls('left')[:6])}")
     na_list = []
     for t, c in sorted(marked.items()):
         ys, fy, n3 = c.get("nioChk"), c.get("fy"), c.get("nio3")

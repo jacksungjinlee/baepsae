@@ -435,6 +435,47 @@ whatever the list says, and a listed company whose equity moves by more than 20%
 company's PBR is back above 0.1 for good, or if a later check finds its filing wrong. The PER warning ("PER 0.1 미만 국내
 회사") has no such list.
 
+## Known-wrong owners' profit, by name (손으로 확인한 틀린 지배주주 순이익 · `data/nio_known_wrong.csv`, since 2026-12-16)
+
+The owners' profit check (#262, `fetch_data.py` `nio_guard`, corp.json `nioChk`) blanks a year of 지배주주 순이익 (corp.json `nio3`)
+that disagrees with the same 사업보고서's other figures. Some wrong years pass it (no minority-profit line to add up, a same-sign
+error, or no 3-year evidence yet). Jack, 12-16 (answer A1): figures we know are wrong come off the screen, not just into a log. So a
+person-checked year goes on the list `data/nio_known_wrong.csv`, and the daily run treats it as a failed year: the same path,
+the same lines (this year: E1 where the minority part is under 2%, else PER·EPS·ROE blank; an older year: that year only, E2 where a
+card needs it; a company on separate statements is not blanked, as in #262, so its rows are not listed: 2.0 already shows its whole
+profit there, and a listed row would only add a daily gate warning, #268 review S3).
+
+Each row: `code`, `name`, `year` (the figure's fiscal year), `field` (`nio3`, the only one for now), `shown` (the published wrong
+value, 억원, one decimal), `right` (the right value from the same filing, 억원, blank when the filing does not allow one), `cause`
+and `report` (the 사업보고서 receipt number, 14 digits). Lines starting with `#` are notes. The file is read as UTF-8 with or without a
+BOM (re-saved from Excel).
+
+What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after it; both inside try, so nothing here stops the publish):
+- A row is used only when today's figure for that year still equals `shown` (±0.05억). Otherwise it is skipped and named with `!!`:
+  company not in today's list, no statements, not in won, no fiscal year, year outside the report's 3, already blank, or a different
+  value (the company corrected its filing, or a newer report). An unreadable file or row is skipped the same way.
+- Listed years do not count toward the 25-company cap (`NIO_CHK_MAX`) and are blanked even in a capped run. Must-have stocks keep
+  this year, as in #262 (named as "비우지 못한 줄").
+- The list's companies with a this-year row are read again once from DART for the 3-year evidence (re-read tag `nio2`, inside
+  `DART_REDO_PER_RUN`), so E1 or the blank line is decided on the minority evidence, not on its absence.
+- Every run logs one line, e.g. (the emulated first publish on the 12-15 data) `· 손으로 확인한 틀린 지배주주 순이익
+  (data/nio_known_wrong.csv): 목록 22줄 → 비움 22건 (E1 3 · 비움 2 · E2 17) · 그중 검사가 스스로 잡은 줄 9 · 별도 재무제표라 비우지 않은 줄 0 ·
+  비우지 못한 줄 0 · 목록에 있지만 오늘 데이터에 없는 줄 0 · 읽지 못한 줄 0`. It starts with `!!` instead of `·` only when a row needs a
+  look: skipped (no longer matching), unreadable, on separate statements, or not blanked. A row the check also catches by itself is
+  still blanked and only named on a `·` line (「… 검사가 스스로도 잡은 줄 n (목록에 그대로 둬요 …)」), never a warning, so a real problem
+  doesn't drown in a line that would otherwise be yellow every day. data.json `nioChk.hand` keeps the names. The gate row 「지배주주
+  순이익 검사 (nioChk · 경고만)」 adds the counts and warns about skipped, unreadable or not-blanked rows. It never fails.
+
+Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Keep rows
+the check also catches by itself: Jack's plan is that once the wider check lands, it replaces the list, and only the rows it still
+misses stay (that swap is a PR of its own). A row the log names as no longer matching does nothing any more; read the filing again,
+then correct or remove the row. Removing a row that still matches puts a known-wrong figure back on screen, so it needs a reason in the
+PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the published corp.json (the `data` branch, which CI
+reads) still has that year's figure, it equals `shown`. When the data has moved away from a row, the test skips and names the row instead of
+failing, so unrelated PRs' CI isn't blocked (#260's lesson); the run log's `!!` line and the gate warning are what flag the drift, every
+day. After the first publish every listed year is blank in corp.json, so the test then only acts on a stale row. It does not pin the
+rows, so adding or removing one needs no test edit.
+
 ## Unit-check gate rows (공시 단위 확인)
 
 The pipeline (`fetch_data.py` `unit_guard`) blanks every number built on a Korean company's statements when they look read
@@ -2644,6 +2685,49 @@ same first-read date): Wikipedia is refusing the runner's requests, or the list'
 the block; a second, independent source for the S&P 500 list is Jack's decision (outside services). A format change needs a code
 fix in `us_tickers` (with a test). Rolling back: a revert PR; the old code ignores `spCarried` and the old gate has no such row.
 
+## When Yahoo's S&P 500 close is blank (S&P 500 종가 빈 칸, since #270)
+
+**What happened.** On 2026-12-16 from about 17:50 to 22:22 KST, Yahoo's ^GSPC daily series had no close for 12-15 (it had it at 06:33
+and again the next morning). `_yf_close` drops a blank row, so five runs set the US date (`usPxDate`, "the last S&P 500 bar") to 12-14,
+cut every US stock to 12-14, and the publish decision held them (「날짜가 뒤로 가요」, the published US date was 12-15). The check job
+(`already_published.py`) built its US calendar from ^GSPC days with a close, so it expected 12-14, saw 12-15 published and started
+each of them as a full run (about 3 hours of runner time). Had the blank hit the first run of a day, the US side would have published
+a day behind and later runs would have skipped.
+
+**What the run does now** (`fetch_data.us_index_prev`, in `fetch_us` before the US date is set; the stock download moved up for it,
+same request): D = the last finished US trading day (`us_last_complete_day`, then back over weekends and the US holidays in
+`data/market_holidays.csv`). If ^GSPC has no close for D, the run reuses the previous publish's D close as ^GSPC's D row, that day and
+that value only, when all of these hold:
+1. the previous publish has D: `data.json` `usPxDate` = D, `macro.json` `idxHist.SP500` last row and `asOf` = D, and both files have the
+   same `publishedAt`;
+2. Yahoo's last ^GSPC bar is the US trading day right before D (by the same table), so Yahoo is blank on D alone, and the 5 rows
+   before D in that publish all agree with Yahoo within 1 cent (`US_IDX_PREV_TOL`; all 5 compared, none off). If Yahoo is blank on more
+   than one day, nothing is reused: reusing D then would publish an S&P 500 history with holes (review of #270);
+3. at least 98% (`US_IDX_PREV_BARS_PCT`) of the requested US tickers have their own finite, positive D bar in the download, counted
+   before anything is cut.
+Log: `!! 야후 S&P 500 종가가 비어 있어요 (D) → 직전 발행본의 같은 날 종가 X 를 썼어요 · 그날 봉이 있는 미국 종목 n / N (…% · 98% 이상) ·
+앞 거래일 k일 종가가 야후와 같아요 (직전 발행본 … · usSrc.idx)`. Record: `data.json` `usSrc.idx` = `{v, src: "prev", d, close, from, bars:
+[n, N], chk}`, only on such a day. Then everything downstream sees D as on a normal day (US closes, d1, beta, `usVol`, c1w, `nextPub`),
+and `idxHist.SP500` ends on D, so the gate's 「지수 이력」 row (last row = `usPxDate`) passes honestly.
+Otherwise nothing changes: the US date is Yahoo's last bar as before, and the log says why (`… → 직전 발행본의 종가를 쓰지 않아요 (…)`).
+A real US holiday never triggers this (D comes from the table), a day the table does not cover is not judged, and no close is ever
+made up or carried to a day 뱁새 never published. No new source: a second source (Naver) would need Jack's yes.
+
+**Gate row "S&P 500 종가 출처 (usSrc.idx · 경고만)"** (`check_us_idx_src`, warning only, never fails, also when its own check crashes):
+PASS 「야후」 on a normal day; WARN naming the day, the close, the previous publish and the bar count on a reuse day, plus 「그런데 …」
+when the record's day is not `usPxDate` or `idxHist.SP500`'s row for it is not that close, or 「모양이 잘못됨」 for a malformed record.
+
+**The check job** (`already_published.py`): the expected US day comes from the same holiday table; Yahoo's ^GSPC days are only a
+cross-check (a Yahoo close on a day the table calls a holiday raises the expectation; a Yahoo blank does not lower it). The US side
+counts as in when the published `usPxDate` is at least the expected day and not after the last finished weekday. Without the table, or
+without Yahoo's calendar to compare with, it uses the weekday rule (runs on US holidays, never skips a late day). The log names the table
+(「· 미국 휴장일 표: …」) and any disagreement (「야후 ^GSPC 의 마지막 종가는 …」).
+
+**What to do.** A reuse day: nothing; check the next morning's publish has the next US date. A day the table does not know is closed
+(an unscheduled US closure): that day's scheduled runs are full runs that publish nothing; add the day to `data/market_holidays.csv` in a
+PR. Never loosen the 98% or the 1-cent conditions without Jack's yes. Rolling back: a revert PR (the old code ignores `usSrc.idx`; the
+old gate has no such row).
+
 ## US stocks added by hand (EXTRA_US)
 
 The US list is the S&P 500 (FinanceDataReader's list), Nasdaq's first 400 and `EXTRA_US` in `fetch_data.py`, every ticker in
@@ -2859,8 +2943,17 @@ for `unknown`, for basis `error`, for a day the S&P 500 list was not trusted, an
 in `set`. A file without `set` (before
 #PR) is read as before: the 21 only.
 
-BHP and Rio Tinto have no 업종 group (Yahoo's "Other Industrial Metals & Mining" is not in `data/industry_us.csv`; Jack,
-2026-11-14: keep it that way). EPD, ET and BNS stay out (Jack, 2026-11-14). Unilever's Yahoo "split" of 2025-12-09 (×0.888)
+BHP and Rio Tinto had no 업종 group until #266 (Yahoo's "Other Industrial Metals & Mining" was not in `data/industry_us.csv`;
+Jack, 2026-11-14: keep it that way). Jack's 12-16 answers (H, the 12-16 update's question H4 "map the 5 Yahoo industries 뱁새
+doesn't know yet") map it to `metals` 철강·금속 (iron ore, copper, aluminium miners: the umbrella of 철강 + 비철금속), with "Broadcasting"
+→ `entertainment` (NXST, beside FOX · FOXA · SKYD · DIS · SIRI, which Yahoo files under Entertainment; #266 review S1), "Mortgage
+Finance" → `finance` (RKT; KSIC 649) and SharkNinja (SN) → `appliance` by company in `data/industry_overrides.csv` (Yahoo's
+"Furnishings, Fixtures & Appliances" also holds furniture makers, so that name stays unmapped and the run log names a new company
+there). A company whose group still has fewer than 5 US companies after merging into its parent carries `data.json` `indSmall` (the
+dropped group's id; run log "· 업종 회사가 5곳이 안 되는 미국 회사: n"), and 2.0 shows 「같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지
+않았어요.」 for it, but only when no group under the dropped one was kept in that market, so the whole family has fewer than 5
+(#266 review B1; 3 companies on the 12-15 data: CRH, MLM, VMC). The others (APP · OMC · TTD beside 엔터·콘텐츠, NTES · TTWO beside
+소프트웨어, DOW beside 정밀화학·소재) get no mark and are logged on their own line: "· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 미국 회사: n". EPD, ET and BNS stay out (Jack, 2026-11-14). Unilever's Yahoo "split" of 2025-12-09 (×0.888)
 is a real 8-for-9 share consolidation (shares and ADSs, the ADS stays one share) on the day of the Magnum Ice Cream
 demerger, which Yahoo merged with the demerger adjustment; it is in `SPLIT_OVERRIDES` as 8:9 with its sources (Unilever
 RNS 2025-12-08, the shareholder circular, IRS Form 8937).

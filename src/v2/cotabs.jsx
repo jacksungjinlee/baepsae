@@ -45,7 +45,7 @@ import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOw
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
   divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf,
-  roePbrMapFew, roePbrMapOneFar } from "./company.js";
+  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
@@ -659,12 +659,13 @@ export function ValueTab({ load, s, store, onMore }) {
   );
 }
 
-function Scatter({ s, group }) {
+function Scatter({ s, group, small }) {
   const M = C.co.map;
   const m = useMemo(() => roePbrMap(s, group), [s, group]);
   // say-why 46 (Jack, 2026-12-15, answer 9b): no map only because fewer than 5 other companies of the group have both numbers
-  // (company.js roePbrMapFew): the card keeps its title, with his line in the chart's place
-  if (!m && all(M.title, M.few) && roePbrMapFew(s, group)) {
+  // (company.js roePbrMapFew): the card keeps its title, with his line in the chart's place. 2026-12-16 (Jack's 12-16 answers, H): the
+  // same for a company whose group the daily run dropped because it has fewer than 5 companies (company.js roePbrMapFewSmall)
+  if (!m && all(M.title, M.few) && (roePbrMapFew(s, group) || roePbrMapFewSmall(s, small))) {
     return (
       <Card data-ui-v2="co-map-few">
         <CardHead icon="chart-scatter" tone="value" title={M.title} />
@@ -851,7 +852,7 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
             {fc ? <FcurNote s={s} /> : gAll || cAll ? null : <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
           </Card>
         )}
-        <Scatter s={s} group={group} />
+        <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} />
         <Calc load={load} s={s} store={store} setStoreData={setStoreData} />
       </div>
       <Footer />
@@ -867,7 +868,8 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
 // v19.1b data (engine.exactData): the yield is the pipeline's verified dyt, the per-share figure and the bars are on
 // today's share basis (dps3a: a report year before a split divided by its exact factor), and the trend headline and bars
 // show for every comparable stock (divSt same · adj · zero; nc · nd -> 배당을 줘요, no bars). The bars show the years the
-// data has (Part O.3 of the v19.3 spec), at least two.
+// data has (Part O.3 of the v19.3 spec), at least two. Jack, 2026-12-16 evening (#249): an nc payer whose only unreadable year is
+// the year two back (engine.divTwoYears) gets the trend and two bars, with co.div.twoYears naming the year left out.
 // US: Yahoo's yield only (no per-share dividend in the data until v19.2).
 // The payout as won out of 100원 of profit: whole won, one decimal when the whole number would be 0 or 100 (0.3원 is not
 // 0원, 99.6원 is not all of it). -> { x, y } as shown text.
@@ -956,6 +958,8 @@ export function DivTab({ load, s }) {
         {/* v19.1b data (Jack, PR #68 B3): the figure above was recalculated for a share count change; say what the report says */}
         {showDps && r.adjFrom != null && Dv.adjNote && <Note data-ui-v2="co-dps-adj">{fill(Dv.adjNote, { x: nf(r.adjFrom) })}</Note>}
         {bars && <Bars rows={bars} fmt={(v) => nf(v)} />}
+        {/* Jack's decision of 2026-12-16 evening (#249): the two years that compare, and the year left out because it could not be put on today's share count (divKr leftOut) */}
+        {!us && bars && bars.length === 2 && r.leftOut != null && Dv.twoYears && <Note data-ui-v2="co-div-two-years">{fill(Dv.twoYears, { y: r.leftOut })}</Note>}
         {/* say-why 11 (Jack, 2026-12-13): a yield but no bars or trend, because a year could not be put on today's share count (divShareChanged) */}
         {!us && !bars && divYearsNc(s, co, r) && Dv.yearsNc && <Note data-ui-v2="co-div-years-nc">{Dv.yearsNc}</Note>}
         {/* v19.1b data (Jack, PR #68 2022/bars): an earlier bar was recalculated for a share count change */}
