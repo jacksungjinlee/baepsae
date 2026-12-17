@@ -8551,7 +8551,7 @@ def nio_chk_problems(data, comps):
                 warns.append(f"더 넓은 검사로만 새로 걸린 회사가 한도({wd.get('max')})를 넘어 그 검사로만 잡은 해는 비우지 않았어요 "
                              f"(틀린 값이 나갈 수 있어요 · {len(held)}곳)")
             if wd.get("noEv"):
-                # 첫 실행의 다시 받기가 못 끝났거나 실패하면 손 목록에서 뺀 해가 다시 나올 수 있어요 — 크게 (경고만)
+                # 첫 실행의 다시 받기가 못 끝났거나 실패하면 이 검사로만 잡을 틀린 해가 화면에 남아요 (손 목록의 줄은 그대로 비워요) — 크게 (경고만)
                 warns.append(f"더 넓은 검사가 3년 증거가 없어 보지 못한 회사 {wd['noEv']} (다시 받기 전이거나 실패 · 틀린 값이 나갈 수 있어요)")
         if not rec.get("on", True):
             warns.append("비우기가 꺼져 있어요 (NIO_CHK_BLANK)")

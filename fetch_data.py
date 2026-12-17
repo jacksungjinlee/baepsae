@@ -6246,8 +6246,9 @@ def nio_minority(fin, why0=None):
          단, 재무상태표 · 손익계산서에 비지배지분 줄이 아예 없고 (nioEv x 0) 지난해 말 · 올해 말 모두 자본총계 = 지배기업 소유주지분이면
          소수주주가 없어요 (새론오토모티브).
       3. 합계 검사가 어긋난 해(why0 에 sum)면 비지배지분 순이익 줄이 지배주주 줄과 따로라 그 줄도 올해 회사 전체 순이익의 2% 미만.
-    (2026-12-17 · Jack 12-17 낮 답 3) 2 에서 포괄손익 줄이 없어도, 3년 증거의 비지배지분 순이익 줄이 올해 0 이면 작아요 (pl0 True 를 남겨요 —
-    삼익제약 · 티케이지애강: 1.7–4.5% 틀림에 셋을 비우지 않게).
+    (2026-12-17 · Jack 12-17 낮 답 3) 2 에서 포괄손익 줄이 없어도, 더 넓은 검사가 잡은 올해(why0 에 NIO_WIDE_WHY)이고 3년 증거의 비지배지분
+    순이익 줄이 올해 0 이면 작아요 (pl0 True 를 남겨요 — 삼익제약 · 티케이지애강: 1.7–4.5% 틀림에 셋을 비우지 않게 · 리뷰 #274 B1: 그 검사가
+    잡지 않은 해는 예전처럼).
     모두 NIO_CHK_NCI_MAX(2%) 미만이어야 작아요. 잴 값이 없으면 작다고 보지 않아요. 실제로는 소수주주가 거의 없는 회사만 작아요 (비지배지분은
     보통 한 해 그 몫 순이익의 몇 배라서 — 리뷰 S3).
     (순수 함수) → {"ok": bool, "nci": 억원|None, "base": 억원|None, "pct": %|None, "why": "small" | "big" | "ci" | "pl" | "noNci" |
@@ -6291,8 +6292,12 @@ def nio_minority(fin, why0=None):
         # (2026-12-17 · Jack 12-17 낮 답 3) 같은 사업보고서의 비지배지분 순이익 줄이 올해 0 이면 (3년 증거 nioEv m · 0.1억 단위로 0.0) 소수주주
         # 몫은 0 이에요 — 포괄손익 줄이 없어도 작아요 (E1 · "Blanking three numbers over a 2–5% gap hides more than it fixes"). 1 (재무상태표)은
         # 그대로 봐요. 증거가 없는 예전 캐시 항목(캐시의 nciPl 만)은 예전처럼 잴 수 없어요.
+        # (리뷰 #274 B1) Jack 의 답은 "In the wider check" — 더 넓은 검사가 잡은 올해(why0 에 NIO_WIDE_WHY)만이에요. #262 의 합계 · 주당이익 부호나
+        # 손 목록으로만 잡은 올해는 예전처럼 잴 수 없어 비워요 (주당이익 부호로만 걸리고 지배주주 = 회사 전체인 회사에 E1 이 그 의심받는 값으로
+        # 계산되지 않게).
         m3 = ev.get("m") if isinstance(ev.get("m"), list) else None
-        pl0 = bool(m3) and _fin(m3[0]) is not None and _fin(m3[0]) == 0
+        by_wide = bool(why0) and NIO_WIDE_WHY in str(why0).split("+")
+        pl0 = by_wide and bool(m3) and _fin(m3[0]) is not None and _fin(m3[0]) == 0
         if not pl0:
             return {**out, "why": "noCi"}
     if why0 and "sum" in why0.split("+"):
@@ -6309,8 +6314,9 @@ def nio_minority(fin, why0=None):
 # 소수주주를 하나도 보이지 않을 때만 (nio_nomin):
 #   손익계산서 · 포괄손익계산서의 비지배지분 줄이 그해 빈 칸이거나 0 (줄 하나로 읽히면 nioEv m · c 의 그해 값 · 여럿이라 못 읽으면 비지배지분 줄이
 #   손익 쪽에 아예 없을 때만 (x 0 · 또는 x 1 이고 그 한 줄이 재무상태표 줄) · 올해는 캐시의 nciPl 이 빈 칸이거나 0 이어도),
-#   재무상태표의 비지배지분이 그해 말에 0 이거나 없음 (올해: nciBs · 자본총계 − 지배기업 소유주지분 · 지난해 말 nioEv b · 2년 전: 자료가 없어
-#   손익 쪽만 봐요) · 올해는 지난해 말(nioEv b)도.
+#   재무상태표의 비지배지분이 그해 말에 0 이거나 없음 (올해: nciBs · 자본총계 − 지배기업 소유주지분 · 지난해 말 nioEv b · 2년 전: 그해 말 자료가
+#   없어 손익 쪽 비지배지분 줄(nioEv m)을 읽으면 그것만, 못 읽으면 이 보고서의 재무상태표(올해 말 · 지난해 말)에도 소수주주가 없을 때만 — 리뷰
+#   #274 S3) · 올해는 지난해 말(nioEv b)도.
 # 그런 해의 |지배주주 순이익 − 당기순이익| 이 NIO_W1_TOL (0.1 억원 · 0.1 단위로 반올림한 두 값이 0 인데도 어긋나 보일 수 있는 폭)보다 크면 그 해가
 # 걸려요 (까닭 NIO_WIDE_WHY · 지배주주 줄이 신종자본증권 분배를 뺀 값이면 (nio + 그해 분배 = 당기순이익) 맞는 것으로 봐요 · 어디 몫인지 모르는
 # 신종자본증권이 있으면 안 봐요). 별도 재무제표(OFS)도 똑같이 봐요 (걸리면 #262 처럼 비우지 않고 noBlank). 증거 없이는 판정하지 않아요 (캐시 값만
@@ -6407,7 +6413,10 @@ def nio_nomin(fin):
         else:
             pl = no_is or (i == 0 and _nio_zero(fin.get("nciPl")))
         ci = not isinstance(c, list) or _nio_zero(at(c, i))
-        bs = bs0 if i == 0 else _nio_zero(b) if i == 1 else True
+        # 2년 전 해 말의 재무상태표는 이 사업보고서에 없어요: 손익 쪽 비지배지분 줄을 읽으면 (m) 그 해 값으로 봐요. 읽지 못하면 (줄이 없음 · 못 읽는
+        # 줄) 손익 쪽은 해마다 같은 '줄 없음'이라, 이 보고서가 보이는 재무상태표 (올해 말 · 지난해 말 · 자본총계 = 지배기업 소유주지분)에도 소수주주가
+        # 없을 때만 그 해를 봐요 (리뷰 #274 S3: 재무상태표에 비지배지분 50억이 있는데 2년 전을 소수주주가 없는 해로 잡지 않게)
+        bs = bs0 if i == 0 else _nio_zero(b) if i == 1 else True if isinstance(m, list) else bs0
         out.append(bool(pl and ci and bs))
     return out
 
@@ -7804,11 +7813,13 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
         left = nio_wide_backlog(client.entries, (year, year - 1), today)
         capped = client.redo_left <= 0
         # (2026-12-17) 받지 못한 항목은 증거가 없어 더 넓은 검사가 보지 못해요 — 한도에 닿으면 크게 (쓰지 않는 항목은 늘 남아요 · 쓰는 항목의
-        # 실패는 DART 요약 줄의 '!!' 가 세요). 실제로 보지 못한 회사는 nio_guard 의 '!!' 줄 '볼 만한데 3년 증거(nioEv)가 없어 보지 못한 곳'
+        # 실패는 DART 요약 줄의 '!!' 가 세요). 실제로 보지 못한 회사는 nio_guard 의 '!!' 줄 '볼 만한데 3년 증거(nioEv)가 없어 보지 못한 곳'.
+        # (리뷰 #274 N3) 남은 수는 캐시 전체의 수예요 (이번 실행이 쓰지 않는 지난해 항목 · 오늘 종목이 아닌 회사도) — 0 이 되지 않아요. 그렇게 적어요
         log(f"{'  !! ' if capped else '· '}DART 더 넓은 지배주주 순이익 검사용 다시 읽기: 대상 {wide0:,}건 중 이번에 받은 "
-            f"{client.redo_tags[NIO_WIDE_TAG]:,}건 (새로 읽음 {client.redone_tags[NIO_WIDE_TAG]:,}) · 남은 {left:,}건"
+            f"{client.redo_tags[NIO_WIDE_TAG]:,}건 (새로 읽음 {client.redone_tags[NIO_WIDE_TAG]:,}) · 캐시에 남은 {left:,}건"
             + (f" — 실행당 한도({DART_REDO_PER_RUN:,})에 닿았어요. 다음 실행에서 이어서 받아요" if capped
-               else " (이번 실행에서 쓰지 않은 항목 · 찾은 보고서가 없다는 답이라 며칠 뒤 다시 해 볼 항목 · 연결 문제로 다음 실행에서 이어서 받을 항목)"
+               else " (이번 실행이 쓰지 않는 항목도 세요: 지난해 사업보고서 · 오늘 종목이 아닌 회사 · 연결 문제로 다음 실행에서 이어서 받을 항목 — "
+               "이번 실행이 쓰는데 증거가 없는 곳은 아래 '증거(nioEv)가 없어 보지 못한 곳' 줄이 세요)"
                if left else ""))
     if hand_want and client.mode != "full":
         # (2026-12-16) 손 목록 회사의 사업보고서 다시 읽기 (증거 nioEv) — 늘 한 줄 (받은 것이 없어도: 이미 증거가 있거나 · 부르지 않는 실행)
@@ -11639,7 +11650,8 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
         w = nio_check_wide(fin)               # (2026-12-17) 더 넓은 검사 — #262 규칙과 겹치면 까닭을 '+' 로 이어요
         wcnt["seen"] += len(w["seen"])
         wcnt["skip"] += len(w["skip"])
-        if not w["seen"] and nio_wide_suspect(fin) and not isinstance((fin.get(NIO_EV_KEY) or {}).get("x"), int):
+        ev_x = fin[NIO_EV_KEY].get("x") if isinstance(fin.get(NIO_EV_KEY), dict) else None     # (리뷰 #274 N1) dict 가 아닌 nioEv 에도 멈추지 않게
+        if not w["seen"] and nio_wide_suspect(fin) and (not isinstance(ev_x, int) or isinstance(ev_x, bool)):
             wide_noev.append(f"{t} {s.get('nk', '')}".strip())     # 볼 만한데 증거(nioEv · x)가 없어 못 봤어요 (다시 받기 전 · 실패)
         for i, why in w["bad"].items():
             wcnt["hit"] += 1
@@ -25795,7 +25807,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "base 억원 (올해 회사 전체 순이익 · 최근 4개 분기 회사 전체 순이익 · 자본총계 중 작은 값) · pct nci ÷ base % · why small · big · "
                     "ci (포괄손익 중 비지배지분 몫이 올해 회사 전체 순이익의 2% 이상) · pl (합계가 어긋난 해의 비지배지분 순이익 줄이 큼) · noNci · noNi · "
                     "noEq (자본총계 0) · noCi (포괄손익 중 비지배지분 몫 줄이 없고 소수주주가 없다고도 할 수 없음) · pl0 (2026-12-17 · Jack 12-17 낮 답 3) "
-                    "포괄손익 줄이 없지만 3년 증거의 비지배지분 순이익 줄이 올해 0 이라 작음} — ok false 면 EPS · PER · ROE 가 빈 칸이에요"),
+                    "포괄손익 줄이 없지만 더 넓은 검사가 잡은 올해이고 3년 증거의 비지배지분 순이익 줄이 올해 0 이라 작음} — ok false 면 EPS · PER · ROE 가 빈 칸이에요"),
          "unitChkCover": ("공시 단위 확인이 본 한국 회사 수: companies · checked 모든 재무제표에서 자산 = 부채 + 자본 · unchecked 자산총계 없이 "
                           "저장된 재무제표가 있음 · noScale 분기 보고서가 없음 · eps · cap · anchor 기준값으로 봄 · flows 지난해 칸으로 봄 · notWon 원화가 "
                           "아닌 재무제표라 기준값을 보지 않음 · parLow 액면가가 100원 미만이라 자본금 ÷ 액면가를 보지 않음 · hit 걸린 곳 "

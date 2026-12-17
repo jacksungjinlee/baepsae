@@ -177,9 +177,11 @@ def test_without_the_three_year_evidence_nothing_is_judged():
 def test_the_balance_sheet_and_comprehensive_income_must_also_show_no_minority():
     base = nomin_fin([10.0, 5.0, 3.0], [12.0, 6.0, 4.0])
     assert F.nio_nomin(base) == [True, True, True]
-    assert F.nio_nomin({**base, "nciBs": 0.5}) == [False, True, True]                 # 올해 말 비지배지분
-    assert F.nio_nomin({**base, "eqo": 499.0}) == [False, True, True]                 # 자본총계 ≠ 지배기업 소유주지분
-    assert F.nio_nomin({**base, F.NIO_EV_KEY: {**base[F.NIO_EV_KEY], "b": 0.5}}) == [False, False, True]   # 지난해 말
+    # 올해 말 · 지난해 말 재무상태표에 소수주주가 보이면 2년 전도 보지 않아요 — 손익 쪽 비지배지분 줄이 없어 (x 0) 2년 전 해를 따로 알 수 없어요
+    # (리뷰 #274 S3)
+    assert F.nio_nomin({**base, "nciBs": 0.5}) == [False, True, False]                # 올해 말 비지배지분
+    assert F.nio_nomin({**base, "eqo": 499.0}) == [False, True, False]                # 자본총계 ≠ 지배기업 소유주지분
+    assert F.nio_nomin({**base, F.NIO_EV_KEY: {**base[F.NIO_EV_KEY], "b": 0.5}}) == [False, False, False]  # 지난해 말
     assert F.nio_nomin({**base, F.NIO_EV_KEY: {**base[F.NIO_EV_KEY], "c": [0.0, 0.3, 0.0]}}) == [True, False, True]
     assert F.nio_nomin({**base, F.NIO_EV_KEY: {**base[F.NIO_EV_KEY], "x": 2, "m": [0.0, None, -0.3]}}) == [True, True, False]
     # 비지배지분 줄이 손익 쪽에 있지만 못 읽으면 (m 없음): 올해 캐시의 nciPl 이 0 · 빈 칸일 때 올해만
@@ -188,6 +190,26 @@ def test_the_balance_sheet_and_comprehensive_income_must_also_show_no_minority()
     # x 1 인데 재무상태표 비지배지분 칸이 없으면 그 한 줄은 손익 쪽 줄이에요
     assert F.nio_nomin({**base, F.NIO_EV_KEY: {**base[F.NIO_EV_KEY], "x": 1}}) == [True, False, False]
     assert F.nio_nomin({**base, "nciBs": 0.0, F.NIO_EV_KEY: {**base[F.NIO_EV_KEY], "x": 1}}) == [True, True, True]
+
+
+def test_the_year_two_back_needs_a_balance_sheet_without_minority_when_the_income_side_has_no_line():
+    # 리뷰 #274 S3: 손익 쪽에 읽을 비지배지분 줄이 없는데 (x 1 = 재무상태표 줄 하나) 재무상태표에 비지배지분 50억 (지난해 말 45억) — 2년 전 해도
+    # 소수주주가 없는 해로 보지 않아요 (그 회사가 소수주주 순이익을 다른 이름으로 적었으면 숫자는 맞는데 E2 가 붙을 뻔했어요)
+    f = {"nio3": [100.0, 90.0, 80.0], "ni": [105.0, 94.0, 84.0], "eq": 500.0, "eqo": 450.0, "nciBs": 50.0, "nciPl": None,
+         F.NIO_EV_KEY: {"m": None, "c": None, "b": 45.0, "x": 1, "e": [1.0, 1.0, 1.0]}}
+    assert F.nio_nomin(f) == [False, False, False]
+    assert F.nio_check_wide(f) == {"bad": {}, "seen": [], "skip": []}
+    kr, fm, rec = guard(["111110"], {"111110": copy.deepcopy(f)})
+    assert rec["bad"] == {} and fm["111110"]["nio3"] == [100.0, 90.0, 80.0] and rec["wide"]["hit"] == 0
+    # 비지배지분 줄이 아예 없는데 (x 0) 자본총계 − 지배기업 소유주지분 = 50억: 2년 전도 보지 않아요
+    g = {**f, "nciBs": None, F.NIO_EV_KEY: {**f[F.NIO_EV_KEY], "x": 0, "b": None}}
+    assert F.nio_nomin(g)[0] is False and F.nio_nomin(g)[2] is False and 2 not in F.nio_check_wide(g)["bad"]
+    # 손익 쪽 비지배지분 줄을 읽으면 (m) 2년 전은 그 줄의 그 해 값으로 봐요 (그대로)
+    h = {**f, F.NIO_EV_KEY: {**f[F.NIO_EV_KEY], "x": 2, "m": [None, None, 0.0]}}
+    assert F.nio_nomin(h) == [False, False, True]
+    # 재무상태표에도 소수주주가 없으면 2년 전도 봐요 (예전과 같아요)
+    z = {**f, "nciBs": 0.0, "eqo": 500.0, F.NIO_EV_KEY: {**f[F.NIO_EV_KEY], "b": 0.0}}
+    assert F.nio_nomin(z) == [True, True, True] and set(F.nio_check_wide(z)["bad"]) == {0, 1, 2}
 
 
 # ── 2. 올해 소수주주 몫: 비지배지분 순이익 줄이 0 이면 E1 (Jack 12-17 낮 답 3) ───────────────────
@@ -212,6 +234,35 @@ def test_the_zero_rule_does_not_change_companies_with_a_comprehensive_income_lin
     assert F.nio_minority(f, "nomin") == {"ok": True, "nci": 0.0, "base": 43.0, "pct": 0.0, "why": "small"}
     for t in ("080520", "182400", "494120"):                                    # 0 이 적힌 줄이 없어요: 예전처럼 잴 수 없어요 → 비움
         assert F.nio_minority(fin_of(t), "nomin")["why"] == "noCi", t
+
+
+def test_the_zero_rule_is_only_for_years_the_wider_check_caught():
+    # 리뷰 #274 B1: Jack 의 답 3 은 "In the wider check" — #262 의 합계 · 주당이익 부호나 손 목록으로만 잡은 올해는 예전처럼 잴 수 없어 비워요
+    f = fin_of("014950")                                                       # 삼익제약: 비지배지분 순이익 줄 0 · 포괄손익 줄 없음
+    for why in ("sum", "eps", "sum+eps", F.NIO_HAND_WHY, None):
+        mm = F.nio_minority(f, why)
+        assert mm["ok"] is False and mm["why"] == "noCi" and "pl0" not in mm, why
+    for why in ("nomin", "sum+nomin", "eps+nomin"):
+        mm = F.nio_minority(f, why)
+        assert mm["ok"] is True and mm["pl0"] is True, why
+
+
+def test_an_eps_only_catch_with_a_zero_minority_line_keeps_the_blank_as_on_main():
+    # 리뷰 #274 B1 의 꼴: 기본주당이익(−300원)과 지배주주 순이익(+30억)의 부호가 달라 #262 의 주당이익 부호 검사만 잡아요 · 지배주주 = 회사 전체
+    # (더 넓은 검사는 맞아요) · 비지배지분 순이익 줄 0 · 포괄손익의 비지배지분 줄 없음. main 처럼 PER · EPS · ROE 를 비워요 (noCi) — 의심받는
+    # 바로 그 값(+30억)으로 E1 을 계산하지 않아요
+    f = {"nio3": [30.0, 20.0, 10.0], "ni": [30.0, 20.0, 10.0], "nio": 30.0, "eq": 500.0, "eqo": 500.0, "nciBs": 0.0, "nciPl": 0.0,
+         "fs": "CFS", F.NIO_EV_KEY: {"m": [0.0, 0.0, 0.0], "e": [-300.0, 200.0, 100.0], "c": None, "b": 0.0, "x": 2}}
+    assert F.nio_check(f, 1_000_000)["bad"] == {0: "eps"}
+    assert F.nio_check_wide(f)["bad"] == {} and F.nio_nomin(f) == [True, True, True]
+    kr = [{"t": "123450", "nk": "가", "cls": "kr", "fy": 2025, "shr": 1_000_000, "price": 5000.0}]
+    fm = {"123450": copy.deepcopy(f)}
+    rec = F.nio_guard(kr, fm, {}, must=())
+    g = fm["123450"]
+    assert g["nio3"][0] is None and g["nioBad"] == [0]
+    assert g["nioMin"]["ok"] is False and g["nioMin"]["why"] == "noCi" and "pl0" not in g["nioMin"] and g["nioNa"] is True
+    assert F.eps_source(g) is None
+    assert rec["na"] == ["123450"] and rec["wide"]["pl0"] == [] and rec["bad"] == {"123450": [2025]}
 
 
 # ── 3. nio_guard: #262 와 같은 길 ─────────────────────────────────────
@@ -435,6 +486,22 @@ def test_a_company_the_check_could_not_see_is_loud(capsys):
     assert line[0].startswith("· ") and "본 해 0 · 잡은 해 0" in line[0]
 
 
+@pytest.mark.parametrize("ev", ["이상한 값", ["x", 1], 7, True])
+def test_an_odd_evidence_value_does_not_stop_the_guard(ev, capsys):
+    # 리뷰 #274 N1: dict 가 아닌 nioEv (오늘은 parse_dart_list 가 늘 dict 를 써요) — 검사가 멈추면 그날 #262 · 손 목록의 비우기가 모두 풀려요.
+    # 증거가 없는 것으로 보고 '!!' 줄에 세요
+    fm = {"302430": {**old_cache(fin_of("302430")), F.NIO_EV_KEY: ev}, "014950": fin_of("014950")}
+    kr, fm, rec = guard(["302430", "014950"], fm)
+    assert rec["wide"]["noEv"] == 1 and "302430" not in rec["bad"] and fm["302430"]["nio3"][0] == -42.8
+    assert rec["bad"]["014950"] == [2023, 2024, 2025]                          # 다른 회사는 그대로 비워요
+    assert any(x.startswith("  !! ") and "증거(nioEv)가 없어 보지 못한 곳 1" in x for x in capsys.readouterr().out.splitlines())
+    # x 칸이 참·거짓 값이면 (nio_nomin 처럼) 증거가 없는 것으로 세요
+    fm = {"302430": {**fin_of("302430"), F.NIO_EV_KEY: {**fin_of("302430")[F.NIO_EV_KEY], "x": True}}}
+    kr, fm, rec = guard(["302430"], fm)
+    assert rec["wide"]["noEv"] == 1 and rec["wide"]["seen"] == 0
+    json.dumps(rec, allow_nan=False)
+
+
 # ── 6. 관문: 요약에 수 · 경고만 (늘 통과) ─────────────────────────────────
 class _Rep:
     def __init__(self):
@@ -465,7 +532,7 @@ def test_gate_shows_the_wider_check_and_warns_only():
     assert rep.rows[0][1] is True
 
 
-# ── 7. 12-17 의 작은 여섯 · 손 목록에서 뺀 줄 ─────────────────────────────────
+# ── 7. 12-17 의 작은 여섯 · 검사가 잡지만 손 목록에 남긴 18줄 ─────────────────────────
 @pytest.mark.parametrize("t, y, shown, right, screen", [
     ("014950", 2025, -7.9, -7.5, "E1"),       # 삼익제약: 비지배지분 순이익 줄 0 → E1 (12-17 낮 답 3)
     ("022220", 2025, -113.3, -115.3, "E1"),   # 티케이지애강: 같은 까닭으로 E1
@@ -488,19 +555,20 @@ def test_the_six_small_filing_errors_are_caught_and_shown_with_the_right_line(t,
         assert i > 0 and i in f["nioBad"]
 
 
-# data/nio_known_wrong.csv 의 18줄 — 이제 검사가 스스로 잡아요 (증거가 있을 때 · 더 넓은 검사 또는 #262) · 첫 실제 발행에서 모두 self 로 나온 뒤 다음 PR 에서 목록에서 빼요
-REMOVED = [("0007C0", 2023), ("001260", 2024), ("014950", 2023), ("014950", 2024), ("019990", 2025), ("022220", 2024), ("025560", 2023),
+# data/nio_known_wrong.csv 의 18줄 — 이제 검사가 스스로 잡아요 (증거가 있을 때 · 더 넓은 검사 또는 #262). 이 PR 은 목록에 그대로 둬요: 첫 실행의
+# DART 다시 받기가 실패해도 틀린 숫자가 다시 나오지 않게. 첫 실제 발행에서 모두 self 로 나온 뒤 다음 PR 에서 목록에서 빼요
+CAUGHT_KEPT = [("0007C0", 2023), ("001260", 2024), ("014950", 2023), ("014950", 2024), ("019990", 2025), ("022220", 2024), ("025560", 2023),
            ("025560", 2024), ("049630", 2023), ("049630", 2024), ("049630", 2025), ("075180", 2023), ("075180", 2024), ("080520", 2023),
            ("080520", 2024), ("080520", 2025), ("182400", 2025), ("302430", 2024)]
 # 남긴 4줄 — 소수주주가 있는 회사라 더 넓은 검사가 보지 않아요 (#262 의 합계 검사가 증거로 잡을 때까지 손 목록이 맡아요)
 KEPT = [("080160", 2023), ("080160", 2024), ("080160", 2025), ("347860", 2023)]
 
 
-def test_the_rows_taken_off_the_hand_list_are_caught_by_the_checks():
+def test_the_18_rows_the_checks_now_catch_stay_on_the_hand_list_until_a_live_publish():
     rows, errs = F.load_nio_hand()
     listed = {(r["t"], r["y"]) for r in rows}
-    assert errs == [] and set(REMOVED) <= listed and set(KEPT) <= listed       # 18줄은 첫 실제 발행에서 self 를 본 뒤에 빼요
-    for t, y in REMOVED:
+    assert errs == [] and set(CAUGHT_KEPT) <= listed and set(KEPT) <= listed   # 18줄은 첫 실제 발행에서 self 를 본 뒤에 다음 PR 에서 빼요
+    for t, y in CAUGHT_KEPT:
         f = fin_of(t)
         i = 2025 - y
         caught = set(F.nio_check_wide(f)["bad"]) | set(F.nio_check(f, SH.get(t))["bad"])
