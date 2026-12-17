@@ -18938,6 +18938,112 @@ def scene_us_yno(R, files, width, dark=False):
     srv.shutdown()
 
 
+# ── 기록 시트: 주식배당 · 무상증자 줄이 둘 이상이면 짧게 (Jack 2026-12-17 · src/v2/reccompact.js · records.jsx) ──
+REC_CEL_X = (("2016-12-28", 0.05), ("2017-12-27", 0.02), ("2018-12-27", 0.02), ("2019-12-27", 0.05), ("2020-12-29", 0.02), ("2021-12-29", 0.02),
+             ("2022-12-28", 0.04), ("2024-12-27", 0.05))                      # data/kr_sdiv_seed.csv 의 셀트리온 (tests/test_kr_sdiv_whole.py CEL_X)
+
+
+def scene_rec_compact(R, files, width, dark=False):
+    """Jack 2026-12-17 ("For the design chat: the lines" 1, his yes): 주식배당 · 무상증자 줄이 둘 이상인 종목의 기록 시트는 짧게 — 셀트리온처럼 (시험 데이터의
+    068270 에 시드의 주식배당 여덟 줄과 2025-06-09 무상증자 ×1.04, 2016-03-02 에 산 100주 → 133주): 머리줄 「주식배당과 무상증자로 33주가 늘었어요.」 한 번 ·
+    짧은 줄 아홉 (「{date} · 주식배당 · 1주당 {x}주 · +{n}주」, 무상증자도 같은 꼴) · 현금 줄 한 번 · 긴 주식배당 · 무상증자 줄은 없어요. HLB 100주 (주식배당
+    2022-12-28 0.0429778 · 무상증자 2023-08-02 ×1.05 → 109주): 「주식배당과 무상증자로 9주가 늘었어요.」 두 줄 · 현금 줄. 사건 하나뿐인 삼성전자 (시험용 주식배당
+    10-20 · 20주 → 21주) 는 오늘의 긴 줄 그대로. 12px 이상 · 대비 4.5 이상 · 가로 스크롤 없음 · 페이지 오류 없음."""
+    S = f"기록 시트 짧은 줄 {width}{' 어두운' if dark else ''}"
+    R_ = C["rec"]
+    assert (R_["compactBoth"], R_["compactSdiv"], R_["compactBonus"]) == ("주식배당과 무상증자로 {k}주가 늘었어요.", "주식배당으로 {k}주가 늘었어요.",
+                                                                       "무상증자로 {k}주가 늘었어요.")
+    assert (R_["compactRowSdiv"], R_["compactRowBonus"]) == ("{date} · 주식배당 · 1주당 {x}주 · +{n}주", "{date} · 무상증자 · 1주당 {x}주 · +{n}주")
+    assert R_["compactCash"] == "1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요."
+    data = v196a_files(files)
+    d = data["data.json"]
+    sd = [("068270", day, x) for day, x in REC_CEL_X] + [("028300", "2022-12-28", 0.0429778), ("005930", "2026-10-20", 0.05)]
+    bon = [("068270", "2025-06-09", 1.04), ("028300", "2023-08-02", 1.05)]
+    d["splits"] = [[t, day, round(1 + x, 9)] for t, day, x in sd] + [[t, day, r] for t, day, r in bon]
+    sdrc = lambda t, day, x: [t, day, round(1 + x, 9), "sdiv", "20161201000001", "seed", {"rule": "sdiv", "dx": day, "x": x}]  # noqa: E731
+    brc = lambda t, day, r: [t, day, r, "bonus", "20250528000411", "dart", {"rule": "bonus", "dx": day, "x": round(r - 1, 12)}]  # noqa: E731
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [sdrc(*e) for e in sd] + [brc(*e) for e in bon]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    krw = lambda i, t, q, px, day: {"id": i, "t": t, "qty": q, "price": px, "date": day, "ccy": "KRW"}  # noqa: E731
+    deck = {"id": "dcompact", "name": "내 포트폴리오", "createdAt": "2016-01-04", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 1 / 3, "rules": band(1 / 3)}
+                         for t, nk in (("068270", "셀트리온"), ("028300", "HLB"), ("005930", "삼성전자"))],
+            "purchases": [krw("p1compact", "068270", 100, 100000, "2016-03-02"), krw("p2compact", "028300", 100, 50000, "2022-06-02"),
+                          krw("p3compact", "005930", 20, 200000, "2026-10-01")]}
+    theme = f" localStorage.setItem('{THEME_KEY}', '{'dark' if dark else 'light'}');"
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');" + theme +
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio",
+                                  device={"viewport": {"width": width, "height": 780}, "device_scale_factor": 2, "color_scheme": "dark" if dark else "light"})
+    ymd = lambda iso: fillp(C["app"]["ymd"], y=iso[:4], m=int(iso[5:7]), d=int(iso[8:10]))  # noqa: E731
+    cash = R_["compactCash"]
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def sheet(t):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sh = page.locator('[data-ui-v2="rec-sheet"]')
+        cp = sh.locator('[data-ui-v2="rec-compact"]')
+        got = {"full": [(sh.locator(q).nth(i).get_attribute("data-ui-v2"), sh.locator(q).nth(i).inner_text())
+                        for q in ('[data-ui-v2="rec-sdiv"], [data-ui-v2="rec-bonus-part"], [data-ui-v2="rec-split"]',) for i in range(sh.locator(q).count())],
+               "n": cp.count(), "text": sh.inner_text()}
+        if cp.count():
+            got.update(head=cp.locator('[data-ui-v2="rec-compact-head"]').inner_text(), k=cp.get_attribute("data-k"),
+                       rows=[r.inner_text() for r in cp.locator('[data-ui-v2="rec-compact-row"]').all()],
+                       cash=[c.inner_text() for c in cp.locator('[data-ui-v2="rec-compact-cash"]').all()])
+            look(cp.locator('[data-ui-v2="rec-compact-head"]'), "머리줄")
+            look(cp.locator('[data-ui-v2="rec-compact-row"]').first, "짧은 줄")
+            if got["cash"]:
+                look(cp.locator('[data-ui-v2="rec-compact-cash"]'), "현금 줄")
+            # 머리줄 → 줄들 → 현금 줄 순서, 기록 목록 위
+            ys = cp.evaluate("""(c) => [...c.querySelectorAll('[data-ui-v2^="rec-compact-"]')].map((e) => e.getBoundingClientRect().top)""")
+            assert ys == sorted(ys), ys
+            lst = sh.locator('[data-ui-v2="rec-list"]')
+            assert cp.bounding_box()["y"] + cp.bounding_box()["height"] <= lst.bounding_box()["y"] + 0.5, "짧은 줄이 기록 목록 아래"
+        floor_ok(page, f"기록 시트 {t}")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.locator('[data-ui="bottom-sheet"]').first.screenshot(path=os.path.join(R.shots, f"rec-compact-{t}-{width}{'-dark' if dark else ''}.png"))
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        return got
+
+    def check():
+        page.locator('[data-holding="068270"]').wait_for(state="visible")
+        assert re.search(r"(?<![\d.,])133주", page.locator('[data-holding="068270"]').inner_text())
+        assert re.search(r"(?<![\d.,])109주", page.locator('[data-holding="028300"]').inner_text())
+        assert re.search(r"(?<![\d.,])21주", page.locator('[data-holding="005930"]').inner_text())
+        cel = sheet("068270")
+        ns = [5, 2, 2, 5, 2, 2, 4, 6, 5]
+        want = [fillp(R_["compactRowSdiv"], date=ymd(day), x=str(x), n=n) for (day, x), n in zip(REC_CEL_X, ns)]
+        want.append(fillp(R_["compactRowBonus"], date=ymd("2025-06-09"), x="0.04", n=5))
+        assert cel["n"] == 1 and cel["full"] == [], cel["full"]
+        assert cel["head"] == "주식배당과 무상증자로 33주가 늘었어요." and cel["k"] == "33", cel["head"]
+        assert cel["rows"] == want, cel["rows"]
+        assert cel["rows"][0] == "2016년 12월 28일 · 주식배당 · 1주당 0.05주 · +5주"
+        assert cel["cash"] == [cash] and cel["text"].count(cash) == 1, cel["text"]
+        assert "전에 갖고 있던 주식은" not in cel["text"] and "그 전 기록은" not in cel["text"]
+        hlb = sheet("028300")
+        assert hlb["n"] == 1 and hlb["full"] == [] and hlb["head"] == "주식배당과 무상증자로 9주가 늘었어요."
+        assert hlb["rows"] == ["2022년 12월 28일 · 주식배당 · 1주당 0.0429778주 · +4주", "2023년 8월 2일 · 무상증자 · 1주당 0.05주 · +5주"], hlb["rows"]
+        assert hlb["cash"] == [cash] and hlb["text"].count(cash) == 1
+        sam = sheet("005930")                                                      # 사건 하나: 오늘의 긴 줄 그대로
+        assert sam["n"] == 0 and sam["full"] == [("rec-sdiv", fillp(R_["sdiv"], date=mdtext("2026-10-20"), x="0.05"))], sam["full"]
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "주식배당 · 무상증자 줄이 둘 이상: 셀트리온 100주 → 「…33주가 늘었어요.」 · 아홉 줄 · 현금 줄 한 번 · HLB 9주 · 하나뿐인 삼성전자는 긴 줄", check)
+    ctx.close()
+    srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -19174,7 +19280,9 @@ def main():
                    lambda: scene_us_fine_group(R, files, 390),                                             # 미국 세부 업종 (Jack 12-17, 2)
                    lambda: scene_us_fine_group(R, files, 390, dark=True), lambda: scene_us_fine_group(R, files, 320),
                    lambda: scene_payout_nio(R, files, 390), lambda: scene_payout_nio(R, files, 390, dark=True),   # 배당성향 비움 (Jack 12-17)
-                   lambda: scene_us_yno(R, files, 390), lambda: scene_us_yno(R, files, 390, dark=True)):   # 야후 빈 칸 (Jack 12-17, 6)
+                   lambda: scene_us_yno(R, files, 390), lambda: scene_us_yno(R, files, 390, dark=True),   # 야후 빈 칸 (Jack 12-17, 6)
+                   lambda: scene_rec_compact(R, files, 390), lambda: scene_rec_compact(R, files, 390, dark=True),   # 기록 시트 짧은 줄 (Jack 12-17)
+                   lambda: scene_rec_compact(R, files, 320)):
             try:
                 fn()
             except Exception as e:

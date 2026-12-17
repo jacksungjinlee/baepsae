@@ -17,6 +17,7 @@ import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
 import { splitsFor, sdivsFor, bonusFor } from "./lots.js";
 import { bonusRows, splitLine, sdivLine, bonusWholeLine } from "./splitline.js";
+import { compactWhy, compactText } from "./reccompact.js";
 import { spSaleOver } from "./spheld.js";
 import { SpDash } from "./fixnote.jsx";
 import {
@@ -101,8 +102,20 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
   // records of this stock held shares before gets its own line, rec.sdiv (lots.sdivsFor, splitline.sdivLine), among the split lines by date
   // 무상증자 (Jack, 2026-12-16 evening, answer 1): one counted in whole new shares is not a split the records are read with either (lots.bonusFor
   // lists it instead of splitsFor): rec.bonusPart where a part below one share was left out, else rec.bonus as before, in the same place
-  const splitNotes = [...splits.map((s) => [s, splitLine(s, t, bonus, today), "split"]), ...sdivsFor(deck, t).map((e) => [e, sdivLine(e, today), "sdiv"]),
-    ...bonusFor(deck, t).map((e) => [e, bonusWholeLine(e, today), e.part ? "bonusPart" : "split"])]
+  const sdivs = sdivsFor(deck, t), bonuses = bonusFor(deck, t);
+  // Jack, 2026-12-17 (his yes; "For the design chat: the lines", item 1): two or more 주식배당 or 무상증자 lines read compactly, one line on top
+  // with the whole shares they added, one short row per event and the cash line once where a part was left out (reccompact.js). Only where
+  // that form is true; otherwise (and with one event) today's full lines stay, and the console says why. Split and 병합 lines stay as they are
+  // (in compact form every one is dated on or before the first event, so they come first, in date order)
+  const cpw = useMemo(() => {
+    const r = compactWhy(deck, t, { splits, sdivs, bonuses, bonus });
+    if (r.why) console.info(`[v2] ${deck.id}: ${t}: the stock dividend and bonus issue lines stay in full on the record sheet (${r.why})`);
+    return r;
+  }, [deck, t, bonus]);
+  const cp = cpw.cp;
+  const cpText = cp ? compactText(cp, today) : null;
+  const splitNotes = [...splits.map((s) => [s, splitLine(s, t, bonus, today), "split"]),
+    ...(cp ? [] : [...sdivs.map((e) => [e, sdivLine(e, today), "sdiv"]), ...bonuses.map((e) => [e, bonusWholeLine(e, today), e.part ? "bonusPart" : "split"])])]
     .filter(([, line]) => line).sort((a, b) => (a[0].date < b[0].date ? -1 : a[0].date > b[0].date ? 1 : 0));
   const del = (it) => {
     const r = withoutRecord(store.data, deck.id, it, today);
@@ -132,6 +145,18 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
         {splitNotes.map(([s, line, kind]) => (
           <Note key={kind + s.date} data-ui-v2={kind === "sdiv" ? "rec-sdiv" : kind === "bonusPart" ? "rec-bonus-part" : "rec-split"}>{line}</Note>
         ))}
+        {cpText && (
+          <div data-ui-v2="rec-compact" data-k={cp.k} style={{ marginTop: SPACE(2) }}>
+            <p data-ui-v2="rec-compact-head" style={tx(SIZE.xs, WEIGHT.semi, COLOR.ink, { wordBreak: "keep-all" })}>{cpText.head}</p>
+            <ul data-ui-v2="rec-compact-rows" style={{ listStyle: "none", margin: `${SPACE(1)}px 0 0`, padding: 0 }}>
+              {cp.rows.map((r, i) => (
+                <li key={(r.bonus ? "b" : "s") + r.date} data-ui-v2="rec-compact-row" data-kind={r.bonus ? "bonus" : "sdiv"} data-n={r.n}
+                  style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { wordBreak: "keep-all" })}>{cpText.rows[i]}</li>
+              ))}
+            </ul>
+            {cpText.cash && <p data-ui-v2="rec-compact-cash" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{cpText.cash}</p>}
+          </div>
+        )}
         {items.length > 0 && (
           <ul data-ui-v2="rec-list" style={{ listStyle: "none", margin: `${SPACE(3)}px 0 0`, padding: 0 }}>
             {items.map((it) => {
