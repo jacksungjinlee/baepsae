@@ -45,7 +45,7 @@ import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOw
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
   divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf, payoutNioOf,
-  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, usYahooNoOf } from "./company.js";
+  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
@@ -531,6 +531,7 @@ export function ValueTab({ load, s, store, onMore }) {
   const co = load.coByT.get(s.t) || null;
   const group = groupOf(load.data.stocks, s);
   const r = valueTile(s, group);
+  const fine = useMemo(() => fineGroupOf(load.data.stocks, s), [load, s]);   // a US fine group under 5 companies (data.json indFine)
   const per = num(s.per);
   // statements not in won (corp.json stmtCur): no PER · PBR, so no basis line, date line or 자세히 for them
   // The same with the unit check (unitChk).
@@ -571,6 +572,9 @@ export function ValueTab({ load, s, store, onMore }) {
       <Card>
         {head && <H>{head}</H>}
         {head && sub && <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1) })}>{sub}</p>}
+        {/* design chat item 2 (Jack, 2026-12-17): "업종과 비교할 자료가 부족해요" because the company's own fine industry group has fewer than
+            5 US companies and it has no group to compare with (company.js fineGroupOf, data.json indFine): his line under the headline */}
+        {head && r.rule === "few" && fine && V.fine && <Note data-ui-v2="co-value-fine">{V.fine}</Note>}
         {/* statements not in won (corp.json stmtCur): no PBR · PER; the reason where they would be */}
         <StmtCurNote s={s} co={co} style={head ? undefined : { marginTop: 0 }} />
         <UnitChkNote s={s} co={co} style={head ? undefined : { marginTop: 0 }} />
@@ -667,9 +671,19 @@ export function ValueTab({ load, s, store, onMore }) {
   );
 }
 
-function Scatter({ s, group, small }) {
+function Scatter({ s, group, small, fine }) {
   const M = C.co.map;
   const m = useMemo(() => roePbrMap(s, group), [s, group]);
+  // design chat item 2 (Jack, 2026-12-17): no map because the company's own fine industry group has fewer than 5 US companies and it has
+  // no group to draw one from (company.js fineGroupOf · roePbrMapFine, data.json indFine): the card keeps its title, with his line
+  if (!m && !small && all(M.title, M.fine) && roePbrMapFine(s, fine)) {
+    return (
+      <Card data-ui-v2="co-map-fine">
+        <CardHead icon="chart-scatter" tone="value" title={M.title} />
+        <Note data-ui-v2="co-map-fine-line">{M.fine}</Note>
+      </Card>
+    );
+  }
   // say-why 46 (Jack, 2026-12-15, answer 9b): no map only because fewer than 5 other companies of the group have both numbers
   // (company.js roePbrMapFew): the card keeps its title, with his line in the chart's place. 2026-12-16 (Jack's 12-16 answers, H): the
   // same for a company whose group the daily run dropped because it has fewer than 5 companies (company.js roePbrMapFewSmall)
@@ -860,7 +874,7 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
             {fc ? <FcurNote s={s} /> : gAll || cAll ? null : <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
           </Card>
         )}
-        <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} />
+        <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} fine={fineGroupOf(load.data.stocks, s)} />
         <Calc load={load} s={s} store={store} setStoreData={setStoreData} />
       </div>
       <Footer />

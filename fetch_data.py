@@ -4678,9 +4678,14 @@ def assign_industries(stocks, tables, ksic, min_members=GROUP_MIN, products=None
     #266 리뷰 B1 (Jack 12-16: "Use each one only where it is true"): 표시는 빠진 그룹의 갈래 전체(그 그룹과 그 아래 그룹들)가 그 시장에서
     min_members 곳이 안 될 때만 해요. 그 아래 그룹이 하나라도 그 시장에 남았으면 (예: 화학 DOW 1 → 화학·소재 로 올라가 빠짐 ↔ 정밀화학·소재 12 는
     남음) 같은 갈래에 회사가 5곳 넘게 있어 그 줄이 사실이 아니라서 표시하지 않아요. 그런 회사는 held (주면) 에 {(시장, 그룹): [종목]} 으로 담고
-    집계에도 세요 (ind_small_lines 가 로그에 따로 찍어요)."""
+    집계에도 세요 (ind_small_lines 가 로그에 따로 찍어요).
+    2026-12-17 (Jack 의 12-17 답, 디자인 채팅 2: APP · OMC · TTD · NTES · TTWO · DOW): 그런 미국 회사(held)에는 indFine = 그 회사 자신의 세부
+    업종 그룹 id (표에서 처음 맞춘 그룹, 위로 합치기 전: 미디어·광고 media · 게임 game · 화학 chem) 를 남겨요 — 그 시장에서 그 세부 업종으로 맞춘
+    회사가 min_members 곳이 안 될 때만 (그래야 앱의 '세부 업종이 같은 미국 회사가 5곳이 안 돼 …' 줄이 사실이에요; 빠진 그룹의 회사는 늘 그렇지만
+    따로 세어 확인해요). 미국 회사에만 (그 줄이 '미국 회사'라고 말해요) · indSmall 과 함께 붙지 않아요 · 그룹이 있는 회사 · ETF · 펀드에는 없어요 ·
+    부를 때마다 지난 표시를 지워요 (나중에 회사가 늘어 그룹이 생기면 표시가 사라져요)."""
     groups, cnt = tables["groups"], collections.Counter()
-    pick, prefs, dropped = {}, [], {}
+    pick, prefs, dropped, first = {}, [], {}, {}
     if held is not None:
         held.clear()
     for s in stocks:
@@ -4708,9 +4713,11 @@ def assign_industries(stocks, tables, ksic, min_members=GROUP_MIN, products=None
                 cnt[f"us 없음:{yi}"] += 1
         if g:
             pick[s["t"]] = (s["cls"], g)
+            first[s["t"]] = (s["cls"], g)      # 2026-12-17: 그 회사 자신의 세부 업종 (위로 합치기 전 · indFine)
             cnt[f"{s['cls']} {src}"] += 1
         else:
             cnt[f"{s['cls']} 그룹 없음"] += 1
+    fine_size = collections.Counter(first.values())   # 세부 업종마다 그 시장의 회사 수 (보통주만: 우선주는 위에서 빠졌어요)
     for _ in range(len(groups)):              # 작은 그룹을 상위로 — 아래(작은 자식이 없는) 그룹부터 하나씩
         size = collections.Counter(pick.values())
         small = {k for k, n in size.items() if n < min_members and groups[k[1]]["parent"]}
@@ -4745,6 +4752,7 @@ def assign_industries(stocks, tables, ksic, min_members=GROUP_MIN, products=None
     for s in stocks:
         s.pop("_yind", None)
         s.pop("indSmall", None)
+        s.pop("indFine", None)
         v = pick.get(s["t"])
         if v and v[0] == s.get("cls"):
             s["ind"], s["indName"] = v[1], groups[v[1]]["name"]
@@ -4754,6 +4762,11 @@ def assign_industries(stocks, tables, ksic, min_members=GROUP_MIN, products=None
                 cnt[f"{w[0]} {w[1]} 인원 부족 · 아래 그룹이 남아 표시 안 함"] += 1
                 if held is not None:
                     held.setdefault(w, []).append(s["t"])
+                f0 = first.get(s["t"])         # 2026-12-17 (Jack 12-17, 디자인 채팅 2): 자기 세부 업종이 5곳이 안 되는 미국 회사
+                # #273 리뷰 N1: 자기 업종이 남은 그룹의 위 그룹이면(예: 철강·금속 아래 비철금속이 남음) 표시 없음 — 맨 아래 업종만 (Jack 이 본 여섯처럼)
+                if f0 and f0[0] == "us" == s.get("cls") and fine_size[f0] < min_members and f0 not in above_kept:
+                    s["indFine"] = f0[1]
+                    cnt[f"us {f0[1]} 세부 업종 인원 부족 → indFine"] += 1
             else:
                 s["indSmall"] = w[1]
     return cnt
@@ -4801,6 +4814,21 @@ def ind_small_lines(stocks, groups, held=None):
         out.append(f"· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 {word} 회사: {n}" + (f" ({what})" if what else "")
                    + (" — 같은 갈래에 5곳 넘게 있어 '5곳이 안 돼' 줄이 사실이 아니라서 indSmall 없음" if n else ""))
     return out
+
+
+def ind_fine_lines(stocks, groups):
+    """2026-12-17 (Jack 12-17, 디자인 채팅 2): 세부 업종이 5곳이 안 돼 표시한 미국 회사(indFine · assign_industries)를 한 줄로 (0곳이어도
+    찍어요). 예: '· 세부 업종이 5곳이 안 되는 미국 회사: 6 (미디어·광고 media 3: APP·OMC·TTD · 게임 game 2: NTES·TTWO · 화학 chem 1: DOW) —
+    data.json indFine …'. (순수 함수)"""
+    name = lambda g: (groups.get(g) or {}).get("name", "?")     # noqa: E731
+    by = collections.defaultdict(list)
+    for s in stocks:
+        if s.get("cls") == "us" and isinstance(s.get("indFine"), str):
+            by[s["indFine"]].append(s["t"])
+    n = sum(len(v) for v in by.values())
+    what = " · ".join(f"{name(g)} {g} {len(ts)}: {'·'.join(sorted(ts))}" for g, ts in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[0])))
+    return (f"· 세부 업종이 {GROUP_MIN}곳이 안 되는 미국 회사: {n}" + (f" ({what})" if what else "")
+            + (" — data.json indFine (앱이 '세부 업종이 같은 미국 회사가 5곳이 안 돼 …' 줄을 붙여요)" if n else ""))
 
 
 def fetch_ksic(kr_stocks, client):
@@ -26298,6 +26326,7 @@ def main():
             + " · ".join(f"{k} {v}" for k, v in g.most_common(8)) + " …")
     for line in ind_small_lines(kr + us, tables["groups"], ind_held):     # 2026-12-16 (Jack 12-16 H): 인원이 모자라 그룹이 빠진 회사 (indSmall)
         log(line)
+    log(ind_fine_lines(kr + us, tables["groups"]))                      # 2026-12-17 (Jack 12-17, 디자인 채팅 2): 세부 업종이 5곳이 안 되는 미국 회사 (indFine)
     miss = {k: v for k, v in icnt.items() if "없음:" in k}
     log(f"· 업종 그룹 집계: {dict((k, v) for k, v in icnt.items() if '없음:' not in k)}")
     if miss:
