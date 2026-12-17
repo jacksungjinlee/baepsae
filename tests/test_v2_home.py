@@ -331,7 +331,7 @@ def test_built_portfolio_bars_are_never_drawn_against_the_stock_limit():
 def test_rate_date_line_is_not_repeated_under_the_dated_won_line():
     """미국 머리줄(US_HEAD2)은 '약 {won} · {md} 환율 {fx}원' 한 줄 (say-why 49, Jack 2026-12-13: 환율 날짜가 그 줄에 있어요). 그래서
     '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.'는 환율 날짜가 머리줄의 가격 날짜와 달라도 그 밑에 다시 나오지 않아요 (batch G #255; 예전에는
-    다른 날이면 보였어요. 이 줄을 빼는 건 Jack 의 yes 를 기다려요: 12-15 update, question 16). 같은 날이면 없어요. 한국 종목은 없어요.
+    다른 날이면 보였어요. 이 줄을 빼는 건 Jack 의 yes, 2026-12-17). 같은 날이면 없어요. 한국 종목은 없어요.
     (이름: 예전 test_rate_date_line_shows_when_the_rate_is_from_another_day, batch G 에서 지금 확인하는 것에 맞게 바꿨어요.)"""
     got = run("""const us = { t: 'AAA', cls: 'us', ccy: 'USD', price: 100 };
       const ld = (fxDate, extra = {}) => ({ data: { pxDate: '2026-11-06', usPxDate: '2026-11-05', fxDate, fx: 1390.46, ...extra } });

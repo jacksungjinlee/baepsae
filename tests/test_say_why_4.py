@@ -207,7 +207,8 @@ def test_the_fit_sheet_wires_the_dash_and_the_few_line():
     src = read("src/v2/company.jsx")
     fit = src.split("function Fit(", 1)[1].split("\n}\n", 1)[0]
     assert fit.count("fitDashShown(") == 2
-    assert '{F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id))) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}' in fit
+    # the card also counts the rows 요약's tiles already explain (Jack 2026-12-15, answer 9e: company.jsx pageSaidRows); the sheet does not
+    assert '{F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id)), page) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}' in fit
     assert '{F.dash && fitDashShown(s, co, cur.rows) && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}' in fit
     assert ('{ind.few && hasGroup(s) && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}'
             in fit)

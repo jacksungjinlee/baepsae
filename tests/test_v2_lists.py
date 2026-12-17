@@ -150,7 +150,8 @@ out = { base, noMacro, bad, noFxDate, fail: L.marketTiles({ status: 'fail' }) };
     assert b["kospi"]["value"] == 5859.08 and abs(b["kospi"]["change"] - (5859.08 / 5730.74 - 1) * 100) < 1e-9 and b["kospi"]["date"] == "2026-11-02"
     assert b["sp500"]["value"] == 7541.4 and b["sp500"]["change"] < 0 and b["sp500"]["date"] == "2026-10-31"     # 미국은 자기 날짜
     assert b["kr3y"] == {"id": "kr3y", "kind": "rate", "value": 3.74, "date": "2026-11-01", "why": None, "change": None}  # 수준만
-    assert b["usdkrw"] == {"id": "usdkrw", "kind": "fx", "value": 1325.5, "change": None, "date": "2026-11-02", "why": None}
+    # 12-15 update, question 14: 원/달러's change comes from macro.json fxHist (tests/test_v2_fxday.py); this macro has none: level only, why "hist"
+    assert b["usdkrw"] == {"id": "usdkrw", "kind": "fx", "value": 1325.5, "change": None, "date": "2026-11-02", "why": "hist"}
     n = {x["id"]: x for x in got["noMacro"]}
     for k in ("kospi", "sp500", "kr3y"):
         assert n[k]["value"] is None and n[k]["date"] is None and n[k]["why"] == "macro", (k, n[k])

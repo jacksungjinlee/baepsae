@@ -20,11 +20,11 @@ import { Card, LoadFail, Note, OwnCloseNote, CardPic, tx, useHeld } from "./ui.j
 import { ownCloses } from "./stocklist.js";
 import { ownCarried } from "../data.js";
 import { CoMark } from "./logo.jsx";
-import { CARDS, POINTS_TOTAL, uncheckedLines } from "./engine.js";
+import { CARDS, POINTS_TOTAL, uncheckedLines, overHalf } from "./engine.js";
 import { CARD_PICS, dotColor } from "./pictures.js";
 import { Slot } from "./build.jsx";
 import { RuleTile, groupName, unknownWhy } from "./pfview.jsx";
-import { pfState, range2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref, unscoredPrefEtfOnly } from "./pf.js";
+import { pfState, range2022, noRecord2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref, unscoredPrefEtfOnly } from "./pf.js";
 import { missingPct } from "./deckcalc.js";
 
 const cardName = (id) => C.build.cards[id].name;
@@ -352,6 +352,16 @@ function Industry({ st, late = false }) {
 function Y2022({ st, load }) {
   const R = load.r2022;
   const est = range2022(st.view, R);
+  // 12-16 evening (Jack, problem 3): the ETFs, funds and gold the figure leaves out (pf.noRecord2022: no 2022 price record in 뱁새, and
+  // their β is never used) get his lines instead of "베타·변동성 자료가 없어요", which is not their reason (they all have both). With a
+  // figure: 「2022년 가격 기록이 없는 ETF·펀드·금(비중 {pct}%)은 빼고 계산했어요.」 with exactly their share; the other holdings left out keep
+  // their own lines and shares (Jack: "Stocks without a usable beta keep their own line."). Without one (more than half left out, or
+  // all): 「2022년 가격 기록이 없는 ETF·펀드·금이 투자금의 절반을 넘어 …」 only when they alone are more than half of the money; with none
+  // of them held, the old lines as before; with some, the old half line only when the other holdings left out are by themselves more
+  // than half of it (it is about them), never 「담은 종목 모두 …」 (not true for an ETF, fund or gold); otherwise no line (none would be true).
+  const nr = noRecord2022(st.view, R);
+  const efgHeld = nr.efg > 1e-9;
+  const blind = est.ok ? null : overHalf(nr.efg) ? "efg" : !efgHeld ? est.why : overHalf(nr.rest) ? "half" : null;
   const kr = R.kr * 100, us = R.usWon * 100;
   const [mineL] = around(C.deck.vsMine, "pct");
   const [kospiL] = around(C.deck.vsKospi, "pct");
@@ -381,16 +391,19 @@ function Y2022({ st, load }) {
         {row(C.rpt.sp500Won, `${MINUS}${p1(Math.abs(us))}%`, bar(Math.abs(us), CHART.compare), "sp500")}
       </div>
       {sentence && <p data-ui-v2="y2022-line" style={tx(SIZE.sm, WEIGHT.semi, COLOR.ink, { marginTop: SPACE(3) })}>{sentence}</p>}
-      {!est.ok && est.why === "half" && <Note>{C.plan.riskHalf}</Note>}
-      {!est.ok && est.why === "none" && <Note>{C.plan.riskNone}</Note>}
+      {blind === "efg" && C.rpt.y2022EfgHalf && <Note data-ui-v2="y2022-efg-half">{C.rpt.y2022EfgHalf}</Note>}
+      {blind === "half" && <Note>{C.plan.riskHalf}</Note>}
+      {blind === "none" && <Note>{C.plan.riskNone}</Note>}
       {/* left out, each kind with its own line: no data at all (added by name: no 2022 price, the names); in the data, a Korean or US
-          stock without a usable β (noBeta: Jack's line, say-why 33) and an ETF or fund with no 2022 figure (noFig: #83's line), each
-          with its share (pf.range2022) */}
+          stock without a usable β (noBeta: Jack's line, say-why 33), an ETF, fund or gold listing (his line of 12-16 evening, with its
+          share: pf.noRecord2022 efg) and another kind of listing (#83's line, with its share: none in today's data) */}
       {est.ok && est.noPrice.length > 0 && <Note data-ui-v2="y2022-out">{fill(C.rpt.y2022Out, { n: est.noPrice.length, names: est.noPrice.join(", ") })}</Note>}
       {/* say-why 33 (Jack, 2026-12-13): the Korean or US stocks left out have no beta or one whose error is missing or above 0.5 (pf.range2022
-          noBetaShare): his line. #248 review B1: an ETF or fund with no 2022 figure (noFigShare) keeps the line it had, with its own share */}
+          noBetaShare): his line. #248 review B1: a listing that is not a company share with no 2022 figure keeps the line it had, with
+          its own share; since 12-16 evening (Jack, problem 3) only a listing that is not an ETF, fund or gold (nr.other) */}
       {est.ok && est.noBetaShare > 1e-9 && C.plan.riskPartialBeta && <Note data-ui-v2="y2022-partial" data-kind="beta">{fill(C.plan.riskPartialBeta, { pct: missingPct(est.noBetaShare) })}</Note>}
-      {est.ok && est.noFigShare > 1e-9 && <Note data-ui-v2="y2022-partial" data-kind="fig">{fill(C.plan.riskPartial, { pct: missingPct(est.noFigShare) })}</Note>}
+      {est.ok && efgHeld && C.rpt.y2022Efg && <Note data-ui-v2="y2022-efg">{fill(C.rpt.y2022Efg, { pct: missingPct(nr.efg) })}</Note>}
+      {est.ok && nr.other > 1e-9 && <Note data-ui-v2="y2022-partial" data-kind="fig">{fill(C.plan.riskPartial, { pct: missingPct(nr.other) })}</Note>}
       <div style={{ marginTop: SPACE(2) }}>
         <Collapsible title={C.rpt.how}>
           <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{C.rpt.y2022How} {C.rpt.y2022Band}</p>

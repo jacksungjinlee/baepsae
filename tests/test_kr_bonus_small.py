@@ -26,6 +26,7 @@ import random
 import shutil
 import sys
 import threading
+from decimal import Decimal
 
 import pytest
 
@@ -713,15 +714,18 @@ def ratio_texts(xs):
 
 
 @ON.need_node
-def test_the_app_writes_a_small_x_with_three_significant_digits_and_every_other_ratio_as_before():
-    """#240 리뷰 SHOULD 2 (2.0 · src/v2/splitline.js ratioText · 숫자 꼴이지 새 문구가 아니에요): 0.1 아래는 유효숫자 셋 · 끝의 0 없이 (0.023 은 예전
-    '0.02' 대신 '0.023') · 0.1 이상은 글자까지 예전 그대로 (2,000개 · 분할 · 병합 · 큰 무상증자의 수)."""
-    small = [(0.0217391, "0.0217"), (0.05, "0.05"), (0.0175, "0.0175"), (0.023, "0.023"), (1.04 - 1, "0.04"), (0.015, "0.015"), (0.0999, "0.0999"),
-             (0.0209218, "0.0209"), (0.0588235, "0.0588"), (0.0869867, "0.087"), (1.0499999 - 1, "0.05")]
+def test_the_app_writes_a_small_x_and_every_other_ratio_exactly_as_the_row_holds_it():
+    """#240 리뷰 SHOULD 2 (2.0 · src/v2/splitline.js ratioText · 숫자 꼴이지 새 문구가 아니에요): 작은 x 는 0 으로 반올림하지 않아요 (0.023 은 예전
+    '0.02' 대신 '0.023'). 2026-12-14 부터 (tests/test_v2_ratio_text.py): 유효숫자 셋 · 소수 둘째 자리로도 자르지 않고 줄의 수 그대로, 끝의 0 없이
+    (0.0217391 은 '0.0217' 대신 '0.0217391', 0.6616554 는 '0.66' 대신 '0.6616554'). 2,000개 (분할 · 병합 · 큰 무상증자의 수) 도 줄의 수 그대로."""
+    small = [(0.0217391, "0.0217391"), (0.05, "0.05"), (0.0175, "0.0175"), (0.023, "0.023"), (1.04 - 1, "0.04"), (0.015, "0.015"), (0.0999, "0.0999"),
+             (0.0209218, "0.0209218"), (0.0588235, "0.0588235"), (0.0869867, "0.0869867"), (1.0499999 - 1, "0.0499999")]
     rnd = random.Random(240)
     big = [0.1, 1.1 - 1, 0.3, 0.5, 1, 1.5, 2, 4, 10, 0.6616554, 1234.5, 0.1003501, 0.1006894] + [round(rnd.uniform(0.1, 50), rnd.randint(0, 8)) for _ in range(2000)]
     big = [x for x in big if x >= 0.1]
     got = ratio_texts([x for x, _ in small] + big)
     assert [g[0] for g in got[:len(small)]] == [t for _, t in small]
-    assert all(new == old for new, old in got[len(small):]), [x for x, g in zip(big, got[len(small):]) if g[0] != g[1]][:5]
+    want = [format(Decimal(f"{x:.10f}").normalize(), ",f") for x in big]       # 줄의 수 그대로 (1.1 − 1 의 0.10000000000000009 는 '0.1')
+    assert [g[0] for g in got[len(small):]] == want, [(x, g[0], w) for x, g, w in zip(big, got[len(small):], want) if g[0] != w][:5]
+    assert sum(new != old for new, old in got[len(small):]) > 1000                # 예전 (소수 둘째 자리) 과 다른 것이 많아요: 반올림이 사라졌어요
     assert len(got) - len(small) == len(big) >= 2000

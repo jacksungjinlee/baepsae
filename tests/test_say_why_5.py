@@ -3,9 +3,11 @@
 
 - 26: 홈's portfolio card without "오늘 {amount} ({pct})" says why in its place (home.js dayWhy): a holding with no change today or
   added by name with an amount '오늘 등락률이 없는 종목이 있어 오늘 변화는 계산하지 않았어요.'. #248 review B2: Jack's dollar line ('어제 환율
-  자료가 없어 …') is not true (macro.json fxHist has yesterday's rate), so it is not shipped and a dollar-priced holding gets no line, as
-  on main (a question for Jack). Any other reason (records that cannot be placed): no line. NIT 1: a built portfolio reads the data's
-  currency (379800, a won-priced listing filed as "us", no longer blanks 오늘).
+  자료가 없어 …') was not true then (macro.json fxHist has yesterday's rate), so it was not shipped. The 12-15 update's question 14 works
+  out 오늘 for a dollar-priced holding from fxHist and shows that line only when the previous close's rate is missing
+  (tests/test_v2_fxday.py); a ctx made without the rates (the hand-made ones here) keeps main's answer: no 오늘, no line. Any other
+  reason (records that cannot be placed): no line. NIT 1: a built portfolio reads the data's currency (379800, a won-priced listing
+  filed as "us", no longer blanks 오늘).
 - 27: a 가진 종목 portfolio without 원금 · 수익 because a holding has no 평균 단가: '평균 단가를 넣지 않은 종목이 있어 원금과 수익률은
   계산하지 않았어요.' in that line's place (포트폴리오 · pfview.jsx ImportedDeck).
 - 28: 포트폴리오 만들기 4단계 (준비 중): '공개매수·합병 같은 일은 아직 자동으로 확인하지 못해 비중에 반영하지 않아요.'
@@ -30,6 +32,7 @@
 - Row 30 is not built (say-why inventory 2026-12-14: Jack's 11-20 decision kept the US non-carry sentence; for Jack).
 """
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -167,7 +170,9 @@ def test_built_once_into_the_app_and_old_words_gone():
         for s in NEW.values():
             assert html.count(json.dumps(s, ensure_ascii=False)) == 1, (page, s)
         assert OLD_STALE not in html and OLD_EVENT not in html, page
-        assert DAY_USD not in html, page                                # #248 review B2: Jack's dollar line is not shipped (not true)
+        # #248 review B2 held Jack's dollar line back (not true then); the 12-15 update's question 14 makes it true when the previous
+        # close's rate is missing (tests/test_v2_fxday.py): built in once
+        assert html.count(json.dumps(DAY_USD, ensure_ascii=False)) == 1, page
 
 
 def test_today_is_said_in_its_place_on_the_home_card():
@@ -186,17 +191,17 @@ out = { kr: [kr.day != null, 'dayWhy' in kr], us: [us.day, us.dayWhy], byName: [
   unit: [HM.dayWhy([]), HM.dayWhy([{ s: L.byT.get('005930'), d1: 1.2 }]), HM.dayWhy([{ s: L.byT.get('005930'), d1: null }]),
          HM.dayWhy([{ s: L.byT.get('005930'), d1: -100 }]), HM.dayWhy([{ s: null, d1: null, frozen: true }]),
          HM.dayWhy([{ s: L.byT.get('005930'), d1: null }, { s: L.byT.get('AAPL'), d1: 1 }]), HM.dayWhy([{ s: L.byT.get('AAPL'), d1: 1 }])],
-  copy: 'dayUsd' in C2.home };
+  copy: C2.home.dayUsd };
 """)
     assert got["kr"] == [True, False], got                             # 오늘 shows: no reason key (main's shape)
     # #248 review B2: a dollar-priced holding keeps 오늘 out with no line, as on main (Jack's dollar line is not true: fxHist has it)
     assert got["us"] == [None, None] and got["byName"] == [None, "d1"] and got["noD1"] == [None, "d1"], got
     assert got["unit"] == [None, None, "d1", "d1", "d1", None, None], got["unit"]
-    assert got["copy"] is False
+    assert got["copy"] == DAY_USD                                      # 12-15 update, question 14 (tests/test_v2_fxday.py)
     src = read("src/v2/home2.jsx")
     # in its place: right after the value row, only while 오늘 is left out, never on an older close
     assert '{money.ok && !money.day && money.dayWhy === "d1" && !late && H.dayNoD1 && (' in src
-    assert "dayUsd" not in src
+    assert '{money.ok && !money.day && money.dayWhy === "fx" && !late && H.dayUsd && (' in src
     assert src.index('data-ui-v2="home-day-why"') > src.index('data-ui-v2="home-day"') and src.index('data-ui-v2="home-day-why"') < src.index('data-ui-v2="home-gain"')
 
 
@@ -375,7 +380,9 @@ def test_the_2022_line_names_beta_and_its_error():
     assert "{!(yv && yv.wide) && partial(y2022.missingOther)}" in plan
     assert "{partial(vol.missing)}" in plan                              # the yearly swing keeps the volatility line
     assert "fill(C.plan.riskPartialBeta, { pct: missingPct(est.noBetaShare) })" in rep
-    assert "fill(C.plan.riskPartial, { pct: missingPct(est.noFigShare) })" in rep
+    # 12-16 evening (Jack, problem 3): the line it had only for a listing that is neither a company share nor an ETF, fund or gold
+    # (pf.noRecord2022 other); an ETF, fund or gold listing gets his line with its own share (tests/test_say_why_y2022_efg.py)
+    assert "fill(C.plan.riskPartial, { pct: missingPct(nr.other) })" in rep
     assert rep.count("fill(C.plan.riskPartial, ") == 1
     build = read("src/v2/build.jsx")
     assert "C.build.s4.eventNote" in build or "s4.eventNote" in build
@@ -385,6 +392,9 @@ def test_the_2022_beta_line_is_for_stocks_not_for_etfs_with_a_good_beta():
     # #248 review B1: SPY (β 1.01, error 0.003) has no 2022 figure of its own (only 114260 and 132030 do) and was counted under Jack's
     # beta line. An ETF or fund with no 2022 figure keeps the line it had ("베타·변동성 자료가 없어요"), with its own share; his line only
     # for a Korean or US stock (not an ETF or fund) with no beta, or an error missing or above 0.5.
+    # 12-16 evening (Jack, problem 3): an ETF (QQQ here) no longer gets "베타·변동성 자료가 없어요" (it has both): his line
+    # 「2022년 가격 기록이 없는 ETF·펀드·금(비중 {pct}%)은 빼고 계산했어요.」 with its own share instead (tests/test_say_why_y2022_efg.py has the
+    # funds, 금현물 and the cases without a 2022 figure).
     got = run(r"""
 const d = clone(DATA);
 const q = d.stocks.find((s) => s.t === 'QQQ'); q.beta = 1.01; q.betaSE = 0.003;          // an ETF with a good beta, like SPY
@@ -407,14 +417,19 @@ out = { etf: kinds(etf), stock: kinds(stock), both: kinds(both),
   a: [a.noBeta, a.noFig, a.noBetaShare > 0, a.noFigShare > 0], b: [b.noBeta, b.noFig],
   ea: [ea.ok, ea.missingBeta, Math.round(ea.missingOther * 1000)], eb: [eb.ok, Math.round(eb.missingBeta * 1000), eb.missingOther],
   ec: [Math.round(ec.missingBeta * 1000), Math.round(ec.missingOther * 1000), Math.round(ec.missing * 1000)],
-  nk: [nkOf('QQQ'), nkOf('005380')], beta: C2.plan.riskPartialBeta, old: C2.plan.riskPartial };
+  nk: [nkOf('QQQ'), nkOf('005380')], beta: C2.plan.riskPartialBeta, old: C2.plan.riskPartial,
+  efg: [etf, stock, both].map((html) => { const m = html.match(/data-ui-v2="y2022-efg"[^>]*>([^<]*)</g) || []; return m.map((x) => ent(x.replace(/^[^>]*>/, '').replace(/<$/, ''))); }),
+  efgShare: [[['005930', 60, null], ['QQQ', 1, null]], [['005930', 60, null], ['005380', 5, null], ['QQQ', 1, null]]].map((rows, i) =>
+    P.pfRows(deckOf(rows), ctxOf(i ? Lh : L)).rows.filter((r) => r.t === 'QQQ')[0].w * 100), efgLine: C2.rpt.y2022Efg };
 E.setDataShape(DATA);
 """)
     beta_head, old_head = got["beta"].split("{pct}")[0], got["old"].split("{pct}")[0]
-    # the ETF with a good beta: never Jack's line, the line it had before
-    assert [k for k, _ in got["etf"]] == ["fig"] and got["etf"][0][1].startswith(old_head) and "베타가 없거나" not in got["etf"][0][1], got["etf"]
-    assert [k for k, _ in got["stock"]] == ["beta"] and got["stock"][0][1].startswith(beta_head), got["stock"]
-    assert [k for k, _ in got["both"]] == ["beta", "fig"], got["both"]               # each kind its own line and share
+    # the ETF with a good beta: never Jack's beta line; since 12-16 evening (Jack, problem 3) not the old line either, his ETF·펀드·금
+    # line with the ETF's own share instead (deckcalc.js missingPct: whole %, one decimal under 1%)
+    pct = [f"{math.floor(x + 0.5):,}" if x >= 1 else f"{max(x, 0.1):.1f}" for x in got["efgShare"]]
+    assert got["etf"] == [] and got["efg"][0] == [got["efgLine"].replace("{pct}", pct[0])], (got["etf"], got["efg"], pct)
+    assert [k for k, _ in got["stock"]] == ["beta"] and got["stock"][0][1].startswith(beta_head) and got["efg"][1] == [], got["stock"]
+    assert [k for k, _ in got["both"]] == ["beta"] and got["efg"][2] == [got["efgLine"].replace("{pct}", pct[1])], got   # each kind its own line and share
     assert got["a"] == [[], [got["nk"][0]], False, True] and got["b"] == [[got["nk"][1]], []], got
     assert got["ea"] == [True, 0, 100] and got["eb"] == [True, 100, 0] and got["ec"] == [100, 100, 200], got
     plan = read("src/v2/plan.jsx")
@@ -440,7 +455,7 @@ out = [move([hold('005930', 'kr', 1), hold('379800', 'us', -2.26)]), move([hold(
     assert got[0] is not None and got[0] == got[1] and abs(got[0] - round((2 * v / before - 1) * 100, 3)) < 0.002, got
     assert got[2] is None and got[3] is None, got                       # a dollar listing still leaves 오늘 out, as before
     assert got[4] == -2.26, got
-    assert "deckDayMove(de, deck, ctx.pxDate, ctx.byT || null)" in read("src/v2/home.js")
+    assert "deckDayMove(de, deck, ctx.pxDate, ctx.byT || null, usd || null)" in read("src/v2/home.js")   # 12-15 update, question 14: + the rates
     assert "deckDayChange(de, deck, ctx.pxDate, ctx.byT || null)" in read("src/v2/today.jsx")
 
 

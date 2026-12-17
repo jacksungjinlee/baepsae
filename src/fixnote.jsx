@@ -17,6 +17,11 @@
 //               종목 고르기에서 펼친 종목의 52주 막대 자리 (한국어만 · 영어 글은 승인되지 않아 영어 화면에는 줄이 없어요).
 //               2026-11-14 저녁 (Jack): 52주까지 비운 종목만 (움직임이 252봉 안). 움직임이 그보다 오래된 종목은 52주가 보이고, 비운 숫자마다
 //               그 자리에 PxBadOneLine "과거 주가 기록 일부에 오류가 있어서 이 숫자는 비워 두었어요." (repair.js pxBadFull · pxBadHides).
+//   PxAdjLine   과거 주가 병합 보정 (#182 켜는 PR, 2026-12-08 · data.json · corp.json pxAdj, repair.js pxAdjShows · pxAdjLines): 네이버가 고치지
+//               않은 옛 주식 수 사건을 뱁새가 확인한 배율로 고친 종목은 고친 주가 기록으로 만든 숫자(52주 · 베타 · 변동성 · 수익률 · 낙폭 · 모멘텀)가
+//               보이는 화면마다 한 번 그 까닭 (사건 종류마다 한 줄 · 날짜 순): 기업분석 머리의 베타 줄 밑, 기업 비교의 그 회사 칸 (휴대폰: 그 회사
+//               카드 끝 · 넓은 화면: 베타 줄 밑 그 회사 칸에만), 종목 고르기에서 펼친 종목의 52주 막대 밑 (한국어만 · 영어 글은 승인되지 않아 영어
+//               화면에는 줄이 없어요). {date} 는 2.0 과 같은 날짜 모양 (올해면 "8월 28일", 지난해 이전이면 FIX_YMD "2025년 3월 6일").
 //   FundPbrLine 미국 ETF · 펀드의 PBR 과 가치 점수 (Jack 2026-11-27): 펀드에는 회사의 장부가가 없어 보이지 않아요 (data.js mergeStocks).
 //               "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요." — 종목 고르기에서 펼친 그 종목의 칸 밑 · 내 포트폴리오의 성향 막대 밑
 //               (담은 미국 펀드가 가치 평균에서 빠질 때), 화면마다 한 번 (한국어만 · 영어 글은 승인되지 않아 영어 화면은 "–" 만).
@@ -24,7 +29,7 @@
 import React, { useEffect, useState } from "react";
 import { C } from "./tokens.js";
 import { mdOf, kstDate, loadCorpOnce, ownCloseGroups, ownCloseDate } from "./data.js";
-import { EPS_FIX_DATE, epsBasisLive, epsFixNeeded, epsInFixed, epsTotalNci, epsTotalNeeded, epsTotalSide, icrOff, warnEpsFixLate, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides } from "./repair.js";
+import { EPS_FIX_DATE, epsBasisLive, epsFixNeeded, epsInFixed, epsTotalNci, epsTotalNeeded, epsChk, epsChkNeeded, nioNa, nioNaNeeded, epsTotalSide, icrOff, warnEpsFixLate, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides, pxAdjShows, pxAdjLines, PX_BAD_ALL } from "./repair.js";
 
 export { icrOff };
 export const FIX_EPS = "PER과 EPS는 계산 방법을 고치는 중이라 {date}에 바뀔 수 있어요.";   // Jack 승인 2026-11-08 (DeepL 확인) — 2.0 fix.eps
@@ -36,9 +41,20 @@ export const FIX_STMT_CUR_EN = "This company files its statements in {currency},
 // 다시 읽은 뒤: 지배주주 줄이 없고 소수주주가 있는 회사(epsIn.b "t" · nci true)에만, PER · EPS 줄 자리에 (repair.js epsTotalNeeded). 영어 글은
 // 승인되지 않아 영어 화면에는 없어요. 다시 읽은 뒤에는 PER · EPS 줄이 어느 회사에도 없어요 (날짜가 지났어요).
 export const FIX_TOTAL = "이 회사는 지배주주 몫 순이익을 따로 공시하지 않아, PER과 EPS를 회사 전체 순이익으로 계산했어요.";   // Jack 승인 2026-11-08 (전달) — 2.0 fix.total
+// (2026-12-15, #262) 지배주주 순이익 검사가 올해 값을 비우고 소수주주 몫이 작아(2% 미만) 회사 전체 순이익으로 계산한 회사(epsIn.how "chk" ·
+// repair.js epsChkNeeded): FIX_TOTAL 자리에 이 줄 (2.0 fix.nioChk 와 같은 글자 · 한국어 화면만).
+export const FIX_NIO_CHK = "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 PER·EPS·ROE는 회사 전체 순이익으로 계산했어요.";   // Jack 승인 2026-12-16 (E1)
+// (2026-12-16, #262) 같은 검사가 올해를 비웠는데 소수주주 몫이 작다고 할 수 없어 PER · EPS · ROE 를 비운 회사(corp.json nioMin.ok false · repair.js
+// nioNaNeeded): 같은 자리와 투자지표 칸에 이 줄 (2.0 fix.nioNa 와 같은 글자 · 한국어 화면만).
+export const FIX_NIO_NA = "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 PER·EPS·ROE를 비워 두었어요.";   // Jack 승인 2026-12-16 (E1)
 export const FIX_UNIT = "공시 자료의 단위를 확인하고 있어서 이 숫자를 잠시 비워 두었어요.";   // Jack 승인 2026-11-13 — 2.0 co.unitChk (한국어만)
 export const FIX_PX_BAD = "과거 주가 기록 일부에 오류가 있어서 52주 범위와 출렁임·위험 숫자는 비워 두었어요.";   // Jack 승인 2026-11-14 — 2.0 co.pxBad (한국어만)
 export const FIX_PX_BAD_ONE = "과거 주가 기록 일부에 오류가 있어서 이 숫자는 비워 두었어요.";   // Jack 승인 2026-11-14 저녁 — 2.0 co.pxBadOne (한국어만)
+// 2026-12-08 (#182 켜는 PR): 과거 주가 병합 보정 — 2.0 co.pxAdj.share · co.pxAdj.bonus 와 같은 글자 (tests/test_kr_px_repair.py 가 같은지 봐요 · 한국어만).
+// Jack 승인 2026-12-13 (그의 두 줄 그대로 · docs/tasks/v18.3-approved-in-chat.md co.pxAdj.share · co.pxAdj.bonus).
+export const FIX_PX_ADJ_SHARE = "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주 기준으로 다시 계산했어요.";   // Jack 승인 2026-12-13 — 분할 · 병합 · 감자
+export const FIX_PX_ADJ_BONUS = "{date}에 무상증자가 있어 그 전 주가는 지금 1주 기준으로 다시 계산했어요.";   // Jack 승인 2026-12-13 — 무상증자
+export const FIX_YMD = "{y}년 {m}월 {d}일";   // 2.0 app.ymd 와 같은 글자 (Jack 승인 2026-11-13 · tests/test_kr_px_repair_app.py 가 같은지 봐요) — 지난해 이전 날짜
 // 2026-11-27 (Jack, answer 12: "Yes, hide them: …"): 미국 ETF · 펀드의 PBR 과 가치 점수는 보이지 않아요 (repair.js fundRow · data.js mergeStocks 가 빼요).
 // 2.0 co.fundPbr 와 같은 글자 (tests/test_fund_pbr_app.py 가 같은지 봐요) · 한국어 화면만 (영어 글은 승인되지 않아 영어 화면은 "–" 만, pxBad 줄처럼).
 export const FIX_FUND_PBR = "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요.";   // Jack 승인 2026-11-27 — 2.0 co.fundPbr (한국어만)
@@ -138,18 +154,22 @@ const LINE = { fontSize: 12, color: C.sub, lineHeight: 1.6, marginTop: 8, wordBr
 // lang: "en" on the old app's English screens (첫 화면 성적표 · 포트폴리오); 기업분석 passes none (Korean only).
 // 다시 읽은 뒤(표시가 있으면): 총 순이익("t") 회사 · 해외 기업은 고치는 중 줄이 없고, 그중 "t" + how total + nci 는 한 회사 칸에서만
 // 총 순이익 줄(FIX_TOTAL, "이 회사는 …"). many: 여러 회사가 함께 보이는 칸 (목록 · 표 · 그래프) — 총 순이익 줄은 없어요 (리뷰 2).
-// force(숫자를 뺀 칸)는 예전처럼 줄이 있되, "t" · 해외 기업이면 총 순이익 줄이거나 없어요. -> "eps" | "total" | null
-export function epsLineKind({ corp, cos, show = true, force = false, many = false }) {
+// force(숫자를 뺀 칸)는 예전처럼 줄이 있되, "t" · 해외 기업이면 총 순이익 줄이거나 없어요. -> "eps" | "total" | "chk" | null
+// "chk": 지배주주 순이익 검사가 올해 값을 비운 회사 (how chk) — 한 회사 칸에서, 그 줄의 글자(chkLine = FIX_NIO_CHK)가 있을 때만.
+// "na": 같은 검사가 PER · EPS · ROE 를 비운 회사 (repair.js nioNaNeeded) — 한 회사 칸에서 FIX_NIO_NA.
+export function epsLineKind({ corp, cos, show = true, force = false, many = false, chkLine = FIX_NIO_CHK, naLine = FIX_NIO_NA }) {
   if (!epsBasisLive(corp)) return force || (show && (!Array.isArray(cos) || cos.some((c) => epsFixNeeded(corp, c)))) ? "eps" : null;
   if (!(force || show)) return null;
   if (!Array.isArray(cos)) return "eps";
   if (force ? cos.some((c) => !stmtNotWon(c) && !epsTotalSide(c)) : cos.some((c) => epsFixNeeded(corp, c))) return "eps";
-  return !many && cos.some((c) => epsTotalNeeded(corp, c)) ? "total" : null;
+  return many ? null : cos.some((c) => epsTotalNeeded(corp, c)) ? "total" : chkLine && cos.some((c) => epsChkNeeded(corp, c)) ? "chk"
+    : naLine && cos.some((c) => nioNaNeeded(corp, c)) ? "na" : null;
 }
-export function EpsFixLine({ corp, cos, show = true, force = false, many = false, style, lang = "ko" }) {
-  const kind = epsLineKind({ corp, cos, show, force, many });
+export function EpsFixLine({ corp, cos, show = true, force = false, many = false, style, lang = "ko", chkLine = FIX_NIO_CHK, naLine = FIX_NIO_NA }) {
+  const kind = epsLineKind({ corp, cos, show, force, many, chkLine, naLine });
   useEffect(() => { if (kind === "eps") warnEpsFixLate(corp, kstDate(Date.now()), "뱁새"); }, [kind, corp]);
-  const text = kind === "eps" ? fixEpsText(lang) : kind === "total" && lang !== "en" ? FIX_TOTAL : null;
+  const text = kind === "eps" ? fixEpsText(lang) : kind === "total" && lang !== "en" ? FIX_TOTAL : kind === "chk" && lang !== "en" ? chkLine
+    : kind === "na" && lang !== "en" ? naLine : null;
   return text ? <div data-fix={kind} data-lang={lang === "en" ? "en" : "ko"} style={{ ...LINE, ...style }}>{text}</div> : null;
 }
 
@@ -163,7 +183,9 @@ export function corpFixState(d) {
   const cos = d && Array.isArray(d.companies) ? d.companies : [];
   return { live, fixed: new Set(live ? cos.filter((c) => epsInFixed(c) || epsTotalSide(c)).map((c) => c.t) : []),
     notWon: new Set(cos.filter((c) => stmtNotWon(c) || unitHeld(c)).map((c) => c.t)),
-    total: new Set(live ? cos.filter((c) => epsTotalNci(c) && !stmtNotWon(c)).map((c) => c.t) : []) };
+    total: new Set(live ? cos.filter((c) => epsTotalNci(c) && !stmtNotWon(c)).map((c) => c.t) : []),
+    chk: new Set(live ? cos.filter((c) => epsChk(c) && !stmtNotWon(c) && !unitHeld(c)).map((c) => c.t) : []),
+    na: new Set(live ? cos.filter((c) => nioNa(c) && !stmtNotWon(c) && !unitHeld(c)).map((c) => c.t) : []) };
 }
 // 그 칸에 줄이 필요한지: 상태를 모르면(받는 중 · 못 받음) 있어요. 아니면 그 칸의 코드 중 하나라도 고쳐지지 않았고 원화 재무제표인 회사가 있을 때.
 // (다시 읽은 뒤 fixed 에는 총 순이익("t") 회사 · 해외 기업도 들어 있어요: 그 회사들은 고치는 중 줄이 없어요.)
@@ -172,6 +194,10 @@ export function epsFixNeedLoaded(st, codes) {
 }
 // 다시 읽은 뒤: 한 회사(one, 코드)의 칸에서 그 회사가 총 순이익 줄이 필요할 때 (상태를 모르면 없어요: 그때는 위의 PER · EPS 줄).
 export const epsTotalNeedLoaded = (st, one) => !!st && st.live && typeof one === "string" && st.total.has(one);
+// 지배주주 순이익 검사가 올해 값을 비운 회사 (FIX_NIO_CHK 의 글자가 있을 때만 줄이 있어요).
+export const epsChkNeedLoaded = (st, one) => !!st && st.live && typeof one === "string" && !!st.chk && st.chk.has(one);
+// 같은 검사가 PER · EPS · ROE 를 비운 회사 (FIX_NIO_NA 의 글자가 있을 때만 줄이 있어요).
+export const nioNaNeedLoaded = (st, one) => !!st && st.live && typeof one === "string" && !!st.na && st.na.has(one);
 export function useEpsFixState(want) {
   const [st, setSt] = useState(CORP_FIX);
   useEffect(() => {
@@ -190,10 +216,12 @@ export function useEpsFixState(want) {
 }
 // codes: 그 칸에 PER · ROE 가 보이는 한국 종목 코드들. one: 한 회사의 칸이면 그 코드 — 총 순이익 줄은 그 회사로만 정해요 (같은 업종 표의
 // 다른 회사로는 아니에요). 여러 회사의 칸(one 없음)에는 총 순이익 줄이 없어요 (리뷰 2).
-export function EpsFixLineLoaded({ show = true, codes, one, style, lang = "ko" }) {
+export function EpsFixLineLoaded({ show = true, codes, one, style, lang = "ko", chkLine = FIX_NIO_CHK, naLine = FIX_NIO_NA }) {
   const st = useEpsFixState(show);
-  const kind = !show ? null : epsFixNeedLoaded(st, codes) ? "eps" : epsTotalNeedLoaded(st, one) ? "total" : null;
-  const text = kind === "eps" ? fixEpsText(lang) : kind === "total" && lang !== "en" ? FIX_TOTAL : null;
+  const kind = !show ? null : epsFixNeedLoaded(st, codes) ? "eps" : epsTotalNeedLoaded(st, one) ? "total"
+    : chkLine && epsChkNeedLoaded(st, one) ? "chk" : naLine && nioNaNeedLoaded(st, one) ? "na" : null;
+  const text = kind === "eps" ? fixEpsText(lang) : kind === "total" && lang !== "en" ? FIX_TOTAL : kind === "chk" && lang !== "en" ? chkLine
+    : kind === "na" && lang !== "en" ? naLine : null;
   return text ? <div data-fix={kind} data-lang={lang === "en" ? "en" : "ko"} style={{ ...LINE, ...style }}>{text}</div> : null;
 }
 
@@ -223,6 +251,30 @@ export function PxBadLine({ c, style, lang = "ko" }) {
 export function PxBadOneLine({ c, field, style, lang = "ko" }) {
   return pxBad(c) && !pxBadFull(c) && pxBadHides(c, field) && lang !== "en"
     ? <div data-fix="px-bad-one" style={{ ...LINE, ...style }}>{FIX_PX_BAD_ONE}</div> : null;
+}
+// 과거 주가 병합 보정 (#182 켜는 PR, 2026-12-08): c 는 data.json 의 그 종목 (합친 줄) 또는 corp.json 의 그 회사 줄 (repair.js pxAdj). keys: 그
+// 자리가 보이는 칸 (기본: 모두 · 그 칸 중 하나라도 숫자가 보일 때만) · today: 한국 날짜 (기본 오늘). 날짜는 2.0 recDate 와 같은 모양: 올해면
+// mdOf ("8월 28일"), 지난해 이전이면 FIX_YMD ("2025년 3월 6일"). 한국어 화면에서만 (lang 이 "en" 이면 줄 없이 — 영어 글은 승인되지 않았어요).
+export function pxAdjDate(iso, today = kstDate(Date.now())) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  if (!m) return null;
+  return String(today).slice(0, 4) === m[1] ? mdOf(iso, "ko")
+    : FIX_YMD.replace("{y}", m[1]).replace("{m}", String(Number(m[2]))).replace("{d}", String(Number(m[3])));
+}
+// 미국 종목은 줄 없이 (파이프라인은 한국 종목에만 표시해요) · 표시된 한국 종목은 펀드여도 줄을 보여요 (고친 숫자는 늘 까닭을 말해요)
+const pxAdjKr = (c) => !!c && typeof c === "object" && (c.cls == null || c.cls === "kr");
+export function pxAdjLineTexts(c, keys = PX_BAD_ALL, today) {
+  if (!pxAdjKr(c) || !pxAdjShows(c, keys)) return [];
+  return pxAdjLines(c).map(({ kind, date }) => {
+    const d = pxAdjDate(date, today);
+    return { kind, date, text: d ? (kind === "bonus" ? FIX_PX_ADJ_BONUS : FIX_PX_ADJ_SHARE).replace("{date}", d) : null };
+  }).filter((x) => x.text);
+}
+export function PxAdjLine({ c, keys, style, lang = "ko", today }) {
+  const lines = lang === "en" ? [] : pxAdjLineTexts(c, keys, today);
+  return lines.length ? <>{lines.map((x, i) => (
+    <div key={x.kind} data-fix="px-adj" data-kind={x.kind} data-date={x.date} style={{ ...LINE, ...style, ...(i ? { marginTop: 2 } : {}) }}>{x.text}</div>
+  ))}</> : null;
 }
 // 2026-11-27 (Jack): 미국 ETF · 펀드 (합친 줄의 fundNoBook · cls "us" — 379800 도) 의 PBR 이 비어 있으면 그 자리에 한 번 (한국어 화면만).
 // 종목 고르기의 펼친 종목 ("PER / PBR" 칸이 "… / –") · 내 포트폴리오의 성향 (담은 미국 펀드가 가치 평균에서 빠질 때 · show 로). 숫자 옆에는 없어요.

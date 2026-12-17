@@ -18,8 +18,12 @@
 //   stock priced at an earlier close, v19.1c pxd, has no change today; a Korean stock that did not trade today counts at its
 //   reference price's change, data.json ntD1 through engine.valueD1, 0 for a halt: 2026-11-14). Left out (null) when
 //   any of them has no change, a holding is valued by a typed amount only (it does not move), or a US listing is held
-//   (its change is in dollars on another day and yesterday's rate is not in the data): the rule track.deckDayChange
-//   already keeps for built portfolios.
+//   without both rates its won change needs: the rule track.deckDayChange already keeps for built portfolios.
+//   The 12-15 update, question 14 (before it, a dollar holding always left 오늘 out): a holding priced in dollars counts its change
+//   in won, shares × (today's $ close × today's rate − the previous $ close × that close's rate) (fxday.usdDay · wonD1: the rate of
+//   each close's own date from macro.json fxHist, today's being data.json fx itself, the rate of the value above). Its records are
+//   placed against the US price date (usPxDate), as its records carry US dates. Without both rates, 오늘 is left out as before;
+//   the line in its place says so only when the previous close's rate is missing (dayWhy "fx"), said in the console either way.
 //   2026-11-24 (audit 4.2, PR #177: a portfolio recorded on Saturday 11-21 at Friday's closes showed "오늘 −17만원 (−4.3%)"
 //   right above "산 가격보다 0원 (0.0%)", a loss nobody had): 오늘 counts only what was held over that change, in both kinds of
 //   portfolio (dayshare.dayShare, by the open lots of the records): a 가진 종목 row and a 샀어요 record dated before the price date
@@ -35,6 +39,7 @@ import { deckMoney, deckDayMove } from "./track.js";
 import { heldQty } from "./held.js";
 import { ledger } from "./lots.js";
 import { dayShare, dayParts, dayTotal, DAY_WHY } from "./dayshare.js";
+import { wonD1, NO_PREV_RATE } from "./fxday.js";
 
 const EPS = 1e-9;
 
@@ -69,14 +74,18 @@ export function gainOf(per, usdToday = false) {
 }
 
 // say-why 26 (Jack, 2026-12-13): why 오늘 is left out (day null), for the line in its place (home2.jsx MoneyCard): "d1" when a holding
-// has no change today (no d1, the -100% guard) or is a row added by name with an amount (frozen: it never moves), and nothing else
-// keeps 오늘 out. #248 review B2: a holding priced in dollars (pf.usdOf: the data's own currency) keeps 오늘 out too, but Jack's line for
-// it ("어제 환율 자료가 없어 …") is not true (macro.json fxHist has yesterday's rate), so with one there is no line at all, as on main
-// (a question for Jack). null also for any other reason (a holding whose records cannot be placed, dayshare.DAY_WHY: said in the
-// console only). items: [{ s, d1, frozen }] over the holdings 오늘 is made from (no stock missing from the data, none left out for a split).
-export function dayWhy(items) {
-  if ((items || []).some((x) => x && x.s && usdOf(x.s))) return null;
+// has no change today (no d1, the -100% guard) or is a row added by name with an amount (frozen: it never moves); else "fx" when a
+// holding is priced in dollars (pf.usdOf: the data's own currency) and the rate of its previous close is not in the data (usd: ctx.usdDay,
+// why in fxday.NO_PREV_RATE), Jack's first row-26 line ("어제 환율 자료가 없어 …"; the 12-15 update, question 14: true only then). null
+// for any other reason: today's rate not an official close or another day's (usd.why "today" · "date": no approved line, said in the
+// console), a holding whose records cannot be placed (dayshare.DAY_WHY: said in the console). Without usd (older callers) a dollar
+// holding gives null, as before (#248 review B2). items: [{ s, d1, frozen }] over the holdings 오늘 is made from (no stock missing from the
+// data, none left out for a split).
+export function dayWhy(items, usd) {
+  const dollar = (items || []).some((x) => x && x.s && usdOf(x.s));
+  if (dollar && !usd) return null;
   if ((items || []).some((x) => x && (x.frozen || num(x.d1) == null || x.d1 <= -100))) return "d1";
+  if (dollar && !usd.ok && NO_PREV_RATE.has(usd.why)) return "fx";
   return null;
 }
 
@@ -90,17 +99,23 @@ export function homeMoney(deck, de, ctx) {
   if (!m || !m.ok) return { ok: false, why: (m && m.why) || null, absent: (m && m.absent) || [], ...(m && m.spl && m.spl.length ? { spl: m.spl } : {}),
     ...(m && m.noPx && m.noPx.length ? { noPx: m.noPx } : {}) };
   let day = null, items = [];
+  const usd = ctx ? ctx.usdDay : undefined;
   if (isImported(deck)) {
     const v = pfRows(deck, ctx);
     const live = v.rows.filter((r) => !r.absent && !r.spl);
     items = live.map((r) => ({ s: r.s, d1: r.s ? valueD1(r.s) : null, frozen: r.frozen }));
     // 2026-11-14: a stock with no trade today counts at its reference price's change (engine.valueD1, data.json ntD1), so a
     // halted holding never takes the portfolio's 오늘 away; its own row says why it shows no change (fixnote.jsx DayNote)
-    day = dayMove(live.map((r) => ({ value: r.value, d1: r.s ? valueD1(r.s) : null, usd: r.usd, frozen: r.frozen, ...dayStart(deck, r, ctx) })));
+    // the 12-15 update, question 14: a dollar holding with both rates counts its change in won (wonD1), as a won holding (usd false)
+    day = dayMove(live.map((r) => {
+      const d1 = r.s ? valueD1(r.s) : null;
+      const won = r.usd && usd && usd.ok ? wonD1(d1, usd) : null;
+      return { value: r.value, d1: won != null ? won : d1, usd: r.usd && won == null, frozen: r.frozen, ...dayStart(deck, r, ctx, won != null) };
+    }));
   } else {
     // a built portfolio: the same rule over its daily check's values (track.deckDayMove with its records). With every share held
     // over the change, the amount is worked out exactly as before (from the % and the value), so no rounding tie moves.
-    const dm = deckDayMove(de, deck, ctx.pxDate, ctx.byT || null);
+    const dm = deckDayMove(de, deck, ctx.pxDate, ctx.byT || null, usd || null);
     const gone = new Set([...(de.absent || []), ...(de.spl || [])]);
     items = (de.holdings || []).filter((x) => !gone.has(x.t) && x.qty !== 0)
       .map((x) => ({ s: ctx.byT ? ctx.byT.get(x.t) || null : null, d1: "dv" in x ? x.dv : x.d1, frozen: false }));
@@ -110,19 +125,21 @@ export function homeMoney(deck, de, ctx) {
     }
   }
   const gain = gainOf(m.per, isImported(deck) && m.usdToday && usdCounted(deck, m.per, ctx));
-  const why = day ? null : dayWhy(items);
+  const why = day ? null : dayWhy(items, usd);
+  if (!day && usd && !usd.ok && items.some((x) => x && x.s && usdOf(x.s))) fxSay(deck.id, usd.why);
   return { ok: true, value: m.value, day, ...(why ? { dayWhy: why } : {}), gain, absent: m.absent || [], ...(m.spl && m.spl.length ? { spl: m.spl } : {}) };
 }
 
 // A 가진 종목 portfolio's row split by its records (dayMove's day: dayshare.dayShare · dayParts): {} when the row is left to dayMove's
-// own rules (no change today, a US listing, a row added by name, no value), { day: null } when its records cannot be placed
-// (dayMove then leaves 오늘 out; said once in the console, with the reason).
+// own rules (no change today, a US listing without both rates, a row added by name, no value), { day: null } when its records
+// cannot be placed (dayMove then leaves 오늘 out; said once in the console, with the reason). dollar: a US listing counted in won (its
+// records against the US price date, ctx.usdDay.date).
 const dayWarned = new Set();
-function dayStart(deck, r, ctx) {
+function dayStart(deck, r, ctx, dollar = false) {
   const d1 = r.s ? valueD1(r.s) : null;
-  if (!r.t || !r.s || r.usd || r.frozen || num(d1) == null || d1 <= -100 || num(r.value) == null || r.value < 0) return {};
-  const pxDate = ctx ? ctx.pxDate : null;
-  const share = dayShare(ledger(deck, r.t), num(r.px), d1, pxDate);
+  if (!r.t || !r.s || (r.usd && !dollar) || r.frozen || num(d1) == null || d1 <= -100 || num(r.value) == null || r.value < 0) return {};
+  const pxDate = dollar ? ctx.usdDay.date : ctx ? ctx.pxDate : null;
+  const share = dayShare(ledger(deck, r.t), num(r.px), d1, pxDate, dollar);
   if (share.why) {
     const k = `${deck.id}|${r.t}|${share.why}`;
     if (!dayWarned.has(k)) {
@@ -132,6 +149,17 @@ function dayStart(deck, r, ctx) {
     return { day: null };
   }
   return { day: dayParts(r.value, share) };
+}
+
+// A dollar holding left 오늘 out because the rates were not there (fxday.usdDay why), said once per portfolio and reason.
+const fxWarned = new Set();
+const FX_WHY = { hist: "no readable exchange-rate history (macro.json fxHist)", prev: "the history has no rate for the previous US close's date",
+  today: "data.json fx is not the history's last final row", date: "the US price date's rate is not today's rate" };
+function fxSay(id, why) {
+  const k = `${id}|${why}`;
+  if (fxWarned.has(k)) return;
+  fxWarned.add(k);
+  console.warn(`[v2] ${id}: today's change left out: a holding priced in dollars and ${FX_WHY[why] || why}`);
 }
 
 // usdToday only when a dollar 평균 단가 is among the holdings counted in 산 가격보다 (pf.avgOf in dollars).

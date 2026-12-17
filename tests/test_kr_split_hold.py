@@ -239,7 +239,7 @@ def test_three_events_cleared_by_hand_leave_nofile_and_the_hold_list(log, monkey
     2018-09-07 (코넥스 → 코스닥 이전상장 공모 · DART 를 기다리던 wait · 2026-12-14 리뷰: 시드의 줄이 156100 처럼 깨끗한 9/8 이라 DART 의 nodoc 판정이
     nofile 에 넣어요 — KR_HOLD_NO_EFFECT 는 보유 종목 빼기 목록만 고쳐요). 셋 다 SPLIT_OVERRIDES 의 None 줄 (근거에 DART 접수번호): 시드 후보지만 DART
     에 묻지 않고 · 줄로 싣지 않고 · 지난 발행본의 nofile · out · wait 을 잇지 않아요 (hold 에서도 빠져요 · 'fixed'). 같은 종목의 다른 사건 (156100
-    2020-05-06 odd) 은 이 줄과 상관없어요 (날짜 그대로만 견줘요)."""
+    2020-05-06 · 2026-12-15 에 시드에서 지웠어요 · tools/kr_hold_seed_no.csv) 도 날짜 그대로만 견줘요."""
     seed = {(c["t"], c["d"]): c for c in F.load_kr_split_seed()}
     for k, (name, rcs) in CLEARED.items():
         r, note = F.SPLIT_OVERRIDES[k]

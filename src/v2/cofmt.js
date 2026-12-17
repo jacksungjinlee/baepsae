@@ -95,7 +95,7 @@ export function wonLineUsd(load, usd) {
 // dates the rate: without US_HEAD2 (or without its line), as before. The US_HEAD2 line "약 {won} · {md} 환율 {fx}원" (say-why 49,
 // Jack's 12-13 wording) names the rate's date itself (wonLineUsd: co.usWon whenever fxDate reads as a date, and this line needs that
 // too), so in batch G (#255) this sentence no longer comes under it, on a day the rate is from another day than the price either:
-// the date once. Jack's table gives only the won line's wording; dropping this sentence waits for his yes (12-15 update, question 16).
+// the date once. Jack's table gives only the won line's wording; Jack said yes to dropping this sentence (2026-12-17).
 export function fxDateLine(load, s) {
   const fx = load.data.fx, md = mdText(load.data.fxDate);
   if (!usOf(s) || !C.co.fxWon || !md || !(typeof fx === "number" && fx > 0) || !(typeof s.price === "number" && Number.isFinite(s.price))) return null;

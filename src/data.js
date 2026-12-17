@@ -3,7 +3,7 @@
 // 실패하면 { ok:false } 를 돌려주고, 화면은 '불러오지 못했어요'를 보여줘요.
 // 빈 결과나 내장 예시 데이터를 실제 시세처럼 보여주지 않기 위해서예요.
 
-import { pxBad, spNo, fundRow } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
+import { pxBad, spNo, fundRow, pxAdj, pxAdjMarked, pxAdjHeld, pxAdjReadable, pxAdjHold } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
 
 // JSON 에 NaN·Infinity 가 끼면 브라우저는 파일 전체를 거부해요. 따옴표 밖에 있는 것만 null 로 고쳐요
 // (미국 기업 설명 글에는 'NaN' 같은 낱말이 들어갈 수 있어서 따옴표 안은 건드리지 않아요).
@@ -321,6 +321,46 @@ export function ownCloseReport(stocks, marketDate) {
   return { own, same, bad };
 }
 
+// ---- 고친 과거 주가 (#224 리뷰 B1, 2026-12-08 · src/repair.js pxAdjHold) ----
+// 예전 뱁새에서 그 줄을 말하는 곳은 기업분석 · 기업 비교 (corp.jsx · corp.json) 와 종목 고르기에서 펼친 종목 (한국어 화면 · detail.jsx StockRow) 뿐이에요.
+// 그 밖의 곳 (시장 지도 · 조건 검색 · 첫 화면 기업 카드 · 접힌 종목 줄 · 내 포트폴리오 진단 · 영어 화면) 은 그 종목을 pxBad 였을 때처럼 읽어요: 고친 칸은 '–'.
+// 합친 줄에 두는 값 (줄을 말할 수 있을 때만 · 한국 종목): 합친 줄이 갖는 칸만 (52주는 x.lo · x.hi 자리).
+const PX_ADJ_ROW = ["beta", "vol", "al", "sh", "mdd", "hit", "mom", "mz", "lo", "hi"];
+// L: data.json 의 그 종목 (pxAdjHold 를 지났으면 값은 L.pxAdjV 에) → { held: 비울 칸 Set, v: 펼친 종목이 다시 읽을 값 또는 null }
+function pxAdjOf(L) {
+  if (!pxAdjMarked(L)) return { held: new Set(), v: null };
+  const held = new Set(pxAdjHeld(L));
+  const src = { ...(L.pxAdjV && typeof L.pxAdjV === "object" ? L.pxAdjV : {}), ...Object.fromEntries([...held].filter((k) => L[k] != null).map((k) => [k, L[k]])) };
+  const v = pxAdjReadable(L) ? Object.fromEntries(PX_ADJ_ROW.filter((k) => held.has(k) && src[k] != null).map((k) => [k, src[k]])) : {};
+  return { held, v: Object.keys(v).length ? v : null };
+}
+// 종목 고르기에서 펼친 한국어 화면의 종목: 고친 값을 다시 넣은 줄 (같은 줄에는 늘 같은 것). 값이 없으면 그 줄 그대로.
+// #224 리뷰 2차: 비어 있는 칸에만 다시 넣어요 — '데이터 수정' 칸에 사용자가 넣은 값 (detail.jsx updateStock 이 그 줄에 써요) 을 덮지 않아요.
+const pxAdjRowMemo = new WeakMap();
+export function pxAdjRowFull(s) {
+  if (!s || typeof s !== "object" || !s.pxAdjV || typeof s.pxAdjV !== "object") return s;
+  let f = pxAdjRowMemo.get(s);
+  if (!f) {
+    const { lo, hi, ...top } = s.pxAdjV;
+    const x = s.x || {};
+    const back = Object.fromEntries(Object.entries(top).filter(([k, v]) => v != null && s[k] == null));
+    f = { ...s, ...back, x: { ...x, ...(lo != null && x.lo == null ? { lo } : {}), ...(hi != null && x.hi == null ? { hi } : {}) } };
+    pxAdjRowMemo.set(s, f);
+  }
+  return f;
+}
+// corp.json 을 받은 곳마다 한 번 (기업분석 화면 · loadCorpOnce): 고친 칸을 빼 두고 (줄을 말할 수 있는 한국 회사만 pxAdjV 에) 콘솔에 수를 남겨요.
+// 기업분석 · 기업 비교는 그 회사를 repair.js pxAdjFull 로 다시 읽어요.
+export function corpPxAdjHold(d, where) {
+  if (!d || !Array.isArray(d.companies)) return [];
+  const h = pxAdjHold(d.companies, (c, m) => pxAdjReadable(m) && (c.cls == null || c.cls === "kr"));
+  if (h.held.length) {
+    console.warn("[뱁새] 고친 과거 주가로 만든 숫자가 있는 회사 " + h.held.length + "곳 (corp.json pxAdj · " + where + "): 기업분석 · 기업 비교에서만 그 줄과 함께 "
+      + "보이고 (" + h.kept.length + "곳) 다른 곳은 예전처럼 비워요: " + h.held.slice(0, 30).join(", "));
+  }
+  return h.held;
+}
+
 // ---- 오늘 데이터(data.json)와 앱 내장 목록 합치기 ----
 // 금현물을 KRX 에서 못 받아 국제 금값으로 환산했을 때: KRX 가격처럼 보이지 않게 이름부터 바꿔요
 export const EST_NAME = { ko: "금현물 · 국제 금값 환산", en: "Gold · converted from world price" };
@@ -350,16 +390,23 @@ export function mergeStocks(base, live) {
       // 2026-11-27 (Jack, 답 11): 공시로 확인하지 못한 분할로 비운 종목(spNo)도 내장 값을 쓰지 않아요 — 베타·변동성 '–' (noRisk). 예전 뱁새에는 그 줄이
       // 없어요 ('–' 만 · Jack: 다른 줄처럼) · 표시도 옮기지 않아요 (과거 주가 기록 오류 줄이 나오지 않게)
       const sp = !bad && spNo(L);
-      const partial = L.price == null || (!bad && !sp && (L.beta == null || L.vol == null));
-      const v = (k) => (L[k] != null ? L[k] : null);
-      out.push({ ...b, price: L.price != null ? L.price : b.price, beta: bad || sp ? null : L.beta != null ? L.beta : b.beta,
-        vol: bad || sp ? null : L.vol != null ? L.vol : b.vol, ...(bad ? { noRisk: true, pxBad: L.pxBad, pxBadF: L.pxBadF } : sp ? { noRisk: true } : {}), per: v("per"), pbr: fund ? null : v("pbr"), dy: v("dy"), al: v("al"),
-        sh: L.sh, mdd: L.mdd, hit: L.hit, mom: L.mom, cap: L.cap, val: L.val,
-        pz: L.pz, vz: fund ? null : L.vz, mz: L.mz, qz: L.qz, ...(fund ? { fundNoBook: true } : {}),
+      // #224 리뷰 B1 (2026-12-08): 고친 과거 주가 (pxAdj) 의 칸은 pxBad 처럼 — 그 줄을 말하지 않는 곳 (목록 · 위험 계산 · 영어 화면) 은 '–' 이고 내장
+      // 값도 쓰지 않아요 (베타·변동성이면 noRisk · 실시간 아님이 아니에요). 그 값은 pxAdjV 에 두고 줄을 말하는 펼친 종목만 다시 읽어요 (pxAdjRowFull)
+      const A = pxAdjOf(L);
+      const g = (k) => (A.held.has(k) ? null : L[k]);
+      const riskOff = bad || sp || A.held.has("beta") || A.held.has("vol");
+      const partial = L.price == null || (!riskOff && (L.beta == null || L.vol == null));
+      const v = (k) => (g(k) != null ? g(k) : null);
+      out.push({ ...b, price: L.price != null ? L.price : b.price, beta: riskOff ? null : L.beta != null ? L.beta : b.beta,
+        vol: riskOff ? null : L.vol != null ? L.vol : b.vol, ...(bad ? { noRisk: true, pxBad: L.pxBad, pxBadF: L.pxBadF } : riskOff ? { noRisk: true } : {}), per: v("per"), pbr: fund ? null : v("pbr"), dy: v("dy"), al: v("al"),
+        sh: g("sh"), mdd: g("mdd"), hit: g("hit"), mom: g("mom"), cap: L.cap, val: L.val,
+        pz: L.pz, vz: fund ? null : L.vz, mz: g("mz"), qz: L.qz, ...(fund ? { fundNoBook: true } : {}),
         x: { ...(b.x || {}), roe: v("roe"), debt: v("debt"), opm: v("opm"), g3: v("g3"), frn: v("frn"),
              mcap: v("cap"), lo: v("lo"), hi: v("hi"), g3Q: (L.cls || b.cls) === "us", g3Kr: (L.cls || b.cls) === "kr" },   // 미국 g3 = 최근 분기 · 1년 전 대비
         ...(L.est ? { nk: EST_NAME.ko, ne: EST_NAME.en, est: true } : {}),
         ...(L.pxd != null ? { pxd: L.pxd } : {}),   // v19.1c: 미국 종목의 자기 가격 날짜 (그 종목이 들어간 화면이 안내해요)
+        ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08 (#182 켜는 PR): 고친 과거 주가 — 펼친 종목에 그 줄 (detail.jsx StockRow)
+        ...(A.v && (L.cls || b.cls) === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 줄을 말하는 펼친 종목 (한국어 화면) 만 다시 읽는 값
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20 (Jack): 야후 종가가 없어 마지막 확인 종가로 실은 미국 종목 (Jack 의 줄)
         live: !L.est && !partial });
       delete byT[b.t]; delete byNorm[norm(b.t)];
@@ -370,19 +417,23 @@ export function mergeStocks(base, live) {
       //   화면에는 β·σ 를 '–'로, 위험 계산에서는 빼요(그 비중은 위험 계산에서 현금처럼). 담고 있으면 배너로 알려요.
       // · PER·PBR·배당·알파·시총 같은 빈 칸은 0 이 아니라 비워 두고 화면에 '–'로 보여요.
       if (!(L.price > 0)) { skipped.push(L.t); return; }
-      const noRisk = L.beta == null || L.vol == null;
+      const A = pxAdjOf(L);                    // #224 리뷰 B1: 위와 같아요 (고친 과거 주가의 칸은 pxBad 처럼 '–')
+      const g = (k) => (A.held.has(k) ? null : L[k]);
+      const noRisk = g("beta") == null || g("vol") == null;
       if (noRisk) noRiskN += 1;
       out.push({ t: L.t, nk: L.nk || L.t, ne: L.ne || L.t, s: L.s || "index", cls: L.cls || "kr",
         ccy: L.ccy, fxu: !!L.fxu, price: L.price, beta: noRisk ? null : L.beta, vol: noRisk ? null : L.vol,
         ...(noRisk ? { noRisk: true } : {}),
-        per: keep(L.per), pbr: fund ? null : keep(L.pbr), dy: keep(L.dy), al: keep(L.al),
-        cap: keep(L.cap), val: keep(L.val), sh: L.sh, mdd: L.mdd, hit: L.hit, mom: L.mom,
-        pz: L.pz, vz: fund ? null : L.vz, mz: L.mz, qz: L.qz, live: !L.est, auto: true, ...(fund ? { fundNoBook: true } : {}),
+        per: keep(L.per), pbr: fund ? null : keep(L.pbr), dy: keep(L.dy), al: keep(g("al")),
+        cap: keep(L.cap), val: keep(L.val), sh: g("sh"), mdd: g("mdd"), hit: g("hit"), mom: g("mom"),
+        pz: L.pz, vz: fund ? null : L.vz, mz: g("mz"), qz: L.qz, live: !L.est, auto: true, ...(fund ? { fundNoBook: true } : {}),
         ...(pxBad(L) ? { pxBad: L.pxBad, pxBadF: L.pxBadF } : {}),   // 2026-11-14: 과거 주가 기록 오류 — 펼친 종목의 52주 막대 자리에 그 줄 (detail.jsx StockRow)
         ...(L.pxd != null ? { pxd: L.pxd } : {}),   // v19.1c: 위와 같아요
+        ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08: 위와 같아요
+        ...(A.v && (L.cls || "kr") === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 위와 같아요
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20: 위와 같아요
         x: { dk: L.dk, de: L.de, roe: L.roe, debt: L.debt, opm: L.opm, g3: L.g3, frn: L.frn,
-             mcap: L.cap, lo: L.lo, hi: L.hi, g3Q: L.cls === "us", g3Kr: L.cls === "kr" } });
+             mcap: L.cap, lo: g("lo"), hi: g("hi"), g3Q: L.cls === "us", g3Kr: L.cls === "kr" } });
     }
   });
   if (skipped.length) {
@@ -484,6 +535,38 @@ export function krRevDcfText(rev) {
   return (g < 0 ? REV_DCF.headDown : REV_DCF.headUp).replace("{g}", x);
 }
 
+// ---- 기업분석 배당수익률 칸: 분할 · 무상증자로 다시 계산한 회사의 3년 막대 (2026-12-16) ----
+// 예전에는 사업보고서의 주당 배당(dps3)을 그대로 견줘서, 분할 · 무상증자로 1주당 숫자만 작아진 회사(리노공업 3,000 → 800원, 5:1
+// 분할: 지금 1주 기준으로는 600 → 800원)에도 '감소'를 붙였어요. 2.0 회사 화면은 이런 회사(corp.json divSt "adj": 주식 수가 고르게
+// 바뀌어 해마다 지금 1주 기준으로 다시 계산한 회사)의 막대를 지금 1주 기준 숫자(dps3a, 원 단위 반올림: 2.0 engine.krDivHistory)로
+// 그려요. 이 칸도 그 회사에서만, 2.0 배당 탭이 막대를 그리는 때(src/v2/company.js divKrExact 가 해마다 견주고 · cotabs.jsx DivTab
+// showDps: 이번 해 배당 > 0, 확인된 배당수익률 dyt 0~30%, 사업보고서 연도, 작년 숫자)에만 같은 숫자로 막대를 그리고, 이름표는
+// 예전 그대로 ±3% 로 그 숫자를 견줘요. 앞 해 막대를 다시 계산했으면(dpsF ≠ 1) 2.0 과 같은 자리 · 같은 줄 (barsAdj).
+// 이번 해도 다시 계산한 회사(dpsF[0] ≠ 1: 마지막 사업보고서 뒤에 주식 수가 바뀜, LS ELECTRIC 2026 분할 등)는 고치지 않아요: 2.0 은 그때
+// barsAdj 줄을 이번 해 숫자 밑의 다른 줄(adjNote)과 함께 보이는데 이 칸에는 그 숫자가 없어서, 줄만 보이면 이번 해가 그대로인 것처럼 읽혀요.
+// 세 해 모두 같은 배율이면 사업보고서 숫자끼리 견줘도 맞아요 (#265 리뷰 B1).
+// 그 밖의 회사(divSt same · zero · nc · nd · 없음, 배당 0, 작년 숫자 없음, 확인된 배당수익률 없음)는 null: 예전 그대로 dps3 로 그려요.
+// 줄은 2.0 의 승인된 문장 C.co.div.barsAdjNote 를 글자 그대로 써요 (예전 뱁새는 2.0 문구 파일을 가져오지 않아서 여기 따로 두고,
+// tests/test_oldapp_div_trend.py 가 src/copy/v2.js 와 같은지 봐요).
+export const OLD_DIV_BARS_ADJ = "주식 수가 달라지기 전인 {years}년 배당은 지금 1주 기준으로 다시 계산했어요.";   // 2.0 C.co.div.barsAdjNote ({years}: 오래된 해 먼저, '·')
+const DIV_Y_MAX = 30;                                     // 2.0 engine.DY_MAX: 30% 넘는 배당수익률은 믿지 않아요
+const finNum = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+// c: corp.json 회사 하나 → null (예전 그대로) 또는 { d3, line }
+//   d3: [이번 해, 작년, 재작년] 지금 1주 기준 원 (없는 해 null: 이름표는 corp.jsx 가 이 숫자로 예전 ±3% 규칙대로)
+//   line: barsAdj 줄 (다시 계산한 앞 해, 오래된 해 먼저) 또는 null
+export function krDivAdjBars(c) {
+  if (!c || c.divSt !== "adj") return null;
+  const dps = finNum(c.dps), fy = finNum(c.fy), dyt = finNum(c.dyt);
+  if (dps == null || !(dps > 0) || fy == null || dyt == null || dyt < 0 || dyt > DIV_Y_MAX) return null;
+  if (!Array.isArray(c.dps3a)) return null;
+  const F = Array.isArray(c.dpsF) ? c.dpsF : [];
+  if (finNum(F[0]) != null && F[0] !== 1) return null;    // 이번 해도 다시 계산했으면 예전 그대로 (위)
+  const d3 = [0, 1, 2].map((i) => { const x = finNum(c.dps3a[i]); return x == null ? null : Math.round(x); });
+  if (!(d3[0] > 0) || d3[1] == null) return null;          // 2.0: 배당을 줘요 · 작년과 비교할 기록이 없어요 (견주지 않아요)
+  const adj = [2, 1].filter((i) => d3[i] != null && finNum(F[i]) != null && F[i] !== 1).map((i) => fy - i);   // 2.0 adjYears
+  return { d3, line: adj.length ? OLD_DIV_BARS_ADJ.replace("{years}", adj.join("·")) : null };
+}
+
 // corp.json 을 한 번만 받아요 (검색 칸의 성적표와 포트폴리오의 한국 매출성장 이름표가 같이 써요. 기업분석 탭은 따로 받아요). 받는 중이면 그 요청을 같이 기다리고,
 // 못 받으면 { failed: true } (실패는 기억하지 않아요: 다음에 다시 받아요).
 let CORP_DATA = null, CORP_PENDING = null;
@@ -493,6 +576,7 @@ export async function loadCorpOnce() {
     CORP_PENDING = loadJson("./corp.json", (d) => d && Array.isArray(d.companies) && d.companies.length > 0).then((r) => {
       CORP_PENDING = null;
       if (!r.ok) return { failed: true, companies: [], sectors: {} };
+      corpPxAdjHold(r.data, "포트폴리오 · 첫 화면");      // #224 리뷰 B1: 이 corp.json 을 읽는 곳 (첫 화면 기업 카드 · PER 줄 · 성장 기준) 은 줄을 말하지 않아요
       CORP_DATA = r.data;
       return CORP_DATA;
     });
