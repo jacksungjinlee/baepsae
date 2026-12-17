@@ -91,8 +91,8 @@ def run(body, data=None):
 @pytest.fixture(scope="module", autouse=True)
 def _cleanup():
     yield
-    if "p" in _B:
-        shutil.rmtree(_B["p"], ignore_errors=True)
+    if "p" in _B:                       # pop: a later file that imports this one (test_kr_bonus_whole) builds the bundle again
+        shutil.rmtree(_B.pop("p"), ignore_errors=True)
 
 
 def fill(date, x):
