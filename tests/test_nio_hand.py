@@ -229,7 +229,7 @@ def test_an_older_year_is_blanked_alone_and_eps_stays_on_the_owners_figure():
     mark, rec, hand = guard(kr, fm, [row("0007C0", 2023, -496.3, -49.6)])
     assert f["nio3"] == [-28.1, -54.7, None] and f["nioBad"] == [2] and f["nio"] == -28.1 and "nioMin" not in f
     assert F.eps_source(f)[1] == "o"
-    assert hand["e2"] == ["0007C0 2023"] and hand["e1"] == hand["na"] == hand["self"] == []
+    assert hand["e2"] == ["0007C0 2023"] and hand["e1"] == hand["na"] == [] and hand["self"] == ["0007C0 2023"]   # #274: 더 넓은 검사도 스스로 잡아요 (비지배지분 없음)
     corp = F.build_corp(kr, fm, "2026-12-17")["companies"][0]
     assert corp["nioChk"] == [2023] and corp["nio3"] == [-28.1, -54.7, None] and "nioMin" not in corp
 
