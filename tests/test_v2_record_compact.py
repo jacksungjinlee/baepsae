@@ -227,11 +227,22 @@ def test_a_stock_dividend_taken_back_follows_todays_sheet():
     assert got["aRemoved"] == 1 and got["bKept"] == 1
     assert "2018-12-27" not in a["listed"] and len(a["cp"]["rows"]) == 8 and a["cp"]["k"] == a["held"] - 100
     assert all("2018년 12월 27일" not in r for r in a["text"]["rows"])
-    assert b["listed"] == [d for d, _ in W.CEL_X] + [CEL_BONUS[0]] and [r["date"] for r in b["cp"]["rows"]] == b["listed"]
-    assert b["cp"]["k"] == 28 and b["held"] == 0                                         # 128 을 다 팔았어요 · 무상증자 날엔 0주 (+0주)
-    assert b["cp"]["rows"][-1]["n"] == 0 and b["text"]["rows"][-1] == "2025년 6월 9일 · 무상증자 · 1주당 0.04주 · +0주"
-    for x in (a, b):
-        assert sorted(r["date"] for r in x["cp"]["rows"]) == x["listed"]                  # 오늘의 줄과 같은 사건들
+    assert b["listed"] == [d for d, _ in W.CEL_X] + [CEL_BONUS[0]] and b["held"] == 0     # 128 을 다 팔았어요 · 무상증자 날엔 0주
+    assert b["cp"] is None and b["why"] == "unheld" and b["text"] is None                 # '+0주' 줄은 맞지 않아요 → 오늘의 줄 그대로 (#276 리뷰 S1)
+    assert sorted(r["date"] for r in a["cp"]["rows"]) == a["listed"]                      # 오늘의 줄과 같은 사건들
+
+
+def test_the_head_names_only_kinds_that_added_a_whole_share():
+    """머리줄은 온주를 더한 종류만 말해요 (#276 리뷰 S2): HLB 10주 (2022-06-02) · 주식배당 2022-12-28 (0.43주 → +0주) · 무상증자 2023-08-02 ×1.05
+    (0.5주 → +0주) · 시험용 2024-08-01 ×1.5 (+5주) → 「무상증자로 5주가 늘었어요.」 (주식배당은 온주를 더하지 않았어요) · 세 줄 · 현금 줄 한 번."""
+    got = run("""
+      const d = dataB(ev(HLB, HLB_X), [HLB_B, { t: HLB, date: '2024-08-01', r: 1.5 }]);
+      out = sheet(v1(deckOf(HLB, [buy(HLB, '2022-06-02', 10, 50000)]), d), HLB, d);
+    """)
+    ns = [r["n"] for r in got["cp"]["rows"]]
+    assert got["why"] is None and ns == [0, 0, 5] and got["cp"]["k"] == 5 == got["held"] - 10
+    assert got["cp"]["kind"] == "bonus" and got["text"]["head"] == f(BONUS_ONLY, k=5) and got["text"]["cash"] == CASH
+    assert " · 주식배당 · " in got["text"]["rows"][0] and got["text"]["rows"][0].endswith("+0주")
 
 
 def test_a_bonus_issue_read_times_r_keeps_the_full_lines():

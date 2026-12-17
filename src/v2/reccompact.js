@@ -28,11 +28,13 @@ function historySets(deck, t) {
 
 // The compact form of stock t's 주식배당 and 무상증자 lines in this portfolio, or null for today's full lines.
 // lines: what the sheet lists today: { splits: lots.splitsFor, sdivs: lots.sdivsFor, bonuses: lots.bonusFor, bonus: splitline.bonusRows(data) }.
-// -> null | { kind: "both" | "sdiv" | "bonus", k, rows: [{ date, bonus, x, n }] (oldest first), part, why: null }
+// -> null | { kind: "both" | "sdiv" | "bonus" (only kinds whose rows added a whole share), k, rows: [{ date, bonus, x, n }] (oldest first), part, why: null }
 // Two or more such lines, and only where every part of the compact form is true; otherwise today's full lines stay (null) and, where the
 // stock did have two or more lines, the reason goes to the console (compactWhy says which):
 //   xr       a 무상증자 the portfolio still reads × r (sdiv.js bonusSplits' exception: its line is rec.bonus through splitLine): it adds
 //            no whole shares, so no "+{n}주" row would be true
+//   unheld   one of the listed days found no shares in the portfolio's records (sold out before it and bought back later): its row would read
+//            "+0주" with the cash line under it as a false reason, and the head would name a kind that added nothing
 //   history  a history entry of the stock (taken out of the portfolio) held shares before one of the days: the full line says so, the
 //            rows count only the portfolio's own records
 //   split    a 분할 or 병합 dated after the first event: the rows' shares are on an older share basis than the count's, so {k} would not
@@ -51,20 +53,21 @@ export function compactWhy(deck, t, lines) {
   for (const e of listed) {
     const a = own.find((x) => x.date === e.date && !!x.bonus === e.bonus);
     if (!a) return { cp: null, why: "count" };
-    rows.push({ date: e.date, bonus: e.bonus, x: e.x, n: a.n, part: !!a.part && a.held > 1e-9 });
+    rows.push({ date: e.date, bonus: e.bonus, x: e.x, n: a.n, part: !!a.part && a.held > 1e-9, held: a.held });
   }
   const days = new Set(rows.map((r) => r.date));
   for (const [recs, until] of historySets(deck, t)) {
     if (sdivAdds(recs, t, H).some((a) => days.has(a.date) && a.held > 1e-9 && a.date <= until)) return { cp: null, why: "history" };
   }
+  if (rows.some((r) => !(r.held > 1e-9))) return { cp: null, why: "unheld" };
   const first = rows[0].date;
   if ((splitsOf(deck).get(t) || []).some((s) => s.date > first)) return { cp: null, why: "split" };
   const k = rows.reduce((s, r) => s + r.n, 0);
   if (!(k > 0)) return { cp: null, why: "none" };
   const added = unitEvents(deck, t).filter((e) => e.kind === 3).reduce((s, e) => s + e.u, 0);
   if (added !== k * UNIT) return { cp: null, why: "count" };
-  const hasS = rows.some((r) => !r.bonus), hasB = rows.some((r) => r.bonus);
-  return { cp: { kind: hasS && hasB ? "both" : hasS ? "sdiv" : "bonus", k, rows: rows.map(({ part, ...r }) => r), part: rows.some((r) => r.part) }, why: null };
+  const hasS = rows.some((r) => !r.bonus && r.n > 0), hasB = rows.some((r) => r.bonus && r.n > 0);
+  return { cp: { kind: hasS && hasB ? "both" : hasS ? "sdiv" : "bonus", k, rows: rows.map(({ part, held, ...r }) => r), part: rows.some((r) => r.part) }, why: null };
 }
 export const compactFor = (deck, t, lines) => compactWhy(deck, t, lines).cp;
 
