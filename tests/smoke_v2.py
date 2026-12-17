@@ -18737,6 +18737,78 @@ def scene_payout_nio(R, files, width, dark=False):
     srv.shutdown()
 
 
+# ── 2026-12-17 (Jack 12-17, 질문 6): 미국 실적 탭, 야후가 값을 보내지 않은 ROE · 영업이익률 (data.json yNo · company.js usYahooNoOf) ──
+def scene_us_yno(R, files, width, dark=False):
+    """야후가 값을 보내지 않아 빈 ROE · 영업이익률 (시험 데이터에서 규칙으로: 영업이익률 · ROE · 매출 증가율이 있는 미국 회사 앞의 셋):
+    첫째는 ROE 만 비우고 yNo ['roe'] → 실적 탭에 'ROE 자료를 받지 못해 비워 두었어요.' 한 번 (영업이익률 칸 아래) · 둘째는 둘 다 비우고
+    yNo ['roe', 'opm'] → 'ROE·영업이익률 자료를 …' 한 번 · 셋째는 ROE 를 비우고 yNo ['roe'] 이지만 자본이 0 보다 작음(qeq) → 줄 없음 ·
+    요약 · 가치 · 배당 탭에는 없음 · 12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"미국 야후 빈 칸 {width}{' 어두운' if dark else ''}"
+    E = C["co"]["earn"]
+    assert (E["usNo"], E["opm"]) == ("{names} 자료를 받지 못해 비워 두었어요.", "영업이익률")
+    one_l, both_l = "ROE 자료를 받지 못해 비워 두었어요.", "ROE·영업이익률 자료를 받지 못해 비워 두었어요."
+    f = clone(files)
+    d = f["data.json"]
+    us = sorted(s["t"] for s in d["stocks"] if s.get("cls") == "us" and s.get("etf") is not True and not s.get("fund")
+                and isinstance(s.get("price"), (int, float)) and s["price"] > 0 and not s.get("fcur")
+                and all(isinstance(s.get(k), (int, float)) for k in ("roe", "opm", "g3")))
+    assert len(us) >= 3, us
+    a, b, n = us[:3]
+    for s in d["stocks"]:
+        if s["t"] == a:
+            s["roe"], s["yNo"] = None, ["roe"]
+        elif s["t"] == b:
+            s["roe"], s["opm"], s["yNo"] = None, None, ["roe", "opm"]
+        elif s["t"] == n:
+            s["roe"], s["yNo"], s["qeq"] = None, ["roe"], -500000000
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(f), width, init=theme, path=f"/app.html?dev=1#stocks/{a}/earn")
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def go(h):
+        co_hash(page, h)
+        t = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"]');"
+                               " return !!e && (e.dataset.t === t || !e.dataset.t); }", arg=t)
+
+    def earn():
+        for t, line in ((a, one_l), (b, both_l)):
+            go(f"#stocks/{t}/earn")
+            box = page.locator('[data-ui-v2="co-earn"]')
+            box.wait_for(state="visible")
+            one = box.locator('[data-ui-v2="co-earn-us-yno"]')
+            assert one.count() == 1 and one.inner_text().strip() == line, (t, one.count())
+            assert page.locator("main").inner_text().count("자료를 받지 못해 비워 두었어요.") == 1, t
+            look(one, f"{t} 실적 탭")
+            floor_ok(page, f"{t} 실적 탭")
+            no_hscroll(page, width)
+            assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{t}: 뱁이가 있어요 (숫자가 있는 화면)"
+            R.collect(page)
+        lab = page.locator('[data-ui-v2="co-earn"]').get_by_text(E["opm"], exact=True)
+        assert lab.count() == 0, "둘째 회사: 영업이익률 칸이 남아 있어요"
+        go(f"#stocks/{a}/earn")
+        page.locator('[data-ui-v2="co-earn-us-yno"]').wait_for(state="visible")
+        lab = page.locator('[data-ui-v2="co-earn"]').get_by_text(E["opm"], exact=True)
+        one = page.locator('[data-ui-v2="co-earn-us-yno"]')
+        assert lab.count() == 1 and lab.bounding_box()["y"] < one.bounding_box()["y"], "영업이익률 칸 아래가 아님"
+        go(f"#stocks/{n}/earn")                                                          # 자본이 0 보다 작음: 줄 없음
+        page.locator('[data-ui-v2="co-earn"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-earn-us-yno"]').count() == 0 and "자료를 받지 못해" not in page.locator("main").inner_text()
+        for tab in ("", "/value", "/div"):                                               # 다른 탭에는 없음
+            go(f"#stocks/{b}{tab}")
+            page.wait_for_timeout(200)
+            assert "자료를 받지 못해" not in page.locator("main").inner_text(), tab
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "실적 탭: 야후가 보내지 않은 ROE · 영업이익률은 그 줄 한 번 (ROE · ROE·영업이익률) · 자본이 0 보다 작은 회사 · 다른 탭은 없음", earn)
+    ctx.close()
+    srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -18970,7 +19042,8 @@ def main():
                    lambda: scene_say_why_4(R, files, 390), lambda: scene_say_why_4(R, files, 320),         # say-why 23 · 44 · 46 · 48 (Jack 12-13)
                    lambda: scene_say_why_4(R, files, 390, dark=True),
                    lambda: scene_us_small_group(R, files, 390),                                            # 미국 작은 업종 (Jack 12-16 H)
-                   lambda: scene_payout_nio(R, files, 390), lambda: scene_payout_nio(R, files, 390, dark=True)):   # 배당성향 비움 (Jack 12-17)
+                   lambda: scene_payout_nio(R, files, 390), lambda: scene_payout_nio(R, files, 390, dark=True),    # 배당성향 비움 (Jack 12-17)
+                   lambda: scene_us_yno(R, files, 390), lambda: scene_us_yno(R, files, 390, dark=True)):   # 야후 빈 칸 (Jack 12-17, 6)
             try:
                 fn()
             except Exception as e:

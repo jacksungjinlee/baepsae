@@ -15288,14 +15288,17 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
     재무제표 통화가 달러가 아니면(us_fin_currency) rec["fcur"] 에 그 코드를 쓰고 PER · PBR · 배당수익률(US_FCUR_BLANK)을 비워요
     (배당수익률 0% 는 US_FCUR_KEEP_ZERO_DY 이고 us_no_dividend_12m(info, today) 일 때만 남겨요 · today 없으면 비워요). 0.00 으로 반올림되는
     PBR 과 매출이 없는 회사의 영업이익률 0 은 빈 칸이에요 (us_info_cuts, #114 리뷰). 그 PBR 은 rec["pbrZero"] = True 로 표시해요 (Jack,
-    2026-11-13: 앱이 '자료상 PBR이 0에 가깝게 나와서 …' 줄을 붙여요 · fcur 회사는 통화 줄이 이미 말해서 표시하지 않아요)."""
+    2026-11-13: 앱이 '자료상 PBR이 0에 가깝게 나와서 …' 줄을 붙여요 · fcur 회사는 통화 줄이 이미 말해서 표시하지 않아요).
+    2026-12-17 (Jack 의 12-17 답, 질문 6): ROE · 영업이익률 · 차입금 비율(US_YNO_FIELDS) 중 야후가 값을 아예 보내지 않은 칸(칸이 없음 · null ·
+    숫자가 아님)을 rec["yNo"] = [칸, …] (그 순서) 에 적어요. 값을 받았지만 범위 밖이라 버린 칸 · us_info_cuts 가 비운 칸(매출이 없는 영업이익률 0)
+    은 적지 않아요 — 앱의 '{names} 자료를 받지 못해 비워 두었어요.' 줄은 받지 못한 칸에만 맞아요. 부를 때마다 지난 표시를 지워요."""
     nm = info.get("shortName") or info.get("longName")
     if rec.get("t") in US_ADDED_LONG_NAME and info.get("longName"):
         nm = " ".join(str(info["longName"]).split())   # 2026-11-14: 더한 28곳은 긴 이름 (짧은 이름은 31자에서 잘려요: 'SAP  SE' · 'Anheuser-Busch Inbev SA Sponsor')
     if not nm:
         return False
     fc = us_fin_currency(info)
-    for k in ("fcur", "pbrZero", "roe", "opm", "g3", "debt", "ed", "xd", "fcurTot", "fcurNi") + US_FCUR_BLANK:   # 같은 rec 에 두 번 붙여도 예전 값이 남지 않게
+    for k in ("fcur", "pbrZero", "roe", "opm", "g3", "debt", "ed", "xd", "fcurTot", "fcurNi", "yNo") + US_FCUR_BLANK:   # 같은 rec 에 두 번 붙여도 예전 값이 남지 않게
         rec.pop(k, None)
     ed, xd, _ = us_event_dates(info)          # v19.6b: 다음 실적 발표일(확정) · 배당락일 — 미국 현지 날짜, 모르면 칸 없음
     if ed:
@@ -15316,6 +15319,7 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
     spec = (("per", "trailingPE", 0, 500, False), ("pbr", "priceToBook", 0, 100, False),
             ("roe", "returnOnEquity", -5, 5, True), ("opm", "operatingMargins", -5, 5, True),
             ("g3", "revenueGrowth", -5, 20, True), ("debt", "debtToEquity", 0, 2000, False))
+    yno = []                                        # 2026-12-17 (Jack 12-17, 질문 6): 야후가 값을 보내지 않은 칸 (yNo)
     for key, src, lo, hi, scale in spec:
         if key in US_FCUR_BLANK and rec.get("fcur"):
             continue                                # 재무제표 통화가 달러가 아님: 달러 주가 ÷ 그 통화 금액일 수 있어 비워요
@@ -15323,12 +15327,16 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
             continue                                # 0.00 으로 반올림되는 PBR · 매출이 없는데 영업이익률 0
         v = _fin(info.get(src))
         if v is None:
+            if key in US_YNO_FIELDS:
+                yno.append(key)
             continue
         if key in ("per", "pbr"):
             v *= k
         if not (lo < v < hi):
             continue
         rec[key] = round(v * 100 if scale else v, 2 if key == "pbr" else 1)
+    if yno and rec.get("etf") is not True and not rec.get("fund") and info.get("quoteType") not in ("ETF", "MUTUALFUND"):
+        rec["yNo"] = [k for k in US_YNO_FIELDS if k in yno]       # 회사 주식만 (ETF · 펀드에는 이 칸들이 원래 없어요)
     # yfinance 1.x 의 dividendYield 는 이미 % 예요 (0.41 = 0.41%). 예전처럼 1 미만에 100을 곱하면
     # 애플 0.31% 가 31% 가 돼요 (2026-10 발행본에서 확인). 30% 넘는 값은 믿지 않아요.
     dyv = _fin(info.get("dividendYield"))
@@ -15595,6 +15603,22 @@ def us_info_fresh_vs_copy(fresh, copy, price_now, f):
     out = [f"{name} {g}" for name, key, mf, mc in (("per", "trailingPE", kf, kc), ("pbr", "priceToBook", kf, kc), ("vol", "averageVolume", 1.0, f))
            for g in [stale(key, mf, mc)] if g]
     return ("diff", out) if out else ("ok", [])
+
+
+# 2026-12-17 (Jack 의 12-17 답, 질문 6): 야후가 값을 보내지 않으면 data.json yNo 에 적는 칸 (apply_us_info) · 이 순서로 적어요.
+# 앱은 미국 실적 탭에 있는 ROE · 영업이익률만 말해요 (차입금 비율은 그 탭에 없어요).
+US_YNO_FIELDS = ("roe", "opm", "debt")
+
+
+def us_yno_line(rows):
+    """yNo(apply_us_info)가 붙은 미국 종목을 칸마다 세어 한 줄로 (0이어도 찍어요). (순수 함수)
+    예: '· 야후가 값을 보내지 않은 칸 (data.json yNo): ROE 51 · 영업이익률 1 · 차입금 비율 92 — 앱의 미국 실적 탭이 ROE · 영업이익률에 …'"""
+    n = collections.Counter(k for r in rows if isinstance(r.get("yNo"), list) and r.get("etf") is not True and not r.get("fund")
+                            for k in r["yNo"])
+    name = {"roe": "ROE", "opm": "영업이익률", "debt": "차입금 비율"}
+    return ("· 야후가 값을 보내지 않은 칸 (data.json yNo): " + " · ".join(f"{name[k]} {n[k]:,}" for k in US_YNO_FIELDS)
+            + " — 앱의 미국 실적 탭이 ROE · 영업이익률에 '… 자료를 받지 못해 비워 두었어요.' 줄을 붙여요 (재무제표 통화가 달러가 아닌 회사 · "
+              "자본이 0 보다 작은 회사의 ROE 는 빼요)")
 
 
 def us_info_cuts(info, k=1.0):
@@ -18423,6 +18447,7 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
         elif a > 0:
             reused += 1
     save_us_info(cache)
+    log(us_yno_line(out))                            # 2026-12-17 (Jack 12-17, 질문 6): 야후가 값을 보내지 않은 칸 (yNo)
     # 2026-11-23 (감사 · #176): 분할 뒤 보관본 맞춤 — 한 줄 (보통 날 '곱함 0 · 다시 물음 0') · 숫자가 배율만큼 틀릴 수 있는 길은 data.json usSrc.split 에도
     # 적어요 (관문 '미국 분할 뒤 상세 숫자' 줄이 이름을 적어요 — 리뷰 S2)
     sp_shown = set(rec_by) - set(missing)
@@ -25688,6 +25713,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "fcur": "미국 종목의 재무제표 통화 (ISO 코드, 달러가 아닐 때만 · 야후 financialCurrency). 이 종목은 per · pbr · vz 가 빈 칸이고, dy 는 "
                  "지난 12개월 배당이 없다고 야후가 분명히 말할 때만 0 이에요 (스위치 US_FCUR_TOT_ON 이 켜진 날은 fcurTot 의 칸만 회사 합계 숫자)",
          "pbrZero": "true = 미국 종목의 PBR 이 0.00 으로 반올림돼(0.005 미만) 빈 칸 (vz 도 없음 · 재무제표 통화 문제가 아니에요)",
+         "yNo": "미국 종목의 ROE · 영업이익률 · 차입금 비율 중 야후가 값을 아예 보내지 않은 칸 [roe · opm · debt, 그 순서] (2026-12-17 · 범위 밖이라 버린 값 · 매출이 없는 영업이익률 0 은 넣지 않아요 · 회사 주식만 · 앱의 미국 실적 탭이 ROE · 영업이익률에 줄을 붙여요)",
          "usFcurTot": ("2026-11-23 · 달러 아닌 재무제표 미국 회사(fcur)의 PER · PBR · 배당수익률을 회사 합계로 계산한 기록 (Jack 2026-11-13): "
                        "v · on = 종목 칸에 실었는지 (스위치 validate_data.US_FCUR_TOT_ON · 꺼져 있으면 종목의 per · pbr · dy 는 #114 그대로 빈 칸) · "
                        "d = 미국 기준일 (usPxDate 와 같아야 해요 · 2026-11-28) · "

@@ -94,6 +94,18 @@ export function earnUs(s) {
   return { rule: g >= EARN_US_BAND ? "up" : g <= -EARN_US_BAND ? "down" : "flat", g };
 }
 
+// Jack's 12-17 answers, question 6: the US 실적 tab shows 영업이익률 and ROE from Yahoo (fetch_data.apply_us_info). A figure Yahoo sent
+// no value for at all is listed by the daily run in data.json yNo (never one it dropped as out of range, nor a 0 % 영업이익률 with no
+// revenue: those are blank for another reason, and get no line). -> the names to put in his line 「{names} 자료를 받지 못해 비워
+// 두었어요.」, in the order ROE · 영업이익률 (US_YNO_SHOWN): a figure that is blank on the tab and listed in yNo. Never for a company whose
+// statements are not in dollars (data.json fcur: its own line on the tabs that need it), never a ROE whose equity is below 0 (qeq: Yahoo
+// sends no ROE then, so "받지 못해" would not be the reason), never an ETF or fund. 차입금 비율 is not on the tab, so it is never named.
+export const US_YNO_SHOWN = ["roe", "opm"];
+export function usYahooNoOf(s) {
+  if (!s || s.cls !== "us" || !isStockLike(s) || !Array.isArray(s.yNo) || s.fcur) return [];
+  return US_YNO_SHOWN.filter((k) => s.yNo.includes(k) && num(s[k]) == null && !(k === "roe" && num(s.qeq) < 0));
+}
+
 // ---------------- 가치 tile ----------------
 // PBR vs the median PBR of the industry group (same market). The median is rounded to 2 decimals, the way it is shown,
 // so the two numbers on the tile always give the phrase. Fewer than 5 with a PBR (or no group) -> few.
