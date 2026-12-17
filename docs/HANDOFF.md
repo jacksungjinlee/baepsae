@@ -61,6 +61,27 @@ or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (
 dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
 out) is no.**
 
+**Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22 and 29: his newer words in place of older approved lines,
+plus row 49's follow-up; branch `claude/v2-saywhy-g`, 2026-12-14, #255; 2.0 screens + copy + tests, no gate change; Jack's yes to all five rows on 2026-12-17 (his answers to the 12-17 midday update); live once
+merged):** each only where it is literally true, counts on the 12-11 data. (5) the 내 점수 meter says "거래대금이 하루 5억원보다 적은 종목과
+우선주는 처음부터 빼고 셌어요." ("처음부터" holds: engine.screen drops both before the 빼기 switches count anything). (6) "필요한 자료가 없어
+재무 경고 신호를 다 확인하지 못했어요." wherever "필요한 자료가 없어서 확인하지 못했어요." showed (회사 재무 경고 card 123 pages, 두 종목 비교
+cell, 담기 sheet, 재무 경고 0개 rule tile); the count line co.warn.uncheckedN keeps its words (92 pages). The words are Jack's; the
+placement is the session lead's, and Jack said yes to it on 2026-12-17: the audit wrote row 6 for the case where some checks
+ran, under "확인한 재무 경고 신호는 없어요" (the alternative: the new line only there, keeping the 11-14 line where none ran). (22) a 우선주's line reads "우선주예요.
+회사 숫자는 보통주 페이지에서 볼 수 있어요."; the whole line is a button, its second sentence underlined, that opens the common share's
+company page (code with last character 0, the pipeline's pair) on the company page and the 관심 종목 card (59 of 59 우선주 pages link;
+두 종목 비교 keeps the words without a link). Only whole sentences are underlined: smoke_v2's visible-text check traces each piece on
+screen to a whole approved sentence, so two words cut out of one would fail it.
+**Known limit (row 22):** when the common share has no company page in today's data, the line shows without a link, exactly as main does;
+then the words claim a page 뱁새 doesn't have, as main's line already does (0 pages on the 12-11 data). (29) "기준 점수를 매길 수 없는
+우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." when every unscored holding is a 우선주 or an ETF (104 of 108 one-stock cases); with a listed
+fund that is not an ETF or KRX 금현물 (088980, 415640, 094800, 04020000) the older "…처럼" line stays. (49) a US page no longer adds
+"원화는 {md} 환율 {fx}원으로 바꾼 값이에요." under "약 {won} · {md} 환율 {fx}원", which dates the rate itself (0 today; 768 on a day the rate's
+date differs). Jack's 12-13 table gave only the won line's wording (#251); he said yes to dropping the older sentence on 2026-12-17, which also
+covers the PR's three test edits for it (they remove an assertion that a line shows; listed under 안전 규칙 변경). **Next:** the live check after
+the merge (a 우선주 page's link, a US page's won line, 재무 경고 on a page with missing data).
+
 **주식배당 switched on (12c, the switch-on; branch `claude/kr-sdiv-switch-on`, 2026-12-16, #263; `validate_data.py` (the two switches,
 the date rule `kr_sdiv_day_check` / `kr_sdiv_day_ok` on the 주식배당 calendar `kr_sdiv_cal`, the count line), `data/krx_closed_past.csv`
 (new: KRX's closed weekdays 2016–2025), `fetch_data.py` (the same date rule; a date the calendar cannot tell is held, a `date` refusal
@@ -360,8 +381,8 @@ with capital blank", because the pipeline writes no marker for it (corp.json `eq
 an equity above 0, the 자본잠식 check needs capital). Today at most one page could be affected: 조광피혁 (004700), where the line is almost
 certainly true (years of profit). Fixing it needs a pipeline marker (a corp.json field for the quarter's equity), left for later.
 **Open:** the "규칙이 {n}개" count (pfview.jsx `RulesHead`, home2.jsx `RulesHero`) still counts the 재무 경고 rule next to its 이자보상배율
-and 자료 lines: e.g. 삼성전기 alone, or 삼성전기 + AAPL, shows "필요한 자료가 없어서 확인하지 못했어요." and "자동으로 확인할 자료가 아직 없는 규칙이
-1개 있어요" (#252 changed only the US/ETF-only case). **Next:** the rest of Jack's 12-13 order (above).
+and 자료 lines: e.g. 삼성전기 alone, or 삼성전기 + AAPL, shows "필요한 자료가 없어서 확인하지 못했어요." (if Jack says yes to #255, "필요한 자료가
+없어 재무 경고 신호를 다 확인하지 못했어요.") and "자동으로 확인할 자료가 아직 없는 규칙이 1개 있어요" (#252 changed only the US/ETF-only case). **Next:** the rest of Jack's 12-13 order (above).
 
 **Say-why lines, batch E (Jack's answers of 12-13, § 4, audit rows 6, 7, 14 to 21, 24 and 25; branch `claude/v2-saywhy-e`, 2026-12-14,
 #252; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** each
