@@ -284,7 +284,7 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
     not blanked; the next run asks Yahoo again. Look at their PBR on the site if the same name stays for days. Since 2026-12-17 an
     S&P 500 member without a currency is counted as dollar statements by the foreign-company check's S&P 500 rule and is not on
     this row (log line "… S&P 500 회사라 달러 재무제표로 본 회사 n곳", data.json `usFill.cur`); FISV comes back here only on a day the
-    S&P 500 list can't be trusted or the previous publish could not be read ("!! 지난 발행본(data.json)을 읽지 못해 …"). A company the
+    S&P 500 list can't be trusted or the previous publish could not be read ("!! 지난 발행본(data.json)을 읽지 못했거나 종목 목록이 없어 …"). A company the
     previous publish had with non-dollar statements (`fcur`) is never counted as dollar this way ("!! S&P 500 회사인데 … 지난 발행본에는
     달러가 아닌 재무제표 통화(fcur)가 있던 회사 n곳"), so "어제 재무제표 통화가 있던 미국 종목이 오늘 통화 없음" fails as before. The
     same step (`us_fill_step`) fills Yahoo's missing revenue growth from the quarterly revenue and a missing yield with 0 under Jack's

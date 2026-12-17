@@ -472,13 +472,13 @@ PREV = {"stocks": [{"t": "AAPL", "cls": "us", "nk": "Apple Inc."}, {"t": "FISV",
 _NO_PREV = object()
 
 
-def _run(tmp_path, monkeypatch, sp, size=None, prev=_NO_PREV):
+def _run(tmp_path, monkeypatch, sp, size=None, prev=_NO_PREV, fisv_info=None):
     prev = PREV if prev is _NO_PREV else prev
     syms = ["AAPL", "FISV"]
     infos = {"AAPL": {"shortName": "Apple Inc.", "quoteType": "EQUITY", "financialCurrency": "USD", "currency": "USD", "priceToBook": 50.0,
                       "trailingPE": 35.0, "revenueGrowth": 0.117, "dividendYield": 0.4, "trailingAnnualDividendRate": 1.04,
                       "marketCap": 3.9e12, "averageVolume": 5e7, "sector": "Technology", "industry": "Consumer Electronics"},
-             "FISV": dict(FISV_INFO)}
+             "FISV": dict(FISV_INFO if fisv_info is None else fisv_info)}
     monkeypatch.setitem(sys.modules, "yfinance", _fake_yf(syms, infos, TODAY - dt.timedelta(days=500), TODAY,
                                                           {"AAPL": {PX - dt.timedelta(days=40): 0.26}}))
 
@@ -524,7 +524,7 @@ def test_fetch_us_without_the_previous_publish_keeps_fisv_unknown_loudly(tmp_pat
     by, meta, lines = _run(tmp_path, monkeypatch, frozenset({"AAPL", "FISV"}), size={"FISV": fisv_entry()}, prev=None)
     assert meta["usFcurUnknown"] == ["FISV"] and meta["_usCur"]["FISV"] is None and meta["usFill"]["cur"] == []
     assert "g3" not in by["FISV"] and meta["usFill"]["g3Blank"] == {"FISV": "cur"}
-    assert any(x.startswith("  !! 지난 발행본(data.json)을 읽지 못해 S&P 500 규칙으로 재무제표 통화를 정하지 않았어요") for x in lines), lines
+    assert any(x.startswith("  !! 지난 발행본(data.json)을 읽지 못했거나 종목 목록이 없어 S&P 500 규칙으로 재무제표 통화를 정하지 않았어요") for x in lines), lines
 
 
 def test_gate_still_fails_when_yesterdays_non_dollar_filer_loses_its_currency(tmp_path, monkeypatch):
@@ -555,6 +555,31 @@ def test_gate_still_fails_when_yesterdays_non_dollar_filer_loses_its_currency(tm
     sp_usd = F.us_sp500_usd(us, infos, frozenset({"AAPL", "FISV"}), had_fcur=frozenset())
     unguarded = gate(F.us_fcur_summary(us, infos, usd=frozenset(sp_usd))["unknown"])
     assert sp_usd == ["FISV"] and unguarded[3] == "WARN" and "달러로 바뀜 1곳" in unguarded[1], unguarded
+
+
+def test_gate_row_stays_a_warning_when_yesterdays_non_dollar_filer_comes_back_empty(tmp_path, monkeypatch):
+    """#271 리뷰 2 S-A: 어제 발행본에 재무제표 통화(fcur)가 있던 S&P 500 회사를 오늘 야후가 통화 · PER · PBR · 배당수익률 없이 (지난 12개월
+    배당 0) 주면 — 배당수익률 0 을 채우지 않아요 (dyBlank "fcurY" · 크게). 그래서 관문 줄은 main 과 똑같이 경고예요 ('통화 정보 · 숫자 없음').
+    0 을 채웠다면 '통화 정보 없이 숫자 있음' 실패로 바뀌어 모두의 발행을 멈췄을 거예요."""
+    import validate_data as V
+    lost = "어제 재무제표 통화가 있던 미국 종목이 오늘 통화 없음"
+    prev = {"stocks": [{"t": "AAPL", "cls": "us", "nk": "Apple Inc."}, {"t": "FISV", "cls": "us", "nk": "Fiserv, Inc.", "fcur": "EUR"}]}
+    shell = {k: v for k, v in FISV_INFO.items() if k not in ("priceToBook", "trailingPE")}
+    by, meta, lines = _run(tmp_path, monkeypatch, frozenset({"AAPL", "FISV"}), size={"FISV": fisv_entry()}, prev=prev, fisv_info=shell)
+    assert meta["usFcurUnknown"] == ["FISV"] and meta["usFill"]["cur"] == [] and meta["usFill"]["dy0"] == []
+    assert meta["usFill"]["dyBlank"] == {"FISV": "fcurY"}
+    assert all(by["FISV"].get(k) is None for k in ("per", "pbr", "dy")) and "fcur" not in by["FISV"]
+    assert any(x.startswith("  !! 배당수익률이 야후에 없고 배당 없음도 확인되지 않은 회사 1곳") and "FISV(지난 발행본에는 달러가 아닌 재무제표 통화(fcur)가 있던 회사"
+               in x for x in lines), lines
+    us = V.us_stocks({"stocks": list(by.values())})
+    rep = V.Report()
+    V.check_us_fcur_more(rep, {"usFcurUnknown": meta["usFcurUnknown"]}, us, prev)
+    row = {r[0]: r for r in rep.rows}[lost]
+    assert row[3] == "WARN" and "통화 정보 · 숫자 없음 1곳: FISV" in row[1], row
+    # main 의 입력 (채우는 단계 없음 · 같은 행에 숫자 없음) → 같은 경고
+    rep2 = V.Report()
+    V.check_us_fcur_more(rep2, {"usFcurUnknown": ["FISV"]}, V.us_stocks({"stocks": [{**r, "dy": None} for r in by.values()]}), prev)
+    assert {r[0]: r for r in rep2.rows}[lost] == row
 
 
 def test_fetch_us_first_run_has_no_size_entry_yet(tmp_path, monkeypatch):
