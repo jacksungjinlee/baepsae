@@ -281,7 +281,12 @@ run log starts "5xx 다시 물음", and the count ("· 5xx 다시 물음: N곳")
   - "미국 재무제표 통화가 달러가 아닌 회사: … 빈 칸" and "미국 PBR 0 근처라 비운 종목: …" fail if a blanked number is back:
     a pipeline bug, never the market. Fix the code; never loosen the row.
   - "미국 재무제표 통화를 모르는 회사 (경고만)" names companies whose currency Yahoo did not give (FISV on 11-12). They are
-    not blanked; the next run asks Yahoo again. Look at their PBR on the site if the same name stays for days.
+    not blanked; the next run asks Yahoo again. Look at their PBR on the site if the same name stays for days. Since 2026-12-17 an
+    S&P 500 member without a currency is counted as dollar statements by the foreign-company check's S&P 500 rule and is not on
+    this row (log line "… S&P 500 회사라 달러 재무제표로 본 회사 n곳", data.json `usFill.cur`); FISV comes back here only on a day the
+    S&P 500 list can't be trusted. The same step (`us_fill_step`) fills Yahoo's missing revenue growth from the quarterly revenue (only
+    for a company whose Yahoo record has no financials at all) and a missing yield with 0 under Jack's 11-13 rule, and logs what it
+    could not fill with the reason ("!! … 채우지 못한 회사 n곳"): a name there is a blank on the site, as before, never a wrong number.
   - "미국 상세 정보가 일부만 온 종목 (예전 값으로 채움 · 경고만)" names the stocks whose details were filled from the cache
     today, with their share of all US stocks. The "미국 설명 채움" row cannot see a bad Yahoo day any more (the cache fills
     the gaps), so this row is where it shows. A few names: nothing to do, the next run asks again. Many (more than about
@@ -3337,7 +3342,7 @@ cached yet, or no successful answer yet with fewer than 3 tries. A refused or fa
 | Reason (`usSize.why`) | What it means |
 |---|---|
 | `fcur` | Statements in another currency (38 on 2026-11-20: TSM, ASML, NVO, SONY, TM, SAP, BABA …). The data has no won rate for that currency, so the field stays blank rather than mixed. Follow-up: once #181's non-dollar company totals are switched on, these companies could get `qeq` in dollars. |
-| `cur` | Statement currency unknown (no company details today, `usFcurUnknown`: FISV on 2026-11-20). |
+| `cur` | Statement currency unknown (no company details today, `usFcurUnknown`: FISV on 2026-11-20; since 2026-12-17 FISV only on a day the S&P 500 list can't be trusted). |
 | `wait` | Not fetched yet: the 300-per-run cap. Pending. |
 | `time` / `stop` | The 180-second limit or a stop came before this company. Pending. |
 | `retry` | Asked, but no answer yet (refused, error or empty), fewer than 3 tries. Pending. |
