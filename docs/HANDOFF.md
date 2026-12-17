@@ -92,7 +92,10 @@ the stock (C). **Revert cost:** an earlier 2.0 ignores `counts` (the holding is
 left out again); a portfolio with a sale only the typed count allows is set aside by it, with its backup kept.
 Round-1 fresh-eyes review: 3 blockers (a lookbehind regex that old Safari cannot parse; 빼기 refused after a sale at the typed count;
 an agreeing count refused after a sale), 3 shoulds and nits, all fixed with tests. Round-2 review: no blocker; one should (the change
-button under a later split, where every save was refused) and four nits, fixed with tests.
+button under a later split, where every save was refused) and four nits, fixed with tests. Round-C review (12-17): 2 blockers (재무 경고
+read ✓ over the holdings still in while one was left out; `typedRatio` refused counts a ratio does give when a 주식배당 follows) and 2
+shoulds (a stock's own odd/manual day took 「바뀐 비율을 확인하지 못해」, which is not true there; a 주식배당 dated before the count was
+typed was added on top of it), all fixed with tests; a second review checks only these fixes.
 **Jack's answers of 12-15 (questions 5 and 7 of the 12-14 update; 2026-12-15):** yes to A, B and C. His lines now say why a holding is
 left out, under its "–" in place of #213's `co.spNo`, only where every word is true (`src/v2/spheld.js` `spWhy`, `fixnote.jsx`
 `spHeldText`; 포트폴리오, 홈, the company page): two or more days (days within 10 days count once; a `reset`-only day doesn't count)
@@ -113,24 +116,30 @@ a holding bought before every listed day: `co.spHeld` 388 stocks, `co.spNoRatio`
 of 100 calls) with 205 and 484 waiting. (A) 점검 leaves out alone each such "check" holding with his line 「{date}에 … 아직 확인하는 중이라 이 종목은 점검에서 뺐어요.」
 (`pfr.spOut`), beside the stock's logo and name in the 점검 block (`fixnote.jsx` `SpOutNote`: `pfview.jsx` `RulesHead`, `home2.jsx`
 `RulesHero`, `report.jsx`). **12-17 midday (answer 5):** any other one-day hold whose ratio is not confirmed (held, bheld, out, bout,
-nofile, odd, manual, another class's person-checked event, a mix) is left out alone the same way with his second line
+nofile, another class's person-checked event, a mix) is left out alone the same way with his second line
 「{date}에 … 바뀐 비율을 확인하지 못해 이 종목은 점검에서 뺐어요.」 (`pfr.spOutNoRatio`; `spheld.js` `spOutWhy` "check" / "ratio"). Neither
-line is true for two or more days, a dq day (the price date), reset only or a mark alone: those holdings stay in 점검's other checks
-with no line, as on `main`. **False-verdict fix (session lead, 12-17):** weights are worked out only over every holding (`pf.js`
+line is true for two or more days, a dq day (the price date), reset only, a mark alone or (round C) a stock's own odd/manual day (a
+person classified it and its ratio can be known, e.g. 017650's 2020-07-08 is a 5:1 병합 with its DART receipt): those holdings stay in
+점검's other checks with no line, as on `main`. **False-verdict fix (session lead, 12-17):** weights are worked out only over every holding (`pf.js`
 `pfRows`, `main`'s rule), so while one is left out no holding has a weight, 한 종목 / 한 업종 / 내 기준 stay 확인하지 못했어요 and the
-report's weight sections wait, as on `main` with any such holding (never 「삼성전자가 100%예요」 on the rest); 재무 경고 and the 기준
-scores leave the holding out. 홈 and the company page read `main`'s weights again. On the 12-17 publish (pxDate 12-16), for a holding
-bought before every listed day: `pfr.spOut` 149 stocks, `pfr.spOutNoRatio` 157 (odd 95, held/bheld 25, nofile 18, bout 7, manual 7,
-out 3, a spin-off class 1, bwait with a reset day 1), neither 69 (two or more days 65, dq 2, reset only 2).
+report's weight sections wait, as on `main` with any such holding (never 「삼성전자가 100%예요」 on the rest); the 기준 scores leave the
+holding out, and (round C) 재무 경고 is never ✓ while one is left out: 확인하지 못했어요, or "broken" when a holding still in it has a
+flag, so a left-out holding's own flag reads 확인하지 못했어요 instead of being counted; the weekly card shows the line under its count.
+홈 and the company page read `main`'s weights again. On the 12-17 publish (pxDate 12-16), for a holding bought before every listed
+day (375 stocks): `pfr.spOut` 149, `pfr.spOutNoRatio` 55 (held/bheld 25, nofile 18, bout 7, out 3, a spin-off class 1, bwait with a
+reset day 1), neither 171 (two or more days 65, odd 95, manual 7, dq 2, reset only 2); 115 of the 204 left out have a 재무 경고 flag.
 (G) `share.askErrDec` 「주식 수는 소수점 없이 적어 주세요.」 for a decimal in a number of 1 or more; `share.askErr` for
 anything below 1; (12-17, answer 5) `share.askErrAfter` 「이 주식 수는 적어 두신 매매 기록과 맞지 않아요. 증권사 앱에서 지금 주식 수를
 다시 확인해 주세요.」 for a whole number of 1 or more the records cannot take (`countSave` "fit"; a portfolio gone or a day that cannot
 be read shows no line); `share.askReopen` 「주식 수 알려 주기」; the field keeps only digits, commas, spaces, a decimal point, a leading minus,
 at most 11 digits (`sharecount.js` `countInput`, `countErr`).
 Merged with `main` on 12-17 (#269: a typed count stands for a 무상증자 counted in whole new shares, `sdiv.js` `sdivAdds`, so its new
-shares are never added on top of the typed ratio; then #263, #255 and #272, where #263's 주식배당 dated after the typed day adds whole shares that
-grow with the typed ratio, so `held.js` `typedRatio` reads them again at the ratio — 100 shares, 2:1, then 5% is 210, which was refused
-with 「…매매 기록과 맞지 않아요…」 before). **Next:** the fresh-eyes review, then ready-for-review and merge. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
+shares are never added on top of the typed ratio; then #263, #255 and #272, where #263's 주식배당 adds whole shares that grow with the
+typed ratio). Round C: a typed count also stands for every 주식배당 dated on or before the day it was typed (`sdiv.js` `typedCovers`:
+the broker count already holds those shares), and `held.js` `typedRatio` finds the ratio by bisection (the smallest ratio whose count
+reaches the typed number, taken only when it gives exactly that number; 100 shares, 2:1, then a 5% 주식배당 typed as 210 is taken as
+typed); a 주식배당 dated after the typed day adds its whole shares at the typed ratio. **Next:** the review of the round-C fixes, then
+ready-for-review and merge. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
 own spin-off / 감자 lines and not on its 무상증자, 주식배당 or plain 병합 lines (a pipeline PR with a dry run).
 **Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22 and 29: his newer words in place of older approved lines,
 plus row 49's follow-up; branch `claude/v2-saywhy-g`, 2026-12-14, #255; 2.0 screens + copy + tests, no gate change; Jack's yes to all five rows on 2026-12-17 (his answers to the 12-17 midday update); live once

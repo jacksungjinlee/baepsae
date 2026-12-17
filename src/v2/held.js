@@ -228,19 +228,39 @@ export function typedRatio(recs, t, date, n, at) {
   const f = splitFactor(sp, t, at);
   A /= f; B /= f;
   if (!(A >= 0.5)) return { why: "none" };
-  if (!(n * UNIT - B >= 0.5)) return { why: "below" };
-  let r = (n * UNIT - B) / A;
-  // A 주식배당 dated after `date` (sdiv.js sdivAdds; #263 switched them on) adds the whole new shares of the holding then, and that holding
-  // grows with r (100 shares, 2:1, then 5%: 200 + 10 = 210, never 205 + 10), so B is read again at r until it holds still. Without such an
-  // add B does not move and r is the one above; a count no single ratio gives (whole new shares jump over n) is refused below, as before.
-  for (let i = 0; i < 8 && Number.isFinite(r) && r > 0; i++) {
-    const spR = toMap(withTyped(st.base, [...st.used, { t, date, r, n, at }]), st.bon);
-    let BR = 0;
-    for (const e of events(rest, t, spR)) if (!(e.date && e.date > at) && !(splitDateOf(e.r, rest) < date)) BR += e.x;
-    const r2 = (n * UNIT - BR / splitFactor(spR, t, at)) / A;
-    if (r2 === r) break;
-    r = r2;
+  // The count the records give on `at` with this event read at ratio r (countOn, as the check below reads it), and the units of the
+  // records dated on or after `date` there (b: what does not move with r, the whole new shares of a 무상증자 or 주식배당 included).
+  const read = (r) => {
+    const e = { t, date, n, r, at };
+    const trial = { ...rest, counts: [...others, e] };
+    const spR = toMap(withTyped(st.base.filter((s) => !(s.t === t && nearDay(s.date, date))), [...st.used, e]), st.bon);
+    let b = 0;
+    for (const x of events(trial, t, spR)) if (!(x.date && x.date > at) && !(splitDateOf(x.r, trial) < date)) b += x.x;
+    return { count: countOn(trial, t, at, spR), b: b / splitFactor(spR, t, at) };
+  };
+  // n is not more than the shares recorded from `date` on, at the smallest ratio: the records before it would count for nothing
+  const low = read(COUNT_R_MIN);
+  if (!(n * UNIT - low.b >= 0.5)) return { why: "below" };
+  // The count never falls as r grows (the records before `date` are read x r, and whole new shares are a floor of the shares held then),
+  // so the smallest r whose count reaches n is found by halving [COUNT_R_MIN, COUNT_R_MAX] (#244 round C B2: a fixed point could swing
+  // around a step and refuse a true count). Accepted only when that count is n; then snapped to the exact r of its step,
+  // (n x UNIT - b) / A, which is the plain formula whenever nothing moves with r.
+  if (low.count == null) return { why: "range" };
+  let lo = COUNT_R_MIN, hi = COUNT_R_MIN;
+  if (low.count < n) {
+    const top = read(COUNT_R_MAX);
+    if (top.count == null || top.count < n) return { why: "range" };
+    hi = COUNT_R_MAX;
+    for (let i = 0; i < 200; i++) {
+      const mid = lo + (hi - lo) / 2;
+      if (!(mid > lo && mid < hi)) break;
+      const c = read(mid).count;
+      if (c != null && c >= n) hi = mid; else lo = mid;
+    }
   }
+  const atHi = read(hi);
+  let r = (n * UNIT - atHi.b) / A;
+  if (!(Number.isFinite(r) && r >= COUNT_R_MIN && r <= COUNT_R_MAX && read(r).count === n)) r = atHi.count === n ? hi : NaN;
   if (!(Number.isFinite(r) && r >= COUNT_R_MIN && r <= COUNT_R_MAX)) return { why: "range" };
   const entry = { t, date, n, r, at };
   const trial = { ...rest, counts: [...others, entry] };

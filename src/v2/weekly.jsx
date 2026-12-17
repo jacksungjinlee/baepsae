@@ -35,6 +35,7 @@ import { shownName } from "./legacy.js";
 import { weeklyModel, readClosed, closeWeek, WEEK_KEY, PREVIEW_WEEK_KEY, FILING_KINDS } from "./weekly.js";
 import { insiderTitle } from "./todaylook.jsx";
 import { WEEK_NV } from "./weekcfg.js";
+import { SpOutNote } from "./fixnote.jsx";
 
 const W = () => C.weekly;
 // the sign of the amount as shown (format.wonText rounds: 만원 from 1만원, else 원): "+0원" never shows (round 2)
@@ -181,7 +182,7 @@ function Mover({ mv }) {
   );
 }
 
-function WeeklyCard({ block, m, v, many, onClose, nvSet }) {
+export function WeeklyCard({ block, m, v, many, onClose, nvSet }) {   // exported for tests/test_sp_why_lines.py
   const { wide } = useLayout();
   const st = block.st;
   const w = m.week;
@@ -197,6 +198,9 @@ function WeeklyCard({ block, m, v, many, onClose, nvSet }) {
         <h2 id={titleId} data-ui-v2="weekly-title" style={tx(SIZE.h2, WEIGHT.heavy, COLOR.onPrimary, { marginTop: SPACE(1) + 2, lineHeight: 1.3 })}>{W().title}</h2>
         {kept && <p data-ui-v2="weekly-kept" data-n={st.checked} data-k={st.kept} style={tx(14, WEIGHT.regular, COLOR.onPrimary2, { marginTop: SPACE(1) + 2, wordBreak: "keep-all" })}>
           {fill(C.pfr.kept, { n: st.checked, k: st.kept })}</p>}
+        {/* PR 244 round C (B1): while 점검 leaves a holding out (pf.js pfState left), Jack's line for it under the count, as in 홈's 점검 hero
+            (fixnote.jsx SpOutNote, its light grey on the navy) */}
+        {kept && <SpOutNote left={st.left} dark style={{ marginTop: SPACE(1) }} />}
       </div>
       {v.tiles.length > 0 && (
         <div data-ui-v2="weekly-tiles" style={{ marginTop: SPACE(2) + 2, display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: SPACE(2) }}>

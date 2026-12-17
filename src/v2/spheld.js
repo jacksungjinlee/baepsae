@@ -335,17 +335,18 @@ export function spWhy(recs, t, s, co) {
 //   "check" spWhy "check" (every entry is one the daily run asks DART about again by itself, no other day held over) -> pfr.spOut
 //           (「…아직 확인하는 중이라 이 종목은 점검에서 뺐어요.」)
 //   "ratio" any other such day the share count changed on and 뱁새 has not confirmed the ratio of: held · bheld, out · bout, a nofile
-//           (no filing), odd · manual (a person-checked event), another share class's person-checked event (spWhy "spin"), or a mix of
-//           these with entries the daily run re-checks -> pfr.spOutNoRatio (「…바뀐 비율을 확인하지 못해 이 종목은 점검에서 뺐어요.」)
+//           (no filing), another share class's person-checked event (spWhy "spin"), or a mix of these with entries the daily run
+//           re-checks -> pfr.spOutNoRatio (「…바뀐 비율을 확인하지 못해 이 종목은 점검에서 뺐어요.」)
 // Neither (null: 점검 keeps the holding in its other checks as before, with no line; its row keeps its own line):
 //   two or more days (spWhy "two": one {date} cannot name them), one event dated on two days within SAME_SPLIT_DAYS (which day is not known),
 //   a day with a dq entry (its day is the price date Daum's prices broke on, not the event's), only reset days held over (the count did not
-//   change), a day no entry names (a mark alone: its kind is not known), an entry of a kind RATIO_KIND does not list, or a day that cannot
-//   be read.
+//   change), a day no entry names (a mark alone: its kind is not known), an odd or manual entry (#244 round C S1: a person classified that
+//   day and its ratio can be known, e.g. 017650 2020-07-08 is a 5:1 병합 with its DART receipt, so 「바뀐 비율을 확인하지 못해」 is not
+//   true there; such a holding stays in 점검 as on main), an entry of a kind RATIO_KIND does not list, or a day that cannot be read.
 // -> null | { k: "check" | "ratio", day }. Never throws.
 // The hold list's kinds (fetch_data.py KR_HOLD_SRC) of an event whose share count changed and whose ratio 뱁새 has not confirmed: every kind
-// but dq and reset (above); a kind this list does not know is neither, until it is added here.
-const RATIO_KIND = new Set([...CHECKING, ...HELD_KIND, "out", "bout", "odd", "manual"]);
+// but dq, reset, odd and manual (above); a kind this list does not know is neither, until it is added here.
+const RATIO_KIND = new Set([...CHECKING, ...HELD_KIND, "out", "bout"]);
 export function spOutWhy(recs, t, s, co) {
   const w = spWhy(recs, t, s, co);
   if (w && w.k === "check") return { k: "check", day: w.day };

@@ -11,6 +11,7 @@ held.js) — held.js 가 그것을 분할처럼 읽어요: 원금은 그대로, 
 회사 · 숫자는 시험용으로 지어냈어요. 예전 앱 (main c5f29b6e: tests/fixtures/old_client_c5f29b6e) 이 적은 수가 있는 기록을 어떻게 읽는지도 봐요
 (되돌릴 때의 비용).
 """
+import atexit
 import json
 import os
 import re
@@ -48,6 +49,7 @@ SPEC = {   # jack_1213 5절, 그대로
 def bundle_dir():
     if "p" not in _B:
         tmp = tempfile.mkdtemp(prefix="baepsae-share-")
+        atexit.register(shutil.rmtree, tmp, True)       # also when the module is run outside pytest (no _cleanup fixture then)
         old = os.path.join(tmp, "old")
         os.makedirs(old)
         for f in ("store.js", "held.js", "dcf.js"):
@@ -700,30 +702,90 @@ def test_a_typed_count_stands_for_a_bonus_issue_counted_in_whole_shares():
     assert out["agree15"] is True and out["q15"] == 15 and out["st15"] == [[False, 15, 15]]
 
 
-def test_a_typed_count_over_a_later_stock_dividend_reads_its_whole_shares_at_the_typed_ratio():
-    """#263 switched 주식배당 on: one dated after the typed day adds floor(shares held then x x) whole shares (sdiv.js sdivAdds), and
-    the shares held then grow with the typed ratio. typedRatio reads them again at the ratio (held.js), so 100 shares, a 2:1 on the day
-    and a 5% 주식배당 later are 210 (before: the ratio was solved with the 5 new shares of 100 and the count came back as 215, so 210 was
-    refused with 「이 주식 수는 적어 두신 매매 기록과 맞지 않아요…」, which was not true). A count no single ratio gives is still refused."""
-    out = run("""
-    const recs = (sd, more = {}) => deckOf([buy('099990', 100, 50000, '2026-01-05')], [], { sdivs: sd, ...more });
-    const one = [{ t: '099990', date: '2026-06-01', x: 0.05 }];
-    const two = [{ t: '099990', date: '2026-04-01', x: 0.05 }, { t: '099990', date: '2026-08-03', x: 0.1 }];
-    const res = {};
-    for (const [k, sd] of [['one', one], ['two', two]]) {
-      const d0 = recs(sd);
-      res[k] = { plain: H.heldQty(d0).get('099990') };
-      for (const n of [106, 210, 1000]) {
-        const x = H.typedRatio(d0, '099990', '2026-03-02', n, TODAY);
-        res[k][n] = x.entry ? [Math.round(x.r * 1e6) / 1e6, H.heldQty(recs(sd, { counts: [x.entry] })).get('099990')] : x.why;
-      }
-    }
-    out = res;
+# 094170-like (bheld 2018-06-12, then 10% 주식배당 three times) and 072990-like (bwait 2019-03-22, then seven small 주식배당): #263's seed x
+SD_094170 = ("2018-06-12", [("2018-12-27", 0.1), ("2020-12-29", 0.1), ("2024-12-27", 0.1)])
+SD_072990 = ("2019-03-22", [("2019-12-27", 0.0084969), ("2020-12-29", 0.0100477), ("2021-12-29", 0.0109637), ("2022-12-28", 0.0144287),
+                            ("2023-12-27", 0.0167772), ("2024-12-27", 0.0107001), ("2025-12-29", 0.0063861)])
+SD_HELP = r"""
+const TS = '099990';
+// A shares bought 2016-06-01; the stored 주식배당 rows sd ([date, x]); typed counts
+const sdDeck = (A, sd, more = {}) => deckOf([buy(TS, A, 1000, '2016-06-01')], [], { sdivs: sd.map(([date, x]) => ({ t: TS, date, x })), ...more });
+// what the broker app shows: the event's whole shares (floor), then each 주식배당's whole new shares (floor) on the shares held then
+const broker = (A, rt, sd) => { let n = Math.floor(A * rt + 1e-9); for (const [, x] of sd) n += Math.floor(n * x + 1e-9); return n; };
+const save = (A, day, sd, n) => { const x = H.typedRatio(sdDeck(A, sd), TS, day, n, TODAY);
+  return x.entry ? { r: x.r, q: H.heldQty(sdDeck(A, sd, { counts: [x.entry] })).get(TS), entry: x.entry } : { why: x.why }; };
+"""
+
+
+def test_the_reviewers_three_counts_are_taken_and_saved_as_typed():
+    """#244 round C (B2): three true broker counts that the earlier solve refused with 「이 주식 수는 적어 두신 매매 기록과 맞지 않아요…」.
+    Each is accepted and the holding counts exactly the typed number."""
+    out = run(SD_HELP + """
+    out = {
+      merge: save(99, '2026-03-02', [['2026-06-01', 0.1]], 9),                                   // 10:1 병합, then 10%: floor(9 x 1.1) = 9
+      c094170: save(17, '2018-06-12', [['2018-12-27', 0.1], ['2020-12-29', 0.1], ['2024-12-27', 0.1]], 22),   // 17 x 1.1 = 18 → 19 → 20 → 22
+      three: save(13, '2026-03-02', [['2026-05-01', 0.05], ['2026-08-03', 0.1]], 44),            // 13 x 3 = 39 → 40 → 44
+    };
     """)
-    assert out["one"]["plain"] == 105 and out["two"]["plain"] == 115           # 100 + 5 · 100 + 5 + floor(105 x 0.1)
-    assert out["one"]["106"] == [1.01, 106] and out["one"]["210"] == [2, 210] and out["one"]["1000"] == [9.53, 1000]
-    assert out["two"]["106"] == [0.93, 106] and out["two"]["210"] == [1.82, 210]
-    assert out["two"]["1000"] == "range"                                       # 999 or 1,001: the 10% 주식배당's new shares jump over 1,000
+    for k, n in (("merge", 9), ("c094170", 22), ("three", 44)):
+        assert out[k].get("q") == n and out[k]["entry"]["n"] == n, (k, out[k])
+
+
+@pytest.mark.parametrize("shape", ["094170", "072990"])
+def test_every_count_some_ratio_gives_is_taken_and_no_other(shape):
+    """#244 round C (B2): over a 094170 and a 072990 shape, every broker count (the event's whole shares, then each 주식배당's) and every
+    count the app's own reading gives at some ratio is accepted and saved as typed (0 refusals); an accepted count always comes back as
+    itself (0 accepted counts that no ratio gives)."""
+    day, sd = SD_094170 if shape == "094170" else SD_072990
+    out = run(SD_HELP + f"""
+    const day = {json.dumps(day)}, sd = {json.dumps(sd)};
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let tried = 0, refused = [], wrong = [], acc = 0;
+    for (const rt of [0.1, 1 / 3, 0.5, 1.1, 1.2, 1.5, 2, 3, 5, 10]) for (let A = 1; A <= 160; A += 3) {{
+      const n = broker(A, rt, sd);
+      if (n < 1) continue;
+      tried++;
+      const x = save(A, day, sd, n);
+      if (x.why) refused.push([A, rt, n, x.why]); else if (x.q !== n) wrong.push([A, rt, n, x.q]);
+    }}
+    for (let i = 0; i < 300; i++) {{                                             // a ratio drawn at random: the count the app reads with it
+      const A = 1 + Math.floor(rnd() * 400), r = 0.05 + rnd() * 20;
+      const e = {{ t: TS, date: day, n: 1, r, at: TODAY }};
+      const n = Math.floor(H.heldQty(sdDeck(A, sd, {{ counts: [e] }})).get(TS) + 1e-6);   // the whole shares a broker app would show
+      if (!(n >= 1)) continue;
+      tried++;
+      const x = save(A, day, sd, n);
+      if (x.why) refused.push([A, r, n, x.why]); else if (x.q !== n) wrong.push([A, r, n, x.q]);
+    }}
+    for (let i = 0; i < 300; i++) {{                                             // any count: if taken, it comes back as itself
+      const A = 1 + Math.floor(rnd() * 400), n = 1 + Math.floor(rnd() * 3000);
+      const x = save(A, day, sd, n);
+      if (!x.why) {{ acc++; if (x.q !== n) wrong.push([A, null, n, x.q]); }}
+    }}
+    out = {{ tried, refused: refused.slice(0, 10), nRefused: refused.length, wrong: wrong.slice(0, 10), nWrong: wrong.length, acc }};
+    """)
+    assert out["tried"] > 600 and out["acc"] > 100, out
+    assert out["nRefused"] == 0, out
+    assert out["nWrong"] == 0, out
+
+
+def test_a_typed_count_holds_every_stock_dividend_up_to_the_day_it_was_typed():
+    """#244 round C (S2): a count typed for 094170 before #263's 주식배당 rows were published stays the typed count when they arrive (dated
+    before the day it was typed: the broker app's count already held their new shares); a 주식배당 dated after that day adds its shares."""
+    out = run(SD_HELP + """
+    const day = '2018-06-12', rows = [['2018-12-27', 0.1], ['2020-12-29', 0.1], ['2024-12-27', 0.1]];
+    const typed = H.typedRatio(sdDeck(17, []), TS, day, 22, TODAY);          // typed today, no 주식배당 row yet
+    const q = (sd) => H.heldQty(sdDeck(17, sd, { counts: [typed.entry] })).get(TS);
+    const st = (sd) => H.countsState(sdDeck(17, sd, { counts: [typed.entry] })).map((s) => [s.use, s.dart]);
+    out = { r: typed.r, before: q([]), arrived: q(rows), later: q([...rows, ['2026-12-20', 0.1]]), stBefore: st([]), stArrived: st(rows),
+      plain: H.heldQty(sdDeck(17, rows)).get(TS) };
+    """)
+    assert out["r"] == 22 / 17 and out["before"] == 22
+    assert out["arrived"] == 22                                          # not 22 + 2 + 2 + 2
+    assert out["later"] == 24                                            # a 주식배당 after the day it was typed: 22 + floor(22 x 0.1)
+    assert out["stBefore"] == out["stArrived"] == [[True, False]]
+    assert out["plain"] == 20                                            # no typed count: 17 → 18 → 19 → 20 (the event itself not read)
+
 
 
 # ---------------- the screen ----------------

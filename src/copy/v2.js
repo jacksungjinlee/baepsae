@@ -921,8 +921,9 @@ export const C = {
     // 2026-12-16 (Jack, design chat: 12-16 질문 A 의 답): 확인하지 못한 주식 수 변화 전에 산 보유 종목 하나 때문에 점검 전체를 비우지 않고 그 종목만 빼요 —
     // 매일 실행이 다시 묻는 사건 하나뿐일 때만 (spheld.js spWhy "check" · pf.js pfRows check). 그 종목 줄 밑 (포트폴리오 · 홈) · 점검 (report.jsx).
     spOut: "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요.",   // chat (Jack 승인 2026-12-16, 답 A: 그대로)
-    // 2026-12-17 (Jack, design chat 답 5): 매일 실행이 다시 묻지 않는 사건 하나 (held · bheld · out · bout · nofile · odd · manual · 다른 종류주식의
-    // 사람 확인 사건 · 섞인 줄) 뒤에 산 종목도 그 종목만 빼요 (spheld.js spOutWhy "ratio"). 같은 자리 (점검).
+    // 2026-12-17 (Jack, design chat 답 5): 매일 실행이 다시 묻지 않는 사건 하나 (held · bheld · out · bout · nofile · 다른 종류주식의 사람 확인 사건 ·
+    // 섞인 줄) 뒤에 산 종목도 그 종목만 빼요 (spheld.js spOutWhy "ratio"). 같은 자리 (점검). odd · manual 줄은 아니에요: 사람이 비율을 확인해 적은
+    // 줄이라 '바뀐 비율을 확인하지 못해' 가 맞지 않아요 (#244 C 차 리뷰 S1, spheld.js RATIO_KIND).
     spOutNoRatio: "{date}에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은 점검에서 뺐어요.",   // chat (Jack 승인 2026-12-17, 답 5: 그대로)
   },
 

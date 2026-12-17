@@ -3779,7 +3779,7 @@ SW_HOLD = [["000270", "2026-10-05", "wait"], ["000270", "2026-10-20", "bwait"], 
            ["005380", "2026-10-21", "bheld"],                                          # 현대차: 하루, DART 가 읽고 사람에게 넘긴 무상증자 -> spNoRatio
            ["035420", "2026-10-12", "wait"],                                           # NAVER: 하루, 매일 DART 에 다시 묻는 줄 -> spHeld (12-16 답 C)
            ["375500", "2026-10-15", "wait"], ["37550K", "2026-10-15", "odd"],          # DL이앤씨: 하루, 우선주에 분할 · 감자일 수 있는 줄 -> spSpinShort
-           ["051910", "2026-10-23", "odd"]]                                            # LG화학: 하루, 사람이 판정한 줄 -> 줄은 co.spNo · 점검은 spOutNoRatio
+           ["051910", "2026-10-23", "out"]]                                            # LG화학: 하루, DART 가 공시를 찾지 못한 줄 -> 줄은 co.spNo · 점검은 spOutNoRatio
 SW_WANT = {"000270": ("two", "spTwo", None), "000660": ("two", "spTwoShort", None), "005380": ("held", "spNoRatio", "2026-10-21"),
            "375500": ("spin", "spSpinShort", "2026-10-15"), "035420": ("check", "spHeld", "2026-10-12")}
 SW_OUT = "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."   # 2026-12-16 (Jack, 답 A), 그대로
@@ -3808,8 +3808,8 @@ def scene_sp_why(R, files, width, dark=False):
     chk = {"id": "dwhyc", "name": "점검 이유 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": "035420", "nk": by["035420"]["nk"], "cls": "kr"}], "purchases": [],
            "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": "035420", "nk": by["035420"]["nk"], "ccy": "KRW", "qty": 2}]}
-    # 2026-12-17 (Jack, answer 5): LG화학's day is one nothing re-checks (a person-judged 'odd' line), so 점검 leaves out only LG화학, with
-    # his second line
+    # 2026-12-17 (Jack, answer 5): LG화학's day is one nothing re-checks (an 'out' line; #244 round C S1: not an 'odd' or 'manual' one,
+    # whose ratio a person confirmed), so 점검 leaves out only LG화학, with his second line
     rat = {"id": "dwhyr", "name": "점검 비율 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 2}, "strict": "normal"},
            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": "051910", "nk": by["051910"]["nk"], "cls": "kr"}], "purchases": [],
            "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 1}, {"t": "051910", "nk": by["051910"]["nk"], "ccy": "KRW", "qty": 1}]}
@@ -3878,6 +3878,8 @@ def scene_sp_why(R, files, width, dark=False):
         for rid in ("stock", "ind", "fit"):
             assert c.locator(f'[data-ui-v2="pf-rule"][data-rule="{rid}"]').get_attribute("data-state") == "unknown", rid
         assert "100%" not in c.locator('[data-ui-v2="pf-head"]').inner_text()
+        # #244 round C (B1): 재무 경고 is never ✓ while a holding is left out
+        assert c.locator('[data-ui-v2="pf-rule"][data-rule="warn"]').get_attribute("data-state") != "ok"
         # LG화학 (one day nothing re-checks): 점검 leaves out LG화학 only, with Jack's 12-17 line; no weights, the weight rules unknown
         r = deck("dwhyr")
         o = r.locator('[data-ui-v2="pf-head"] [data-ui-v2="sp-out-row"]')
@@ -3887,6 +3889,7 @@ def scene_sp_why(R, files, width, dark=False):
         assert r.locator('[data-pf-holding="051910"] [data-ui-v2="sp-no-dash"]').count() == 1
         for rid in ("stock", "ind", "fit"):
             assert r.locator(f'[data-ui-v2="pf-rule"][data-rule="{rid}"]').get_attribute("data-state") == "unknown", rid
+        assert r.locator('[data-ui-v2="pf-rule"][data-rule="warn"]').get_attribute("data-state") != "ok"
         if R.shots:
             os.makedirs(R.shots, exist_ok=True)
             for k, loc in (("check", c), ("held2", i), ("ratio", r)):

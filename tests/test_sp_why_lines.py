@@ -25,7 +25,8 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None or not os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "esbuild")), reason="node · esbuild 가 없어요")
-MODS = {"S": "src/v2/spheld.js", "H": "src/v2/held.js", "FN": "src/v2/fixnote.jsx", "CP": "src/copy/v2.js", "P": "src/v2/pf.js", "HM": "src/v2/home.js"}
+MODS = {"S": "src/v2/spheld.js", "H": "src/v2/held.js", "FN": "src/v2/fixnote.jsx", "CP": "src/copy/v2.js", "P": "src/v2/pf.js", "HM": "src/v2/home.js",
+        "WK": "src/v2/weekly.jsx"}
 _B = {}
 
 SPEC = {   # Jack, 2026-12-15 (design chat, 12-14 질문 5 · 7 의 답) · 2026-12-16 (답 C), 그대로
@@ -66,7 +67,7 @@ def _cleanup():
 # 시험 종목 (가격 날짜 2026-12-11): 코드 0999x0 은 보통주, 0999x5 는 같은 회사의 다른 종류 (앞 다섯 자리가 같아요).
 # 모두 2023-01-02 에 10주 샀어요 (그 뒤의 모든 날을 넘겨 가졌어요).
 HELP = r"""
-const { S, H, FN, CP, P, HM } = B; const C = CP.C;
+const { S, H, FN, CP, P, HM, WK } = B; const C = CP.C;
 console.warn = () => {}; console.info = () => {}; console.log = () => {};
 const PX = '2026-12-11', TODAY = '2026-12-13';
 const kr = (t, more = {}) => ({ t, nk: '시험' + t, cls: 'kr', ccy: 'KRW', price: 10000, ind: 'semi', d1: 1.0, ...more });
@@ -323,8 +324,8 @@ SP_OUT_NO_RATIO = "{date}에 주식 수가 바뀌었는데 바뀐 비율을 확�
 def test_which_point_line_fits_each_held_over_day():
     """spheld.js spOutWhy: "check" (pfr.spOut) where spWhy is "check"; "ratio" (pfr.spOutNoRatio) for any other single day the share count
     changed on whose ratio is not confirmed; null (neither line is true: no line, 점검 keeps the holding in as before) for two or more
-    days, one event dated on two days, a dq day (the price date, not the event's), reset only (the count did not change), a mark alone, or a
-    kind the list does not know."""
+    days, one event dated on two days, a dq day (the price date, not the event's), reset only (the count did not change), a mark alone, an
+    odd or manual entry (#244 round C S1: a person classified that day and its ratio can be known), or a kind the list does not know."""
     out = run("""
     const T = '099940';
     const ow = (splitsKr, { stock = kr(T), deck = deckOf([T]) } = {}) => {
@@ -343,6 +344,7 @@ def test_which_point_line_fits_each_held_over_day():
       dq: one('dq'), reset: one('reset'), unknown: one('zzz'), blank: one(''),
       two: ow({ hold: [[T, '2025-05-02', 'bheld'], [T, '2026-03-02', 'held']] }),
       twoDates: ow({ hold: [[T, '2026-03-02', 'wait'], [T, '2026-03-05', 'bwait']] }),
+      oddWait: ow({ hold: [[T, '2026-03-02', 'wait'], [T, '2026-03-02', 'odd']] }), manualHeld: ow({ hold: [[T, '2026-03-02', 'held'], [T, '2026-03-02', 'manual']] }),
       waitDq: ow({ hold: [[T, '2026-03-02', 'wait'], [T, '2026-03-02', 'dq']] }),
       resetMix: ow({ hold: [[T, '2026-03-02', 'held'], [T, '2026-03-02', 'reset']] }),
       mark: ow({ hold: [] }, { stock: kr(T, { spNo: '2026-03-02' }) }),
@@ -353,10 +355,11 @@ def test_which_point_line_fits_each_held_over_day():
     """)
     for k in ("wait", "late", "pend", "bwait", "bfail"):
         assert out[k] == {"k": "check", "day": "2026-03-02"}, (k, out[k])
-    for k in ("held", "bheld", "odd", "manual", "out", "bout", "nofile", "mix", "waitReset"):
+    for k in ("held", "bheld", "out", "bout", "nofile", "mix", "waitReset"):
         assert out[k] == {"k": "ratio", "day": "2026-03-02"}, (k, out[k])
     assert out["spin"] == {"k": "ratio", "day": "2026-08-25"}
-    for k in ("dq", "reset", "unknown", "blank", "two", "twoDates", "waitDq", "resetMix", "mark", "unread", "after", "notKr"):
+    for k in ("odd", "manual", "oddWait", "manualHeld",
+              "dq", "reset", "unknown", "blank", "two", "twoDates", "waitDq", "resetMix", "mark", "unread", "after", "notKr"):
         assert out[k] is None, (k, out[k])
 
 
@@ -423,6 +426,75 @@ def test_point_leaves_out_alone_and_never_weighs_the_rest_as_the_whole():
         x = out[k]
         assert x["ok"] is False and all(r[1] is None for r in x["all"]), (k, x)
         assert x["stock"] == x["ind"] == x["fit"] == "unknown" and x["max"] is None, (k, x)
+
+
+# 재무 경고 (corp.json): every check ran and none flagged, or 유동비율 flagged
+WARN_HELP = r"""
+const A = '099910', D = '099930', U = 'AAPL';
+const clean = { fy: 2025, flRan: ['cr', 'icr', 'l3', 'imp'] }, flag = { fy: 2025, flRan: ['cr', 'icr', 'l3', 'imp'], fl: { cr: 80 } };
+const stocks = [kr(A), kr(D), { t: U, nk: '애플', cls: 'us', ccy: 'USD', price: 200, ind: 'tech', d1: 1.0 }];
+const ctxOf = (cos) => ({ state: { ok: true }, byT: new Map(stocks.map((s) => [s.t, s])), coByT: new Map(Object.entries(cos).map(([t, c]) => [t, { t, ...c }])),
+  pxDate: PX, fx: 1400 });
+const imp = (ts) => ({ id: 'i1', name: '가진 종목', kind: 'imported', createdAt: '2024-12-01', settings: { points: {}, strict: 'normal' },
+  holdings: ts.map((t) => ({ t, nk: '시험' + t, cls: t === U ? 'us' : 'kr' })), imported: [],
+  purchases: ts.map((t) => (t === U ? { t, date: '2023-01-02', qty: 1, price: 150, ccy: 'USD', fx: 1300 } : buy(t))) });
+const set = (hold) => S.setNofile({ pxDate: PX, stocks, splitsKr: { v: 2, nofile: [], out: [], hold } }, { quiet: true });
+const warnOf = (st) => { const w = st.rules.find((r) => r.id === 'warn');
+  return { state: w.state, flagged: w.flagged, unknown: w.unknown, usEtfOnly: w.usEtfOnly, kept: st.kept, checked: st.checked,
+    left: (st.left || []).map((x) => x.t) }; };
+"""
+
+
+def test_a_left_out_holding_never_leaves_a_warn_tick_over_the_rest():
+    """#244 round C (B1): while 점검 leaves a holding out, 재무 경고 is never "ok": "broken" when a holding still in it has a flag,
+    otherwise "unknown" (not kept, not checked), whatever the left-out holding's own flag. With nothing left out, main's rule."""
+    out = run(WARN_HELP + """
+    set([]);
+    const base = warnOf(P.pfState(imp([A, D]), ctxOf({ [A]: clean, [D]: clean }), []));
+    const baseFlag = warnOf(P.pfState(imp([A, D]), ctxOf({ [A]: flag, [D]: clean }), []));
+    set([[A, '2026-03-02', 'wait']]);
+    const alone = warnOf(P.pfState(imp([A]), ctxOf({ [A]: clean }), []));
+    const outFlagged = warnOf(P.pfState(imp([A, D]), ctxOf({ [A]: flag, [D]: clean }), []));
+    const outClean = warnOf(P.pfState(imp([A, D]), ctxOf({ [A]: clean, [D]: clean }), []));
+    const restFlagged = warnOf(P.pfState(imp([A, D]), ctxOf({ [A]: clean, [D]: flag }), []));
+    const withUs = warnOf(P.pfState(imp([A, U]), ctxOf({ [A]: clean }), []));
+    set([[A, '2026-03-02', 'wait'], [D, '2026-03-02', 'bheld']]);
+    const both = warnOf(P.pfState(imp([A, D]), ctxOf({ [A]: clean, [D]: clean }), []));
+    out = { base, baseFlag, alone, outFlagged, outClean, restFlagged, withUs, both };
+    """)
+    assert out["base"]["state"] == "ok" and out["base"]["left"] == []                       # nothing left out: main's ✓
+    assert out["baseFlag"]["state"] == "broken" and out["baseFlag"]["flagged"] == ["시험099910"]
+    for k in ("alone", "outFlagged", "outClean", "both"):                                   # never a ✓ over the rest, or over nothing
+        x = out[k]
+        assert x["state"] == "unknown" and x["kept"] == 0 and x["checked"] == 0, (k, x)
+    assert out["alone"]["left"] == ["099910"] and out["both"]["left"] == ["099910", "099930"]
+    assert out["outFlagged"]["flagged"] == [] and out["outFlagged"]["left"] == ["099910"]   # its own flag: 확인하지 못했어요, not counted
+    r = out["restFlagged"]                                                                  # a flag among the rest: broken (true)
+    assert r["state"] == "broken" and r["flagged"] == ["시험099930"] and r["kept"] == 0 and r["checked"] == 1
+    u = out["withUs"]                                                                       # the US line alone would not say why
+    assert u["state"] == "unknown" and u["unknown"] == ["애플"] and u["usEtfOnly"] is False and u["checked"] == 0
+
+
+def test_the_weekly_card_shows_the_left_out_line_under_its_count():
+    """#244 round C (B1): 홈's 이번 주 정리 card says 「내 규칙 {n}개 중 {k}개를 지키고 있어요」; while 점검 leaves a holding out, Jack's line
+    for it sits under that count (SpOutNote, dark), as in 홈's 점검 hero. With every rule unknown there is no count and no line."""
+    out = run(WARN_HELP + """
+    const card = (st) => renderToStaticMarkup(h(WK.WeeklyCard, { block: { deck: imp([A, D]), st }, m: { week: { mon: '2026-12-07', first: '2026-12-07', to: '2026-12-11' }, nv: 'out' },
+      v: { tiles: [], notes: [], mover: null, kospiFlow: null }, many: false, onClose: () => {}, nvSet: 'out' }));
+    set([[A, '2026-03-02', 'wait']]);
+    const left = card(P.pfState(imp([A, D]), ctxOf({ [A]: clean, [D]: flag }), []));
+    const alone = card(P.pfState(imp([A, D]), ctxOf({ [A]: clean, [D]: clean }), []));
+    set([]);
+    const none = card(P.pfState(imp([A, D]), ctxOf({ [A]: clean, [D]: flag }), []));
+    out = { left, alone, none, kept: C.pfr.kept };
+    """)
+    line = "3월 2일에 주식 수가 바뀌었는데 아직 확인하는 중이라 이 종목은 점검에서 뺐어요."
+    kept = out["kept"].replace("{n}", "1").replace("{k}", "0")
+    t = text(out["left"])
+    assert 'data-ui-v2="weekly-kept"' in out["left"] and kept in t
+    assert 'data-ui-v2="sp-out-row"' in out["left"] and 'data-t="099910"' in out["left"] and line in t and t.index(kept) < t.index(line)
+    assert 'data-ui-v2="weekly-kept"' not in out["alone"] and "sp-out" not in out["alone"]       # every rule unknown: no count, no line
+    assert 'data-ui-v2="weekly-kept"' in out["none"] and "sp-out" not in out["none"]             # nothing left out: main's card
 
 
 def test_point_line_names_the_holding_in_the_check_block():

@@ -149,10 +149,14 @@ export function sdivAdds(recs, t, h) {
   const applied = (e) => (sp.get(t) || []).some((s) => s.date === e.date && Math.abs(s.r - (1 + e.x)) <= 1e-9 * Math.max(1, s.r));
   // A share count the user typed (held.js `counts`, a typed entry of sp) stands for its event: a 무상증자 inside it (held.js inCountEvent:
   // from SAME_DAYS days before its date to the later of its `at` and SAME_DAYS days after its date) adds no whole new shares, since the
-  // broker app's count already holds them (the typed ratio does).
+  // broker app's count already holds them (the typed ratio does). A 주식배당 dated on or before the day the count was typed (`at`) adds none
+  // either (#244 round C S2): the broker app's count on `at` already holds its new shares, whether its row was published before the count
+  // was typed (typedRatio then reads it inside the ratio) or after (#263's rows publish after the listing day: read on top, it would count
+  // twice). One dated after `at` adds its shares as usual.
   const typedCovers = (e) => (sp.get(t) || []).some((s) => s.typed && typeof s.at === "string" && DAY.test(s.at)
-    && dayNo(e.date) >= dayNo(s.date) - SAME_DAYS && dayNo(e.date) <= Math.max(dayNo(s.date) + SAME_DAYS, dayNo(s.at)));
-  const list = all.filter((e) => !(e.bonus && (applied(e) || typedCovers(e))));
+    && (e.bonus ? dayNo(e.date) >= dayNo(s.date) - SAME_DAYS && dayNo(e.date) <= Math.max(dayNo(s.date) + SAME_DAYS, dayNo(s.at))
+      : dayNo(e.date) <= dayNo(s.at)));
+  const list = all.filter((e) => !(e.bonus ? applied(e) || typedCovers(e) : typedCovers(e)));
   if (!list.length) return [];
   const recsT = [];
   const add = (l, sign, units) => {
