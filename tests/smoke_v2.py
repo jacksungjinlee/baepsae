@@ -11334,7 +11334,10 @@ def scene_kr_bonus_line(R, files, width=390):
     10-15, a test row) told by its receipt in splitsKr.rows (kind "bonus") shows rec.bonus above the stock's records, word for
     word ("{date} 무상증자로 1주당 0.3주를 …"), never the split line (no "나뉘었어요"); a real split in the same file (삼성전자 2:1
     on 10-20 with a split receipt, and SK하이닉스 ×1.3 on 10-20 whose receipt is a split one) keeps rec.split. 5 shares bought
-    before the 권리락 day read as 6.5 (same won); no page errors, no sideways scroll, no 12px text."""
+    before the 권리락 day read as 6.5 (same won); no page errors, no sideways scroll, no 12px text.
+    Jack, 2026-12-16 evening, answer 1 ("Every 무상증자 counts whole new shares … Where a part of a share was dropped: 「…」"): the 5 shares
+    now get floor(5 × 0.3) = 1 whole new share, so they read 6 (same won), and the 0.5 left out gets rec.bonusPart instead of rec.bonus
+    (data-ui-v2 "rec-bonus-part"); a holding with nothing left out keeps rec.bonus (tests/test_kr_bonus_whole.py)."""
     S = f"kr bonus line {width}"
     data = v196a_files(files)
     d = data["data.json"]
@@ -11360,7 +11363,7 @@ def scene_kr_bonus_line(R, files, width=390):
         at(page, "portfolio")
         page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
         page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
-        sp = page.locator('[data-ui-v2="rec-split"]')
+        sp = page.locator('[data-ui-v2="rec-split"], [data-ui-v2="rec-bonus-part"]')
         got = [sp.nth(i).inner_text() for i in range(sp.count())]
         floor_ok(page, f"기록 시트 {t}")
         no_hscroll(page, width)
@@ -11375,13 +11378,79 @@ def scene_kr_bonus_line(R, files, width=390):
     def check():
         page.locator('[data-holding="005380"]').wait_for(state="visible")
         hy = page.locator('[data-holding="005380"]').inner_text()
-        assert "6.5주" in hy, hy                                                   # 5주 × 1.3 (넣은 돈 130만원 그대로)
+        assert re.search(r"(?<![\d.,])6주", hy) and "6.5주" not in hy, hy        # 5 + floor(5 × 0.3) (넣은 돈 130만원 그대로 · Jack 12-16 저녁 답 1) · 16주 는 아니에요
         got = line("005380")
-        assert got == [fillp(R_["bonus"], date=mdtext("2026-10-15"), x="0.3")], got
+        assert R_["bonusPart"] == ("{date} 전에 갖고 있던 주식은 무상증자로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 "
+                                   "주식 수에는 넣지 않았어요."), R_["bonusPart"]
+        assert got == [fillp(R_["bonusPart"], date=mdtext("2026-10-15"), x="0.3")], got
         assert "나뉘었어요" not in got[0] and "합쳐졌어요" not in got[0]
         assert line("005930") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="2")]
         assert line("000660") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="1.3")]   # 분할 영수증 · 같은 배율이어도 분할 줄
-    R.check(page, S, "무상증자 줄 (영수증 bonus) 은 rec.bonus 그대로 · 분할 줄은 rec.split 그대로 · 5주 → 6.5주", check)
+    R.check(page, S, "무상증자 줄 (영수증 bonus · 몫을 뺐어요) 은 rec.bonusPart 그대로 · 분할 줄은 rec.split 그대로 · 5주 → 6주", check)
+    ctx.close()
+    srv.shutdown()
+
+
+def scene_kr_bonus_after_merge(R, files, width=390):
+    """#269 review round 2 (the 117670 case, test rows only): 15 shares of 현대차 bought 2025-01-02, a 병합 x0.1 on 2025-07-09 (1.5: the part
+    stays, as before) and a 무상증자 x2 on 2026-10-15 told by its bonus receipt (1.5 + floor(1.5) = 2.5 on screen; the store reads its
+    stored split x r: 3, no part). A 0.5 sale dated after the 무상증자 is refused in the 팔았어요 form itself with the 날짜·수량·가격 line
+    (plan.badInput, the quantity marked), never the storage line (store.unavailable) and nothing is saved; the same sale dated on the 병합
+    saves. No page errors, no sideways scroll, no 12px text."""
+    S = f"kr bonus after merge {width}"
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splits"] = [["005380", "2025-07-09", 0.1], ["005380", "2026-10-15", 2]]
+    bonus = {"rule": "bonus", "dx": "2026-10-15", "dl": "2026-10-28", "dr": "2026-10-16", "x": 1, "m": 2, "tau": 0.003333, "px": 2, "shr": 2}
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [["005380", "2026-10-15", 2, "bonus", "20260925000001", "fric", bonus]]}
+    pxd = d["pxDate"]
+    deck = {"id": "dmerge", "name": "배당 생활비 포트폴리오", "createdAt": "2025-01-01", "planFx": 1300,
+            "holdings": [{"t": "005380", "nk": "현대차", "cls": "kr", "target": 1}],
+            "purchases": [{"id": "p1aaaaaa", "t": "005380", "qty": 15, "price": 26000, "date": "2025-01-02", "ccy": "KRW"}]}
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    R_ = C["rec"]
+    stored = lambda: page.evaluate(STORED_JS)
+
+    def check():
+        at(page, "portfolio")
+        page.locator('[data-holding="005380"]').wait_for(state="visible")
+        hy = page.locator('[data-holding="005380"]').inner_text()
+        assert re.search(r"(?<![\d.,])2\.5주", hy), hy
+        page.locator('[data-holding="005380"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        page.locator('[data-ui-v2="rec-actions"] button', has_text=R_["sell"]).click()
+        form = page.locator('[data-ui-v2="rec-form"]')
+        form.wait_for(state="visible")
+        inputs = form.locator("input")
+        inputs.nth(0).fill("0.5")
+        inputs.nth(1).fill("40000")
+        inputs.nth(2).fill("2026-10-20")
+        form.locator("button", has_text=C["plan"]["save"]).click()
+        bad = form.locator('[data-ui-v2="bad-input"]')
+        bad.wait_for(state="visible")
+        assert bad.inner_text() == C["plan"]["badInput"] == "날짜·수량·가격을 다시 확인해 주세요", bad.inner_text()
+        assert inputs.nth(0).get_attribute("aria-invalid") == "true"
+        assert form.locator('[data-ui-v2="store-fail"]').count() == 0 and C["store"]["unavailable"] not in form.inner_text()
+        assert not (stored()["decks"][0].get("sales") or [])
+        floor_ok(page, "무상증자 뒤 몫 판매 (거절)")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-bonus-after-merge-{width}.png"), full_page=True)
+        inputs.nth(2).fill("2025-07-09")
+        form.locator("button", has_text=C["plan"]["save"]).click()
+        page.locator('[data-ui-v2="rec-saved"]').wait_for(state="visible")
+        sales = stored()["decks"][0]["sales"]
+        assert len(sales) == 1 and sales[0]["qty"] == 0.5 and sales[0]["date"] == "2025-07-09", sales
+        assert page.locator('[data-ui-v2="store-fail"]').count() == 0
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        hy = page.locator('[data-holding="005380"]').inner_text()
+        assert re.search(r"(?<![\d.,])2주", hy), hy                    # 1.5 − 0.5 = 1 → x2 = 2
+    R.check(page, S, "병합 뒤 무상증자: 무상증자 뒤 0.5주 판매는 팔았어요에서 '날짜·수량·가격' 줄로 거절 (저장 줄 아님) · 병합 날로 적으면 저장", check)
     ctx.close()
     srv.shutdown()
 
@@ -18566,6 +18635,7 @@ def main():
                    lambda: scene_v196a_split_price(R, files, 390),                                          # v19.6a 리뷰 3차: 분할 사이의 빈 가격
                    lambda: scene_split_round(R, files, 390),                                                # audit 1.1: 1/10,000 주로 안 나뉘는 분할
                    lambda: scene_kr_bonus_line(R, files, 390),                                              # #205 무상증자 기록 줄 (Jack 12-03 답 8)
+                   lambda: scene_kr_bonus_after_merge(R, files, 390),                                       # #269 리뷰 2차: 병합 뒤 무상증자의 몫 판매
                    lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당: 온주 · 기록 줄 (Jack 12-15 답 20)
                    lambda: scene_kr_sdiv_out(R, files, 390),                                                # #256 리뷰 S2: 되돌린 주식배당엔 분할 고침 줄 없음
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),

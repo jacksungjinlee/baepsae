@@ -15,8 +15,8 @@ import { writeStore } from "./store.js";
 import { withRemoval, sellAllQty } from "./edit.js";
 import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
-import { splitsFor, sdivsFor } from "./lots.js";
-import { bonusRows, splitLine, sdivLine } from "./splitline.js";
+import { splitsFor, sdivsFor, bonusFor } from "./lots.js";
+import { bonusRows, splitLine, sdivLine, bonusWholeLine } from "./splitline.js";
 import { spSaleOver } from "./spheld.js";
 import { SpDash } from "./fixnote.jsx";
 import {
@@ -99,7 +99,10 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
   const bonus = useMemo(() => bonusRows(load && load.status === "ok" ? load.data : null), [load]);
   // 12c (Jack, 2026-12-15, answer 20): a 주식배당 is not a split the records are read with (lots.splitsFor never lists one); each one the
   // records of this stock held shares before gets its own line, rec.sdiv (lots.sdivsFor, splitline.sdivLine), among the split lines by date
-  const splitNotes = [...splits.map((s) => [s, splitLine(s, t, bonus, today), "split"]), ...sdivsFor(deck, t).map((e) => [e, sdivLine(e, today), "sdiv"])]
+  // 무상증자 (Jack, 2026-12-16 evening, answer 1): one counted in whole new shares is not a split the records are read with either (lots.bonusFor
+  // lists it instead of splitsFor): rec.bonusPart where a part below one share was left out, else rec.bonus as before, in the same place
+  const splitNotes = [...splits.map((s) => [s, splitLine(s, t, bonus, today), "split"]), ...sdivsFor(deck, t).map((e) => [e, sdivLine(e, today), "sdiv"]),
+    ...bonusFor(deck, t).map((e) => [e, bonusWholeLine(e, today), e.part ? "bonusPart" : "split"])]
     .filter(([, line]) => line).sort((a, b) => (a[0].date < b[0].date ? -1 : a[0].date > b[0].date ? 1 : 0));
   const del = (it) => {
     const r = withoutRecord(store.data, deck.id, it, today);
@@ -127,7 +130,7 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
             stored split out or moved it to the corrected date) */}
         {store.splitFixed && store.splitFixed.has(`${deck.id}|${t}`) && <Note data-ui-v2="rec-split-fixed">{C.rec.splitFixed}</Note>}
         {splitNotes.map(([s, line, kind]) => (
-          <Note key={kind + s.date} data-ui-v2={kind === "sdiv" ? "rec-sdiv" : "rec-split"}>{line}</Note>
+          <Note key={kind + s.date} data-ui-v2={kind === "sdiv" ? "rec-sdiv" : kind === "bonusPart" ? "rec-bonus-part" : "rec-split"}>{line}</Note>
         ))}
         {items.length > 0 && (
           <ul data-ui-v2="rec-list" style={{ listStyle: "none", margin: `${SPACE(3)}px 0 0`, padding: 0 }}>
