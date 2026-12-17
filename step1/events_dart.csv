@@ -1,0 +1,2 @@
+corp_code,stock_code,ep,rcept_no,date,what,fields
+00302078,050540,crDecsn.json,20210908000237,20210908,crDecsn,"{""rcept_no"": ""20210908000237"", ""cr_mth"": ""10:1 무상감자 (1주당 액면금액 500원의 보통주식 10주를 동일 액면금액 보통주식 1주로 무상병합)"", ""cr_rt_ostk"": ""90"", ""bfcr_tisstk_ostk"": ""51,185,593"", ""atcr_tisstk_ostk"": ""5,118,559"", ""cr_std"": ""2021년 10월 07일"", ""crsc_nstklstprd"": ""2021년 11월 08일"", ""crsc_trnmsppd"": ""2021년 10월 06일 ~ 2021년 11월 05일"", ""bddd"": ""2021년 09월 08일""}"
