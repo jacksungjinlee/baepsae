@@ -53,10 +53,12 @@ const bRc = (b) => [b.t, b.date, b.r, 'bonus', '20250528000411', 'dart', { rule:
 const dataB = (sd, bon, other = [], more = {}) => ({ splits: [...sd.map(sdRow), ...bon.map((b) => [b.t, b.date, b.r]), ...other.map((s) => [s.t, s.date, s.r])],
   splitsKr: { rows: [...sd.map(sdRc), ...bon.map(bRc)] }, ...more });
 const v1 = (deck, data) => appView({ v: 2, decks: [deck] }, data, TODAY).decks[0];
+// the split lines records.jsx shows: splitsFor's, less a 무상증자 still read × r on a day the records held no shares (#276 리뷰 S1 의 뒤)
+const shownSplits = (v, t, bonus) => L.splitsFor(v, t).filter((s) => !S.isBonus(bonus, t, s) || L.heldBeforeFor(v, t, s.date));
 // what the sheet lists today (records.jsx): split lines, 주식배당 lines, 무상증자 lines, by date
 const full = (v, t, data) => {
   const bonus = S.bonusRows(data);
-  return [...L.splitsFor(v, t).map((s) => [s.date, S.splitLine(s, t, bonus, TODAY)]), ...L.sdivsFor(v, t).map((e) => [e.date, S.sdivLine(e, TODAY)]),
+  return [...shownSplits(v, t, bonus).map((s) => [s.date, S.splitLine(s, t, bonus, TODAY)]), ...L.sdivsFor(v, t).map((e) => [e.date, S.sdivLine(e, TODAY)]),
     ...L.bonusFor(v, t).map((e) => [e.date, S.bonusWholeLine(e, TODAY)])].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map((x) => x[1]);
 };
 // the compact form as records.jsx builds it, its words, and the full lines it would replace
@@ -65,7 +67,7 @@ const sheet = (v, t, data) => {
   const lines = { splits: L.splitsFor(v, t), sdivs: L.sdivsFor(v, t), bonuses: L.bonusFor(v, t), bonus };
   const w = Cp.compactWhy(v, t, lines);
   return { why: w.why, cp: w.cp, text: Cp.compactText(w.cp, TODAY), full: full(v, t, data), held: (H.heldUnits(v).get(t) || 0) / UNIT,
-           splitLines: lines.splits.map((s) => S.splitLine(s, t, bonus, TODAY)), listed: [...lines.sdivs, ...lines.bonuses].map((e) => e.date).sort() };
+           splitLines: shownSplits(v, t, bonus).map((s) => S.splitLine(s, t, bonus, TODAY)), listed: [...lines.sdivs, ...lines.bonuses].map((e) => e.date).sort() };
 };
 """
 
@@ -227,7 +229,9 @@ def test_a_stock_dividend_taken_back_follows_todays_sheet():
     assert got["aRemoved"] == 1 and got["bKept"] == 1
     assert "2018-12-27" not in a["listed"] and len(a["cp"]["rows"]) == 8 and a["cp"]["k"] == a["held"] - 100
     assert all("2018년 12월 27일" not in r for r in a["text"]["rows"])
-    assert b["listed"] == [d for d, _ in W.CEL_X] + [CEL_BONUS[0]] and b["held"] == 0     # 128 을 다 팔았어요 · 무상증자 날엔 0주
+    # 128 을 다 팔았어요 · 무상증자 날 (2025-06-09) 엔 0주라 그 줄은 없어요 (#276 리뷰 S1 의 뒤 · 2026-12-18: 받지 않은 주식을 받았다고 하던 줄)
+    assert b["listed"] == [d for d, _ in W.CEL_X] and b["held"] == 0
+    assert len(b["full"]) == 8 and not any("무상증자" in x for x in b["full"])
     assert b["cp"] is None and b["why"] == "unheld" and b["text"] is None                 # '+0주' 줄은 맞지 않아요 → 오늘의 줄 그대로 (#276 리뷰 S1)
     assert sorted(r["date"] for r in a["cp"]["rows"]) == a["listed"]                      # 오늘의 줄과 같은 사건들
 

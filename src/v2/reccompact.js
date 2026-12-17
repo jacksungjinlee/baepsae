@@ -7,11 +7,15 @@
 // Display only: which events the sheet lists is what it listed before (lots.js sdivsFor · bonusFor · splitsFor, records.jsx), and each
 // row's +n is the whole new shares that event gave the portfolio's own records, from the reader the share count itself uses (sdiv.js
 // sdivAdds with held.js's readers, as lots.js and held.js call it). Nothing here changes a count, a record or what is stored.
+// Since #276 review S1's follow-up, the sheet lists no 무상증자 line for a day the records held no shares (lots.js bonusFor, as sdivsFor
+// already did for 주식배당); compactWhy still reads those days (lots.js bonusUnheldFor), so such a holding keeps falling back to the full
+// lines ("unheld" below), now without the untrue line: building the compact form from the remaining rows is a separate decision.
 // Pure, no React and no Korean (the words are in src/copy/v2.js). Unit tests: tests/test_v2_record_compact.py (through Node).
 import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf, unitEvents, VIEW_SPLITS } from "./held.js";
 import { sdivAdds, VIEW_SDIVS } from "./sdiv.js";
 import { isBonus, sdivText } from "./splitline.js";
 import { C, fill, nf, recDate } from "./format.js";
+import { bonusUnheldFor } from "./lots.js";
 
 const H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
 
@@ -27,14 +31,17 @@ function historySets(deck, t) {
 }
 
 // The compact form of stock t's 주식배당 and 무상증자 lines in this portfolio, or null for today's full lines.
-// lines: what the sheet lists today: { splits: lots.splitsFor, sdivs: lots.sdivsFor, bonuses: lots.bonusFor, bonus: splitline.bonusRows(data) }.
+// lines: what the sheet lists today: { splits: lots.splitsFor, sdivs: lots.sdivsFor, bonuses: lots.bonusFor, bonus: splitline.bonusRows(data) }
+// (splits as splitsFor lists them, before records.jsx leaves out a 무상증자 still read × r that the records held no shares on). The 무상증자 the
+// records held no shares on (lots.bonusUnheldFor, which the sheet does not list) are read here too, for "unheld".
 // -> null | { kind: "both" | "sdiv" | "bonus" (only kinds whose rows added a whole share), k, rows: [{ date, bonus, x, n }] (oldest first), part, why: null }
 // Two or more such lines, and only where every part of the compact form is true; otherwise today's full lines stay (null) and, where the
 // stock did have two or more lines, the reason goes to the console (compactWhy says which):
 //   xr       a 무상증자 the portfolio still reads × r (sdiv.js bonusSplits' exception: its line is rec.bonus through splitLine): it adds
 //            no whole shares, so no "+{n}주" row would be true
-//   unheld   one of the listed days found no shares in the portfolio's records (sold out before it and bought back later): its row would read
-//            "+0주" with the cash line under it as a false reason, and the head would name a kind that added nothing
+//   unheld   one of the listed days, or a 무상증자 day the records held no shares on (lots.bonusUnheldFor: the sheet lists no line for it),
+//            found no shares in the portfolio's records (sold out before it and bought back later): its row would read "+0주" with the cash
+//            line under it as a false reason, and the head would name a kind that added nothing
 //   history  a history entry of the stock (taken out of the portfolio) held shares before one of the days: the full line says so, the
 //            rows count only the portfolio's own records
 //   split    a 분할 or 병합 dated after the first event: the rows' shares are on an older share basis than the count's, so {k} would not
@@ -44,7 +51,8 @@ function historySets(deck, t) {
 export function compactWhy(deck, t, lines) {
   const { splits = [], sdivs = [], bonuses = [], bonus = [] } = lines || {};
   const xr = splits.filter((s) => isBonus(bonus, t, s));
-  const listed = [...sdivs.map((e) => ({ date: e.date, x: e.x, bonus: false })), ...bonuses.map((e) => ({ date: e.date, x: e.x, bonus: true }))]
+  const unheld = deck && typeof t === "string" ? bonusUnheldFor(deck, t).filter((e) => !bonuses.some((b) => b.date === e.date)) : [];
+  const listed = [...sdivs.map((e) => ({ date: e.date, x: e.x, bonus: false })), ...[...bonuses, ...unheld].map((e) => ({ date: e.date, x: e.x, bonus: true }))]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.bonus ? 1 : 0) - (b.bonus ? 1 : 0)));
   if (!deck || typeof t !== "string" || listed.length + xr.length < 2) return { cp: null, why: null };
   if (xr.length) return { cp: null, why: "xr" };

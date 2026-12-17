@@ -19044,6 +19044,73 @@ def scene_rec_compact(R, files, width, dark=False):
     srv.shutdown()
 
 
+# ── 기록 시트: 주식이 없던 날의 무상증자 줄은 없어요 (#276 리뷰 S1 의 뒤 · src/v2/lots.js bonusFor · heldBeforeFor · records.jsx) ──
+def scene_rec_unheld(R, files, width, dark=False):
+    """다 팔고 다시 산 종목의 기록 시트는 기록에 0주였던 날의 무상증자 줄을 보여 주지 않아요 (받지 않은 주식을 받았다고 하던 줄 · 새 문구 없음).
+    SK하이닉스 (시험용 무상증자 ×1.1 셋: 2018-06-01 · 2020-06-01 · 2022-06-01 · 100주 2017-03-02 → 110 → 2019-03-04 에 110주 다 팔기 → 2021-03-02 에 40주 →
+    44주): 2018 · 2022 의 rec.bonus 줄만, 2020 줄 없음, 짧은 꼴 없음. NAVER (× r 로 읽는 무상증자, #269 의 예외: 10주 → 2023-08-02 ×1.05 → 2023-09-01 에
+    10.5주 판 옛 기록 → 시험용 2024-08-01 ×1.1 (0주) → 2024-09-02 에 10주): 2023 줄만. 두 포트폴리오 모두 2.0 이 기록과 함께 저장한 분할 (deck.splits) 이
+    있어요. 12px 이상 · 가로 스크롤 없음 · 페이지 오류 없음."""
+    S = f"기록 시트 0주 날 무상증자 {width}{' 어두운' if dark else ''}"
+    R_ = C["rec"]
+    data = v196a_files(files)
+    d = data["data.json"]
+    bon = [("000660", "2018-06-01", 1.1), ("000660", "2020-06-01", 1.1), ("000660", "2022-06-01", 1.1),
+           ("035420", "2023-08-02", 1.05), ("035420", "2024-08-01", 1.1)]
+    d["splits"] = [[t, day, r] for t, day, r in bon]
+    brc = lambda t, day, r: [t, day, r, "bonus", "20250528000411", "dart", {"rule": "bonus", "dx": day, "x": round(r - 1, 12)}]  # noqa: E731
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [brc(*e) for e in bon]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    krw = lambda i, t, q, px, day: {"id": i, "t": t, "qty": q, "price": px, "date": day, "ccy": "KRW"}  # noqa: E731
+    deck = {"id": "dunheld", "name": "내 포트폴리오", "createdAt": "2016-01-04", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 0.5, "rules": band(0.5)} for t, nk in (("000660", "SK하이닉스"), ("035420", "NAVER"))],
+            "purchases": [krw("p1unheld", "000660", 100, 50000, "2017-03-02"), krw("p2unheld", "000660", 40, 90000, "2021-03-02"),
+                          krw("p3unheld", "035420", 10, 200000, "2023-01-02"), krw("p4unheld", "035420", 10, 180000, "2024-09-02")],
+            "sales": [krw("s1unheld", "000660", 110, 70000, "2019-03-04"), krw("s2unheld", "035420", 10.5, 210000, "2023-09-01")],
+            "splits": [{"t": t, "date": day, "r": r} for t, day, r in bon]}
+    theme = f" localStorage.setItem('{THEME_KEY}', '{'dark' if dark else 'light'}');"
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');" + theme +
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio",
+                                  device={"viewport": {"width": width, "height": 780}, "device_scale_factor": 2, "color_scheme": "dark" if dark else "light"})
+    ymd = lambda iso: fillp(C["app"]["ymd"], y=iso[:4], m=int(iso[5:7]), d=int(iso[8:10]))  # noqa: E731
+    old = lambda iso, x: fillp(R_["bonus"], date=ymd(iso), x=x)  # noqa: E731
+
+    def sheet(t):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sh = page.locator('[data-ui-v2="rec-sheet"]')
+        q = '[data-ui-v2="rec-sdiv"], [data-ui-v2="rec-bonus-part"], [data-ui-v2="rec-split"]'
+        got = {"full": [(sh.locator(q).nth(i).get_attribute("data-ui-v2"), sh.locator(q).nth(i).inner_text()) for i in range(sh.locator(q).count())],
+               "n": sh.locator('[data-ui-v2="rec-compact"]').count(), "text": sh.inner_text()}
+        floor_ok(page, f"기록 시트 {t}")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.locator('[data-ui="bottom-sheet"]').first.screenshot(path=os.path.join(R.shots, f"rec-unheld-{t}-{width}{'-dark' if dark else ''}.png"))
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        return got
+
+    def check():
+        page.locator('[data-holding="000660"]').wait_for(state="visible")
+        assert re.search(r"(?<![\d.,])44주", page.locator('[data-holding="000660"]').inner_text())
+        assert re.search(r"(?<![\d.,])10주", page.locator('[data-holding="035420"]').inner_text())
+        sk = sheet("000660")
+        assert sk["full"] == [("rec-split", old("2018-06-01", "0.1")), ("rec-split", old("2022-06-01", "0.1"))], sk["full"]
+        assert sk["n"] == 0 and ymd("2020-06-01") not in sk["text"], sk["text"]
+        nv = sheet("035420")
+        assert nv["full"] == [("rec-split", old("2023-08-02", "0.05"))], nv["full"]
+        assert nv["n"] == 0 and ymd("2024-08-01") not in nv["text"], nv["text"]
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "다 팔았다 다시 산 종목: 0주였던 날의 무상증자 줄 없음 (SK하이닉스 2018 · 2022 줄만 · 44주 · × r 로 읽는 NAVER 는 2023 줄만 · 10주)", check)
+    ctx.close()
+    srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -19282,7 +19349,8 @@ def main():
                    lambda: scene_payout_nio(R, files, 390), lambda: scene_payout_nio(R, files, 390, dark=True),   # 배당성향 비움 (Jack 12-17)
                    lambda: scene_us_yno(R, files, 390), lambda: scene_us_yno(R, files, 390, dark=True),   # 야후 빈 칸 (Jack 12-17, 6)
                    lambda: scene_rec_compact(R, files, 390), lambda: scene_rec_compact(R, files, 390, dark=True),   # 기록 시트 짧은 줄 (Jack 12-17)
-                   lambda: scene_rec_compact(R, files, 320)):
+                   lambda: scene_rec_compact(R, files, 320),
+                   lambda: scene_rec_unheld(R, files, 390), lambda: scene_rec_unheld(R, files, 320)):   # 0주 날의 무상증자 줄 없음 (#276 리뷰 S1 의 뒤)
             try:
                 fn()
             except Exception as e:
