@@ -726,6 +726,39 @@ export function smallGroupOf(stocks, s) {
   }
   return m.get(key);
 }
+// Design chat item 2 (Jack, 2026-12-17: APP · OMC · TTD · NTES · TTWO · DOW): a US company whose own fine industry group (the group the
+// table first gave it, before merging up: 미디어·광고 media · 게임 game · 화학 chem) has fewer than 5 US companies, while the wider group it
+// merged into was dropped although a group under it was kept (so co.fit.indFew / co.map.few would not be true: #266 review B1). The daily
+// run marks it (data.json indFine = that fine group's id, fetch_data.assign_industries; computed every run, so a company whose group later
+// reaches 5 loses it). -> the US listings carrying the same mark, when the data agrees with it: a US company with no group of its own,
+// no indSmall, no US listing keeps that fine group as its own, and fewer than GROUP_MIN listings carry the mark. Else null (no line; a
+// console warning when the data contradicts it). Never a 우선주, never a Korean company (the lines say "미국 회사"), never by ticker.
+const fineMemo = new WeakMap();
+export function fineGroupOf(stocks, s) {
+  if (!s || s.cls !== "us" || hasGroup(s) || isPreferred(s) || s.indSmall != null || !Array.isArray(stocks)) return null;
+  const g = s.indFine;
+  if (typeof g !== "string" || !hasGroup({ ind: g })) return null;
+  let m = fineMemo.get(stocks);
+  if (!m) { m = new Map(); fineMemo.set(stocks, m); }
+  if (!m.has(g)) {
+    const kept = stocks.some((x) => x && x.cls === "us" && hasGroup(x) && x.ind === g);
+    const list = universe(stocks, "us").filter((x) => !hasGroup(x) && x.indFine === g);
+    const bad = kept || list.length >= GROUP_MIN;
+    if (bad) {
+      console.warn(`[v2] ${s.t}: data.json indFine ${JSON.stringify(g)} is not read: `
+        + (kept ? "a US listing still has that group as its own" : `${list.length} listings carry it (${GROUP_MIN} or more)`)
+        + "; no fine-group line for its companies");
+    }
+    m.set(g, bad ? null : list);
+  }
+  return m.get(g);
+}
+// The map line (co.map.fine) for such a company: its own ROE and a PBR above 0 (else the map is missing for lack of its own numbers,
+// as before: no line). It has no group, so no map can be drawn for it.
+export function roePbrMapFine(s, fine) {
+  if (!s || !Array.isArray(fine) || hasGroup(s) || isPreferred(s)) return false;
+  return num(s.roe) != null && num(s.pbr) > 0;
+}
 // The map line (co.map.few) for such a company: the same test as roePbrMapFew, on its dropped group (smallGroupOf's list): its own ROE
 // and a PBR above 0, and fewer than VALUE_MIN other listings of that group with both. Always true then (the group has fewer than
 // GROUP_MIN listings), never without the company's own numbers.

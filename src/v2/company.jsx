@@ -26,7 +26,7 @@ import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
-  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf } from "./company.js";
+  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf, fineGroupOf } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
 import { limitPct } from "./pfview.jsx";
@@ -621,6 +621,7 @@ function Fit({ load, s, store, wide }) {
   const mk = useMemo(() => cardRanks(s, load.data.stocks, "market"), [load, s]);
   const ind = useMemo(() => cardRanks(s, load.data.stocks, "ind"), [load, s]);
   const small = useMemo(() => smallGroupOf(load.data.stocks, s), [load, s]);   // a group the daily run dropped for size (data.json indSmall)
+  const fine = useMemo(() => fineGroupOf(load.data.stocks, s), [load, s]);    // a US fine group under 5 companies (data.json indFine)
   const page = useMemo(() => pageSaidRows(load, s), [load, s]);   // the rows 요약's tiles already explain (the card's dash line)
   if (!F.title || !mk.rows.length) return null;
   const byId = (res) => new Map(res.rows.map((r) => [r.id, r]));
@@ -671,6 +672,10 @@ function Fit({ load, s, store, wide }) {
               market are in it (Jack's 12-16 answers, H: company.js smallGroupOf, data.json indSmall); never for a company with no
               industry at all (no mark: FISV) */}
           {ind.few && !hasGroup(s) && small && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}
+          {/* design chat item 2 (Jack, 2026-12-17): a US company whose own fine industry group has fewer than 5 US companies, while the
+              wider group it would merge into was dropped although a group under it was kept (company.js fineGroupOf, data.json indFine):
+              his line, in the same place; never with the line above (indSmall), never for a company with no mark */}
+          {ind.few && !hasGroup(s) && !small && fine && !pref && F.indFine && <Note data-ui-v2="co-fit-ind-fine" style={{ marginTop: 0 }}>{F.indFine}</Note>}
           <div style={{ marginTop: SPACE(2) }}>{RANK_CARDS.map((id) => <RankRow key={id} id={id} r={cm.get(id)} mine={mine.picked && mine.ids.includes(id)} basis />)}</div>
           {pref && <PrefFitNote s={s} />}
           <SmallFitNote s={s} co={co} rows={cur.rows} />

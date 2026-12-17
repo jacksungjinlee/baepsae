@@ -476,6 +476,9 @@ export const C = {
       // dash 는 say-why 35 의 점검 표(report.jsx DashNote)에도 같은 규칙으로 써요: Jack 의 표에서 23 · 35 · 52 는 한 줄이에요.
       dash: "자료가 없는 칸은 –로 표시했어요.",     // chat (2026-12-13)
       indFew: "같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지 않았어요.",     // chat (2026-12-13)
+      // 디자인 채팅 2 (Jack, 2026-12-17: APP · OMC · TTD · NTES · TTWO · DOW): 자기 세부 업종의 미국 회사가 5곳이 안 되는데, 위 갈래에는 다른
+      // 그룹이 남아 있어 indFew 가 사실이 아닌 미국 회사 (data.json indFine, company.js fineGroupOf): 시트의 '업종 안에서' 고르기 자리에
+      indFine: "세부 업종이 같은 미국 회사가 5곳이 안 돼 업종 안 순위는 매기지 않았어요.",     // chat (Jack, 2026-12-17, design chat item 2)
     },
     hold: {
       weight: "{name}의 {pct}",   // chat (2026-11-05: PR #36 「새 문구」 그대로) — 가진 종목일 때: 포트폴리오 이름과 지금 비중
@@ -547,6 +550,8 @@ export const C = {
         similar: "업종과 비슷한 값에 거래되고 있어요", // chat (2026-11-05: PR #36 「새 문구」 그대로)
         few: "업종과 비교할 자료가 부족해요",    // chat (2026-11-05: PR #36 「새 문구」 그대로)
       },
+      // 디자인 채팅 2 (Jack, 2026-12-17): indFine 회사 (company.js fineGroupOf) 의 가치 탭, '업종과 비교할 자료가 부족해요' 밑에
+      fine: "세부 업종이 같은 미국 회사가 5곳이 안 돼 업종과 비교하지 않았어요.",     // chat (Jack, 2026-12-17, design chat item 2)
       sub: {
         cheap: "싸다는 뜻일 수도, 시장이 의심한다는 뜻일 수도 있어요.",  // chat (2026-11-05: PR #36 「새 문구」 그대로)
         dear: "비싸다는 뜻일 수도, 시장이 더 큰 성장을 기대한다는 뜻일 수도 있어요.",   // chat (2026-11-05: PR #36 「새 문구」 그대로)
@@ -644,6 +649,8 @@ export const C = {
       // 12-16 (Jack, answer H): 같은 업종에서 ROE 와 PBR 이 다 있는 다른 회사 중 ROE 가 ±100% 밖인 곳이 꼭 한 곳이고, 그 한 곳까지 범위
       // 안이었으면 5곳이 되어 지도를 그렸을 때 (company.js roePbrMapOneFar). 두 곳 이상이면 '한 곳'이 맞지 않아 줄 없음, 예전처럼
       oneFar: "같은 업종에 숫자 차이가 너무 큰 회사가 한 곳 있어 이 지도는 그리지 않았어요.",     // chat (Jack, 2026-12-16, answer H)
+      // 디자인 채팅 2 (Jack, 2026-12-17): indFine 회사 (company.js fineGroupOf), 자기 ROE 와 PBR 이 있을 때 지도 카드 자리에 제목과 함께
+      fine: "세부 업종이 같은 미국 회사가 5곳이 안 돼 지도를 그리지 않았어요.",     // chat (Jack, 2026-12-17, design chat item 2)
     },
     calc: {
       title: "직접 계산해 보기",    // chat (2026-11-05: PR #36 「새 문구」 그대로)
