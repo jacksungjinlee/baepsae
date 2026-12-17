@@ -12,7 +12,7 @@ os.environ.update({"BR02S1_CACHE": f"{T}/cache", "BR02_COUNT": f"{T}/calls.json"
                    "BR02S1_READ_DIRS": "", "BR02S1_OUT": f"{T}/out", "DART_API_KEY": KEY, "BR02_GAP": "0"})
 os.makedirs(f"{T}/out")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import dart1, pull, s1lib as L          # noqa: E402
+import dart1, pull, s1lib as L, delist_classes as DC          # noqa: E402
 
 SRC = sys.argv[1]
 KST = dart1.KST
@@ -111,6 +111,31 @@ U = {"00000001": {"stock": "000001", "name": "A", "dates": ["2017-04-03", "2018-
      "00000003": {"stock": "000003", "name": "C", "dates": ["2017-04-03", "2018-04-02"], "delisted_on": None,
                   "listed_today": "Y", "repo_events": True}}
 L.load_universe = lambda: {k: dict(v) for k, v in U.items()}
+
+
+def drow(corp, reason, d="2020-06-30"):
+    return {"stock_code": "1" + corp[-5:], "corp_code": corp, "name": "X" + corp[-2:], "delisted_on": d,
+            "krx_reason": reason, "step0_group": "", "market_basis": "krx_delisting", "dates": ["2017-04-03"]}
+
+
+DROWS = [drow("00000011", "피흡수합병"), drow("00000012", "해산 사유 발생"), drow("00000013", "해산 사유 발생"),
+         drow("00000014", "해산 사유 발생", "2020-02-29"), drow("00000015", "상장폐지 신청('20.05.01)"),
+         drow("00000016", "신청에 의한 상장폐지"), drow("00000017", "상장폐지 신청('20.05.02)"),
+         drow("00000018", "감사의견 거절(감사범위 제한)"), drow("00000019", ""), drow("00000020", "해산사유 발생(파산선고)"),
+         drow("00000021", "지주회사(최대주주등)의 완전자회사화 등")]
+DC.load_delisted = lambda: [dict(r) for r in DROWS]
+DEXPECT = {"00000011": ("merged_or_taken_over", "R1"), "00000012": ("merged_or_taken_over", "R4"),
+           "00000013": ("merged_or_taken_over", "R4"), "00000014": ("failed", "R4"),
+           "00000015": ("merged_or_taken_over", "R5"), "00000016": ("merged_or_taken_over", "R5"),
+           "00000017": ("failed", "R5"), "00000018": ("failed", "R6"), "00000019": ("failed", "R7"),
+           "00000020": ("failed", "R3"), "00000021": ("merged_or_taken_over", "R2")}
+
+
+def jb(o):
+    return 200, json.dumps(o, ensure_ascii=False).encode()
+
+
+NODATA = jb({"status": "013", "message": "조회된 데이타가 없습니다."})
 L.list_windows = lambda: [("W1", "W1e"), ("W2", "W2e")]
 
 ok = []
@@ -152,6 +177,19 @@ m.script[("fnlttSinglAcntAll.json", "00000003", "2017", "CFS")] = [(200, json.du
 m.script[("fnlttSinglAcntAll.json", "00000003", "2015", "CFS")] = [
     ConnectionError(f"HTTPSConnectionPool: Max retries exceeded with url: /api/x.json?crtfc_key={KEY}&corp_code=3"),
     (500, b"<html>Internal error</html>")]
+m.script[("cmpMgDecsn.json", "00000012", None, None)] = [jb({"status": "000", "list": [
+    {"rcept_no": "20200301000100", "corp_code": "00000012", "mg_mth": "흡수합병", "mgptncmp_cmpnm": "존속회사"}]})]
+m.script[("dsRsOcr.json", "00000013", None, None)] = [jb({"status": "000", "list": [
+    {"rcept_no": "20200302000101", "corp_code": "00000013", "ds_rs": "회사의 합병", "ds_rsd": "2020-06-01"}]})]
+m.script[("dsRsOcr.json", "00000014", None, None)] = [jb({"status": "000", "list": [
+    {"rcept_no": "20200102000102", "corp_code": "00000014", "ds_rs": "주주총회 해산 결의", "ds_rsd": "2020-01-01"}]})]
+m.script[("list.json", "00000015", None, None)] = [jb({"status": "000", "total_page": 1, "list": [
+    {"rcept_no": "20200105000103", "rcept_dt": "20200105", "report_nm": "공개매수신고서", "flr_nm": "인수회사"}]})]
+m.script[("list.json", "00000016", None, None)] = [
+    NODATA,
+    jb({"status": "000", "total_page": 2, "list": [{"rcept_no": "1", "report_nm": "주식등의대량보유상황보고서(일반)"}]}),
+    jb({"status": "000", "total_page": 2, "list": [{"rcept_no": "20200106000104", "rcept_dt": "20200106",
+                                                     "report_nm": "[기재정정]공개매수신고서", "flr_nm": "대주주"}]})]
 why, c, out = run(clk, m, wait=True, max_calls=5)
 logs.append(out)
 check(clk.t.time() >= dt.time(15, 30), f"waited for the window (clock {clk.t:%H:%M})")
@@ -184,6 +222,22 @@ check(all(k in hdr for k in ("served_rcept_no", "served_dt", "served_kind", "fir
                              "nci_pl", "ni", "eps")), "fin.csv keeps the served version, its date and the values")
 
 check("parse" in out and "AttributeError" in comp, "an unreadable reply is logged loudly and kept with the company")
+import csv as _csv                                                     # noqa: E402
+dcl = {r["corp_code"]: r for r in _csv.DictReader(open(f"{T}/out/delisting_classes.csv", encoding="utf-8"))}
+check(all((dcl[k]["class"], dcl[k]["rule"]) == v for k, v in DEXPECT.items()) and len(dcl) == len(DEXPECT),
+      "delisting classes: every rule gives the expected class "
+      + str({k: (dcl[k]["class"], dcl[k]["rule"]) for k in dcl if (dcl[k]["class"], dcl[k]["rule"]) != DEXPECT.get(k)}))
+check("20200301000100" in dcl["00000012"]["evidence"] and "20200302000101" in dcl["00000013"]["evidence"]
+      and "20200106000104" in dcl["00000016"]["evidence"] and dcl["00000014"]["source"].startswith("no known reason"),
+      "delisting classes keep the DART receipt number as evidence; no merger filing -> failed (no known reason)")
+dl = list(_csv.DictReader(open(f"{T}/out/delisting_dart.csv", encoding="utf-8")))
+check(len(dl) == 13 and sum(1 for s_ in m.seen if s_[0] in ("cmpMgDecsn.json", "cmpDvmgDecsn.json", "dsRsOcr.json")
+                            or (s_[0] == "list.json" and s_[1].get("corp_code"))) == 13,
+      f"delisting lookups: 13 logged, 13 requested ({len(dl)})")
+check(all(json.loads(x["params"])["bgn_de"] <= x_ for x, x_ in [(x, json.loads(x["params"])["end_de"]) for x in dl])
+      and json.loads(dl[0]["params"])["end_de"] == "20200630", "lookups end on the delisting date")
+md = open(f"{T}/out/delisting_classes.md", encoding="utf-8").read()
+check("no reason for a payout is known: **3**" in md and "R7" in md, "delisting_classes.md counts unknown -> failed (3)")
 check(len(fin) - 1 == 3 * (3 + 2 + 2), f"fin rows: 3 columns x 7 readable reports ({len(fin) - 1})")
 
 # 3. a third start costs nothing; --reextract reads the cache again without a call
@@ -238,6 +292,16 @@ for p in glob.glob(f"{T}/**/*", recursive=True):
         blob += open(p, "rb").read().decode("utf-8", "replace")
 check(KEY not in blob, "the key is in no log, counter, cache or output file")
 check("crtfc_key=" + KEY[:6] not in blob, "no crtfc_key value stored")
+
+# 7b. a delisting lookup without a final answer: logged loudly, nothing written, the pull goes on
+_orig = DC.classify
+DC.classify = lambda rows, get: (_ for _ in ()).throw(RuntimeError("cmpMgDecsn.json 00000012: status 100"))
+P_ = pull.Puller(dart1.Dart(transport=m, now=clk.now, sleep=clk.sleep), git=False)
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    r_ = P_.phase_delist()
+check(r_ is False and "NOT written" in buf.getvalue(), "a failed delisting lookup is logged and does not stop the pull")
+DC.classify = _orig
 
 # 8. wait guard after 23:30 does nothing
 clk.t = dt.datetime(2026, 12, 20, 23, 40, tzinfo=KST)

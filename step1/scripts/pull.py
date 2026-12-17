@@ -4,6 +4,8 @@
 
 Phases, in order, each resumable from the cache (a re-run makes no call for anything already answered):
   L  the all-company 사업보고서 list (receipt dates of every version) -> step1/reports.csv, then the plan -> step1/plan.csv
+  D  the delisting classes (failed / merged or taken over; spec change of 2026-12-17) -> step1/delisting_classes.*,
+     step1/delisting_dart.csv (see delist_classes.py; DART only for 21 companies whose KRX reason needs it)
   M  company by company, in a fixed random order (seed in s1lib.SEED): alotMatter for each latest report, then per report
      from FY2015: fnlttSinglAcntAll CFS (OFS when CFS has no data) and stockTotqySttus; for companies delisted since,
      the share-count decisions and exchange-filing titles. A company is "done" when every task has a final answer.
@@ -94,6 +96,27 @@ class Puller:
                 rows += L.parse_list_items(j.get("list"))
                 page += 1
         return rows, missing
+
+    # ---- phase D: delisting classes (spec change of 2026-12-17) ---------------------------------------------------
+    def phase_delist(self):
+        """Classify the companies that left the market (DART lookups only for KRX reasons that need them). Writes the
+        three delisting files only when every lookup has a final answer. A Stop (window, cap, over-limit) propagates;
+        any other failure is logged loudly and the pull goes on without the classification."""
+        import delist_classes as DC
+        try:
+            rows = DC.load_delisted()
+            out, lg = DC.classify(rows, self.get)
+        except Stop:
+            raise
+        except Exception as e:
+            log(f"!! delisting classes NOT written: {type(e).__name__}: {clean(str(e))[:300]}")
+            self.stats["delist_failed"] += 1
+            return False
+        DC.write_all(OUT, out, lg, write_csv)
+        n = collections.Counter((r["class"], r["source"]) for r in out)
+        log(f"delisting classes: {len(out)} companies · lookups {len(lg)} "
+            f"(new calls {sum(1 for x in lg if x['how'] == 'call')}) · {dict(n)}")
+        return True
 
     # ---- one company -----------------------------------------------------------------------------------------------
     def company(self, corp, info, plan, idx):
@@ -232,7 +255,9 @@ class Puller:
     def commit(self, msg):
         files = ["step0/calls.csv"] + [f"step1/{f}" for f in ("reports.csv", "plan.csv", "fin.csv", "div.csv",
                                                             "shares.csv", "events_dart.csv", "events_repo.csv",
-                                                            "repo_codes.txt", "tasks.csv", "companies.csv")]
+                                                            "repo_codes.txt", "tasks.csv", "companies.csv",
+                                                            "delisting_classes.md", "delisting_classes.csv",
+                                                            "delisting_dart.csv")]
         files = [f for f in files if os.path.exists(os.path.join(L.BRANCH, f))]
         if not self.git:
             return
@@ -315,6 +340,10 @@ def run(client, git=True, max_calls=None, estimate=False, wait=False, sleep=time
             return estimate_calls(client, U, plans, order), P
         P.commit("Test 02 step 1: the annual-report list (all versions, receipt dates) and the pull plan")
         P.at_commit = client.made
+        if P.phase_delist():
+            P.commit("Test 02 step 1: how each company that left the market is classified (failed or merged / taken "
+                     "over), before any outcome")
+            P.at_commit = client.made
         if probe_xbrl:
             P.probe_xbrl(U, idx, probe_xbrl)
         n_done = 0
