@@ -26,7 +26,7 @@ import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
-  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView } from "./company.js";
+  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
 import { limitPct } from "./pfview.jsx";
@@ -615,6 +615,7 @@ function Fit({ load, s, store, wide }) {
   const mine = useMemo(() => myCards(store.data.decks), [store.data.decks]);
   const mk = useMemo(() => cardRanks(s, load.data.stocks, "market"), [load, s]);
   const ind = useMemo(() => cardRanks(s, load.data.stocks, "ind"), [load, s]);
+  const small = useMemo(() => smallGroupOf(load.data.stocks, s), [load, s]);   // a group the daily run dropped for size (data.json indSmall)
   const page = useMemo(() => pageSaidRows(load, s), [load, s]);   // the rows 요약's tiles already explain (the card's dash line)
   if (!F.title || !mk.rows.length) return null;
   const byId = (res) => new Map(res.rows.map((r) => [r.id, r]));
@@ -661,6 +662,10 @@ function Fit({ load, s, store, wide }) {
           {/* say-why 48 (Jack, 2026-12-13): no 업종 안에서 switch because the industry group has fewer than 5 companies: why, in its place
               (not for a stock with no industry group at all, where the line would not be true) */}
           {ind.few && hasGroup(s) && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}
+          {/* the same line, in the same place, for a company whose group the daily run dropped because fewer than 5 companies of its
+              market are in it (Jack's 12-16 answers, H: company.js smallGroupOf, data.json indSmall); never for a company with no
+              industry at all (no mark: FISV) */}
+          {ind.few && !hasGroup(s) && small && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}
           <div style={{ marginTop: SPACE(2) }}>{RANK_CARDS.map((id) => <RankRow key={id} id={id} r={cm.get(id)} mine={mine.picked && mine.ids.includes(id)} basis />)}</div>
           {pref && <PrefFitNote s={s} />}
           <SmallFitNote s={s} co={co} rows={cur.rows} />

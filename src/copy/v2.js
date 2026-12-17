@@ -622,6 +622,9 @@ export const C = {
       // say-why 46 (Jack, 2026-12-15, answer 9b): 이 회사는 ROE 와 PBR 이 있는데, 같은 업종의 다른 회사 중 둘 다 있는 곳이 5곳이 안 돼
       // 지도를 그리지 않을 때 (company.js roePbrMapFew; ROE 범위로 빠진 회사도 셈에 넣어요), 지도 카드 자리에 제목과 함께
       few: "같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.",     // chat (Jack, 2026-12-15, answer 9b)
+      // 12-16 (Jack, answer H): 같은 업종에서 ROE 와 PBR 이 다 있는 다른 회사 중 ROE 가 ±100% 밖인 곳이 꼭 한 곳이고, 그 한 곳까지 범위
+      // 안이었으면 5곳이 되어 지도를 그렸을 때 (company.js roePbrMapOneFar). 두 곳 이상이면 '한 곳'이 맞지 않아 줄 없음, 예전처럼
+      oneFar: "같은 업종에 숫자 차이가 너무 큰 회사가 한 곳 있어 이 지도는 그리지 않았어요.",     // chat (Jack, 2026-12-16, answer H)
     },
     calc: {
       title: "직접 계산해 보기",    // chat (2026-11-05: PR #36 「새 문구」 그대로)
@@ -652,6 +655,7 @@ export const C = {
       shareChanged: "주식 수가 바뀌어 1주당 배당을 확인하지 못해 배당수익률은 빼 두었어요.",   // chat (2026-12-13) — 배당 탭 '배당을 줘요' 밑 · 후보 고르기 근거 수치, 배당수익률 줄 자리 · 관심 종목 카드 · 두 종목 비교 칸 (dvLine 줄과 같은 자리, 한 번에 하나)
       shareChangedTile: "주식 수가 바뀌어 수익률은 확인하지 못했어요",          // chat (2026-12-13) — 요약의 배당 칸, 숫자 자리 (같은 경우의 짧은 줄)
       yearsNc: "주식 수가 바뀐 해가 있어 해마다 배당을 비교하지 않았어요.",       // chat (2026-12-13) — 배당 탭, 배당수익률은 있는데 막대 · 추세가 없을 때 (engine.divShareChanged)
+      twoYears: "{y}년 배당은 지금 주식 수 기준으로 맞추지 못해 빼고 최근 2년만 비교했어요.",   // chat (Jack, 2026-12-16 저녁, #249) — 배당 탭 두 막대 밑: 주식 수가 바뀐 회사(engine.divShareChanged)인데 이번 해와 작년은 사업보고서 숫자 그대로 지금 주식 수 기준이고 재작년만 맞추지 못했을 때 (engine.divTwoYears). {y}: 뺀 해 (재작년)
       missingHidden: "회사 공시에 배당 계산에 필요한 자료가 빠져 있어서 배당수익률은 비워 두었어요.",  // chat (2026-11-19: Jack 승인 · '이유 없는 빈칸은 없게') — 한국 배당 회사의 사업보고서 공시에 배당수익률 계산에 필요한 조각이 빠졌을 때만 (배당 표에 현금배당금총액이 없음 · 그해 말 주식의 총수 현황이 없음 · 우선주 배당 줄이 있는데 우선주 주식 수가 따로 없음 …: 파이프라인이 data.json dvLine 4). 같은 두 자리 — 한 번에 하나
       smallBasis: "소액주주 기준",  // 제안 (2026-11-23; Jack 승인 2026-12-03, answer 7): "소액주주 기준" — 차등배당 회사의 배당수익률 옆 (요약의 배당 칸 "배당수익률 7.33% · 소액주주 기준" · 두 종목 비교의 배당수익률 칸 · 배당 탭의 1주 배당 옆 "1주당 1년 배당 · 소액주주 기준" · 관심 종목의 배당수익률 조건 칩 "지금 7.33% · 소액주주 기준" · 조건 시트 · 홈의 관심 종목 조건 줄 "… 지금 7.33% · 소액주주 기준이에요."). data.json dytSmall (fetch_data.small_holder_div) 이 있는 종목만, 스위치(src/v2/smallcfg.js SMALL_YIELD.on)와 smallLine 이 함께 있을 때만. 없으면 지금처럼 dataHidden 줄
       smallLine: "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요.",   // 제안 (2026-11-23; Jack 승인 2026-12-03, answer 7, "1주 배당" → "1주당 배당금"): "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요." — 같은 자리에서 dataHidden 줄 대신 (한 줄) · 관심 종목 카드 밑에도 한 번 (빈 값의 이유 줄 자리) · 조건 시트의 배당수익률 칸 밑에도 한 번 (홈 줄은 이름표만)
@@ -711,6 +715,17 @@ export const C = {
     // 다시 읽은 뒤(화면의 corp.json 에 epsBasis "owners"): 지배주주 줄이 없고 소수주주가 있는 회사(epsIn.b "t" · epsIn.nci true)에만,
     // 위 eps 줄이 있던 자리에 (src/repair.js epsTotalNeeded). 다시 읽은 뒤에는 eps 줄이 어느 회사에도 없어요.
     total: "이 회사는 지배주주 몫 순이익을 따로 공시하지 않아, PER과 EPS를 회사 전체 순이익으로 계산했어요.",   // chat (2026-11-08: Jack 승인, 전달)
+    // (2026-12-15, #262) 파이프라인의 지배주주 순이익 검사(fetch_data.py nio_guard)가 올해 지배주주 순이익을 비우고, 소수주주 몫이 작아서
+    // (nio_minority: 2% 미만) PER · EPS · ROE 를 회사 전체 순이익으로 계산한 회사(epsIn.b "t" · how "chk"): 위 total 줄이 있을 자리에
+    // (src/repair.js epsChk · src/v2/fix.js epsLineKind "chk") — 같은 기준이 없는 카드(지금 가격이 가정하는 것 · 직접 계산해 보기 · 주가 분해)는
+    // 숫자 대신 이 줄로 남아요.
+    nioChk: "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 PER·EPS·ROE는 회사 전체 순이익으로 계산했어요.",   // chat (Jack, 2026-12-16, E1 — 소수주주 몫이 2% 미만일 때만)
+    // (2026-12-16, #262) 같은 검사가 올해를 비웠는데 소수주주 몫이 작다고 할 수 없어 PER · EPS · ROE 를 비운 회사 (corp.json nioMin.ok false ·
+    // src/repair.js nioNa): 그 셋이 보일 자리와 같은 기준이 없는 카드의 숫자 자리에 (src/v2/fix.js epsLineKind "na").
+    nioNa: "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 PER·EPS·ROE를 비워 두었어요.",   // chat (Jack, 2026-12-16, E1 — 소수주주 몫이 크거나 잴 수 없을 때)
+    // (2026-12-16, #262) 같은 검사가 지난 해(fy − 2)의 지배주주 순이익을 비워 그 해가 필요한 숫자를 보여 주지 못할 때 (src/repair.js nioYear):
+    // 주가는 무엇으로 움직였나의 '자료가 없어요' 밑 · 지금 가격이 가정하는 것의 '지난 2년' 막대 자리. {year} = 비운 해.
+    nioYear: "{year}년 지배주주 순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요.",   // chat (Jack, 2026-12-16, E2)
   },
 
   // 시장 (v19.0c): 네 칸(각자 내용 날짜) + 예전 뱁새의 두 화면으로 가는 버튼. 국고채 · 원/달러는 하루 변화가 데이터에 없어 수준만.
@@ -821,6 +836,11 @@ export const C = {
     y2022How: "종목마다 시장이 1% 움직일 때 평균 몇 % 움직였는지(베타) 구했어요. 여기에 2022년 시장 하락률을 곱하고 비중대로 더했어요. 2022년 이후 상장한 종목도 같은 방법으로 계산해서 실제와 다를 수 있어요.",
     y2022Band: "범위는 베타를 계산할 때 생기는 오차를 반영했어요.",          // Part O.1: 어떻게 계산했나요? 끝에
     y2022Out: "2022년 주가가 없는 종목 {n}개({names})는 이 추정에서 뺐어요.",   // chat (2026-11-08: v19.3d2) — 추정에서 뺀 종목
+    // 12-16 저녁 (Jack, problem 3): 2022년 추정에서 뺀 ETF·펀드·금 (pf.noRecord2022 efg: 뱁새에 2022년 가격 기록이 없고, 회사 주식이
+    // 아니라 베타로 어림하지 않아요 — 인프라·부동산 펀드와 금현물도 같은 까닭). {pct} = 그 몫의 비중 (deckcalc missingPct). 숫자를 낼 때
+    y2022Efg: "2022년 가격 기록이 없는 ETF·펀드·금(비중 {pct}%)은 빼고 계산했어요.",     // chat (Jack, 2026-12-16 evening, problem 3)
+    // 같은 까닭으로, 숫자를 못 낼 때 (투자금의 절반 넘게 빠짐 · 모두 빠짐) ETF·펀드·금만으로 절반을 넘을 때만 (report.jsx Y2022)
+    y2022EfgHalf: "2022년 가격 기록이 없는 ETF·펀드·금이 투자금의 절반을 넘어 위험 수치를 계산할 수 없어요.",     // chat (Jack, 2026-12-16 evening, problem 3)
     chipGroup: "반도체·전자부품",                                     // chat (2026-11-08: v19.3d2, Jack Q8) — 점검의 업종 보기와 한 업종 규칙에서만 한 묶음
     divNote: "지난 1년 배당으로 계산했어요. 세금 떼기 전이에요.",
     divUs: "미국 종목은 최근 배당을 1년치로 환산한 값이에요.",
@@ -1216,6 +1236,7 @@ export const C = {
     bonus: "{date} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.",   // chat (Jack, 2026-12-03, answer 8) — #205: a 무상증자 row of data.json splits ({date} = the 권리락 day, {x} = r − 1, exactly as the row holds it since #257; src/v2/splitline.js)
     sdiv: "{date} 전에 갖고 있던 주식은 주식배당으로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요.",   // chat (Jack, 2026-12-15, answer 20: "Count whole shares only … Lines: …", design chat, relayed by Jack) — 12c: a 주식배당 the records held shares before (src/v2/lots.js sdivsFor; {date} = the 배당락 day, {x} = the filing's 1주당 배당주식수 as filed, no trailing zeros: src/v2/splitline.js sdivLine); the count adds floor(shares × x) whole shares (src/v2/sdiv.js)
     sdivPrice: "주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.",   // chat (Jack, 2026-12-16, answer F2: "Yes. Line: …", design chat, relayed by Jack) — 12c: a 샀어요 · 팔았어요 dated before a 주식배당 of that stock (stored, or data.json's), price left blank: refused (today's close is on another share basis, records.js closeIsDefault) and this line asks for the price, in place of plan.badInput (records.jsx · plan.jsx RecordSheet; records.js sdivSince)
+    bonusPart: "{date} 전에 갖고 있던 주식은 무상증자로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요.",   // chat (Jack, 2026-12-16 evening, answer 1: "Every 무상증자 counts whole new shares … Where a part of a share was dropped: …", design chat, relayed by Jack) — a 무상증자 the records held shares before, where a part below one share of the new shares was left out (src/v2/lots.js bonusFor part; {date} = the 권리락 day, {x} = r − 1, no trailing zeros: src/v2/splitline.js bonusWholeLine); where nothing was left out, rec.bonus stays
     del: "지우기",                                                 // 85 — 기록 목록의 지우기 버튼
     delAria: "{date} {kind} 지우기",                                // 그 버튼의 이름(읽기 도우미): 날짜 · 기록 종류(csv.kinds) · 85 — 새 낱말 없음
     // v19.6a — Jack 이 2026-11-13 에 승인한 줄 (docs/tasks/v18.3-approved-in-chat.md)
@@ -1598,7 +1619,7 @@ export const C = {
       // say-why 9 (Jack, 2026-12-13): 준비 중 규칙 밑, '아직 자동으로 확인할 수 없어요' 대신 이유 한 줄 (ui.jsx RuleLine why)
       whyDisc: "이 공시는 아직 자동으로 읽지 못해요.",                    // chat (2026-12-13) — 감사의견 문제 · 대규모 인수 · 횡령·배임 공시
       whyRatio: "이 비율은 아직 데이터에 없어요.",                       // chat (2026-12-13) — CET1 · 지급여력비율
-      whyDivNc: "주식 수가 바뀌어 작년 배당과 비교할 수 없어요.",           // chat (2026-12-13) — 배당 삭감, 배당 기록을 비교할 수 없는 한국 종목 중 주식 수가 고르지 않게 바뀐 곳 (engine.divNcVsLastYear: 올해나 작년 배당을 지금 주식 수로 맞추지 못한 곳)만
+      whyDivNc: "주식 수가 바뀌어 작년 배당과 비교할 수 없어요.",           // chat (2026-12-13) — 배당 삭감, 배당 기록을 비교할 수 없는 한국 종목 중 주식 수가 고르지 않게 바뀐 곳 (engine.divNcVsLastYear: 올해나 작년 배당을 지금 주식 수로 맞추지 못한 곳, 또는 #249: 두 해 배당을 받은 주식 수가 사업보고서 숫자로 15% 넘게 다른 곳 · engine.divPaidShares, 또는 #249 리뷰 S2: 주당 배당이 줄었지만 배당을 받은 주식 수가 그만큼 이상 늘어 배당 총액은 줄지 않은 곳 · engine.divDropWithinShareRise)만
     },
     deckWarn: {
       title: "이 포트폴리오의 주의점",                                  // chat (2026-11-03: v19.0 Part E 이름 바꾸기, CSV 545)

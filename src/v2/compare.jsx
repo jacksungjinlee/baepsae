@@ -63,7 +63,9 @@ function fgnLine(s, k) {
 // The company page's PER/EPS line where its 지금 가격이 가정하는 것 card has no numbers (impliedGrowth "basis"; cotabs Dcf).
 function epsBasisLine(s) {
   if (epsBasisCardGone(s) || fixNotesHidden()) return null;
-  return epsLineKind(s) === "total" ? C.fix.total || null : epsFixText();
+  const k = epsLineKind(s);
+  // #262 (Jack, 2026-12-16 E1): "na" = PER · EPS · ROE blanked by the owners' profit check -> its line, never the being-fixed one
+  return k === "total" ? C.fix.total || null : k === "chk" ? C.fix.nioChk || null : k === "na" ? C.fix.nioNa || null : epsFixText();
 }
 
 // The eight cells of one stock (pure; tests). s: its data.json row (null: not in today's data, every number "–") · co: its corp.json
