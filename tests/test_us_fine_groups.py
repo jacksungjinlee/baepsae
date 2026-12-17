@@ -93,6 +93,25 @@ def test_never_a_korean_company():
     assert all(s["ind"] == "spchem" and "indFine" not in s for s in kr[1:])
 
 
+def test_never_on_a_company_whose_own_group_is_above_a_kept_group():
+    # #273 review N1: 비철금속 reaches 5 on its own and is kept; 철강·금속 (BHP · RIO directly, plus 철강 NUE · STLD) is dropped.
+    # BHP · RIO's own group is 철강·금속 itself, the umbrella over the kept 비철금속: no mark (only a lowest-level group, like the six).
+    # NUE · STLD's own group 철강 is a lowest-level group with 2 US companies: the six's shape, so they keep the mark.
+    stocks = [us(f"M{i}", ("Gold", "Copper", "Aluminum")[i % 3]) for i in range(5)]
+    stocks += [us("BHP", "Other Industrial Metals & Mining"), us("RIO", "Other Industrial Metals & Mining")]
+    stocks += [us("NUE", "Steel"), us("STLD", "Steel")]
+    held = {}
+    cnt = F.assign_industries(stocks, TABLES, {}, min_members=5, held=held)
+    by = {s["t"]: s for s in stocks}
+    assert all(by[f"M{i}"]["ind"] == "metal" and "indFine" not in by[f"M{i}"] for i in range(5))
+    for t in ("BHP", "RIO"):
+        assert "indFine" not in by[t] and "indSmall" not in by[t] and "ind" not in by[t], by[t]
+    assert [by[t].get("indFine") for t in ("NUE", "STLD")] == ["steel", "steel"]
+    assert held == {("us", "metals"): ["BHP", "RIO", "NUE", "STLD"]}                # all four stay on #266's held log line
+    assert cnt["us steel 세부 업종 인원 부족 → indFine"] == 2 and "us metals 세부 업종 인원 부족 → indFine" not in cnt
+    assert F.ind_fine_lines(stocks, TABLES["groups"]).startswith("· 세부 업종이 5곳이 안 되는 미국 회사: 2 (철강 steel 2: NUE·STLD) — ")
+
+
 def test_running_again_clears_the_mark_and_a_group_that_reaches_five_loses_it():
     stocks = six()
     F.assign_industries(stocks, TABLES, {}, min_members=5)

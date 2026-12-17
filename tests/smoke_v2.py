@@ -19100,7 +19100,7 @@ def main():
                    lambda: scene_say_why_4(R, files, 390, dark=True),
                    lambda: scene_us_small_group(R, files, 390),                                            # 미국 작은 업종 (Jack 12-16 H)
                    lambda: scene_us_fine_group(R, files, 390),                                             # 미국 세부 업종 (Jack 12-17, 2)
-                   lambda: scene_us_fine_group(R, files, 390, dark=True),
+                   lambda: scene_us_fine_group(R, files, 390, dark=True), lambda: scene_us_fine_group(R, files, 320),
                    lambda: scene_payout_nio(R, files, 390), lambda: scene_payout_nio(R, files, 390, dark=True)):   # 배당성향 비움 (Jack 12-17)
             try:
                 fn()

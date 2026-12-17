@@ -4763,7 +4763,8 @@ def assign_industries(stocks, tables, ksic, min_members=GROUP_MIN, products=None
                 if held is not None:
                     held.setdefault(w, []).append(s["t"])
                 f0 = first.get(s["t"])         # 2026-12-17 (Jack 12-17, 디자인 채팅 2): 자기 세부 업종이 5곳이 안 되는 미국 회사
-                if f0 and f0[0] == "us" == s.get("cls") and fine_size[f0] < min_members:
+                # #273 리뷰 N1: 자기 업종이 남은 그룹의 위 그룹이면(예: 철강·금속 아래 비철금속이 남음) 표시 없음 — 맨 아래 업종만 (Jack 이 본 여섯처럼)
+                if f0 and f0[0] == "us" == s.get("cls") and fine_size[f0] < min_members and f0 not in above_kept:
                     s["indFine"] = f0[1]
                     cnt[f"us {f0[1]} 세부 업종 인원 부족 → indFine"] += 1
             else:
