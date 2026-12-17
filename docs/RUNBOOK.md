@@ -4721,7 +4721,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     few days away, which may be another event (오리온홀딩스: a ×2 row a week after its 2017-07-07 spin-off would not drop it); each
     dropped line is named, code, day and reason, in a `!! … 어느 목록에도 없는 사건 (odd) 중 뺀 줄` log line, and stocks not in
     today's list are only counted (`unlisted`). **Expected every run once the 주식배당 rows publish (12c, from the switch-on PR,
-    `claude/kr-sdiv-flip`):** that line names 028300 2022-12-28, 038620 2017-12-27 and 067990 2020-12-29, each `(row)`: they are
+    `claude/kr-sdiv-switch-on`):** that line names 028300 2022-12-28, 038620 2017-12-27 and 067990 2020-12-29, each `(row)`: they are
     주식배당 events (HLB, 위즈코프, 도이치모터스) and their rows, with `sdiv` receipts, then publish on the same day, so the seed lines drop. Do not delete those three seed lines: they put the
     holdings back on the hold list if a 주식배당 row ever stops publishing. The line's "시드에서 지울지 사람이 보세요" does not apply to
     them; it still does to any other code it names. Today's entry with the same (code, day) from another source stays instead; entries on
@@ -5359,8 +5359,13 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     the first day within 160 days on which Daum's listed shares rise by D ± 3%. **Checks** (`kr_sdiv_check` → `kr_sdiv_rc_pass`,
     the gate's twin `validate_data.kr_sdiv_receipt_ok`, same `KR_SDIV_RC_*` constants): 0 < x ≤ 1; |x·B − D| ≤ 1.5 + 10⁻⁶·D, B ≤ N;
     τ in [−0.00001, 0.5]; the 배당락 base ÷ the day before's close within min(1%, half the move) of m; the listing day's share ratio
-    m ± 1% and its increase D ± 3%; 0 < dr − 배당락 ≤ 15 days; the listing ≤ 160 days after; the receipt dated 90 days before the
-    배당락 to the listing. The receipt is `[code, 배당락, 1+x, "sdiv", rcept_no, "seed"|"doc", {rule, dx, dr, dl, x, D, N, B, m, tau,
+    m ± 1% and its increase D ± 3%; 0 < dr − 배당락 ≤ 15 days, and (Jack's answer F1 of 2026-12-16: the filing must match the row on
+    both the date and the ratio) the 배당락 is exactly dr's 배당락 day under T+2 settlement (`kr_sdiv_day_ok`, one function for both
+    checks: the 배당락 is a trading day and its next trading day n1 ≤ dr < the trading day after n1; trading days are weekdays minus
+    KRX's closed weekdays from the 주식배당 calendar, below; a date the calendar cannot tell is refused, never accepted loosely, #263
+    review S1); the listing ≤ 160 days after;
+    the receipt dated 90 days before the 배당락 to the listing. The ratio match is exact: the row's ratio = the receipt's within 10⁻⁹
+    (the 9-decimal rounding of 1 + x), and the receipt's = 1 + the filed x within 10⁻⁹. The receipt is `[code, 배당락, 1+x, "sdiv", rcept_no, "seed"|"doc", {rule, dx, dr, dl, x, D, N, B, m, tau,
     px, shr, dD}]`. **Not a row** (one per (stock, day)): another row of the stock on the same day (`dup`) or between the 배당락 and
     the listing (`near`: multiplied rows would overstate, e.g. 아이윈 2021-12-29 with a 무상증자 the same day); a 우선주 (no listed
     preferred paid one since 2016; 종류주식 ratios are ignored); CJ 2018 (paid in 신형우선주, no 보통주 ratio). **Past events = seed**
@@ -5383,12 +5388,13 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     bring about 15–30 events (17 in 2025), about 40–70 calls over two or three runs; about 150–200 calls a year. A December 주식배당 thus
     converts only at its listing (about April); until then its 배당락 is an unpaired 권리락 in the list files, so the 12-08 rule
     (unchanged) keeps holdings bought before it on the hold list (`reset`, up to 120 days), and that entry drops once the row publishes.
-    **Switches (both in `validate_data.py`, both OFF; `tests/test_kr_sdiv.py::test_switches_ship_off_until_jacks_yes` pins them off,
-    its other tests set the switches themselves, and its `test_off_` tests run the off path):** #243 shipped them off. #256 (the
-    reader) keeps them off and makes 2.0 count a published 주식배당 in whole shares (Jack's answer 20 of 2026-12-15, relayed by Jack
-    from the design chat: "Yes. Count whole shares only, and keep it off until it's built."); on today's data it changes nothing users
-    see. A separate PR, branch `claude/kr-sdiv-flip`, turns both on and flips the pin test; it is category 2 (two gate loosenings, below)
-    and merges only with Jack's yes, **at least one day after the reader is live** (#256 review S1: a tab or home-screen app opened
+    **Switches (both in `validate_data.py`, both ON since the switch-on PR, branch `claude/kr-sdiv-switch-on`;
+    `tests/test_kr_sdiv.py::test_switches_are_on_after_jacks_yes` pins them on, its other tests set the switches themselves, and its
+    `test_off_` tests run the off path, as a later switch-off would):** #243 shipped them off. #256 (the reader) kept them off and made
+    2.0 count a published 주식배당 in whole shares (Jack's answer 20 of 2026-12-15, relayed by Jack from the design chat: "Yes. Count
+    whole shares only, and keep it off until it's built."). The switch-on PR turns both on; it is category 2 (two gate loosenings,
+    below; Jack's "8. Covered under 20" for question 8 of the 12-14 update, 8a and 8b) and merges **at least one day after the reader
+    is live** (#256 review S1: a tab or home-screen app opened
     before the reader merged keeps its old code until it reloads; on the first publish with rows it would read them as ×(1 + x) splits,
     fractional and with no line, and could store them and record a sale of shares the reader does not count).
     `KR_SDIV_ROWS_ON` (Q1) makes the pipeline publish confirmed rows and makes the gate's receipt check (`kr_split_receipt_ok`, the
@@ -5400,7 +5406,38 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     hold 982, nofile 5, all identical; `splitsKr.sdiv` 1.3 KB). **What the switch-on loosens (category 2):** (1) the splits FAIL row
     accepts a ratio that is not a simple fraction when that (code, date) has exactly one receipt, of kind `sdiv`, passing
     `kr_sdiv_receipt_ok`, with the row's ratio (`kr_sdiv_exact`); (2) splitBlank no longer counts a new row whose `sdiv` receipt passes
-    those checks as a bad new row (`kr_split_receipt_ok` → `kr_split_new_bad`). `kr_sdiv_receipt_ok` checks the receipt's shape and
+    those checks as a bad new row (`kr_split_receipt_ok` → `kr_split_new_bad`). Both only when the receipt matches the row on the date
+    (row date = receipt date = its 배당락 = the filing's 배당기준일's T+2 배당락, above) and the ratio (above): Jack's answer F1 of
+    2026-12-16, "Yes (Jack's decision: this loosens a publish check). Conditions: the DART 주식배당 filing must match on both the date
+    and the ratio; both changes are listed by name under 안전 규칙 변경, with two reviewers; every run logs the count". **The count,
+    every run:** the pipeline logs `· 주식배당으로 설명된 비율 변경: n건 — 깨끗한 분수가 아닌 배율 k건 · 오늘 처음 싣는 줄 m건 (…)` right after
+    the splitBlank line (`kr_sdiv_explained_line`, the gate's own count), and the gate prints the same line and adds
+    `주식배당으로 설명된 비율 변경 n건 (…)` to the '주식 분할 목록 (splits)' row's value: n rows whose ratio a matching receipt explains,
+    k of them not simple fractions (loosening 1), m new today (loosening 2). Expected: 0 before the first publish with rows, 280 · 177 ·
+    280 on it, 280 · 177 · 0 after (more when new 주식배당 publish). A line `!! 주식배당으로 설명된 비율 변경: 세지 못했어요 (…)` means
+    the count stopped, with the reason: in the pipeline log, the gate counts again; in the gate report (and the splits row's value), no
+    `sdiv` receipt's exact ratio is accepted that run, so a non-simple 주식배당 row fails the splits row (fail-safe).
+    **The 주식배당 calendar (#263 review S1: the date must match for every row, not only in the holiday table's years):**
+    `validate_data.kr_sdiv_cal` joins `data/krx_closed_past.csv` (KRX's closed weekdays 2016-01-01 … 2025-12-31, 157 days; Naver's
+    KOSPI daily bars, Naver's 005930 bars and exchange_calendars XKRX agree on all 157; Yahoo's ^KS11 also lacks four trading days,
+    2017-09-22, 2017-12-20, 2022-01-03 and 2022-05-09, which are not in the file) with the KR days of `data/market_holidays.csv` (2026 →
+    its last day, now 2027-12-31). The two must join without a gap and start by 2016-01-01, or the calendar counts as unreadable. Past
+    years stay out of `market_holidays.csv` on purpose: that table needs KR and US rows for every year it covers (`load_holidays`), and
+    nextPub, staleAfter and their tests use its first and last day. `tests/test_kr_sdiv.py` pins the file to its own copy of the 157
+    days and all 280 seed rows to the calendar. A date the calendar cannot tell (before 2016, a 배당기준일 after the table's last day,
+    or the calendar unreadable) is **refused by the gate** (`kr_sdiv_day_check` → None; `kr_sdiv_day_ok` is true only for a definite
+    yes) and **held by the pipeline**: `kr_sdiv_check` returns `cal`, the decision stays in `splitsKr.sdiv.dec`, and the run logs
+    `!! 한국 주식배당: … 날짜를 확인할 달력이 없어 싣지 않고 다시 볼 결정 n (…)`; it publishes once the calendar covers its days. So each
+    December, add next year's rows to `market_holidays.csv` (the '휴장일 표' row warns 45 days before the table ends) and confirm the
+    two 2027 rows marked 「KRX 2027 휴장일 공지(12월)로 확인할 것」 (2027-05-03, 2027-07-19). A decision refused `date` (its 배당기준일
+    does not give that 배당락 on the calendar) is kept and checked again each run until 170 days after its 배당락 (a holiday-table error
+    then only delays it; logged loudly as `… 배당기준일이 그 배당락 날을 말하지 않아 다시 볼 결정 n`), then dropped (`gone`, loud). If the
+    calendar cannot be read (a broken file; the tests catch it before a merge), the gate prints `!! 주식배당 날짜 달력 … 을 읽지 못했어요
+    (…)`, the seed load stops with `주식배당 날짜 달력을 읽지 못해 시드 n줄을 싣지 않아요`, and, once rows have published, their receipts
+    fail too, so the splits row fails the publish until the file is fixed (fail-safe; the site keeps the last good data with its
+    stale banner). A correct edit to the 2026–2027 KR rows cannot make a published row fail; a wrong one (a KR holiday missing or added
+    near a 배당기준일) can make that row's receipt fail and stop the publish at '주식 분할 목록 (splits)'; the gate's '휴장일 표' row
+    checks the table against the index's daily bars. `kr_sdiv_receipt_ok` checks the receipt's shape and
     dates, x × B ≈ D (±1.5 shares), r = 1 + x, the treasury share τ = 1 − (m − 1) ÷ x within −0.00001 … 0.5 (a wide window: DI동일 is
     about 27%), and the market (price ±1%, listed shares ±1%, new shares ±3%); it cannot look the receipt number up offline.
     **The switch-on (offline on the 12-11 publication, no DART, no Daum):**
@@ -5411,7 +5448,13 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     new non-integer ratio). **Rollback (#256 review B1):** published rows stay published whatever the switches say: the pipeline carries
     a published 주식배당 row forward (`_kr_sdiv_fields` place → `pub`) and its receipt with it (`rec_of`), dropping one fails '주식 분할 목록', and 2.0
     stores a published 주식배당 in the user's portfolio (`deck.sdivs`, `lots.js` withStoredSdivsChecked) as soon as a saved record lies
-    before its 배당락. So: (a) **reverting the switch-on PR alone is safe at any time**: the next run publishes no new 주식배당 row (new
+    before its 배당락. So: (a) **reverting the switch-on PR alone is safe, except in one window (#263 review S2): between the first
+    publish with rows and the publish after it.** On that day all 280 rows are in `splitsKr.new`, and the reverted gate's `--live` check
+    (deploy and the watchdog run `main`'s code on the published files) keeps only rows that are not new, so it fails '주식 분할 목록
+    (splits)' on the 177 non-simple rows: the site does not deploy and the watchdog alarms until the next publish, and a revert that
+    merges while the first-publishing run is still going would hold that day's data off the site until the next trading day's run.
+    So revert only after the next publish (never while the first-publishing run is in progress), or, if a revert did land in the
+    window, re-run Deploy after the next publish. Outside that window: the next run publishes no new 주식배당 row (new
     events are held `off`, their holdings keep the old count as before #243); the rows and receipts already published stay; the gate
     keeps passing them (a non-simple ratio through `kr_sdiv_exact`'s already-published path: not new today and in the previous publish
     at the same ratio; splitBlank judges only today's new rows) and warns `!! 스위치 KR_SDIV_ROWS_ON 이 꺼졌는데 실린 주식배당 줄 N` each

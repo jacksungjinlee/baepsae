@@ -11568,6 +11568,152 @@ def scene_kr_sdiv_out(R, files, width=390):
     srv.shutdown()
 
 
+def scene_kr_sdiv_price(R, files, width=390):
+    """Jack 2026-12-16, answer F2 (verbatim: "Yes. Line: 「주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.」"): a 샀어요 · 팔았어요 dated before a
+    주식배당 of that stock (here 삼성전자 +0.05 per share on 10-20, a test row with its receipt), its price left blank, is refused (today's close is on
+    another share basis) and the form shows his line (rec.sdivPrice) word for word, in place of 「날짜·수량·가격을 다시 확인해 주세요」, with the price field
+    marked and nothing saved; a typed price saves. Only where true: a blank quantity keeps the old line (its own problem), a date on or after the
+    배당락 saves at today's close with no line, and 현대차 (a split alone, 10-15) keeps the old line. 매수 계획's 샀어요 (every Korean stock but 현대차 given
+    the same 주식배당 on 10-20): dated 10-15, the Korean rows need a price and the sheet says his line, not the old one. No page errors, no
+    sideways scroll, no 12px text."""
+    S = f"kr sdiv price {width}"
+    R_ = C["rec"]
+    assert R_["sdivPrice"] == "주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.", R_["sdivPrice"]
+    sdiv = lambda t, day, x: [t, day, round(1 + x, 9), "sdiv", "20260925000001", "seed", {"rule": "sdiv", "dx": day, "x": x}]  # noqa: E731
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splits"] = d["splits"] + [["005930", "2026-10-20", 1.05]]
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [sdiv("005930", "2026-10-20", 0.05)]}
+    by = {x["t"]: x for x in d["stocks"]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    deck = {"id": "dsdivpx", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr", "target": 0.5, "rules": band(0.5)},
+                         {"t": "005380", "nk": "현대차", "cls": "kr", "target": 0.5, "rules": band(0.5)}],
+            "purchases": [{"id": "p1sdivpx", "t": "005930", "qty": 20, "price": 200000, "date": "2026-10-01", "ccy": "KRW"},
+                          {"id": "p2sdivpx", "t": "005380", "qty": 5, "price": 250000, "date": "2026-10-01", "ccy": "KRW"}]}
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    stored = lambda: page.evaluate(STORED_JS)  # noqa: E731
+    form = lambda: page.locator('[data-ui-v2="rec-form"]')  # noqa: E731
+    qty_in = lambda: form().locator("input").first  # noqa: E731
+    price_in = lambda: form().locator("input").nth(1)  # noqa: E731
+    line = lambda: form().locator('[data-ui-v2="rec-sdiv-price"]')  # noqa: E731
+    old = lambda: form().locator('[data-ui-v2="bad-input"]')  # noqa: E731
+    save = lambda: form().locator("button", has_text=C["plan"]["save"]).click()  # noqa: E731
+
+    def open_form(t, label):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        page.locator('[data-ui-v2="rec-actions"] button', has_text=label).click()
+        form().wait_for(state="visible")
+
+    def close_sheet():
+        page.locator('[data-ui="bottom-sheet"]').get_by_role("button", name=C["app"]["close"]).first.click()
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+
+    def check_page(where, name):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-sdiv-price-{name}-{width}.png"))
+
+    def buy_before():
+        open_form("005930", C["plan"]["bought"])
+        form().locator('input[type="date"]').fill("2026-10-02")                                  # 10-20 주식배당 전
+        save()                                                                                   # 수량도 비었어요: 예전 줄 (그 줄의 일)
+        old().wait_for(state="visible")
+        assert old().inner_text() == C["plan"]["badInput"] and line().count() == 0
+        qty_in().fill("1")
+        save()
+        line().wait_for(state="visible")
+        assert line().inner_text() == R_["sdivPrice"] and old().count() == 0
+        assert price_in().get_attribute("aria-invalid") == "true" and len(stored()["decks"][0]["purchases"]) == 2   # 저장 안 함
+        check_page("샀어요 · 주식배당 전 날짜", "buy")
+        price_in().fill("201000")
+        save()
+        page.wait_for_function("() => JSON.parse(localStorage.getItem('baepsae2.v1')).decks[0].purchases.length === 3")
+        p = stored()["decks"][0]["purchases"][-1]
+        assert p["t"] == "005930" and p["price"] == 201000 and p["date"] == "2026-10-02" and p["qty"] == 1, p
+        close_sheet()
+    R.check(page, S, "샀어요 삼성전자 · 주식배당 전 날짜 · 빈 가격: Jack 의 줄 (rec.sdivPrice) 그대로 · 예전 줄 없음 · 저장 안 함 · 적으면 저장", buy_before)
+
+    def sell_before_and_after():
+        open_form("005930", R_["sell"])
+        form().locator('input[type="date"]').fill("2026-10-02")
+        qty_in().fill("1")
+        save()
+        line().wait_for(state="visible")
+        assert line().inner_text() == R_["sdivPrice"] and old().count() == 0 and price_in().get_attribute("aria-invalid") == "true"
+        assert not stored()["decks"][0].get("sales")
+        check_page("팔았어요 · 주식배당 전 날짜", "sell")
+        form().locator('input[type="date"]').fill("2026-10-21")                                  # 주식배당 뒤: 오늘 종가 그대로 · 줄 없음
+        save()
+        page.wait_for_function("() => (JSON.parse(localStorage.getItem('baepsae2.v1')).decks[0].sales || []).length === 1")
+        s = stored()["decks"][0]["sales"][0]
+        assert s["price"] == by["005930"]["price"] and s["date"] == "2026-10-21" and s["qty"] == 1, s
+        close_sheet()
+    R.check(page, S, "팔았어요 삼성전자: 주식배당 전 날짜의 빈 가격은 Jack 의 줄 · 그 뒤 날짜는 오늘 종가로 저장 (줄 없음)", sell_before_and_after)
+
+    def split_alone():
+        open_form("005380", C["plan"]["bought"])
+        form().locator('input[type="date"]').fill("2026-10-02")                                  # 10-15 분할 (주식배당 아님) 전
+        qty_in().fill("1")
+        save()
+        old().wait_for(state="visible")
+        assert old().inner_text() == C["plan"]["badInput"] and line().count() == 0 and price_in().get_attribute("aria-invalid") == "true"
+        assert R_["sdivPrice"] not in form().inner_text()
+        close_sheet()
+    R.check(page, S, "샀어요 현대차 (분할만): 분할 전 날짜의 빈 가격은 예전 줄 그대로 · Jack 의 주식배당 줄 없음", split_alone)
+    ctx.close()
+    srv.shutdown()
+
+    # 매수 계획의 샀어요: 현대차 말고 한국 종목 모두 10-20 에 주식배당 (영수증과 함께) · 10-15 로 적으면 한국 줄은 가격을 적어야 하고 Jack 의 줄
+    plan = v196a_files(files)
+    pd_ = plan["data.json"]
+    krs = sorted(x["t"] for x in pd_["stocks"] if x.get("cls") == "kr" and x["t"] != "005380")
+    pd_["splits"] = pd_["splits"] + [[t, "2026-10-20", 1.05] for t in krs]
+    pd_["splitsKr"] = {**(pd_.get("splitsKr") or {}), "rows": [sdiv(t, "2026-10-20", 0.05) for t in krs]}
+    seed2 = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+             f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(v196a_store(pxd), ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(plan), width, init=seed2, path="/app.html?dev=1#portfolio")
+    stored = lambda: page.evaluate(STORED_JS)  # noqa: E731
+
+    def plan_sheet():
+        at(page, "portfolio")
+        rows = to_plan(page)
+        kr = [t for t, _ in rows if t in krs]
+        assert kr, rows
+        action(page).click()
+        see(page, C["plan"]["sheetTitle"])
+        sheet = page.locator('[data-ui-v2="record-form"]')
+        sheet.locator('input[type="date"]').fill("2026-10-15")
+        n = len(stored()["decks"])
+        page.get_by_role("button", name=C["plan"]["save"]).click()
+        sheet.locator('[data-ui-v2="rec-sdiv-price"]').wait_for(state="visible")
+        assert sheet.locator('[data-ui-v2="rec-sdiv-price"]').inner_text() == R_["sdivPrice"]
+        assert sheet.locator('[data-ui-v2="bad-input"]').count() == 0
+        assert all(sheet.locator(f'[data-record="{t}"] input').nth(1).get_attribute("aria-invalid") == "true" for t in kr)
+        assert all(sheet.locator(f'[data-record="{t}"] input').nth(1).get_attribute("aria-invalid") != "true" for t, _ in rows if t not in kr)
+        assert len(stored()["decks"]) == n                                                        # 저장 안 함
+        check_page("매수 계획 · 주식배당 전 날짜", "plan")
+        for t in kr:
+            sheet.locator(f'[data-record="{t}"] input').nth(1).fill("100000")
+        page.get_by_role("button", name=C["plan"]["save"]).click()
+        page.locator('[data-ui-v2="record-done"]').wait_for(state="visible")
+        new = [x for x in stored()["decks"] if x["id"] not in ("dbuilt", "dimp")][0]
+        for t in kr:
+            p = [x for x in new["purchases"] if x["t"] == t][0]
+            assert p["price"] == 100000 and p["date"] == "2026-10-15", p
+    R.check(page, S, "매수 계획의 샀어요: 주식배당 전 날짜면 한국 줄은 가격을 적어야 · Jack 의 줄 (예전 줄 없음) · 적으면 저장", plan_sheet)
+    ctx.close()
+    srv.shutdown()
+
+
 def scene_split_round(R, files, width=390, app=None):
     """Track 2 audit 1.1 (2026-11-24) and #184 review round 1: a split whose ratio leaves a fraction of a 1/10,000 share
     (data.json's 듀폰 DD 1:3 · 유니레버 UL 8:9; here AMZN · MSFT · NVDA · AAPL 1:3 on 10-20, test rows) with records saved
@@ -18638,6 +18784,7 @@ def main():
                    lambda: scene_kr_bonus_after_merge(R, files, 390),                                       # #269 리뷰 2차: 병합 뒤 무상증자의 몫 판매
                    lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당: 온주 · 기록 줄 (Jack 12-15 답 20)
                    lambda: scene_kr_sdiv_out(R, files, 390),                                                # #256 리뷰 S2: 되돌린 주식배당엔 분할 고침 줄 없음
+                   lambda: scene_kr_sdiv_price(R, files, 390),                                              # Jack 12-16 답 F2: 주식배당 전 날짜의 빈 가격 줄
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기
