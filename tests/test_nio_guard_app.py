@@ -241,9 +241,9 @@ NA_SHAPE = """
 
 
 def test_blanked_case_has_no_payout_on_the_whole_profit_and_no_basis_line_beside_the_blank_per():
-    """(리뷰 S1 · N3) PER·EPS·ROE 를 비운 회사: 배당성향도 회사 전체 순이익으로 계산하지 않아요 (숫자도 이유 줄도 없어요 — 승인된 줄 중
-    배당성향을 말하는 것이 없어요 · Jack 에게 물을 것). 가치 탭의 'PER은 … 이익 …' 기준 줄도 PER "–" 옆에 없어요. 대조: 같은 회사가
-    비우지 않은 꼴이면 배당성향이 있어요."""
+    """(리뷰 S1 · N3) PER·EPS·ROE 를 비운 회사: 배당성향도 회사 전체 순이익으로 계산하지 않아요 (숫자도 '적자라' 줄도 없어요 — 카드 자리의
+    줄은 Jack 의 2026-12-17 줄 「…배당성향을 비워 두었어요.」 이고 tests/test_v2_payout_nio.py 가 봐요). 가치 탭의 'PER은 … 이익 …' 기준
+    줄도 PER "–" 옆에 없어요. 대조: 같은 회사가 비우지 않은 꼴이면 배당성향이 있어요."""
     got = run(NA_SHAPE + """
       const one = (na) => { const L = LOAD('005930', na ? naData : () => {}, (o) => { naShape(o); if (!na) { delete o.nioMin; delete o.nioChk; o.nio3 = [80.0, 70, 60]; } });
         const s = L.byT.get('005930'), co = L.coByT.get('005930');

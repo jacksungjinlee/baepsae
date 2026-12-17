@@ -44,7 +44,7 @@ import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.
 import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOwnCloseLine, tx, tap, useMode } from "./ui.jsx";
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
-  divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf,
+  divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf, payoutNioOf,
   roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
@@ -930,6 +930,8 @@ export function DivTab({ load, s }) {
   const ring = po && po.pct != null && all(Dv.payoutQ, Dv.payoutOf, Dv.payoutRest) ? payoutWon(po.pct) : null;
   const payWhyK = us || ring ? null : payoutWhyOf(s, co);
   const payWhy = payWhyK && (payWhyK === "over" ? Dv.payoutOver : Dv.payoutLoss) ? payWhyK : null;
+  // design chat item 3 (Jack, 2026-12-17): the owners' profit check blanked this year's owners' profit, so a payer's 배당성향 card is gone
+  const payNio = !us && !ring && !!Dv.payoutNio && payoutNioOf(s, co);
   return (
     <div data-ui-v2="co-div" data-cls={s.cls} data-rule={r.rule}>
       {(head || (showDps && Dv.dps) || us || small) && <Card data-ui-v2="co-div-head">
@@ -998,6 +1000,13 @@ export function DivTab({ load, s }) {
       {payWhy && (
         <Card data-ui-v2="co-payout-why" data-why={payWhy}>
           <Note data-ui-v2="co-payout-why-line" style={{ marginTop: 0 }}>{payWhy === "over" ? Dv.payoutOver : Dv.payoutLoss}</Note>
+        </Card>
+      )}
+      {/* design chat item 3 (Jack, 2026-12-17: 오디텍): the owners' profit check (#262 · #268) blanked this year's owners' profit, so the
+          payer's 배당성향 card is gone (company.js payoutNioOf): why, where the card would be */}
+      {payNio && (
+        <Card data-ui-v2="co-payout-nio">
+          <Note data-ui-v2="co-payout-nio-line" style={{ marginTop: 0 }}>{Dv.payoutNio}</Note>
         </Card>
       )}
       {/* 공시 단위 확인 (unitChk): 배당성향 needs the profit, which is blanked; a payer gets the line where it would be */}

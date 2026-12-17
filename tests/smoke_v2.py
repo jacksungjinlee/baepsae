@@ -18462,6 +18462,77 @@ def scene_us_small_group(R, files, width, dark=False):
     srv.shutdown()
 
 
+# ── 2026-12-17 (디자인 채팅 3, Jack 12-17 · 오디텍): 지배주주 순이익 검사가 올해 지배주주 순이익을 비워 사라진 배당성향 카드의 자리 ──
+def scene_payout_nio(R, files, width, dark=False):
+    """배당을 준 한국 회사의 올해 지배주주 순이익을 검사가 비웠을 때 (corp.json nioChk · nioMin.ok false, #262 · #268 의 꼴; 시험 데이터에서
+    규칙으로 골라요: 배당을 준 한국 보통주 중 삼성전자가 아닌 첫 회사): 배당 탭의 배당성향 카드 자리에 「공시된 지배주주 순이익이 … 배당성향을
+    비워 두었어요.」 한 번 (100만원어치 카드 뒤) · 회사 전체 순이익으로 계산한 배당성향 · '적자라' 줄 없음 · 다른 탭에는 없음 · 검사가 비우지
+    않은 회사(삼성전자)는 배당성향 카드 그대로 · 12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"배당성향 비움 {width}{' 어두운' if dark else ''}"
+    Dv = C["co"]["div"]
+    assert Dv["payoutNio"] == "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 배당성향을 비워 두었어요."
+    f = v191b_files(files)
+    d, cp = f["data.json"], f["corp.json"]
+    coby = {c["t"]: c for c in cp["companies"]}
+    special = {V191B_SPLIT, V191B_CUT, V191B_NC, V191B_ND, V191B_FIN, V191B_HOLD, V191B_PART, V191B_OPMISS, V191B_ICRCF, V191B_ICRLOSS,
+               V191B_SPLIT10, "005930"}
+    pay = sorted(s["t"] for s in d["stocks"] if s.get("cls") == "kr" and s.get("divSt") == "same" and isinstance(s.get("dps"), (int, float))
+                 and s["dps"] > 0 and s["t"] not in special and s["t"] in coby and coby[s["t"]].get("fy") is not None
+                 and isinstance(coby[s["t"]].get("ni"), list) and isinstance(coby[s["t"]]["ni"][0], (int, float)) and coby[s["t"]]["ni"][0] > 0)
+    assert pay, "배당을 준 한국 회사가 없어요"
+    t = pay[0]
+    o, sam = coby[t], coby["005930"]
+    o.update(nio3=[None, None, None], nioChk=[o["fy"] - 2, o["fy"] - 1, o["fy"]], cash3=[round(o["ni"][0] * 0.3, 2), 1.0, 1.0],
+             nioMin={"ok": False, "nci": 0.0, "base": o["ni"][0], "pct": 0.0, "why": "noCi"}, eps=None, per=None, roe=None)
+    for k in ("epsIn", "roeIn"):
+        o.pop(k, None)
+    for s in d["stocks"]:
+        if s["t"] == t:
+            s.update(eps=None, per=None, roe=None)
+    sam["cash3"] = [round(sam["ni"][0] * 0.3, 2), 1.0, 1.0]                 # 대조: 같은 규칙의 배당성향 30% 카드
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(f), width, init=theme, path=f"/app.html?dev=1#stocks/{t}/div")
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def go(h):
+        co_hash(page, h)
+        tt = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"]'); return !!e && e.dataset.t === t; }", arg=tt)
+
+    def div_tab():
+        go(f"#stocks/{t}/div")
+        card = page.locator('[data-ui-v2="co-payout-nio"]')
+        card.wait_for(state="visible")
+        one = card.locator('[data-ui-v2="co-payout-nio-line"]')
+        main = page.locator("main").inner_text()
+        assert one.count() == 1 and one.inner_text().strip() == Dv["payoutNio"] and main.count(Dv["payoutNio"]) == 1, main[:300]
+        assert page.locator('[data-ui-v2="co-payout"]').count() == 0 and Dv["payoutLoss"] not in main and Dv["payoutOver"] not in main
+        mil = page.locator('[data-ui-v2="co-million"]')
+        if mil.count():
+            assert card.bounding_box()["y"] >= mil.bounding_box()["y"] + mil.bounding_box()["height"] - 0.5, "100만원어치 카드 앞"
+        look(one, "배당성향 자리")
+        floor_ok(page, "배당 탭")
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, "배당 탭에 뱁이"
+        R.collect(page)
+        for tab in ("", "/earn", "/value"):
+            go(f"#stocks/{t}{tab}")
+            page.wait_for_timeout(200)
+            assert Dv["payoutNio"] not in page.locator("main").inner_text(), f"다른 탭에 그 줄: {tab}"
+        go("#stocks/005930/div")
+        page.locator('[data-ui-v2="co-payout"]').first.wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-payout-nio"]').count() == 0 and Dv["payoutNio"] not in page.locator("main").inner_text()
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "배당 탭: 검사가 올해 지배주주 순이익을 비운 배당 회사는 배당성향 자리에 그 줄 한 번 · 삼성전자는 카드 그대로", div_tab)
+    ctx.close()
+    srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -18692,7 +18763,8 @@ def main():
                    lambda: scene_small_fit(R, files, 390, dark=True), lambda: scene_small_fit(R, files, 320, dark=True),
                    lambda: scene_say_why_4(R, files, 390), lambda: scene_say_why_4(R, files, 320),         # say-why 23 · 44 · 46 · 48 (Jack 12-13)
                    lambda: scene_say_why_4(R, files, 390, dark=True),
-                   lambda: scene_us_small_group(R, files, 390)):                                           # 미국 작은 업종 (Jack 12-16 H)
+                   lambda: scene_us_small_group(R, files, 390),                                            # 미국 작은 업종 (Jack 12-16 H)
+                   lambda: scene_payout_nio(R, files, 390), lambda: scene_payout_nio(R, files, 390, dark=True)):   # 배당성향 비움 (Jack 12-17)
             try:
                 fn()
             except Exception as e:
