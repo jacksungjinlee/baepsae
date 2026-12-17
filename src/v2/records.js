@@ -208,6 +208,11 @@ const badDate = (date, today) => !realDate(date) || date < DATE_FROM || date > t
 export const closeIsDefault = (deck, t, date, today) =>
   !splitSince([...((deck && deck.splits) || []), ...((deck && deck[VIEW_SPLITS]) || []), ...((deck && deck.sdivs) || []), ...((deck && deck[VIEW_SDIVS]) || [])],
     t, date || today, today);
+// 12c (Jack, 2026-12-16, answer F2): is a 주식배당 of t (stored, or data.json's on the view copy) dated after `date` and on or before today? Then
+// a record of that date left without a price is refused (closeIsDefault is false) and the sheet asks for the price with his line (rec.sdivPrice),
+// in place of the 날짜·수량·가격 line. A split alone keeps that line (records.jsx, plan.jsx).
+export const sdivSince = (deck, t, date, today) =>
+  splitSince([...((deck && deck.sdivs) || []), ...((deck && deck[VIEW_SDIVS]) || [])], t, date || today, today);
 
 // A sale of stock t (in the stock's currency; Korea whole shares unless imported by amount, or part of a share when a split left the
 // holding with one on the sale date: fracSaleOk).

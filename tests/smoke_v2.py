@@ -37,7 +37,7 @@
               홈 '오늘 확인할 일'의 그 종목 안내 · 열어 둔 화면도 시계가 staleAfter 를 지나면(타이머 · 다시 보일 때) 새로 고침 없이 경고
   우선주·거래 (Jack, 2026-11-14, design chat 2026-11-08 의 문구) 거래 없는 종목(noTrade)과 ±30% 밖으로 빈 종목(d1Why): 회사 페이지 머리의 가격
               밑 · 홈 · 포트폴리오 가진 종목 · 종목 탭 줄에 '{md} 거래 없음 (거래정지일 수 있어요)' · '오늘 등락률은 받지 못했어요.' (0.0% 없음 · 거래 없는
-              종목의 포트폴리오 '오늘'은 그대로) · 우선주 페이지 머리 밑 '우선주라 …' (모든 탭) · 내 기준과 맞는 정도 밑 '우선주는 순위를 …' (390 · 1280) ·
+              종목의 포트폴리오 '오늘'은 그대로) · 우선주 페이지 머리 밑 '우선주예요. …' (모든 탭) · 내 기준과 맞는 정도 밑 '우선주는 순위를 …' (390 · 1280) ·
               종목 순위의 등락 자리에 '거래 없음' · '등락률 없음' (Jack, 2026-11-15 · 58px 한 줄 · 320 · 390 · 1280 · 어두운 화면)
   주가 기록   (Jack, 2026-11-14) 과거 주가 기록에 오류가 있는 한국 종목(pxBad · pxBadF): 52주까지 비운 종목은 회사 페이지 머리의 52주 막대 자리에
               '과거 주가 기록 일부에 오류가 있어서 52주 범위와 출렁임·위험 숫자는 비워 두었어요.' 한 번 (모든 탭) · 출렁임 칸 '–' · 출렁임 카드 ·
@@ -1524,7 +1524,7 @@ def to_plan_mix(page, mix):
 
 
 def scene_say_why(R, files, width):
-    """기준 단계: 내 점수 칸 바로 밑에 '하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요.' (점수를 주기 전에도 · 준 뒤에도. 위에 붙는
+    """기준 단계: 내 점수 칸 바로 밑에 '거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요.' (점수를 주기 전에도 · 준 뒤에도. 위에 붙는
     칸 안이 아니라 그 밑이라 칸의 높이는 그대로예요) · 12px 이상 · 가로 스크롤 없음. 매수 계획 · 연 배당금: 미국 종목을 산 계획에만
     점검과 같은 줄(같은 키 rpt.divUs) '미국 종목은 최근 배당을 1년치로 환산한 값이에요.' 가 '세전 금액이에요' 바로 밑에, 한국만이면 없어요."""
     S = f"say-why {width}"
@@ -1546,7 +1546,7 @@ def scene_say_why(R, files, width):
         assert meter(page)["pool"]                                         # 점수 전: 기준 전의 수
         line = page.locator('[data-ui-v2="meter-why"]')
         line.wait_for(state="visible")
-        assert why == "하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요." and line.inner_text().strip() == why, line.inner_text()
+        assert why == "거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요." and line.inner_text().strip() == why, line.inner_text()
         page.evaluate("() => window.scrollTo(0, 0)")
         page.wait_for_timeout(100)
         g = line_geo()
@@ -1561,7 +1561,7 @@ def scene_say_why(R, files, width):
         floor_ok(page, "기준 단계 say-why")
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "기준 단계: 내 점수 칸 바로 밑(칸 밖)에 '하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요.' · 점수 전 · 후 · 12px 이상", meter_line)
+    R.check(page, S, "기준 단계: 내 점수 칸 바로 밑(칸 밖)에 '거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요.' · 점수 전 · 후 · 12px 이상", meter_line)
     ctx.close()
     srv.shutdown()
 
@@ -8655,7 +8655,7 @@ def scene_v193d(R, files, width):
         fit, less = int(page.locator('[data-ui-v2="report-fit"]').get_attribute("data-n")), int(page.locator('[data-ui-v2="report-less"]').get_attribute("data-n"))
         assert fit + less == 4
         assert page.locator('[data-ui-v2="report-headline"]').inner_text().replace("\n", " ") == fillp(C["rpt"]["head"], a=fit, b=less)
-        assert page.locator('[data-ui-v2="report-unscored"]').inner_text() == fillp(C["rpt"]["unscoredPref"], n=1, names="삼성전자우")   # Jack's yes 2026-11-15 (say-why 29)
+        assert page.locator('[data-ui-v2="report-unscored"]').inner_text() == fillp(C["rpt"]["unscoredPrefEtf"], n=1, names="삼성전자우")   # Jack 2026-12-13 (say-why 29; 예전 unscoredPref, 2026-11-15)
         mine = page.locator('[data-ui-v2="report-mine"]').inner_text()
         assert mine.startswith(C["rpt"]["mine"]) and fillp(C["build"]["s1"]["slot"], card=C["build"]["cards"]["value"]["name"], n=2) in mine
         for t in scored:                                                # 빈칸 → '–'(데이터 없음) · 해당 없음 → 글자, 둘 다 빈 점이 아니에요
@@ -9975,7 +9975,9 @@ def scene_v193e_company(R, files, width):
     ctx.close()
     srv.shutdown()
 
-    # 환율이 머리줄의 가격 날짜와 다른 날 것이면 '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.'를 그대로 보여요 (그 날 환율로 읽히지 않게)
+    # 환율이 머리줄의 가격 날짜와 다른 날 것이면: 그 날짜는 '약 {won} · {md} 환율 {fx}원' 이 말해요. '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.'는
+    # 그 밑에 다시 나오지 않아요 (batch G #255; 예전에는 보였어요). Jack 의 12-13 표는 그 줄의 말만 줬어요 (say-why 49): 이 줄을 빼는 건
+    # Jack 의 yes (2026-12-17)
     fxo = clone(f)
     fx_day = (dt.date.fromisoformat(d["usPxDate"]) + dt.timedelta(days=1)).isoformat()
     fxo["data.json"]["fxDate"] = fx_day
@@ -9988,11 +9990,10 @@ def scene_v193e_company(R, files, width):
         won = int(js_round(by["AAPL"]["price"] * d["fx"] / 100, 0) * 100)
         fxs = f"{js_round(d['fx'], 1):,.1f}"
         assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", md=f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일", fx=fxs)
-        line = page.locator('[data-ui-v2="co-fx"]')
-        assert line.count() == 1 and line.get_attribute("data-fx-date") == fx_day
-        assert line.inner_text() == fillp(CO["fxWon"], md=f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일", fx=fxs), line.inner_text()
+        assert page.locator('[data-ui-v2="co-fx"]').count() == 0              # 예전: '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.' 한 줄 (빼는 건 Jack 의 yes 를 기다려요: 12-15 Q16)
+        assert page.locator('[data-ui-v2="co-head"]').inner_text().count(f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일 환율") == 1   # 환율 날짜는 한 번
         R.collect(page)
-    R.check(page, S, "미국 머리줄: 환율 날짜가 가격 날짜와 다르면 '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.'", us_head_fx_day)
+    R.check(page, S, "미국 머리줄: 환율 날짜가 가격 날짜와 다르면 그 날짜는 '약 {won} · {md} 환율 {fx}원' 에 한 번 (그 밑의 '원화는 …' 줄 없이)", us_head_fx_day)
     ctx.close()
     srv.shutdown()
 
@@ -10747,7 +10748,7 @@ def scene_pref_notrade(R, files, width):
     - 거래 없는 종목(흥구석유): 회사 페이지 머리의 가격 바로 밑 "{md} 거래 없음 (거래정지일 수 있어요)" (모든 탭 · 0.0% 없음 · '{md} 종가' 그대로) ·
       홈 가진 종목 줄 · 포트폴리오 가진 종목 줄 · 종목 탭의 내 포트폴리오 종목 줄 (등락 칸은 비고 그 줄). 그 포트폴리오의 '오늘'은 그대로 있어요.
     - ±30% 밖으로 빈 종목(넥스트칩): 같은 자리에 "오늘 등락률은 받지 못했어요.".
-    - 우선주(삼성전자우): 머리 밑 "우선주라 회사 숫자는 보통주 페이지에서 볼 수 있어요." (요약 · 실적 · 가치 · 배당) · 내 기준과 맞는 정도의 줄들 밑
+    - 우선주(삼성전자우): 머리 밑 "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요." (Jack 2026-12-13, say-why 22) (요약 · 실적 · 가치 · 배당) · 내 기준과 맞는 정도의 줄들 밑
       "우선주는 순위를 매기지 않아요." (카드와 시트에 한 번씩).
     - 삼성전자: 그 줄들이 없어요. 12px 이상 · 가로 스크롤 없음 · 뱁이 없음 (회사 화면)."""
     S = f"우선주 · 거래 없음 {width}"
@@ -10878,7 +10879,64 @@ def scene_pref_notrade(R, files, width):
                 page.keyboard.press("Escape")
                 sheet.wait_for(state="detached")
             tidy(f"삼성전자우 {ctab or 'summary'}", company=True)
-    R.check(page, S, "삼성전자우: 머리 밑 '우선주라 …' (요약 · 실적 · 가치 · 배당) · 내 기준과 맞는 정도 밑 '우선주는 순위를 매기지 않아요.' (카드 · 시트)", pref)
+    R.check(page, S, "삼성전자우: 머리 밑 '우선주예요. …' (요약 · 실적 · 가치 · 배당) · 내 기준과 맞는 정도 밑 '우선주는 순위를 매기지 않아요.' (카드 · 시트)", pref)
+    ctx.close()
+    srv.shutdown()
+
+
+def scene_pref_link(R, files, width):
+    """say-why 22 (Jack, 2026-12-13): 우선주 페이지 머리 밑 "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요." (뒤 문장에 밑줄) 줄이 그 보통주
+    (코드 끝자리를 0 으로: 삼성전자우 → 삼성전자) 회사 페이지를 열어요 (기록 한 칸 · 요약부터 · 그 줄 없음). 줄 전체가 누르는 곳 (44px 이상) ·
+    12px 이상 · 가로 스크롤 없음 · 뒤로 가면 우선주 페이지. 그 보통주가 오늘 데이터에 없으면 그 줄은 main 처럼 링크 없이 나와요 (알려진 한계,
+    12-14 option B: 12-11 데이터에선 0곳)."""
+    S = f"우선주 → 보통주 페이지 {width}"
+    wide = width >= 1024
+    srv, ctx, page, base = R.open(build_site(files), width, path=f"/app.html?dev=1#stocks/{PREF_T}/value", device=pc_device(width) if wide else None)
+
+    def link():
+        page.locator('[data-ui-v2="company"][data-t="005935"]').wait_for(state="visible")
+        line = page.locator('[data-ui-v2="co-head"] [data-ui-v2="co-pref"]')
+        assert line.count() == 1 and line.inner_text().strip() == C["co"]["pref"] == "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요.", line.inner_text()
+        assert line.get_attribute("data-common") == "005930"
+        btn = line.locator('[data-ui-v2="co-pref-link"]')
+        assert btn.count() == 1 and btn.get_attribute("type") == "button"
+        under = btn.evaluate("(b) => [...b.querySelectorAll('span')].filter((x) => getComputedStyle(x).textDecorationLine.includes('underline')).map((x) => x.textContent)")
+        assert under == ["회사 숫자는 보통주 페이지에서 볼 수 있어요."] and C["co"]["pref"].endswith(" " + under[0]), under   # 뒤 문장에 밑줄
+        box = btn.bounding_box()
+        assert box["height"] >= 44 - 0.5 and box["x"] >= 0 and box["x"] + box["width"] <= width + 0.5, box
+        assert float(btn.evaluate("(b) => getComputedStyle(b).fontSize").replace("px", "")) >= 12
+        floor_ok(page, "우선주 줄")
+        no_hscroll(page, width)
+        if R.shots:
+            page.screenshot(path=os.path.join(R.shots, f"pref-link-{width}.png"))
+        btn.click()
+        page.wait_for_function("() => location.hash === '#stocks/005930'")
+        page.locator('[data-ui-v2="company"][data-t="005930"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="company"]').get_attribute("data-tab") == "summary"
+        assert page.locator('[data-ui-v2="co-name"]').inner_text() == "삼성전자"
+        assert page.locator('[data-ui-v2="co-pref"]').count() == 0
+        page.go_back()
+        page.locator('[data-ui-v2="company"][data-t="005935"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-pref-link"]').count() == 1
+        R.collect(page)
+    R.check(page, S, "삼성전자우: '보통주 페이지' 를 누르면 삼성전자 회사 페이지 (요약) · 뒤로 가면 삼성전자우 · 44px · 12px 이상", link)
+    ctx.close()
+    srv.shutdown()
+
+    # the common share is not in today's data: the line as on main, without a link (known limit, option B; 0 pages on the 12-11 data)
+    gone = clone(files)
+    gone["data.json"]["stocks"] = [x for x in gone["data.json"]["stocks"] if x["t"] != "005930"]
+    srv, ctx, page, base = R.open(build_site(gone), width, path=f"/app.html?dev=1#stocks/{PREF_T}", device=pc_device(width) if wide else None)
+
+    def none():
+        page.locator('[data-ui-v2="company"][data-t="005935"]').wait_for(state="visible")
+        line = page.locator('[data-ui-v2="co-head"] [data-ui-v2="co-pref"]')
+        assert line.count() == 1 and line.inner_text().strip() == C["co"]["pref"], line.count()
+        assert line.get_attribute("data-common") is None and page.locator('[data-ui-v2="co-pref-link"]').count() == 0
+        floor_ok(page, "우선주 줄 (링크 없음)")
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "보통주가 오늘 데이터에 없으면 우선주 줄은 링크 없이 (main 과 같음)", none)
     ctx.close()
     srv.shutdown()
 
@@ -12058,6 +12116,152 @@ def scene_kr_sdiv_out(R, files, width=390):
         page.keyboard.press("Escape")
         page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
     R.check(page, S, "되돌린 주식배당 (out 줄): 21주 → 20주 · 기록 시트에 '주식 분할 정보가 바뀌어서 …' 도 주식배당 줄도 없음 · console 이 왜인지 한 번", check)
+    ctx.close()
+    srv.shutdown()
+
+
+def scene_kr_sdiv_price(R, files, width=390):
+    """Jack 2026-12-16, answer F2 (verbatim: "Yes. Line: 「주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.」"): a 샀어요 · 팔았어요 dated before a
+    주식배당 of that stock (here 삼성전자 +0.05 per share on 10-20, a test row with its receipt), its price left blank, is refused (today's close is on
+    another share basis) and the form shows his line (rec.sdivPrice) word for word, in place of 「날짜·수량·가격을 다시 확인해 주세요」, with the price field
+    marked and nothing saved; a typed price saves. Only where true: a blank quantity keeps the old line (its own problem), a date on or after the
+    배당락 saves at today's close with no line, and 현대차 (a split alone, 10-15) keeps the old line. 매수 계획's 샀어요 (every Korean stock but 현대차 given
+    the same 주식배당 on 10-20): dated 10-15, the Korean rows need a price and the sheet says his line, not the old one. No page errors, no
+    sideways scroll, no 12px text."""
+    S = f"kr sdiv price {width}"
+    R_ = C["rec"]
+    assert R_["sdivPrice"] == "주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.", R_["sdivPrice"]
+    sdiv = lambda t, day, x: [t, day, round(1 + x, 9), "sdiv", "20260925000001", "seed", {"rule": "sdiv", "dx": day, "x": x}]  # noqa: E731
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splits"] = d["splits"] + [["005930", "2026-10-20", 1.05]]
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [sdiv("005930", "2026-10-20", 0.05)]}
+    by = {x["t"]: x for x in d["stocks"]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    deck = {"id": "dsdivpx", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr", "target": 0.5, "rules": band(0.5)},
+                         {"t": "005380", "nk": "현대차", "cls": "kr", "target": 0.5, "rules": band(0.5)}],
+            "purchases": [{"id": "p1sdivpx", "t": "005930", "qty": 20, "price": 200000, "date": "2026-10-01", "ccy": "KRW"},
+                          {"id": "p2sdivpx", "t": "005380", "qty": 5, "price": 250000, "date": "2026-10-01", "ccy": "KRW"}]}
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    stored = lambda: page.evaluate(STORED_JS)  # noqa: E731
+    form = lambda: page.locator('[data-ui-v2="rec-form"]')  # noqa: E731
+    qty_in = lambda: form().locator("input").first  # noqa: E731
+    price_in = lambda: form().locator("input").nth(1)  # noqa: E731
+    line = lambda: form().locator('[data-ui-v2="rec-sdiv-price"]')  # noqa: E731
+    old = lambda: form().locator('[data-ui-v2="bad-input"]')  # noqa: E731
+    save = lambda: form().locator("button", has_text=C["plan"]["save"]).click()  # noqa: E731
+
+    def open_form(t, label):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        page.locator('[data-ui-v2="rec-actions"] button', has_text=label).click()
+        form().wait_for(state="visible")
+
+    def close_sheet():
+        page.locator('[data-ui="bottom-sheet"]').get_by_role("button", name=C["app"]["close"]).first.click()
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+
+    def check_page(where, name):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-sdiv-price-{name}-{width}.png"))
+
+    def buy_before():
+        open_form("005930", C["plan"]["bought"])
+        form().locator('input[type="date"]').fill("2026-10-02")                                  # 10-20 주식배당 전
+        save()                                                                                   # 수량도 비었어요: 예전 줄 (그 줄의 일)
+        old().wait_for(state="visible")
+        assert old().inner_text() == C["plan"]["badInput"] and line().count() == 0
+        qty_in().fill("1")
+        save()
+        line().wait_for(state="visible")
+        assert line().inner_text() == R_["sdivPrice"] and old().count() == 0
+        assert price_in().get_attribute("aria-invalid") == "true" and len(stored()["decks"][0]["purchases"]) == 2   # 저장 안 함
+        check_page("샀어요 · 주식배당 전 날짜", "buy")
+        price_in().fill("201000")
+        save()
+        page.wait_for_function("() => JSON.parse(localStorage.getItem('baepsae2.v1')).decks[0].purchases.length === 3")
+        p = stored()["decks"][0]["purchases"][-1]
+        assert p["t"] == "005930" and p["price"] == 201000 and p["date"] == "2026-10-02" and p["qty"] == 1, p
+        close_sheet()
+    R.check(page, S, "샀어요 삼성전자 · 주식배당 전 날짜 · 빈 가격: Jack 의 줄 (rec.sdivPrice) 그대로 · 예전 줄 없음 · 저장 안 함 · 적으면 저장", buy_before)
+
+    def sell_before_and_after():
+        open_form("005930", R_["sell"])
+        form().locator('input[type="date"]').fill("2026-10-02")
+        qty_in().fill("1")
+        save()
+        line().wait_for(state="visible")
+        assert line().inner_text() == R_["sdivPrice"] and old().count() == 0 and price_in().get_attribute("aria-invalid") == "true"
+        assert not stored()["decks"][0].get("sales")
+        check_page("팔았어요 · 주식배당 전 날짜", "sell")
+        form().locator('input[type="date"]').fill("2026-10-21")                                  # 주식배당 뒤: 오늘 종가 그대로 · 줄 없음
+        save()
+        page.wait_for_function("() => (JSON.parse(localStorage.getItem('baepsae2.v1')).decks[0].sales || []).length === 1")
+        s = stored()["decks"][0]["sales"][0]
+        assert s["price"] == by["005930"]["price"] and s["date"] == "2026-10-21" and s["qty"] == 1, s
+        close_sheet()
+    R.check(page, S, "팔았어요 삼성전자: 주식배당 전 날짜의 빈 가격은 Jack 의 줄 · 그 뒤 날짜는 오늘 종가로 저장 (줄 없음)", sell_before_and_after)
+
+    def split_alone():
+        open_form("005380", C["plan"]["bought"])
+        form().locator('input[type="date"]').fill("2026-10-02")                                  # 10-15 분할 (주식배당 아님) 전
+        qty_in().fill("1")
+        save()
+        old().wait_for(state="visible")
+        assert old().inner_text() == C["plan"]["badInput"] and line().count() == 0 and price_in().get_attribute("aria-invalid") == "true"
+        assert R_["sdivPrice"] not in form().inner_text()
+        close_sheet()
+    R.check(page, S, "샀어요 현대차 (분할만): 분할 전 날짜의 빈 가격은 예전 줄 그대로 · Jack 의 주식배당 줄 없음", split_alone)
+    ctx.close()
+    srv.shutdown()
+
+    # 매수 계획의 샀어요: 현대차 말고 한국 종목 모두 10-20 에 주식배당 (영수증과 함께) · 10-15 로 적으면 한국 줄은 가격을 적어야 하고 Jack 의 줄
+    plan = v196a_files(files)
+    pd_ = plan["data.json"]
+    krs = sorted(x["t"] for x in pd_["stocks"] if x.get("cls") == "kr" and x["t"] != "005380")
+    pd_["splits"] = pd_["splits"] + [[t, "2026-10-20", 1.05] for t in krs]
+    pd_["splitsKr"] = {**(pd_.get("splitsKr") or {}), "rows": [sdiv(t, "2026-10-20", 0.05) for t in krs]}
+    seed2 = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+             f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(v196a_store(pxd), ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(plan), width, init=seed2, path="/app.html?dev=1#portfolio")
+    stored = lambda: page.evaluate(STORED_JS)  # noqa: E731
+
+    def plan_sheet():
+        at(page, "portfolio")
+        rows = to_plan(page)
+        kr = [t for t, _ in rows if t in krs]
+        assert kr, rows
+        action(page).click()
+        see(page, C["plan"]["sheetTitle"])
+        sheet = page.locator('[data-ui-v2="record-form"]')
+        sheet.locator('input[type="date"]').fill("2026-10-15")
+        n = len(stored()["decks"])
+        page.get_by_role("button", name=C["plan"]["save"]).click()
+        sheet.locator('[data-ui-v2="rec-sdiv-price"]').wait_for(state="visible")
+        assert sheet.locator('[data-ui-v2="rec-sdiv-price"]').inner_text() == R_["sdivPrice"]
+        assert sheet.locator('[data-ui-v2="bad-input"]').count() == 0
+        assert all(sheet.locator(f'[data-record="{t}"] input').nth(1).get_attribute("aria-invalid") == "true" for t in kr)
+        assert all(sheet.locator(f'[data-record="{t}"] input').nth(1).get_attribute("aria-invalid") != "true" for t, _ in rows if t not in kr)
+        assert len(stored()["decks"]) == n                                                        # 저장 안 함
+        check_page("매수 계획 · 주식배당 전 날짜", "plan")
+        for t in kr:
+            sheet.locator(f'[data-record="{t}"] input').nth(1).fill("100000")
+        page.get_by_role("button", name=C["plan"]["save"]).click()
+        page.locator('[data-ui-v2="record-done"]').wait_for(state="visible")
+        new = [x for x in stored()["decks"] if x["id"] not in ("dbuilt", "dimp")][0]
+        for t in kr:
+            p = [x for x in new["purchases"] if x["t"] == t][0]
+            assert p["price"] == 100000 and p["date"] == "2026-10-15", p
+    R.check(page, S, "매수 계획의 샀어요: 주식배당 전 날짜면 한국 줄은 가격을 적어야 · Jack 의 줄 (예전 줄 없음) · 적으면 저장", plan_sheet)
     ctx.close()
     srv.shutdown()
 
@@ -14071,7 +14275,7 @@ def fin_warn_files(files):
 
 def scene_fin_warn_partial(R, files, width):
     """Jack, 2026-11-14: 재무 경고가 확인이 덜 돌았다고 사라지거나 다 본 것처럼 읽히면 안 돼요.
-    - 하나도 못 돈 한국 회사(채비 · 삼성전자우 · 두산밥캣): 카드가 있고 '재무 경고' + '필요한 자료가 없어서 확인하지 못했어요.', '없어요' · ✓ 없음.
+    - 하나도 못 돈 한국 회사(채비 · 삼성전자우 · 두산밥캣): 카드가 있고 '재무 경고' + '필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요.' (Jack 2026-12-13, say-why 6), '없어요' · ✓ 없음.
     - 걸린 경고 + 이자보상배율만 이자 줄이 없어 못 돌림(지노믹트리): 목록 줄과 시트 목록 밑에 PR #68 의 승인된 이유 줄.
     - 걸린 경고 + 다른 확인이 못 돎(엘앤에프): 경고 둘 그대로 (그 확인의 줄은 아직 승인된 말이 없어요).
     - 기아(자본잠식 못 돌림): '재무 경고 신호는 없어요'라고 하지 않고 자본잠식 ✓ 없음.
@@ -14111,7 +14315,7 @@ def scene_fin_warn_partial(R, files, width):
             no_hscroll(page, width)
             no_mascot(page)
             R.collect(page)
-    R.check(page, S, "재무 경고를 하나도 확인하지 못한 회사 (채비 · 삼성전자우 · 두산밥캣): 카드가 있고 '재무 경고' + '필요한 자료가 없어서 …' · '없어요' · ✓ 없음", no_check)
+    R.check(page, S, "재무 경고를 하나도 확인하지 못한 회사 (채비 · 삼성전자우 · 두산밥캣): 카드가 있고 '재무 경고' + '필요한 자료가 없어 …' · '없어요' · ✓ 없음", no_check)
 
     def interest_line():
         co_hash(page, "#stocks/228760")
@@ -14199,7 +14403,7 @@ def fin_lines_files(files):
 def scene_fin_warn_lines(R, files, width):
     """Jack 이 2026-11-14 에 승인한 세 줄 (390 · 1280):
     - '4가지 중 {k}가지는 필요한 자료가 없어서 확인하지 못했어요.': 엘앤에프 경고 줄과 목록 밑 · 기아 '확인한 …' 밑. 지노믹트리는 PR #68 줄만.
-    - '필요한 자료가 없어서 확인하지 못했어요.': 채비의 '재무 경고' 밑 · 기아만 가진 포트폴리오의 '재무 경고 0개 · 확인하지 못했어요' 칸 밑 (홈도).
+    - '필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요.' (Jack 2026-12-13, say-why 6): 채비의 '재무 경고' 밑 · 기아만 가진 포트폴리오의 '재무 경고 0개 · 확인하지 못했어요' 칸 밑 (홈도).
     - '공시된 재무제표가 아직 없어서 계산할 수 없어요.': 채비(새로 상장, 사업보고서 없음)의 한눈에 칸 위 · 실적 · 가치 · 배당 탭. 본시스템즈(KONEX,
       2024년 사업보고서를 냈어요)에는 없어요.
     - 종목 바꾸기 → 이름으로 찾기 → 담기 시트도 같은 규칙 (엘앤에프 · 기아 · 채비 · 지노믹트리).
@@ -14277,7 +14481,7 @@ def scene_fin_warn_lines(R, files, width):
         page.locator('[data-ui-v2="co-warn-unchecked"]').wait_for(state="visible")
         assert page.locator('[data-ui-v2="no-stmt"]').count() == 0
         tidy("본시스템즈 · 삼성전자우")
-    R.check(page, S, "'필요한 자료가 없어서 …' 카드 제목 밑 · '공시된 재무제표가 아직 없어서 …' 채비의 칸들 위와 실적 · 가치 · 배당 탭에 한 번씩 · 본시스템즈(KONEX) · 우선주에는 없음", no_data_and_no_stmt)
+    R.check(page, S, "'필요한 자료가 없어 …' 카드 제목 밑 · '공시된 재무제표가 아직 없어서 …' 채비의 칸들 위와 실적 · 가치 · 배당 탭에 한 번씩 · 본시스템즈(KONEX) · 우선주에는 없음", no_data_and_no_stmt)
 
     def tiles():
         page.evaluate("() => { location.hash = '#portfolio'; }")
@@ -14292,7 +14496,7 @@ def scene_fin_warn_lines(R, files, width):
         hero.wait_for(state="visible")
         assert hero.locator('[data-ui-v2="warn-nodata"]').inner_text() == W_["noData"]
         tidy("홈 규칙")
-    R.check(page, S, "기아만 가진 포트폴리오: '재무 경고 0개 · 확인하지 못했어요' 밑에 '필요한 자료가 없어서 …' (포트폴리오 · 홈)", tiles)
+    R.check(page, S, "기아만 가진 포트폴리오: '재무 경고 0개 · 확인하지 못했어요' 밑에 '필요한 자료가 없어 …' (포트폴리오 · 홈)", tiles)
 
     def add_sheet():
         page.evaluate("() => { location.hash = '#portfolio'; }")
@@ -19108,6 +19312,7 @@ def main():
                    lambda: scene_unit_chk(R, files, 390), lambda: scene_unit_chk(R, files, 1280),             # 2026-11-13 공시 단위 확인
                    lambda: scene_px_bad(R, files, 390), lambda: scene_px_bad(R, files, 1280),                 # 2026-11-14 과거 주가 기록 오류
                    lambda: scene_pref_notrade(R, files, 390), lambda: scene_pref_notrade(R, files, 1280),     # 2026-11-14 우선주 · 거래 없음 · 오늘 등락률
+                   lambda: scene_pref_link(R, files, 390), lambda: scene_pref_link(R, files, 1280),           # say-why 22 (Jack 12-13): 보통주 페이지로
                    lambda: scene_pref_rank(R, files, 320), lambda: scene_pref_rank(R, files, 390),             # 2026-11-15 종목 순위의 거래 없음 · 등락률 없음
                    lambda: scene_pref_rank(R, files, 1280), lambda: scene_pref_rank(R, files, 390, dark=True),
                    lambda: scene_pref_rank(R, files, 1280, dark=True),
@@ -19136,6 +19341,7 @@ def main():
                    lambda: scene_kr_bonus_after_merge(R, files, 390),                                       # #269 리뷰 2차: 병합 뒤 무상증자의 몫 판매
                    lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당: 온주 · 기록 줄 (Jack 12-15 답 20)
                    lambda: scene_kr_sdiv_out(R, files, 390),                                                # #256 리뷰 S2: 되돌린 주식배당엔 분할 고침 줄 없음
+                   lambda: scene_kr_sdiv_price(R, files, 390),                                              # Jack 12-16 답 F2: 주식배당 전 날짜의 빈 가격 줄
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기

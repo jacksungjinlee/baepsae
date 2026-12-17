@@ -128,6 +128,54 @@ at most 11 digits (`sharecount.js` `countInput`, `countErr`).
 Merged with `main` on 12-17 (#269: a typed count stands for a 무상증자 counted in whole new shares, `sdiv.js` `sdivAdds`, so its new
 shares are never added on top of the typed ratio). **Next:** the fresh-eyes review, then ready-for-review and merge. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
 own spin-off / 감자 lines and not on its 무상증자, 주식배당 or plain 병합 lines (a pipeline PR with a dry run).
+**Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22 and 29: his newer words in place of older approved lines,
+plus row 49's follow-up; branch `claude/v2-saywhy-g`, 2026-12-14, #255; 2.0 screens + copy + tests, no gate change; Jack's yes to all five rows on 2026-12-17 (his answers to the 12-17 midday update); live once
+merged):** each only where it is literally true, counts on the 12-11 data. (5) the 내 점수 meter says "거래대금이 하루 5억원보다 적은 종목과
+우선주는 처음부터 빼고 셌어요." ("처음부터" holds: engine.screen drops both before the 빼기 switches count anything). (6) "필요한 자료가 없어
+재무 경고 신호를 다 확인하지 못했어요." wherever "필요한 자료가 없어서 확인하지 못했어요." showed (회사 재무 경고 card 123 pages, 두 종목 비교
+cell, 담기 sheet, 재무 경고 0개 rule tile); the count line co.warn.uncheckedN keeps its words (92 pages). The words are Jack's; the
+placement is the session lead's, and Jack said yes to it on 2026-12-17: the audit wrote row 6 for the case where some checks
+ran, under "확인한 재무 경고 신호는 없어요" (the alternative: the new line only there, keeping the 11-14 line where none ran). (22) a 우선주's line reads "우선주예요.
+회사 숫자는 보통주 페이지에서 볼 수 있어요."; the whole line is a button, its second sentence underlined, that opens the common share's
+company page (code with last character 0, the pipeline's pair) on the company page and the 관심 종목 card (59 of 59 우선주 pages link;
+두 종목 비교 keeps the words without a link). Only whole sentences are underlined: smoke_v2's visible-text check traces each piece on
+screen to a whole approved sentence, so two words cut out of one would fail it.
+**Known limit (row 22):** when the common share has no company page in today's data, the line shows without a link, exactly as main does;
+then the words claim a page 뱁새 doesn't have, as main's line already does (0 pages on the 12-11 data). (29) "기준 점수를 매길 수 없는
+우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." when every unscored holding is a 우선주 or an ETF (104 of 108 one-stock cases); with a listed
+fund that is not an ETF or KRX 금현물 (088980, 415640, 094800, 04020000) the older "…처럼" line stays. (49) a US page no longer adds
+"원화는 {md} 환율 {fx}원으로 바꾼 값이에요." under "약 {won} · {md} 환율 {fx}원", which dates the rate itself (0 today; 768 on a day the rate's
+date differs). Jack's 12-13 table gave only the won line's wording (#251); he said yes to dropping the older sentence on 2026-12-17, which also
+covers the PR's three test edits for it (they remove an assertion that a line shows; listed under 안전 규칙 변경). **Next:** the live check after
+the merge (a 우선주 page's link, a US page's won line, 재무 경고 on a page with missing data).
+
+**주식배당 switched on (12c, the switch-on; branch `claude/kr-sdiv-switch-on`, 2026-12-16, #263; `validate_data.py` (the two switches,
+the date rule `kr_sdiv_day_check` / `kr_sdiv_day_ok` on the 주식배당 calendar `kr_sdiv_cal`, the count line), `data/krx_closed_past.csv`
+(new: KRX's closed weekdays 2016–2025), `fetch_data.py` (the same date rule; a date the calendar cannot tell is held, a `date` refusal
+is retried; the count line), 2.0's record forms (`records.js` `sdivSince`, `records.jsx`, `plan.jsx`, `src/copy/v2.js` `rec.sdivPrice`),
+tests (`tests/test_kr_sdiv.py`, `tests/test_kr_sdiv_whole.py`, a `smoke_v2.py` scene), docs; category 2, Jack's yes of 12-16 (answers
+F1, F2, F4), two reviewers (r263a, r263b: no blocker; their should-fixes fixed); live from the first publish after the merge; merges
+at least one day after the reader (#256) is live):** `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON` become True
+(`test_switches_are_on_after_jacks_yes` pins them). The first run publishes the 280 seed rows (103 simple ratios, 177 exact; 93 stocks),
+each with its `sdiv` receipt, and the reader counts them in whole shares. Two gate loosenings: the splits row accepts a non-simple ratio
+with exactly one passing `sdiv` receipt, and splitBlank no longer counts a new row with a passing `sdiv` receipt as bad; both only when
+the filing matches the row on the date (the row's date is the T+2 배당락 day of the filing's 배당기준일 on KRX's calendar, exact for
+every row from 2016 to the holiday table's last day, 2027-12-31; a date the calendar cannot tell is refused by the gate and held by the
+pipeline until next year's holiday rows are in; new and stricter, F1) and the ratio (to 10⁻⁹, as before). Every run logs
+`· 주식배당으로 설명된 비율 변경: n건 …` (pipeline and gate; 280 · 177 · 280 on the first publish; 「세지 못했어요 (…)」 with the reason if
+the count fails). In 2.0, a 샀어요 · 팔았어요 dated before a 주식배당 with no price typed is refused with Jack's line
+「주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.」 (F2; a split alone keeps 「날짜·수량·가격을 다시 확인해 주세요」); two
+portfolios round down separately (F4, as built). On real data 셀트리온 100 shares bought in 2016 read 133주 (128 from the eight
+주식배당, then 5 whole shares from its 2025-06-09 무상증자 ×1.04, which #269 counts in whole shares; a broker shows 133) with 9 lines on the
+기록 sheet; HLB 100 shares bought before its 2022-12-28 주식배당 read 109 (10 read 10, as today); 서린바이오 10 stay 10. Review r263b S2 (a later
+무상증자 kept its fraction) is settled by #269. Merged on Jack's yes of 12-17 (Q1: "Merge #269, then #263"). **Rollback:** reverting this PR alone is safe (no new rows;
+published rows and receipts stay, the gate keeps them, the reader keeps counting them), **except between the first publish with rows
+and the next publish**: then the reverted gate's `--live` check (deploy, watchdog) fails '주식 분할 목록' on the 177 non-simple rows, so
+revert after the next publish, or re-run Deploy after it (review r263a S2). Never revert the reader once a row has published (RUNBOOK
+'주식배당', Rollback). **Next:** the first publish's check (280 new rows, the count line 280 · 177 · 280, no new FAIL, one first-day
+warning) and a 셀트리온 holding from before 2024-12-27 on the live site (133주); add 2028's rows to `data/market_holidays.csv` and
+confirm 2027-05-03 / 07-19 this month; F3 (a line for a 주식배당 taken back by hand) is "not yet"; 셀트리온's compact 기록 sheet (Jack's yes of 12-17, a follow-up PR).
+
 **US groups dropped for size get a mark (Jack's 12-16 answers, H: "Pipeline mark for the 9 dropped US groups: yes"; branch `claude/us-small-groups`, 2026-12-16; pipeline (`fetch_data.assign_industries` · `ind_small_lines`, `data/industry_us.csv`, `data/industry_overrides.csv`) + `src/v2` + tests + docs; no new words, no gate change; live from the first publish after the merge):** `assign_industries` drops a group with fewer than 5 companies in its market (after merging it into its parent); each company of such a group now carries data.json `indSmall` = that group's id, but only when no group under the dropped one was kept in that market, so the whole family has fewer than 5 (review B1, Jack's 12-16 "Use each one only where it is true": DOW, merged into 화학·소재 and dropped while 정밀화학·소재 keeps 12 US chemical companies, would otherwise read 「같은 업종 회사가 5곳이 안 돼 …」, which is false). Never with `ind`, never on a 우선주, ETF or fund; cleared on every run. The run logs "· 업종 회사가 5곳이 안 되는 미국 회사: n (…)" and the same for 국내 (0 today), and on a line of its own the companies left unmarked for that reason, with the kept groups ("· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 미국 회사: n"). 2.0 reads the mark through company.js `smallGroupOf` (only when the data agrees: no listing keeps that group, fewer than 5 listings carry it; otherwise no line and one console warning) and shows Jack's existing row-48 line `co.fit.indFew` in the 8-card sheet (same place as for Korean companies) and #261's map line `co.map.few` on 가치 자세히 (`roePbrMapFewSmall`). Mapping (only where they belong): Yahoo "Other Industrial Metals & Mining" → metals 철강·금속 (BHP, RIO), "Broadcasting" → entertainment 엔터·콘텐츠 (NXST, beside FOX · FOXA · SKYD · DIS · SIRI; review S1), "Mortgage Finance" → finance (RKT; KSIC 649), and SharkNinja SN → appliance by company (`industry_overrides.csv`; Yahoo's "Furnishings, Fixtures & Appliances" also holds furniture makers, so the industry name stays unmapped and a new company there is logged). Offline replay of the step on the 12-15 publish (the replay with `main`'s tables reproduces every live US group): marked 3 (CRH · MLM · VMC, 시멘트·유리·건자재), each page gains both lines; left unmarked and unchanged 6 (APP · OMC · TTD beside 엔터·콘텐츠 14, NTES · TTWO beside 소프트웨어 66 · IT 서비스 13 · 인터넷 8, DOW beside 정밀화학·소재 12); BHP · RIO (metals 5 → 7), NXST (entertainment 13 → 14), RKT (finance 39 → 40), SN (hardware 11 → 12; US 가전 has under 5 and merges into it) gain 업종 rankings and a map; RKT, now a financial company (engine.isFin), shows 「금융회사는 해당 없음」 on 재무 안정 like the other 기타 금융 companies; knock-on: FCX · NEM · NUE · RGLD · STLD get a map instead of the too-few line, ANET · LOGI · P · SMCI · SONY get a map where they had none (5 of the 10 "one extreme peer" pages of 12-16 H), NWS's 가치 verdict moves 비슷 → 싼 편 (NXST raises the 엔터·콘텐츠 PBR median 2.19 → 2.32), the members of metals, entertainment, finance and hardware see their 업종 percentiles move by a few points, and 36 other US pages' market-wide 재무 안정 rank moves by 1 point (RKT leaves that pool). FISV (no Yahoo industry) has no mark and no line. Gate on the replayed copy: only "미국 업종 그룹 채움" moves; every group still ≥ 5. **BHP and RIO join 철강·금속 on Jack's yes of the 12-16 evening (Q5: "BHP and RIO go under 철강·금속. The other effects listed in #266, including NWS moving to 싼 편, are accepted"; it replaces his 11-14 "BHP/RIO without an 업종 group", RUNBOOK, PR #126).** To undo it, take the `Other Industrial Metals & Mining` row out of `data/industry_us.csv` with its test rows and these docs: BHP and RIO then keep no group, no mark and no line (as FISV), metals stays at 5 and FCX · NEM · NUE · RGLD · STLD keep #261's too-few line. **Next:** after the merge, the first publish's log lines (미국 3 marked · 6 unmarked; 국내 0 · 0) and data.json `indSmall` on CRH, MLM and VMC only, then on the live site: CRH (기준 카드 8개 모두 보기 → the line; 가치 자세히 → the map line), DOW and APP (neither, as today), BHP and NXST (업종 안에서 switch and a map), FISV (neither).
 
 **배당 삭감 compares what it honestly can (the #241 follow-up found by its two reviews; branch `claude/v2-div-cut-zero`, 2026-12-14,
@@ -244,7 +292,7 @@ recalculates no price for a 주식배당). Review round 1 (B1 rollback text, S1�
 **Rollback:** reverting this PR alone is safe only while the switch-on is not merged (merged but not yet published: revert the
 switch-on first); once a row has published never revert it (main would read the rows
 as fractional splits with no line): fix forward, or take rows out with `out` rows (RUNBOOK '주식배당', Rollback). **Next:** the switch-on,
-branch `claude/kr-sdiv-flip` (both switches and the pin test only; category 2, two gate loosenings; questions for Jack in its body: S3
+branch `claude/kr-sdiv-switch-on` (both switches and the pin test only; category 2, two gate loosenings; questions for Jack in its body: S3
 blank price before a 주식배당, N6 two portfolios rounding down separately, the S2 wording); it merges at least one day after this is
 live (old tabs, review S1); after it, the first publish's check (280 rows: 103 simple, 177 exact) and a 셀트리온 holding from before
 2024-12-27 on the live site.
@@ -400,8 +448,8 @@ with capital blank", because the pipeline writes no marker for it (corp.json `eq
 an equity above 0, the 자본잠식 check needs capital). Today at most one page could be affected: 조광피혁 (004700), where the line is almost
 certainly true (years of profit). Fixing it needs a pipeline marker (a corp.json field for the quarter's equity), left for later.
 **Open:** the "규칙이 {n}개" count (pfview.jsx `RulesHead`, home2.jsx `RulesHero`) still counts the 재무 경고 rule next to its 이자보상배율
-and 자료 lines: e.g. 삼성전기 alone, or 삼성전기 + AAPL, shows "필요한 자료가 없어서 확인하지 못했어요." and "자동으로 확인할 자료가 아직 없는 규칙이
-1개 있어요" (#252 changed only the US/ETF-only case). **Next:** the rest of Jack's 12-13 order (above).
+and 자료 lines: e.g. 삼성전기 alone, or 삼성전기 + AAPL, shows "필요한 자료가 없어서 확인하지 못했어요." (if Jack says yes to #255, "필요한 자료가
+없어 재무 경고 신호를 다 확인하지 못했어요.") and "자동으로 확인할 자료가 아직 없는 규칙이 1개 있어요" (#252 changed only the US/ETF-only case). **Next:** the rest of Jack's 12-13 order (above).
 
 **Say-why lines, batch E (Jack's answers of 12-13, § 4, audit rows 6, 7, 14 to 21, 24 and 25; branch `claude/v2-saywhy-e`, 2026-12-14,
 #252; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** each
@@ -506,7 +554,7 @@ an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple f
 main's except `splitsKr.sdiv` (the decisions keep being read and kept). Jack's yes to Q1 turns on `KR_SDIV_ROWS_ON` with the line, his
 yes to Q2 `KR_SDIV_EXACT_ON`; without Q2 only simple ratios such as ×1.05 publish. Once rows have published, turning a switch off is not
 a clean undo: 2.0 has stored them in users' portfolios; each needs a `SPLIT_OVERRIDES` None line (RUNBOOK '주식배당' → Switches). A new
-split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** the reader at the top of this section (#256: whole shares and the line, switches off), then the switch-on PR (`claude/kr-sdiv-flip`: both switches, on Jack's yes to question 8a and 8b of the 12-14 update, which he answered "8. Covered under 20").
+split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** the reader at the top of this section (#256: whole shares and the line, switches off), then the switch-on PR (`claude/kr-sdiv-switch-on`: both switches, on Jack's yes to question 8a and 8b of the 12-14 update, which he answered "8. Covered under 20").
 
 **1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
 RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14

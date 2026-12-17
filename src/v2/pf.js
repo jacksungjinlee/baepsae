@@ -200,6 +200,20 @@ export function unscoredAllPref(rows, stocks) {
   });
 }
 
+// say-why 29 (Jack, 2026-12-13): "기준 점수를 매길 수 없는 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." only where every one of them is
+// literally a 우선주 or an ETF: a Korean preferred share (engine.isPreferred), a US preferred or depositary share by name or ticker
+// (engine.usPreferredLike, the same rule the 2.0 universe leaves them out by), or an ETF (etf · fund in data.json) that is not one of
+// the listed funds that are not ETFs (NOT_ETF: the infrastructure and real-estate funds and KRX 금현물). With one of those among them,
+// unscoredAllPref still holds and the "…처럼" line stays (report.jsx unscoredKey).
+export function unscoredPrefEtfOnly(rows, stocks) {
+  if (!unscoredAllPref(rows, stocks)) return false;
+  const usPref = usPreferredLike(stocks || []);
+  return rows.every((r) => {
+    const s = r.s;
+    return isPreferred(s) || (s.cls === "us" && usPref.has(s.t)) || ((s.etf === true || !!s.fund) && !NOT_ETF.has(s.t));
+  });
+}
+
 // Weighted average 상위 % per chosen 기준 over the rows with a number on it (weights renormalised among them).
 // weights: Map key -> weight (default: each row's w). null for a 기준 no row has a number on.
 export function averages(rows, per, cards, weights = null) {
@@ -298,7 +312,8 @@ export function pfState(deck, ctx, stocks) {
   // (fixnote.jsx UnitChkLine), above the currency line.
   // noData (Jack, 2026-11-14): an unknown Korean company whose checks (some or all) could not run for lack of input (corp.json
   // flRan lists fewer than the checks that apply) — not one switched off (icrOff), held by the unit check or with statements not
-  // in won (each has its own line): the tile says "필요한 자료가 없어서 확인하지 못했어요." (co.warn.noData). US stocks, funds
+  // in won (each has its own line): the tile says co.warn.noData (2026-11-14 "필요한 자료가 없어서 확인하지 못했어요."; in batch G #255
+  // Jack's 12-13 words "필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요.", placement waiting for his yes, 12-15 Q16). US stocks, funds
   // and a file without flRan are not this case.
   // usEtf (Jack, 2026-12-13, say-why 7): an unknown holding that is a US stock or an ETF (usEtfOf; not a listed infrastructure fund
   // or KRX 금현물): the tile says "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" (pfr.usEtf). usEtfOnly: every unknown holding is one
