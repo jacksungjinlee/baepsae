@@ -10,7 +10,8 @@
 // The daily check (rules.js heldQty), the portfolio values (pf.js, track.js) and the store's own check that no sale takes
 // a holding below 0 (store.js) all read this module; the account server (v19.4) is meant to reuse it.
 
-import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS } from "./sdiv.js";
+import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS, VIEW_SPLITS, VIEW_SDIVS, bonusSplits, wholeList, setBonusKeep, BONUS_ALL,
+  BONUS_KEEP } from "./sdiv.js";
 
 export const UNIT = 10000;                                     // 1 unit = 1/10,000 share
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -53,7 +54,8 @@ export const byAmount = (r) => !!r && r.qty == null && r.amountWon != null;
 // twice: 101 shares instead of 11). SAME_SPLIT_DAYS is the pipeline's same-event window (fetch_data.py
 // SPLIT_SAME_EVENT_DAYS, #117: 10 days), round-2 review A1. The first one met wins (the stored one). An imported row without a date counts as typed on the day the portfolio was made
 // (recs.createdAt): a split after that day applies to it, one before it does not (the user typed the new share count).
-export const VIEW_SPLITS = Symbol("data.json splits for the screens");
+// (the symbol is sdiv.js's since the 무상증자 change, Jack's answer 1 of 2026-12-16 evening: re-exported here, the same object)
+export { VIEW_SPLITS };
 const SPLIT_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const SAME_SPLIT_DAYS = 10;
 const dayNo = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
@@ -66,14 +68,20 @@ export const okSplit = (s) => !!s && typeof s === "object" && typeof s.t === "st
 // ratio 1 + x and date of a stored or data.json 주식배당) is never applied as a split: the 주식배당 adds whole shares instead (events below).
 // A stored split within SAME_DAYS days of it (an older tab stored the row as a split); a data.json row (VIEW_SPLITS) only on its very day
 // (#256 review N2: data.json's 주식배당 rows never reach VIEW_SPLITS, lots.js dataSdivs, so a real split a few days off still applies).
+// 무상증자 (Jack, 2026-12-16 evening, answer 1: "Every 무상증자 counts whole new shares, event by event, each portfolio on its own"): a
+// split that sdiv.js bonusSplits names (the same event as a data.json row marked bonus by lots.js dataSdivs, stored or not) is kept for the
+// one-per-event rule but not applied × r: it adds whole new shares instead (sdiv.js sdivAdds, events below). Stored splits are never marked,
+// so the store's own check (stored splits only) still reads it × r.
 export function splitsOf(recs) {
   const m = new Map();
   const kept = [];
   const sd = sdivList(recs);
+  const bon = bonusSplits(recs);
   const stored = recs && Array.isArray(recs.splits) ? recs.splits : [];
   for (const s of [...stored, ...(recs && Array.isArray(recs[VIEW_SPLITS]) ? recs[VIEW_SPLITS] : [])]) {
     if (!okSplit(s) || kept.some((k) => (k.t === s.t && k.date === s.date) || sameSplit(k, s)) || isSdivSplit(sd, s, stored.includes(s) ? SDIV_SAME_DAYS : 0)) continue;
     kept.push(s);
+    if (bon.includes(s)) continue;
     if (!m.has(s.t)) m.set(s.t, []);
     m.get(s.t).push({ date: s.date, r: s.r });
   }
@@ -163,6 +171,8 @@ function count(list) {
 // share is one more event, kind 3, on its 배당락 day and first on that day (it counts only what was held before the day): the whole new
 // shares (sdiv.js sdivAdds), at today's share basis. Its r is not a record of the user's: { t, date, ccy, sdiv: x, qty: the new shares on
 // the day's basis } (lots.js ledger: a lot with no money).
+// 무상증자 (Jack, 2026-12-16 evening, answer 1): the same, kind 3 with r.bonus true, for each 무상증자 the record set counts in whole new shares
+// (sdiv.js bonusSplits); its r is { t, date, ccy, sdiv: x (r − 1), qty, bonus: true }.
 const SDIV_H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
 const rank = (k) => (k === 3 ? -1 : k);
 function events(recs, t) {
@@ -181,14 +191,14 @@ function events(recs, t) {
   add(recs && recs.imported, 0, importedUnits);
   add(recs && recs.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 && okU(p.qty * UNIT) ? p.qty * UNIT : null));
   add(recs && recs.sales, 2, (s) => (okUnits(s.qty) ? -toUnits(s.qty) : null));
-  const sd = sdivList(recs);
+  const sd = wholeList(recs);
   for (const st of [...new Set(sd.map((e) => e.t))]) {
     if (t != null && st !== t) continue;
     const first = out.find((e) => e.t === st);
     const ccy = first && first.r && typeof first.r.ccy === "string" ? first.r.ccy : "KRW";
     for (const a of sdivAdds(recs, st, SDIV_H)) {
       if (!(a.n > 0) || !okU(Math.round(a.u))) continue;
-      out.push({ t: st, date: a.date, kind: 3, x: a.u, u: 0, r: { t: st, date: a.date, ccy, sdiv: a.x, qty: a.n } });
+      out.push({ t: st, date: a.date, kind: 3, x: a.u, u: 0, r: { t: st, date: a.date, ccy, sdiv: a.x, qty: a.n, ...(a.bonus ? { bonus: true } : {}) } });
     }
   }
   out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : rank(a.kind) - rank(b.kind)));
@@ -220,6 +230,9 @@ export function heldUnits(recs, date = null) {
 // amount, sold all at once) both use it.
 export function sellAllUnits(recs, t, date) {
   if (!recs || typeof recs !== "object") return null;
+  // 무상증자 (#269 review B1): every trial below is read the way these records are (bonusKept), so a trial sale can never switch a
+  // 무상증자 between whole new shares and × r to leave 0
+  recs = { ...recs, [BONUS_KEEP]: bonusKept(recs) };
   const evs = events(recs, t);
   // the count in use and the exact units of the open position (since the last sale that left exactly 0)
   let u = 0, open = 0;
@@ -306,6 +319,52 @@ export function belowZeroEach(recs, t = null) {
     m.set(e.t, v);
   }
   return null;
+}
+
+// ---------------- 무상증자 that stay × r (#269 review B1 and S1; sdiv.js bonusSplits, the exception) ----------------
+// For each stock with a 무상증자 counted in whole new shares (list: sdiv.js bonusSplits before the exception), read the record set's own
+// records with every such 무상증자 whole (BONUS_ALL). The stock's 무상증자 stay × r when that reading does not read back:
+//   a sale takes the stock below 0 (HLB's 10.5 or 한미약품's 11 sold while 2.0 counted the parts: −0.5, −1 whole); or
+//   a part-share sale dated on or after its first 무상증자 sells a part the whole count does not have on that date (each read without
+//   itself, as fracSalesOk reads them: a 0.5 part of HLB's 10.5 sold then). A holding put in by amount (금액으로 넣기) sells parts by
+//   nature, so only the first test applies to it.
+// Decided by what the records do, never by the shape of one sale: a part a later 병합 leaves, sold now, reads back (the whole count has
+// it), so it stays whole (203400: 2.4주 sells 0.4 → 2). -> Set of stocks. Remembered per record set while its lists are the same objects.
+// The memo (#269 review round 2, S1) is keyed on the purchases list (the last 8 readings of each), with an empty list and a missing one
+// alike, so the wrapper objects lots.unitsOf and the record sets build on every call still find it. It relies on record lists never being
+// changed in place: every add, delete or import in src/v2 makes new arrays (a push onto a stored list would leave a stale answer here).
+const KEEP_MEMO = new WeakMap();
+const keepKey = (r) => [r.imported, r.purchases, r.sales, r.splits, r[VIEW_SPLITS], r.sdivs, r[VIEW_SDIVS], r.createdAt].map((x) => (Array.isArray(x) && !x.length ? null : x == null ? null : x));
+function bonusKeep(recs, list) {
+  const key = keepKey(recs);
+  const anchor = Array.isArray(recs.purchases) ? recs.purchases : Array.isArray(recs.sales) ? recs.sales : recs;
+  const hits = KEEP_MEMO.get(anchor) || [];
+  const hit = hits.find((h) => h.key.every((k, i) => k === key[i]));
+  if (hit) return hit.keep;
+  const all = { ...recs, [BONUS_ALL]: true };
+  const sales = Array.isArray(recs.sales) ? recs.sales : [];
+  const keep = new Set();
+  for (const t of [...new Set(list.map((s) => s.t))]) {
+    const from = list.filter((s) => s.t === t).map((s) => s.date).sort()[0];
+    let v = 0, low = false;
+    for (const e of events(all, t)) { v += e.u; if (v < 0) { low = true; break; } }
+    const amt = (Array.isArray(recs.imported) ? recs.imported : []).some((r) => r && r.t === t && byAmount(r));
+    // no currency test here (fracSalesOk above tests KRW sales only): a 무상증자 counted whole is a Korean stock's, so the two agree
+    const part = !low && !amt && sales.some((x) => x && x.t === t && isNum(x.qty) && !Number.isInteger(x.qty) && typeof x.date === "string"
+      && x.date >= from && !fracHeld({ ...all, sales: sales.filter((y) => y !== x) }, t, x.date));
+    if (low || part) keep.add(t);
+  }
+  KEEP_MEMO.set(anchor, [...hits.slice(-7), { key, keep }]);
+  return keep;
+}
+setBonusKeep(bonusKeep);
+// The stocks of a record set whose 무상증자 stay × r (the exception above, or the one it carries: BONUS_KEEP; none with BONUS_ALL).
+// records.js checks a new sale or a deletion with this pinned on (BONUS_KEEP), so a change is read the way the records were. -> Set
+export function bonusKept(recs) {
+  if (!recs || typeof recs !== "object" || recs[BONUS_ALL]) return new Set();
+  if (recs[BONUS_KEEP] instanceof Set) return recs[BONUS_KEEP];
+  const list = bonusSplits({ ...recs, [BONUS_ALL]: true });
+  return list.length ? bonusKeep(recs, list) : new Set();
 }
 
 // The first record at which a sale takes a holding below 0 (walking the events in order), or null when none does.

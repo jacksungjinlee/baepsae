@@ -474,6 +474,9 @@ def test_pipeline_rows_to_the_app_shares_and_lines_end_to_end():
     assert by[("086280", "2024-07-12")] == fill(LINE, date="2024년 7월 12일", x="1")
     assert got["before"] == 130 and got["on"] == 100 and got["after"] == 100
     assert got["wonBefore"] == got["wonOn"] == 39000000                               # 넣은 돈 그대로
+    # #269 (무상증자 in whole new shares, Jack 12-16 저녁 답 1): this view is built from L.dataSplits(data).list, rows without the bonus mark,
+    # which is no longer the app's path. The app marks 무상증자 rows (lots.dataSdivs) and reads 폰드그룹 7주 as 12주 with a 12.4612 sale refused:
+    # tests/test_kr_bonus_whole.py test_pond_group_through_the_app_path_reads_12_and_refuses_the_part. The lines below check the unmarked path only.
     assert got["pond"] == 12.4612 and got["pondWon"] == 140000 and got["pondFrac"] is True
     assert got["pondSellAll"] == {"ok": True, "qty": 12.4612} and got["pondSellMore"] == {"ok": False}
 
