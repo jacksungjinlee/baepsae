@@ -56,7 +56,7 @@ function CondChip({ st, us }) {
 }
 
 // The company page's own line for a blank value, once per card (the same pieces the company page uses).
-function BlankWhy({ s, co, kinds }) {
+function BlankWhy({ s, co, kinds, byT }) {
   if (!s || !kinds.length) return null;
   // a US ETF or fund (Jack, 2026-11-27, answer 12): its PBR is never shown (fcur.js fundPbrOf), so a PBR condition reads 정보 없음
   // with his line, in place of the companies' PBR lines
@@ -64,7 +64,7 @@ function BlankWhy({ s, co, kinds }) {
   const pbr = kinds.includes("pbrBelow") && !fundP, dy = kinds.includes("dyAtLeast");
   const style = { marginTop: SPACE(2) };
   const out = [];
-  if (prefText(s)) out.push(<PrefNote key="pref" s={s} style={style} />);
+  if (prefText(s)) out.push(<PrefNote key="pref" s={s} byT={byT} style={style} />);
   else {
     if (fundP) out.push(<FundPbrNote key="fund" s={s} style={style} />);
     if ((pbr && fcurBlankOf(s, "pbr")) || (dy && fcurDyBlank(s))) out.push(<FcurNote key="fcur" s={s} style={style} />);
@@ -132,7 +132,7 @@ function WatchCard({ t, e, load, fresh, onCond, canEdit }) {
           {sts.map((st) => <CondChip key={st.k} st={st} us={us} />)}
         </div>
       )}
-      <BlankWhy s={s} co={co} kinds={sts.filter((x) => x.state === "blank").map((x) => x.k)} />
+      <BlankWhy s={s} co={co} byT={ok ? load.byT : undefined} kinds={sts.filter((x) => x.state === "blank").map((x) => x.k)} />
       {/* #181 switch-on (2026-11-27): a PBR condition read on a PBR converted from whole-company totals: that line once */}
       {s && sts.some((x) => x.k === "pbrBelow" && x.state !== "blank") && fcurTotOf(s).includes("pbr")
         && <FcurTotNote s={s} md={priceMd(load, s)} fields={["pbr"]} style={{ marginTop: SPACE(2) }} />}
