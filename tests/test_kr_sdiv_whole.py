@@ -91,8 +91,8 @@ def run(body, data=None):
 @pytest.fixture(scope="module", autouse=True)
 def _cleanup():
     yield
-    if "p" in _B:
-        shutil.rmtree(_B["p"], ignore_errors=True)
+    if "p" in _B:                       # pop: a later file that imports this one (test_kr_bonus_whole) builds the bundle again
+        shutil.rmtree(_B.pop("p"), ignore_errors=True)
 
 
 def fill(date, x):
@@ -511,3 +511,34 @@ def test_a_blank_price_before_an_sdiv_needs_a_price():
     assert got["view"] == ["noPrice", "noPrice", 226500, 226500, "noPrice", 226500]
     assert got["stored"] == ["noPrice", 226500] and got["none"] == [226500, 226500]
     assert got["cd"] == [False, True, True]
+
+
+def test_f4_each_portfolio_rounds_down_on_its_own_like_a_brokerage_account():
+    """Jack 2026-12-16 답 F4, 그대로: "Yes. Each brokerage account rounds down on its own". 두 포트폴리오에 10주씩 (0.05): 저마다 0.5주 → 0 → 10주 · 10주 (합쳐 셌다면
+    20 × 0.05 = 1주 → 21). 셀트리온 여덟 해를 50주 · 50주로: 저마다 50 → 52 → 53 → 54 → 56 → 57 → 58 → 60 → 63 (한 계좌 100주의 128 이 아니라 63 + 63 = 126)."""
+    got = run("""
+      const two = (n, xs) => appView({ v: 2, decks: [deckOf(CEL, [buy(CEL, '2016-03-02', n, 100000)], [], { id: 'da', name: 'a' }),
+        deckOf(CEL, [buy(CEL, '2016-03-02', n, 100000)], [], { id: 'db', name: 'b' })] }, dataOf(ev(CEL, xs)), TODAY);
+      const one = (n, xs) => appView({ v: 2, decks: [deckOf(CEL, [buy(CEL, '2016-03-02', n, 100000)])] }, dataOf(ev(CEL, xs)), TODAY);
+      out = { ten: two(10, [CEL_X[0]]).decks.map((d) => q(d, CEL)), tenOne: q(one(20, [CEL_X[0]]).decks[0], CEL),
+              cel: two(50, CEL_X).decks.map((d) => [q(d, CEL), Sd.sdivAdds(d, CEL, HH).map((a) => a.n)]), celOne: q(one(100, CEL_X).decks[0], CEL) };
+    """)
+    assert got["ten"] == [10, 10] and got["tenOne"] == 21
+    assert got["cel"] == [[63, [2, 1, 1, 2, 1, 1, 2, 3]]] * 2 and got["celOne"] == 128
+
+
+def test_f2_sdiv_since_is_true_only_for_a_record_dated_before_an_sdiv_up_to_today():
+    """Jack 2026-12-16 답 F2 (그의 줄 rec.sdivPrice 「주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.」 를 보이는 때 · records.sdivSince): 그 종목의 주식배당
+    (저장한 것 · data.json 의 것) 이 기록의 날짜 뒤 · 오늘까지에 있을 때만. 배당락 날 · 그 뒤 · 다른 종목 · 분할만 있는 날 · 오늘 뒤의 주식배당은 아니에요 (그때 빈 가격은
+    오늘 종가로 받거나, 분할이면 예전 줄 그대로)."""
+    got = run("""
+      const base = deckOf(CEL, [buy(CEL, '2016-03-02', 100, 100000)]);
+      const vd = view(base, ev(CEL, CEL_X)), sd = { ...base, sdivs: ev(CEL, [CEL_X[7]]) };
+      const sp = { ...base, [H.VIEW_SPLITS]: [{ t: CEL, date: '2025-06-02', r: 2 }] };
+      const late = view(base, ev(CEL, [['2026-12-28', 0.05]]));
+      const f = (d, t, date) => Rc.sdivSince(d, t, date, TODAY);
+      out = [f(vd, CEL, '2024-12-26'), f(vd, CEL, '2024-12-27'), f(vd, CEL, '2025-01-02'), f(vd, CEL, '2016-03-02'), f(vd, '005930', '2016-03-02'),
+             f(sd, CEL, '2024-06-03'), f(sd, CEL, '2024-12-27'), f(sp, CEL, '2025-05-02'), Rc.closeIsDefault(sp, CEL, '2025-05-02', TODAY),
+             f(late, CEL, '2026-12-01'), f(vd, CEL, ''), f(null, CEL, '2024-06-03'), f(base, CEL, '2024-06-03')];
+    """)
+    assert got == [True, False, False, True, False, True, False, False, False, False, False, False, False]
