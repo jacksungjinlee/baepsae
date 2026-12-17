@@ -700,6 +700,32 @@ def test_a_typed_count_stands_for_a_bonus_issue_counted_in_whole_shares():
     assert out["agree15"] is True and out["q15"] == 15 and out["st15"] == [[False, 15, 15]]
 
 
+def test_a_typed_count_over_a_later_stock_dividend_reads_its_whole_shares_at_the_typed_ratio():
+    """#263 switched 주식배당 on: one dated after the typed day adds floor(shares held then x x) whole shares (sdiv.js sdivAdds), and
+    the shares held then grow with the typed ratio. typedRatio reads them again at the ratio (held.js), so 100 shares, a 2:1 on the day
+    and a 5% 주식배당 later are 210 (before: the ratio was solved with the 5 new shares of 100 and the count came back as 215, so 210 was
+    refused with 「이 주식 수는 적어 두신 매매 기록과 맞지 않아요…」, which was not true). A count no single ratio gives is still refused."""
+    out = run("""
+    const recs = (sd, more = {}) => deckOf([buy('099990', 100, 50000, '2026-01-05')], [], { sdivs: sd, ...more });
+    const one = [{ t: '099990', date: '2026-06-01', x: 0.05 }];
+    const two = [{ t: '099990', date: '2026-04-01', x: 0.05 }, { t: '099990', date: '2026-08-03', x: 0.1 }];
+    const res = {};
+    for (const [k, sd] of [['one', one], ['two', two]]) {
+      const d0 = recs(sd);
+      res[k] = { plain: H.heldQty(d0).get('099990') };
+      for (const n of [106, 210, 1000]) {
+        const x = H.typedRatio(d0, '099990', '2026-03-02', n, TODAY);
+        res[k][n] = x.entry ? [Math.round(x.r * 1e6) / 1e6, H.heldQty(recs(sd, { counts: [x.entry] })).get('099990')] : x.why;
+      }
+    }
+    out = res;
+    """)
+    assert out["one"]["plain"] == 105 and out["two"]["plain"] == 115           # 100 + 5 · 100 + 5 + floor(105 x 0.1)
+    assert out["one"]["106"] == [1.01, 106] and out["one"]["210"] == [2, 210] and out["one"]["1000"] == [9.53, 1000]
+    assert out["two"]["106"] == [0.93, 106] and out["two"]["210"] == [1.82, 210]
+    assert out["two"]["1000"] == "range"                                       # 999 or 1,001: the 10% 주식배당's new shares jump over 1,000
+
+
 # ---------------- the screen ----------------
 
 def test_card_and_lines_render_the_approved_words():

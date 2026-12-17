@@ -126,7 +126,9 @@ anything below 1; (12-17, answer 5) `share.askErrAfter` 「이 주식 수는 적
 be read shows no line); `share.askReopen` 「주식 수 알려 주기」; the field keeps only digits, commas, spaces, a decimal point, a leading minus,
 at most 11 digits (`sharecount.js` `countInput`, `countErr`).
 Merged with `main` on 12-17 (#269: a typed count stands for a 무상증자 counted in whole new shares, `sdiv.js` `sdivAdds`, so its new
-shares are never added on top of the typed ratio). **Next:** the fresh-eyes review, then ready-for-review and merge. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
+shares are never added on top of the typed ratio; #263 and #255 after them: a 주식배당 dated after the typed day adds whole shares that
+grow with the typed ratio, so `held.js` `typedRatio` reads them again at the ratio — 100 shares, 2:1, then 5% is 210, which was refused
+with 「…매매 기록과 맞지 않아요…」 before). **Next:** the fresh-eyes review, then ready-for-review and merge. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
 own spin-off / 감자 lines and not on its 무상증자, 주식배당 or plain 병합 lines (a pipeline PR with a dry run).
 **Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22 and 29: his newer words in place of older approved lines,
 plus row 49's follow-up; branch `claude/v2-saywhy-g`, 2026-12-14, #255; 2.0 screens + copy + tests, no gate change; Jack's yes to all five rows on 2026-12-17 (his answers to the 12-17 midday update); live once

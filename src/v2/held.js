@@ -229,7 +229,18 @@ export function typedRatio(recs, t, date, n, at) {
   A /= f; B /= f;
   if (!(A >= 0.5)) return { why: "none" };
   if (!(n * UNIT - B >= 0.5)) return { why: "below" };
-  const r = (n * UNIT - B) / A;
+  let r = (n * UNIT - B) / A;
+  // A 주식배당 dated after `date` (sdiv.js sdivAdds; #263 switched them on) adds the whole new shares of the holding then, and that holding
+  // grows with r (100 shares, 2:1, then 5%: 200 + 10 = 210, never 205 + 10), so B is read again at r until it holds still. Without such an
+  // add B does not move and r is the one above; a count no single ratio gives (whole new shares jump over n) is refused below, as before.
+  for (let i = 0; i < 8 && Number.isFinite(r) && r > 0; i++) {
+    const spR = toMap(withTyped(st.base, [...st.used, { t, date, r, n, at }]), st.bon);
+    let BR = 0;
+    for (const e of events(rest, t, spR)) if (!(e.date && e.date > at) && !(splitDateOf(e.r, rest) < date)) BR += e.x;
+    const r2 = (n * UNIT - BR / splitFactor(spR, t, at)) / A;
+    if (r2 === r) break;
+    r = r2;
+  }
   if (!(Number.isFinite(r) && r >= COUNT_R_MIN && r <= COUNT_R_MAX)) return { why: "range" };
   const entry = { t, date, n, r, at };
   const trial = { ...rest, counts: [...others, entry] };
