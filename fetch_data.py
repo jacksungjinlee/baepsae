@@ -15612,13 +15612,19 @@ def us_info_cuts(info, k=1.0):
     return out
 
 
-def us_no_dividend_12m(info, today):
-    """야후 자료가 '지난 12개월 배당 없음'을 분명히 말하는지 (Jack, 2026-11-13: 재무제표 통화가 달러가 아닌 회사의 0% 를 남길 근거). (순수 함수)
+def us_no_dividend_12m(info, today, div_none=False):
+    """야후 자료가 '지난 12개월 배당 없음'을 분명히 말하는지 (Jack, 2026-11-13: "0% yield only where the source clearly shows no dividends in the
+    last 12 months" — 재무제표 통화가 달러가 아닌 회사의 0% 를 남길 근거로 만든 규칙). (순수 함수)
     모두 맞아야 True: dividendYield 가 정확히 0 · trailingAnnualDividendRate 가 있고 정확히 0 · dividendRate 가 없거나 0 · lastDividendDate 와
     exDividendDate 가 없거나 today 보다 365일 넘게 앞 (앞으로 올 배당 기준일도 '있음'이에요). 칸이 없거나 날짜를 읽을 수 없거나 today 를 모르면
-    False (빈 칸). 파이프라인은 미국 종목의 배당 기록(actions)을 받지 않아서 이 info 칸들이 쓸 수 있는 가장 강한 근거예요."""
+    False (빈 칸).
+    div_none (2026-12-17 · FISV): 파이프라인은 v19.6a 부터 미국 종목의 배당 기록도 받아요 (가격 다운로드의 actions=True · Dividends 칸). 그 기록이
+    지난 365일을 덮고 (행이 있는 날마다 배당 칸이 비어 있지 않음) 배당이 하나도 없을 때(us_div_none · 부르는 쪽이 봐요) 만 True 를 주는데, 그때는 야후가 dividendYield 를 아예 주지
+    않은 것(None)도 '0' 과 같이 봐요 — 다른 조건은 모두 그대로예요 (trailingAnnualDividendRate 가 있고 정확히 0 등). dividendYield 가 있으면
+    언제나 정확히 0 이어야 해요. 기본값 False 는 예전 그대로예요 (달러 아닌 재무제표 회사의 길 · us_fcur_div)."""
     i = info or {}
-    if today is None or _fin(i.get("dividendYield")) != 0:
+    dyv = i.get("dividendYield")
+    if today is None or (_fin(dyv) != 0 and not (div_none is True and dyv is None)):
         return False
     if _fin(i.get("trailingAnnualDividendRate")) != 0:          # 없음(None)도 False
         return False
@@ -15823,13 +15829,48 @@ def us_size_pick(df, row):
     return [best[0].isoformat(), int(round(best[1]))] if best else None
 
 
+# 2026-12-17 (FISV): 야후 상세 정보에 매출 증가율(revenueGrowth)이 없는 회사는 같은 분기 표로 계산해요 (us_g3_quarters). 야후의 정의 그대로 = 최근
+# 분기 매출 ÷ 1년 전 같은 분기 매출 − 1. 그래서 크기 보관본이 최근 분기(qrev)와 같은 줄의 1년 전 같은 분기(qrevY)도 담아요. 1년 전 같은 분기 =
+# 최근 분기 말보다 이 범위만큼 앞의 분기 말 (52 · 53주 회계연도는 364 · 371일 · 야후 분기 표의 날짜는 달의 끝이라 보통 365일).
+US_G3_PREV_DAYS = (350, 380)
+
+
+def us_size_pick_prev(df, row, d0):
+    """분기 표(df)의 row 줄에서 분기 말 d0 ('YYYY-MM-DD') 의 1년 전 같은 분기 값 → [날짜, 정수(반올림)] — d0 보다 US_G3_PREV_DAYS 범위만큼 앞의 칸
+    중 유한한 숫자가 있는 칸 (둘이면 365일에 더 가까운 칸). 그 줄 · 그런 칸이 없거나 d0 를 읽지 못하면 None. (순수 함수)"""
+    day0 = gate_iso_day(d0)
+    if day0 is None or df is None or not hasattr(df, "index") or getattr(df, "empty", True) or row not in df.index:
+        return None
+    line = df.loc[row]
+    if isinstance(line, pd.DataFrame):
+        line = line.iloc[0]
+    lo, hi = US_G3_PREV_DAYS
+    best = None
+    for col, v in line.items():
+        x = _fin(v)
+        if x is None:
+            continue
+        try:
+            ts = pd.Timestamp(col)
+        except (TypeError, ValueError):
+            continue
+        if pd.isna(ts):
+            continue
+        gap = (day0 - ts.date()).days
+        if lo <= gap <= hi and (best is None or abs(gap - 365) < abs(best[0] - 365)):
+            best = (gap, ts.date(), x)
+    return [best[1].isoformat(), int(round(best[2]))] if best else None
+
+
 def us_size_entry(got, prev, today):
     """오늘 받은 표(got · 받다가 오류거나 빈 답이면 None)와 예전 보관본 항목(prev) → 새 항목 {"at": 오늘, "qrev": [날짜, 값] 또는 None,
     "qeq": …, "no": {칸: "noRow"} (있을 때만), "old": [예전 값을 그대로 둔 칸] (있을 때만), "rs": {칸: 대신 쓴 줄} (있을 때만), "due": True ·
     "tries": 이어서 받지 못한 수 (받지 못했을 때만), "seen": True (답을 받은 적 있을 때)}. 받지 못하면 두 칸
     모두 예전 항목의 값(과 줄 없음 표시 · 대신 쓴 줄)을 그대로 두고 다음 실행에서 다시 받아요. 표가 왔는데 그 줄이나 숫자가 없거나 대신 쓰는 줄
     (US_SIZE_ALT · 순서대로)이 더 새 분기면 그 줄의 값을 쓰고 rs 에 그 줄 이름을 적어요 (같은 분기면 앞 줄). 그것도 없으면 그 칸은 None 이고
-    noRow (예전 값을 지운 것은 us_size_step 이 크게 세어요). (순수 함수)"""
+    noRow (예전 값을 지운 것은 us_size_step 이 크게 세어요).
+    2026-12-17 (FISV): "qrevY": [날짜, 값] = qrev 와 같은 줄의 1년 전 같은 분기 (us_size_pick_prev · 있을 때만 · 받지 못한 날은 qrev 를 예전 값으로
+    둘 때만 예전 qrevY 를 그대로) — 야후 상세 정보에 매출 증가율이 없는 회사의 g3 (us_g3_quarters). (순수 함수)"""
     old = prev if isinstance(prev, dict) else {}
     old_no = old.get("no") if isinstance(old.get("no"), dict) else {}
     old_rs = old.get("rs") if isinstance(old.get("rs"), dict) else {}
@@ -15856,6 +15897,13 @@ def us_size_entry(got, prev, today):
                 e[key], rs[key] = v, alt
         if e[key] is None:
             no[key] = "noRow"
+    # 2026-12-17 (FISV): 1년 전 같은 분기 매출 (qrevY · 최근 분기 qrev 와 같은 줄에서만 · us_g3_quarters). 받지 못한 날은 qrev 와 함께 예전 값 그대로
+    if came:
+        y = us_size_pick_prev(got, rs.get("qrev") or dict(US_SIZE_ROWS)["qrev"], e["qrev"][0]) if e.get("qrev") else None
+        if y is not None:
+            e["qrevY"] = y
+    elif "qrev" in kept and us_size_val_ok(old.get("qrevY")):
+        e["qrevY"] = list(old["qrevY"])
     if no:
         e["no"] = no
     if kept:
@@ -16236,6 +16284,47 @@ def us_country_due(entry, t, sp500):
     return info.get("quoteType") == "EQUITY" and us_country(info) is None
 
 
+def us_sp500_home(t, sp500, floor=US_FOREIGN):
+    """US_FOREIGN 위 설명의 S&P 500 규칙: 믿을 수 있는 S&P 500 목록(sp500 · 못 믿는 날 None)에 있고 손으로 정한 외국 회사(floor)가 아닌 회사 =
+    미국 회사 (10-K 를 내는 회사 · 미국 회계 기준 달러 재무제표 · 미국에서 거래되는 그 보통주). 외국 회사 판별(us_foreign_set)과 재무제표 통화를
+    모르는 회사의 통화(us_sp500_usd)가 같이 써요. (순수 함수)"""
+    return sp500 is not None and t in sp500 and t not in floor
+
+
+def us_prev_fcur(prev):
+    """지난 발행본(prev: data.json)에서 재무제표 통화가 달러가 아니던(fcur) 미국 종목의 티커 — 관문 check_us_fcur_more 가 '어제 재무제표 통화가
+    있던 미국 종목' 으로 세는 것과 같은 모임 (validate_data.us_stocks: cls us · 펀드 아님 · fcur 있음). 발행본을 읽지 못했거나 종목 목록(stocks)이
+    없으면 None (모름). 목록 안에 dict 가 아닌 줄이 있으면 (관문의 us_stocks 처럼) 오류가 나요 — 부르는 쪽이 잡아 크게 남기고 규칙을 꺼요
+    (관문도 같은 파일에서 멈춰요 · #271 리뷰 2 N-c). (순수 함수)"""
+    if not isinstance(prev, dict) or not isinstance(prev.get("stocks"), list):
+        return None
+    return frozenset(s.get("t") for s in gate_us_stocks(prev) if isinstance(s, dict) and s.get("fcur"))
+
+
+def us_sp500_usd(us, infos, sp500, no_info=frozenset(), floor=US_FOREIGN, had_fcur=None):
+    """2026-12-17 (FISV): 야후가 재무제표 통화(financialCurrency)를 주지 않은 회사 주식 중 S&P 500 규칙(us_sp500_home)으로 달러 재무제표인 회사의
+    티커 (정렬). ETF · 펀드 · 상세 정보를 붙이지 못한 종목(no_info) · 야후가 통화를 준 회사 · S&P 500 목록을 믿을 수 없는 날(sp500 None)은 없어요.
+    이 회사들은 통화를 모르는 회사(usFcurUnknown)가 아니고, 크기 단계(us_size_step)가 달러 회사로 받아요 (_usCur). 숫자는 비우거나 바꾸지 않아요
+    (apply_us_info 는 통화를 모르는 회사의 숫자를 이미 그대로 둬요 · #114).
+    #271 리뷰 B1: had_fcur = 지난 발행본에서 재무제표 통화가 달러가 아니던 티커 (us_prev_fcur). 그 회사는 어제의 근거('달러 아닌 재무제표')가 'S&P 500
+    = 달러' 와 어긋나니 달러로 보지 않아요 — 통화를 모르는 회사로 남아 관문의 '어제 재무제표 통화가 있던 미국 종목이 오늘 통화 없음' 이 예전처럼
+    실패해요 (그 줄은 고장을 잡는 줄이에요). had_fcur 가 None (지난 발행본을 읽지 못함 · 모름) 이면 아무 회사도 달러로 보지 않아요 (빈 목록 · 부르는
+    쪽이 크게 남겨요). (순수 함수)"""
+    if had_fcur is None:
+        return []
+    out = []
+    for r in us:
+        t = r.get("t")
+        if t in no_info or t in had_fcur or r.get("etf") is True or r.get("fund"):
+            continue
+        info = (infos or {}).get(t) or {}
+        if info.get("quoteType") in ("ETF", "MUTUALFUND"):
+            continue
+        if us_fin_currency(info) is None and us_sp500_home(t, sp500, floor):
+            out.append(t)
+    return sorted(out)
+
+
 def us_foreign_set(us, infos, sp500=None, floor=US_FOREIGN, prev=None):
     """미국 목록(us: apply_us_info · clean_us_list 를 지난 rec)에서 외국 회사를 규칙으로 찾아요 (Jack 2026-11-14 Q5 · US_FOREIGN 위 설명). (순수 함수)
     infos = {티커: 야후 info (listName 포함)} · sp500 = 믿을 수 있는 S&P 500 목록의 티커 (fetch_us 가 오늘 목록과 US_SP500_MIN 곳 넘게 겹칠 때만 줘요).
@@ -16258,7 +16347,7 @@ def us_foreign_set(us, infos, sp500=None, floor=US_FOREIGN, prev=None):
             names = [x for x in (info.get("shortName"), info.get("longName"), info.get("listName")) if isinstance(x, str)]
             if r.get("fcur"):
                 basis = "fcur"
-            elif t in sp500 and t not in floor:
+            elif us_sp500_home(t, sp500, floor):
                 if ctry and ctry.lower() not in US_HOME:
                     home[t] = ctry
                 continue
@@ -16891,15 +16980,17 @@ def log_us_list_sym(u):
         + (": " + " · ".join(f"{t} ({w})" for t, w in sorted(m.items())) if m else ""))
 
 
-def us_fcur_summary(us, infos, no_info=frozenset()):
+def us_fcur_summary(us, infos, no_info=frozenset(), usd=frozenset()):
     """미국 종목 중 재무제표 통화가 달러가 아닌 곳(fcur)과 통화를 모르는 회사. (순수 함수)
     us: 발행할 미국 목록 (apply_us_info 를 지난 rec) · infos: 티커 → 야후 info · no_info: 상세 정보를 붙이지 못한 티커 (셀 것이 없어요).
     hit 은 fcur 가 붙은 모든 종목 (ETF 도 — 관문이 세는 것과 같아요) · unknown 은 회사 주식(ETF · 펀드 빼고)만 (ETF 는 재무제표가 없어요).
-    반환 {"hit": [(티커, 통화)], "byCur": {통화: 곳}, "cut": {칸: 야후 값이 있던 곳}, "unknown": [티커], "quoteCur": [(티커, 가격 통화)]}.
+    usd (2026-12-17 · FISV): 야후가 통화를 주지 않았지만 S&P 500 규칙으로 달러 재무제표인 회사 (us_sp500_usd) — unknown 이 아니고 spUsd 에 적어요.
+    반환 {"hit": [(티커, 통화)], "byCur": {통화: 곳}, "cut": {칸: 야후 값이 있던 곳}, "unknown": [티커], "quoteCur": [(티커, 가격 통화)],
+    "zeroDy": [티커], "spUsd": [티커]}.
     cut 은 야후가 그 칸의 값을 준 곳 수예요 (비우지 않았다면 실렸을 값: 범위 밖 값도 세요). quoteCur: 야후가 가격 통화(currency)를
     달러가 아니라고 한 종목 (가격은 달러로 다뤄요 — 비우지 않고 크게 남겨요)."""
     src = {"per": "trailingPE", "pbr": "priceToBook", "dy": "dividendYield"}
-    hit, unknown, quote, zero, cut = [], [], [], [], {k: 0 for k in US_FCUR_BLANK}
+    hit, unknown, quote, zero, sp_usd, cut = [], [], [], [], [], {k: 0 for k in US_FCUR_BLANK}
     for r in us:
         if r.get("t") in no_info:
             continue
@@ -16914,10 +17005,10 @@ def us_fcur_summary(us, infos, no_info=frozenset()):
             for k in US_FCUR_BLANK:
                 cut[k] += _fin(info.get(src[k])) is not None and not (k == "dy" and r.get("dy") == 0)
         elif us_fin_currency(info) is None and r.get("etf") is not True and not r.get("fund"):
-            unknown.append(r["t"])
+            (sp_usd if r["t"] in usd else unknown).append(r["t"])
     by = collections.Counter(c for _, c in hit)
     return {"hit": sorted(hit), "byCur": dict(sorted(by.items(), key=lambda kv: (-kv[1], kv[0]))), "cut": cut, "unknown": sorted(unknown),
-            "quoteCur": sorted(quote), "zeroDy": sorted(zero)}
+            "quoteCur": sorted(quote), "zeroDy": sorted(zero), "spUsd": sorted(sp_usd)}
 
 
 def log_us_fcur(sm):
@@ -16939,10 +17030,234 @@ def log_us_fcur(sm):
             + ", ".join(u[:40]) + (f" 외 {len(u) - 40}곳" if len(u) > 40 else ""))
     else:
         log("· 미국 재무제표 통화를 모르는 회사: 없음")
+    sp = sm.get("spUsd") or []
+    log(f"{'  !! ' if sp else '· '}야후가 재무제표 통화(financialCurrency)를 주지 않았지만 S&P 500 회사라 달러 재무제표로 본 회사 {len(sp)}곳 "
+        "(외국 회사 판별과 같은 규칙: S&P 500 = 10-K · 달러 재무제표 · 손으로 정한 외국 회사 21곳 빼고 — 통화를 모르는 회사로 세지 않고 크기 단계가 "
+        "달러 회사로 받아요 · 숫자는 그대로)" + (": " + ", ".join(sp) if sp else ""))
     q = sm.get("quoteCur") or []
     if q:
         log(f"  !! 야후가 가격 통화(currency)를 달러가 아니라고 한 미국 종목 {len(q)}곳 — 가격은 달러로 다뤄요 (비우지 않았어요 · 확인 필요): "
             + ", ".join(f"{t}({c})" for t, c in q[:20]) + (f" 외 {len(q) - 20}곳" if len(q) > 20 else ""))
+
+
+# ── 야후 상세 정보가 빈 회사 채우기 (2026-12-17 · FISV) ───────────────────────────────────────────────────────────────────────────────
+# Fiserv(FISV)는 티커를 FI 에서 FISV 로 되돌린 뒤 야후 상세 정보(info)가 거의 비어 있어요 (업종 · 재무제표 통화 · 매출 증가율 · 배당수익률 · ROE
+# · 영업이익률 · 차입금 비율 없음 · 10-31 첫 발행부터). 새 출처 없이, 이 실행이 이미 읽는 야후 자료로 정의가 같은 것만 채워요 (us_fill_step):
+#   · 재무제표 통화: S&P 500 규칙(us_sp500_home)으로 달러 — us_sp500_usd (fetch_us 가 정해 넘겨요)
+#   · 매출 증가율 g3: 야후 revenueGrowth 가 없고 야후 상세 정보에 재무제표가 아예 없을 때만 (financialCurrency 없음 — 야후가 재무제표를 주면서 비운
+#     매출 증가율은 야후의 판단이라 그대로 둬요), 크기 단계가 받는 같은 야후 분기 표로 야후의 정의 그대로 (최근 분기 ÷ 1년 전 같은 분기 − 1 ·
+#     us_g3_quarters). 2026-12-17 에 야후가 revenueGrowth 를 주는 21곳으로 확인: 표의 최근 분기가 야후의 최근 분기(mostRecentQuarter)와 같고 분기
+#     매출 줄이 회사 전체 매출(4분기 합 = 야후 totalRevenue)인 13곳은 모두 0.05%p 안 (야후는 0.1%p 단위) · 표가 한 분기 늦은 회사(WMT · NVDA ·
+#     COST)는 2.6%p 까지 · 분기 줄(OperatingRevenue)이 전체 매출이 아닌 은행 · 리츠 · 보험(JPM · BAC · SPG · O · MET)은 3.2%p 까지 달랐어요. 그래서
+#     표의 최근 분기가 최근 보고 분기라고 확인될 때만 채워요 (아래 US_G3_*). FISV 의 분기 줄은 SEC 10-Q 의 매출(Revenues)과 같아요.
+#   · 배당수익률 0: 야후 dividendYield 가 없고 야후 상세 정보에 재무제표가 아예 없을 때만 (g3 와 같은 빈 껍데기 · #271 리뷰 N3), Jack 2026-11-13 의
+#     규칙(us_no_dividend_12m) + 이 실행의 가격 다운로드 배당 기록(us_div_none). 빈 껍데기에는 배당 칸(dividendRate · exDividendDate)도 없어서, 처음
+#     배당을 발표하고 아직 배당락일 전인 회사는 0% 로 보여요 (지난 12개월은 맞아요 · #271 리뷰 N2)
+#   · 분기 매출 줄이 회사 전체 매출이 아닌 금융 회사(은행 · 리츠 · 보험 · 위 JPM · O)가 빈 껍데기가 되면 g3 가 2~3%p 틀릴 수 있어요 (#271 리뷰 N5 ·
+#     지금은 그런 회사가 없어요 · 모두 야후 재무제표가 있어요)
+# ROE · 영업이익률 · 차입금 비율은 야후의 정의를 분기 표로 똑같이 만들 수 없어 채우지 않아요 (빈 칸 그대로).
+US_G3_MRQ_DAYS = 7       # 야후가 mostRecentQuarter 를 주면: 표의 최근 분기 말이 그 날짜와 이만큼 안 (52 · 53주 회계연도의 분기 말은 달의 끝과 며칠 달라요)
+US_G3_FRESH_DAYS = 90    # 주지 않으면: 표의 최근 분기 말이 미국 기준일보다 이만큼 안 — 가장 짧은 분기(12주 = 84일)가 끝나고 며칠 안에 그 분기를 보고하는
+#                          회사는 없어서, 그 사이에는 다음 분기가 아직 보고되지 않았어요 (표의 분기가 최근 보고 분기예요). 넘으면 빈 칸 (표가 늦을 수 있어요)
+US_G3_RANGE = (-500.0, 2000.0)   # apply_us_info 의 revenueGrowth 범위 (−5 ~ 20 배) 와 같아요 — 밖이면 빈 칸
+US_G3_WHY_KO = {"cur": "재무제표 통화가 달러가 아님 · 모름 (크기 보관본은 달러 회사만)", "noEntry": "크기 보관본에 없음 (다음 실행)",
+                "noQ": "최근 분기 매출 없음", "noPrev": "1년 전 같은 분기 매출 없음 (보관본이 이 칸을 담기 전이면 7일 안에 다시 받아요)",
+                "gap": f"두 분기 사이가 {US_G3_PREV_DAYS[0]}~{US_G3_PREV_DAYS[1]}일이 아님", "future": "최근 분기 말이 미국 기준일 뒤",
+                "mrqBad": "야후 mostRecentQuarter 를 읽지 못함", "stale": "표의 최근 분기가 최근 보고 분기라고 확인되지 않음 (표가 늦을 수 있어요)",
+                "base": "1년 전 분기 매출이 0 이하", "neg": "최근 분기 매출이 0 이하 (야후도 매출 증가율을 비워요)", "range": f"범위 밖 ({US_G3_RANGE[0]:g}% ~ {US_G3_RANGE[1]:g}%)"}
+US_DY0_WHY_KO = {"col": "가격 다운로드에 배당 칸이 없음", "cover": f"가격 기록이 지난 {US_DIV_LOOKBACK_DAYS}일을 다 덮지 않음",
+                 "gap": "지난 365일 중 배당 칸이 빈 날이 있음", "paid": f"가격 다운로드에 지난 {US_DIV_LOOKBACK_DAYS}일 배당 기록이 있음",
+                 "info": "야후 자료가 배당 없음을 분명히 말하지 않음 (지난 12개월 배당 trailingAnnualDividendRate 가 0 이 아니거나 없음 · 배당 날짜가 1년 안 등)",
+                 "err": "배당 기록을 읽다가 멈춤",
+                 "fcurY": "지난 발행본에는 달러가 아닌 재무제표 통화(fcur)가 있던 회사 — 관문이 어제의 통화와 맞춰 봐요 (#271 리뷰 2 S-A)"}
+US_FILL_SHOW = 30
+
+
+def _us_mrq_day(info):
+    """야후 mostRecentQuarter (0시 UTC 초) → (칸이 있는지, date 또는 None). us_fcur_newest 와 같은 읽기. (순수 함수)"""
+    v = (info or {}).get("mostRecentQuarter")
+    if v is None:
+        return False, None
+    x = _fin(v)
+    if x is None or x <= 0:
+        return True, None
+    try:
+        return True, dt.datetime.fromtimestamp(x, dt.timezone.utc).date()
+    except (OverflowError, OSError, ValueError):
+        return True, None
+
+
+def us_g3_quarters(entry, info, us_px_date, fresh_days=US_G3_FRESH_DAYS, mrq_days=US_G3_MRQ_DAYS):
+    """야후 revenueGrowth 가 없는 회사의 매출 증가율 (%, 소수 첫째 자리) — 야후의 정의 그대로: 최근 분기 매출 ÷ 1년 전 같은 분기 매출 − 1.
+    entry = 크기 보관본 항목 (qrev · qrevY: 같은 야후 분기 줄 · us_size_entry) · info = 야후 상세 정보 (mostRecentQuarter 만 봐요).
+    → (값 | None, 까닭 | None, {"q": [최근 분기 말, 1년 전 분기 말], "row": 분기 줄}). 빈 칸 까닭 (US_G3_WHY_KO): noEntry · noQ · noPrev · gap (두
+    분기 사이가 US_G3_PREV_DAYS 밖) · future · mrqBad · stale (최근 보고 분기라고 확인되지 않음: mostRecentQuarter 가 있으면 그 날짜와 mrq_days
+    밖 · 없으면 미국 기준일보다 fresh_days 넘게 앞) · base (1년 전 매출 0 이하) · neg (최근 분기 매출 0 이하 · #271 리뷰 S1) · range. 짐작하지
+    않아요. (순수 함수)"""
+    if not isinstance(entry, dict):
+        return None, "noEntry", {}
+    q, y = entry.get("qrev"), entry.get("qrevY")
+    if not us_size_val_ok(q):
+        return None, "noQ", {}
+    if not us_size_val_ok(y):
+        return None, "noPrev", {}
+    d0, d1 = gate_iso_day(q[0]), gate_iso_day(y[0])
+    rs = entry.get("rs") if isinstance(entry.get("rs"), dict) else {}
+    det = {"q": [q[0], y[0]], "row": rs.get("qrev") if isinstance(rs.get("qrev"), str) else dict(US_SIZE_ROWS)["qrev"]}
+    if not US_G3_PREV_DAYS[0] <= (d0 - d1).days <= US_G3_PREV_DAYS[1]:
+        return None, "gap", det
+    if d0 > us_px_date:
+        return None, "future", det
+    has_mrq, mrq = _us_mrq_day(info)
+    if has_mrq and mrq is None:
+        return None, "mrqBad", det
+    if (abs((d0 - mrq).days) > mrq_days) if has_mrq else ((us_px_date - d0).days > fresh_days):
+        return None, "stale", det
+    v0, v1 = _fin(q[1]), _fin(y[1])
+    if not (v1 is not None and v1 > 0 and v0 is not None):
+        return None, "base", det
+    if not v0 > 0:                  # #271 리뷰 S1: 최근 분기 매출이 0 이하면 야후도 비워요 (2026-12-17 AGNC: −233M ÷ 147M → −259%)
+        return None, "neg", det
+    g = (v0 / v1 - 1) * 100
+    if not (US_G3_RANGE[0] < g < US_G3_RANGE[1]):
+        return None, "range", det
+    return round(g, 1), None, det
+
+
+def us_div_none(col, close, end, days=US_DIV_LOOKBACK_DAYS):
+    """이 실행의 가격 다운로드(actions=True)가 지난 days 일 배당 없음을 보여 주는지 → (참 · 거짓, 까닭 | None). 다운로드에 행이 없는 날(빠진
+    거래일)은 보지 않아요 — 행이 있는 날마다 배당 칸이 비어 있지 않은지만 봐요 (#271 리뷰 N1 · yfinance 는 가격 행의 배당 칸을 0 으로 채워요 ·
+    야후 지난 12개월 배당 0 이 또 하나의 근거예요). (순수 함수)
+    col = 그 종목의 Dividends 칸 · close = 그 종목의 종가 (NaN 빼고) · end = 미국 기준일. 모두 맞아야 참: 칸이 있음 (col) · 종가가 end − days 이전부터
+    있고 end 앞 7일 안까지 있음 (cover) · 그 사이 종가가 있는 날마다 배당 칸이 숫자 (gap · 빈 칸은 모르는 날) · end − days 뒤 날짜에 0 보다 큰 배당이
+    하나도 없음 (paid · end 뒤 날짜도 봐요)."""
+    if col is None or close is None:
+        return False, "col"
+    lo = end - dt.timedelta(days=days)
+    bars = [pd.Timestamp(ts).date() for ts in close.index]
+    if not bars or min(bars) > lo or max(bars) < end - dt.timedelta(days=7):
+        return False, "cover"
+    vals = {}
+    for ts, v in col.items():
+        vals[pd.Timestamp(ts).date()] = v
+    for d in bars:
+        if lo < d <= end and _fin(vals.get(d)) is None:
+            return False, "gap"
+    for d, v in vals.items():
+        x = _fin(v)
+        if d > lo and x is not None and x > 0:
+            return False, "paid"
+    return True, None
+
+
+def us_fill_step(out, infos, us_px_date, today, no_info=frozenset(), cur_of=None, data=None, size=None, sp_usd=(), had_fcur=frozenset()):
+    """2026-12-17 (FISV): 야후 상세 정보에 빠진 매출 증가율(g3) · 배당수익률 0 을 이 실행이 이미 읽는 야후 자료로 채워요 (위 설명). 회사 주식만
+    (ETF · 펀드 · 상세 정보를 붙이지 못한 종목 빼고).
+    · g3: 행에 g3 가 없고 야후 revenueGrowth 가 없을 때 · 야후 상세 정보에 재무제표가 아예 없을 때만 (financialCurrency 없음 — 야후가 재무제표를
+      주면서 비운 매출 증가율은 야후의 판단이에요: 2026-12-17 AGNC 는 최근 분기 매출이 음수라 분기 표로는 −259% · 신약 회사들은 매출 0) · 재무제표
+      통화(cur_of: S&P 500 규칙)가 달러 · us_g3_quarters 가 값을 줄 때.
+      크기 보관본(size · 없으면 채울 후보가 있을 때 load_us_size)은 지난 실행들 받은 것이에요 (크기 단계는 main 의 맨 끝이라 오늘 처음 받는 회사는 다음 실행부터).
+    · dy 0: 행에 dy 가 없고 fcur 가 없고 야후 dividendYield 가 없을 때 · 야후 상세 정보에 재무제표가 아예 없을 때만 (g3 와 같은 빈 껍데기 ·
+      #271 리뷰 N3: 재무제표는 주면서 배당수익률만 비운 회사는 Jack 11-13 '의심스러우면 빈 칸' 그대로 · 로그에 한 줄로 세요) · us_div_none (가격
+      다운로드) 가 참이고 us_no_dividend_12m(div_none=True).
+      #271 리뷰 2 S-A: 지난 발행본에서 재무제표 통화가 달러가 아니던 회사(had_fcur · us_prev_fcur)는 채우지 않아요 (dyBlank "fcurY" · 크게) — 관문
+      줄 '어제 재무제표 통화가 있던 미국 종목이 오늘 통화 없음' 이 main 과 똑같이 (숫자 없는 회사는 경고 · 0 을 채우면 실패로 바뀌었을 거예요).
+    모두 계산하고 기록 · 로그를 남긴 뒤 맨 끝에 한꺼번에 행에 붙여요 (그 전에 멈추면 아무것도 붙지 않아요 · us_fill_safe). → data.json usFill = {"v": 1, "cur": [S&P 500 규칙으로
+    달러로 본 티커], "g3": {티커: [최근 분기 말, 1년 전 분기 말, 분기 줄]}, "dy0": [티커], "g3Blank": {티커: 까닭}, "dyBlank": {티커: 까닭}}
+    (빈 칸 둘은 야후 값이 없어 채우려 했는데 못 채운 회사만 · 예전처럼 빈 칸 · 야후가 재무제표는 주면서 비운 회사는 채우려 하지 않아서 로그에만
+    세요). 로그에 수와 이름 · 까닭을 남겨요."""
+    cur_of = cur_of or (lambda t: None)
+    got = {"size": size}
+
+    def size_of(t):                                     # 보관본은 채울 후보가 있을 때만 읽어요 (보통 날은 0곳)
+        if got["size"] is None:
+            got["size"] = load_us_size()
+        return got["size"].get(t) if isinstance(got["size"], dict) else None
+    g3_set, g3_rec, g3_no, g3_own, dy_set, dy_no, dy_own = {}, {}, {}, [], [], {}, []
+    for r in out:
+        t = r.get("t")
+        if t in no_info or r.get("etf") is True or r.get("fund"):
+            continue
+        info = (infos or {}).get(t) or {}
+        if r.get("g3") is None and info.get("revenueGrowth") is None:
+            if us_fin_currency(info) is not None:
+                g3_own.append(t)                        # 야후가 재무제표(통화)는 주면서 비운 매출 증가율 — 야후의 판단이라 채우지 않아요
+            elif cur_of(t) != US_QUOTE_CUR:
+                g3_no[t] = "cur"
+            else:
+                g, why, det = us_g3_quarters(size_of(t), info, us_px_date)
+                if g is None:
+                    g3_no[t] = why
+                else:
+                    g3_set[t] = g
+                    g3_rec[t] = det["q"] + [det["row"]]
+        if r.get("dy") is None and not r.get("fcur") and info.get("dividendYield") is None and us_fin_currency(info) is not None:
+            dy_own.append(t)                            # #271 리뷰 N3: 재무제표는 주면서 비운 배당수익률 — 채우지 않아요 (빈 칸 그대로)
+        elif r.get("dy") is None and not r.get("fcur") and info.get("dividendYield") is None and t in had_fcur:
+            dy_no[t] = "fcurY"                          # #271 리뷰 2 S-A: 어제 달러 아닌 재무제표였던 회사 — 채우지 않아요 (관문이 main 과 같게)
+        elif r.get("dy") is None and not r.get("fcur") and info.get("dividendYield") is None:
+            try:
+                cl = _yf_close_col(data, t) if data is not None else None
+                ok, why = us_div_none(_div_col(data, t) if data is not None else None, cl.dropna() if cl is not None else None, us_px_date)
+            except Exception:
+                ok, why = False, "err"
+            if ok and us_no_dividend_12m(info, today, div_none=True):
+                dy_set.append(t)
+            else:
+                dy_no[t] = why or "info"
+    rec = {"v": 1, "cur": sorted(sp_usd), "g3": dict(sorted(g3_rec.items())), "dy0": sorted(dy_set),
+           "g3Blank": dict(sorted(g3_no.items())), "dyBlank": dict(sorted(dy_no.items()))}
+    log_us_fill(rec, g3_set, got["size"], sorted(g3_own), sorted(dy_own))
+    for r in out:                                       # 맨 끝에 (계산 · 기록 · 로그가 다 된 뒤 — 그 전에 멈추면 어느 행에도 붙지 않아요)
+        if r.get("t") in g3_set:
+            r["g3"] = g3_set[r["t"]]
+        if r.get("t") in dy_set:
+            r["dy"] = 0.0
+    return rec
+
+
+def log_us_fill(rec, g3_set=None, size=None, g3_own=(), dy_own=()):
+    """us_fill_step 결과를 크게 남겨요 (CLAUDE.md: 채운 값 · 못 채운 값 모두 수와 이름 · 까닭). g3_own = 야후가 재무제표(통화)는 주면서 매출
+    증가율을 비운 회사 (채우지 않아요 · 한 줄로 세요)."""
+    g3_set, size = g3_set or {}, size if isinstance(size, dict) else {}
+
+    def amt(v):
+        x = _fin(v)
+        return f"{x / 1e8:,.2f}억 달러" if x is not None else "?"
+    g = rec.get("g3") or {}
+    log("· 매출 성장 분기 매출로 채움: " + f"{len(g)}곳" + (" (" + "; ".join(
+        f"{t} {g3_set[t]:+.1f}% = {q0} {amt(((size.get(t) or {}).get('qrev') or [None, None])[1])} ÷ {q1} "
+        f"{amt(((size.get(t) or {}).get('qrevY') or [None, None])[1])} · {row}" if t in g3_set else f"{t} {q0} ÷ {q1} · {row}"
+        for t, (q0, q1, row) in list(g.items())[:US_FILL_SHOW]) + (f" 외 {len(g) - US_FILL_SHOW}곳" if len(g) > US_FILL_SHOW else "") + ")" if g else "")
+        + " — 야후 상세 정보에 매출 증가율(revenueGrowth)이 없어 같은 야후 분기 표로 계산 (최근 분기 ÷ 1년 전 같은 분기 − 1 · 야후의 정의)")
+    log(f"· 야후가 재무제표는 주면서 매출 증가율을 비운 회사 {len(g3_own)}곳 — 야후의 판단이라 채우지 않아요 (매출이 없거나 0 이하인 분기 등)"
+        + (": " + ", ".join(list(g3_own)[:US_FILL_SHOW]) + (f" 외 {len(g3_own) - US_FILL_SHOW}곳" if len(g3_own) > US_FILL_SHOW else "") if g3_own else ""))
+    gb = rec.get("g3Blank") or {}
+    log(f"{'  !! ' if gb else '· '}야후 상세 정보에 재무제표가 없어 매출 증가율을 분기 매출로 채우려 했는데 채우지 못한 회사 {len(gb)}곳 (빈 칸 그대로)"
+        + (": " + ", ".join(f"{t}({US_G3_WHY_KO.get(w, w)})" for t, w in list(gb.items())[:US_FILL_SHOW])
+           + (f" 외 {len(gb) - US_FILL_SHOW}곳" if len(gb) > US_FILL_SHOW else "") if gb else ""))
+    log(f"· 야후가 재무제표는 주면서 배당수익률을 비운 회사 {len(dy_own)}곳 — 채우지 않아요 (빈 칸 그대로 · Jack 2026-11-13: 분명하지 않으면 빈 칸)"
+        + (": " + ", ".join(list(dy_own)[:US_FILL_SHOW]) + (f" 외 {len(dy_own) - US_FILL_SHOW}곳" if len(dy_own) > US_FILL_SHOW else "") if dy_own else ""))
+    d = rec.get("dy0") or []
+    log(f"· 배당수익률 0% 를 배당 기록으로 채움: {len(d)}곳" + (f" ({', '.join(d[:US_FILL_SHOW])}" + (f" 외 {len(d) - US_FILL_SHOW}곳" if len(d) > US_FILL_SHOW else "")
+                                                       + ")" if d else "")
+        + f" — 야후 배당수익률(dividendYield)이 없는데 야후 지난 12개월 배당이 0 이고 가격 다운로드에 지난 {US_DIV_LOOKBACK_DAYS}일 배당 기록이 없음 "
+        "(Jack 2026-11-13 규칙 us_no_dividend_12m)")
+    db = rec.get("dyBlank") or {}
+    log(f"{'  !! ' if db else '· '}배당수익률이 야후에 없고 배당 없음도 확인되지 않은 회사 {len(db)}곳 (빈 칸 그대로)"
+        + (": " + ", ".join(f"{t}({US_DY0_WHY_KO.get(w, w)})" for t, w in list(db.items())[:US_FILL_SHOW])
+           + (f" 외 {len(db) - US_FILL_SHOW}곳" if len(db) > US_FILL_SHOW else "") if db else ""))
+
+
+def us_fill_safe(out, infos, us_px_date, today, no_info=frozenset(), cur_of=None, data=None, size=None, sp_usd=(), had_fcur=frozenset()):
+    """us_fill_step 이 멈추면: 어느 행에도 붙이지 않고 (계산 · 로그가 다 된 뒤에 붙여요) 크게 남겨요 → usFill {v, cur, g3 {}, dy0 [], err 오류 이름}.
+    야후 상세 정보의 빈 칸은 예전처럼 빈 칸이에요."""
+    try:
+        return us_fill_step(out, infos, us_px_date, today, no_info, cur_of, data, size, sp_usd, had_fcur)
+    except Exception as e:
+        log(f"  !! 야후 상세 정보의 빈 칸(매출 증가율 · 배당수익률 0) 채우기가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:120]}) — 채우지 않았어요 "
+            "(빈 칸 그대로 · usFill.err)")
+        return {"v": 1, "cur": sorted(sp_usd), "g3": {}, "dy0": [], "g3Blank": {}, "dyBlank": {}, "err": type(e).__name__}
 
 
 # ── 달러 아닌 재무제표 회사의 PER · PBR · 배당수익률을 회사 합계로 (Jack, 2026-11-13 · 스위치 validate_data.US_FCUR_TOT_ON) ──────────────
@@ -18253,8 +18568,31 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
     infos = {r["t"]: {**((cache.get(r["t"]) or {}).get("info") or {}), "listName": list_names.get(r["t"])} for r in out}
     out, left_out = clean_us_list(out, kr_codes, dups or {}, infos)   # ETF 표시가 끝난 뒤에 (ETF·펀드는 우선주로 보지 않아요)
     no_info = set(missing)
-    fsum = us_fcur_summary(out, infos, no_info)                        # Jack, 2026-11-12: 재무제표 통화가 달러가 아닌 회사 (빈 칸은 apply_us_info)
+    # 2026-12-17 (FISV): 야후가 재무제표 통화를 주지 않은 S&P 500 회사는 외국 회사 판별과 같은 S&P 500 규칙으로 달러 재무제표 (통화를 모르는 회사가
+    # 아니에요 · 크기 단계가 받아요). 정하다 멈추면 예전처럼 통화를 모르는 회사로 남아요 (크게)
+    # #271 리뷰 B1: 지난 발행본에서 재무제표 통화가 달러가 아니던 회사는 빼요 (관문의 '어제 통화가 있던 종목' 실패를 그대로 · us_sp500_usd)
+    had_fcur = None
+    try:
+        had_fcur = us_prev_fcur(prev)
+        sp_usd = us_sp500_usd(out, infos, sp_use, no_info, had_fcur=had_fcur)
+        if had_fcur is None:
+            log("  !! 지난 발행본(data.json)을 읽지 못했거나 종목 목록이 없어 S&P 500 규칙으로 재무제표 통화를 정하지 않았어요 — 야후가 통화를 주지 않은 회사는 예전처럼 "
+                "통화를 모르는 회사예요 (관문이 어제의 통화와 맞춰 볼 수 있게)")
+        else:
+            held = [t for t in us_sp500_usd(out, infos, sp_use, no_info, had_fcur=frozenset()) if t in had_fcur]
+            if held:
+                log(f"  !! S&P 500 회사인데 야후가 재무제표 통화를 주지 않았고 지난 발행본에는 달러가 아닌 재무제표 통화(fcur)가 있던 회사 {len(held)}곳 "
+                    "— 달러로 보지 않고 통화를 모르는 회사로 둬요 (관문이 맞춰 봐요): " + ", ".join(held))
+    except Exception as e:
+        sp_usd = []
+        log(f"  !! S&P 500 규칙으로 재무제표 통화를 정하다가 멈췄어요 ({type(e).__name__}) — 야후가 통화를 주지 않은 회사는 예전처럼 통화를 모르는 회사예요")
+    fsum = us_fcur_summary(out, infos, no_info, usd=frozenset(sp_usd))   # Jack, 2026-11-12: 재무제표 통화가 달러가 아닌 회사 (빈 칸은 apply_us_info)
     log_us_fcur(fsum)
+    cur_eff = {r["t"]: (None if r["t"] in no_info else us_fin_currency(infos.get(r["t"]) or {}) or (US_QUOTE_CUR if r["t"] in sp_usd else None))
+               for r in out}
+    # 2026-12-17 (FISV): 야후 상세 정보에 빠진 매출 증가율 · 배당수익률 0 을 이 실행이 읽는 야후 자료로 (외국 회사 검사 · 점수보다 먼저 · 멈추면 그대로)
+    # #271 리뷰 2 S-A: 어제 달러 아닌 재무제표였던 회사는 배당수익률 0 도 채우지 않아요 (지난 발행본을 읽지 못한 날은 관문도 어제와 맞춰 보지 않아요)
+    ufill = us_fill_safe(out, infos, us_px_date, today, no_info, cur_eff.get, data, sp_usd=sp_usd, had_fcur=had_fcur or frozenset())
     # 2026-11-14: 미국 상장 외국 회사의 PER · PBR · 배당수익률이 회사 합계 · 실제 배당과 맞지 않으면 비워요 (ADR 배율 · 통화 · 야후 '앞으로 1년' 배당)
     # 2026-11-14 (Jack, Q5): 외국 회사는 규칙으로 찾아요 (us_foreign_set: 재무제표 통화 · S&P 500 밖의 미국 밖 본사 · 예탁증서 이름 · 바닥 21곳)
     try:
@@ -18312,9 +18650,11 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
     meta = {"usPxDate": us_px_date.isoformat(), "fxDate": fx_date.isoformat(), "usInfo": [n_ok, len(out)], "_index": spx,
             "fxSrc": fx_src,                                # 2026-11-24 (감사 3.8): 이 실행의 환율의 출처 (data.json fxSrc)
             # v19.5b 후속: 종목마다 재무제표 통화 (main 의 맨 끝 us_size_step 이 달러 회사만 받게 · 파일에 나가지 않아요 · 상세 정보 없으면 None)
-            "_usCur": {r["t"]: (None if r["t"] in no_info else us_fin_currency(infos.get(r["t"]) or {})) for r in out},
+            # 2026-12-17: S&P 500 규칙으로 달러인 회사(us_sp500_usd)도 달러 (cur_eff)
+            "_usCur": cur_eff,
             "usLeftOut": {**left_out, "badBar": bad_bar},   # v19.1c: 깨진 봉으로 뺀 종목도 관문이 경고로 이름을 남겨요
             "usFcurUnknown": fsum["unknown"],               # #114 리뷰: 재무제표 통화를 모르는 회사 (관문이 경고로 이름을 남겨요)
+            "usFill": ufill,                                # 2026-12-17 (FISV): S&P 500 규칙으로 달러 · 분기 매출로 채운 g3 · 배당 기록으로 채운 dy 0
             "usInfoPartial": sorted(t for t in sticky if t in {r["t"] for r in out}),   # #114 리뷰 2: 오늘 응답이 일부만 와 예전 설명 칸을 쓴 종목
             "usForeign": ufor,                              # 2026-11-14: 외국 회사 주당 숫자 검사 (확인한 종목 · 비운 칸과 이유)
             "usFcurTot": ufcur_tot,                         # 2026-11-23: 달러 아닌 재무제표 회사의 회사 합계 숫자 (스위치가 꺼져 있으면 기록만 · 관문 경고)
@@ -25367,6 +25707,14 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "fcurNi": "스위치 US_FCUR_TOT_ON 이 켜진 날만: true = 두 순이익(4분기 합 · 야후의 다른 길 또는 야후 PER 의 부호)이 맞지 않아 PER 을 비움 "
                    "(Sony: 중단 사업 · Jack 2026-11-27 — 앱은 \"자료의 숫자가 회사 전체 재무제표와 맞지 않아서 …\" 줄)",
          "usFcurUnknown": "재무제표 통화를 모르는 미국 회사 주식의 티커 (야후가 financialCurrency 를 주지 않음 · 비우지 않았어요)",
+         "usFill": ("야후 상세 정보(info)에 빠진 칸을 이 실행이 이미 읽는 야후 자료로 채운 기록 (2026-12-17 · FISV): v · cur = 야후가 재무제표 "
+                    "통화를 주지 않았지만 S&P 500 회사라 달러 재무제표로 본 티커 (외국 회사 판별과 같은 규칙 · 지난 발행본에서 재무제표 통화가 달러가 "
+                    "아니던 회사는 빼요 · usFcurUnknown 에 넣지 않아요) · g3 = "
+                    "{티커: [최근 분기 말, 1년 전 같은 분기 말, 야후 분기 줄]} 야후 revenueGrowth 가 없어 분기 매출로 계산한 매출 증가율 (최근 분기 ÷ "
+                    "1년 전 같은 분기 − 1 · 야후의 정의 · 야후 상세 정보에 재무제표가 아예 없는 회사만 · 두 분기 매출 모두 0 보다 클 때) · dy0 = 야후 "
+                    "dividendYield 가 없어 배당 기록으로 0 을 넣은 티커 (야후 상세 정보에 재무제표가 아예 없는 회사만 · 야후 지난 12개월 배당 0 · 가격 "
+                    "다운로드에 지난 365일 배당 없음 · Jack 2026-11-13 규칙) · g3Blank · "
+                    "dyBlank = {티커: 까닭} 채우려 했는데 못 채운 회사 (빈 칸 그대로) · err = 이 단계가 멈춘 까닭 (아무것도 채우지 않았어요)"),
          "usInfoPartial": "오늘 야후 응답이 일부만 와서 이름 · 업종 · 설명 · 재무제표 통화 같은 설명 칸을 예전 값으로 채운 미국 종목의 티커 (다음 실행이 다시 물어요)",
          "usForeign": ("미국에 상장된 외국 회사(ADR · 외국 보통주) 중 재무제표 통화 표시(fcur)가 없는 종목의 주당 숫자 검사: "
                        "checked = 확인한 티커 · cut = 비운 칸 [티커, 칸(per · pbr · dy), 이유] — PER 은 시가총액 ÷ 순이익, PBR 은 그 값 × ROE, "
@@ -25531,7 +25879,8 @@ DIV_LINE_DROP_NAME = "숨긴 배당수익률의 줄 (dvLine 2 · 3 · 4 가 기�
 
 def us_meta_drop(umeta, us, bad):
     """뺀 미국 행(bad: 티커들)의 것을 umeta (fetch_us 의 기록) 에서도 빼요 (#139 · 2026-11-20 리뷰 3 이 함께 써요): 오늘 시세 다운로드의 분할 줄
-    (splits · 목록에 없는 종목의 새 분할 줄은 관문 실패) · splitsNoCol · usInfoPartial · usFcurUnknown 의 티커 · usForeign 의 그 종목 기록 · usInfo 수.
+    (splits · 목록에 없는 종목의 새 분할 줄은 관문 실패) · splitsNoCol · usInfoPartial · usFcurUnknown 의 티커 · usForeign · usFill 의 그 종목 기록 ·
+    usInfo 수.
     us: 빼기 전 목록. umeta 를 고쳐요."""
     row0 = lambda x: isinstance(x, (list, tuple)) and x and x[0] in bad      # noqa: E731 — [티커, …] 줄
     if isinstance(umeta.get("splits"), list):
@@ -25539,6 +25888,14 @@ def us_meta_drop(umeta, us, bad):
     for k in ("splitsNoCol", "usInfoPartial", "usFcurUnknown"):
         if isinstance(umeta.get(k), list):
             umeta[k] = [t for t in umeta[k] if t not in bad]
+    uff = umeta.get("usFill")
+    if isinstance(uff, dict):                      # 2026-12-17 (FISV): 뺀 종목의 채움 기록
+        for k in ("cur", "dy0"):
+            if isinstance(uff.get(k), list):
+                uff[k] = [t for t in uff[k] if t not in bad]
+        for k in ("g3", "g3Blank", "dyBlank"):
+            if isinstance(uff.get(k), dict):
+                uff[k] = {t: v for t, v in uff[k].items() if t not in bad}
     usc = umeta.get("usSplitChk")
     if isinstance(usc, dict):                      # 2026-11-24: 뺀 종목의 분할 뒤 검사 기록 (관문이 종목의 splCut 과 맞춰 봐요)
         if isinstance(usc.get("checked"), list):
@@ -26048,6 +26405,7 @@ def main():
         "usLeftOut": umeta["usLeftOut"],     # v17.5.2: 미국 목록에서 뺀 티커 (우선주·예탁증서 · 한국 종목의 미국 상장분) — 검증이 세요
         "usFcurUnknown": umeta["usFcurUnknown"],   # #114: 재무제표 통화를 모르는 미국 회사 (비우지 않았어요 — 관문이 경고해요)
         "usInfoPartial": umeta["usInfoPartial"],   # #114 리뷰 2: 오늘 야후 응답이 일부만 와 예전 설명 칸을 쓴 미국 종목 (관문이 경고해요)
+        **({"usFill": umeta["usFill"]} if "usFill" in umeta else {}),   # 2026-12-17 (FISV): 야후 상세 정보의 빈 칸을 채운 기록 (통화 · g3 · dy 0)
         "usForeign": umeta["usForeign"],           # 2026-11-14: 미국 상장 외국 회사 주당 숫자 검사 (관문이 비운 칸 · 빠짐없이 확인했는지 봐요)
         "usFcurTot": umeta.get("usFcurTot"),       # 2026-11-23: 달러 아닌 재무제표 회사의 회사 합계 숫자 (관문 경고만 · 스위치 US_FCUR_TOT_ON)
         **({"usSplitChk": umeta["usSplitChk"]} if "usSplitChk" in umeta else {}),   # 2026-11-24: 최근 분할한 미국 회사의 같은 검사 (관문 경고 줄)
