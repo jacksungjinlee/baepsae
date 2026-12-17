@@ -532,7 +532,7 @@ def test_gate_shows_the_wider_check_and_warns_only():
     assert rep.rows[0][1] is True
 
 
-# ── 7. 12-17 의 작은 여섯 · 검사가 잡지만 손 목록에 남긴 18줄 ─────────────────────────
+# ── 7. 12-17 의 작은 여섯 · 손 목록에서 뺀 18줄 (이제 검사가 스스로 비워요) ─────────────────────────
 @pytest.mark.parametrize("t, y, shown, right, screen", [
     ("014950", 2025, -7.9, -7.5, "E1"),       # 삼익제약: 비지배지분 순이익 줄 0 → E1 (12-17 낮 답 3)
     ("022220", 2025, -113.3, -115.3, "E1"),   # 티케이지애강: 같은 까닭으로 E1
@@ -555,23 +555,35 @@ def test_the_six_small_filing_errors_are_caught_and_shown_with_the_right_line(t,
         assert i > 0 and i in f["nioBad"]
 
 
-# data/nio_known_wrong.csv 의 18줄 — 이제 검사가 스스로 잡아요 (증거가 있을 때 · 더 넓은 검사 또는 #262). 이 PR 은 목록에 그대로 둬요: 첫 실행의
-# DART 다시 받기가 실패해도 틀린 숫자가 다시 나오지 않게. 첫 실제 발행에서 모두 self 로 나온 뒤 다음 PR 에서 목록에서 빼요
-CAUGHT_KEPT = [("0007C0", 2023), ("001260", 2024), ("014950", 2023), ("014950", 2024), ("019990", 2025), ("022220", 2024), ("025560", 2023),
-           ("025560", 2024), ("049630", 2023), ("049630", 2024), ("049630", 2025), ("075180", 2023), ("075180", 2024), ("080520", 2023),
-           ("080520", 2024), ("080520", 2025), ("182400", 2025), ("302430", 2024)]
+# data/nio_known_wrong.csv 에서 뺀 18줄 — 검사가 스스로 잡아요 (증거가 있을 때 · 더 넓은 검사 또는 #262). #274 는 목록에 그대로 뒀어요 (첫 실행의
+# DART 다시 받기가 실패해도 틀린 숫자가 다시 나오지 않게). 첫 실제 발행(2026-12-18 · update-data 실행 50164129738 · pxDate 2026-12-17)에서 18줄이
+# 모두 self 로 나왔고 corp.json 의 해 · 길(E1 · 비움 · E2)이 목록이 하던 것과 같아 목록에서 뺐어요. 이제 이 시험이 목록 없이 검사만으로 그 해를
+# 같은 길로 비우는지 지켜요 (줄마다 목록이 하던 길: e1 = 올해 · 회사 전체 순이익으로 · na = 올해 · PER·EPS·ROE 비움 · e2 = 지난 해만)
+CAUGHT_OFF = [("0007C0", 2023, "e2"), ("001260", 2024, "e2"), ("014950", 2023, "e2"), ("014950", 2024, "e2"), ("019990", 2025, "e1"),
+              ("022220", 2024, "e2"), ("025560", 2023, "e2"), ("025560", 2024, "e2"), ("049630", 2023, "e2"), ("049630", 2024, "e2"),
+              ("049630", 2025, "e1"), ("075180", 2023, "e2"), ("075180", 2024, "e2"), ("080520", 2023, "e2"), ("080520", 2024, "e2"),
+              ("080520", 2025, "na"), ("182400", 2025, "na"), ("302430", 2024, "e2")]
 # 남긴 4줄 — 소수주주가 있는 회사라 더 넓은 검사가 보지 않아요 (#262 의 합계 검사가 증거로 잡을 때까지 손 목록이 맡아요)
 KEPT = [("080160", 2023), ("080160", 2024), ("080160", 2025), ("347860", 2023)]
 
 
-def test_the_18_rows_the_checks_now_catch_stay_on_the_hand_list_until_a_live_publish():
+def test_the_18_rows_taken_off_the_hand_list_are_blanked_by_the_checks_themselves_the_same_way():
     rows, errs = F.load_nio_hand()
     listed = {(r["t"], r["y"]) for r in rows}
-    assert errs == [] and set(CAUGHT_KEPT) <= listed and set(KEPT) <= listed   # 18줄은 첫 실제 발행에서 self 를 본 뒤에 다음 PR 에서 빼요
-    for t, y in CAUGHT_KEPT:
+    assert errs == [] and set(KEPT) <= listed and len(CAUGHT_OFF) == 18
+    for t, y, kind in CAUGHT_OFF:
         f = fin_of(t)
         i = 2025 - y
         caught = set(F.nio_check_wide(f)["bad"]) | set(F.nio_check(f, SH.get(t))["bad"])
         assert i in caught, (t, y)
+        kr, fm, rec = guard([t])                                               # 손 목록의 표시 없이 검사만으로
+        g = fm[t]
+        assert F.NIO_HAND_KEY not in g and y in rec["bad"][t] and g["nio3"][i] is None and i in g["nioBad"], (t, y)
+        if kind == "e1":                                                       # Jack 의 E1 줄 (회사 전체 순이익)
+            assert i == 0 and g["nioMin"]["ok"] is True and not g.get("nioNa") and F.eps_source(g)[1] == "t", (t, y)
+        elif kind == "na":                                                     # 비움 줄 (PER·EPS·ROE 빈 칸)
+            assert i == 0 and g["nioMin"]["ok"] is False and g["nioNa"] is True and F.eps_source(g) is None, (t, y)
+        else:                                                                  # 지난 해: 그 해만 (E2)
+            assert kind == "e2" and i > 0, (t, y)
     for t, y in KEPT:                                                          # 더 넓은 검사는 보지 않아요 (소수주주가 있어요)
         assert 2025 - y not in F.nio_check_wide(fin_of(t))["bad"], (t, y)
