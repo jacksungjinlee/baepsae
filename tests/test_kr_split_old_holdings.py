@@ -53,7 +53,7 @@ def bundle_dir():
 def _cleanup():
     yield
     if "p" in _B:
-        shutil.rmtree(_B["p"], ignore_errors=True)
+        shutil.rmtree(_B.pop("p"), ignore_errors=True)   # pop: a later borrower (tests/test_kr_split_nofile_keep.py) re-bundles
 
 
 # 시험 종목 (가격 날짜 2026-10-30):
