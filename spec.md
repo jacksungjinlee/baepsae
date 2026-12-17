@@ -107,3 +107,12 @@ Repeat the design chat's first test with your data: start date 2021-11-03, unive
 6. The scripts and the extracted company-year table.
 
 In each evening update until it's done: calls used, companies finished, and the expected finish date.
+
+## Changes before results (2026-12-17, Jack's yes via the design chat, before any outcome was read)
+
+- Companies that left the market are classified as either failed or merged/taken over.
+- Failed = −100%.
+- Merged or taken over = the last traded price.
+- Check C5 (the 5th check) runs on failed companies only.
+- Before reading outcomes, write down how each delisting is classified and from which source. A delisting with no known reason counts as failed, and the counts are reported.
+- The original rule (every company that left at −100%, C5 on all of them) is kept as one robustness table.
