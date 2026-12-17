@@ -208,7 +208,9 @@ function RuleList({ rules, name, s, co = null }) {
       // a checked dividend-cut rule is always Korean; with the trend switch off it is not checked (준비 중): its history may
       // hide a split (engine.js KR_DIV_TREND). The saved rule keeps its baseline for when the switch is on. v19.1b data
       // (exactData): the rule book is checked on a comparable, split-checked history (dps3a), so it shows as checked; one
-      // saved while the history is not comparable (comparable: false, engine.ruleBook) shows as 준비 중 until it is.
+      // saved while the history is not comparable (comparable: false, engine.ruleBook) shows as 준비 중 until it is. #241
+      // follow-up: an nc · nd history whose report year and last year are both on today's basis, as reported (factor 1 or 0),
+      // is written as a comparable one.
       // say-why 9 (Jack, 2026-12-13): not comparable because the share count changed in this report's year or last year
       // (engine.divNcVsLastYear, as rules.js evalDiv) -> its reason line
       case "divCut": return x.check === "pending" || x.comparable === false || !(KR_DIV_TREND || exactData())

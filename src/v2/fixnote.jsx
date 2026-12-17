@@ -31,11 +31,14 @@ export function epsFixText() {
 
 // Never on the example page (fix.js fixNotesHidden), even where a card would show the line in place of its numbers.
 // s: the stock of this section (one company). After the marker, a company on total profit with minority shareholders gets
-// C.fix.total in the same place (fix.js epsLineKind, Jack 2026-11-08); without s the being-fixed line.
+// C.fix.total in the same place (fix.js epsLineKind, Jack 2026-11-08); one whose this-year owners' profit the pipeline's check
+// blanked gets C.fix.nioChk there (Jack, 2026-12-16 E1), or C.fix.nioNa when that check blanked PER · EPS · ROE instead; without s
+// the being-fixed line.
 export function EpsFixNote({ show, s, style }) {
   const kind = show && !fixNotesHidden() ? epsLineKind(s) : null;
-  const text = kind === "eps" ? epsFixText() : kind === "total" ? C.fix.total || null : null;
-  return text ? <Note data-ui-v2={kind === "total" ? "eps-total" : "eps-fix"} style={style}>{text}</Note> : null;
+  const text = kind === "eps" ? epsFixText() : kind === "total" ? C.fix.total || null : kind === "chk" ? C.fix.nioChk || null
+    : kind === "na" ? C.fix.nioNa || null : null;
+  return text ? <Note data-ui-v2={kind === "total" ? "eps-total" : kind === "chk" ? "eps-chk" : kind === "na" ? "eps-na" : "eps-fix"} style={style}>{text}</Note> : null;
 }
 
 export function IcrOffNote({ show, style }) {

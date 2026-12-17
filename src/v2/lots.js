@@ -18,7 +18,7 @@
 // No money here is rounded: the screens round once, and the rows they add up (내 수익) are rounded before they are added.
 import { UNIT, importedUnits, splitsOf, splitDateOf, VIEW_SPLITS, okSplit, sameSplit, heldUnits, unitEvents, belowZeroEach, okUnits, toUnits,
   splitFactor, countsState, inCountEvent } from "./held.js";
-import { VIEW_SDIVS, sdivList, sdivAdds, sameSdiv, isSdivSplit, sdivReceipts, sdivsToStore } from "./sdiv.js";
+import { VIEW_SDIVS, sdivList, sdivAdds, sameSdiv, isSdivSplit, sdivReceipts, sdivsToStore, bonusReceipts, bonusSplits, bonusX } from "./sdiv.js";
 import { deckProblem, problemText } from "./store.js";
 import { spStocks } from "./spheld.js";
 
@@ -322,13 +322,19 @@ export function withoutAgreedCounts(data, today) {
 // same stock, date and ratio). Such a row is never a split for the screens: it is a 주식배당 (sdiv.js), counted in whole new shares.
 // list: dataSplits(data).list (the rows as read; an "out" row's split is already left out). -> { sdivs: [{ t, date, x }] (x: the
 // filing's, sdiv.js sdivReceipts), splits: the other rows, the ones the screens apply as splits }
+// 무상증자 (Jack, 2026-12-16 evening, answer 1: whole new shares, as a 주식배당): a row a receipt of kind "bonus" names (the same stock, date
+// and ratio, splitline.js isBonus's match) stays in splits, marked { t, date, r, bonus: true }. It is stored as a split, as before (the
+// mark is never stored: splitsToStore keeps t, date and r), and the screens count it in whole new shares (sdiv.js bonusSplits).
 export function dataSdivs(data, list = null) {
   const rows = list || dataSplits(data).list;
   const rc = sdivReceipts(data);
+  const bon = bonusReceipts(data);
   const sdivs = [], splits = [];
   for (const s of rows) {
     const m = rc.find((b) => b.t === s.t && b.date === s.date && Math.abs(b.r - s.r) < 1e-9 * Math.max(1, b.r));
-    if (m) sdivs.push({ t: s.t, date: s.date, x: m.x }); else splits.push(s);
+    if (m) { sdivs.push({ t: s.t, date: s.date, x: m.x }); continue; }
+    const b = bon.some((x) => x.t === s.t && x.date === s.date && Math.abs(x.r - s.r) < 1e-9 * Math.max(1, x.r));
+    splits.push(b ? { t: s.t, date: s.date, r: s.r, bonus: true } : s);
   }
   return { sdivs, splits };
 }
@@ -442,7 +448,7 @@ export function sdivsFor(deck, t) {
   const out = new Map();
   sets.forEach(([recs, until], i) => {
     for (const a of sdivAdds(recs, t, H)) {
-      if (!(a.held > 1e-9) || (until != null && !(a.date <= until))) continue;
+      if (a.bonus || !(a.held > 1e-9) || (until != null && !(a.date <= until))) continue;   // a 무상증자's line: bonusFor
       const k = a.date;
       const had = out.get(k);
       if (!had) out.set(k, { date: a.date, x: a.x, n: i === 0 ? a.n : null });
@@ -450,6 +456,33 @@ export function sdivsFor(deck, t) {
     }
   });
   return [...out.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+// The 무상증자 of stock t that this portfolio counts in whole new shares (sdiv.js bonusSplits of its own records: held.js splitsOf no longer
+// lists them, so splitsFor does not either) and that changed a record (a record of t, its history included, dated before it: splitsFor's
+// rule, so the sheet keeps a 무상증자 line exactly where it had one), oldest first: [{ date, r, x (r − 1), part }]. part (Jack, 2026-12-16
+// evening, answer 1): true when a record set (the portfolio's own records, or a history entry while the stock was still in it) held shares
+// before the 권리락 day and a part below one share of its new shares was left out (records.jsx: rec.bonusPart); false: rec.bonus, the
+// existing line (nothing was left out, or nothing was held).
+export function bonusFor(deck, t) {
+  if (!deck || typeof t !== "string") return [];
+  const list = bonusSplits(deck).filter((s) => s.t === t);
+  if (!list.length) return [];
+  const dates = recordDates(deck, t);
+  const shown = list.filter((s) => dates.some((d) => d && d < s.date));
+  if (!shown.length) return [];
+  const H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
+  const sets = [[deck, null]];
+  for (const e of Array.isArray(deck.history) ? deck.history : []) {
+    if (e && e.t === t) sets.push([{ imported: e.imported ? [e.imported] : [], purchases: e.purchases || [], sales: e.sales || [],
+      splits: deck.splits, [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], createdAt: deck.createdAt },
+      typeof e.out === "string" ? e.out : ""]);
+  }
+  const part = new Set();
+  for (const [recs, until] of sets) {
+    for (const a of sdivAdds(recs, t, H)) if (a.bonus && a.part && a.held > 1e-9 && (until == null || a.date <= until)) part.add(a.date);
+  }
+  return shown.map((s) => ({ date: s.date, r: s.r, x: bonusX(s.r), part: part.has(s.date) }));
 }
 
 // ---------------- one stock's ledger ----------------

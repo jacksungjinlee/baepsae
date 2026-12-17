@@ -317,11 +317,14 @@ def test_a_share_change_is_one_rule_that_leaves_out_marks_3_4_and_unsure_checks(
 
 def test_the_cut_rule_says_nc_only_when_this_or_last_year_is_unreadable():
     """BLOCKER 2 of the #241 review: an nc stock whose last two years are on today's basis (the change was two years back:
-    HMM 600 → 700, 효성 3,000 → 5,000, OCI 2,200 → 0 on the 12-11 data) keeps the generic line, not "작년 배당과 비교할 수 없어요"."""
+    HMM 600 → 700, 효성 3,000 → 5,000, OCI 2,200 → 0 on the 12-11 data) never gets "작년 배당과 비교할 수 없어요".
+    #241 follow-up (claude/v2-div-cut-zero): those two years are now compared (HMM: no cut; OCI-like: a cut to 0, 확인 필요), and so
+    is a cut to 0 whose last year is not on today's basis (삼성SDI-like); tests/test_div_cut_pairs.py has the rest."""
     got = run("""
       const set = (t, dps, a) => { const x = st(t); x.divSt = 'nc'; x.dps = dps; x.dps3 = a.map((v) => (v == null ? 1 : v)); x.dps3a = a;
         if (dps > 0 && x.price > 0) x.dyt = Math.round(a[0] / x.price * 10000) / 100; else if (dps === 0) x.dyt = 0; };
       set('011200', 700, [700, 600, null]);        // HMM: this year and last on today's basis
+      O('011200').cash3 = [6602.68, 5286.24, 4823.28];   // its 12-16 totals (억원): 943M · 881M shares paid, within the 15% band
       set('004800', 0, [0, 3000, null]);           // OCI-like: a cut to 0 on the same basis
       set('005490', 0, [0, null, null]);           // 삼성SDI-like: last year unreadable (the follow-up: a cut to 0 is a cut anyway)
       E.setDataShape(DATA);
@@ -334,14 +337,17 @@ def test_the_cut_rule_says_nc_only_when_this_or_last_year_is_unreadable():
       out = { vs: T.map((t) => E.divNcVsLastYear(S(t), O(t))), y: T.map((t) => [0, 1, 2].map((i) => E.divNcYear(S(t), O(t), i))),
               ev: T.map((t) => { const r = ev(t); return [r.result, !!r.nc, (r.drops || []).length]; }),
               hmm: [WHY_DIV_NC_, GENERIC_].map((l) => count(html(x), l)), oci: [WHY_DIV_NC_, GENERIC_].map((l) => count(html(y), l)),
-              years: K.divYearsNc(S('011200'), O('011200'), K.divKr(S('011200'), O('011200'))) };"""
+              years: K.divYearsNc(S('011200'), O('011200'), K.divKr(S('011200'), O('011200'))),
+              two: [K.divKr(S('011200'), O('011200')).leftOut ?? null, K.divKr(S('011200'), O('011200')).rule] };"""
               .replace("WHY_DIV_NC_", json.dumps(WHY_DIV_NC, ensure_ascii=False)).replace("GENERIC_", json.dumps(GENERIC, ensure_ascii=False)))
     assert got["vs"] == [False, False, True, True]
     assert got["y"][0] == [False, False, True] and got["y"][1] == [False, False, True] and got["y"][2] == [False, True, True]
-    assert got["ev"][0] == ["pending", False, 0] and got["ev"][1] == ["pending", False, 0]   # generic 준비 중 (not compared yet: follow-up)
-    assert got["ev"][2] == ["pending", True, 0] and got["ev"][3] == ["pending", True, 0]
-    assert got["hmm"] == [0, 1] and got["oci"] == [0, 1]
-    assert got["years"] is True                                # its years are still not compared: the years line stays true
+    assert got["ev"][0] == ["ok", False, 0] and got["ev"][1] == ["check", False, 1]           # compared now (#241 follow-up)
+    assert got["ev"][2] == ["check", False, 1] and got["ev"][3] == ["pending", True, 0]       # a cut to 0 is a cut on any basis
+    assert got["hmm"] == [0, 0] and got["oci"] == [0, 0]                                     # a checked rule: neither pending line
+    # Jack's decision of 2026-12-16 evening (#249): its last two years are compared on the 배당 tab too, with his line naming the year
+    # left out (2023, the one not on today's share count; tests/test_div_two_years.py), so the years line no longer shows there
+    assert got["years"] is False and got["two"] == [2023, "raised"]
 
 
 def test_each_new_line_is_built_once_into_the_app():

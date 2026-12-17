@@ -6,9 +6,9 @@
 // Every edit returns the whole store (the caller saves it with store.writeStore, which checks it again) or a refusal
 // { ok: false, why } the screen turns into an approved line. Nothing is saved that the store's own check would refuse.
 import { recordId, deckProblem, problemText } from "./store.js";
-import { belowZero, heldUnits, UNIT, okUnits, byAmount, VIEW_SPLITS, sellAllUnits, fracHeld, fracSalesOk, splitDateOf } from "./held.js";
+import { belowZero, heldUnits, UNIT, okUnits, byAmount, VIEW_SPLITS, sellAllUnits, fracHeld, fracSalesOk, splitDateOf, bonusKept } from "./held.js";
 import { ledger, splitsToStore, purchaseRate, splitSince } from "./lots.js";
-import { VIEW_SDIVS, sdivsToStore } from "./sdiv.js";
+import { VIEW_SDIVS, sdivsToStore, BONUS_KEEP } from "./sdiv.js";
 import { validRows } from "./track.js";
 
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -249,11 +249,16 @@ export function checkSale(deck, t, input, s, env) {
     if (!r.ok) return { ok: false, why: "rate", field: "date", rate: r.why };
   }
   const rec = { id: recordId(), t, qty, price, date, ccy, ...(usd ? ratePart(r) : {}) };
-  const next = { ...deck, sales: [...(deck.sales || []), rec] };
+  // 무상증자 (#269 review B1): the new sale is checked the way the portfolio's records are read now (held.bonusKept pinned), so it never
+  // fits only by switching a 무상증자 between whole new shares and × r (2.52 of 203400's 2.4 shown is refused)
+  const next = { ...deck, sales: [...(deck.sales || []), rec], [BONUS_KEEP]: bonusKept(deck) };
   // review #186 round 1 (Fable): a Korean part-share sale dated before an existing one may not take the part that one sold (the store would
   // refuse the portfolio): refused here with the same check and the quantity line, as a part on a whole holding is
   if (!usd && !fracSalesOk({ ...next, splits: splitsToStore(next, t) || deck.splits }, t)) return { ok: false, why: "input", field: "qty" };
   if (belowZero({ ...next, splits: splitsToStore(next, t) || deck.splits })) return { ok: false, why: "tooMany", field: "qty" };
+  // #269 round 2: the store's own check, on the portfolio exactly as withRecord would save it (never the storage line for a sale the form took)
+  const no = storeRefusal(deck, "sales", rec, env.today, st.byAmount ? "amount" : "qty");
+  if (no) return no;
   return { ok: true, rec };
 }
 
@@ -277,7 +282,11 @@ export function checkPurchase(deck, t, input, s, env) {
   if (!pos(price)) return { ok: false, why: "noPrice", field: "price" };
   const r = usd ? rateFor(date, env) : { ok: true, fx: null };
   if (!r.ok) return { ok: false, why: "rate", field: "date", rate: r.why };
-  return { ok: true, rec: { id: recordId(), t, date, qty: q, price, ccy: usd ? "USD" : "KRW", ...(usd ? ratePart(r) : {}) } };
+  const rec = { id: recordId(), t, date, qty: q, price, ccy: usd ? "USD" : "KRW", ...(usd ? ratePart(r) : {}) };
+  // #269 round 2: the store's own check, as for a sale (a purchase can leave an earlier part-share sale with no part on its date)
+  const no = storeRefusal(deck, "purchases", rec, env.today, "qty");
+  if (no) return no;
+  return { ok: true, rec };
 }
 
 // A dividend received (after tax, as the brokerage deposit shows it): Korea whole won, US dollars with up to 2 decimals.
@@ -300,6 +309,14 @@ export function checkDiv(deck, t, input, s, env) {
 // -> the new store, or null when the result would not pass store.js (nothing to save; the console says why).
 export function withRecord(data, deckId, kind, rec, today) {
   const deck = data && Array.isArray(data.decks) ? data.decks.find((d) => d && d.id === deckId) : null;
+  const next = deckWith(deck, kind, rec);
+  if (!next) return null;
+  const p = deckProblem(stripView(next), today);
+  if (p) { console.warn("[v2] record not saved: " + problemText(next, p)); return null; }
+  return { ...data, decks: data.decks.map((d) => (d && d.id === deckId ? next : d)) };
+}
+// The portfolio with one record more, as withRecord saves it (before the store's check). -> the deck, or null (nothing to add it to)
+function deckWith(deck, kind, rec) {
   if (!deck || !rec || !["purchases", "sales", "divs"].includes(kind)) return null;
   const t = rec.t;
   const holds = (deck.holdings || []).some((h) => h && h.t === t);
@@ -316,9 +333,24 @@ export function withRecord(data, deckId, kind, rec, today) {
   // 12c: likewise a 주식배당 a record of this stock now lies before (sdiv.js sdivsToStore), so the store counts its new shares
   const sd = sdivsToStore(next, t, splitDateOf);
   if (sd) next.sdivs = sd;
+  return next;
+}
+// #269 round 2 (the 117670 case): the store's own check of a new sale or purchase, run by the form's check before 저장, so a record the
+// form takes is never refused afterwards with the storage line (C.store.unavailable: the wrong reason). The store reads every 무상증자 x r
+// (its stored split) while the screens may count it in whole new shares (sdiv.js bonusSplits), so after a 병합 then a 무상증자 the screen's
+// count can have part of a share where the store's has none (2.5 against 3): a part-share sale dated after the 무상증자 is refused by the
+// store. Never loosened here: the form refuses it itself, with the line already true for that case: the store's part-share refusal of this
+// stock ("a Korean sale is whole shares", store.js saleProblem) becomes why "input" on the quantity (amount for a holding put in by
+// amount), the line the form already gives a part on a whole holding (fracSalesOk above). Anything else, or a portfolio the store refuses
+// already (never one the app loaded), is left as before (null: withRecord refuses it and the sheet keeps its store line); the store finds
+// more sold than held only where the screen's own count says otherwise, so the 가진 수량 line would not be true there.
+// -> { ok: false, why: "input", field } | null
+const STORE_PART = "a Korean sale is whole shares";
+function storeRefusal(deck, kind, rec, today, field) {
+  const next = deckWith(deck, kind, rec);
+  if (!next || deckProblem(stripView(deck), today)) return null;
   const p = deckProblem(stripView(next), today);
-  if (p) { console.warn("[v2] record not saved: " + problemText(next, p)); return null; }
-  return { ...data, decks: data.decks.map((d) => (d && d.id === deckId ? next : d)) };
+  return p && p.t === rec.t && /(^|\.)sales$/.test(p.part) && p.why === STORE_PART ? { ok: false, why: "input", field } : null;
 }
 const stripView = (d) => { if (!d || (!d[VIEW_SPLITS] && !d[VIEW_SDIVS])) return d; const { [VIEW_SPLITS]: _v, [VIEW_SDIVS]: _s, ...rest } = d; return rest; };
 
@@ -363,14 +395,17 @@ export function withoutRecord(data, deckId, item, today) {
     const l = drop(deck[item.list]);
     if (!l) return { ok: false, why: "gone" };
     next = { ...deck, [item.list]: l };
-    if (belowZero(next)) return { ok: false, why: "below" };
+    // 무상증자 (#269 review B1): checked the way the records were read before the deletion (held.bonusKept pinned)
+    if (belowZero({ ...next, [BONUS_KEEP]: bonusKept(deck) })) return { ok: false, why: "below" };
   } else {
     const e = (deck.history || [])[item.entry];
     const l = e ? drop(e[item.list]) : null;
     if (!l) return { ok: false, why: "gone" };
     const ne = { ...e, [item.list]: l };
-    if (belowZero({ imported: ne.imported ? [ne.imported] : [], purchases: ne.purchases || [], sales: ne.sales || [], splits: deck.splits,
-      [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], ...(Array.isArray(ne.counts) ? { counts: ne.counts } : {}), createdAt: deck.createdAt })) return { ok: false, why: "below" };
+    const setOf = (x) => ({ imported: x.imported ? [x.imported] : [], purchases: x.purchases || [], sales: x.sales || [], splits: deck.splits,
+      [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], ...(Array.isArray(x.counts) ? { counts: x.counts } : {}),
+      createdAt: deck.createdAt });
+    if (belowZero({ ...setOf(ne), [BONUS_KEEP]: bonusKept(setOf(e)) })) return { ok: false, why: "below" };
     next = { ...deck, history: deck.history.map((x, j) => (j === item.entry ? ne : x)) };
   }
   const p = deckProblem(stripView(next), today);
