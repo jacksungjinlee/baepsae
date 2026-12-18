@@ -105,7 +105,7 @@ export const splitDateOf = (r, recs) => (r && typeof r.date === "string" && r.da
 const scaled = (u, f) => (u == null ? null : f === 1 ? u : (okU(Math.round(u * f)) ? u * f : null));
 
 // ---------------- counting a split's odd units (Track 2 audit 1.1) ----------------
-// The rounding itself is sdiv.js countUnits (moved there unchanged in #TBD, so that a 주식배당's or 무상증자's S is counted the same way);
+// The rounding itself is sdiv.js countUnits (moved there unchanged in #282, so that a 주식배당's or 무상증자's S finds the positions it sold out);
 // its comment says how a split's odd units count.
 const count = countUnits;
 

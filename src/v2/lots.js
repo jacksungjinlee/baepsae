@@ -400,19 +400,20 @@ export function storedSdivsNotInData(data, sdivs) {
   return out;
 }
 // Did a record set hold shares just before a 주식배당's or 무상증자's day? The record sheet's lines and compact rows ask this (sdivsFor,
-// heldBeforeFor, bonusEvents' part, reccompact.js compactWhy), and the share count answers it: heldOn(recs, t) -> (date) => true when the
-// count held at least one unit (1/10,000 share) before `date`, on that day's share basis (sdiv.js unitsBefore: the records dated before
-// `date`, and the whole new shares of earlier 주식배당 and 무상증자, counted by the count's own rules; a position the count sold out counts
-// for nothing). It is the very S that sdiv.js sdivAdds takes floor(S × x) of and tells a part from (#TBD), so the line, its part sentence
-// and the new shares the count adds read one number. "Dated before": the day a record counts from for splits (held.js splitDateOf: its own; an imported row with no
-// date, the day the portfolio was made) is earlier than `date`.
-// Not the exact sum of the records: a sale of every share after a 병합 whose factor × 10,000 is not whole (1:3, 1:6, 1:7) leaves it a part
-// of a unit off (025620: 10 shares before its 1:3, 3.3333 sold, 0.0000333 left; 2 shares, 0.6667 sold, −0.0000333), and the count closes
-// that position at 0 (#279 review S1, #281 review). Not today's count either (#280): a split or 병합 after the day rounds today's units
-// again, so the day's own basis is read (a sale of everything shown on its day, then a later 2:1, shows 0.0001주 today; nothing was held).
+// heldBeforeFor, bonusEvents' part, reccompact.js compactWhy): heldOn(recs, t) -> (date) => true when the records held at least half a
+// unit (1/10,000 share) before `date`, on that day's share basis, as a brokerage account holds them (sdiv.js unitsBefore: the records
+// dated before `date` and the whole new shares of earlier 주식배당 and 무상증자; a position the share count sold out counts for nothing; a
+// typed sale leaves the nearest quantity the split ratios allow when it is within half a unit; #282). It is the very S that sdiv.js
+// sdivAdds takes floor(S × x) of and tells a part from, so the line, its part sentence and the new shares the count adds read one
+// number. "Dated before": the day a record counts from for splits (held.js splitDateOf: its own; an imported row with no date, the day
+// the portfolio was made) is earlier than `date`.
+// Not the records' plain sum "more than 0": a sale of every share after a 병합 whose factor × 10,000 is not whole (1:3, 1:6, 1:7) leaves it
+// a part of a unit off (025620: 10 shares before its 1:3, 3.3333 sold, 0.0000333 left; 2 shares, 0.6667 sold, −0.0000333; #279 review
+// S1, #281 review). Not today's count either (#280): a split or 병합 after the day rounds today's units again, so the day's own basis is
+// read (a sale of everything shown on its day, then a later 2:1, shows 0.0001주 today; nothing was held).
 export function heldOn(recs, t) {
   const before = unitsBefore(recs, t, LINE_H);
-  return (date) => typeof date === "string" && !!date && before(date) >= 1;
+  return (date) => typeof date === "string" && !!date && before(date) > 0;
 }
 // The 주식배당 that gave stock t's records in this portfolio new shares, or would have (the record sheet's lines, rec.sdiv): one per event
 // a record set of t (the portfolio's own records, or a history entry while the stock was still in the portfolio: dated on or before the

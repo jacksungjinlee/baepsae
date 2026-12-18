@@ -37,9 +37,10 @@ function historySets(deck, t) {
 // Coupling to know (#279 review nit): compactWhy calls lots.bonusUnheldFor(deck, t) itself, whatever lines.bonuses holds. It assumes
 // lines.bonuses is lots.bonusFor(deck, t): a caller passing other 무상증자 lines still gets every unheld day of the deck added as a row (only
 // a day already in lines.bonuses is skipped), so its result can fall back to the full lines ("unheld") for days it did not pass.
-// Held, here as on the sheet's lines, is lots.heldOn: the share count's own units before the day, on that day's share basis (#279 review
-// S1, #280, #TBD), never the exact sum being "more than 0" (a sale of every share after a 1:3 병합 can leave 0.0000333 shares the count
-// rounds to 0: "+0주"). It is the S each row's n and part come from (sdiv.js sdivAdds), so a row's held, +n and part read one number.
+// Held, here as on the sheet's lines, is lots.heldOn: the shares held before the day, on that day's share basis, as a brokerage account
+// holds them (#279 review S1, #280, #282), never the plain sum being "more than 0" (a sale of every share after a 1:3 병합 can leave
+// 0.0000333 shares the count rounds to 0: "+0주"). It is the S each row's n and part come from (sdiv.js sdivAdds), so a row's held, +n
+// and part read one number.
 // -> null | { kind: "both" | "sdiv" | "bonus" (only kinds whose rows added a whole share), k, rows: [{ date, bonus, x, n }] (oldest first), part, why: null }
 // Two or more such lines, and only where every part of the compact form is true; otherwise today's full lines stay (null) and, where the
 // stock did have two or more lines, the reason goes to the console (compactWhy says which):

@@ -1,26 +1,33 @@
 # -*- coding: utf-8 -*-
-"""주식 수: 주식배당 · 무상증자의 새 온주는 주식 수가 그날 가진 주식에서 세요 (#281 리뷰 · #TBD · 새 시험 파일) — src/v2/sdiv.js · held.js · lots.js 를 Node 로 돌려봐요.
+"""주식 수: 주식배당 · 무상증자의 새 온주는 그날 가진 주식 (증권 계좌가 가진 대로) 에서 세요 (#281 리뷰 · #282 · 새 시험 파일) — src/v2/sdiv.js · held.js ·
+lots.js · store.js 를 Node 로 돌려봐요.
 
-#281 의 리뷰가 찾은 것 (main 의 틀린 주식 수): sdiv.js sdivAdds 는 n = floor(S × x) 의 S 를 기록의 정확한 합으로 셌어요. 그런데 1:3 처럼 비율 × 10,000 이
-정수가 아닌 병합 뒤에 팔았어요의 다 팔기 수량 (sellAllUnits, 1 단위로 올려 센 수) 으로 다 팔고 다시 사면, 정확한 합이 그 몫만큼 작아요. 025620: 2016-03-02
-2주 → 2016-05-23 1:3 병합 (0.6666…주) → 2018-03-02 0.6667주 다 팔기 → 2019-03-04 5주 → 정확한 합 4.9999667주 → 2021-08-02 무상증자 ×1.2 에서
-floor(4.9999667 × 0.2) = 0 (main). 주식 수는 5주를 보여 주고 증권사는 1주를 줘요. 시트는 「… 1주가 안 되는 몫은 현금으로 …」 라고 했어요 (참이 아니에요).
-이제 S 는 주식 수가 그날 가진 것이에요 (sdiv.js countOn · unitsBefore): 주식 수 (오늘 기준) 가 다 판 것으로 닫은 판매 앞의 기록은 0, 그 뒤의 기록과 앞선
-사건의 새 온주를 주식 수의 규칙 (held.js 의 count, 이제 sdiv.js countUnits) 으로 그날의 주식 기준에서 세요. n · part · 시트의 "가졌다" (lots.heldOn) 가
-모두 이 하나의 수를 읽어요. 새 문구는 없어요.
+#281 의 리뷰가 찾은 것 (main 의 틀린 주식 수): sdiv.js sdivAdds 는 n = floor(S × x) 의 S 를 기록의 합으로 셌어요. 그런데 1:3 처럼 비율 × 10,000 이 정수가
+아닌 병합 뒤에 팔았어요의 다 팔기 수량 (sellAllUnits, 1 단위로 올려 센 수) 으로 다 팔고 다시 사면, 합이 그 몫만큼 작아요. 025620: 2016-03-02 2주 →
+2016-05-23 1:3 병합 (0.6666…주) → 2018-03-02 0.6667주 다 팔기 → 2019-03-04 5주 → 합 4.9999667주 → 2021-08-02 무상증자 ×1.2 에서 floor(4.9999667 × 0.2) = 0
+(main). 주식 수는 5주를 보여 주고 증권사는 1주를 줘요. 시트는 「… 1주가 안 되는 몫은 현금으로 …」 라고 했어요 (참이 아니에요).
+이제 S 는 그날 가진 주식이에요 (sdiv.js holdingOn · unitsBefore): 주식 수 (오늘 기준) 가 다 판 것으로 닫은 판매 앞의 기록은 0 · 손으로 넣은 판매가 남긴 것은
+분할 비율이 허락하는 수 (1:3 뒤면 1/3 주 단위) 에 반 단위 안이면 그 수 · 가진 것보다 많이 판 것은 0 · 나머지는 정확히 (10주가 1:3 을 지나면 3.33333…주:
+#282 리뷰 1회차, 첫 판처럼 3.3333주로 반올림하면 × 0.3 에서 1주를 잃어요) · 반 단위 밑은 0. n · part · 시트의 "가졌다" (lots.heldOn) 가 모두 이 하나의 수를
+읽어요. 새 문구는 없어요.
 여기서 보는 것 (모두 이 파일의 고정 값 · data 브랜치를 읽지 않아요):
  1. 025620 의 세 줄 그대로: 다 팔고 다시 산 5 · 10 · 100주가 1 · 2 · 20주를 받아요 (main: 0 · 1 · 19) · 줄은 몫이 없는 rec.bonus · 7주면 몫이 있어요
  2. 1:20 병합이 없어도, 두 묶음 (1주 + 1주) 을 다 팔아도 같아요
- 3. 1주가 남도록 손으로 넣은 판매 (1.6667주 중 0.6667주): 주식 수 1주 → ×2 무상증자 · 주식배당 x 1 에서 1주 (main: 0)
+ 3. 1주가 남도록 손으로 넣은 판매 (1.6667주 중 0.6667주): 1주 → ×2 무상증자 · 주식배당 x 1 에서 1주 (main: 0)
  4. 그날 뒤의 병합은 그날 가진 주식을 바꾸지 않아요 (#281 리뷰 SHOULD 1: 10주 · ×1.2000004 · 뒤의 1:3 → 2주)
  5. 주식배당 + 무상증자: 짧은 꼴의 행이 +1 · +1 (어디에도 +0주 없음) · 머리줄 2주
- 6. 몫 (#281 의 partOn 이 하던 것): 주식 수가 1 단위를 가졌는데 새 온주 0 이면 rec.bonusPart · 정확한 합에만 있는 몫과 주식 수의 반올림에만 있는 몫은
-    몫이 아니에요
- 7. 하나의 수: 여러 포트폴리오와 사건에서 heldOn · n · part 가 sdivAdds 의 S 와 맞아요 · 온주로 산 기록뿐이면 S 는 정확한 합 그대로
+ 6. 몫 (#281 의 세 경우): 가진 것보다 많이 판 기록 (E1) 은 그날 가진 것이 없어요 · 합에만 있는 몫과 주식 수의 반올림에만 있는 몫은 몫이 아니에요
+ 7. 하나의 수: 여러 포트폴리오와 사건에서 heldOn · n · part · unitsBefore 가 sdivAdds 의 S 와 맞아요 · 온주로 산 기록뿐이면 S 는 기록의 합 그대로
+ 8. 병합이 남긴 몫은 그대로 세요 (#282 리뷰 1회차의 BLOCKER): 1:3 뒤 10주 × 0.3 = 1 · 4주 · 10주 × 1.5 = 2 · 5 · 1주 × 3 = 1 · 100주 × 0.03 = 1 ·
+    1:7 뒤 100주 × 0.07 = 1 (첫 판: 하나씩 모자랐어요, main 과 같아요)
+ 9. main 에서 저장한 기록이 그대로 열려요 (#282 리뷰 1회차 p3: 1:3 앞 100주 · 주식배당 3% · main 의 다 팔기 34.3333주)
 """
+import json
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -54,18 +61,75 @@ const exact = (v, D) => {
 };
 const ok = (v) => !H.belowZero(v) && H.fracSalesOk(v, T);
 """
+# an exact-fraction reference, written apart from the app (the brokerage account: whole shares through the split ratios exactly; a
+# sell-all closes the position; a typed sale leaves the nearest whole number of 1/Lden shares within half a unit, Lden the product of the
+# split denominators since the position began; below 0 leaves 0): ref(recs, spl, whole) -> Map(date -> new shares)
+REF = """
+const gcdB = (a, b) => { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) [a, b] = [b, a % b]; return a; };
+const Q = (n, d = 1) => { n = BigInt(n); d = BigInt(d); if (d < 0n) { n = -n; d = -d; } const g = gcdB(n, d) || 1n; return [n / g, d / g]; };
+const qadd = (a, b) => Q(a[0] * b[1] + b[0] * a[1], a[1] * b[1]), qmul = (a, b) => Q(a[0] * b[0], a[1] * b[1]);
+const qfloor = (a) => (a[0] >= 0n ? a[0] / a[1] : -((-a[0] + a[1] - 1n) / a[1]));
+function ref(recs, spl, whole) {
+  const tl = [...spl.map((s) => ({ date: s.date, o: 0, s })), ...whole.map((w) => ({ date: w.date, o: 1, w })),
+    ...recs.map((r, i) => ({ date: r.date, o: r.kind === 'buy' ? 3 : 4, r, i }))];
+  tl.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.o - b.o || (a.i ?? 0) - (b.i ?? 0)));
+  let H = Q(0), Ld = 1n;
+  const out = new Map(), U = 10000n;
+  for (const e of tl) {
+    if (e.s) { H = qmul(H, e.s.f); Ld *= e.s.f[1]; continue; }
+    if (e.w) { const n = qfloor(qmul(H, e.w.x)); out.set(e.w.date, Number(n)); H = qadd(H, Q(n)); continue; }
+    if (e.r.kind === 'buy') { H = qadd(H, e.r.q); continue; }
+    if (e.r.all) { H = Q(0); Ld = 1n; continue; }
+    let R = qadd(H, Q(-e.r.q[0], e.r.q[1]));
+    if (R[0] < 0n) { R = Q(0); Ld = 1n; }
+    else {
+      const k = qfloor(qadd(qmul(R, Q(Ld)), Q(1, 2))), sn = Q(k, Ld), dd = qadd(R, Q(-sn[0], sn[1]));
+      const ad = dd[0] < 0n ? -dd[0] : dd[0];
+      if (ad * 2n * U < dd[1]) R = sn; else Ld = (Ld * U) / gcdB(Ld, U);
+      if (R[0] === 0n) Ld = 1n;
+    }
+    H = R;
+  }
+  return out;
+}
+"""
 
 
 @pytest.fixture(scope="module", autouse=True)
 def _cleanup():
     yield
-    p = Cx._B.pop("p", None)
-    if p:
-        shutil.rmtree(p, ignore_errors=True)
+    for B in (Cx._B, _BS):
+        p = B.pop("p", None)
+        if p:
+            shutil.rmtree(p, ignore_errors=True)
 
 
 def run(body):
     return Cx.run(JS + body)
+
+
+# with store.js too (St), in its own bundle folder
+_BS = {}
+
+
+def run_st(body):
+    if "p" not in _BS:
+        tmp = tempfile.mkdtemp(prefix="baepsae-countres-")
+        with open(os.path.join(tmp, "entry.js"), "w", encoding="utf-8") as fh:
+            for name, mod in Cx.MODS + (("St", "store.js"),):
+                fh.write(f"export * as {name} from {json.dumps(os.path.join(Cx.ROOT, 'src', 'v2', mod))};\n")
+        r = subprocess.run([Cx.ESBUILD, os.path.join(tmp, "entry.js"), "--bundle", "--format=esm", "--platform=node", f"--outfile={tmp}/m.mjs",
+                            "--log-level=error", "--loader:.js=jsx", "--charset=utf8", "--external:react", "--external:react-dom"],
+                           cwd=Cx.ROOT, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        _BS["p"] = tmp
+    names = ", ".join(n for n, _ in Cx.MODS) + ", St"
+    code = (f"import {{ {names} }} from './m.mjs';\nconsole.warn = () => {{}}; console.info = () => {{}};\n" + Cx.W.HELP
+            + f"const CEL = {json.dumps(Cx.W.CEL)}, CEL_X = {json.dumps(Cx.W.CEL_X)}, TODAY = {json.dumps(Cx.TODAY)};\n"
+            + Cx.CHELP + JS + "let out;\n{\n" + body + "\n}\nprocess.stdout.write(JSON.stringify(out));")
+    r = subprocess.run([Cx.NODE, "--input-type=module", "-e", code], cwd=_BS["p"], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
 
 
 def f(tpl, **kw):
@@ -184,10 +248,10 @@ def test_stock_dividend_and_bonus_rows_never_show_plus_zero():
 
 
 def test_the_part_sentence_reads_the_same_number():
-    """몫 (rec.bonusPart · 짧은 꼴의 현금 줄) 도 같은 S 에서 와요 (#281 의 lots.partOn 이 따로 하던 것):
-    - E1 (#280 리뷰 2회차): 1:3 앞의 2주 다섯 묶음 (주식 수 3.3335주) → 3.3334주 판매 → 주식 수 1 단위 (정확한 합은 −0.67 단위) → 2021-08-02 의 새 온주 0 ·
-      줄은 rec.bonusPart (main: rec.bonus, 늘어난 게 없는데) · 2023-06-01 의 S 는 10.0001주 → +5 · 주식 수 15.0001 (main: 정확한 합 9.99993주 → +4 ·
-      14.0001, 여기서도 1주가 모자라요)
+    """몫 (rec.bonusPart · 짧은 꼴의 현금 줄) 도 같은 S 에서 와요 (#281 의 lots.partOn 이 따로 하던 것; 셋 다 #282 리뷰의 기준 ref.mjs 와 같아요):
+    - E1 (#280 리뷰 2회차): 1:3 앞의 2주 다섯 묶음 (가진 것 10/3 = 3.33333…주 · 주식 수는 묶음마다 반올림해 3.3335주) → 3.3334주 판매: 가진 것보다
+      0.67 단위 많이 팔았으니 남은 것은 없어요 → 2021-08-02 줄은 없어요 (가진 날이 아님: main 은 rec.bonus · 첫 판은 주식 수의 1 단위로 rec.bonusPart) ·
+      2023-06-01 의 S 는 다시 산 10주 → +5 · 몫 없음 · 주식 수 15.0001 (주식 수의 1 단위는 그대로) (main: 합 9.99993주 → +4 · 14.0001, 1주가 모자라요)
     - 정확한 합에만 있는 몫: 10주 → 다 팔기 3.3333주 (0.0000333주) → 2019-03-04 5주 → ×1.2 (+1) · 시험용 2023-06-01 ×1.5 (+3): 두 줄 모두 rec.bonus ·
       짧은 꼴 「무상증자로 4주가 늘었어요.」 · 현금 줄 없음 (main: rec.bonusPart · 현금 줄)
     - 주식 수의 반올림에만 있는 몫: 5주 → ×2 (5 × 1 = 5) → 시험용 1:3 (2022-12-19): rec.bonus (오늘의 주식 수는 1.6667주 + 1.6666주)"""
@@ -201,13 +265,13 @@ def test_the_part_sentence_reads_the_same_number():
       const d3 = dataB([], [{ t: T, date: '2021-08-02', r: 2 }], [{ t: T, date: '2022-12-19', r: 1 / 3 }]);
       const rnd = v1(deckOf(T, [buy(T, '2019-03-04', 5, 1000, 'a')]), d3);
       const one = (v, data) => { const sh = sheet(v, T, data); return { ok: ok(v), exact: exact(v, B21.date), a: add(v, B21.date, true), a23: add(v, B23.date, true), bon: L.bonusFor(v, T).map((e) => [e.date, e.part]),
-        full: sh.full.filter((x) => x.includes('무상증자')), cp: sh.cp, text: sh.text, held: sh.held, ev3: ev3(v) }; };
+        full: sh.full.filter((x) => x.includes('무상증자')), cp: sh.cp, text: sh.text, held: sh.held, ev3: ev3(v), on: L.heldOn(v, T)(B21.date) }; };
       out = { e1: one(e1, d1), crumb: one(crumb, d1), rnd: one(rnd, d3) };
     """)
     e1, crumb, rnd = got["e1"], got["crumb"], got["rnd"]
-    assert e1["ok"] is True and e1["exact"] < 0 and e1["a"] == {"S": 0.0001, "n": 0, "part": True}
-    assert e1["bon"] == [["2021-08-02", True], ["2023-06-01", True]] and e1["full"][0] == f(PART, date="2021년 8월 2일", x="0.2")
-    assert e1["held"] == 15.0001 and e1["ev3"] == [["2023-06-01", 5]] and e1["a23"] == {"S": 10.0001, "n": 5, "part": True}
+    assert e1["ok"] is True and e1["exact"] < 0 and e1["a"] == {"S": 0, "n": 0, "part": False} and e1["on"] is False
+    assert e1["bon"] == [["2023-06-01", False]] and e1["full"] == [f(OLD, date="2023년 6월 1일", x="0.5")]
+    assert e1["held"] == 15.0001 and e1["ev3"] == [["2023-06-01", 5]] and e1["a23"] == {"S": 10, "n": 5, "part": False}
     assert crumb["ok"] is True and 5 < crumb["exact"] < 5.0001 and crumb["a"] == {"S": 5, "n": 1, "part": False}
     assert crumb["bon"] == [["2021-08-02", False], ["2023-06-01", False]]
     assert crumb["full"] == [f(OLD, date="2021년 8월 2일", x="0.2"), f(OLD, date="2023년 6월 1일", x="0.5")]
@@ -219,37 +283,43 @@ def test_the_part_sentence_reads_the_same_number():
 
 def test_held_n_and_part_read_one_number():
     """여러 포트폴리오 (025620 모양: 1:3 앞 q0주 · 다 팔기나 손으로 넣은 판매 · 다시 산 qb주 · 뒤의 1:20 이 있거나 없거나 · 무상증자 ×1.2 와 시험용 주식배당
-    2020-12-29 x 0.05) 의 모든 사건에서: lots.heldOn(그날) = (S ≥ 1 단위) · n = floor(S × x) · part = S × x 가 온주가 아님 (S 가 있을 때) · S 는
-    unitsBefore(그날) / 10,000. 그리고 온주로 산 기록뿐인 포트폴리오 (분할 없음) 에서는 S 가 정확한 합 그대로예요 (주식 수가 바뀌지 않아요)."""
-    got = run("""
+    2020-12-29 x 0.05) 의 모든 사건에서: S (sdivAdds 의 held) 는 0 이거나 반 단위 이상 · lots.heldOn(그날) = S > 0 · n = floor(S × x) · part = S 가 있고
+    S × x 가 온주가 아님 · unitsBefore(그날) = S × 10,000. n 은 따로 만든 정확한 분수 계산 (증권 계좌: 다 팔기는 0 · 손으로 넣은 판매는 분할 비율의 몫에
+    반 단위 안이면 그 몫 · 0 아래는 0) 과도 같아요. 그리고 온주로 산 기록뿐인 포트폴리오 (분할 없음) 에서는 S 가 기록의 합 그대로예요."""
+    got = run(REF + """
       const bad = [];
       let n = 0, held = 0, parts = 0;
       for (const later of [false, true]) {
         const data = dataB([{ t: T, date: '2020-12-29', x: 0.05 }], [B21], later ? [M13, M22] : [M13]);
-        for (const q0 of [1, 2, 4, 10]) for (const how of ['all', 'typed', 'none']) for (const qb of [0, 3, 20]) {
+        const spl = [{ date: M13.date, f: Q(1, 3) }, ...(later ? [{ date: M22.date, f: Q(1, 20) }] : [])];
+        const whole = [{ date: '2020-12-29', x: Q(1, 20) }, { date: B21.date, x: Q(1, 5) }];
+        for (const q0 of [1, 2, 4, 5, 10, 16]) for (const how of ['all', 'typed', 'none']) for (const qb of [0, 3, 5, 20]) {
           const ps = [buy(T, '2016-03-02', q0, 1000, 'a')];
           const sl = how === 'all' ? [sellAll(data, ps, '2018-03-02', 's')] : how === 'typed' ? [sell(T, '2018-03-02', Math.floor(q0 / 3 * UNIT) / UNIT, 1000, 's')] : [];
           const v = v1(deckOf(T, [...ps, ...(qb ? [buy(T, '2019-03-04', qb, 1000, 'c')] : [])], sl), data);
           if (!ok(v)) continue;
+          const recs = [{ date: '2016-03-02', kind: 'buy', q: Q(q0) }, ...sl.map((x) => ({ date: x.date, kind: 'sell', q: Q(Math.round(x.qty * UNIT), UNIT), all: how === 'all' })),
+            ...(qb ? [{ date: '2019-03-04', kind: 'buy', q: Q(qb) }] : [])];
+          const rn = ref(recs, spl, whole);
           const on = L.heldOn(v, T), ub = Sd.unitsBefore(v, T, HH);
           for (const a of Sd.sdivAdds(v, T, HH)) {
             n++;
-            const su = Math.round(a.held * UNIT);
+            const S = a.held;
             if (on(a.date)) held++;
             if (a.part) parts++;
-            const want = { on: su >= 1, n: Math.floor(su * Math.round(a.x * 1e7) / 1e11 + 1e-9), part: su >= 1 && (su * Math.round(a.x * 1e7)) % 1e11 !== 0, units: su };
-            const have = { on: on(a.date), n: a.n, part: a.part, units: ub(a.date) };
+            const fl = Math.floor(S * a.x + 1e-9);
+            const want = { S0: S === 0 || S * UNIT >= 0.5, on: S > 0, n: fl, part: S > 0 && S * a.x - fl > 1e-9, units: S * UNIT, ref: rn.get(a.date) };
+            const have = { S0: true, on: on(a.date), n: a.n, part: a.part, units: ub(a.date), ref: a.n };
             if (JSON.stringify(want) !== JSON.stringify(have)) bad.push([later, q0, how, qb, a.date, want, have]);
           }
         }
       }
-      // whole shares only (셀트리온 100주 and sales of whole shares, no split): S is the exact sum
+      // whole shares only (셀트리온 100주 and sales of whole shares, no split): S is the plain sum
       const plain = [];
       let pn = 0;
       const dc = dataB(ev(CEL, CEL_X), [CEL_B]);
       for (const [q, s] of [[100, 0], [100, 37], [7, 7], [250, 1]]) {
         const v = v1(deckOf(CEL, [buy(CEL, '2016-03-02', q, 100000, 'a'), buy(CEL, '2020-03-02', 3, 100000, 'b')], s ? [sell(CEL, '2018-03-02', s, 100000, 's')] : []), dc);
-        const sp = H.splitsOf(v);
         for (const a of Sd.sdivAdds(v, CEL, HH)) {
           pn++;
           let x = 0;
@@ -261,5 +331,56 @@ def test_held_n_and_part_read_one_number():
       }
       out = { n, held, parts, bad, plain, pn };
     """)
-    assert got["bad"] == [] and got["n"] > 50 and 0 < got["held"] < got["n"] and got["parts"] > 0
+    assert got["bad"] == [] and got["n"] > 100 and 0 < got["held"] < got["n"] and got["parts"] > 0
     assert got["plain"] == [] and got["pn"] >= 20
+
+
+def test_a_part_a_merge_left_counts_in_full():
+    """#282 리뷰 1회차의 BLOCKER (첫 판의 퇴보): 2016-03-02 q0주 → 1:3 병합 (2016-05-23) → 2021-08-02 무상증자 r 또는 주식배당 x. 가진 것은 q0/3 주 그대로라
+    10주 × 0.3 = 1주 (첫 판은 3.3333주로 반올림해 0주 · rec.bonusPart). 기대값은 정확한 분수 floor(q0/3 × x) 그대로이고 main 과 같아요:
+    ×1.3: 10 → 1 · ×2.5: 4 → 2, 10 → 5 · ×1.6: 10 → 2 · ×4: 1 → 1, 4 → 4 · ×1.5: 10 → 1 (몫 있음) · 주식배당 x 0.3 · 0.6 · 0.03: 10 → 1 · 10 → 2 · 100 → 1 ·
+    1:7 병합 뒤 주식배당 x 0.07: 100 → 1. 몫이 없는 것은 rec.bonus · 주식 수는 그 1:3 몫 (3.3333 …) 에 새 온주를 더한 것."""
+    got = run("""
+      const res = [];
+      const one = (data, q0, m, x, bonus) => {
+        const v = v1(deckOf(T, [buy(T, '2016-03-02', q0, 1000, 'a')]), data);
+        const a = add(v, '2021-08-02', bonus);
+        res.push({ m, x, q0, bonus, n: a.n, part: a.part, S: a.S, held: (H.heldUnits(v).get(T) || 0) / UNIT, on: L.heldOn(v, T)('2021-08-02'),
+          bon: L.bonusFor(v, T).map((e) => [e.date, e.part]), sd: L.sdivsFor(v, T).map((e) => [e.date, e.n]) });
+      };
+      for (const [r, q0] of [[1.3, 10], [2.5, 4], [2.5, 10], [1.6, 10], [4, 1], [4, 4], [1.5, 10]]) one(dataB([], [{ t: T, date: '2021-08-02', r }], [M13]), q0, 3, r - 1, true);
+      for (const [x, q0] of [[0.3, 10], [0.6, 10], [0.03, 100]]) one(dataB([{ t: T, date: '2021-08-02', x }], [], [M13]), q0, 3, x, false);
+      one(dataB([{ t: T, date: '2021-08-02', x: 0.07 }], [], [{ t: T, date: '2016-05-23', r: 1 / 7 }]), 100, 7, 0.07, false);
+      out = res;
+    """)
+    want = {(3, 0.3, 10): 1, (3, 1.5, 4): 2, (3, 1.5, 10): 5, (3, 0.6, 10): 2, (3, 3, 1): 1, (3, 3, 4): 4, (3, 0.5, 10): 1, (3, 0.03, 100): 1, (7, 0.07, 100): 1}
+    assert len(got) == 11
+    for g in got:
+        m, q0 = g["m"], g["q0"]
+        x = round(g["x"], 9)
+        n = want[(m, x, q0)]
+        assert g["n"] == n and g["on"] is True and abs(g["S"] - q0 / m) < 1e-9, g
+        assert g["part"] is (x == 0.5), g
+        assert g["held"] == round(int(q0 / m * 10000 + 0.5) / 10000 + n, 4), g
+        if g["bonus"]:
+            assert g["bon"] == [["2021-08-02", x == 0.5]] and g["sd"] == []
+        else:
+            assert g["sd"] == [["2021-08-02", n]] and g["bon"] == []
+
+
+def test_a_portfolio_saved_on_main_still_opens():
+    """#282 리뷰 1회차 p3: main 에서 저장한 포트폴리오 (2016-03-02 100주 → 1:3 병합 → 2021-08-02 주식배당 3% (저장된 sdivs) → 2022-03-02 팔았어요의 다 팔기
+    34.3333주 (main 의 수량 그대로)) 를 열면: 가게의 점검 (store.deckProblem) 이 null · 0 아래 아님 · 주식 수 0 · 새 온주 1 (main 과 같아요; 첫 판은 0 이라
+    판매가 가진 것보다 많다고 따로 두었어요)."""
+    saved = {"id": "d1", "name": "p", "createdAt": "2016-01-04", "holdings": [{"t": T, "nk": T, "target": 1}],
+             "purchases": [{"id": "rec0000p", "t": T, "date": "2016-03-02", "qty": 100, "price": 1000, "ccy": "KRW"}],
+             "sales": [{"id": "rec0001s", "t": T, "date": "2022-03-02", "qty": 34.3333, "price": 1000, "ccy": "KRW"}],
+             "splits": [{"t": T, "date": "2016-05-23", "r": 1 / 3}], "sdivs": [{"t": T, "date": "2021-08-02", "x": 0.03}]}
+    got = run_st("""
+      const saved = %s;
+      const data = dataB([{ t: T, date: '2021-08-02', x: 0.03 }], [], [M13]);
+      const v = v1(JSON.parse(JSON.stringify(saved)), data);
+      out = { prob: St.deckProblem(JSON.parse(JSON.stringify(saved)), TODAY), bz: H.belowZero(v), held: (H.heldUnits(v).get(T) || 0) / UNIT, ev3: ev3(v), ok: H.fracSalesOk(v, T) };
+    """ % json.dumps(saved))
+    assert got["prob"] is None and got["bz"] is None and got["ok"] is True
+    assert got["held"] == 0 and got["ev3"] == [["2021-08-02", 1]]
