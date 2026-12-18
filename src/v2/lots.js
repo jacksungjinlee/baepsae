@@ -399,12 +399,19 @@ export function storedSdivsNotInData(data, sdivs) {
   }
   return out;
 }
+// Did a record set hold shares just before a 주식배당's or 무상증자's day, for the record sheet's lines and compact rows (sdivsFor, heldBeforeFor,
+// bonusEvents' part, reccompact.js compactWhy)? S: the shares it held then, on that day's share basis (sdiv.js sdivAdds' held, sharesBefore
+// below). Held = at least half a 1/10,000-share unit (UNIT), the share count's own rounding: held.js counts whole units (Math.round, so less
+// than half a unit counts as 0) and fracHeld's x >= 0.5 is the same rule. A sale of every share after a 병합 whose factor × UNIT is not whole
+// (1:3, 1:6, 1:7) can leave less than that in the exact sum (025620: 10 shares before its 1:3, 3.3333 sold, 0.0000333 left), which the
+// count shows as 0 and floor(S × x) turns into 0 new shares: a line or a row there would say shares were held that were not (#279 review S1).
+export const someHeld = (S) => isNum(S) && S * UNIT >= 0.5;
 // The 주식배당 that gave stock t's records in this portfolio new shares, or would have (the record sheet's lines, rec.sdiv): one per event
 // a record set of t (the portfolio's own records, or a history entry while the stock was still in the portfolio: dated on or before the
-// day it was taken out) held shares before, oldest first: [{ date, x, n (the new shares the portfolio's own records got that day; null
-// when only a history entry held shares then) }]. A record set that held some shares but got no whole share (10 shares × 0.0429778)
-// still gets the line: it says why the count did not change. One that held none before the 배당락 day (a purchase on or after it, or
-// every share sold before it) gets nothing: the line would not be true.
+// day it was taken out) held shares before (someHeld), oldest first: [{ date, x, n (the new shares the portfolio's own records got that day;
+// null when only a history entry held shares then) }]. A record set that held some shares but got no whole share (10 shares × 0.0429778)
+// still gets the line: it says why the count did not change. One that held none before the 배당락 day (a purchase on or after it, every
+// share sold before it, or less than half a unit left by such a sale) gets nothing: the line would not be true.
 export function sdivsFor(deck, t) {
   if (!deck || typeof t !== "string") return [];
   const H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
@@ -417,7 +424,7 @@ export function sdivsFor(deck, t) {
   const out = new Map();
   sets.forEach(([recs, until], i) => {
     for (const a of sdivAdds(recs, t, H)) {
-      if (a.bonus || !(a.held > 1e-9) || (until != null && !(a.date <= until))) continue;   // a 무상증자's line: bonusFor
+      if (a.bonus || !someHeld(a.held) || (until != null && !(a.date <= until))) continue;   // a 무상증자's line: bonusFor
       const k = a.date;
       const had = out.get(k);
       if (!had) out.set(k, { date: a.date, x: a.x, n: i === 0 ? a.n : null });
@@ -444,7 +451,7 @@ function lineSets(deck, t) {
 // `date`, at today's share basis; then the whole new shares of each 주식배당 or 무상증자 dated before it; divided back to the day's basis).
 // For a 무상증자 the count adds whole new shares for, it is exactly the S its floor(S × x) is taken of (so a line and the count can never
 // disagree on whether shares were held); for one the record set still reads × r (#269's exception), the shares × r was applied to. A
-// record set that held none (never bought before the day, or every share sold before it) gets 0 or less.
+// record set that held none (never bought before the day, or every share sold before it) gets 0 or less (someHeld reads it).
 function sharesBefore(recs, t, date) {
   const sp = splitsOf(recs);
   let held = 0;
@@ -464,19 +471,20 @@ function sharesBefore(recs, t, date) {
   return Number.isFinite(held) ? held / UNIT / splitFactor(sp, t, date) : 0;
 }
 // Did stock t's records in this portfolio hold shares just before `date` (a 무상증자's 권리락 day)? True when the portfolio's own records,
-// or a history entry of t that was still in the portfolio that day (taken out on or after it), held more than 0 shares then
-// (sharesBefore: the share count's own reading of each record set). The sheet lists a 무상증자 line only then (bonusFor; records.jsx for
-// a 무상증자 still read × r): with no shares held, 「…무상증자로 1주당 {x}주를 더 받았어요.」 is not true (#276 review S1's follow-up).
+// or a history entry of t that was still in the portfolio that day (taken out on or after it), held shares then: at least half a unit
+// (someHeld; sharesBefore: the share count's own reading of each record set). The sheet lists a 무상증자 line only then (bonusFor; records.jsx
+// for a 무상증자 still read × r): with no shares held, 「…무상증자로 1주당 {x}주를 더 받았어요.」 is not true (#276 review S1's follow-up), nor
+// with less than half a unit left by a sale of every share after a 1:3 병합 (#279 review S1).
 export function heldBeforeFor(deck, t, date) {
   if (!deck || typeof t !== "string" || typeof date !== "string" || !date) return false;
-  return lineSets(deck, t).some(([recs, until]) => (until == null || date <= until) && sharesBefore(recs, t, date) > 1e-9);
+  return lineSets(deck, t).some(([recs, until]) => (until == null || date <= until) && someHeld(sharesBefore(recs, t, date)));
 }
 // The 무상증자 of stock t that this portfolio counts in whole new shares (sdiv.js bonusSplits of its own records: held.js splitsOf no longer
 // lists them, so splitsFor does not either) and that changed a record (a record of t, its history included, dated before it: splitsFor's
 // rule), oldest first, each with held: whether the records held shares before its 권리락 day (heldBeforeFor) — [{ date, r, x (r − 1),
 // part, held }]. part (Jack, 2026-12-16 evening, answer 1): true when a record set (the portfolio's own records, or a history entry while
-// the stock was still in it) held shares before the 권리락 day and a part below one share of its new shares was left out (records.jsx:
-// rec.bonusPart); false: rec.bonus, the existing line (nothing was left out).
+// the stock was still in it) held shares before the 권리락 day (someHeld, as heldBeforeFor) and a part below one share of its new shares was
+// left out (records.jsx: rec.bonusPart); false: rec.bonus, the existing line (nothing was left out).
 function bonusEvents(deck, t) {
   if (!deck || typeof t !== "string") return [];
   const list = bonusSplits(deck).filter((s) => s.t === t);
@@ -486,18 +494,19 @@ function bonusEvents(deck, t) {
   if (!shown.length) return [];
   const part = new Set();
   for (const [recs, until] of lineSets(deck, t)) {
-    for (const a of sdivAdds(recs, t, LINE_H)) if (a.bonus && a.part && a.held > 1e-9 && (until == null || a.date <= until)) part.add(a.date);
+    for (const a of sdivAdds(recs, t, LINE_H)) if (a.bonus && a.part && someHeld(a.held) && (until == null || a.date <= until)) part.add(a.date);
   }
   return shown.map((s) => ({ date: s.date, r: s.r, x: bonusX(s.r), part: part.has(s.date), held: heldBeforeFor(deck, t, s.date) }));
 }
 // The 무상증자 lines of stock t on the record sheet (rec.bonusPart or rec.bonus, records.jsx), oldest first: [{ date, r, x, part }]. Only
 // for a 권리락 day the records held shares before (sdivsFor's rule for 주식배당): a 무상증자 the records held no shares on (every share
-// sold before it and bought back later, or sold out for good) gets no line, since none of its new shares came to these records (the
-// count adds nothing then). Before this fix such a day still got 「…무상증자로 1주당 {x}주를 더 받았어요. …」 (found by #276's review, S1).
+// sold before it and bought back later, or sold out for good; less than half a unit left counts as none: someHeld) gets no line, since
+// none of its new shares came to these records (the count adds nothing then). Before this fix such a day still got 「…무상증자로 1주당
+// {x}주를 더 받았어요. …」 (found by #276's review, S1).
 export const bonusFor = (deck, t) => bonusEvents(deck, t).filter((e) => e.held).map(({ held, ...e }) => e);
-// The 무상증자 of stock t that bonusFor leaves out because the records held no shares that day (a record dated before it, none held):
-// [{ date, r, x }], oldest first. Not a line: reccompact.js reads it so the compact form still falls back to the full lines for such a
-// holding (compactWhy's "unheld"), as it did before these days were left out.
+// The 무상증자 of stock t that bonusFor leaves out because the records held no shares that day (a record dated before it, none held, or
+// less than half a unit: someHeld): [{ date, r, x }], oldest first. Not a line: reccompact.js reads it so the compact form still falls
+// back to the full lines for such a holding (compactWhy's "unheld"), as it did before these days were left out.
 export const bonusUnheldFor = (deck, t) => bonusEvents(deck, t).filter((e) => !e.held).map(({ date, r, x }) => ({ date, r, x }));
 
 // ---------------- one stock's ledger ----------------
