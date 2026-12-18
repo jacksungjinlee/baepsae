@@ -15,8 +15,8 @@ import { writeStore } from "./store.js";
 import { withRemoval, sellAllQty } from "./edit.js";
 import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
-import { splitsFor, sdivsFor, bonusFor } from "./lots.js";
-import { bonusRows, splitLine, sdivLine, bonusWholeLine } from "./splitline.js";
+import { splitsFor, sdivsFor, bonusFor, heldBeforeFor } from "./lots.js";
+import { bonusRows, isBonus, splitLine, sdivLine, bonusWholeLine } from "./splitline.js";
 import { compactWhy, compactText } from "./reccompact.js";
 import { spSaleOver } from "./spheld.js";
 import { SpDash } from "./fixnote.jsx";
@@ -102,7 +102,12 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
   // records of this stock held shares before gets its own line, rec.sdiv (lots.sdivsFor, splitline.sdivLine), among the split lines by date
   // 무상증자 (Jack, 2026-12-16 evening, answer 1): one counted in whole new shares is not a split the records are read with either (lots.bonusFor
   // lists it instead of splitsFor): rec.bonusPart where a part below one share was left out, else rec.bonus as before, in the same place
+  // #276 review S1's follow-up: a 무상증자 line only for a 권리락 day the records held shares before (lots.heldBeforeFor, the share count's
+  // reading; 주식배당 lines already had this rule): bonusFor leaves the others out, and so does splitShown below for a 무상증자 still read × r
+  // (#269's exception, rec.bonus through splitLine). Split and 병합 lines stay wherever a record is dated before them: they say what
+  // happened to the company's shares and how the records before were read, true with or without shares held.
   const sdivs = sdivsFor(deck, t), bonuses = bonusFor(deck, t);
+  const splitShown = (s) => !isBonus(bonus, t, s) || heldBeforeFor(deck, t, s.date);
   // Jack, 2026-12-17 (his yes; "For the design chat: the lines", item 1): two or more 주식배당 or 무상증자 lines read compactly, one line on top
   // with the whole shares they added, one short row per event and the cash line once where a part was left out (reccompact.js). Only where
   // that form is true; otherwise (and with one event) today's full lines stay, and the console says why. Split and 병합 lines stay as they are
@@ -114,7 +119,7 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
   }, [deck, t, bonus]);
   const cp = cpw.cp;
   const cpText = cp ? compactText(cp, today) : null;
-  const splitNotes = [...splits.map((s) => [s, splitLine(s, t, bonus, today), "split"]),
+  const splitNotes = [...splits.filter(splitShown).map((s) => [s, splitLine(s, t, bonus, today), "split"]),
     ...(cp ? [] : [...sdivs.map((e) => [e, sdivLine(e, today), "sdiv"]), ...bonuses.map((e) => [e, bonusWholeLine(e, today), e.part ? "bonusPart" : "split"])])]
     .filter(([, line]) => line).sort((a, b) => (a[0].date < b[0].date ? -1 : a[0].date > b[0].date ? 1 : 0));
   const del = (it) => {

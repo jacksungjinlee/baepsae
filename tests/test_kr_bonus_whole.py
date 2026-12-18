@@ -57,9 +57,11 @@ const sdRc = (e) => [e.t, e.date, Math.round((1 + e.x) * 1e9) / 1e9, 'sdiv', '20
 const bRc = (b) => [b.t, b.date, b.r, 'bonus', '20250528000411', 'dart', { rule: 'bonus', dx: b.date, x: Number((b.r - 1).toFixed(12)) }];
 const dataB = (sd, bon, other = []) => ({ splits: [...sd.map(sdRow), ...bon.map((b) => [b.t, b.date, b.r]), ...other.map((s) => [s.t, s.date, s.r])],
   splitsKr: { rows: [...sd.map(sdRc), ...bon.map(bRc)] } });
+// the sheet's lines as records.jsx lists them (a 무상증자 still read × r gets its line only where the records held shares before it: #276 리뷰 S1 의 뒤)
 const lines = (v, t, data) => {
   const bonus = S.bonusRows(data);
-  return [...L.splitsFor(v, t).map((s) => [s.date, S.splitLine(s, t, bonus, TODAY)]), ...L.sdivsFor(v, t).map((e) => [e.date, S.sdivLine(e, TODAY)]),
+  return [...L.splitsFor(v, t).filter((s) => !S.isBonus(bonus, t, s) || L.heldBeforeFor(v, t, s.date)).map((s) => [s.date, S.splitLine(s, t, bonus, TODAY)]),
+    ...L.sdivsFor(v, t).map((e) => [e.date, S.sdivLine(e, TODAY)]),
     ...L.bonusFor(v, t).map((e) => [e.date, S.bonusWholeLine(e, TODAY)])].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map((x) => x[1]);
 };
 const v1 = (deck, data) => appView({ v: 2, decks: [deck] }, data, TODAY).decks[0];
