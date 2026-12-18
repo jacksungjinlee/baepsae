@@ -7,19 +7,22 @@
 「2021년 8월 2일 전에 갖고 있던 주식은 무상증자로 1주당 0.2주를 더 받았어요. …」 를 보여 줬어요 (참이 아니에요). 짧은 꼴은 "+0주" 줄을 보여 줄 수
 있었어요. #280 의 첫 판은 "그날 기준 S × UNIT ≥ 0.5" 였는데, 그날 뒤의 분할 · 병합이 있으면 주식 수와 달라요 (#280 리뷰: 뒤의 2:1 이면 주식 수는 1 단위
 0.0001주를 가졌는데 줄이 빠지고, 뒤의 1:20 병합이면 주식 수는 0 인데 줄이 남아요).
-이제 "가졌다" 는 주식 수 그 자체예요 (lots.heldOn): 그날 전에 센 사건들의 단위 (held.js unitEvents, 주식 수가 heldUnits 로 더하는 바로 그 단위) 를 더해
-1 단위 이상이거나, 그날 주식 수가 새 온주를 더했으면 가진 날. 시트가 그것을 판단하는 곳 모두 (lots.heldBeforeFor · sdivsFor · bonusEvents 의 part ·
-reccompact.compactWhy) 에 같이 써요. 주식 수는 바뀌지 않아요 (주식 수는 이 줄들을 읽지 않아요). 새 문구는 없어요 (줄이 빠지거나, 몫이 없으면
-rec.bonusPart 대신 이미 있는 rec.bonus).
+이제 "가졌다" 는 주식 수 그 자체예요 (lots.heldOn): #TBD (#281 리뷰) 부터는 그날 기준으로 센 주식 수 (sdiv.js unitsBefore: 주식 수가 다 판 것으로 닫은
+판매 뒤의 기록을 주식 수의 규칙대로, 그날의 주식 기준으로 센 것) 가 1 단위 이상이면 가진 날이고, 그 수가 sdivAdds 가 온주와 몫을 셈하는 바로 그 S 예요.
+시트가 그것을 판단하는 곳 모두 (lots.heldBeforeFor · sdivsFor · bonusEvents 의 part · reccompact.compactWhy) 에 같이 써요. 새 문구는 없어요 (줄이
+빠지거나, 몫이 없으면 rec.bonusPart 대신 이미 있는 rec.bonus).
 여기서 보는 것 (모두 이 파일의 고정 값 · data 브랜치를 읽지 않아요):
- 1. heldOn = 주식 수: 여러 날의 답이 heldUnits (그 전날) ≥ 1 단위와 같아요 · 잘못된 입력은 false
+ 1. heldOn = 주식 수: 여러 날의 답이 "오늘의 heldUnits (그 전날) ≥ 1 단위, 그리고 그날 낸 data (그 뒤의 분할 · 병합 없이) 로 센 heldUnits (그 전날)
+    ≥ 1 단위" 와 같아요 (#TBD: 그날 뒤의 분할은 그날 가진 주식을 바꾸지 않아요) · 잘못된 입력은 false
  2. 025620 모양 · 무상증자: 줄이 없어요 · 주식 수 그대로 · 다 팔지 않았으면 줄이 그대로
  3. 025620 모양 · 무상증자 둘: 짧은 꼴은 하지 않아요 (why 'unheld') · 어디에도 "+0주" 가 없어요
  4. 025620 모양 · 주식배당: 그날 줄이 없고 짧은 꼴 줄도 없어요 · 주식 수 그대로 · 하나뿐이면 줄 없음
- 5. 반 단위 (남은 1 단위 × 뒤의 병합 0.5): 주식 수가 1 단위로 올려 세니 가진 날 (줄 · 행이 있어요) · 0.49 단위는 0 으로 세니 없던 날
+ 5. 반 단위 (남은 1 단위 × 뒤의 병합 0.5): 주식 수가 1 단위로 올려 세니 가진 날 (줄 · 행이 있어요) · 0.49 단위는 0 으로 세니 없던 날 (그 뒤에 산
+    10주의 무상증자 ×1.5 는 5주 그대로: 몫 없음, #TBD)
  6. 빼낸 종목 (history) 을 주식 수가 0 으로 세면: 그날 그 기록은 주식이 없던 것 (rec.bonus · 짧은 꼴의 'history' 아님)
  7. × r 로 읽는 무상증자 (#269 의 예외) 도 같은 규칙
- 8. (#280 리뷰 a) 그날 뒤의 분할 2:1 · 5:1: 손으로 넣은 3.3333주 판매 뒤 주식 수가 1 · 2 단위를 가졌으니 줄이 있어요 (#279 처럼)
+ 8. (#280 리뷰 a, #TBD 에서 바뀜) 그날 뒤의 분할 2:1 · 5:1: 손으로 넣은 3.3333주 판매로 그날 기준 주식 수는 0 (오늘 기준 1 · 2 단위는 그날 뒤의
+    분할이 만든 것) 이니 줄이 없어요
  9. (#280 리뷰 b) 그날 뒤의 병합: 025620 의 1:20 과 손으로 넣은 3.3324 ~ 3.3332주 · 반 단위 넘는 나머지와 뒤의 1:2 병합 · 1주 둘과
     0.6666주 판매: 주식 수가 0 이니 줄이 없어요
  판매는 모두 앱이 받아들이는 것이에요 (0 아래 아님 · 몫을 파는 판매는 몫이 있는 날: held.js fracSalesOk).
@@ -42,8 +45,20 @@ T = "025620"
 JS = """
 const T = '025620';
 const M13 = { t: T, date: '2016-05-23', r: 1 / 3 }, B21 = { t: T, date: '2021-08-02', r: 1.2 }, M22 = { t: T, date: '2022-12-19', r: 0.05 };
-// the exact S × UNIT a record set held just before D on D's share basis (sdiv.js sdivAdds' held), to show where it and the count disagree
-const su = (v, D, bonus) => { const a = Sd.sdivAdds(v, T, HH).find((x) => x.date === D && !!x.bonus === bonus); return a ? a.held * UNIT : null; };
+// the exact S × UNIT a record set held just before D on D's share basis, to show where it and the count disagree: the records dated before D
+// (their split date, held.js splitDateOf) at today's basis plus the whole new shares of earlier events, divided back by the splits after D,
+// re-read from the records with held.js's readers (main's sdivAdds' held; since #TBD sdivAdds' held is the count's own S, so not read here)
+const su = (v, D) => {
+  const sp = H.splitsOf(v);
+  let x = 0;
+  const add = (l, sign, units) => { for (const r of Array.isArray(l) ? l : []) { if (!r || r.t !== T) continue; const u = units(r); if (u == null) continue;
+    const d = H.splitDateOf(r, v); if (d && d < D) x += sign * u * H.splitFactor(sp, T, d); } };
+  add(v.imported, 1, H.importedUnits);
+  add(v.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 ? p.qty * UNIT : null));
+  add(v.sales, -1, (s) => (H.okUnits(s.qty) ? H.toUnits(s.qty) : null));
+  for (const e of H.unitEvents(v, T)) if (e.kind === 3 && e.date < D) x += e.r.qty * UNIT * H.splitFactor(sp, T, e.date);
+  return x / H.splitFactor(sp, T, D);
+};
 // 팔았어요's quantity for every share held on `date` (held.js sellAllUnits), as a sale record
 const sellAll = (data, ps, date, id) => sell(T, date, H.sellAllUnits(v1(deckOf(T, ps), data), T, date) / UNIT, 1000, id);
 const ev3 = (v) => H.unitEvents(v, T).filter((e) => e.kind === 3).map((e) => [e.date, e.r.qty]);
@@ -82,31 +97,46 @@ def test_copy_lines_used_here_are_the_existing_ones():
 
 def test_held_is_the_share_counts_own_units_before_the_day():
     """lots.heldOn(recs, t)(D): 그날 전에 주식 수가 1 단위 이상을 가졌는지. 몇 가지 포트폴리오 (025620 의 1:3 뒤 다 팔기 · 손으로 넣은 판매 · 그날 뒤의
-    2:1 · 1:20) 와 여러 날에서 heldUnits (그 전날) ≥ 1 과 같아요. 사는 날 · 파는 날 · 병합 날 그 자체도 (그날의 기록은 '그 전' 이 아니에요).
-    잘못된 입력 (기록 없음 · 날 없음 · 숫자 날 · 다른 종목) 은 false."""
+    2:1 · 1:20) 와 여러 날에서 "오늘의 heldUnits (그 전날) ≥ 1, 그리고 그날 낸 data 로 (그 뒤의 분할 · 병합 없이) 센 heldUnits (그 전날) ≥ 1" 과 같아요
+    (#TBD: 예전에는 오늘의 heldUnits 만 봤어요. 그날 뒤의 2:1 은 그날 0 이던 나머지를 1 단위로 올려 세요). 사는 날 · 파는 날 · 병합 날 그 자체도
+    (그날의 기록은 '그 전' 이 아니에요). 잘못된 입력 (기록 없음 · 날 없음 · 숫자 날 · 다른 종목) 은 false."""
     got = run("""
       const days = ['2016-03-02', '2016-03-03', '2016-05-23', '2018-03-02', '2018-03-03', '2021-08-02', '2022-03-02', '2022-03-03', '2022-12-19', '2022-12-20', '2026-12-17'];
       const decks = [];
       for (const later of [null, { t: T, date: '2022-12-19', r: 2 }, M22]) {
-        const data = dataB([], [B21], later ? [M13, later] : [M13]);
+        const sp = later ? [M13, later] : [M13];
+        const data = dataB([], [B21], sp);
         const ps = [buy(T, '2016-03-02', 10, 1000, 'a')];
         for (const q of [3.3333, 3.3332, 3.3324, 3, 1]) {
-          const v = v1(deckOf(T, [...ps, buy(T, '2022-03-02', 5, 1000, 'b')], [sell(T, '2018-03-02', q, 1000, 's')]), data);
+          const deck = deckOf(T, [...ps, buy(T, '2022-03-02', 5, 1000, 'b')], [sell(T, '2018-03-02', q, 1000, 's')]);
+          const v = v1(deck, data);
           if (H.belowZero(v) || !H.fracSalesOk(v, T)) continue;
-          decks.push(v);
+          // the same records read with the data published on D (no split after D yet)
+          const onDay = (D) => { const dd = dataB([], [B21], sp.filter((s) => s.date <= D)); return v1(deck, dd); };
+          decks.push([v, onDay]);
         }
       }
       const bad = [];
-      let n = 0, yes = 0;
-      for (const v of decks) {
+      let n = 0, yes = 0, todayOnly = 0;
+      for (const [v, onDay] of decks) {
         const on = L.heldOn(v, T);
-        for (const D of days) { n++; const want = before(v, D) >= 1; if (want) yes++; if (on(D) !== want) bad.push([D, on(D), before(v, D)]); }
+        for (const D of days) {
+          n++;
+          const vD = onDay(D);
+          if (H.belowZero(vD)) bad.push([D, 'that day refuses it']);
+          const want = before(v, D) >= 1 && before(vD, D) >= 1;
+          if (want) yes++;
+          if (before(v, D) >= 1 && !want) todayOnly++;
+          if (on(D) !== want) bad.push([D, on(D), before(v, D), before(vD, D)]);
+        }
       }
-      const v = decks[0];
-      out = { decks: decks.length, n, yes, bad, junk: [L.heldOn(null, T)('2021-08-02'), L.heldOn(v, T)(''), L.heldOn(v, T)(null), L.heldOn(v, T)(20210802),
+      const v = decks[0][0];
+      out = { decks: decks.length, n, yes, todayOnly, bad, junk: [L.heldOn(null, T)('2021-08-02'), L.heldOn(v, T)(''), L.heldOn(v, T)(null), L.heldOn(v, T)(20210802),
         L.heldOn(v, '005930')('2021-08-02'), L.heldOn(v, null)('2021-08-02'), L.heldOn(v, T)('2021-08-02')] };
     """)
     assert got["decks"] == 15 and got["bad"] == [] and 0 < got["yes"] < got["n"]
+    # 오늘의 주식 수는 1 단위인데 그날은 0 이던 날 (그날 뒤의 2:1, 손으로 넣은 3.3333주): 가진 날이 아니에요
+    assert got["todayOnly"] > 0
     assert got["junk"] == [False, False, False, False, False, False, False]
 
 
@@ -195,8 +225,9 @@ def test_half_a_unit_the_count_rounds_up_is_held_and_below_it_is_not():
     남고, 시험용 병합 r (2020-06-01) 뒤에는 1 단위 × r: r = 0.5 이면 정확히 반 단위, 0.49 면 반 단위 밑, 0.51 이면 위. 주식배당 2020-12-29 x 0.02 ·
     무상증자 2021-08-02 ×1.2 · 2022-03-02 10주 · 무상증자 2023-06-01 ×1.5 (+5).
     주식 수는 그 남은 몫을 반올림해요: 0.5 · 0.51 이면 1 단위 (15.0001주), 0.49 면 0 (15주). 그래서 0.5 · 0.51: 그 두 날도 가진 날 → 주식배당 줄 ·
-    무상증자 줄 (rec.bonusPart) 이 있고 짧은 꼴의 행도 있어요 (줄과 행이 같은 말). 0.49: 두 날 모두 줄이 없고 짧은 꼴은 하지 않아요 (why 'unheld').
-    늘어난 온주는 셋 모두 2023-06-01 의 5주뿐."""
+    무상증자 줄 (rec.bonusPart) 이 있고 짧은 꼴의 행도 있어요 (줄과 행이 같은 말). 0.49: 두 날 모두 줄이 없고 짧은 꼴은 하지 않아요 (why 'unheld'),
+    2023-06-01 의 줄은 몫이 없는 rec.bonus (#TBD: 주식 수가 닫은 0.49 단위 나머지는 그날의 S 에 없어요, 10주 × 0.5 = 5: 예전 rec.bonusPart 의
+    「1주가 안 되는 몫은 …」 은 참이 아니었어요). 늘어난 온주는 셋 모두 2023-06-01 의 5주뿐."""
     got = run("""
       const res = {};
       for (const r of [0.49, 0.5, 0.51]) {
@@ -219,7 +250,7 @@ def test_half_a_unit_the_count_rounds_up_is_held_and_below_it_is_not():
         assert g["bonusLine"] == [f(PART, date="2021년 8월 2일", x="0.2")]
         assert g["why"] is None and g["rows"] == [["2020-12-29", 0], ["2021-08-02", 0], ["2023-06-01", 5]]
         assert g["held"] == 15.0001 and g["ev3"] == [["2023-06-01", 5]]
-    assert lo["on"] is False and lo["sd"] == [] and lo["bon"] == [["2023-06-01", True]] and lo["bonusLine"] == []
+    assert lo["on"] is False and lo["sd"] == [] and lo["bon"] == [["2023-06-01", False]] and lo["bonusLine"] == []
     assert lo["why"] == "unheld" and lo["rows"] is None and lo["n"] == 3
     assert lo["held"] == 15 and lo["ev3"] == [["2023-06-01", 5]]
 
@@ -264,11 +295,13 @@ def test_a_bonus_issue_still_read_times_r_follows_the_same_rule():
     assert s["why"] == "xr" and s["cp"] is None and s["held"] == 10
 
 
-def test_a_split_after_the_day_keeps_the_line_where_the_count_holds_a_unit():
-    """#280 리뷰 (a): 025620 의 1:3 (2016-05-23) 과 ×1.2 (2021-08-02) 뒤에 시험용 분할 2:1 · 5:1 (2022-12-19) · 무상증자 2023-06-01 ×1.5.
+def test_a_split_after_the_day_does_not_make_the_day_held():
+    """#280 리뷰 (a), #TBD 에서 바뀜: 025620 의 1:3 (2016-05-23) 과 ×1.2 (2021-08-02) 뒤에 시험용 분할 2:1 · 5:1 (2022-12-19) · 무상증자 2023-06-01 ×1.5.
     2016-03-02 10주 → 2018-03-02 손으로 넣은 3.3333주 판매 (팔았어요의 다 팔기 수량은 없어요: sellAllUnits null · 받아들여요: fracHeld · 0 아래 아님).
-    그날 기준 정확한 합은 반 단위 밑 (0.333 단위) 이지만, 주식 수는 분할 뒤 기준으로 1 · 2 단위 (0.0001 · 0.0002주) 를 가졌어요 → 2021-08-02 줄이
-    있어요 (rec.bonusPart, #279 처럼) · bonusUnheldFor 없음 · 짧은 꼴은 그날 뒤의 분할 때문에 하지 않아요 (why 'split') · 주식 수 15.0001 · 37.0002."""
+    그날 기준 주식 수는 0 이에요 (3.3333…주를 3.3333주로 다 팔았어요: 기록마다 센 수가 0 으로 닫혀요). 오늘 기준으로는 1 · 2 단위 (0.0001 · 0.0002주)
+    가 보이지만 그것은 그날 뒤의 분할이 반올림을 바꾼 것 → 2021-08-02 줄이 없어요 (예전 #280: rec.bonusPart 「2021년 8월 2일 전에 갖고 있던 주식은
+    무상증자로 …」, 그날 가진 주식이 없으니 참이 아니었어요) · bonusUnheldFor 에 그날 · 짧은 꼴은 하지 않아요 (why 'unheld', 예전 'split') ·
+    2023-06-01 줄은 그대로 · 주식 수 15.0001 · 37.0002 (예전과 같아요)."""
     got = run("""
       const res = {};
       for (const lr of [2, 5]) {
@@ -287,9 +320,9 @@ def test_a_split_after_the_day_keeps_the_line_where_the_count_holds_a_unit():
         g = got[lr]
         assert g["sellAll"] is None and g["frac"] is True and g["bz"] is None and g["ok"] is True
         assert 0 < g["su"] < 0.5 and g["before"] == units
-        assert g["on"] is True and g["bon"] == [["2021-08-02", True], ["2023-06-01", True]] and g["unheld"] == []
-        assert g["line"] == [f(PART, date="2021년 8월 2일", x="0.2")]
-        assert g["why"] == "split" and g["held"] == held and g["ev3"] == [["2023-06-01", add]]
+        assert g["on"] is False and g["bon"] == [["2023-06-01", True]] and g["unheld"] == [{"date": "2021-08-02", "r": 1.2, "x": 0.2}]
+        assert g["line"] == []
+        assert g["why"] == "unheld" and g["held"] == held and g["ev3"] == [["2023-06-01", add]]
 
 
 def test_a_merge_after_the_day_drops_the_line_where_the_count_holds_none():
