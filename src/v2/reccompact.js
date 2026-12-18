@@ -15,7 +15,7 @@ import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDate
 import { sdivAdds, VIEW_SDIVS } from "./sdiv.js";
 import { isBonus, sdivText } from "./splitline.js";
 import { C, fill, nf, recDate } from "./format.js";
-import { bonusUnheldFor, heldOn, partOn } from "./lots.js";
+import { bonusUnheldFor, heldOn } from "./lots.js";
 
 const H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
 
@@ -39,7 +39,6 @@ function historySets(deck, t) {
 // a day already in lines.bonuses is skipped), so its result can fall back to the full lines ("unheld") for days it did not pass.
 // Held, here as on the sheet's lines, is lots.heldOn: the share count's own units before the day (#279 review S1, #280 review), never
 // the exact sum being "more than 0" (a sale of every share after a 1:3 병합 can leave 0.0000333 shares the count rounds to 0: "+0주").
-// A row's part (the cash line) is lots.partOn, as the sheet's rec.bonusPart (#280 review round 2).
 // -> null | { kind: "both" | "sdiv" | "bonus" (only kinds whose rows added a whole share), k, rows: [{ date, bonus, x, n }] (oldest first), part, why: null }
 // Two or more such lines, and only where every part of the compact form is true; otherwise today's full lines stay (null) and, where the
 // stock did have two or more lines, the reason goes to the console (compactWhy says which):
@@ -64,13 +63,13 @@ export function compactWhy(deck, t, lines) {
   if (!deck || typeof t !== "string" || listed.length + xr.length < 2) return { cp: null, why: null };
   if (xr.length) return { cp: null, why: "xr" };
   const own = sdivAdds(deck, t, H);
-  const onOwn = heldOn(deck, t), cutOwn = partOn(deck, t);
+  const onOwn = heldOn(deck, t);
   const rows = [];
   for (const e of listed) {
     const a = own.find((x) => x.date === e.date && !!x.bonus === e.bonus);
     if (!a) return { cp: null, why: "count" };
     const held = onOwn(e.date);
-    rows.push({ date: e.date, bonus: e.bonus, x: e.x, n: a.n, part: held && cutOwn(a), held });
+    rows.push({ date: e.date, bonus: e.bonus, x: e.x, n: a.n, part: !!a.part && held, held });
   }
   const days = new Set(rows.map((r) => r.date));
   for (const [recs, until] of historySets(deck, t)) {
@@ -96,7 +95,7 @@ export const compactFor = (deck, t, lines) => compactWhy(deck, t, lines).cp;
 //         ({date} = the 배당락 or 권리락 day, written as the full lines write it: recDate; {x} = the filing's ratio with no trailing zeros, as
 //         rec.sdiv's {x}: sdivText; {n} = that event's whole new shares)
 //   cash  rec.compactCash 「1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요.」 once, only when cp.part (a part below one share
-//         of some event's new shares was left out for these records: lots.partOn); else null
+//         of some event's new shares was left out for these records); else null
 export function compactText(cp, today) {
   if (!cp) return null;
   const head = fill(cp.kind === "both" ? C.rec.compactBoth : cp.kind === "sdiv" ? C.rec.compactSdiv : C.rec.compactBonus, { k: nf(cp.k) });

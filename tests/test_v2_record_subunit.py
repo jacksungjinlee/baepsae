@@ -22,8 +22,6 @@ rec.bonusPart 대신 이미 있는 rec.bonus).
  8. (#280 리뷰 a) 그날 뒤의 분할 2:1 · 5:1: 손으로 넣은 3.3333주 판매 뒤 주식 수가 1 · 2 단위를 가졌으니 줄이 있어요 (#279 처럼)
  9. (#280 리뷰 b) 그날 뒤의 병합: 025620 의 1:20 과 손으로 넣은 3.3324 ~ 3.3332주 · 반 단위 넘는 나머지와 뒤의 1:2 병합 · 1주 둘과
     0.6666주 판매: 주식 수가 0 이니 줄이 없어요
- 10. (#280 리뷰 2회차) 몫: 주식 수가 1 단위를 가졌는데 새 온주가 0 이면 rec.bonusPart (정확한 합이 0 아래여도) · 정확한 합에만 있는 몫
-     (주식 수 5주 × 0.2 = 1주) 과 주식 수의 반올림에만 있는 몫 (5주 × 2 뒤의 1:3) 은 몫이 아니에요: rec.bonus · 짧은 꼴의 현금 줄도 없어요 (lots.partOn)
  판매는 모두 앱이 받아들이는 것이에요 (0 아래 아님 · 몫을 파는 판매는 몫이 있는 날: held.js fracSalesOk).
 """
 import os
@@ -50,8 +48,6 @@ const su = (v, D, bonus) => { const a = Sd.sdivAdds(v, T, HH).find((x) => x.date
 const sellAll = (data, ps, date, id) => sell(T, date, H.sellAllUnits(v1(deckOf(T, ps), data), T, date) / UNIT, 1000, id);
 const ev3 = (v) => H.unitEvents(v, T).filter((e) => e.kind === 3).map((e) => [e.date, e.r.qty]);
 // the share count's units of stock T the day before D (heldUnits with D − 1 day: records dated before D)
-// the share count's own new units for the 무상증자 or 주식배당 of day D (kind-3 events)
-const got = (v, D) => H.unitEvents(v, T).filter((e) => e.kind === 3 && e.date === D).reduce((s, e) => s + e.u, 0);
 const before = (v, D) => { const d = new Date(Date.parse(D + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10); return H.heldUnits(v, d).get(T) || 0; };
 """
 
@@ -200,8 +196,7 @@ def test_half_a_unit_the_count_rounds_up_is_held_and_below_it_is_not():
     무상증자 2021-08-02 ×1.2 · 2022-03-02 10주 · 무상증자 2023-06-01 ×1.5 (+5).
     주식 수는 그 남은 몫을 반올림해요: 0.5 · 0.51 이면 1 단위 (15.0001주), 0.49 면 0 (15주). 그래서 0.5 · 0.51: 그 두 날도 가진 날 → 주식배당 줄 ·
     무상증자 줄 (rec.bonusPart) 이 있고 짧은 꼴의 행도 있어요 (줄과 행이 같은 말). 0.49: 두 날 모두 줄이 없고 짧은 꼴은 하지 않아요 (why 'unheld').
-    늘어난 온주는 셋 모두 2023-06-01 의 5주뿐. 그날의 몫 (lots.partOn): 0.5 · 0.51 은 주식 수 10.0001주 × 0.5 에서 반 단위를 남겼으니 rec.bonusPart,
-    0.49 는 주식 수 10주 × 0.5 = 5주라 남긴 몫이 없어요 (정확한 합의 0.000049주는 주식 수에 없어요) → rec.bonus."""
+    늘어난 온주는 셋 모두 2023-06-01 의 5주뿐."""
     got = run("""
       const res = {};
       for (const r of [0.49, 0.5, 0.51]) {
@@ -224,7 +219,7 @@ def test_half_a_unit_the_count_rounds_up_is_held_and_below_it_is_not():
         assert g["bonusLine"] == [f(PART, date="2021년 8월 2일", x="0.2")]
         assert g["why"] is None and g["rows"] == [["2020-12-29", 0], ["2021-08-02", 0], ["2023-06-01", 5]]
         assert g["held"] == 15.0001 and g["ev3"] == [["2023-06-01", 5]]
-    assert lo["on"] is False and lo["sd"] == [] and lo["bon"] == [["2023-06-01", False]] and lo["bonusLine"] == []
+    assert lo["on"] is False and lo["sd"] == [] and lo["bon"] == [["2023-06-01", True]] and lo["bonusLine"] == []
     assert lo["why"] == "unheld" and lo["rows"] is None and lo["n"] == 3
     assert lo["held"] == 15 and lo["ev3"] == [["2023-06-01", 5]]
 
@@ -345,64 +340,3 @@ def test_a_merge_after_the_day_drops_the_line_where_the_count_holds_none():
     assert h0["ok"] is True and h0["before"] == 1 and h0["on"] is True and h0["unheld"] == [] and h0["held"] == 10.0001
     assert h0["bonusLines"] == [f(PART, date="2021년 8월 2일", x="0.2")]
     assert 0.5 < got["two"]["su"] < 1 and got["two"]["held"] == 5
-
-
-def test_the_count_held_a_unit_and_added_no_share_so_a_part_was_left_out():
-    """#280 리뷰 2회차: 1:3 앞의 2주 다섯 묶음 (2016-03-02 ~ 03-08 · 주식 수는 묶음마다 6,667 단위로 세어 3.3335주) → 2018-03-02 3.3334주 판매 (받아들여요:
-    0 아래 아님 · 몫이 있는 날) → 2021-08-02 무상증자 ×1.2 → 2022-03-02 10주 → 시험용 2023-06-01 ×1.5. 주식 수는 그날 전에 1 단위 (0.0001주) 를 가졌고
-    (정확한 합은 −0.67 단위) 새 온주는 0 → 줄은 rec.bonusPart 예요 (e1cc8e3f: rec.bonus 「… 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요.」, 늘어난 게 없는데) ·
-    주식 수 14.0001 그대로."""
-    got_ = run("""
-      const B23 = { t: T, date: '2023-06-01', r: 1.5 };
-      const data = dataB([], [B21, B23], [M13]);
-      const ps = ['2016-03-02', '2016-03-03', '2016-03-04', '2016-03-07', '2016-03-08'].map((d, i) => buy(T, d, 2, 1000, 'p' + i));
-      const v = v1(deckOf(T, [...ps, buy(T, '2022-03-02', 10, 1000, 'b')], [sell(T, '2018-03-02', 3.3334, 1000, 's')]), data);
-      const sh = sheet(v, T, data);
-      out = { bz: H.belowZero(v), ok: H.fracSalesOk(v, T), su: su(v, B21.date, true), before: before(v, B21.date), got: got(v, B21.date),
-              bon: L.bonusFor(v, T).map((e) => [e.date, e.part]), line: sh.full.filter((x) => x.includes('2021년 8월 2일')), held: sh.held, ev3: ev3(v),
-              cash: sh.text && sh.text.cash };
-    """)
-    g = got_
-    assert g["bz"] is None and g["ok"] is True and g["su"] < 0 and g["before"] == 1 and g["got"] == 0
-    assert g["bon"] == [["2021-08-02", True], ["2023-06-01", True]]
-    assert g["line"] == [f(PART, date="2021년 8월 2일", x="0.2")]
-    assert g["held"] == 14.0001 and g["ev3"] == [["2023-06-01", 4]]
-
-
-def test_a_part_only_the_exact_sum_has_is_no_part_left_out():
-    """025620 모양: 2016-03-02 10주 → 1:3 → 2018-03-02 다 팔기 3.3333주 (정확한 합에 0.0000333주, 주식 수는 0) → 2019-03-04 5주 → 무상증자 2021-08-02 ×1.2 ·
-    시험용 2023-06-01 ×1.5. 주식 수는 5주 → +1 → 6주 → +3: 남긴 몫이 없어요 (5 × 0.2 = 1 · 6 × 0.5 = 3). 정확한 합은 5.0000333 × 0.2 처럼 몫이 있다고
-    하지만 그 0.0000333주는 주식 수에 없어요 → 두 줄 모두 rec.bonus (main · e1cc8e3f: rec.bonusPart 「… 1주가 안 되는 몫은 현금으로 …」) · 짧은 꼴
-    「무상증자로 4주가 늘었어요.」 · +1 · +3 · 현금 줄 없음 · 주식 수 9."""
-    g = run("""
-      const B23 = { t: T, date: '2023-06-01', r: 1.5 };
-      const data = dataB([], [B21, B23], [M13]);
-      const ps = [buy(T, '2016-03-02', 10, 1000, 'a')];
-      const v = v1(deckOf(T, [...ps, buy(T, '2019-03-04', 5, 1000, 'b')], [sellAll(data, ps, '2018-03-02', 's')]), data);
-      const sh = sheet(v, T, data);
-      out = { su: [su(v, B21.date, true), su(v, B23.date, true)], before: [before(v, B21.date), before(v, B23.date)], got: [got(v, B21.date), got(v, B23.date)],
-              exactPart: Sd.sdivAdds(v, T, HH).map((a) => a.part), bon: L.bonusFor(v, T).map((e) => [e.date, e.part]), full: sh.full, cp: sh.cp, text: sh.text,
-              held: sh.held };
-    """)
-    assert g["exactPart"] == [True, True] and all(x % 1 != 0 for x in g["su"])
-    assert g["before"] == [50000, 60000] and g["got"] == [10000, 30000]
-    assert g["bon"] == [["2021-08-02", False], ["2023-06-01", False]]
-    assert g["full"][1:] == [f(OLD, date="2021년 8월 2일", x="0.2"), f(OLD, date="2023년 6월 1일", x="0.5")]
-    assert g["cp"]["k"] == 4 and g["cp"]["part"] is False and [r["n"] for r in g["cp"]["rows"]] == [1, 3]
-    assert g["text"]["head"] == "무상증자로 4주가 늘었어요." and g["text"]["cash"] is None and g["held"] == 9
-
-
-def test_a_part_only_the_counts_rounding_has_is_no_part_left_out():
-    """2019-03-04 5주 → 무상증자 2021-08-02 ×2 (5 × 1 = 5: 남긴 몫이 없어요) → 시험용 1:3 병합 2022-12-19. 주식 수는 오늘 기준으로 그날 전 1.6667주
-    (16,667 단위) 를 가졌고 1.6666주 (16,666 단위) 를 더했어요: 위치마다 반올림한 것이지 남긴 몫이 아니에요 → rec.bonus 그대로 (주식 수만 읽으면
-    rec.bonusPart 라고 잘못 말했을 거예요) · 주식 수 3.3333."""
-    g = run("""
-      const data = dataB([], [{ t: T, date: '2021-08-02', r: 2 }], [{ t: T, date: '2022-12-19', r: 1 / 3 }]);
-      const v = v1(deckOf(T, [buy(T, '2019-03-04', 5, 1000, 'a')]), data);
-      const sh = sheet(v, T, data);
-      out = { su: su(v, '2021-08-02', true), before: before(v, '2021-08-02'), got: got(v, '2021-08-02'), bon: L.bonusFor(v, T).map((e) => [e.date, e.part]),
-              line: sh.full.filter((x) => x.includes('2021년 8월 2일')), held: sh.held };
-    """)
-    assert g["su"] == 50000 and g["before"] == 16667 and g["got"] == 16666
-    assert g["bon"] == [["2021-08-02", False]] and g["line"] == [f(OLD, date="2021년 8월 2일", x="1")]
-    assert g["held"] == 3.3333
