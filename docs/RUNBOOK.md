@@ -479,7 +479,10 @@ What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after i
 Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Jack's plan
 was that once the wider check landed (#274), it replaces the list and only the rows it still misses stay: after the first live publish
 with the wider check (12-18) showed all 18 rows it catches as `self`, with the same years and lines, #278 took them off. 4 rows stay
-(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). A row the log names as no longer matching does
+(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). On 12-18 (#TBD) 5 rows were added for three
+companies whose saved filings lack the evidence lines and look fine on cached values, so neither check sees them (멕아이씨에스 2023–2025,
+뉴로메카 2024, 코셈 2023: the owners' profit line holds total comprehensive income); 멕아이씨에스's this-year row gets its report read again
+(`nio2`), after which #262's sum check catches its three years itself. A row the log names as no longer matching does
 nothing any more; read the filing again, then correct or remove the row. Removing a row that still matches puts a known-wrong figure
 back on screen, so it needs a reason in the PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the
 published corp.json (the `data` branch, which CI reads) still has that year's figure, it equals `shown`. When the data has moved away
