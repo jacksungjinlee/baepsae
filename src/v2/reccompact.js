@@ -15,7 +15,7 @@ import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDate
 import { sdivAdds, VIEW_SDIVS } from "./sdiv.js";
 import { isBonus, sdivText } from "./splitline.js";
 import { C, fill, nf, recDate } from "./format.js";
-import { bonusUnheldFor, someHeld } from "./lots.js";
+import { bonusUnheldFor, heldOn } from "./lots.js";
 
 const H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
 
@@ -37,17 +37,17 @@ function historySets(deck, t) {
 // Coupling to know (#279 review nit): compactWhy calls lots.bonusUnheldFor(deck, t) itself, whatever lines.bonuses holds. It assumes
 // lines.bonuses is lots.bonusFor(deck, t): a caller passing other 무상증자 lines still gets every unheld day of the deck added as a row (only
 // a day already in lines.bonuses is skipped), so its result can fall back to the full lines ("unheld") for days it did not pass.
-// Held, here as on the sheet's lines, is lots.someHeld: at least half a unit on that day's share basis (#279 review S1), never just "more
-// than 0" (a sale of every share after a 1:3 병합 can leave 0.0000333 shares, a row that would read "+0주").
+// Held, here as on the sheet's lines, is lots.heldOn: the share count's own units before the day (#279 review S1, #280 review), never
+// the exact sum being "more than 0" (a sale of every share after a 1:3 병합 can leave 0.0000333 shares the count rounds to 0: "+0주").
 // -> null | { kind: "both" | "sdiv" | "bonus" (only kinds whose rows added a whole share), k, rows: [{ date, bonus, x, n }] (oldest first), part, why: null }
 // Two or more such lines, and only where every part of the compact form is true; otherwise today's full lines stay (null) and, where the
 // stock did have two or more lines, the reason goes to the console (compactWhy says which):
 //   xr       a 무상증자 the portfolio still reads × r (sdiv.js bonusSplits' exception: its line is rec.bonus through splitLine): it adds
 //            no whole shares, so no "+{n}주" row would be true
 //   unheld   one of the listed days, or a 무상증자 day the records held no shares on (lots.bonusUnheldFor: the sheet lists no line for it),
-//            found no shares in the portfolio's records (sold out before it and bought back later; less than half a unit left counts as
-//            none, someHeld): its row would read "+0주" with the cash
-//            line under it as a false reason, and the head would name a kind that added nothing
+//            found no shares in the portfolio's records (sold out before it and bought back later; a leftover the count rounds to 0
+//            is none, heldOn): its row would read "+0주" with the cash line under it as a false reason, and the head would name a kind
+//            that added nothing
 //   history  a history entry of the stock (taken out of the portfolio) held shares before one of the days: the full line says so, the
 //            rows count only the portfolio's own records
 //   split    a 분할 or 병합 dated after the first event: the rows' shares are on an older share basis than the count's, so {k} would not
@@ -63,17 +63,20 @@ export function compactWhy(deck, t, lines) {
   if (!deck || typeof t !== "string" || listed.length + xr.length < 2) return { cp: null, why: null };
   if (xr.length) return { cp: null, why: "xr" };
   const own = sdivAdds(deck, t, H);
+  const onOwn = heldOn(deck, t);
   const rows = [];
   for (const e of listed) {
     const a = own.find((x) => x.date === e.date && !!x.bonus === e.bonus);
     if (!a) return { cp: null, why: "count" };
-    rows.push({ date: e.date, bonus: e.bonus, x: e.x, n: a.n, part: !!a.part && someHeld(a.held), held: a.held });
+    const held = onOwn(e.date);
+    rows.push({ date: e.date, bonus: e.bonus, x: e.x, n: a.n, part: !!a.part && held, held });
   }
   const days = new Set(rows.map((r) => r.date));
   for (const [recs, until] of historySets(deck, t)) {
-    if (sdivAdds(recs, t, H).some((a) => days.has(a.date) && someHeld(a.held) && a.date <= until)) return { cp: null, why: "history" };
+    const on = heldOn(recs, t);
+    if (sdivAdds(recs, t, H).some((a) => days.has(a.date) && a.date <= until && on(a.date))) return { cp: null, why: "history" };
   }
-  if (rows.some((r) => !someHeld(r.held))) return { cp: null, why: "unheld" };
+  if (rows.some((r) => !r.held)) return { cp: null, why: "unheld" };
   const first = rows[0].date;
   if ((splitsOf(deck).get(t) || []).some((s) => s.date > first)) return { cp: null, why: "split" };
   const k = rows.reduce((s, r) => s + r.n, 0);
