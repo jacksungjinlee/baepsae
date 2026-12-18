@@ -9,7 +9,8 @@
 // (kind "sdiv"; lots.js dataSdivs). 2.0 never reads it as a split (records × r, the 1/10,000-share count of held.js). Instead, from the
 // 배당락 day D on, a record set (a portfolio's own records of the stock, or one history entry, with the portfolio's stored and data.json's
 // 주식배당) holds n = floor(S × x) more whole shares, S = the shares its records held before D (every record dated before D, on D's share
-// basis), the way a brokerage account credits them: the part below one share is paid in cash and is not counted. Event by event, oldest
+// basis, as a brokerage account holds them: holdingOn below, #282), the way a brokerage account credits them: the part below one share is
+// paid in cash and is not counted. Event by event, oldest
 // first, so a later 주식배당 counts the shares an earlier one added (셀트리온, 100 shares bought in 2016: 105, 107, 109, 114, 116, 118, 122,
 // 128). Records stay as typed and are never rescaled for it; a purchase or a sale dated on or after D is on the new count (a purchase
 // from D on does not get the new shares; a sale from D on did: the shares were held on the record date). The new shares cost nothing
@@ -116,6 +117,165 @@ export function sdivList(recs) {
   return kept.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
+// The share count's rounding (held.js count(): every screen, the ledger and the store's check read one stock's events through it). It lives
+// here since #282, moved from held.js unchanged, so that S below finds the positions the count sold out by the count's own rules
+// (holdingOn); held.js uses it as count().
+// ---------------- counting a split's odd units (Track 2 audit 1.1) ----------------
+// A record dated before a split is read x f. When that gives whole units (no split, a 4:1, a 1:10 of whole shares), the
+// record counts exactly that. When it does not (DD's 1:3, UL's 8:9, HON's 1:2 on a 0.0001-share sale, a 금액으로 넣기 row:
+// one old DD share is 3,333.33… units), the units have to be rounded, and two counts are possible:
+//   each     every record rounded on its own (the only count before 2026-11-24, what main showed): 1 + 1 old DD shares are
+//            3,333 + 3,333, so a sale of the 2 old shares (6,667) went below 0 and was refused;
+//   running  the running total of the exact units, rounded after each record (a record counts for the change it makes):
+//            3,333 + 3,334, and that sale leaves exactly 0.
+// The two are the same whenever every record gives whole units, so records without such a split count exactly as before.
+// One count is used for all of a stock's records (every screen, the ledger and the store's check, so the share count,
+// 평균 단가 and gains always agree), position by position (review round 1): a position closes at a sale that takes either
+// count to exactly 0 while that count never went below 0 in it (the count that closed it is used for it; each-record when
+// both do). Everything held was sold, so the next record starts a new position from 0 (no 0.0001주 carried into a later
+// purchase). The open position uses each-record while it stays at or above 0 (what main showed), else the running count.
+// When that reading goes below 0, the running count over the whole history (no restart) is used if it stays at or above 0
+// (#184 round 2: 4 old DD shares sold as 3.9998 and 0.0002, exactly 0, where each-record closes early and leaves 2/3 of a
+// unit for the second sale), else main's own count (each-record over the whole history), so records saved and checked by
+// main read back exactly as main read them. The store refuses only records that go below 0 by all three.
+// Korean stocks (every record in won, review #186 round 2): the open position uses the running count while it stays at or above 0, so
+// the share count shown is the exact holding rounded once (three lots of 1 share through a 1:3 주식병합 are 1주, not 0.9999주) and is a
+// quantity 팔았어요 and the store accept (a Korean sale is whole shares unless a split left a part: fracHeld counts the exact units too).
+// main had no Korean split, so every Korean record there gives whole units and both counts are the same.
+export function countUnits(list) {
+  const kr = list.length > 0 && list.every((e) => e.r && e.r.ccy === "KRW");
+  const main = list.map((e) => Math.round(e.x) || 0);        // || 0: never -0
+  let m = 0, mainOk = true;
+  for (const k of main) { m += k; if (m < 0) mainOk = false; }
+  const out = new Array(list.length);
+  let start = 0, x = 0, run = 0, each = 0, runOk = true, eachOk = true;
+  const ru = [], eu = [];
+  const take = (end, useEach) => { for (let i = start; i < end; i++) out[i] = useEach ? eu[i - start] : ru[i - start]; };
+  for (let i = 0; i < list.length; i++) {
+    x += list[i].x;
+    const n = Math.round(x) || 0;
+    ru.push(n - run);
+    run = n;
+    if (run < 0) runOk = false;
+    eu.push(main[i]);
+    each += main[i];
+    if (each < 0) eachOk = false;
+    if (list[i].kind === 2 && ((eachOk && each === 0) || (runOk && run === 0))) {
+      take(i + 1, eachOk && each === 0);                       // a position closed: everything held was sold
+      start = i + 1;
+      x = 0; run = 0; each = 0; runOk = true; eachOk = true; ru.length = 0; eu.length = 0;
+    }
+  }
+  let ok = true;
+  if (start < list.length) { take(list.length, kr ? eachOk && !runOk : eachOk); if (!eachOk && !runOk) ok = false; }
+  let use = out;
+  if (!ok) {
+    // the running count over the whole history, then main's
+    const whole = [];
+    let wx = 0, wr = 0, wholeOk = true;
+    for (const e of list) { wx += e.x; const n = Math.round(wx) || 0; whole.push(n - wr); wr = n; if (wr < 0) wholeOk = false; }
+    use = wholeOk ? whole : mainOk ? main : out;
+  }
+  list.forEach((e, i) => { e.u = use[i]; });
+}
+
+// S (#282: #281 review; #282 review round 1): the shares the records held just before the 배당락 day D, on D's share basis, the way a
+// brokerage account holds them: whole shares, through the split ratios exactly. Not the records' plain sum (what main used), which the
+// 4-decimal quantities leave a part of a unit off; and not that sum rounded to the count's 1/10,000 units either (#282's first version:
+// 10 shares through a 1:3 are 3.33333… shares, × 0.3 is 1 new share, where 3.3333 gives 0):
+//  - a position the share count sold out counts for nothing. 025620 (1:3 주식병합 on 2016-05-23, ×1.2 무상증자 on 2021-08-02): 2 shares bought
+//    2016-03-02 are 0.66666… shares; 팔았어요's sale of all of them is 0.6667 (rounded up to a whole unit, so the count leaves exactly 0),
+//    and 5 more bought 2019-03-04 summed to 4.9999667 on main: floor(4.9999667 × 0.2) was 0 new shares where a brokerage credits 1. A
+//    position ends at a sale after which the share count (today's basis, counting the records dated before D and the new shares of
+//    earlier events: what the screens showed once that sale was recorded, and what 팔았어요 sells all of) is exactly 0;
+//  - a typed sale stands for a quantity the split ratios allow: what it leaves is taken as the nearest whole number of 1/L shares (L: the
+//    product of the denominators of the split ratios since the position began, 3 after a 1:3) when it is within half a unit (5 shares
+//    before the 1:3 are 1.66666…; 0.6667 sold leaves 1 share, not 0.9999667), and as typed otherwise (the user left that much; L then
+//    takes in the 1/10,000 unit);
+//  - a sale of more than was held (by less than the count's rounding, which let it through) leaves nothing.
+// A ratio that is not a fraction with a denominator up to 1,000 (a 무상증자 or 주식배당 still read × r: 1.2000004) turns the snapping off
+// until the position closes. Under half a unit, S is 0 (nothing held: no new shares, no line, no part). A record counts when the date it
+// counts from for splits (held.splitDateOf) is before D; the new shares of earlier events (adds: sdivAdds' own list) count from their
+// day. Walked by that date; on one day its splits first, then new shares, imported rows, purchases, sales (each list in its own order).
+// -> (D, adds) => S in shares (0: none; also when a crafted file gives no finite number).
+const L_MAX = 1e7;
+const gcdI = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
+const lcmI = (a, b) => (a && b ? (a / gcdI(a, b)) * b : 0);
+const ratioDen = (r) => {
+  if (!(r > 0) || !Number.isFinite(r)) return 0;
+  for (let d = 1; d <= 1000; d++) { const k = r * d; if (Math.abs(k - Math.round(k)) <= 1e-9 * Math.max(1, k)) return d; }
+  return 0;
+};
+function holdingOn(recs, t, h, sp) {
+  const l = sp.get(t) || [];
+  const rs = [];
+  const add = (list, kind, units) => {
+    for (const r of Array.isArray(list) ? list : []) {
+      if (!r || r.t !== t) continue;
+      const u = units(r);
+      if (u == null) continue;
+      rs.push({ d: h.splitDateOf(r, recs), date: typeof r.date === "string" ? r.date : "", kind, u, r });
+    }
+  };
+  add(recs.imported, 0, h.importedUnits);
+  add(recs.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 && Number.isSafeInteger(p.qty * h.UNIT) ? p.qty * h.UNIT : null));
+  add(recs.sales, 2, (s) => (h.okUnits(s.qty) ? -h.toUnits(s.qty) : null));
+  const ccy = rs.length && rs[0].r && typeof rs[0].r.ccy === "string" ? rs[0].r.ccy : "KRW";
+  const rank = (k) => (k === 3 ? -1 : k);
+  const walkRank = (k) => (k === 3 ? 0 : k + 1);
+  const scaled = (u, f) => (f === 1 ? u : u * f);
+  const HALF = 0.5 - 1e-9;                                     // half a unit (a float's own error below it)
+  return (date, adds) => {
+    const evs = [];
+    for (const r of rs) {
+      if (!(r.d && r.d < date)) continue;
+      const now = scaled(r.u, h.splitFactor(sp, t, r.d));
+      if (Number.isSafeInteger(Math.round(now))) evs.push({ date: r.date, d: r.d, kind: r.kind, u: r.u, now, r: r.r });
+    }
+    for (const a of adds || []) if (a.date < date && a.n > 0) evs.push({ date: a.date, d: a.date, kind: 3, u: a.n * h.UNIT, now: a.u, r: { ccy } });
+    evs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : rank(a.kind) - rank(b.kind)));
+    // where the share count (today's basis) sold everything: the records before it count for nothing
+    const today = evs.map((e) => ({ kind: e.kind, x: e.now, u: 0, r: e.r }));
+    countUnits(today);
+    let from = 0, c = 0;
+    today.forEach((e, i) => { c += e.u; if (e.kind === 2 && c === 0) from = i + 1; });
+    const kept = evs.slice(from).map((e, i) => ({ e, i }))
+      .sort((a, b) => (a.e.d < b.e.d ? -1 : a.e.d > b.e.d ? 1 : walkRank(a.e.kind) - walkRank(b.e.kind) || a.i - b.i));
+    // the walk in units, on each record's own basis, splits applied as their days come; L: the holding's lattice (whole numbers of 1/L
+    // shares; 0: none known)
+    let H = 0, L = 1, k = 0;
+    const splitsTo = (d) => {
+      for (; k < l.length && l[k].date <= d; k++) {
+        if (H === 0) continue;                                 // nothing held: whole shares start the next position
+        H *= l[k].r;
+        const den = ratioDen(l[k].r);
+        L = L && den ? L * den : 0;
+        if (L > L_MAX) L = 0;
+      }
+    };
+    for (const { e } of kept) {
+      splitsTo(e.d);
+      if (e.kind !== 2) {
+        H += e.u;
+        if (e.u % h.UNIT !== 0) L = L ? lcmI(L, h.UNIT) : 0;    // a part-share imported row: the 1/10,000 unit
+        if (L > L_MAX) L = 0;
+        continue;
+      }
+      let R = H + e.u;                                         // a sale's u is below 0
+      if (R < HALF) R = 0;                                     // all of it (or more, by the count's rounding)
+      else if (L) {
+        const j = Math.round((R * L) / h.UNIT), snap = (j * h.UNIT) / L;
+        if (Math.abs(R - snap) < HALF) R = snap;
+        else { L = lcmI(L, h.UNIT); if (L > L_MAX) L = 0; }
+      }
+      if (R === 0) L = 1;
+      H = R;
+    }
+    splitsTo(date);
+    return Number.isFinite(H) && H >= HALF ? H / h.UNIT : 0;
+  };
+}
+
 // floor(S × x) whole shares, exactly: S (shares on the 배당락 day's basis) times the filing's x (up to 12 decimals), in integers when S is a
 // whole number of 1/10,000 shares (always, unless a later split's factor is not whole), so 100 × 0.05 is 5, never 4.
 // -> [n, part]: part true when S × x is not a whole number (a part below one share is left out: the 무상증자 line says so).
@@ -135,12 +295,14 @@ function wholeShares(S, x, unit) {
 // The new shares the record set recs gets for stock t from each of its 주식배당 and 무상증자 (wholeList), oldest first (h: held.js's readers,
 // above). A 무상증자 that h.splitsOf still applies × r (a held.js that does not read the marks: main's of 511fd6f in the tests) adds nothing
 // here, so it never counts twice.
-// -> [{ t, date, x, bonus (true: a 무상증자), held (S: the shares held before date, on date's share basis; 0 or less when none), n (whole
+// -> [{ t, date, x, bonus (true: a 무상증자), held (S: the shares held before date, on date's share basis; 0 when none), n (whole
 //      new shares on date's basis), part (true: S × x was not whole, the part below one share left out), u (n in units at today's share
 //      basis: n × UNIT × the splits after date) }]
 // A record counts before the 배당락 day when the date it counts from for splits (held.splitDateOf: its own, or an undated imported row's
 // portfolio's createdAt) is before it; a record with no such date counts as typed on today's count (held.splitFactor's rule). The shares
-// an earlier event added count (dated before this one: on one day each counts only what was held before the day).
+// an earlier event added count (dated before this one: on one day each counts only what was held before the day). S is those records and
+// new shares as a brokerage account holds them, on D's basis (holdingOn above, #282): n, part and held all read it, and so does lots.js
+// heldOn (unitsBefore below), so a line, its part sentence and the new shares the count adds never disagree.
 export function sdivAdds(recs, t, h) {
   if (!recs) return [];
   const all = wholeList(recs).filter((e) => e.t === t);
@@ -149,30 +311,25 @@ export function sdivAdds(recs, t, h) {
   const applied = (e) => (sp.get(t) || []).some((s) => s.date === e.date && Math.abs(s.r - (1 + e.x)) <= 1e-9 * Math.max(1, s.r));
   const list = all.filter((e) => !(e.bonus && applied(e)));
   if (!list.length) return [];
-  const recsT = [];
-  const add = (l, sign, units) => {
-    for (const r of Array.isArray(l) ? l : []) {
-      if (!r || r.t !== t) continue;
-      const u = units(r);
-      if (u == null) continue;
-      const d = h.splitDateOf(r, recs);
-      recsT.push([d, sign * u * h.splitFactor(sp, t, d)]);
-    }
-  };
-  add(recs.imported, 1, h.importedUnits);
-  add(recs.purchases, 1, (p) => (Number.isInteger(p.qty) && p.qty > 0 && Number.isSafeInteger(p.qty * h.UNIT) ? p.qty * h.UNIT : null));
-  add(recs.sales, -1, (s) => (h.okUnits(s.qty) ? h.toUnits(s.qty) : null));
+  const before = holdingOn(recs, t, h, sp);
   const out = [];
   for (const e of list) {
-    let held = 0;
-    for (const [d, x] of recsT) if (d && d < e.date) held += x;
-    for (const a of out) if (a.date < e.date) held += a.u;               // the shares an earlier 주식배당 or 무상증자 added
+    const S = before(e.date, out);                                        // with the shares an earlier 주식배당 or 무상증자 added
     const f = h.splitFactor(sp, t, e.date);
-    const S = Number.isFinite(held) ? held / h.UNIT / f : 0;
     const [n, part] = wholeShares(S, e.x, h.UNIT);
     out.push({ t, date: e.date, x: e.x, bonus: e.bonus, held: S, n, part, u: n * h.UNIT * f });
   }
   return out;
+}
+
+// The units stock t's records held just before a day, on that day's share basis: the S of sdivAdds × UNIT (holdingOn, with every
+// whole-share event's new shares; exact, not rounded), for a day with no event too (lots.js heldOn). -> (date) => units (0: none or no date)
+export function unitsBefore(recs, t, h) {
+  if (!recs || typeof recs !== "object" || typeof t !== "string") return () => 0;
+  const sp = h.splitsOf(recs);
+  const adds = sdivAdds(recs, t, h);
+  const before = holdingOn(recs, t, h, sp);
+  return (date) => (typeof date === "string" && date ? before(date, adds) * h.UNIT : 0);
 }
 
 // The 주식배당 the store keeps for stock t (store.js sdivs): one of data.json's that the screens apply to t (deck[VIEW_SDIVS]) is stored as

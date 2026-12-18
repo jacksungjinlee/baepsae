@@ -18,7 +18,7 @@
 // No money here is rounded: the screens round once, and the rows they add up (내 수익) are rounded before they are added.
 import { UNIT, importedUnits, splitsOf, splitDateOf, VIEW_SPLITS, okSplit, sameSplit, heldUnits, unitEvents, belowZeroEach, okUnits, toUnits,
   splitFactor } from "./held.js";
-import { VIEW_SDIVS, sdivList, sdivAdds, sameSdiv, isSdivSplit, sdivReceipts, sdivsToStore, bonusReceipts, bonusSplits, bonusX } from "./sdiv.js";
+import { VIEW_SDIVS, sdivList, sdivAdds, sameSdiv, isSdivSplit, sdivReceipts, sdivsToStore, bonusReceipts, bonusSplits, bonusX, unitsBefore } from "./sdiv.js";
 import { deckProblem, problemText } from "./store.js";
 import { spStocks } from "./spheld.js";
 
@@ -400,30 +400,20 @@ export function storedSdivsNotInData(data, sdivs) {
   return out;
 }
 // Did a record set hold shares just before a 주식배당's or 무상증자's day? The record sheet's lines and compact rows ask this (sdivsFor,
-// heldBeforeFor, bonusEvents' part, reccompact.js compactWhy), and the share count answers it: heldOn(recs, t) -> (date) => true when the
-// whole units the count gives the set's events dated before `date` add up to at least one unit (held.js unitEvents: today's share basis,
-// rounded position by position, the units heldUnits adds up for the count shown), or when the count added whole new shares on `date` itself
-// (a 주식배당 or 무상증자 of that day). "Dated before": the day the event counts from is earlier than `date` (a record's split date, held.js
-// splitDateOf, the day sdiv.js sdivAdds reads it from; a 주식배당's or 무상증자's own day). So a line says shares were held exactly where
-// the count held some.
-// Not the exact sum of the records, which the count can disagree with: "more than 0" counted a leftover under one unit that a sale of
-// every share after a 병합 whose factor × 10,000 is not whole (1:3, 1:6, 1:7) can leave (025620: 10 shares before its 1:3, 3.3333 sold,
-// 0.0000333 left) and the count rounds to 0 (#279 review S1); "at least half a unit on the event day's share basis" missed a unit the count
-// holds after a later split (a 2:1 after the day: 0.0001주 shown) and counted half a unit a later 병합 rounds away (#280 review).
-// Display only: the count does not read these lines. Where the count held under one unit before a day, that day's floor(S × x) adds no
-// new share (otherwise the second test above holds), so no line about new shares is dropped.
+// heldBeforeFor, bonusEvents' part, reccompact.js compactWhy): heldOn(recs, t) -> (date) => true when the records held at least half a
+// unit (1/10,000 share) before `date`, on that day's share basis, as a brokerage account holds them (sdiv.js unitsBefore: the records
+// dated before `date` and the whole new shares of earlier 주식배당 and 무상증자; a position the share count sold out counts for nothing; a
+// typed sale leaves the nearest quantity the split ratios allow when it is within half a unit; #282). It is the very S that sdiv.js
+// sdivAdds takes floor(S × x) of and tells a part from, so the line, its part sentence and the new shares the count adds read one
+// number. "Dated before": the day a record counts from for splits (held.js splitDateOf: its own; an imported row with no date, the day
+// the portfolio was made) is earlier than `date`.
+// Not the records' plain sum "more than 0": a sale of every share after a 병합 whose factor × 10,000 is not whole (1:3, 1:6, 1:7) leaves it
+// a part of a unit off (025620: 10 shares before its 1:3, 3.3333 sold, 0.0000333 left; 2 shares, 0.6667 sold, −0.0000333; #279 review
+// S1, #281 review). Not today's count either (#280): a split or 병합 after the day rounds today's units again, so the day's own basis is
+// read (a sale of everything shown on its day, then a later 2:1, shows 0.0001주 today; nothing was held).
 export function heldOn(recs, t) {
-  const evs = recs && typeof recs === "object" && typeof t === "string" ? unitEvents(recs, t) : [];
-  return (date) => {
-    if (typeof date !== "string" || !date) return false;
-    let u = 0;
-    for (const e of evs) {
-      if (e.kind === 3 && e.date === date) { if (e.u > 0) return true; continue; }
-      const d = e.kind === 3 ? e.date : splitDateOf(e.r, recs);
-      if (d && d < date) u += e.u;
-    }
-    return u >= 1;
-  };
+  const before = unitsBefore(recs, t, LINE_H);
+  return (date) => typeof date === "string" && !!date && before(date) > 0;
 }
 // The 주식배당 that gave stock t's records in this portfolio new shares, or would have (the record sheet's lines, rec.sdiv): one per event
 // a record set of t (the portfolio's own records, or a history entry while the stock was still in the portfolio: dated on or before the
