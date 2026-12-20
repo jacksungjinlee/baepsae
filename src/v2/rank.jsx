@@ -208,7 +208,8 @@ function critNumber(id, s) {
 // minimum exactly when ranks.usMinOf applies one (the same call the list makes): 수익성 the same approved words (a company whose equity
 // at the day's rate is under 100억원 or unknown leaves, as a Korean one does: ranks.US_MIN_EQ_EOK), 성장 its own approved line
 // (rank.p.floorGrowthUs "분기 매출 25억원 이상"; switch ranks.US_MIN_GROWTH_ON). A file without the US figures or fx, or whose
-// US sizes are not all fetched yet (usSize.pending above 0), names none: the list is as before (ranks.usMinState).
+// US sizes are not all fetched yet (usSize.pending above 0), or whose figure is on under 90% of the dollar-statement companies
+// (ranks.US_MIN_FILL_PCT, #236 review), names none: the list is as before (ranks.usMinState).
 const usFloor = (id) => (id === "profit" ? C.rank.floor.profit : id === "growth" ? C.rank.p.floorGrowthUs : null);
 function critBasis(id, mk, stocks, file) {
   // US 성장: the approved basis until the owner approves the proposal without nested brackets (rank.p.basisG3Us, pending doc)

@@ -3160,7 +3160,12 @@ def _check_us_size(rep, data, pdata=None):
             if isinstance(pend, bool) or not isinstance(pend, int) or pend < 0:
                 warns.append(f"usSize.pending 이 개수가 아님 ({str(pend)[:20]}) — 앱은 미국 최소 크기를 켜지 않아요")
             else:
-                parts.insert(1, f"아직 받지 않음 {pend:,}" + (" (앱의 미국 최소 크기 꺼짐 · 다 받으면 켜져요)" if pend else " (앱의 미국 최소 크기 켜짐)"))
+                # #236 리뷰 1차 S1 (글만 바꿈 · 경고 · 통과는 그대로): 앱은 pending 0 이어도 달러 재무제표 회사의 채움이 US_SIZE_FILL_WARN 아래인 칸의
+                # 최소 크기를 켜지 않아요 (src/v2/ranks.js usMinFill · US_MIN_FILL_PCT: wait 를 빼지 않은 같은 회사 수로 세요 · 달러 회사가 없어도 꺼짐)
+                low = [ko for k, ko in (("qrev", "매출"), ("qeq", "자본")) if not usd or fill[k] * 100 < US_SIZE_FILL_WARN * len(usd)]
+                state = (" (앱의 미국 최소 크기 꺼짐 · 다 받으면 켜져요)" if pend else " (앱의 미국 최소 크기 켜짐)" if not low
+                         else f" (채움이 {US_SIZE_FILL_WARN:g}% 아래인 {' · '.join(low)} 칸은 앱의 미국 최소 크기 꺼짐)")
+                parts.insert(1, f"아직 받지 않음 {pend:,}" + state)
                 prec = pdata.get("usSize") if isinstance(pdata, dict) else None
                 ppend = prec.get("pending") if isinstance(prec, dict) else None
                 if pend > 0 and isinstance(ppend, int) and not isinstance(ppend, bool) and ppend == 0:
@@ -3179,7 +3184,7 @@ def _check_us_size(rep, data, pdata=None):
         for k, ko in (("qrev", "매출"), ("qeq", "자본")):
             w = why.get(k) if isinstance(why.get(k), dict) else {}
             if w:
-                parts.append(f"{ko} 빈 칸 (앱은 크기를 몰라 목록에 둬요) " + " · ".join(f"{r} {n}" for r, n in sorted(w.items(), key=lambda x: -(num(x[1]) or 0))))
+                parts.append(f"{ko} 빈 칸 (앱의 미국 최소 크기가 켜지면 목록에서 빠져요) " + " · ".join(f"{r} {n}" for r, n in sorted(w.items(), key=lambda x: -(num(x[1]) or 0))))
         if num(rec.get("asked")) is not None:
             parts.append(f"오늘 요청 {rec.get('req')} / 받을 곳 {rec.get('asked')} (상한 {rec.get('perRun')} · 받음 {rec.get('ok')} · 빈 답 {rec.get('empty')} · "
                          f"오류 {rec.get('err')} · 시간 상한 {rec.get('time')} · 보관본 값 {rec.get('kept')}) · 보관본 {rec.get('cached')} / {rec.get('usd')}")

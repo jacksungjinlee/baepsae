@@ -3423,8 +3423,17 @@ cached yet, or no successful answer yet with fewer than 3 tries. A refused or fa
     reason `smallRevenue`) or unknown (`noRevenue`: no dollar revenue figure, e.g. another currency, half-yearly, an older quarter).
   - The line then ends "… · 분기 매출 25억원 이상)예요." and the console names every company dropped, with its reason.
   - It depends on `qrev` being filled: **check the gate row "미국 회사 크기 (qrev · qeq · 경고만)" before switching it on or after a
-    Yahoo change.** If Yahoo stops returning quarterly revenue, every refreshed company becomes `noRevenue` and leaves the list
-    (on the 12-11 publish only 4 of 768 had `qrev`, which would have left 3 companies).
+    Yahoo change.** If Yahoo stops returning quarterly revenue, every refreshed company becomes `noRevenue` (on the 12-11 publish
+    only 4 of 768 had `qrev`, which would have left 3 companies).
+  - `usSize.pending` 0 does not cover that: `pending` counts only companies still waiting their turn, not a refill where the answer
+    came back without the line (`noRow`; pending was 0 on every publish of the 12-08 collapse and on the half-refilled 12-15 one).
+  - Fill check (#236 review round 1): each US minimum (성장 `qrev`, 수익성 `qeq`) applies only when its figure is on at least 90%
+    of the US companies with dollar statements in the file (`ranks.US_MIN_FILL_PCT`, `ranks.usMinFill`, the gate row's own base);
+    below that the list and its line stay as before and the browser console warns with the counts ("only n of N US companies with
+    dollar statements have qrev").
+  - **The warning to act on is "채움이 90% 아래" on that gate row** (with `usSize.lost` at 10 or more when a source drops a line): the
+    app has then fallen back to the list without the minimum. Find why the figure went missing (RUNBOOK, Yahoo dropped
+    `TotalRevenue`); the minimum comes back by itself once the fill is at 90% again.
   - To switch it off: `US_MIN_GROWTH_ON = false` in `src/v2/ranks.js`, the matching checks in `tests/test_us_min_ranks.py`, rebuild.
     The line goes with it (rank.jsx names a minimum only when `usMinOf` applies one).
 - **Effect on 2026-11-20's data**, with the figures added by running the step three times (simulation on 2026-11-24):
@@ -3487,9 +3496,10 @@ time-series API stopped returning `TotalRevenue`. Quarterly, annual and trailing
   - Older `noRow` entries (half-yearly reporters) keep the 7-day rule.
   - With 300 per run, the first three publishing runs after the merge refill about 300, 300 and 125. Some days have two
     publishing runs (12-09 and 12-11 did), so `qrev` should be complete within two or three days of the merge.
-- **Rolling back:** a revert PR. `qrev` then empties again as entries refresh. The US 성장 minimum is on since #236, so a
-  company whose `qrev` empties leaves that list: switch the minimum off first (`US_MIN_GROWTH_ON = false`, see the US minimum
-  sizes above), or revert #236 with it.
+- **Rolling back:** a revert PR. `qrev` then empties again as entries refresh. The US 성장 minimum is on since #236: while
+  `qrev` still covers 90% of the dollar filers, a company whose `qrev` empties leaves that list; below 90% the app keeps the list
+  as before (fill check). Switch the minimum off first (`US_MIN_GROWTH_ON = false`, see the US minimum sizes above), or revert
+  #236 with it.
 
 **Rolling back #185**: a revert PR. The app then ignores `qrev` · `qeq` (the lists are as before), the reverted pipeline stops
 writing them, and the cache file is left unused in `.dart-cache`. No data run needed.

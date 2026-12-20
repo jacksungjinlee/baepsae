@@ -48,6 +48,9 @@ STOCKS = [us("AAA", roe=90.0, qeq=50_000_000_000, qeqD="2026-09-30", cap=9.0),
           us("FFF", roe=40.0, cap=4.0),                                               # qeq 빈 칸 (분기 표 없음 · 아직 받지 않음) → 남아요
           us("GGG", roe=None, qeq=90_000_000, qeqD="2026-09-30", cap=3.0),          # ROE 빈 칸: 예전처럼 빠져요
           st("000010", roe=30.0, cap=2.0)]                                            # 한국: 이 규칙과 상관없어요
+# 파일의 나머지 달러 재무제표 회사 (#236 리뷰 1차 B1): 실제 파일처럼 자본이 90% 넘게 채워져 있어야 최소 크기가 켜져요 (ranks.US_MIN_FILL_PCT).
+# 거래대금이 기준(5억원) 아래라 어느 목록에도 나오지 않아요 — 위 회사들의 기대값은 그대로예요 (자본 10 / 11곳 = 90.9%).
+STOCKS += [us(f"Z{i}", val=1.0, qeq=5_000_000_000, qeqD="2026-09-30", cap=0.1) for i in range(5)]
 CORP = [{"t": "000010", "roeIn": {"eq": 500.0}, "rev": [300.0, 200.0, 150.0]}]
 ALL_ROE = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF"]                                # 예전 목록 (ROE 순 · 빈 ROE 만 빠져요)
 FILE = "const F = (fx, pending = 0, blank = {}) => ({ fx, usSize: { v: 1, pending, blank } });\n"   # data.json 의 fx · usSize (load.data 처럼)
@@ -102,13 +105,14 @@ out = { p: ts(K.critList(OLD, 'us', 'profit', null, F(1000))), st: K.critState(O
   warns: warns.filter((w) => w.includes('minimum')) };""", OLD=old, NEW=STOCKS)
     assert got["p"] == ALL_ROE and got["st"] == "rows", got
     assert got["noFx"] == [ALL_ROE, ALL_ROE, "rows"], got                     # 환율이 없으면 예전 그대로 (빼지 않아요)
-    assert got["min"] == [None, "qeq", 1000, None, None, None, None], got["min"]   # 한국 · 성장(스위치 꺼짐) · 다른 카드에는 없어요
+    assert got["min"] == [None, "qeq", 1000, None, None, None, None], got["min"]   # 한국 · 성장(이 묶음엔 qrev 가 없어 noFigure) · 다른 카드에는 없어요
     assert len(got["warns"]) == 3 and "no US stock of this file has qeq" in got["warns"][0] and "no day's rate" in got["warns"][1], got["warns"]
     assert "growth list keeps no minimum size" in got["warns"][2] and "no US stock of this file has qrev" in got["warns"][2], got["warns"]   # 성장도 켜졌지만 이 파일엔 qrev 가 없어 예전 그대로 · 그렇다고 말해요
 
 
 def test_us_growth_keeps_a_quarterly_revenue_of_25_eok_or_more_and_drops_an_unknown_one_now_its_switch_is_on():
     stocks = [us("AAA", g3=300.0, qrev=1_000, qrevD="2026-09-30"), us("BBB", g3=200.0, qrev=900_000_000, qrevD="2026-09-30"), us("CCC", g3=100.0)]
+    stocks += [us(f"R{i}", val=1.0, qrev=900_000_000, qrevD="2026-09-30") for i in range(8)]   # 파일의 나머지 (목록 밖 · 매출 10 / 11곳 = 90.9%: B1)
     got = run(FILE + "out = { g: ts(K.critList(STOCKS, 'us', 'growth', null, F(1000))), st: K.critState(STOCKS, 'us', 'growth', null, null) };", STOCKS=stocks)
     assert got == {"g": ["BBB"], "st": "rows"}, got                         # AAA 분기 매출 1,000달러 (0.01억원) · CCC 매출 모름: 빠져요 (Jack 승인 줄과 함께)
 
