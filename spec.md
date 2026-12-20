@@ -149,3 +149,22 @@ the share counts and one-off profit years.
 4. **Keep the share table reusable.** The year-end 유통주식수 table (every company, every year, one share basis, with the
    event that explains each large change) is saved in a form the product can use later: `step1/share_table.csv`, with
    its columns described in `step1/README.md`.
+
+## Changes before results (2026-12-21, Jack's yes via the design chat, before any outcome was read)
+
+Relayed by Jack on 12-21, after the pull was found to hold no 유상증자, merger, conversion, 자사주 소각 or 인적분할 events.
+No outcome had been read and no data had been pulled since 12-18 18:27 KST. Why: as written on 12-20, a large change
+with no matching event becomes "no share count", so without 유상증자 events the gate would zero out the biggest real
+dilutions, which is the effect C2 and C3 try to measure. Unmatched is not the same as wrong.
+
+1. **Main tables keep the 12-20 rule:** an unmatched large change (more than +30% or −20% a year, same share basis) →
+   n = 0 under "no share count".
+2. **One robustness table:** an unmatched large change is kept as measured, capped at +100% a year.
+3. **Gate counts, and a stop:** per start date, report how many company-dates the gate touches and how many of them are
+   unmatched. If more than 5% of company-dates are unmatched at any start date, stop and tell Jack before reading any
+   outcome. He then decides whether to spend extra DART calls on matching.
+4. **Evidence already held counts as a match, before any extra call:** the same year's statements. A rise in 자본금
+   plus 주식발행초과금, or a 유상증자 line in the cash-flow statement, explains a share increase; a fall in 자본금 explains
+   a 감자.
+5. Extra DART calls for matching (for example the periodic report's 증자(감자) 현황 table, one call per report) are
+   spent only after Jack's yes, with their cost stated first.
