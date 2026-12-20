@@ -182,7 +182,7 @@ export const C = {
       g3Us: "분기 매출 증가율 높은 순 (전년 동기 대비)",
     },
     // 최소 크기: 그 {basis} 끝에 ' · ' 로 붙여요 (Jack, 2026-11-12). 미국 수익성도 profit 그대로 (자본 100억원 이상: 그날 환율로 바꾼 qeq ·
-    // ranks.US_MIN_EQ_EOK — 같은 말이 맞아요). 미국 성장의 줄은 p.floorGrowthUs (Jack 승인 대기 · 그동안 ranks.US_MIN_GROWTH_ON 은 꺼져 있어요)
+    // ranks.US_MIN_EQ_EOK — 같은 말이 맞아요). 미국 성장의 줄은 p.floorGrowthUs (Jack 승인 · ranks.US_MIN_GROWTH_ON 켜짐)
     floor: {
       growth: "매출 100억원 이상",                                   // 성장률의 바탕이 되는 앞 해 매출 (ranks.MIN_EOK)
       profit: "자본 100억원 이상",                                   // ROE 를 계산한 자본 (ranks.MIN_EOK)
@@ -199,10 +199,11 @@ export const C = {
     noTrade: "거래 없음",                                            // chat (Jack, 2026-11-15) — 기준일에 거래가 없던 종목 (data.json noTrade)
     halt: "거래정지",                                                // chat (Jack, 2026-11-15) — 거래정지 종목 (아직 쓰지 않아요: 표시가 있는 출처가 없어요)
     d1Missing: "등락률 없음",                                         // chat (Jack, 2026-11-15) — 다른 이유로 빈 오늘 등락률 (d1Why)
-    // v19.5b 리뷰 3차 제안 (Jack 승인 대기) — docs/tasks/v18.3-new-strings-pending.md § v19.5b. null 인 동안은 승인된 basis.g3Us 그대로
+    // v19.5b 리뷰 3차 제안 (basisG3Us: Jack 승인 대기 — docs/tasks/v18.3-new-strings-pending.md § v19.5b. null 인 동안은 승인된 basis.g3Us 그대로).
+    // floorGrowthUs 는 Jack 이 2026-12-13 에 그대로 승인했어요 (docs/tasks/v18.3-approved-in-chat.md).
     p: {
       basisG3Us: null,   // 제안: "전년 동기 대비 분기 매출 증가율 높은 순" — 미국 성장 줄의 {basis} (지금 문구는 괄호가 겹쳐요: "…순서(… (전년 동기 대비))예요.")
-      floorGrowthUs: null,   // 제안: "분기 매출 25억원 이상" — 미국 성장 목록의 최소 크기 (최근 분기 매출 qrev × 그날 환율 ≥ 25억원 · ranks.US_MIN_REV_EOK)
+      floorGrowthUs: "분기 매출 25억원 이상",   // chat (Jack, 2026-12-13: 그대로) — 미국 성장 목록의 최소 크기 (최근 분기 매출 qrev × 그날 환율 ≥ 25억원 · ranks.US_MIN_REV_EOK)
     },
   },
 

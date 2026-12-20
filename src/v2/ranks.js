@@ -44,8 +44,8 @@ const EPS = 1e-9;
 // US minimum sizes (Jack, 2026-11-13: "25억원 of quarterly revenue, 100억원 of equity, at the day's rate"), on the same two lists:
 //   수익성 US: equity (data.json qeq, dollars, the latest quarter's common equity, Yahoo CommonStockEquity) × data.json fx (the day's won-per-dollar rate,
 //            the one the app's "약 {won}" under a $ price uses, cofmt.js) at least US_MIN_EQ_EOK (100억원). Switch US_MIN_PROFIT_ON.
-//   성장 US: the latest quarter's revenue (qrev, dollars) × fx at least US_MIN_REV_EOK (25억원). Switch US_MIN_GROWTH_ON, OFF: the
-//            Korean line's words ("매출 100억원 이상") are not true of it, and its own line waits for Jack (copy rank.p.floorGrowthUs).
+//   성장 US: the latest quarter's revenue (qrev, dollars) × fx at least US_MIN_REV_EOK (25억원). Switch US_MIN_GROWTH_ON, ON with
+//            its own approved line (copy rank.p.floorGrowthUs "분기 매출 25억원 이상"; the Korean words "매출 100억원 이상" are not true of it).
 //   When the minimum is on, a US stock leaves the list when its size is known and under the minimum (negative equity included)
 //   or unknown (blank: statements in another currency, unknown currency, half-yearly reports, a quarter older than 200 days,
 //   or never fetched after fetch_data.US_SIZE_TRIES tries), exactly as a Korean stock without corp.json eq leaves under the
@@ -55,6 +55,13 @@ const EPS = 1e-9;
 //   300 companies a run, so the first runs after a cache loss are pending): until then, and for a file without the figure for
 //   any stock of the US base (published before the pipeline carried qrev · qeq) or without fx, the list is as before, with no
 //   minimum and no line, and the console says which state it is in (usMinState).
+//   Fill check (#236 review round 1, B1, 2026-12-20): pending 0 does not mean the figure is there. pending counts only companies
+//   still waiting their turn, not a company whose answer came back without the line (noRow): when Yahoo dropped TotalRevenue
+//   (12-08) every refresh blanked qrev with pending 0, and the list would have shrunk to 3 under 「분기 매출 25억원 이상」. So the
+//   minimum also needs the figure on at least US_MIN_FILL_PCT (90%) of the US companies with dollar statements in this file
+//   (cls us, not an ETF or fund, no fcur, not in data.json usFcurUnknown: the base of the gate row "미국 회사 크기 (qrev · qeq ·
+//   경고만)", whose "채움이 90% 아래" warning is the same 90%, validate_data.US_SIZE_FILL_WARN; a test ties the two). Counted from
+//   the file's own rows, not from usSize's counts. Below it the list and line are as before, with a console warning and the counts.
 // The pipeline's vz · lz · mz are rounded percentiles of exactly these fields (fetch_data.add_percentiles), so the order is the
 // card's and the ties are gone. A test keeps this table in step with engine.CARDS.
 // report: the card's number comes from the 사업보고서 (fy), so a Korean list of it may say "{year}년 사업보고서 기준" (rank.jsx).
@@ -84,7 +91,8 @@ export const MIN_EOK = 100;            // 성장 (KR base-year revenue) · 수�
 export const US_MIN_EQ_EOK = 100;      // 수익성 US: equity (qeq, dollars) × fx at least 100억원
 export const US_MIN_REV_EOK = 25;      // 성장 US: the latest quarter's revenue (qrev, dollars) × fx at least 25억원
 export const US_MIN_PROFIT_ON = true;  // the US 수익성 minimum: on (its line is the approved rank.floor.profit "자본 100억원 이상")
-export const US_MIN_GROWTH_ON = false; // the US 성장 minimum: OFF until Jack approves its line (rank.p.floorGrowthUs; a test holds the pair)
+export const US_MIN_GROWTH_ON = true; // the US 성장 minimum: ON with its approved line (rank.p.floorGrowthUs; a test holds the pair)
+export const US_MIN_FILL_PCT = 90;     // a US minimum applies only when its figure is on at least this % of the dollar-statement companies
 const US_MIN = {
   profit: { on: US_MIN_PROFIT_ON, field: "qeq", eok: US_MIN_EQ_EOK, small: "smallEquity", blank: "noEquity" },
   growth: { on: US_MIN_GROWTH_ON, field: "qrev", eok: US_MIN_REV_EOK, small: "smallRevenue", blank: "noRevenue" },
@@ -169,12 +177,28 @@ const fin = (x) => typeof x === "number" && Number.isFinite(x);
 //   "noFx"      no day's rate (data.json fx) to convert it with
 //   "noPending" the file does not say whether every US size is fetched (usSize.pending missing or not a count)
 //   "pending"   US companies still wait to be fetched (usSize.pending > 0: 300 a run after a cache loss)
-//   "on"        apply it (usSize.pending 0)
+//   "lowFill"   every size is fetched, but the figure is on fewer than US_MIN_FILL_PCT % of the companies with dollar statements
+//               (usMinFill: a source that stopped sending the line, or a refill still under way; review #236 B1)
+//   "on"        apply it (usSize.pending 0 and the figure on at least US_MIN_FILL_PCT %)
 const usMinMemo = new WeakMap();
 const pendingOf = (file) => {
   const z = file && file.usSize && typeof file.usSize === "object" ? num(file.usSize.pending) : null;
   return z != null && z >= 0 && Number.isInteger(z) ? z : null;
 };
+// -> { n, base }: of the US companies with dollar statements in this file (cls us, not an ETF or fund, no fcur, not in
+// file.usFcurUnknown: validate_data._check_us_size's base), base is how many there are and n how many have the figure (a number).
+export function usMinFill(stocks, field, file = null) {
+  const unk = new Set(Array.isArray(file && file.usFcurUnknown) ? file.usFcurUnknown : []);
+  let n = 0, base = 0;
+  for (const s of Array.isArray(stocks) ? stocks : []) {
+    if (!s || s.cls !== "us" || s.etf || s.fund || s.fcur || unk.has(s.t)) continue;
+    base += 1;
+    if (num(s[field]) != null) n += 1;
+  }
+  return { n, base };
+}
+// at least US_MIN_FILL_PCT % (whole numbers, so exactly 90% applies; no companies with dollar statements → not enough)
+const fillOk = ({ n, base }) => base > 0 && n * 100 >= US_MIN_FILL_PCT * base;
 export function usMinState(stocks, mk, id, file = null) {
   const m = US_MIN[id];
   if (mk !== "us" || !m || !m.on || !Array.isArray(stocks)) return null;
@@ -182,16 +206,26 @@ export function usMinState(stocks, mk, id, file = null) {
   if (!memo) { memo = {}; usMinMemo.set(stocks, memo); }
   if (!(id in memo)) memo[id] = rankBase(stocks, "us").some((s) => num(s[m.field]) != null);
   const rate = num(file && file.fx), pending = pendingOf(file);
-  const state = !memo[id] ? "noFigure" : !(rate > 0) ? "noFx" : pending == null ? "noPending" : pending > 0 ? "pending" : "on";
-  const k = `${id}|${state}|${state === "pending" ? pending : ""}|${state === "on" ? rate : ""}`;
+  let fill = null;
+  if (memo[id] && rate > 0 && pending === 0) {
+    const fk = `fill|${id}|${Array.isArray(file.usFcurUnknown) ? file.usFcurUnknown.join(",") : ""}`;
+    if (!memo[fk]) memo[fk] = usMinFill(stocks, m.field, file);
+    fill = memo[fk];
+  }
+  const state = !memo[id] ? "noFigure" : !(rate > 0) ? "noFx" : pending == null ? "noPending" : pending > 0 ? "pending" : !fillOk(fill) ? "lowFill" : "on";
+  const k = `${id}|${state}|${state === "pending" ? pending : ""}|${state === "on" ? rate : ""}|${fill ? fill.n + "/" + fill.base : ""}`;
   if (!memo[k]) {
     memo[k] = true;
     const off = `[v2] rank lists (us): the ${id} list keeps no minimum size (no line), as before: `;
+    const pct = fill && fill.base ? ((100 * fill.n) / fill.base).toFixed(1) : "0.0";
     if (state === "noFigure") console.warn(off + `no US stock of this file has ${m.field} (published before the pipeline added it)`);
     else if (state === "noFx") console.warn(off + `no day's rate (data.json fx) to convert ${m.field} with`);
     else if (state === "noPending") console.warn(off + "the file does not say whether every US size is fetched (no usSize.pending)");
     else if (state === "pending") console.info(off + `${pending} US companies still wait to be fetched (usSize.pending; the pipeline fetches 300 a run)`);
-    else console.info(`[v2] rank lists (us): the ${id} list applies the US minimum (${m.eok} eok won of ${m.field} at fx ${rate}): every US size is fetched (usSize.pending 0)`);
+    else if (state === "lowFill") console.warn(off + `only ${fill.n} of ${fill.base} US companies with dollar statements have ${m.field} (${pct}%, `
+      + `under ${US_MIN_FILL_PCT}%) although usSize.pending is 0: the source may have stopped sending it (see the gate row's fill warning)`);
+    else console.info(`[v2] rank lists (us): the ${id} list applies the US minimum (${m.eok} eok won of ${m.field} at fx ${rate}): every US size is fetched `
+      + `(usSize.pending 0) and ${fill.n} of ${fill.base} US companies with dollar statements have ${m.field} (${pct}%)`);
   }
   return state;
 }
