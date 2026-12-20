@@ -8,7 +8,7 @@
 - 상한가 · 하한가(정확히 ±30%)는 d1 이 남아요 (부동소수점 끝자리 때문에 비던 것: 11-13 디와이에이).
 관문 (validate_data.py check_kr_no_trade): 우리 값끼리 어긋날 때만 실패 · 그 전 형식은 경고 · 출처 쪽 문제는 경고.
 앱 (src/v2): 회사 페이지 머리 · 홈 가진 종목 · 포트폴리오 가진 종목 · 종목 목록에 "{md} 거래 없음 (거래정지일 수 있어요)" 또는 "오늘 등락률은 받지
-못했어요." · 우선주 페이지 머리 밑 "우선주라 회사 숫자는 보통주 페이지에서 볼 수 있어요." · 내 기준과 맞는 정도 밑 "우선주는 순위를 매기지 않아요." ·
+못했어요." · 우선주 페이지 머리 밑 "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요." (Jack 2026-12-13; 예전 "우선주라 …") · 내 기준과 맞는 정도 밑 "우선주는 순위를 매기지 않아요." ·
 점검의 "우선주·ETF처럼 …" (스위치 꺼짐: 기존 시험 한 줄을 바꿔야 해서 Jack 의 답을 기다려요). 거래 없는 종목도 포트폴리오의 '오늘'은 그대로예요.
 """
 import collections
@@ -34,7 +34,7 @@ from fixture_data import good_pair  # noqa: E402
 NODE = shutil.which("node")
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 D12, D13 = dt.date(2026, 11, 12), dt.date(2026, 11, 13)
-PREF_LINE = "우선주라 회사 숫자는 보통주 페이지에서 볼 수 있어요."
+PREF_LINE = "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요."   # Jack, 2026-12-13 (say-why 22). 예전 "우선주라 회사 숫자는 보통주 페이지에서 볼 수 있어요." (2026-11-14)
 FIT_LINE = "우선주는 순위를 매기지 않아요."
 NT_LINE = "{md} 거래 없음 (거래정지일 수 있어요)"
 MISS_LINE = "오늘 등락률은 받지 못했어요."
@@ -391,9 +391,9 @@ def test_the_five_lines_are_the_approved_words_and_recorded(bundle):
     got = run(bundle, "out = [C2.co.pref, C2.co.fit.pref, C2.co.noTrade, C2.co.d1Missing, C2.rpt.unscoredPref, C2.rpt.unscored];")
     assert got == [PREF_LINE, FIT_LINE, NT_LINE, MISS_LINE, UNSC_LINE, "기준 점수를 매길 수 없는 종목 {n}개({names})는 비중에만 넣었어요."]
     appr = open(os.path.join(ROOT, "docs", "tasks", "v18.3-approved-in-chat.md"), encoding="utf-8").read()
-    for key, line in (("co.pref", PREF_LINE), ("co.fit.pref", FIT_LINE), ("co.noTrade", NT_LINE), ("co.d1Missing", MISS_LINE),
-                      ("rpt.unscoredPref", UNSC_LINE)):
+    for key, line in (("co.fit.pref", FIT_LINE), ("co.noTrade", NT_LINE), ("co.d1Missing", MISS_LINE), ("rpt.unscoredPref", UNSC_LINE)):
         assert f"| `{key}` | {line} | Jack, 2026-11-14: design chat 2026-11-08, relayed by Jack 2026-11-14" in appr, key
+    assert f"| `co.pref` | {PREF_LINE} | Jack, 2026-12-13 (his answers of 12-13, § 4" in appr       # Jack 의 12-13 말 (say-why 22)
     with open(os.path.join(ROOT, "app.html"), encoding="utf-8") as f:
         html = f.read()
     for line in (PREF_LINE, FIT_LINE, NT_LINE, MISS_LINE, UNSC_LINE):
@@ -515,9 +515,10 @@ def test_unscored_line_matches_the_case(bundle):
         keyOn: RP.unscoredKey(cases.pref, DATA.stocks, true), keyOnNamed: RP.unscoredKey(cases.named, DATA.stocks, true),
         keyEtf: RP.unscoredKey(cases.prefEtf, DATA.stocks), sw: RP.UNSCORED_PREF };""", PREF_T=PREF_T)
     assert got["all"] == {"pref": True, "prefEtf": True, "named": False, "none": False, "common": False}
-    assert got["keyOff"] == "unscored" and got["keyOn"] == "unscoredPref" and got["keyOnNamed"] == "unscored"
+    # say-why 29 (Jack, 2026-12-13): 우선주 · ETF 만이면 그의 12-13 줄 (rpt.unscoredPrefEtf; 예전 rpt.unscoredPref)
+    assert got["keyOff"] == "unscored" and got["keyOn"] == "unscoredPrefEtf" and got["keyOnNamed"] == "unscored"
     assert got["sw"] is True                                                           # Jack's yes, 2026-11-15 (기존 시험 한 줄과 함께)
-    assert got["keyDefault"] == got["keyEtf"] == "unscoredPref"                        # 켜진 빌드: 우선주 · ETF 만이면 새 줄
+    assert got["keyDefault"] == got["keyEtf"] == "unscoredPrefEtf"                     # 켜진 빌드: 우선주 · ETF 만이면 Jack 의 12-13 줄
 
 
 def test_stock_rows_say_why_under_the_name(bundle):

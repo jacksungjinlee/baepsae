@@ -3,8 +3,9 @@
 // whole app reads that one way: load.js resolveLoad calls setEpsBasis(corp) once per load (the way engine.setDataShape
 // works), so a screen that only has a held stock (daily.jsx) knows it too. Until a file is loaded the line is on (a fix is
 // never assumed). Pure; no Korean (src/copy/v2.js C.fix).
-import { EPS_FIX_DATE, epsBasisLive, epsInFixed, epsTotalNci, epsTotalSide, isForeignIssuer, icrOff, warnEpsFixLate, epsNoticeOn, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides, spNo, spNoFull, spNoHides } from "../repair.js";
+import { EPS_FIX_DATE, epsBasisLive, epsInFixed, epsTotalNci, epsChk, nioNa, epsTotalSide, isForeignIssuer, icrOff, warnEpsFixLate, epsNoticeOn, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides, spNo, spNoFull, spNoHides, pxAdj, pxAdjShows, pxAdjLines, PX_BAD_ALL } from "../repair.js";
 import { kstDate } from "../data.js";
+import { C } from "../copy/v2.js";
 
 export { EPS_FIX_DATE, icrOff };
 
@@ -14,6 +15,8 @@ let notWon = new Set();       // codes whose statements are not in won (repair.j
 let units = new Set();        // codes whose numbers are blanked by the unit check (repair.js unitHeld, corp.json unitChk): never the PER/EPS line
 let total = new Set();        // codes on total profit with minority shareholders (epsIn.b "t" · how total · nci true; only read when live)
 let side = new Set();         // codes on total profit ("t") of any kind (only read when live; foreign issuers by their code)
+let chk = new Set();          // codes on total profit because the owners' profit check blanked this year (epsIn.how "chk"; only read when live)
+let na = new Set();           // codes whose PER · EPS · ROE that check blanked (corp.json nioMin.ok false, repair.js nioNa; only read when live)
 let hidden = false;           // the example page (app-preview.html, fictional data): neither line (PR #89 review)
 // corp: the loaded corp.json (null when it failed). now: ms (tests). preview: the example page (no lines, no warning).
 export function setEpsBasis(corp, { now, preview = false } = {}) {
@@ -24,6 +27,8 @@ export function setEpsBasis(corp, { now, preview = false } = {}) {
   units = new Set(corp && Array.isArray(corp.companies) ? corp.companies.filter(unitHeld).map((c) => c.t) : []);
   total = new Set(live && Array.isArray(corp.companies) ? corp.companies.filter(epsTotalNci).map((c) => c.t) : []);
   side = new Set(live && Array.isArray(corp.companies) ? corp.companies.filter(epsTotalSide).map((c) => c.t) : []);
+  chk = new Set(live && Array.isArray(corp.companies) ? corp.companies.filter(epsChk).map((c) => c.t) : []);
+  na = new Set(live && Array.isArray(corp.companies) ? corp.companies.filter(nioNa).map((c) => c.t) : []);
   if (!preview && corp) warnEpsFixLate(corp, kstDate(now == null ? Date.now() : now), "v2");
   return live;
 }
@@ -41,13 +46,24 @@ export const icrOffShown = (co) => !hidden && icrOff(co);
 // the same places instead. So this stays the one question each section asks ("does this stock get a line here?"), and
 // epsLineKind(s) says which line.
 const tSide = (t) => side.has(t) || isForeignIssuer(t);
+// (2026-12-15, #262; repair.js epsChk) A company whose this-year owners' profit the pipeline's check blanked gets C.fix.nioChk in the
+// total-profit line's places (Jack, 2026-12-16 E1). Should that text be missing, chkOn is false and the company is like any
+// other "t" company (no line, the cards with no basis left out). Read at the time of asking, so the copy alone decides.
+const chkOn = (t) => chk.has(t) && !!(C.fix && C.fix.nioChk);
+// (2026-12-16, Jack E1) PER · EPS · ROE blanked by that check (repair.js nioNa): C.fix.nioNa in the same places, and where the three
+// would show (cotabs ValueTab, pick receipts).
+const naOn = (t) => na.has(t) && !!(C.fix && C.fix.nioNa);
+const hasLine = (t) => total.has(t) || chkOn(t) || naOn(t);
 export const epsFixFor = (s) => !hidden && !!s && s.cls === "kr" && !notWon.has(s.t) && !units.has(s.t) && !unitHeld(s)
-  && !(live && (fixed.has(s.t) || (tSide(s.t) && !total.has(s.t))));
-// "eps" (the being-fixed line) | "total" (after the marker, for that company) — which words EpsFixNote shows.
-export const epsLineKind = (s) => (live && !!s && total.has(s.t) ? "total" : "eps");
+  && !(live && (fixed.has(s.t) || (tSide(s.t) && !hasLine(s.t))));
+// "eps" (the being-fixed line) | "total" (after the marker, for that company) | "chk" (after the marker, the owners' profit check's
+// line, only while C.fix.nioChk has text) | "na" (that check blanked PER · EPS · ROE: C.fix.nioNa) — which words EpsFixNote shows.
+export const epsLineKind = (s) => (live && !!s && total.has(s.t) ? "total" : live && !!s && chkOn(s.t) ? "chk" : live && !!s && naOn(s.t) ? "na" : "eps");
+// A Korean stock whose PER · EPS · ROE the owners' profit check blanked, with its line to show (not on the example page).
+export const nioNaFor = (s) => !hidden && live && !!s && s.cls === "kr" && naOn(s.t) && !notWon.has(s.t) && !units.has(s.t) && !unitHeld(s);
 // A card whose numbers are left out for lack of one basis (repair.js epsBase bad): after the marker, a "t" company without
 // the total-profit line (or a foreign issuer) has no line to put in their place, so the card is left out (not a bare title).
-export const epsBasisCardGone = (s) => live && !!s && tSide(s.t) && !total.has(s.t);
+export const epsBasisCardGone = (s) => live && !!s && tSide(s.t) && !hasLine(s.t);
 // Same, for a section where several stocks show such numbers (any one that needs it is enough).
 export const epsFixForAny = (rows) => Array.isArray(rows) && rows.some(epsFixFor);
 
@@ -91,6 +107,19 @@ export const spNoDate = (s, co) => (spNoFor(s, co) ? (SP_DAY.test(spRow(s, co).s
 export const PX_CARD_FIELD = { lowVol: "lz", trend: "mz" };
 export const pxBadRowsBlank = (s, co, rows) => pxBadPartFor(s, co)
   && (rows || []).some((r) => r && r.blank && PX_CARD_FIELD[r.id] && pxBadHidesFor(s, co, PX_CARD_FIELD[r.id]));
+
+// 과거 주가 병합 보정 (#182 switch-on, 2026-12-08; repair.js pxAdj): a Korean stock whose price history 뱁새 repaired for an old share-count
+// event (data.json pxAdj · pxAdjF, else corp.json's). Its line goes once per screen that shows one of the repaired numbers (fixnote.jsx
+// pxAdjTexts): the company page header on every tab, and the 두 종목 비교 column of that stock. keys: the fields that place shows (default:
+// all of them, the company page). A number shown from either file counts (the page reads both). US stocks: never (the pipeline marks
+// only Korean rows). Any marked Korean row gets it, a fund too: a repaired number always says why.
+const adjRow = (s, co) => (pxAdj(s) ? s : co);
+const pick = (row, keys) => Object.fromEntries(keys.map((k) => [k, row && typeof row === "object" ? row[k] : undefined]));
+export const pxAdjFor = (s, co) => !!s && s.cls === "kr" && (pxAdj(s) || pxAdj(co));
+export const pxAdjShownFor = (s, co, keys = PX_BAD_ALL) => pxAdjFor(s, co)
+  && (pxAdjShows({ ...adjRow(s, co), ...pick(s, keys) }, keys) || pxAdjShows({ ...adjRow(s, co), ...pick(co, keys) }, keys));
+// -> [{ kind, date }] the lines to say for it (repair.js pxAdjLines), or [] when it shows none of those numbers
+export const pxAdjLinesFor = (s, co, keys = PX_BAD_ALL) => (pxAdjShownFor(s, co, keys) ? pxAdjLines(adjRow(s, co)) : []);
 
 // The week's notice on 홈 and 포트폴리오 (repair.js epsNoticeOn): read from the load on screen (its corp.json), never on the
 // example page. load: the load state · todayIso: today in KST.

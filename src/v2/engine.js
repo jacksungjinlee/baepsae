@@ -61,6 +61,14 @@ export const valueD1 = (s) => {
 export const hasGroup = (s) => typeof s.ind === "string" && s.ind.length > 0 && !NOT_GROUPS.includes(s.ind);
 export const isFin = (s) => hasGroup(s) && FINANCIAL_INDS.includes(s.ind);
 export const isPreferred = (s) => s.cls === "kr" && typeof s.t === "string" && !s.t.endsWith("0");  // KRX: common shares end in 0
+// The common share of a Korean preferred share (say-why 22, Jack 2026-12-13): the same code with its last character 0, the pair the
+// pipeline uses (fetch_data.py is_preferred · kr_ind_pref_copy: t[:5] + "0"), when that listing is in today's data and has a company
+// page (stocklist.isCompany's rule: a Korean or US listing that is not an ETF or fund). byT: data.json stocks by code. -> the row, or null.
+export const prefCommonOf = (s, byT) => {
+  if (!s || !isPreferred(s) || s.t.length !== 6 || !byT || typeof byT.get !== "function") return null;
+  const c = byT.get(s.t.slice(0, 5) + "0");
+  return c && (c.cls === "kr" || c.cls === "us") && c.etf !== true && !c.fund ? c : null;
+};
 export const isStockLike = (s) => (s.cls === "kr" || s.cls === "us") && !s.fund && s.etf !== true;
 export const inUniverse = (s) => isStockLike(s) && !isPreferred(s) && num(s.price) > 0;
 
@@ -250,16 +258,31 @@ export const missingForBuild = (f) => BUILD_NEEDS.filter((k) => !f[k]);
 // below, no Korean dividend trend, no beta number). Never a mix: one file is read one way.
 // Set once per load by load.js resolveLoad (setDataShape); tests set it themselves. Read it through exactData().
 let EXACT_DATA = false;
+// say-why (#241 review, 2026-12-14): the Korean stocks whose dividend check the pipeline could not finish or found its dividend table
+// off (data.json divCheck: proof.failT a lookup that failed, proof.dataT the table disagrees with the share counts or lacks a piece,
+// why.failT the reason lookup failed, raw.contra · prefOnly · dpsBad a year it blanked because the table contradicted itself). Their
+// divSt "nc" may come from the table, not from a share count that changed: divShareChanged leaves them out. Set with the shape.
+let DIV_UNSURE = new Set();
+const tickers = (x) => (Array.isArray(x) ? x.filter((t) => typeof t === "string")
+  : x && typeof x === "object" ? Object.keys(x) : []);
+function divUnsureOf(d) {
+  const c = hasDivCheck(d) ? d.divCheck : null;
+  if (!c) return new Set();
+  const o = (k) => (c[k] && typeof c[k] === "object" && !Array.isArray(c[k]) ? c[k] : {});
+  return new Set([...tickers(o("proof").failT), ...tickers(o("proof").dataT), ...tickers(o("why").failT),
+    ...tickers(o("raw").contra), ...tickers(o("raw").prefOnly), ...tickers(o("raw").dpsBad)]);
+}
 export const hasDivCheck = (d) => !!(d && typeof d === "object" && !Array.isArray(d) && d.divCheck && typeof d.divCheck === "object"
   && !Array.isArray(d.divCheck));
-export function setDataShape(data) { EXACT_DATA = hasDivCheck(data); return EXACT_DATA; }
+export function setDataShape(data) { EXACT_DATA = hasDivCheck(data); DIV_UNSURE = divUnsureOf(data); return EXACT_DATA; }
 export const exactData = () => EXACT_DATA;
 // fn() with the engine reading `data` its own way, then the shape it had before, even if fn throws (hold.js: a check run
 // on fetched data that is not on screen yet, 2026-11-08). -> what fn returns.
 export function withDataShape(data, fn) {
-  const prev = EXACT_DATA;
+  const prev = EXACT_DATA, prevUnsure = DIV_UNSURE;
   EXACT_DATA = hasDivCheck(data);
-  try { return fn(); } finally { EXACT_DATA = prev; }
+  DIV_UNSURE = divUnsureOf(data);
+  try { return fn(); } finally { EXACT_DATA = prev; DIV_UNSURE = prevUnsure; }
 }
 
 // Exact data only. A Korean history is comparable year to year when the split check put every paying year on today's
@@ -278,6 +301,172 @@ export function krDivHistory(s, co) {
   if (!EXACT_DATA || !s || s.cls !== "kr" || !DIV_COMPARABLE.includes(divStOf(s, co))) return null;
   const a = dps3aOf(s, co);
   return a ? a.map((x) => (x == null ? null : Math.round(x))) : null;
+}
+// say-why 9 to 13 (Jack, 2026-12-13; #241 review 2026-12-14): THE rule for "this Korean stock's share count changed", the only case
+// the screens say "주식 수가 바뀌어 …" / "주식 수가 바뀐 …". Exact data, divSt "nc" (the split check found an uneven change: a rights
+// issue, merger or spin-off sized one), and nothing says the "nc" came from the dividend table instead: no pipeline mark other than
+// 1 (Jack's 11-08 line: the count changed and no filing gives the ratio) or 2 (a 주주배정 rights issue), so not 3 (the table disagrees
+// with the share counts) or 4 (the filings lack a piece), and not a stock whose check failed or whose table was off (DIV_UNSURE).
+// divSt "nd" (the factor could not be derived) never: the count may not have changed (spec ≠ code, for Jack).
+export function divShareChanged(s, co = null) {
+  if (!EXACT_DATA || !s || s.cls !== "kr" || divStOf(s, co) !== "nc") return false;
+  const ln = typeof s.dvLine === "number" ? s.dvLine : null;
+  if (ln != null && ln !== 1 && ln !== 2) return false;
+  return !DIV_UNSURE.has(s.t);
+}
+// ... and year i of the report (0 this report, 1 last year, 2 two years ago) could not be put on today's share basis
+// (dps3a[i] blank): the year the change makes unreadable. A year on today's basis is never "changed", even for an "nc" stock
+// whose change came in another year (HMM, 효성, OCI: the last two years compare, the change was two years back).
+export const divNcYear = (s, co, i) => divShareChanged(s, co) && (dps3aOf(s, co) || [null, null, null])[i] == null;
+// The shares each year's dividend was paid on, by the report's own figures (#249; Jack's rule, 2026-12-16 evening: a cut verdict
+// that may exist only because the share count changed is a wrong verdict, and a wrong verdict is worse than none): corp.json cash3
+// (현금배당금총액, 억원) ÷ dps3 (won per share as the report gave it). Two paying years are on one share basis only when those
+// counts are within DIV_SHARES_DRIFT (fetch_data.py DRIFT_TOL: how far the count may move in a year through 자기주식 매입·소각).
+// Further apart, a share count change sits between them even when the pipeline put both on today's basis with factor 1 (a
+// 주주배정 rights issue: 신한알파리츠 97.5M -> 130.5M, +34%, and 디앤디플랫폼리츠 +37% between 2024 and 2025 on the 12-16 data), and
+// a rights issue below the market price lowers what each share is worth, so a smaller dividend per share need not be a cut.
+// -> "same" (both within the band, or one of the two years paid 0: nothing to count, unless the other year's total is 0 or less),
+//    "apart" (both totals known, further apart than the band), or null (a year without its report figure, or a paying year
+//    without its total: cannot tell, so not compared).
+export const DIV_SHARES_DRIFT = 0.15;      // fetch_data.py DRIFT_TOL
+const rawDps3Of = (s, co) => three(s && Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null);
+const cash3Of = (co) => three(co && Array.isArray(co.cash3) ? co.cash3 : null) || [null, null, null];
+// The shares paid in year i (later) and year i + 1 (earlier), in 억 ÷ 원 units (the same on both sides, so only their ratio is
+// read), or null when either year did not pay more than 0 or has no total above 0.
+function paidCounts(s, co, i) {
+  const r = rawDps3Of(s, co), cash = cash3Of(co);
+  if (!r) return null;
+  const paid = (j) => (r[j] != null && r[j] > 0 && cash[j] != null && cash[j] > 0 ? cash[j] / r[j] : null);
+  const later = paid(i), earlier = paid(i + 1);
+  return later == null || earlier == null ? null : { later, earlier };
+}
+export function divPaidShares(s, co, i) {
+  const r = rawDps3Of(s, co);
+  if (!r || r[i] == null || r[i + 1] == null) return null;
+  if (r[i] === 0 || r[i + 1] === 0) {
+    // #249 review round 2 (S-a): nothing to count, unless the paying year's own total is 0 or less, which contradicts its figure
+    // per share (국전's table shape): not compared, so case (b) cannot read it as a cut to 0 either (a blank total stays "same")
+    const cash = cash3Of(co);
+    const contra = (j) => r[j] > 0 && cash[j] != null && cash[j] <= 0;
+    return contra(i) || contra(i + 1) ? null : "same";
+  }
+  const n = paidCounts(s, co, i);
+  if (!n) return null;
+  return Math.abs(n.later / n.earlier - 1) <= DIV_SHARES_DRIFT ? "same" : "apart";
+}
+// #249 review S2: inside the band, a smaller dividend per share that the rise in shares paid can explain. The later year (b) is
+// below the earlier one (a), in whole won as the cut check compares them, and b >= a x N_earlier / N_later, i.e. the total paid
+// did not fall (a 주식배당 inside the band: 10% more shares, then 100 -> 95). Never a cut: the cut check gives no verdict there.
+// Shares paid that stayed level or fell can never meet this (b would have to be at least a).
+function divDropWithinShareRise(s, co, i) {
+  const d = dps3aOf(s, co), n = paidCounts(s, co, i);
+  if (!d || !n || d[i] == null || d[i + 1] == null) return false;
+  const a = Math.round(d[i + 1]), b = Math.round(d[i]);
+  return b < a && b >= a * n.earlier / n.later;
+}
+// Years i and i + 1 both on today's share basis as the report gave them (dps3a present, and that year's factor dpsF exactly 1 or
+// the year paid 0): never a recalculated figure (#249 review, SHOULD 2). divCutPairs case (b) needs this.
+function asReportedPair(s, co, i) {
+  const a = dps3aOf(s, co), r = rawDps3Of(s, co);
+  if (!a || !r) return false;
+  const F = three(s && Array.isArray(s.dpsF) ? s.dpsF : co && Array.isArray(co.dpsF) ? co.dpsF : null) || [null, null, null];
+  const ok = (j) => a[j] != null && ((a[j] === 0 && r[j] === 0) || F[j] === 1);
+  return ok(i) && ok(i + 1);
+}
+// say-why 9: the 배당 삭감 rule compares this report with last year, so "주식 수가 바뀌어 작년 배당과 비교할 수 없어요." only when one
+// of those two years is the unreadable one. Both on today's basis (the change was two years back): not this reason (#241 review),
+// unless both are as the report gave them and were paid on clearly different numbers of shares (divPaidShares "apart", #249:
+// the share count changed between them, which is the only reason the cut check leaves them out; the two REITs on the 12-16
+// data), or were paid on more shares by at least the drop (divDropWithinShareRise, #249 review S2: the cut check gives no verdict
+// there because the share count changed). A recalculated year (탑런토탈솔루션) keeps the generic line as before; a divSt "nd"
+// stock never gets this line (divShareChanged is "nc" only), so an "nd" stock in the S2 case keeps the generic 준비 중 line.
+export const divNcVsLastYear = (s, co) => divNcYear(s, co, 0) || divNcYear(s, co, 1)
+  || (divShareChanged(s, co) && asReportedPair(s, co, 0)
+    && (divPaidShares(s, co, 0) === "apart" || divDropWithinShareRise(s, co, 0)));
+// #249 review B1 (2026-12-16): stocks whose share count changed after the earlier kept year's dividend record date, where the
+// published data cannot show it yet (data.json splitsKr.sdiv.held lists only the newest 30 of its 280 rows, and the 주식배당
+// switch is off). Code -> Y: the last year whose cash dividend was paid on fewer shares than today (the stock's newest 주식배당
+// in data/kr_sdiv_seed.csv has its record date on 31 December of Y, and its new shares did not get Y's cash dividend). Years up
+// to Y are "held": they are not on today's share count, even where the pipeline's band let it put them there with factor 1.
+// divCutPairs leaves out every pair that includes a held year (the earlier year fy - i - 1 is Y or older), so the cut check
+// (후보 고르기, 매수 계획, both daily checks) never sets a pre-주식배당 figure beside a post-주식배당 one with nothing saying so, and the
+// 배당 tab never shows Jack's line (co.div.twoYears) where it would not be true: Jack's rule for this case (2026-12-16 evening) is
+// to leave the page as it was. These stocks therefore show exactly what main shows (준비 중 with its line, the years line, no
+// bars) until a report moves past Y. The source rows in data/kr_sdiv_seed.csv (code, 배당락, record date, new shares per share,
+// rcept_no):
+//   094170 동운아나텍  2024-12-27 · 2024-12-31 · 0.1  · 20241226900323
+//   083550 케이엠      2024-12-27 · 2024-12-31 · 0.05 · 20241220900251, and 2025-12-29 · 2025-12-31 · 0.05 · 20251219900369
+// The other 22 pages the two years showed on the 12-16 data have no share count event in any of the repo's lists (the 주식배당,
+// 무상증자, split and hold seeds, data.json splits and splitsKr) after their 2024 record date. #263 (the 주식배당 switch-on)
+// replaces this list with a data rule. tests/test_div_two_years.py checks every row against the seed, so the list cannot drift.
+export const DIV_TWO_YEARS_HOLD = new Map([["094170", 2024], ["083550", 2025]]);
+// 배당 삭감, the #241 follow-up: the cut check reads two years at a time, so a Korean stock whose history is not
+// comparable as a whole (divSt nc · nd) still gets a real result for a pair of years that can honestly be compared:
+//   (b) both years on today's share basis (dps3a[i] and dps3a[i + 1] present) AND both as the report gave them: that year's factor
+//       (dpsF) exactly 1, or the year paid 0. The uneven change was in another year (HMM 600 → 700, 효성 3,000 → 5,000, OCI 2,200 → 0
+//       on the 12-11 data). A year recalculated for a split or bonus issue (dpsF not 1, e.g. 탑런토탈솔루션's 100 → 50 after a 1:1
+//       무상증자) is never compared here: the 배당 삭감 rule has no line saying a figure was recalculated (#249 review, SHOULD 2), so
+//       that pair stays 준비 중 as before. AND (#249, 2026-12-16 evening) the two years were paid on about the same number of
+//       shares by the report's own figures (divPaidShares "same"; a year that paid 0 needs no count; a paying year without its
+//       total is not compared): 신한알파리츠 175 → 173 and
+//       디앤디플랫폼리츠 139 → 126 straddle a rights issue, so they stay 준비 중 (with say-why 9's line: divNcVsLastYear);
+//       AND (#249 review S2) a drop the rise in shares paid can explain is no verdict (divDropWithinShareRise: the total paid
+//       did not fall, so the smaller figure per share may come only from more shares; 준비 중, with say-why 9's line for an "nc"
+//       stock, divNcVsLastYear, and the generic line otherwise);
+//   (a) the later year paid nothing (dps3 and dps3a both 0: the 사업보고서's table says "-") after a year that paid more than 0 as
+//       reported (dps3[i + 1] > 0): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0). The earlier year is the report's own
+//       figure (won per share of that year), never converted; raw: true marks it. Its 현금배당금총액 (corp.json cash3) must be
+//       blank or above 0 (#249 review S1): a paying year whose total is 0 contradicts its own figure per share (국전 on the 12-16
+//       data: 10원 a share in 2024 with a total of 0), so that pair is not compared, as divPaidShares refuses such a year (in
+//       case b too, since review round 2: a year on today's basis whose total is 0 is never read as a cut to 0 there either).
+// Never a pair that includes a held year (DIV_TWO_YEARS_HOLD, above: a 주식배당 the data cannot show yet), in either case.
+// Never for a stock whose dividend table the pipeline itself doubts: a mark other than 1 · 2 (dvLine 3: the table disagrees with
+// the share counts, which is how a 차등배당 company's 소액주주 figure shows; 4: the filings lack a piece) or DIV_UNSURE (a check that
+// failed, a table that was off, a year blanked as contradictory), as divShareChanged. Never a 우선주 (no dividend history) or a US
+// stock. A company that has not filed this year's report yet is not a 0: its report year (fy) is still last year's, and a blank
+// (dps3 null: no row in the table) is never read as 0.
+// -> [this report vs last year, last year vs two years ago], each { a: the earlier year, b: the later year } in whole won or null
+//    (that pair cannot be compared); null when this does not apply (not exact data, not Korean, a comparable history: krDivHistory).
+export function divCutPairs(s, co = null) {
+  if (!EXACT_DATA || !s || s.cls !== "kr" || isPreferred(s)) return null;
+  const st = divStOf(s, co);
+  if (st !== "nc" && st !== "nd") return null;
+  const ln = typeof s.dvLine === "number" ? s.dvLine : null;
+  if ((ln != null && ln !== 1 && ln !== 2) || DIV_UNSURE.has(s.t)) return null;
+  const a = dps3aOf(s, co);
+  const r = three(s && Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null);
+  if (!a || !r) return null;
+  const cash = cash3Of(co);
+  const held = DIV_TWO_YEARS_HOLD.get(s.t), fy = fyOf(s, co);
+  return [0, 1].map((i) => {
+    if (held != null && (fy == null || fy - i - 1 <= held)) return null;
+    if (asReportedPair(s, co, i) && divPaidShares(s, co, i) === "same")
+      return divDropWithinShareRise(s, co, i) ? null : { a: Math.round(a[i + 1]), b: Math.round(a[i]) };
+    if (a[i] === 0 && r[i] === 0 && r[i + 1] != null && r[i + 1] > 0 && (cash[i + 1] == null || cash[i + 1] > 0))
+      return { a: Math.round(r[i + 1]), b: 0, raw: true };
+    return null;
+  });
+}
+// The 배당 tab's two years (Jack's decision of 2026-12-16 evening, #249): a Korean payer whose share count changed
+// (divShareChanged: divSt "nc" with no pipeline mark other than 1 · 2, not unsure) where only the oldest year could not be put on
+// today's share count: this report and last year are the cut check's first pair as the report gave them (divCutPairs case b:
+// dps3a present, that year's factor exactly 1 or a year that paid 0, and both paid on about the same number of shares by the
+// report's own figures, divPaidShares), and the year two back has a report figure (dps3 > 0) but no figure on today's share count
+// (dps3a blank). The company page then compares those two years like any other stock, with Jack's line naming the year left out
+// (co.div.twoYears). A payer only (this report above 0, so never divCutPairs' cut to 0, case a).
+// Never: divSt "nd" (the factor could not be derived, so the share count may not have changed: divShareChanged), a recalculated
+// year, a blank year, a year two back that is on today's share count, a 우선주 or a US stock (divCutPairs leaves both out), and
+// never two years paid on clearly different numbers of shares or without the report's totals (divCutPairs gives no pair: a
+// share count change sits between them too: 신한알파리츠 and 디앤디플랫폼리츠 keep #241's years line), and never a stock on
+// DIV_TWO_YEARS_HOLD while its last year is a held year (divCutPairs gives no first pair then).
+// -> [this report, last year, null] in whole won, or null.
+export function divTwoYears(s, co = null) {
+  if (!divShareChanged(s, co)) return null;
+  const p = (divCutPairs(s, co) || [])[0];
+  const a = dps3aOf(s, co);
+  const r = rawDps3Of(s, co);
+  if (!p || !(p.b > 0) || !a || a[2] != null || !r || !(r[2] > 0)) return null;
+  return [p.b, p.a, null];
 }
 // Today's-close yield from the exact check (%): dyt when it is a number from 0 to 30 (DY_MAX), else null (not verified).
 export function dytOf(s) {
@@ -335,7 +524,7 @@ export function dpsAgrees(s) {
 // so a split reads exactly like a cut. While this is false, nothing turns that history into a trend, a cut or a raise:
 // the company page's 배당 tile (company.js divKr, which re-exports this), the 후보 고르기 caution (cautions: no 배당 감소,
 // and 배당 is not named among the checks that ran), the dividend-cut rule on 매수 계획 (plan.jsx shows it as 준비 중) and
-// the daily check (rules.js evalDiv: 준비 중, counted in "아직 자동으로 확인하지 못하는 규칙"; a cut the user already
+// the daily check (rules.js evalDiv: 준비 중, counted in "자동으로 확인할 자료가 아직 없는 규칙"; a cut the user already
 // confirmed stays 규칙 깨짐). The rule book saved at 샀어요 (ruleBook) is the same in both states, with its purchase-time
 // baseline, so a deck bought while this is off is checked once it is on. US is not affected (it has no per-share history).
 // Defined here, the module every other one imports, so there is one switch and no import cycle. Both states are tested.
@@ -902,7 +1091,10 @@ export function annualDividend(rows, fx, coByT = null) {
       if (d == null) unknown++;
       else if (EXACT_DATA) {
         if (st.zero) { /* pays nothing (배당이 없어요 on the company page): 0원 */ }
-        else if (fy == null || st.now == null) unchecked.push({ t: s.t, nk: s.nk });     // the company page shows no yield either
+        // the company page shows no yield either. nc (say-why 13, Jack 2026-12-13): this report's dividend could not be put on today's
+        // share basis because the share count changed (divNcYear 0), the one case the screens name with "주식 수가 바뀌어 …"
+        // (plan.divUncheckedNc); the rest keep plan.divUnchecked
+        else if (fy == null || st.now == null) unchecked.push({ t: s.t, nk: s.nk, ...(fy != null && divNcYear(s, co, 0) ? { nc: true } : {}) });
         else won += st.now * r.shares;
       }
       else if (d === 0 && dpsAgrees(s)) { /* pays nothing (배당이 없어요 on the company page): 0원, whatever the report year */ }
@@ -920,6 +1112,16 @@ export function annualDividend(rows, fx, coByT = null) {
 // dividend rate made into a year (dy x cost), not the past year, and 매수 계획 says so (rpt.divUs) only then: a bought
 // (shares > 0) US company share (cls "us") whose dy is known. A US stock with no dy is counted by `unknown` instead (0원,
 // its own line); bond and gold ETFs (cls bond · metal) are not US stocks.
+// say-why 13 (Jack, 2026-12-13): annualDividend's unchecked list as the lines under 연 배당금, in this order: the stocks divNcYear(0) counts as a share
+// count change (plan.divUncheckedNc), then the others (plan.divUnchecked). -> [{ key, n, names }] (0, 1 or 2 lines).
+// names: company names (code when there is none), ", " between them, as before.
+export function uncheckedLines(unchecked) {
+  const xs = Array.isArray(unchecked) ? unchecked : [];
+  const nameOf = (x) => x.nk || x.t;
+  return [["divUncheckedNc", xs.filter((x) => x.nc)], ["divUnchecked", xs.filter((x) => !x.nc)]]
+    .filter(([, g]) => g.length).map(([key, g]) => ({ key, n: g.length, names: g.map(nameOf).join(", ") }));
+}
+
 export const usDividendCounted = (rows) => rows.some((r) => r.s && r.s.cls === "us" && r.shares > 0 && num(r.s.dy) != null);
 
 // "2022년처럼 떨어지면": market's 2022 won return x beta per stock; cushion ETFs their own 2022 return.
@@ -935,12 +1137,16 @@ export const usDividendCounted = (rows) => rows.some((r) => r.s && r.s.cls === "
 // (the single number as before).
 export function estimate2022(rows, R = R2022) {
   const exact = EXACT_DATA;
-  let won = 0, known = 0, total = 0, wSmall = 0, wBig = 0;
+  let won = 0, known = 0, total = 0, wSmall = 0, wBig = 0, betaOut = 0;
   for (const r of rows) {
     if (!(r.shares > 0)) continue;
     const s = r.s;
     total += r.cost;
     let ret = null, ends = null;
+    // say-why 33 (Jack, 2026-12-13; #248 review B1): a Korean or US stock (not an ETF or fund) left out because it has no beta, or
+    // (exact data) no beta error or one above 0.5: its share (missingBeta) gets Jack's line; everything else left out (an ETF or fund
+    // without its own 2022 figure, another kind of listing) keeps the line it had (missingOther)
+    let noBeta = false;
     if (s.cls === "kr" || s.cls === "us") {
       const b = num(s.beta);
       const band = exact ? betaBand(s) : null;
@@ -949,8 +1155,9 @@ export function estimate2022(rows, R = R2022) {
         ret = m * b;
         if (band) ends = [m * band.lo, m * band.hi];
       } else if (R.etf && R.etf[s.t] != null) ret = R.etf[s.t];
+      else if (!s.etf && !s.fund) noBeta = true;
     } else if (R.etf && R.etf[s.t] != null) ret = R.etf[s.t];
-    if (ret == null || !Number.isFinite(ret)) continue;
+    if (ret == null || !Number.isFinite(ret)) { if (noBeta) betaOut += r.cost; continue; }
     if (!ends) ends = [ret, ret];
     if (!ends.every(Number.isFinite)) continue;
     won += ret * r.cost;
@@ -962,7 +1169,9 @@ export function estimate2022(rows, R = R2022) {
   const missing = total > 0 ? 1 - known / total : 0;
   if (overHalf(missing)) return { ok: false, half: true, missing };
   const scale = total / known;
-  return { ok: true, won: (won / known) * total, missing, ...(exact ? { band: { small: wSmall * scale, big: wBig * scale, base: total } } : {}) };
+  const missingBeta = total > 0 ? Math.min(missing, betaOut / total) : 0;
+  return { ok: true, won: (won / known) * total, missing, missingBeta, missingOther: Math.max(0, missing - missingBeta),
+    ...(exact ? { band: { small: wSmall * scale, big: wBig * scale, base: total } } : {}) };
 }
 
 // What the 2022 line shows with a band (Part O.1), in won and as rates of the whole amount. Each end rounded to a whole %:
@@ -1100,12 +1309,16 @@ export function cautions(s, co, ctx, trend = KR_DIV_TREND) {
   if (vol != null && p80 != null) { ran.push("vol"); if (vol > p80) items.push({ code: "volHigh", vol }); }
   // the Korean history may hide a split: with the switch off this check does not run (and is not named as run).
   // Exact data (v19.1b): the split-checked history on today's share basis (dps3a) when it is comparable (divSt same ·
-  // adj · zero), whatever the switch says; not comparable (nc · nd) -> the check does not run, never a guessed drop.
+  // adj · zero), whatever the switch says; not comparable (nc · nd) -> the check does not run, never a guessed drop,
+  // unless this report and last year can still be compared (#241 follow-up, divCutPairs: the same pair the daily check
+  // reads, so a fall before purchase shows here as the rule book's droppedBefore shows it on 매수 계획).
   const d3 = s.cls !== "kr" ? null : EXACT_DATA ? krDivHistory(s, co)
     : trend ? (Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null) : null;
-  if (d3 && num(d3[0]) != null && num(d3[1]) != null) {
+  const pair = d3 && num(d3[0]) != null && num(d3[1]) != null ? { a: d3[1], b: d3[0] }
+    : !d3 && s.cls === "kr" && EXACT_DATA ? (divCutPairs(s, co) || [null])[0] : null;
+  if (pair) {
     ran.push("div");
-    if (d3[0] < d3[1]) items.push({ code: "divDrop", a: d3[1], b: d3[0] });   // never 규칙 깨짐 on its own: 확인 필요
+    if (pair.b < pair.a) items.push({ code: "divDrop", a: pair.a, b: pair.b });   // never 규칙 깨짐 on its own: 확인 필요
   }
   return { items, ran };
 }
@@ -1154,9 +1367,15 @@ export function ruleBook(s, co, points, targetW) {
   // (rules.js evalDiv) runs it once a later file can compare (not comparable that day -> 준비 중). Older files: the report's
   // own per-share figures, as before. The daily check compares only years inside today's report, so every baseline reads
   // the same way.
+  // #241 follow-up: an nc · nd history whose report year and last year are both on today's share basis as the report gave
+  // them (divCutPairs (b): factor 1 or 0, the uneven change was two years back) is the "today" rule on those years (dps3a, whole won, a blank year stays blank),
+  // shown and checked like a comparable one, because the daily check compares exactly these two years. A payer this year is
+  // never case (a) (that needs this year at 0, and a stock paying nothing gets no rule).
   const raw = num(s.dps);
   const rawD3 = Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null;
-  const hist = EXACT_DATA && s.cls === "kr" ? krDivHistory(s, co) : null;
+  const whole = EXACT_DATA && s.cls === "kr" ? krDivHistory(s, co) : null;
+  const pair0 = EXACT_DATA && s.cls === "kr" && !whole ? (divCutPairs(s, co) || [null])[0] : null;
+  const hist = whole || (pair0 && !pair0.raw ? dps3aOf(s, co).map((x) => (x == null ? null : Math.round(x))) : null);
   const flat = EXACT_DATA && s.cls === "kr" && !hist;                  // exact data, history not comparable today
   const d3 = EXACT_DATA && hist ? hist : rawD3;
   const dps = EXACT_DATA && hist ? hist[0] : raw;

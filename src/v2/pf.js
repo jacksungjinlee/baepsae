@@ -17,6 +17,7 @@
 // - Nothing is invented: no 평균 단가 is filled in, no quantity is guessed from a partial name, no number for a missing input.
 import {
   num, CARDS, NA, universe, cardRaw, percentileScores, strictTop, hasGroup, annualDividend, fyOf, isStockLike, isPreferred, usPreferredLike,
+  overHalf,
 } from "./engine.js";
 import { R2022 } from "./y2022.js";
 import { heldQty, byAmount, importedUnits } from "./held.js";
@@ -180,6 +181,20 @@ export function unscoredAllPref(rows, stocks) {
   });
 }
 
+// say-why 29 (Jack, 2026-12-13): "기준 점수를 매길 수 없는 우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." only where every one of them is
+// literally a 우선주 or an ETF: a Korean preferred share (engine.isPreferred), a US preferred or depositary share by name or ticker
+// (engine.usPreferredLike, the same rule the 2.0 universe leaves them out by), or an ETF (etf · fund in data.json) that is not one of
+// the listed funds that are not ETFs (NOT_ETF: the infrastructure and real-estate funds and KRX 금현물). With one of those among them,
+// unscoredAllPref still holds and the "…처럼" line stays (report.jsx unscoredKey).
+export function unscoredPrefEtfOnly(rows, stocks) {
+  if (!unscoredAllPref(rows, stocks)) return false;
+  const usPref = usPreferredLike(stocks || []);
+  return rows.every((r) => {
+    const s = r.s;
+    return isPreferred(s) || (s.cls === "us" && usPref.has(s.t)) || ((s.etf === true || !!s.fund) && !NOT_ETF.has(s.t));
+  });
+}
+
 // Weighted average 상위 % per chosen 기준 over the rows with a number on it (weights renormalised among them).
 // weights: Map key -> weight (default: each row's w). null for a 기준 no row has a number on.
 export function averages(rows, per, cards, weights = null) {
@@ -209,6 +224,13 @@ export function dotOf(cell) {
 // The company page's own function (warn.js warnings), so the two screens always agree: "flag" when a check fired, "clear"
 // only when the company page says 재무 경고 신호는 없어요 (every check ran or does not apply), else "unknown" (US holdings,
 // funds, a check that did not run: the company page's partial line is not a full clear either).
+// say-why 7 (Jack, 2026-12-13): the listed funds that are not ETFs (fetch_data.py KR_LISTED_FUNDS: infrastructure and real-estate
+// funds, etf true in data.json; GOLD_SPOT: KRX 금현물, etf and fund true). "미국 종목과 ETF는 …" is not true for them, so their
+// 확인하지 못했어요 gets no line, as before. tests/test_say_why_7.py keeps this list equal to the pipeline's.
+export const NOT_ETF = new Set(["088980", "415640", "094800", "04020000"]);
+// A holding the warn rule never checks because it is a US stock or an ETF (warnOf "unknown" for every one of them).
+export const usEtfOf = (s) => !!s && (s.cls === "us" || ((s.etf === true || !!s.fund) && !NOT_ETF.has(s.t)));
+
 export function warnOf(s, co) {
   if (!s || s.etf === true || s.fund) return "unknown";
   const w = warnings(s, co);
@@ -223,6 +245,7 @@ export function warnOf(s, co) {
 //      unchecked, broken: first broken rule or null }
 //   stock: { limit, max: { t, nk, w } }        ind: { limit, top: { ind, name, w, names }, none: [names] }
 //   fit:   { limit (top), avg, cards }          warn: { flagged: [names], unknown: [names] }
+//   an unknown stock · ind · fit rule: why "noPrice" | "noInd" | "noScore" (say-why 32), only when one is true
 export function pfState(deck, ctx, stocks) {
   const state = ctx && ctx.state ? ctx.state : { ok: false, why: "loading" };
   if (!state.ok) return { ok: false, why: state.why, days: state.days ?? null };
@@ -230,15 +253,21 @@ export function pfState(deck, ctx, stocks) {
   const stats = cardStats(view.rows, stocks || [], deck && deck.settings);
   const lim = limitsOf(deck);
   const rules = [];
+  // say-why 32 (Jack, 2026-12-13): why a rule is 확인하지 못했어요, for his line (pfview.jsx RuleTile · home2.jsx RulesHero), only when
+  // one of his reasons is true (otherwise main's shape, key for key): noPrice: a holding missing from today's data or in it without a
+  // price today (pfRows absent · missing; a row only left out for a split, spl, is not this: its own line says why) · noInd: no holding
+  // has an industry group · noScore: a chosen 기준 that no holding has a number on (averages null). No chosen 기준: no reason line.
+  const noPx = view.missing.length > 0 || view.absent.length > 0 ? { why: "noPrice" } : {};
   // 1. 한 종목 {x}% 이하
-  if (!view.ok) rules.push({ id: "stock", state: "unknown", limit: lim.stock });
+  if (!view.ok) rules.push({ id: "stock", state: "unknown", limit: lim.stock, ...noPx });
   else {
     const m = view.rows.reduce((a, r) => (!a || r.w > a.w + EPS ? r : a), null);
     rules.push({ id: "stock", state: m.w * 100 <= lim.stock + EPS ? "ok" : "broken", limit: lim.stock, max: { t: m.t, nk: m.nk, w: m.w } });
   }
   // 2. 한 업종 {x}% 이하 (stocks with no group are left out of this rule and named)
   const ind = industryView(view);
-  if (!view.ok || !ind.groups.length) rules.push({ id: "ind", state: "unknown", limit: lim.ind, none: ind.none.rows.map((r) => r.nk) });
+  if (!view.ok || !ind.groups.length) rules.push({ id: "ind", state: "unknown", limit: lim.ind, none: ind.none.rows.map((r) => r.nk),
+    ...(!view.ok ? noPx : { why: "noInd" }) });
   else {
     const g = ind.groups[0];
     rules.push({ id: "ind", state: g.w * 100 <= lim.ind + EPS ? "ok" : "broken", limit: lim.ind,
@@ -246,7 +275,8 @@ export function pfState(deck, ctx, stocks) {
   }
   // 3. 내 기준 평균 상위 {top}% 안: every chosen 기준's weighted average within the strictness (넉넉하게: 50%)
   const avgs = stats.cards.map((c) => stats.avg[c.id]);
-  if (!view.ok || !stats.cards.length || avgs.some((a) => a == null)) rules.push({ id: "fit", state: "unknown", limit: stats.top });
+  if (!view.ok || !stats.cards.length || avgs.some((a) => a == null)) rules.push({ id: "fit", state: "unknown", limit: stats.top,
+    ...(!view.ok ? noPx : stats.cards.length ? { why: "noScore" } : {}) });
   else rules.push({ id: "fit", state: avgs.every((a) => a.shown <= stats.top) ? "ok" : "broken", limit: stats.top, avg: stats.avg, cards: stats.cards });
   // 4. 재무 경고 0개 (Korean holdings with every check run; any US holding or missing check makes it unknown)
   // icrOff (2026-11-08, Jack; say-why audit row 7): an unknown Korean holding whose 이자보상배율 check is switched off
@@ -258,16 +288,21 @@ export function pfState(deck, ctx, stocks) {
   // (fixnote.jsx UnitChkLine), above the currency line.
   // noData (Jack, 2026-11-14): an unknown Korean company whose checks (some or all) could not run for lack of input (corp.json
   // flRan lists fewer than the checks that apply) — not one switched off (icrOff), held by the unit check or with statements not
-  // in won (each has its own line): the tile says "필요한 자료가 없어서 확인하지 못했어요." (co.warn.noData). US stocks, funds
+  // in won (each has its own line): the tile says co.warn.noData (2026-11-14 "필요한 자료가 없어서 확인하지 못했어요."; in batch G #255
+  // Jack's 12-13 words "필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요.", placement waiting for his yes, 12-15 Q16). US stocks, funds
   // and a file without flRan are not this case.
+  // usEtf (Jack, 2026-12-13, say-why 7): an unknown holding that is a US stock or an ETF (usEtfOf; not a listed infrastructure fund
+  // or KRX 금현물): the tile says "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" (pfr.usEtf). usEtfOnly: every unknown holding is one
+  // (#252 review S2: that line is then the whole reason, so pfview.notCheckedN does not count the rule again).
   const flagged = [], unknown = [];
-  let offN = 0, cur = null, unitN = 0, noDataN = 0;
+  let offN = 0, cur = null, unitN = 0, noDataN = 0, usEtfN = 0;
   for (const r of view.rows) {
     const co = r.t && ctx.coByT ? ctx.coByT.get(r.t) || null : null;
     const w = warnOf(r.s, co);
     if (w === "flag") flagged.push(r.nk);
     else if (w === "unknown") {
       unknown.push(r.nk);
+      if (usEtfOf(r.s)) usEtfN += 1;
       const off = r.s && r.s.cls === "kr" && icrOffShown(co);
       if (off) offN += 1;
       if (unitHeldFor(r.s, co)) unitN += 1;
@@ -279,7 +314,7 @@ export function pfState(deck, ctx, stocks) {
     }
   }
   rules.push({ id: "warn", state: flagged.length ? "broken" : unknown.length ? "unknown" : "ok", flagged, unknown, icrOff: offN > 0, stmtCur: cur, unit: unitN > 0,
-    noData: noDataN > 0 });
+    noData: noDataN > 0, usEtf: usEtfN > 0, usEtfOnly: unknown.length > 0 && usEtfN === unknown.length });
   const kept = rules.filter((x) => x.state === "ok").length;
   const checked = rules.filter((x) => x.state !== "unknown").length;
   return { ok: true, pxDate: ctx.pxDate || null, view, stats, ind, rules, kept, checked, unchecked: rules.length - checked,
@@ -347,44 +382,84 @@ export function squarify(items, x, y, w, h) {
 }
 
 // ---------------- 이 포트폴리오로 2022년을 보냈다면? (Part G 5, Part O.1) ----------------
+const coShare = (s) => (s.cls === "kr" || s.cls === "us") && !s.etf && !s.fund;   // a Korean or US company share (not an ETF or fund)
+// One holding's two 2022 ends [a, b] (range2022), or null when it has no figure: a Korean or US company share (not an ETF or fund) with a β
+// and a β error up to 0.5 uses its market's 2022 fall × (β ∓ 2 × error); any other listing only its own real 2022 result (y2022.js: the
+// two cushion ETFs). An ETF's or fund's β is never used, whatever it is.
+const ends2022 = (s, R) => {
+  if (s && coShare(s) && num(s.beta) != null && num(s.betaSE) != null && s.betaSE <= BETA_SE_MAX) {
+    const m = s.cls === "kr" ? R.kr : R.usWon;
+    return [m * (s.beta - 2 * s.betaSE), m * (s.beta + 2 * s.betaSE)];
+  }
+  return s && R.etf && num(R.etf[s.t]) != null ? [R.etf[s.t], R.etf[s.t]] : null;
+};
 // Per holding: its market's 2022 fall (y2022.js: Korea −24.9%, US in won −14.7%) × its β low and × its β high (β ∓ 2 ×
 // betaSE); the cushion ETFs use their real 2022 result (no band). Each end added up by weight over the holdings with a
 // figure; holdings without β (or a β error above 0.5) are left out (out: names, share: their weight).
 // v19.3d2 review: the left-out holdings in two kinds, each with its own line (report.jsx Y2022): noPrice = names of the
-// holdings with no data at all (added by name with an amount: no 2022 price), noBeta / noBetaShare = the holdings in the
-// data left out for another reason (no usable β, or a fund with no 2022 figure: #83's "베타·변동성 자료가 없어요" line).
+// holdings with no data at all (added by name with an amount: no 2022 price), noBeta / noBetaShare = the Korean or US stocks
+// (not ETFs or funds) left out for no usable β (say-why 33, Jack's line), noFig / noFigShare = the rest of the data left out (an ETF,
+// fund or gold listing with no 2022 figure, another kind of listing; 점검's lines for them since 12-16 evening: noRecord2022 below).
 // A listing after 2022 is estimated the same way when it has a β (어떻게 계산했나요 says so), so it is never "no 2022 price".
 // -> { ok: false, why: "none" | "half", share, out } | { ok: true, est: "range" | "one" |
 //    "uncertain", small, big (whole %, size of the fall, smaller first), amountSmall, amountBig (won), share, out, noPrice,
-//    noBeta, noBetaShare, known }
+//    noBeta, noBetaShare, noFig, noFigShare, known }
 export function range2022(view, R = R2022) {
   if (!view.ok) return { ok: false, why: "none", share: 1, out: [] };
-  let lo = 0, hi = 0, known = 0, noBetaShare = 0;
-  const out = [], noPrice = [], noBeta = [];
+  let lo = 0, hi = 0, known = 0, noBetaShare = 0, noFigShare = 0;
+  const out = [], noPrice = [], noBeta = [], noFig = [];
   for (const r of view.rows) {
     const s = r.s;
-    let a = null, b = null;
-    if (s && (s.cls === "kr" || s.cls === "us") && !s.etf && !s.fund && num(s.beta) != null && num(s.betaSE) != null && s.betaSE <= BETA_SE_MAX) {
-      const m = s.cls === "kr" ? R.kr : R.usWon;
-      a = m * (s.beta - 2 * s.betaSE); b = m * (s.beta + 2 * s.betaSE);
-    } else if (s && R.etf && num(R.etf[s.t]) != null) { a = R.etf[s.t]; b = R.etf[s.t]; }
+    const e = ends2022(s, R);
+    const a = e ? e[0] : null, b = e ? e[1] : null;
     if (a == null) {
       out.push(r.nk);
-      if (s) { noBeta.push(r.nk); noBetaShare += r.w || 0; } else noPrice.push(r.nk);
+      // say-why 33 (#248 review B1): Jack's beta line only for a Korean or US stock (not an ETF or fund) with no beta, or a beta error
+      // missing or above 0.5 (noBeta); an ETF, fund or gold listing without its own 2022 figure, or another kind of listing (noFig: its
+      // line by kind since 12-16 evening, noRecord2022)
+      if (!s) noPrice.push(r.nk);
+      else if (coShare(s)) { noBeta.push(r.nk); noBetaShare += r.w || 0; }
+      else { noFig.push(r.nk); noFigShare += r.w || 0; }
       continue;
     }
     lo += r.w * Math.max(a, b); hi += r.w * Math.min(a, b);      // the market fell: the high β gives the bigger fall
     known += r.w;
   }
   const share = Math.max(0, 1 - known);
-  const parts = { out, noPrice, noBeta, noBetaShare };
+  const parts = { out, noPrice, noBeta, noBetaShare, noFig, noFigShare };
   if (!(known > 0)) return { ok: false, why: "none", share, out };
-  if (share > 0.5 + EPS) return { ok: false, why: "half", share, out };
+  if (overHalf(share)) return { ok: false, why: "half", share, out };       // engine.overHalf: the same > 0.5 + 1e-9 as before
   const fSmall = -lo / known, fBig = -hi / known;                // size of the fall over the holdings with a figure
   const small = Math.round(fSmall * 100), big = Math.round(fBig * 100);
   const value = view.total * known;
   if (!(small > 0)) return { ok: true, est: "uncertain", share, ...parts, known };
   return { ok: true, est: small === big ? "one" : "range", small, big, fSmall, fBig, amountSmall: value * fSmall, amountBig: value * fBig, share, ...parts, known };
+}
+
+// 12-16 evening (Jack, problem 3, replacing his 12-16 ETF line): the ETFs, funds and gold range2022 leaves out, for 점검's two lines
+// 「2022년 가격 기록이 없는 ETF·펀드·금(비중 {pct}%)은 빼고 계산했어요.」 (rpt.y2022Efg) and 「2022년 가격 기록이 없는 ETF·펀드·금이
+// 투자금의 절반을 넘어 위험 수치를 계산할 수 없어요.」 (rpt.y2022EfgHalf). Their reason: 뱁새 works out a 2022 fall from β for company
+// shares only (ends2022) and has a real 2022 result for two ETFs only (y2022.js: 114260 · 132030, which stay in the figure); its own price
+// history (data.json, about 3 years; macro.json gold from 2024) does not reach 2022. Never a missing β or volatility: every ETF, fund and
+// gold listing in the data has both. ETF·펀드·금 (efgOf): any listing flagged etf or fund in data.json, i.e. every listing that is not a
+// company share for that flag: the Korean and US ETFs, the listed infrastructure and real-estate funds (088980 · 415640 · 094800, etf
+// true) and KRX 금현물 (04020000, etf and fund true) alike, for the same reason.
+// -> { efg, other, rest } as shares of the money (view.rows' w), each over the holdings range2022 leaves out: efg = ETF·펀드·금; other =
+// a listing in the data that is neither a company share nor flagged etf or fund (none in today's data: plan.riskPartial, as before);
+// rest = everything left out but efg (other, the company shares without a usable β, the holdings added by name). Zeros when the view
+// cannot be read (report.jsx then shows what it showed before).
+export const efgOf = (s) => !!s && (!!s.etf || !!s.fund);
+export function noRecord2022(view, R = R2022) {
+  const o = { efg: 0, other: 0, rest: 0 };
+  if (!view || !view.ok) return o;
+  for (const r of view.rows) {
+    const s = r.s, w = r.w || 0;
+    if (ends2022(s, R)) continue;
+    if (efgOf(s)) { o.efg += w; continue; }
+    o.rest += w;
+    if (s && !coShare(s)) o.other += w;
+  }
+  return o;
 }
 
 // ---------------- 1년 배당 (Part G 6) ----------------
@@ -422,7 +497,8 @@ export function moveWeight(weights, key, w) {
 export function reportDates(view, ctx, coByT) {
   const ys = new Set();
   for (const r of view.rows) if (r.s && r.s.cls === "kr" && isStockLike(r.s)) { const y = fyOf(r.s, coByT ? coByT.get(r.t) || null : null); if (y != null) ys.add(y); }
-  return { pxDate: ctx.pxDate || null, krYear: ys.size === 1 ? [...ys][0] : null, us: view.rows.some((r) => r.usd) };
+  // krYears: how many report years the Korean holdings use (say-why 51: more than one, the year piece is dropped and the line says why)
+  return { pxDate: ctx.pxDate || null, krYear: ys.size === 1 ? [...ys][0] : null, krYears: ys.size, us: view.rows.some((r) => r.usd) };
 }
 
 // ---------------- 가진 종목 넣기: search and paste ----------------

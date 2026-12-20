@@ -3,11 +3,11 @@
 """
 뱁새 발행 관문 — validate_data.py (v17.5)
 ──────────────────────────────────────────────────────────────
-fetch_data.py 가 만든 네 파일을 검사해요. 하나라도 FAIL 이면 exit 1 → 워크플로가 커밋하지 않아요.
+fetch_data.py 가 만든 네 파일을 검사해요. 하나라도 FAIL 이면 exit 1 → 워크플로가 발행하지 않아요 (data 브랜치에 올리지 않아요).
 그러면 지난번 데이터가 날짜와 함께 그대로 남습니다.
 
-  python validate_data.py                     # 이번 파일 vs 직전 발행본(git HEAD)
-  python validate_data.py --prev-ref 7890e2b  # 직전 발행본 대신 특정 커밋과 비교 (시험용)
+  python validate_data.py                     # 이번 파일 vs git HEAD (v17.6 3b 부터 main 의 HEAD 에는 데이터가 없어요 → 읽지 못해 FAIL)
+  python validate_data.py --prev-ref 7890e2b  # 직전 발행본 커밋과 비교 (매일 실행: 처음에 받은 data 브랜치 끝 · 시험 실행: prev_ref)
   python validate_data.py --bootstrap         # 직전 발행본을 읽을 수 없을 때 '한 번만' (수동 입력으로만)
   python validate_data.py --live --dir DIR    # 사이트에 올라간 파일 점검 (비교 없이 절대 기준만, v17.6 감시용)
   BAEPSAE_DAUM_LIMIT_S=600 python validate_data.py --live --dir _site   # 배포 (deploy.yml) — 다음 확인 전체에 600초 한도 (Jack 2026-11-20 · 배포만)
@@ -3036,6 +3036,42 @@ def check_us_new_wait(rep, data, pdata):
                [t + (" (지난 발행본부터 이어서)" if t in again else "") for t in nw])
 
 
+US_IDX_SRC_ROW = "S&P 500 종가 출처 (usSrc.idx · 경고만)"
+
+
+def check_us_idx_src(rep, data, macro):
+    """2026-12-17 (12-16 저녁 야후 S&P 500 종가 빈 칸): 야후 ^GSPC 의 마지막 끝난 미국 거래일 종가가 비어 파이프라인(fetch_data.us_index_prev)이
+    직전 발행본의 같은 날 종가를 그날 줄로 쓴 날 data.json usSrc.idx 에 적어요 (있을 때만). 이 줄은 **경고만** 해요 — 실패하지 않아요 (발행 · 사이트
+    점검 모두): 칸이 없으면 야후 (보통 날 · 통과). 있으면 출처 · 그날 · 종가 · 그날 봉이 있는 미국 종목 수를 적고 경고해요. 그날이 usPxDate 가 아니거나
+    macro.json idxHist.SP500 의 그날 줄이 그 종가가 아니거나 모양이 틀린 것도 같은 줄에 적어요 (경고). 지수 이력의 마지막 줄 = usPxDate 는 '지수 이력'
+    줄이 그대로 봐요 (실패)."""
+    rule = "야후 ^GSPC 종가가 아니면 경고 (직전 발행본의 같은 날 종가를 다시 쓴 날 · 실패 없음)"
+    src = data.get("usSrc") if isinstance(data, dict) else None
+    if not isinstance(src, dict) or "idx" not in src:
+        rep.add(US_IDX_SRC_ROW, True, "야후", rule)
+        return
+    rec = src["idx"]
+    bars = rec.get("bars") if isinstance(rec, dict) else None
+    ok = (isinstance(rec, dict) and rec.get("src") == "prev" and isinstance(rec.get("d"), str) and len(rec["d"]) == 10 and is_day(rec["d"])
+          and (num(rec.get("close")) or 0) > 0
+          and isinstance(bars, list) and len(bars) == 2 and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in bars))
+    if not ok:
+        rep.add(US_IDX_SRC_ROW, True, f"usSrc.idx 모양이 잘못됨 ({str(rec)[:80]})", rule, warn=True)
+        return
+    close = num(rec["close"])
+    parts = [f"직전 발행본의 같은 날 종가 ({rec['d']} · {close:,.2f} · 발행 {rec.get('from')})",
+             f"그날 봉이 있는 미국 종목 {bars[0]:,} / {bars[1]:,}"]
+    if isinstance(rec.get("chk"), int):
+        parts.append(f"앞 거래일 {rec['chk']}일 야후와 같음")
+    if rec["d"] != data.get("usPxDate"):
+        parts.append(f"그런데 그날이 usPxDate ({data.get('usPxDate')}) 가 아님")
+    rows = (((macro or {}).get("idxHist") or {}).get("SP500") or {}).get("rows") if isinstance(macro, dict) else None
+    hit = [r for r in (rows if isinstance(rows, list) else []) if isinstance(r, list) and len(r) == 2 and r[0] == rec["d"]]
+    if not hit or num(hit[-1][1]) is None or abs(num(hit[-1][1]) - close) > 0.005:
+        parts.append("그런데 macro.json idxHist.SP500 의 그날 줄이 그 종가가 아님")
+    rep.add(US_IDX_SRC_ROW, True, " · ".join(parts), rule, warn=True)
+
+
 # ── v19.5b 후속 (Jack, 2026-11-13: "v19.5b's US minimum sizes (25억원 of quarterly revenue, 100억원 of equity, at the day's rate)
 # need a small data PR first") — 미국 회사의 최근 분기 매출 qrev · 자본 qeq (달러 · fetch_data.us_size_step). 경고만: 실패하지 않아요 ──
 US_SIZE_ROW = "미국 회사 크기 (qrev · qeq · 경고만)"
@@ -3044,6 +3080,9 @@ US_SIZE_FILL_WARN = 90.0     # 재무제표 통화가 달러인 회사 중 (아�
 US_SIZE_MAX_AGE = 200        # fetch_data.US_SIZE_MAX_AGE_DAYS 와 같아요 (테스트가 맞춰 봐요): 분기 말이 usPxDate 보다 이만큼 넘게 앞이면 빈 칸이어야 해요
 US_SIZE_KEYS = ("qrev", "qeq")
 US_SIZE_PENDING = ("wait", "time", "stop", "retry")   # 아직 차례가 남은 회사의 빈 칸 이유 (usSize.pending 에 들어가요 · 채움 비율에서 빼요)
+US_SIZE_LOST_WARN = 10       # 2026-12-13 (claude/us-qrev-fix): 답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사(usSize.lost)가 한 칸에서 이만큼 이상이면
+                             # 경고 (야후가 2026-12-08 무렵 TotalRevenue 를 빼서 한 실행에 약 300곳씩 지워졌어요 · 그때는 채움 90% 경고 한 줄뿐이었어요).
+                             # 그보다 적으면 수만 적어요 (분기 매출을 더 내지 않는 회사도 있어요). 경고만 · 발행을 막지 않아요
 
 
 def us_size_num(x):
@@ -3085,7 +3124,7 @@ def _check_us_size(rep, data, pdata=None):
     rule = (f"재무제표 통화가 달러인 미국 회사의 qrev · qeq 채움 (아직 받지 않은 wait · time · stop 빼고) {US_SIZE_FILL_WARN:g}% 아래 · 모양이 틀린 칸 (숫자 · 날짜 · "
             f"짝 · usPxDate 뒤이거나 {US_SIZE_MAX_AGE}일 넘게 앞) · 달러가 아닌 회사나 ETF 에 칸 · 기록(usSize)이 없거나 단계가 멈춤 · 야후 거절로 "
             "멈춤 · 처음 받지 못한 회사의 빈 답이 이어져 멈춤 · pending 이 개수가 아님 · pending 이 지난 발행본의 0 에서 다시 올라감 (보관본을 "
-            "잃음) → 경고 (실패 없음)")
+            f"잃음) · 답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사가 한 칸에서 {US_SIZE_LOST_WARN}곳 이상 (usSize.lost) → 경고 (실패 없음)")
     rec = data.get("usSize")
     us = [s for s in data.get("stocks") or [] if isinstance(s, dict) and s.get("cls") == "us"]
     keys = US_SIZE_KEYS + tuple(k + "D" for k in US_SIZE_KEYS)
@@ -3127,6 +3166,16 @@ def _check_us_size(rep, data, pdata=None):
                 if pend > 0 and isinstance(ppend, int) and not isinstance(ppend, bool) and ppend == 0:
                     warns.append(f"pending 이 지난 발행본의 0 에서 {pend:,} 으로 올라감 (보관본을 잃었을 수 있어요 · 앱의 미국 최소 크기가 다시 다 받을 "
                                  "때까지 꺼져요)")
+        lost = rec.get("lost") if isinstance(rec.get("lost"), dict) else {}
+        lost_n = {k: (lost.get(k) if isinstance(lost.get(k), int) and not isinstance(lost.get(k), bool) and lost.get(k) > 0 else 0) for k in US_SIZE_KEYS}
+        if any(lost_n.values()):
+            msg = "답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사 " + " · ".join(f"{k} {n:,}" for k, n in lost_n.items() if n)
+            if max(lost_n.values()) >= US_SIZE_LOST_WARN:
+                warns.append(msg + " (한꺼번에 많아요 — 야후가 줄을 바꿨을 수 있어요 · fetch_data 의 US_SIZE_ROWS · US_SIZE_ALT 를 봐요)")
+            else:
+                parts.append(msg)
+        if isinstance(rec.get("qrevSrc"), dict) and rec["qrevSrc"]:
+            parts.append("매출 출처 " + " · ".join(f"{r} {rec['qrevSrc'][r]}" for r in sorted(rec["qrevSrc"])))
         for k, ko in (("qrev", "매출"), ("qeq", "자본")):
             w = why.get(k) if isinstance(why.get(k), dict) else {}
             if w:
@@ -3816,11 +3865,16 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_kr_own_close(rep, data, macro, pdata)   # 2026-11-19 (Jack): 국내 종목의 마지막 확인 종가 (pxd · 미국 pxd 줄과 같은 실패 + 경고 줄)
     check_us_own_close(rep, data, macro, pdata)   # 2026-11-20 (Jack): 미국 종목의 마지막 확인 종가 (pxc · 날짜가 깨졌거나 d1 이 옆에 있으면 실패 · 나머지는 경고)
     check_us_new_wait(rep, data, pdata)   # 2026-11-22 (Jack): 미국 기준일 종가를 기다리는 새 미국 종목 (usSrc.newWait · 경고만 · 실패 없음)
+    try:                                   # 2026-12-17: S&P 500 종가가 야후가 아니면 (직전 발행본의 같은 날 종가 · usSrc.idx) 경고만 · 실패 없음 · 멈춰도 경고
+        check_us_idx_src(rep, data, macro)
+    except Exception as e:
+        rep.add(US_IDX_SRC_ROW, True, f"확인하다 오류 ({type(e).__name__}: {str(e)[:120]}) — data.json usSrc.idx 를 보세요", "경고만", warn=True)
     check_us_size(rep, data, pdata)       # v19.5b 후속: 미국 회사 크기 qrev · qeq (종목 순위의 미국 최소 크기 · 경고만 · 실패 없음)
     check_us_split_pbr(rep, data)         # 2026-11-23 (감사 · #176): 최근 분할한 미국 회사의 PBR ↔ PER × ROE · usSrc.split (경고만 · 실패 없음 · 멈춰도 경고)
     check_factor_pool(rep, data)          # 2026-11-24 (#189): 팩터 점수를 다시 매겨 맞춰 봐요 — 회사끼리 순위 · 펀드는 회사 분포에 견줌 (경고만 · 실패 없음 · 멈춰도 경고)
     check_fund_book(rep, data, corp)      # 2026-11-27 (Jack, answer 12): 펀드 행에 PBR · 가치 점수가 없는지 (경고만 · 실패 없음 · 멈춰도 경고)
     check_v191f(rep, data, corp, kr, by, comps, pdata)
+    check_nio_guard(rep, data, comps, pdata)   # 2026-12-15: 지배주주 순이익 검사 (nioChk · 경고만 · 실패 없음 · 멈춰도 경고)
     check_eps_line_left(rep, corp, comps)   # 2026-11-14 (Jack Q3 · 리뷰 S4): 다시 읽은 뒤에도 날짜가 지난 '고치는 중' 줄이 남을 회사 (경고)
     check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=(prev or {}).get("macro") if rel else None)
     check_kr_splits(rep, data, today)     # 2026-11-23 (Jack, Track 1): 한국 주식 분할 (splitsKr · 경고만 · 실패 없음)
@@ -3834,7 +3888,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_unit(rep, data, kr, by, comps, pdata)
     check_kr_series(rep, data, kr, pdata)  # 2026-11-14 (Jack: "52주 숫자부터"): 다른 기준의 공식 종가 고정 (실패) · 제한폭 넘는 움직임 (경고)
     try:                                   # 2026-11-24 (Jack, Track 1 item 4): 과거 주가 병합 보정 — 고친 종목과 배율 (경고만 · 실패하지 않아요)
-        check_kr_px_adj(rep, data, kr)
+        check_kr_px_adj(rep, data, kr, comps)
     except Exception as e:                 # 경고만 하는 줄이 관문을 멈추지 않게 (#182 리뷰): 어떤 오류든 그 줄의 경고로
         rep.add(KR_PX_ADJ_ROW, True, f"확인하다 오류 ({type(e).__name__}: {str(e)[:120]}) — krSeries.adj 를 보세요", "경고만", warn=True)
     check_px_bad(rep, data, comps, pdata)  # 2026-11-14 (Jack, Q2 (a)): 그 움직임이 있는 종목은 52주 · 출렁임 · 위험 숫자를 비워요 (실패) · 필수 종목 추세 · 저변동 순위 (실패)
@@ -4245,7 +4299,10 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
     name = "주식 분할 목록 (splits)"
     th = (f"[코드, 날짜, 배율] · splitsFrom = {SPLITS_FROM} · {SPLITS_FROM} ≤ 날짜 ≤ 오늘 · 배율 {SPLIT_R[0]:g}~{SPLIT_R[1]:g}, 1 아님, 기약분수 "
           f"p/q 의 min(p, q) ≤ {SPLIT_SIMPLE_MAX} (splitsInfo.fixed 의 줄은 그 배율 그대로 · 한국 무상증자 줄은 splitsKr.rows 의 그 줄 무상증자 영수증이 세 "
-          "확인을 지나고 배율이 같을 때만 그 정확한 배율 — Jack 2026-12-03 답 3) · 같은 종목·날짜 한 번 · 새 줄은 오늘 목록의 종목 · "
+          "확인을 지나고 배율이 같을 때만 그 정확한 배율 — Jack 2026-12-03 답 3 · 한국 주식배당 줄도 그 줄 주식배당 영수증이 kr_sdiv_receipt_ok 를 지날 때 — "
+          f"12c, 질문 8b · Jack 2026-12-15 답 20 (\"8. Covered under 20\") 으로 켜요 · 스위치 KR_SDIV_EXACT_ON {'켬' if KR_SDIV_EXACT_ON else '끔 — 이미 실린 줄만 (오늘 새 줄 아님 · 직전 발행본에 같은 배율)'}) · "
+          "같은 종목·날짜 한 번 · "
+          "새 줄은 오늘 목록의 종목 · "
           f"꼭 있어야 할 분할 {len(MUST_SPLITS)}건 · splitsAsOf 있고 오늘 뒤 아님 ({SPLIT_FRESH_MAX_DAYS}일 넘게 오래면 큰 경고 · 없음 · 지난 발행본에서 이음 · 읽지 못한 종목 · "
           f"야후와 다름 · 지운 고정 줄 · {SPLIT_NEAR_DAYS}일 안에 둘 · 오늘 목록에서 빠짐(첫날) · 미국 기준일 뒤 날짜면 경고 · "
           "직전 발행본에 있었는데 빠지면 실패)")
@@ -4258,6 +4315,36 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
         bonus_exact = kr_bonus_exact(data)
     except Exception:
         bonus_exact = {}
+    sdiv_err = None
+    try:                                    # 2026-12-14 (12c · 질문 8b · KR_SDIV_EXACT_ON): 확인을 지난 주식배당 영수증의 정확한 배율 (멈추면 없이 · 크게 — 아래)
+        sdiv_ok = kr_sdiv_exact(data, pdata)
+    except Exception as e:                  # #263 리뷰 (두 리뷰 모두): 세지 못하면 0건이라고 하지 않고 까닭과 함께 크게
+        sdiv_ok, sdiv_err = {}, f"{type(e).__name__}: {str(e)[:120]}"
+    bonus_exact = {**sdiv_ok, **bonus_exact}
+    # 2026-12-16 (Jack 12-16 답 F1, 그대로: "every run logs the count, e.g. "· 주식배당으로 설명된 비율 변경: n건""): 이 파일의 splits 줄 중 배율을 주식배당
+    # 공시가 날짜 · 배율 모두 맞게 설명하는 줄 (그 줄 하나뿐인 "sdiv" 영수증이 kr_sdiv_receipt_ok 를 지나고 배율이 같아요 — 위 kr_sdiv_exact) 의 수 · 그중 깨끗한
+    # 분수가 아닌 배율 (이 실패 줄이 그 영수증으로만 받는 줄 — 느슨하게 한 첫째) · 오늘 새 줄 (빈 숫자 검사 splitBlank 가 그 영수증으로 '나쁜 새 줄' 로 세지 않는
+    # 줄 — 느슨하게 한 둘째). 실행마다 (0건이어도) 로그에 한 줄 · 이 줄의 값에도.
+    skr = data.get("splitsKr") if isinstance(data.get("splitsKr"), dict) else {}
+    new_k = {(y[0], y[1]) for y in skr["new"] if isinstance(y, list) and len(y) >= 2 and isinstance(y[0], str) and isinstance(y[1], str)} \
+        if isinstance(skr.get("new"), list) else set()
+    sd_hit = [(x[0], x[1], json_num(x[2])) for x in (sp if isinstance(sp, list) else [])
+              if isinstance(x, list) and len(x) == 3 and isinstance(x[0], str) and isinstance(x[1], str)
+              and json_num(x[2]) is not None and same_ratio(sdiv_ok.get((x[0], x[1])), json_num(x[2]))]
+    sd_odd, sd_new = sum(1 for t, d, r in sd_hit if not simple_ratio(r)), sum(1 for t, d, r in sd_hit if (t, d) in new_k)
+    if sdiv_err:
+        sd_text = f"주식배당으로 설명된 비율 변경: 세지 못했어요 ({sdiv_err})"
+        print(f"  !! 주식배당으로 설명된 비율 변경: 세지 못했어요 ({sdiv_err}) — 주식배당 영수증의 정확한 배율을 하나도 받지 않아요 (깨끗한 분수가 아닌 "
+              "주식배당 줄이 있으면 '주식 분할 목록 (splits)' 이 실패해요 · Jack 2026-12-16 F1)", flush=True)
+    else:
+        sd_text = f"주식배당으로 설명된 비율 변경 {len(sd_hit):,}건 (깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 처음 싣는 줄 {sd_new:,}건)"
+        print(f"· 주식배당으로 설명된 비율 변경: {len(sd_hit):,}건 — 깨끗한 분수가 아닌 배율 {sd_odd:,}건 · 오늘 처음 싣는 줄 {sd_new:,}건 "
+              "(공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)", flush=True)
+    cal_err = kr_sdiv_cal_err()             # #263 리뷰 S1: 날짜를 확인할 달력이 없으면 주식배당 영수증은 하나도 받지 않아요 — 그 까닭을 크게
+    if cal_err:
+        sd_text += f" · 주식배당 날짜 달력을 읽지 못했어요 ({cal_err})"
+        print(f"  !! 주식배당 날짜 달력 (data/krx_closed_past.csv + data/market_holidays.csv 의 KR) 을 읽지 못했어요 ({cal_err}) — 주식배당 영수증의 날짜를 "
+              "확인할 수 없어 하나도 받지 않아요 (Jack 2026-12-16 F1: 날짜가 맞아야 해요)", flush=True)
     if sp is None:
         had = bool(pdata) and "splits" in pdata
         rep.add(name, not had, "없음" + (" — 직전 발행본에는 있었어요: 분할 전 기록이 옛 주식 수로 보여요" if had
@@ -4348,12 +4435,12 @@ def check_v196a(rep, data, macro, by, pdata, mode, today, pmacro=None):
         if late:
             warns.append(f"미국 기준일 {usd} 뒤 날짜: {', '.join(late)}")
         if probs:
-            rep.add(name, False, f"{len(probs)}곳: " + " · ".join(probs[:5]), th)
+            rep.add(name, False, f"{len(probs)}곳: " + " · ".join(probs[:5]) + f" · {sd_text}", th)
         else:
             newest = sorted(cur.items(), key=lambda kv: kv[0][1])[-3:]
             rep.add(name, True, f"{len(cur):,}건 ({SPLITS_FROM} ~)" + (" · 최근 " + " · ".join(f"{t} {d} ×{r:g}" for (t, d), r in reversed(newest))
                                                                      if newest else "")
-                    + f" · 고정 표 {len(fixed)}줄 · 출처 {src}" + (" · " + " · ".join(warns) if warns else ""), th, warn=bool(warns))
+                    + f" · 고정 표 {len(fixed)}줄 · 출처 {src} · {sd_text}" + (" · " + " · ".join(warns) if warns else ""), th, warn=bool(warns))
         if diff or gap or gone_code or gone_today:
             rep.detail("주식 분할 목록 (splits) 확인할 것", [f"야후와 다름 {_diff_text(x)}" for x in diff] + [f"아직 못 읽음 {t}" for t in gap]
                        + [f"목록에 없는 종목 {x}" for x in gone_today + gone_code])
@@ -4429,10 +4516,59 @@ KR_BONUS_RC_PX_TOL = 0.01
 KR_BONUS_RC_SHR_TOL = 0.01
 KR_BONUS_RC_TAU_AUTO = 0.05          # 파이프라인 fetch_data.KR_BONUS_TREASURY_MAX 와 같은 선
 KR_BONUS_RC_TAU_FLOOR = -1e-5         # 2차 리뷰 S1: 자동으로 확인한 줄은 τ ≥ 0 (파이프라인 KR_BONUS_TAU_MIN −1e-6 · 영수증의 m 이 6자리로 반올림돼 −1e-5 까지)
-KR_BONUS_READ_MIN = 3                 # 파이프라인 fetch_data.KR_BONUS_READ_MIN 과 같은 수 (2차 리뷰 S3: 채우는 동안 한 실행의 무상증자 판정은 3 ~ 4건)
+KR_BONUS_READ_MIN = 3                 # 파이프라인 fetch_data.KR_BONUS_READ_MIN 과 같은 수 (2차 리뷰 S3: 채우는 동안 한 실행의 무상증자 판정은 3 ~ 4건이었어요 ·
+#                                       #228 부터 자기 한도로 많아야 약 49건 · 오늘 DART 호출이 많은 날은 예전처럼 몇 건 — 3건은 그대로)
 KR_BONUS_RC_HOLIDAY_DAYS = 15
 KR_BONUS_RC_LIST_SPAN = 120           # 공시의 상장예정일 dl 은 권리락 날 dx 뒤 이 날수 안 (2026-12-03 이름만 붙였어요 — 값 · 뜻 그대로 · 파이프라인 kr_bonus_rc_pass 가 같은 수)
 KR_BONUS_RC_MOVE = 0.10               # 회사 배율 m 이 1 에서 이만큼 넘게 (fetch_data.SHARE_SAME 과 같은 수 · 2026-12-03 이름만 · 값 그대로)
+# 2026-12-13 (Jack 답 12b, 그대로: "yes, including the daily run" — 물은 것: "Small 무상증자 (10% or less): may DART-confirmed ones become exact rows, so
+# those holdings are converted? That means lowering the 10% line in three places (the record loader, DART's three checks and the publish check's
+# receipt rule), only for events with a 무상증자 filing on DART, and changing two tests that pin it."): 영수증의 접수번호 (다섯째 칸) 가 DART 접수번호
+# (14자리) 인 무상증자 영수증만 m 이 1 에서 이만큼 넘으면 돼요 (KR_BONUS_RC_MOVE 대신 · 1.5% ~ 10% 도). 접수번호가 없는 영수증 ('-') 은 예전 선 그대로.
+# 1.5%: 세 확인의 ± 1% 가 '움직이지 않은 날' (px = shr = 1) 을 받지 않게 (m 이 1.0101 보다 커야 px 의 ± 1% 가 1 을 넘어요) — 2016 ~ 2026 의
+# 작은 무상증자 중 가장 작은 m 은 1.0194 (한미사이언스 2022-12 · 2%) · 기준가의 비는 1.0182 (한미약품 2022-12). 파이프라인 fetch_data.KR_BONUS_SMALL_MOVE 가 같은 수
+KR_BONUS_RC_SMALL_MOVE = 0.015
+KR_BONUS_RC_RCPT = re.compile(r"[0-9]{14}")   # DART 접수번호 14자리 (fetch_data._RCPT 와 같은 꼴 · ASCII 숫자만)
+# 같은 날 (12b "including the daily run"): 새 작은 무상증자는 매일 실행이 공시 목록부터 찾아요 (splitsKr.bonus.small · 읽은 끝 to). 그 읽은 끝이 이 날수보다
+# 오래거나 상태의 모양이 틀리면 '한국 주식 분할' 줄이 경고만 해요 (발행을 막지 않아요 · 파이프라인 fetch_data.KR_BONUS_SCAN_STALE 이 같은 수)
+KR_BONUS_SMALL_STALE = 7
+# 2026-12-14 (12c · Jack 2026-12-13, 그대로: "12c yes, after b" — 물은 것: "Convert 주식배당 by the exact ratio in the company's filing?"): 주식배당 영수증
+# [코드, 배당락 날 dx, r, "sdiv", 접수번호, seed|doc, {rule sdiv, dx, dr, dl, x, D, N, B, m, tau, px, shr, dD}] (splitsKr.rows · 파이프라인 fetch_data.kr_sdiv_check ·
+# kr_sdiv_rc_pass 가 같은 수 · 검사 코드는 따로). 공시 (주식배당결정) 의 수: r = 1 + x (x 보통주 1주당 배당주식수 — 공시에 적힌 그대로) · x × B = D 가
+# KR_SDIV_RC_TIE 주 (+ D 의 백만분의 1) 안 (D 배당주식총수 · B 공시가 말한 대상 주식 수: 발행주식총수 N, 또는 N − 공시에 적힌 자기주식) · B ≤ N ·
+# 회사 배율 m = 1 + D ÷ N · 자기주식 몫 τ = 1 − (m − 1) ÷ x 가 KR_SDIV_RC_TAU 안 (자기주식은 배당을 받지 않아요: DI동일 약 27%). 날짜: 배당기준일 dr 은
+# 배당락 날 dx 뒤 KR_SDIV_RC_REC_DAYS 일 안 · 새 주식 상장일 dl 은 dr 뒤 · dx 뒤 KR_SDIV_RC_LIST_SPAN 일 안 (배당락은 12월 · 새 주식은 주총 뒤 4월께 —
+# 2016 ~ 2026 의 280건은 28 ~ 125일) · 접수번호의 날은 dx 앞 KR_SDIV_RC_FILE_BACK 일 ~ dl. 시세: 배당락 날 기준가의 비 px (앞날 종가 ÷ 기준가) = m ±
+# min(1%, (m − 1) ÷ 2) (움직임의 반보다 가깝게 · 280건은 많아야 27%) · 상장일 주식 수의 비 shr = m ± 1% · 그날 늘어난 주식 수 ÷ D = 1 ± 3% (dD).
+KR_SDIV_RC_TIE = 1.5
+KR_SDIV_RC_TAU = (-1e-5, 0.5)
+KR_SDIV_RC_X_MAX = 1.0
+KR_SDIV_RC_PX_TOL = 0.01
+KR_SDIV_RC_SHR_TOL = 0.01
+KR_SDIV_RC_DD_TOL = 0.03
+KR_SDIV_RC_REC_DAYS = 15
+KR_SDIV_RC_LIST_SPAN = 160
+KR_SDIV_RC_FILE_BACK = 90
+# 두 스위치 — #243 은 둘 다 꺼서 실었어요 (#243 리뷰 B1: 켠 채로 실리면 2.0 이 그 줄을 사용자 포트폴리오에 저장해요 · 되돌리기 어려워요). Jack 이 12-14 의
+# 질문 8 (a · b) 에 "yes" 라고 하면 둘 다 켜요 (Jack 2026-12-15 답 20: "Yes. Count whole shares only, and keep it off until it's built." · 질문 8 은 "8. Covered under
+# 20" · 켜는 PR (claude/kr-sdiv-switch-on) 은 2.0 이 주식배당을 온주로만 세는 읽는 쪽 #256 이 실리고 하루 넘게 지난 뒤 (#256 리뷰 S1: 옛 탭) · tests/test_kr_sdiv.py
+# 가 켜진 것을 지켜요). 꺼져 있으면 관문 · 파이프라인 모두 #243 앞의 main 과 같아요 (splitsKr.sdiv 상태만 더해요). 되돌리기 (#256 리뷰 B1): 켜는 PR 만 되돌리는
+# 것은 괜찮아요 (실린 줄 · 영수증은 남고 관문이 받고 읽는 쪽이 온주로 세요) — 다만 줄이 처음 실린 발행과 그다음 발행 사이에는 안 돼요 (#263 리뷰 S2): 그날은 280줄이
+# 모두 splitsKr.new 라서 되돌린 관문의 --live 점검 (배포 · 감시가 main 의 코드로 돌려요 · pdata 없음) 이 새 줄이 아닌 줄만 받아 '주식 분할 목록 (splits)' 이 깨끗한
+# 분수가 아닌 177줄에서 실패해요 (배포가 멈추고 감시가 울려요 · 처음 싣는 실행 도중에 되돌리면 그날 자료가 다음 거래일 실행까지 사이트에 가지 않아요). 그다음
+# 발행 뒤에 되돌리거나, 그 사이에 되돌렸으면 다음 발행 뒤에 배포를 다시 돌려요. 줄이 실린 뒤에는 읽는 쪽 #256 을 되돌리지 않아요 (RUNBOOK '주식배당').
+# KR_SDIV_ROWS_ON (12c Q1 = 질문 8a · 범주 1: 2.0 기록 시트의 주식배당 줄 rec.sdiv 를 Jack 이 승인하면 켜요 — 그 줄 없이 바뀐 주식 수를 보이면 '고치거나 숨긴 수는 왜인지
+# 한 줄로' 규칙에 어긋나요): 켜면 파이프라인 (fetch_data 가 이 값을 읽어요) 이 확인을 지난 주식배당 줄을 싣고, 관문 · 다시 보기가 종류 "sdiv" 영수증을 주식배당의
+# 확인 (kr_sdiv_receipt_ok) 으로 봐요. 꺼져 있으면 새 주식배당 줄은 없고 (splitsKr.sdiv.held 'off') "sdiv" 영수증은 main 처럼 받지 않아요.
+# 실린 뒤에 끄면: 새 줄만 멈춰요 — 실린 줄은 남아요 (실린 줄이 빠지면 '주식 분할 목록' 이 실패하고, 2.0 은 이미 사용자 포트폴리오에 저장했어요). 되돌리려면 줄마다
+# SPLIT_OVERRIDES 의 배율 None 줄 (splitsInfo.fixed 'out') — 2.0 이 저장한 것을 빼요 (그 뒤 기록에 필요한 것은 남겨요) · RUNBOOK '주식배당'.
+KR_SDIV_ROWS_ON = True
+# KR_SDIV_EXACT_ON (12c Q2 = 질문 8b · 범주 2 · Jack 이 "yes" 라고 하면 켜요, 물은 것: "may '주식 분할 목록' accept a 주식배당 row's exact ratio (e.g. ×1.02, ×1.0644504) when its receipt passes the
+# 주식배당 checks, as it does for 무상증자 since 12-03?"): 켜면 아래 '주식 분할 목록 (splits)' 실패 줄이 깨끗한 분수가 아닌 주식배당 배율을 그 영수증 하나로
+# 받아요 (kr_sdiv_exact). 이 스위치는 그 실패 줄의 배율 규칙만 다뤄요 (영수증의 갈래는 KR_SDIV_ROWS_ON). 꺼져 있으면 파이프라인 (fetch_data 가 이 값을 읽어요)
+# 이 깨끗하지 않은 배율의 새 주식배당 줄을 싣지 않고 'exact' 로 남겨요 (깨끗한 배율 ×1.05 = 21:20 같은 줄은 실려요). 실린 뒤에 끄면: 직전 발행본에 있던
+# 주식배당 줄은 그 영수증으로 계속 받아요 (2.0 이 저장했어요 · 발행이 멈추지 않게) — 새 줄만 막아요.
+KR_SDIV_EXACT_ON = True
 # ── 2026-11-27 (Jack 답 11, 그대로: "A split without a filing stops the publish only for a must-have stock (삼성전자, NAVER, 카카오) or when many
 # appear in one run. Any other stock gets its affected numbers blanked with '주식 수가 크게 바뀌었는데, 공시로 확인하지 못해서 이 숫자는 비워
 # 두었어요.'") — 발행을 막는 새 줄 둘 (Jack 이 승인한 범주 2) + 비움이 맞는지 보는 경고 줄 하나. data.json splitsKr.nofile = 주식 수가 정확히 n:1 ·
@@ -4534,7 +4670,10 @@ def _check_kr_splits(rep, data, today, rule):
     recent = [x for x in out if len(x) >= 2 and _iso_day(x[1]) and (today - _iso_day(x[1])).days <= KR_SPLIT_RECENT_DAYS]
     have = {(x[0], x[1]): json_num(x[2]) for x in rec if len(x) >= 3}
     no_rec = [f"{x[0]} {x[1]}" for x in rows if not same_ratio(have.get((x[0], x[1])), json_num(x[2]))]
-    bad_chk = [f"{x[0]} {x[1]}" for x in rec if len(x) >= 3 and isinstance(x[0], str) and not kr_split_receipt_ok(x)]
+    # #243 2차 리뷰 N2: 주식배당 영수증은 스위치와 상관없이 주식배당의 확인으로 봐요 (경고만 · KR_SDIV_ROWS_ON 을 나중에 끈 날 실린 줄의 영수증을 '맞지 않음'
+    # 으로 부르지 않게 — 그 줄은 아래 주식배당 경고 '스위치가 꺼졌는데 실린 줄' 이 말해요). 실린 주식배당 줄이 없으면 (main) 그대로예요
+    rc_ok = lambda x: kr_sdiv_receipt_ok(x) if len(x) >= 4 and x[3] == "sdiv" else kr_split_receipt_ok(x)     # noqa: E731
+    bad_chk = [f"{x[0]} {x[1]}" for x in rec if len(x) >= 3 and isinstance(x[0], str) and not rc_ok(x)]
     name = lambda x: " ".join(str(v) for v in x[:2])        # noqa: E731
     warns, notes = [], []
     if src not in ("dart", "cache", "off", "err"):
@@ -4559,6 +4698,7 @@ def _check_kr_splits(rep, data, today, rule):
     if json_num(info.get("n")) is not None and int(json_num(info.get("n"))) != len(rows):
         warns.append(f"splitsKr.n {int(json_num(info.get('n')))} ≠ 한국 줄 {len(rows)}")
     b_items = _kr_bonus_warns(info, today, warns, notes, name)       # 무상증자 (splitsKr.bonus · 경고만 · 없으면 그대로)
+    b_items += _kr_sdiv_warns(info, today, warns, notes, name)       # 2026-12-14 (12c): 주식배당 (splitsKr.sdiv · 경고만 · 없으면 그대로)
     if new:
         notes.append(f"오늘 새 한국 줄 {len(new)}: " + ", ".join(f"{name(x)} ×{json_num(x[2]) or 0:g}" for x in new[:KR_SPLIT_SHOW] if len(x) >= 3)
                      + (" …" if len(new) > KR_SPLIT_SHOW else ""))
@@ -4576,6 +4716,72 @@ def _check_kr_splits(rep, data, today, rule):
              + [f"세 확인이 맞지 않는 영수증 {x}" for x in bad_chk] + b_items)
     if items:
         rep.detail("한국 주식 분할 (splitsKr) 확인할 것", items)
+
+
+def _kr_sdiv_warns(info, today, warns, notes, name):
+    """splitsKr.sdiv (주식배당 · 2026-12-14 · 12c) → 경고 · 알림을 더하고 '확인할 것' 줄을 돌려줘요 (경고만 · 실패 없음). 없는 파일 (12c 전) 은 그대로.
+    경고: 모양이 틀림 · 오류로 멈춤 · 시드를 읽지 못함 (줄 하나라도 틀리면 파일 전체) · 조회 실패 · 묻지 못하고 버린 배당락 후보 (wqDrop) · 최근 30일 공시를 읽고도 버린 결정 · 같은 날이나
+    상장까지 다른 줄이 있어 싣지 않음 · 실린 주식배당 창 안이라 싣지 않은 분할 · 무상증자 줄 (block · #243 리뷰 S3) · 스위치가 꺼졌는데 실린 줄. 알림: 오늘 새 줄 · 상장을 기다리는 결정 · 한도로 묻지 못한 배당락 · 스위치로 싣지 않은 수."""
+    sd = info.get("sdiv")
+    if sd is None:
+        return []
+    if not isinstance(sd, dict):
+        warns.append("주식배당 기록(splitsKr.sdiv)의 모양이 틀렸어요")
+        return []
+    ok_row = lambda x: isinstance(x, list) and len(x) >= 3 and isinstance(x[0], str) and isinstance(x[1], str)     # noqa: E731
+    lst = {k: [x for x in sd.get(k) if ok_row(x)] if isinstance(sd.get(k), list) else [] for k in ("new", "held", "gone", "fail", "dec", "wq", "block")}
+    odd_n = sum(len(sd.get(k)) for k in lst if isinstance(sd.get(k), list)) - sum(len(v) for v in lst.values())
+    if odd_n:
+        warns.append(f"주식배당 기록(splitsKr.sdiv)에 모양이 틀린 줄 {odd_n}")
+    if sd.get("src") == "err":
+        warns.append("!! 주식배당 확인이 오류로 멈춰 지난 상태만 이었어요 (로그를 보세요)")
+    if sd.get("seedErr"):
+        warns.append("주식배당 시드(data/kr_sdiv_seed.csv)를 읽지 못함 (시드의 새 줄 없음)")
+    if lst["fail"]:
+        warns.append(f"주식배당 조회 실패 {len(lst['fail'])} (다음 실행에 다시)")
+    if int(json_num(sd.get("wqDrop")) or 0):
+        warns.append(f"DART 에 묻지 못하고 버린 주식배당 배당락 후보 {int(json_num(sd.get('wqDrop')) or 0):,} (이어 두는 수 상한 · 배당락 뒤 {KR_SDIV_RC_LIST_SPAN + 10}일 — "
+                     "그 사건은 예전처럼 줄 없이 옛 주식 수 · 무상증자 확인이 한도를 오래 다 썼어요)")
+    recent = [x for x in lst["gone"] if len(x) >= 4 and _iso_day(x[3]) and (today - _iso_day(x[3])).days <= KR_SPLIT_RECENT_DAYS]
+    if recent:
+        warns.append(f"최근 {KR_SPLIT_RECENT_DAYS}일 공시를 읽고도 싣지 못한 주식배당 {len(recent)}: " + ", ".join(f"{name(x)} ({x[2]})" for x in recent[:KR_SPLIT_SHOW])
+                     + " (그 보유 종목은 예전처럼 옛 주식 수 — 공시와 시세를 사람이 보세요)")
+    look = [x for x in lst["held"] if len(x) >= 4 and x[3] in ("dup", "near", "rc")]
+    if look:
+        warns.append(f"확인했지만 같은 날이나 상장까지 다른 줄이 있거나 다시 보기가 거절해 싣지 않은 주식배당 {len(look)}: "
+                     + ", ".join(f"{name(x)} ({x[3]})" for x in look[:KR_SPLIT_SHOW]) + " (사람이 보세요)")
+    if sd.get("blockErr"):                 # #243 2차 리뷰 N3: 그 확인이 오류로 멈춘 날 (오늘은 아무것도 막지 않았어요)
+        warns.append("!! 실린 주식배당 창 확인 (사이의 다른 줄) 이 오류로 멈춰 오늘은 새 줄을 막지 않았어요 (로그를 보세요)")
+    if lst["block"]:                       # #243 리뷰 S3: 실린 주식배당 창 (배당락 ~ 상장) 안이라 싣지 않은 분할 · 무상증자 줄
+        n_blk = max(int(json_num(sd.get("blockN")) or 0), len(lst["block"]))
+        warns.append(f"!! 실린 주식배당의 배당락 ~ 상장 사이라 싣지 않은 새 줄 {n_blk}: "
+                     + ", ".join(f"{name(x)} ({x[3] if len(x) > 3 else '?'})" for x in lst["block"][:KR_SPLIT_SHOW])
+                     + " (두 배율이 겹칠 수 있어요 · 보유 종목 빼기 목록에 넣었어요 — 공시를 사람이 보세요)")
+    on_rows = [f"{x[0]} {x[1]}" for x in (info.get("rows") if isinstance(info.get("rows"), list) else []) if isinstance(x, list) and len(x) >= 4 and x[3] == "sdiv"]
+    if on_rows and sd.get("on") is not True:
+        warns.append(f"!! 스위치 KR_SDIV_ROWS_ON 이 꺼졌는데 실린 주식배당 줄 {len(on_rows)}: " + ", ".join(on_rows[:KR_SPLIT_SHOW]))
+    if lst["new"]:
+        notes.append(f"오늘 새 주식배당 줄 {len(lst['new'])}: " + ", ".join(f"{name(x)} ×{json_num(x[2]) or 0:g}" for x in lst["new"][:KR_SPLIT_SHOW])
+                     + (" …" if len(lst["new"]) > KR_SPLIT_SHOW else ""))
+    if lst["dec"]:
+        notes.append(f"새 주식 상장을 기다리는 주식배당 결정 {len(lst['dec'])}")
+    if int(json_num(sd.get("wait")) or 0) or lst["wq"]:
+        notes.append(f"주식배당 확인 기다림 {int(json_num(sd.get('wait')) or 0):,} (실행당 DART 한도 · 무상증자 확인이 먼저) · 다음 실행에 이어 둔 배당락 "
+                     f"후보 {len(lst['wq']):,}")
+    other = [x for x in lst["held"] if not (len(x) >= 4 and x[3] in ("dup", "near", "rc"))]
+    hw = sd.get("heldWhy")                 # #243 리뷰 NIT: 까닭별 수는 모든 줄로 (held 는 30줄뿐이에요) — 없거나 모양이 틀리면 30줄로
+    hw = {k: int(json_num(v)) for k, v in hw.items() if isinstance(k, str) and json_num(v) is not None} if isinstance(hw, dict) else None
+    if other or hw:
+        why = {k: v for k, v in (hw.items() if hw else collections.Counter(x[3] if len(x) >= 4 and isinstance(x[3], str) else "?" for x in other).items())
+               if k not in ("dup", "near", "rc")}
+        if why:
+            notes.append(f"확인했지만 싣지 않은 주식배당 {sum(why.values())} (" + " · ".join(f"{k} {v}" for k, v in sorted(why.items()))
+                         + " · off: 스위치 KR_SDIV_ROWS_ON 이 꺼져 있어요 · exact: 깨끗하지 않은 배율인데 KR_SDIV_EXACT_ON 이 꺼져 있어요)")
+    # #243 2차 리뷰 N4: 스위치 KR_SDIV_ROWS_ON 이 꺼져 있는 동안 'off' 줄 (모두 같은 까닭) 은 '확인할 것' 에 늘어놓지 않아요 — 위 알림의 수 한 줄로
+    off_quiet = lambda x: not KR_SDIV_ROWS_ON and len(x) > 3 and x[3] == "off"     # noqa: E731
+    return ([f"주식배당 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in lst["held"] if not off_quiet(x)]
+            + [f"주식배당 창 안이라 싣지 않은 줄 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in lst["block"]]
+            + [f"주식배당 공시를 읽고도 버림 {name(x)} ({x[2]})" for x in lst["gone"]] + [f"주식배당 조회 실패 {name(x)} ({x[2]})" for x in lst["fail"]])
 
 
 def _kr_bonus_warns(info, today, warns, notes, name):
@@ -4607,6 +4813,7 @@ def _kr_bonus_warns(info, today, warns, notes, name):
     on_rows = [f"{x[0]} {x[1]}" for x in (info.get("rows") if isinstance(info.get("rows"), list) else []) if isinstance(x, list) and len(x) >= 4 and x[3] == "bonus"]
     if on_rows and b.get("on") is not True:
         warns.append(f"!! 스위치가 꺼졌는데 실린 무상증자 줄 {len(on_rows)}: " + ", ".join(on_rows[:KR_SPLIT_SHOW]))
+    _kr_bonus_small_warns(b, today, warns)          # 2026-12-13 (Jack 답 12b): 작은 무상증자 공시 찾기 (경고만)
     taus = [x for x in held if len(x) >= 4 and x[3] == "tau"]
     if taus:
         notes.append(f"자기주식 몫이 {KR_BONUS_RC_TAU_AUTO:.0%} 넘거나 0 보다 작아 사람이 볼 무상증자 {len(taus)}: " + ", ".join(name(x) for x in taus[:KR_SPLIT_SHOW]))
@@ -4623,10 +4830,28 @@ def _kr_bonus_warns(info, today, warns, notes, name):
         why = collections.Counter(x[3] for x in held if len(x) >= 4 and isinstance(x[3], str))
         notes.append(f"확인했지만 싣지 않은 무상증자 {n_held} (" + " · ".join(f"{k} {v}" for k, v in sorted(why.items())) + " · off: 스위치 KR_BONUS_ROWS_ON 이 꺼져 있어요 · "
                      "tau: 자기주식 몫이 커서 사람이 봐요 · rc: 싣는 영수증이 세 확인과 맞지 않아 사람이 봐요 · dup: 같은 종목 · 같은 날의 분할 줄이 있어 사람이 봐요 · "
+                     "sdiv: 실린 주식배당의 배당락 ~ 상장 사이라 사람이 봐요 · "
                      "odd: 깨끗하지 않은 배율 (2026-12-03 전 · 이제는 Jack 답 3 으로 실어요))")
     return ([f"무상증자 싣지 않음 {name(x)} ×{json_num(x[2]) or 0:g} ({x[3] if len(x) > 3 else '?'})" for x in held if len(x) >= 3]
             + [f"무상증자 공시로 확인하지 못함 {name(x)} ({x[2] if len(x) > 2 and isinstance(x[2], str) else '?'})" for x in out]
             + [f"무상증자 조회 실패 {name(x)}" for x in fail] + [f"세 확인이 맞지 않는 무상증자 영수증 {x}" for x in bad])
+
+
+def _kr_bonus_small_warns(b, today, warns):
+    """splitsKr.bonus.small (2026-12-13 Jack 답 12b · 작은 무상증자 공시 찾기의 상태 {to, since, dec, seen, …}) → 경고만 더해요 (실패 없음). 없으면
+    그대로 (그 전 파일). 모양이 틀림 · 읽은 끝 to (아직 없으면 상태를 처음 적은 날 since) 가 없거나 KR_BONUS_SMALL_STALE 일보다 오래 (새 작은 무상증자를
+    놓치고 있어요)."""
+    sm = b.get("small")
+    if sm is None:
+        return
+    to = _iso_day(sm.get("to")) if isinstance(sm, dict) else None
+    since = _iso_day(sm.get("since")) if isinstance(sm, dict) else None
+    if not isinstance(sm, dict) or not isinstance(sm.get("dec"), list) or not isinstance(sm.get("seen"), list) \
+            or (sm.get("to") is not None and to is None) or (sm.get("since") is not None and since is None):
+        warns.append("작은 무상증자 공시 찾기 상태(splitsKr.bonus.small)의 모양이 틀렸어요 (다음 실행이 처음부터 다시 읽어요)")
+    elif (to or since) is None or (today - (to or since)).days > KR_BONUS_SMALL_STALE:
+        warns.append(f"작은 무상증자 공시 찾기의 읽은 끝이 {sm.get('to') or '없음'} — {KR_BONUS_SMALL_STALE}일보다 오래예요 "
+                     "(새 작은 무상증자를 놓칠 수 있어요 · 로그를 보세요)")
 
 
 def kr_split_receipt_ok(x):
@@ -4638,6 +4863,10 @@ def kr_split_receipt_ok(x):
     파이프라인 fetch_data.kr_split_rc_pass 도 같은 갈래 (kr_bonus_rc_pass · 같은 수 · 코드는 따로)."""
     if isinstance(x, (list, tuple)) and len(x) >= 4 and x[3] == "bonus":
         return kr_bonus_receipt_ok(x)
+    if isinstance(x, (list, tuple)) and len(x) >= 4 and x[3] == "sdiv":
+        # 2026-12-14 (12c): 주식배당 영수증은 주식배당의 확인으로만 (분할 규칙으로는 지나지 않아요 · 줄의 날짜는 배당락 날) — KR_SDIV_ROWS_ON 일 때만
+        # (#243 리뷰 S2: 꺼져 있으면 main 처럼 받지 않아요 · main 은 분할 규칙으로 봐서 dl ≠ 배당락 날이라 늘 False 였어요)
+        return bool(KR_SDIV_ROWS_ON) and kr_sdiv_receipt_ok(x)
     if len(x) == 6 and x[4] == "SPLIT_OVERRIDES":
         return True
     r = json_num(x[2])
@@ -4661,7 +4890,7 @@ def kr_split_receipt_ok(x):
 def kr_bonus_receipt_ok(x, tau_max=KR_BONUS_RC_TAU_AUTO):
     """무상증자 영수증 한 줄 [코드, 권리락 날, r, "bonus", 접수번호, fric|pifric, {rule, dx, dl, dr, x, m, tau, px, shr}] (splitsKr.bonus.rec) 의 세 확인이
     맞는지 (순수 함수 · 경고에만): 공시 (dl 상장예정일이 권리락 날 dx = 줄의 날짜 뒤 120일 안 · dr 신주배정기준일이 dx 뒤 KR_BONUS_RC_HOLIDAY_DAYS 일 안 ·
-    dl 앞) · 공시의 수 (r = 1 + x · m 이 1 에서 10% 넘게 · 자기주식 몫 KR_BONUS_RC_TAU_FLOOR ~ tau_max — 'tau' 로 싣지 않은 줄은 1 까지) · px 권리락
+    dl 앞) · 공시의 수 (r = 1 + x · m 이 1 에서 10% 넘게 — 접수번호가 DART 접수번호면 1.5% 넘게 (kr_bonus_rc_move · Jack 답 12b) · 자기주식 몫 KR_BONUS_RC_TAU_FLOOR ~ tau_max — 'tau' 로 싣지 않은 줄은 1 까지) · px 권리락
     기준가의 비 = m ± 1% · shr 상장일 주식 수의 비 = m ± 1%."""
     c = x[6] if len(x) == 7 and isinstance(x[6], dict) else None
     r = json_num(x[2])
@@ -4671,12 +4900,19 @@ def kr_bonus_receipt_ok(x, tau_max=KR_BONUS_RC_TAU_AUTO):
     if dx is None or dl is None or dr is None or not (dx < dr <= dl) or (dl - dx).days > KR_BONUS_RC_LIST_SPAN or (dr - dx).days > KR_BONUS_RC_HOLIDAY_DAYS:
         return False
     xx, m, px, shr = (json_num(c.get(k)) for k in ("x", "m", "px", "shr"))
-    if any(v is None or v <= 0 for v in (xx, m, px, shr)) or abs(r - (1 + xx)) > 1e-6 * r or m <= 1 + KR_BONUS_RC_MOVE:
+    if any(v is None or v <= 0 for v in (xx, m, px, shr)) or abs(r - (1 + xx)) > 1e-6 * r or m <= 1 + kr_bonus_rc_move(x):
         return False
     tau = 1 - (m - 1) / xx
     if tau > tau_max + 1e-9 or (tau_max <= KR_BONUS_RC_TAU_AUTO and tau < KR_BONUS_RC_TAU_FLOOR) or tau <= -1:
         return False
     return abs(px / m - 1) <= KR_BONUS_RC_PX_TOL and abs(shr / m - 1) <= KR_BONUS_RC_SHR_TOL
+
+
+def kr_bonus_rc_move(x):
+    """무상증자 영수증 x 의 회사 배율 m 이 1 에서 넘어야 하는 몫 (순수 함수 · 2026-12-13 Jack 답 12b): 다섯째 칸이 DART 접수번호 (14자리 글자) 면
+    KR_BONUS_RC_SMALL_MOVE (1.5% · DART 에 무상증자 공시가 있는 사건), 아니면 KR_BONUS_RC_MOVE (10% · 예전 그대로)."""
+    rc = x[4] if isinstance(x, (list, tuple)) and len(x) > 4 else None
+    return KR_BONUS_RC_SMALL_MOVE if isinstance(rc, str) and KR_BONUS_RC_RCPT.fullmatch(rc) else KR_BONUS_RC_MOVE
 
 
 def kr_bonus_exact(data):
@@ -4697,6 +4933,182 @@ def kr_bonus_exact(data):
             continue
         r = json_num(x[2])
         if r is not None and kr_bonus_receipt_ok(x):
+            out[(x[0], x[1])] = r
+    return out
+
+
+def kr_sdiv_receipt_ok(x):
+    """주식배당 영수증 한 줄 [코드, 배당락 날, r, "sdiv", 접수번호, seed|doc, {rule, dx, dr, dl, x, D, N, B, m, tau, px, shr, dD}] 의 확인이 맞는지 (순수 함수 ·
+    2026-12-14 · 12c): 위 KR_SDIV_RC_* 의 공시의 수 · 날짜 · 시세. 파이프라인 fetch_data.kr_sdiv_rc_pass 가 같은 수 (코드는 따로) — 맞지 않는 새 줄은
+    싣지 않고 그 종목을 비워요 (kr_split_new_bad 와 같은 길). τ 는 영수증의 tau 칸이 아니라 m 과 x 로 다시 셈해요."""
+    if not (isinstance(x, (list, tuple)) and len(x) == 7 and isinstance(x[6], dict) and x[3] == "sdiv" and x[5] in ("seed", "doc")
+            and isinstance(x[4], str) and KR_BONUS_RC_RCPT.fullmatch(x[4])):
+        return False
+    c = x[6]
+    if c.get("rule") != "sdiv" or c.get("dx") != x[1]:
+        return False
+    r = json_num(x[2])
+    dx, dr, dl = _iso_day(c.get("dx")), _iso_day(c.get("dr")), _iso_day(c.get("dl"))
+    fd = _iso_day(f"{x[4][:4]}-{x[4][4:6]}-{x[4][6:8]}")
+    if r is None or None in (dx, dr, dl, fd):
+        return False
+    if not (dx < dr < dl) or (dr - dx).days > KR_SDIV_RC_REC_DAYS or (dl - dx).days > KR_SDIV_RC_LIST_SPAN \
+            or (dx - fd).days > KR_SDIV_RC_FILE_BACK or fd > dl:
+        return False
+    xx, m, px, shr, dd, nd, nn, nb = (json_num(c.get(k)) for k in ("x", "m", "px", "shr", "dD", "D", "N", "B"))
+    if any(v is None or v <= 0 for v in (xx, m, px, shr, dd, nd, nn, nb)) or xx > KR_SDIV_RC_X_MAX or abs(r - (1 + xx)) > 1e-9 * r:
+        return False
+    if nb > nn or abs(xx * nb - nd) > KR_SDIV_RC_TIE + nd * 1e-6 or abs(m - (1 + nd / nn)) > 1e-6:
+        return False
+    tau = 1 - (m - 1) / xx
+    if not (KR_SDIV_RC_TAU[0] <= tau <= KR_SDIV_RC_TAU[1]):
+        return False
+    if not kr_sdiv_day_ok(dx, dr):          # 2026-12-16 (Jack F1): 줄의 날짜 = 공시의 배당기준일이 말하는 바로 그 배당락 날
+        return False
+    return abs(px / m - 1) <= min(KR_SDIV_RC_PX_TOL, (m - 1) / 2) and abs(shr / m - 1) <= KR_SDIV_RC_SHR_TOL and abs(dd - 1) <= KR_SDIV_RC_DD_TOL
+
+
+# 2026-12-16 (Jack 12-16 답 F1, 그대로: "Yes (Jack's decision: this loosens a publish check). Conditions: the DART 주식배당 filing must match on both
+# the date and the ratio; …"): 주식배당 줄의 날짜 (배당락 날 dx · 영수증의 dx 와 같아야 해요) 가 공시의 배당기준일 dr 이 말하는 바로 그 날인지. 결제가 T+2 라
+# 배당락 날은 '배당기준일 (휴장일이면 그 앞 마지막 거래일) 의 앞 거래일' 이에요 — 곧 dx 는 거래일이고, dx 다음 거래일 n1 ≤ dr < n1 다음 거래일 n2 (무상증자의
+# n1 ≤ dr < n2 와 같은 뜻 · fetch_data.kr_bonus_small_day).
+# 거래일 달력 (#263 리뷰 S1 · 줄마다 정확히): 주말 + 한국거래소가 닫은 평일 — 2016 ~ 2025 는 data/krx_closed_past.csv (네이버 코스피 일봉 · 네이버 005930 일봉 ·
+# exchange_calendars XKRX 가 157일 모두 같아요 · tests/test_kr_sdiv.py 가 지켜요), 2026 부터는 휴장일 표 data/market_holidays.csv 의 KR 줄 (사람이 출처를 확인해
+# 적은 표 · 관문의 '휴장일 표' 줄이 지수 일봉과 맞춰 봐요). 두 파일을 이어 SPLITS_FROM (2016-01-01) ~ 휴장일 표의 마지막 날을 빈틈없이 덮어야 달력이에요. 지난 해를
+# 휴장일 표에 넣지 않는 까닭: 그 표는 해마다 한국 · 미국 줄을 함께 요구하고 (load_holidays) 다음 발행 예정 (nextPub · staleAfter) 과 그 시험이 표의 첫날 · 마지막
+# 날을 써요 — 그 뜻을 바꾸지 않아요.
+# 달력이 말할 수 없는 날 (달력의 첫날 앞 · 마지막 날 뒤를 봐야 할 때 · 달력을 읽지 못함) 은 None — 관문은 받지 않아요 (느슨하게 받지 않아요 · Jack F1 의 조건).
+# 파이프라인 (fetch_data.kr_sdiv_check) 은 그런 줄을 싣지 않고 적어 둔 결정으로 남겨 다음 실행에 다시 봐요 (크게 · 수와 함께) — 휴장일 표에 다음 해 줄을
+# 넣으면 (관문의 '휴장일 표' 줄이 45일 앞에 경고해요) 그때 실려요. 그래서 관문이 이 None 을 판정할 일은 없어요: 실린 줄은 모두 실릴 때 달력 안이었어요. 달력
+# 파일이 깨지면 (시험이 막아요) 실린 줄의 영수증도 받지 않아 '주식 분할 목록 (splits)' 이 실패해요 — 안전한 쪽 (관문은 그 까닭을 크게 남겨요).
+# 파이프라인 (fetch_data.kr_sdiv_rc_pass · kr_sdiv_check) 은 이 함수를 그대로 불러요: 관문이 거절할 줄을 싣지 않게 (같은 달력 · 같은 규칙 — 공시에서 찾은
+# 줄은 그 종목의 다음 일별 시세 거래일로도 따로 봐요: kr_sdiv_daum_step).
+KRX_PAST_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "krx_closed_past.csv")
+KRX_PAST_COLS = ["date", "name", "source"]
+_KR_SDIV_CAL = {}
+_KR_SDIV_CAL_ERR = {}
+
+
+def load_krx_past(path=KRX_PAST_CSV):
+    """data/krx_closed_past.csv → (한국거래소가 닫은 평일 집합, 첫날 (첫 해 1월 1일), 마지막 날 (마지막 해 12월 31일)). '#' 줄은 설명 · 해마다 HOL_MIN_PER_YEAR
+    줄 이상 · 해가 빈틈없이 이어져요. 이상한 줄이면 RuntimeError (줄 번호와 함께)."""
+    name = os.path.basename(path)
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        lines = [ln for ln in f.read().splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    rd = csv.DictReader(lines, restkey="_more")
+    if [c.strip() for c in (rd.fieldnames or [])] != KRX_PAST_COLS:
+        raise RuntimeError(f"{name} 머리줄 {rd.fieldnames} — {','.join(KRX_PAST_COLS)} 이어야 해요")
+    out = set()
+    for i, r in enumerate(rd, 2):
+        if "_more" in r or any(v is None for v in r.values()):
+            raise RuntimeError(f"{name} {i}번째 줄 (설명 줄 빼고): 칸 수가 머리줄과 달라요")
+        v = {k.strip(): (r[k] or "").strip() for k in r}
+        if not re.fullmatch(r"20\d\d-[01]\d-[0-3]\d", v["date"]) or not v["name"] or not v["source"]:
+            raise RuntimeError(f"{name} {i}번째 줄 (설명 줄 빼고): 날짜 YYYY-MM-DD · 이름 · 출처가 있어야 해요")
+        d = dt.date.fromisoformat(v["date"])
+        if d.weekday() >= 5 or d in out:
+            raise RuntimeError(f"{name} {i}번째 줄 (설명 줄 빼고): {d} 는 주말이거나 두 번 있어요")
+        out.add(d)
+    years = sorted({d.year for d in out})
+    if not years or years != list(range(years[0], years[-1] + 1)) or any(sum(1 for d in out if d.year == y) < HOL_MIN_PER_YEAR for y in years):
+        raise RuntimeError(f"{name}: 해마다 {HOL_MIN_PER_YEAR}줄 이상 · 빈 해 없이 (적힌 해: {years})")
+    return out, dt.date(years[0], 1, 1), dt.date(years[-1], 12, 31)
+
+
+def kr_sdiv_cal():
+    """주식배당 날짜 확인의 거래일 달력 → (한국거래소가 닫은 평일 집합, 첫날, 마지막 날) 또는 None (읽지 못함 — 까닭은 kr_sdiv_cal_err()). 지난 해 표
+    (load_krx_past) 와 휴장일 표의 KR (load_holidays) 를 이어요: 지난 해 표의 마지막 날 다음 날 = 휴장일 표의 첫날 · 지난 해 표의 첫날 ≤ SPLITS_FROM 이어야
+    해요. 읽는 함수 · 파일마다 한 번 읽어 둬요 (시험이 표를 바꿔 끼우면 그 표로 따로 · 한 시험의 '못 읽음' 이 다른 시험에 남지 않아요)."""
+    key = (load_holidays, HOLIDAYS_CSV, load_krx_past, KRX_PAST_CSV)
+    if key not in _KR_SDIV_CAL:
+        try:
+            past, a, b = load_krx_past(KRX_PAST_CSV)
+            hol, end = load_holidays(HOLIDAYS_CSV)
+            if b + dt.timedelta(days=1) != hol["start"] or a > dt.date.fromisoformat(SPLITS_FROM):
+                raise RuntimeError(f"{os.path.basename(KRX_PAST_CSV)} ({a} ~ {b}) 와 {os.path.basename(HOLIDAYS_CSV)} ({hol['start']} ~ {end}) 가 "
+                                   f"{SPLITS_FROM} 부터 빈틈없이 이어지지 않아요")
+            _KR_SDIV_CAL[key] = (frozenset(past | hol["KR"]), a, end)
+        except Exception as e:
+            _KR_SDIV_CAL[key] = None
+            _KR_SDIV_CAL_ERR[key] = f"{type(e).__name__}: {str(e)[:160]}"
+    return _KR_SDIV_CAL[key]
+
+
+def kr_sdiv_cal_err():
+    """kr_sdiv_cal() 이 None 이면 그 까닭 (글) · 아니면 None."""
+    return _KR_SDIV_CAL_ERR.get((load_holidays, HOLIDAYS_CSV, load_krx_past, KRX_PAST_CSV)) if kr_sdiv_cal() is None else None
+
+
+def kr_sdiv_day_check(dx, dr, cal="table"):
+    """배당락 날 dx 가 배당기준일 dr 의 배당락 날인지 → True · False · None (달력이 말할 수 없어요: 달력 없음 · dx 가 달력 밖 · 달력의 마지막 날 뒤를 알아야
+    해요). date 둘 (아니면 False). cal: (닫은 평일 집합, 첫날, 마지막 날) · None (달력 없음) · "table" (kr_sdiv_cal). 순수 함수에 가까워요 (달력만 읽어요 · 위 주석).
+    달력의 마지막 날 b 까지는 정확히 알아요: n1 · n2 를 b 안에서 찾지 못하면 그 날은 b 뒤라는 것만 알아요 — 그래도 dr ≤ b 면 답이 정해져요."""
+    if not (isinstance(dx, dt.date) and isinstance(dr, dt.date)):
+        return False
+    c = kr_sdiv_cal() if isinstance(cal, str) else cal
+    if not c:
+        return None
+    hol, a, b = c
+    if not (a <= dx <= b):
+        return None
+    closed = lambda d: d.weekday() >= 5 or d in hol                # noqa: E731
+
+    def after(d):                                                   # d 다음 거래일 (b 안) 또는 None (b 뒤)
+        d += dt.timedelta(days=1)
+        while d <= b and closed(d):
+            d += dt.timedelta(days=1)
+        return d if d <= b else None
+    if closed(dx):
+        return False
+    n1 = after(dx)
+    if n1 is None:
+        return False if dr <= b else None                           # n1 은 b 뒤 (dr ≤ b 면 dr < n1)
+    if n1 > dr:
+        return False
+    n2 = after(n1)
+    if n2 is None:
+        return True if dr <= b else None                            # n2 는 b 뒤 (dr ≤ b 면 dr < n2)
+    return dr < n2
+
+
+def kr_sdiv_day_ok(dx, dr, cal="table"):
+    """관문의 날짜 확인: kr_sdiv_day_check 가 True 일 때만 (달력이 말할 수 없으면 받지 않아요 · Jack F1)."""
+    return kr_sdiv_day_check(dx, dr, cal) is True
+
+
+def kr_sdiv_exact(data, pdata=None):
+    """2026-12-14 (12c · 범주 2 · 질문 8b · 위 KR_SDIV_EXACT_ON): '주식 분할 목록 (splits)' 실패 줄이 깨끗한 분수가 아닌 배율을 받는 두째
+    경우 → {(코드, 날짜): 영수증의 배율}. kr_bonus_exact 와 같은 모양: splitsKr.rows 에 그 줄 (한국 코드 · 같은 날짜) 의 영수증이 하나뿐이고, 종류가
+    주식배당 ("sdiv") 이고, kr_sdiv_receipt_ok 를 지날 때만. 배율이 같은지는 부르는 쪽이 봐요. (순수 함수)
+    스위치가 꺼져 있으면 (#243 리뷰 S1: 실린 뒤에 꺼도 발행이 멈추지 않게 — 2.0 이 이미 사용자 포트폴리오에 저장했어요) 이미 실린 줄만: 오늘 새 줄
+    (splitsKr.new) 이 아니고, 직전 발행본 pdata 가 있으면 (발행 관문) 그 splits 에 같은 배율로 있던 줄 · pdata 가 없으면 (사이트 점검 · bootstrap) 새 줄이
+    아닌 것만으로. 새 줄 · 처음 보는 줄은 예전처럼 실패 · splitsKr.new 가 목록이 아니거나 직전 발행본에 splits 가 없으면 빈 표."""
+    info = data.get("splitsKr") if isinstance(data, dict) else None
+    was = None
+    if not KR_SDIV_EXACT_ON:
+        new0 = info.get("new") if isinstance(info, dict) else None
+        if not isinstance(new0, list):
+            return {}
+        new0 = {(y[0], y[1]) for y in new0 if isinstance(y, list) and len(y) >= 2 and isinstance(y[0], str) and isinstance(y[1], str)}
+        if pdata is not None:
+            ps = pdata.get("splits") if isinstance(pdata, dict) else None
+            if not isinstance(ps, list):
+                return {}
+            was = {(y[0], y[1]): json_num(y[2]) for y in ps if isinstance(y, list) and len(y) >= 3 and isinstance(y[0], str) and isinstance(y[1], str)}
+        else:
+            was = "old"
+    rows = info.get("rows") if isinstance(info, dict) else None
+    out, seen = {}, collections.Counter()
+    for x in rows if isinstance(rows, list) else []:
+        if isinstance(x, list) and len(x) >= 2 and isinstance(x[0], str) and isinstance(x[1], str):
+            seen[(x[0], x[1])] += 1
+    for x in rows if isinstance(rows, list) else []:
+        if not (isinstance(x, list) and len(x) == 7 and isinstance(x[0], str) and KR_SPLIT_CODE_RE.fullmatch(x[0]) and isinstance(x[1], str)
+                and _iso_day(x[1]) and x[3] == "sdiv" and seen[(x[0], x[1])] == 1):
+            continue
+        r = json_num(x[2])
+        if r is not None and kr_sdiv_receipt_ok(x) and (was is None or ((x[0], x[1]) not in new0
+                                                                         and (was == "old" or same_ratio(was.get((x[0], x[1])), r)))):
             out[(x[0], x[1])] = r
     return out
 
@@ -5137,9 +5549,14 @@ KR_HOLD_ROW = "보유 종목 빼기 목록 (splitsKr.hold · 경고만)"
 KR_HOLD_SRC_KO = {"wait": "분할 확인 기다림", "late": "분할 가격 날짜 뒤", "fail": "분할 조회 실패", "held": "분할 보류", "out": "분할 확인 못함",
                   "pend": "분할 · 오늘 목록에 없음", "bwait": "무상증자 확인 기다림", "blate": "무상증자 가격 날짜 뒤", "bfail": "무상증자 조회 실패",
                   "bheld": "무상증자 보류", "bout": "무상증자 확인 못함", "bpend": "무상증자 · 오늘 목록에 없음", "dq": "주식 수 아직 못 봄",
-                  "reset": "상장 기다리는 권리락", "manual": "사람이 확인한 표"}
+                  "reset": "상장 기다리는 권리락", "manual": "사람이 확인한 표", "odd": "목록 밖 사건 (시드)"}
 KR_HOLD_RULE = ("경고만 (실패 없음 — 발행을 막을지는 Jack 이 정해요 · 범주 2): 목록이 아님 · 모양이 틀린 줄 · 같은 줄 두 번 · 실린 분할 줄과 같은 사건 · "
                 "파이프라인이 목록의 일부를 만들지 못한 날 (holdErr) 은 노랗게 · 목록이 없는 파일 (이 PR 전) 은 통과 · RUNBOOK '한국 주식 분할' Holdings")
+# 2026-12-09 (리뷰 SHOULD 3): holdErr 만 보는 줄을 따로 둬요 — 위 줄은 필수 종목 (012450 한화에어로스페이스 · 시드의 인적분할) 경고로 매일 노래서 holdErr 의
+# 경고가 그 안에 묻혀요. 이 줄도 경고만 (실패 없음 · 멈춰도 경고 · 발행을 막는 줄은 범주 2). 위 줄의 holdErr 경고 글은 그대로 둬요.
+KR_HOLD_ERR_ROW = "보유 종목 빼기 목록 · 오늘 만들지 못한 몫 (splitsKr.holdErr · 경고만)"
+KR_HOLD_ERR_RULE = ("경고만 (실패 없음): 파이프라인이 오늘 보유 종목 빼기 목록의 일부 (분할 · 무상증자 쪽 · 시드의 odd 줄 …) 를 만들지 못해 지난 발행본의 줄로 "
+                    "잇거나 그 몫 없이 실은 날 (holdErr) 은 노랗게 · 목록이 없는 파일은 통과 · RUNBOOK '한국 주식 분할' Holdings")
 
 
 def kr_hold_list(info):
@@ -5166,11 +5583,30 @@ def kr_hold_list(info):
 
 
 def check_kr_split_hold(rep, data):
-    """2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold) — 경고만. 어떤 값이 와도 멈추지 않아요 (멈추면 그 줄의 경고)."""
+    """2026-12-08: 보유 종목 빼기 목록 (splitsKr.hold) — 경고만. 어떤 값이 와도 멈추지 않아요 (멈추면 그 줄의 경고). 2026-12-09: holdErr 만 보는 줄
+    (KR_HOLD_ERR_ROW) 도 여기서 따로 (그 줄도 경고만 · 멈추면 그 줄의 경고)."""
     try:
         _check_kr_split_hold(rep, data)
     except Exception as e:
         rep.add(KR_HOLD_ROW, True, f"!! 확인하다 멈췄어요 ({type(e).__name__}: {str(e)[:120]}) — splitsKr.hold 를 보세요", KR_HOLD_RULE, warn=True)
+    try:
+        _check_kr_hold_err(rep, data)
+    except Exception as e:
+        rep.add(KR_HOLD_ERR_ROW, True, f"!! 확인하다 멈췄어요 ({type(e).__name__}: {str(e)[:120]}) — splitsKr.holdErr 를 보세요", KR_HOLD_ERR_RULE, warn=True)
+
+
+def _check_kr_hold_err(rep, data):
+    """splitsKr.holdErr 만 봐요 (경고만 · 통과 줄은 ok=True 로만 · 실패는 없어요): 칸이 있고 참이면 경고 · 없거나 거짓이면 통과."""
+    info = data.get("splitsKr") if isinstance(data, dict) else None
+    if not isinstance(info, dict) or ("hold" not in info and "holdErr" not in info):
+        rep.add(KR_HOLD_ERR_ROW, True, ("splitsKr 없음" if not isinstance(info, dict) else "splitsKr.hold 없음 (2026-12-08 전 형식)") + " — 확인할 것이 없어요",
+                KR_HOLD_ERR_RULE)
+        return
+    if info.get("holdErr"):
+        rep.add(KR_HOLD_ERR_ROW, True, "!! 파이프라인이 오늘 목록의 일부를 만들지 못해 지난 발행본의 줄로 잇거나 그 몫 없이 실었어요 (holdErr · 그 사건 전에 산 "
+                "보유 종목이 옛 주식 수로 세어질 수 있어요 · 실행 기록의 '보유 종목 빼기 목록' 줄을 보세요)", KR_HOLD_ERR_RULE, warn=True)
+        return
+    rep.add(KR_HOLD_ERR_ROW, True, "오늘 목록을 모두 만들었어요 (holdErr 없음)", KR_HOLD_ERR_RULE)
 
 
 def _check_kr_split_hold(rep, data):
@@ -8060,6 +8496,141 @@ def check_v191f_review(rep, data, corp, kr, by, comps):
         rep.detail("EPS 는 주주 몫인데 ROE 는 예전 값인 회사", gap)
 
 
+NIO_CHK_ROW = "지배주주 순이익 검사 (nioChk · 경고만)"
+NIO_GATE_EPS_AMT = 1.0     # 억원 — 기본주당이익 × 주식 수가 이 이상일 때만 부호를 견줘요 (fetch_data.py NIO_CHK_EPS_AMT 와 같아요)
+NIO_GATE_ZERO = 0.05       # 억원 — 이보다 작으면 0.0 (fetch_data.py NIO_CHK_ZERO)
+
+
+def nio_chk_problems(data, comps):
+    """(2026-12-15) 지배주주 순이익 검사의 기록과 corp.json 이 맞는지, 그리고 올해 지배주주 순이익(corp.json nio3[0] — 신종자본증권 분배를
+    뺀 값이면 그대로)과 재무제표 기본주당이익(epsRep)의 부호를 관문이 따로 다시 봐요. → (요약 문자열, 경고할 것 목록, 세부 목록). (순수 함수)
+    파이프라인이 비운 해는 corp.json nioChk = [해] 이고 그 해의 nio3 가 빈 칸이에요. 올해를 비웠으면 EPS 는 지배주주 순이익이 아니에요
+    (epsIn.b 가 o 가 아님)."""
+    rec = data.get("nioChk")
+    kr_c = [c for c in comps if not is_foreign(c.get("t"))]
+    marked = {c["t"]: c for c in kr_c if "nioChk" in c}
+    warns, det = [], []
+    if not isinstance(rec, dict):
+        head = "기록 없음"
+        if marked:
+            warns.append(f"기록은 없는데 corp.json nioChk 가 있는 회사 {len(marked)}")
+    elif rec.get("err"):
+        head = f"검사가 오류로 멈춤 ({rec.get('err')}) — 아무것도 비우지 않았어요"
+        warns.append(head)
+    else:
+        bad = rec.get("bad") if isinstance(rec.get("bad"), dict) else {}
+        hit = rec.get("hit") if isinstance(rec.get("hit"), list) else []
+        # (리뷰 #262) 새로 걸린 회사는 이름으로 · 지난 발행본에도 걸린 회사는 수만 (비운 채 그대로면 경고하지 않아요 — 날마다 같은 경고는 소음).
+        # 기록에 new 가 없으면 (예전 모양) 모두 새로 걸린 것으로 봐요.
+        new = rec.get("new") if isinstance(rec.get("new"), list) else hit
+        nob = rec.get("noBlank") if isinstance(rec.get("noBlank"), dict) else {}
+        head = (f"본 {rec.get('co', 0):,}곳 · 어긋남 {len(hit)} (새로 걸린 곳 {len(new)}"
+                + (f": {', '.join(new[:8])}{'…' if len(new) > 8 else ''}" if new else "")
+                + f" · 지난 발행본에도 걸린 곳 {max(len(hit) - len(new), 0)}) · 비움 {len(bad)}"
+                + (f" ({', '.join(f'{t} ' + '·'.join(str(y) for y in ys) for t, ys in sorted(bad.items()))})" if bad else "")
+                + f" · 3년 증거 {rec.get('ev3', 0):,}곳 · 올해 주당이익만 {rec.get('ev1', 0):,}곳")
+        if new:
+            warns.append(f"새로 걸린 회사 {len(new)}: {', '.join(new[:8])}")
+        if nob:
+            warns.append(f"별도 재무제표라 비우지 못함 (틀릴 수 있는 값이 나가요): "
+                         + ", ".join(f"{t} " + "·".join(str(y) for y in ys) for t, ys in sorted(nob.items())))
+        if rec.get("nofy"):
+            warns.append(f"사업연도를 몰라 보지 않은 회사 {rec['nofy']}")
+        if rec.get("capped"):
+            # (리뷰 #268 N3) 한도에 걸린 실행도 손 목록(data/nio_known_wrong.csv)의 해는 비워요 — 글만 고쳤어요 (판정은 그대로 경고)
+            warns.append(f"새로 걸린 회사가 한도({rec.get('max')})를 넘어 검사가 잡은 해는 비우지 않았어요"
+                         + (" (손 목록의 해만 비웠어요)" if bad else ""))
+        # (2026-12-17 · Jack 12-16 저녁 답 4) 더 넓은 검사 (소수주주를 보이지 않는 해의 지배주주 순이익 = 당기순이익): 요약에 수 · 한도에 걸리면 경고
+        # (경고만 — 이 줄은 늘 통과해요)
+        wd = rec.get("wide") if isinstance(rec.get("wide"), dict) else None
+        if wd:
+            head += (f" · 넓은 검사: 잡은 해 {wd.get('hit', 0)} (#262 규칙은 못 잡은 해 {wd.get('only', 0)} · 별도 {wd.get('ofs', 0)}) · "
+                     f"증거가 없어 못 본 곳 {wd.get('noEv', 0)}")
+            if wd.get("capped"):
+                held = wd.get("held") if isinstance(wd.get("held"), dict) else {}
+                warns.append(f"더 넓은 검사로만 새로 걸린 회사가 한도({wd.get('max')})를 넘어 그 검사로만 잡은 해는 비우지 않았어요 "
+                             f"(틀린 값이 나갈 수 있어요 · {len(held)}곳)")
+            if wd.get("noEv"):
+                # 첫 실행의 다시 받기가 못 끝났거나 실패하면 이 검사로만 잡을 틀린 해가 화면에 남아요 (손 목록의 줄은 그대로 비워요) — 크게 (경고만)
+                warns.append(f"더 넓은 검사가 3년 증거가 없어 보지 못한 회사 {wd['noEv']} (다시 받기 전이거나 실패 · 틀린 값이 나갈 수 있어요)")
+        if not rec.get("on", True):
+            warns.append("비우기가 꺼져 있어요 (NIO_CHK_BLANK)")
+        if rec.get("kept"):
+            warns.append(f"필수 종목이라 올해를 비우지 않음: {', '.join(rec['kept'])}")
+        if set(bad) != set(marked):
+            warns.append(f"기록의 비운 회사 {len(bad)} ≠ corp.json nioChk {len(marked)}")
+        # (2026-12-16 · Jack 12-16 저녁 답 A1) 손으로 확인한 틀린 지배주주 순이익 목록(data/nio_known_wrong.csv)의 결과 — 오늘 데이터와 맞지 않아 쓰지
+        # 않은 줄 · 읽지 못한 줄 · 비우지 못한 줄은 경고 (검사가 스스로 잡은 줄은 목록에 그대로 두는 줄이라 요약에만 · 별도 재무제표 줄은 위 noBlank 가
+        # 경고해요 — 2026-12-16 리뷰 #268 S3 로 목록에서 뺐어요)
+        hd = rec.get("hand") if isinstance(rec.get("hand"), dict) else None
+        if hd:
+            ls = lambda k: hd.get(k) if isinstance(hd.get(k), list) else []     # noqa: E731
+            head += (f" · 손 목록 {hd.get('rows', 0)}줄: 비움 {len(ls('e1')) + len(ls('na')) + len(ls('e2'))} (E1 {len(ls('e1'))} · 비움 "
+                     f"{len(ls('na'))} · E2 {len(ls('e2'))}) · 검사가 스스로 잡음 {len(ls('self'))} · 오늘 데이터와 맞지 않음 {len(ls('stale'))}")
+            if ls("stale"):
+                warns.append(f"손 목록의 줄이 오늘 데이터와 맞지 않아 쓰지 않음 {len(ls('stale'))}: {', '.join(ls('stale')[:6])}")
+            if ls("err"):
+                warns.append(f"손 목록을 읽지 못한 줄 {len(ls('err'))}")
+            if ls("left"):
+                warns.append(f"손 목록의 줄을 비우지 못함 (틀린 값이 나가요): {', '.join(ls('left')[:6])}")
+    na_list = []
+    for t, c in sorted(marked.items()):
+        ys, fy, n3 = c.get("nioChk"), c.get("fy"), c.get("nio3")
+        if not (isinstance(ys, list) and ys and isinstance(fy, int) and all(isinstance(y, int) and 0 <= fy - y <= 2 for y in ys)):
+            warns.append(f"{t} nioChk 모양 {ys!r}")
+            continue
+        if isinstance(rec, dict) and isinstance(rec.get("bad"), dict) and sorted(rec["bad"].get(t) or []) != sorted(ys):
+            warns.append(f"{t} nioChk {ys} ≠ 기록 {rec['bad'].get(t)}")
+        if isinstance(n3, list) and len(n3) == 3 and any(num(n3[fy - y]) is not None for y in ys):
+            warns.append(f"{t} 비운 해의 nio3 가 차 있음")
+        if fy in ys and (c.get("epsIn") or {}).get("b") == "o":
+            warns.append(f"{t} 올해를 비웠는데 EPS 가 지배주주 순이익 (epsIn.b o)")
+        # (2026-12-16 · Jack E1) 올해를 비운 회사: 소수주주 몫(nioMin)이 작으면 회사 전체 순이익(epsIn how chk) · 아니면 EPS · PER · ROE 빈 칸
+        mm = c.get("nioMin")
+        if fy in ys and not isinstance(mm, dict):
+            warns.append(f"{t} 올해를 비웠는데 소수주주 몫(nioMin) 없음")
+        elif fy in ys and mm.get("ok") is True and (c.get("epsIn") or {}).get("how") not in ("chk", None):
+            warns.append(f"{t} 소수주주 몫이 작은데 EPS 기준이 how chk 가 아님")
+        elif fy in ys and mm.get("ok") is not True:
+            na_list.append(f"{t} {mm.get('why')} {mm.get('pct')}%")        # 앱이 까닭을 말해요 — 요약에 이름만 (날마다 같은 경고는 소음)
+            if "epsIn" in c or any(num(c.get(k)) is not None for k in ("eps", "per", "roe")):
+                warns.append(f"{t} PER·EPS·ROE 를 비웠어야 하는데 남아 있음")
+        elif "nioMin" in c and fy not in ys:
+            warns.append(f"{t} 올해를 비우지 않았는데 nioMin 이 있음")
+    if na_list:
+        head += f" · 소수주주 몫이 작다고 할 수 없어 PER·EPS·ROE 를 비운 곳 {len(na_list)} ({', '.join(na_list[:6])})"
+    for c in kr_c:
+        if "nioMin" in c and "nioChk" not in c:
+            warns.append(f"{c.get('t')} nioChk 없이 nioMin 이 있음")
+    off = []
+    for c in kr_c:
+        n3, r, sh = c.get("nio3"), num(c.get("epsRep")), (c.get("epsIn") or {}).get("sh")
+        o = num(n3[0]) if isinstance(n3, list) and n3 else None
+        if o is None or not r or not (isinstance(sh, (int, float)) and sh > 0) or abs(r) * sh / 1e8 < NIO_GATE_EPS_AMT:
+            continue
+        if (r > 0 and o < NIO_GATE_ZERO) or (r < 0 and o > -NIO_GATE_ZERO):
+            off.append(f"{c['t']} {c.get('nk', '')} 지배주주 {o:g}억 · 기본주당이익 {r:,.0f}원")
+    if off:
+        warns.append(f"올해 지배주주 순이익과 기본주당이익의 부호가 다른 회사 {len(off)}: {off[0]}")
+        det += off
+    return head, warns, det
+
+
+def check_nio_guard(rep, data, comps, pdata=None):
+    """(2026-12-15) 지배주주 순이익 검사 줄 — 경고만 (실패하지 않아요 · 새로 발행을 멈추는 줄은 Jack 의 yes 가 필요해요) · 멈춰도 경고.
+    직전 발행본에 기록이 있었는데 이번에 없으면 경고 (DART 를 읽지 않은 실행 · 이 검사 전 데이터는 기록이 없어요)."""
+    try:
+        head, warns, det = nio_chk_problems(data, comps)
+        if not isinstance(data.get("nioChk"), dict) and isinstance((pdata or {}).get("nioChk"), dict):
+            warns.insert(0, "직전 발행본에는 기록이 있었어요")
+        rep.add(NIO_CHK_ROW, True, head + (" — " + " · ".join(warns[:4]) if warns else ""),
+                "새로 걸린 곳 0 · 비우지 못한 곳 0 · 기록과 corp.json 이 같음 (있으면 경고 · 어긋난 해는 파이프라인이 비워요)", warn=bool(warns))
+        if det:
+            rep.detail("올해 지배주주 순이익과 기본주당이익의 부호가 다른 회사", det)
+    except Exception as e:                 # 경고만 하는 줄이 관문을 멈추지 않게
+        rep.add(NIO_CHK_ROW, True, f"확인하다 오류 ({type(e).__name__}: {str(e)[:120]})", "경고만", warn=True)
+
+
 def unit_problems(s, c):
     """공시 단위 확인에 걸린 회사의 문제 목록 (s: data.json 종목 · c: corp.json 회사, 없으면 None): unitChk 가 이유 목록(UNIT_WHY, 겹치지 않게)이고
     두 파일이 같아야 하고, 재무제표로 만든 숫자(UNIT_BLANK_DATA · UNIT_BLANK_CORP · 3개년 금액 · 최신 분기 bq)가 모두 비어 있고 DCF 입력이 꺼져
@@ -8289,7 +8860,8 @@ def check_kr_series(rep, data, kr, pdata):
 
 def kr_px_adj_problems(adj, px=None):
     """data.json krSeries.adj 의 모양 문제 목록 (빈 목록 = 정상 · 2026-11-24). 파이프라인(fetch_data.kr_px_adj_step)이 쓰는 모양과 따로 적어요.
-    {"on": bool, "fix": [{t, d (pxDate 이전), f (0 보다 크고 1 이 아닌 유한한 값), from (있으면 d 보다 앞), k (KR_PX_ADJ_KIND), n (1 이상), src}…]
+    {"on": bool, "fix": [{t, d (pxDate 이전), f (0 보다 크고 1 이 아닌 유한한 값), from (있으면 d 보다 앞), k (KR_PX_ADJ_KIND), n (1 이상), src,
+    pxd (있으면 d 이후 · pxDate 이전 — 2026-12-08: 옮겨 실은 종목의 사건)}…]
     (같은 (t, d) 두 번 없음), "skip": [[코드, 날짜, 까닭 (KR_PX_ADJ_SKIP)]…]}."""
     if not isinstance(adj, dict) or not isinstance(adj.get("on"), bool):
         return [f"모양 {str(adj)[:40]}"]
@@ -8310,6 +8882,9 @@ def kr_px_adj_problems(adj, px=None):
                   and f is not None and math.isfinite(f) and f > 0 and abs(f - 1) > 1e-9 and isinstance(x.get("k"), str) and x["k"] in KR_PX_ADJ_KIND
                   and _nonneg_int(x.get("n")) and x["n"] >= 1 and isinstance(x.get("src"), str) and x["src"].strip()
                   and ("from" not in x or (isinstance(x["from"], str) and is_day(x["from"]) and day(x["from"]) < day(x["d"])))
+                  # 2026-12-08 (#182 켜는 PR): 2차 출처 날에 옮겨 실은 종목의 사건 (fetch_data.kr_px_adj_carry) — 그 숫자의 종가 날짜
+                  and ("pxd" not in x or (isinstance(x["pxd"], str) and is_day(x["pxd"]) and day(x["d"]) <= day(x["pxd"])
+                                          and (px is None or day(x["pxd"]) <= px)))
                   and (x["t"], x["d"]) not in seen)
             if not ok:
                 out.append(f"fix {str(x)[:50]}")
@@ -8326,7 +8901,53 @@ def kr_px_adj_problems(adj, px=None):
     return out
 
 
-def check_kr_px_adj(rep, data, kr):
+def px_adj_mark_problems(adj, kr, comps=None, px=None):
+    """과거 주가 병합 보정 표시 (2026-12-08 · #182 켜는 PR · fetch_data.mark_px_adj) 의 문제 목록 (빈 목록 = 정상 · 경고에만 써요). 파이프라인과 따로 적어요.
+    kr: data.json 의 국내 종목 · comps: corp.json companies · adj: krSeries.adj (kr_px_adj_problems 를 지난 모양).
+    - pxAdj: [[날짜 (pxDate 이전), 종류 (KR_PX_ADJ_KIND)]…] 날짜 순 · 같은 사건 두 번 없음 · pxAdjF: PX_BAD_DATA 안의 칸 · 두 번 없음 · 시계열 전체 칸
+      (PX_BAD_ALWAYS) 모두 · 둘은 같이 있어요.
+    - 켜졌으면 발행하는 국내 종목마다 pxAdj = 그 종목의 adj.fix 사건 (날짜 · 종류) — 고쳤는데 표시가 없으면 화면이 고친 숫자의 까닭을 말하지 못해요 ·
+      꺼졌으면 표시가 없어요.
+    - corp.json 의 그 회사도 같은 pxAdj · pxAdjF (예전 뱁새 기업분석이 corp.json 만 읽어요 · 표시가 없는 회사는 없어요)."""
+    out = []
+    on = isinstance(adj, dict) and adj.get("on") is True
+    want = collections.defaultdict(set)
+    if on:
+        for x in adj.get("fix") or []:
+            want[x["t"]].add((x["d"], x["k"]))
+    by = {}
+    for s in kr:
+        t = s.get("t")
+        if not isinstance(t, str):
+            continue
+        by[t] = s
+        ev, f = s.get("pxAdj"), s.get("pxAdjF")
+        if ev is None and f is None:
+            if want.get(t):
+                out.append(f"{t} 고쳤는데 표시 pxAdj 없음")
+            continue
+        ok = (isinstance(ev, list) and ev and all(isinstance(e, list) and len(e) == 2 and isinstance(e[0], str) and is_day(e[0])
+                                                  and (px is None or day(e[0]) <= px) and e[1] in KR_PX_ADJ_KIND for e in ev)
+              and [tuple(e) for e in ev] == sorted({tuple(e) for e in ev}))
+        okf = isinstance(f, list) and all(isinstance(k, str) for k in f) and len(set(f)) == len(f) and set(PX_BAD_ALWAYS) <= set(f) <= set(PX_BAD_DATA)
+        if not (ok and okf):
+            out.append(f"{t} 표시 모양 ({str(ev)[:40]} · {str(f)[:40]})")
+            continue
+        if not on:
+            out.append(f"{t} 꺼졌는데 표시 pxAdj")
+        elif {tuple(e) for e in ev} != want.get(t, set()):
+            out.append(f"{t} 표시 pxAdj 가 adj.fix 와 다름")
+    for c in comps or []:
+        t = c.get("t") if isinstance(c, dict) else None
+        if not isinstance(t, str) or t not in by:
+            continue
+        s = by[t]
+        if (c.get("pxAdj"), c.get("pxAdjF")) != (s.get("pxAdj"), s.get("pxAdjF")):
+            out.append(f"{t} corp.json 표시가 data.json 과 다름")
+    return out
+
+
+def check_kr_px_adj(rep, data, kr, comps=None):
     """국내 과거 주가 병합 보정 (2026-11-24 · Jack, Track 1 item 4 · 경고만 — 이 줄은 발행을 막지 않아요). 네이버가 고치지 않은 옛 주식 수 사건
     (병합 · 감자 · 분할 · 무상증자)의 앞 봉을 확인한 배율로 고친 종목 (krSeries.adj · fetch_data.kr_px_repair) 과 배율을 적어요. 고친 종목은
     krSeries.jump 에서 빠져 숫자가 돌아와요 — 숨김 (과거 주가 기록 오류 종목의 숫자 비움 (pxBad)) 줄과 그 기준은 그대로예요.
@@ -8336,7 +8957,7 @@ def check_kr_px_adj(rep, data, kr):
     예전처럼). 이 줄은 실패하지 않아요 — 부르는 곳(run_checks)이 오류도 경고로 바꿔요."""
     name = KR_PX_ADJ_ROW
     rule = ("경고만 (모양이 틀림 · 켜졌는데 고친 종목이 krSeries.jump 에 남음 · 표의 사건을 "
-            + " · ".join(KR_PX_ADJ_SKIP[k] for k in KR_PX_ADJ_QUIET) + " 말고 다른 까닭으로 건너뜀)")
+            + " · ".join(KR_PX_ADJ_SKIP[k] for k in KR_PX_ADJ_QUIET) + " 말고 다른 까닭으로 건너뜀 · 화면 줄 표시 pxAdj 가 adj.fix · corp.json 과 다름)")
     ks = data.get("krSeries")
     if not isinstance(ks, dict) or "adj" not in ks:
         rep.add(name, True, "krSeries.adj 없음 (2026-11-24 전 형식)", rule)
@@ -8357,6 +8978,7 @@ def check_kr_px_adj(rep, data, kr):
         if isinstance(j, list) and len(j) >= 2:
             jm.setdefault(str(j[0]), []).append(str(j[1])[:10])
     left = sorted({x["t"] for x in fix if adj["on"] and x["t"] in jm})       # 어느 날짜든 (#182 리뷰: 남은 움직임은 오래된 보정일 수 있어요)
+    marks = px_adj_mark_problems(adj, kr, comps, day(data.get("pxDate")))      # 2026-12-08 (#182 켜는 PR): 화면의 줄을 거는 표시 (경고만)
     odd = [x for x in adj["skip"] if x[2] not in KR_PX_ADJ_QUIET]
     items = [f"{nm(x['t'])} {x['d']} ×{num(x['f']):.4g}" + (f" ({x['from']}부터)" if x.get("from") else "") for x in fix]
     val = (("켜짐 · 고친 " if adj["on"] else "꺼짐 (숫자는 예전처럼 · 화면의 이유 줄을 기다려요) · 켜면 고칠 ")
@@ -8364,8 +8986,11 @@ def check_kr_px_adj(rep, data, kr):
            + (": " + ", ".join(items[:KR_SERIES_SHOW]) + (f" 외 {len(items) - KR_SERIES_SHOW}건" if len(items) > KR_SERIES_SHOW else "") if items else "")
            + (f" · 고쳤는데 숨긴 채 남음 {len(left)}: " + ", ".join(f"{nm(t)} ({' · '.join(sorted(jm[t]))})" for t in left[:KR_SERIES_SHOW])
               if left else "")
-           + (f" · 표의 사건을 건너뜀 {len(odd)}: " + ", ".join(f"{nm(x[0])} {x[1]} {KR_PX_ADJ_SKIP[x[2]]}" for x in odd[:KR_SERIES_SHOW]) if odd else ""))
-    rep.add(name, True, val, rule, warn=bool(left or odd))
+           + (f" · 표의 사건을 건너뜀 {len(odd)}: " + ", ".join(f"{nm(x[0])} {x[1]} {KR_PX_ADJ_SKIP[x[2]]}" for x in odd[:KR_SERIES_SHOW]) if odd else "")
+           + (f" · 화면 줄 표시(pxAdj) 문제 {len(marks)}: " + ", ".join(marks[:KR_SERIES_SHOW]) if marks else ""))
+    rep.add(name, True, val, rule, warn=bool(left or odd or marks))
+    if marks:
+        rep.detail("과거 주가 병합 보정 표시(pxAdj · 화면의 줄)가 맞지 않는 국내 종목", marks)
     if adj["on"] and items:
         rep.detail("과거 주가를 고친 국내 종목 (새 기준 첫 날 · 앞 봉에 곱한 배율)", items)
 

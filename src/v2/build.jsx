@@ -12,7 +12,7 @@
 // The start screen (BuildStart2 · PcStart2): the dark 처음부터 card, 가진 종목으로 시작하기 (opens 가진 종목 넣기), the templates
 // as recipe cards, no 뱁이 (they show points and percentages). RECIPE_START on since Jack's yes (2026-11-08).
 import React, { useEffect, useMemo, useState } from "react";
-import { COLOR, OVERLAY, SIZE, WEIGHT, SPACE, RADIUS, TOUCH, SELECTED, TOPIC_CHIP, ICON_CHIP, TOPIC_DOT } from "../ui/tokens.js";
+import { COLOR, OVERLAY, SIZE, WEIGHT, SPACE, RADIUS, TOUCH, SELECTED, TOPIC_CHIP, ICON_CHIP, TOPIC_DOT, LIGHT_FACE } from "../ui/tokens.js";
 import { Icon, IconChip } from "../ui/icons.jsx";
 import { Segmented, Stepper, MoneyInput, StatusChip } from "../ui/components.jsx";
 import {
@@ -55,7 +55,8 @@ export function Build({ load, builder, setBuilder, onExit, store, setStoreData, 
         <ScreenTitle>{C.build.title}</ScreenTitle>
         {load.status === "ok" && <DateLine date={load.data.pxDate} fresh={load.fresh} />}
         {load.status === "fail" && <LoadFail />}
-        {load.status === "ok" && <PendingBlock data-ui-v2="build-not-ready" />}
+        {/* say-why 56 (Jack, 2026-12-13): the data lacks a field this screen needs (load.missing): why, under the chip */}
+        {load.status === "ok" && <PendingBlock data-ui-v2="build-not-ready" why={C.app.dataNotReady} />}
         <Footer />
       </Page>
     );
@@ -229,12 +230,13 @@ export function Dots({ id, n, size = 7, gap = 3, label }) {
   );
 }
 
-// The 처음부터 card's fan of five 기준 pictures (white tiles tinted at the foot, as on the board).
+// The 처음부터 card's fan of five 기준 pictures (white tiles tinted at the foot, as on the board). Jack (2026-12-13): the tiles keep
+// their light faces in dark mode too (tokens.js LIGHT_FACE), the way 뱁이 sits on a light chip.
 function Fan() {
   const tilt = [-18, -9, 0, 9, 18];
   const lift = [12, 6, 0, 6, 12];
   return (
-    <span aria-hidden="true" style={{ display: "block", position: "relative", height: SPACE(18), width: SPACE(42), marginBottom: SPACE(2) + 2 }}>
+    <span aria-hidden="true" data-ui-v2="start-fan" {...LIGHT_FACE} style={{ display: "block", position: "relative", height: SPACE(18), width: SPACE(42), marginBottom: SPACE(2) + 2 }}>
       {FAN_CARDS.map((id, i) => (
         <span key={id} style={{ position: "absolute", left: i * 28, top: lift[i], transform: `rotate(${tilt[i]}deg)`, width: 50, height: 64, borderRadius: 11,
           background: COLOR.surface, boxShadow: `0 2px 8px ${OVERLAY.lift}, inset 0 -14px 0 ${TOPIC_CHIP[CARD_PICS[id].topic]}`,
@@ -298,10 +300,12 @@ function StepStart2({ start, onImport }) {
         <Fan />
         <h3 style={tx(SIZE.h2, WEIGHT.heavy, COLOR.onPrimary, { letterSpacing: "-0.03em" })}>{s0.blank}</h3>
         <p style={tx(SIZE.sm - 1, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(1) })}>{s0.blankBody}</p>
+        {/* Jack (2026-12-13): the main button is always the brightest thing on its card: white in light mode as before, #E8ECF2 with
+            navy text and arrow in dark mode (it was the dark surface, 1.6:1 darker than the card). The arrow sits on a light face. */}
         <button type="button" data-deck="blank" onClick={() => start(null)}
           style={{ ...tap, marginTop: SPACE(3) + 2, display: "inline-flex", alignItems: "center", gap: SPACE(1) + 2, minHeight: TOUCH, padding: `0 ${SPACE(4)}px`,
-            border: "none", borderRadius: RADIUS.sm, background: COLOR.surface, ...tx(SIZE.sm, WEIGHT.heavy, COLOR.ink) }}>
-          <span>{s0.pickCards}</span><Icon name="chevronRight" size={16} tone="on" />
+            border: "none", borderRadius: RADIUS.sm, background: COLOR.mainBtn, ...tx(SIZE.sm, WEIGHT.heavy, COLOR.mainBtnInk) }}>
+          <span>{s0.pickCards}</span><span {...LIGHT_FACE} style={{ display: "inline-flex" }}><Icon name="chevronRight" size={16} tone="on" /></span>
         </button>
       </section>
       {/* 가진 종목으로 시작하기 opens 가진 종목 넣기 (v19.3d Part F), as on the board (BuildStart2). */}
@@ -458,8 +462,12 @@ function CriterionCard({ c, pts, left, top, onSet }) {
       {on && top != null && <span style={{ marginTop: SPACE(2) }}><StatusChip tone="neutral">{fill(s1.topPct, { pct: top })}</StatusChip></span>}
       {c.id === "stable" && on && <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1) })}>{s1.finNA}</p>}
       {c.pending ? (
-        <div style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { marginTop: "auto", paddingTop: SPACE(3), display: "flex", alignItems: "center", gap: SPACE(1) + 2 })}>
-          <Icon name="calendar" size={16} tone="off" /><span>{s1.pendingCard}</span>
+        <div style={{ marginTop: "auto", paddingTop: SPACE(3) }}>
+          <div style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { display: "flex", alignItems: "center", gap: SPACE(1) + 2 })}>
+            <Icon name="calendar" size={16} tone="off" /><span>{s1.pendingCard}</span>
+          </div>
+          {/* say-why 55 (Jack, 2026-12-13): the 배당 성장 card waits for its data; why, under 준비 중이에요 (payout has no approved line) */}
+          {c.id === "divGrowth" && s1.divGrowthWhy && <p data-ui-v2="card-pending-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{s1.divGrowthWhy}</p>}
         </div>
       ) : (
         <div style={{ marginTop: "auto", paddingTop: SPACE(2), display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -560,7 +568,9 @@ function StepExclude({ st, set, ds }) {
       <Card style={{ paddingTop: SPACE(2), paddingBottom: SPACE(2) }}>
         {order.map((k) => {
           const sw = s3.switches[k];
-          if (EXCLUDE_PENDING.includes(k)) return <Toggle key={k} on={false} disabled label={sw.name} sub={sw.sub} chip={<PendingChip />} onChange={() => {}} />;
+          // say-why 54 (Jack, 2026-12-13): a switch that is 준비 중 says why it cannot be turned on, beside its chip
+          if (EXCLUDE_PENDING.includes(k)) return <Toggle key={k} on={false} disabled label={sw.name} sub={sw.sub} onChange={() => {}}
+            chip={<><PendingChip />{s3.pendingWhy && <span data-ui-v2="exclude-pending-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { wordBreak: "keep-all" })}>{s3.pendingWhy}</span>}</>} />;
           if (!EXCLUDE_LIVE.includes(k)) return null;
           return <Toggle key={k} on={!!st.exclude[k]} label={sw.name} sub={sw.sub} side={fill(C.app.count, { count: nf(ds.res.excludeCounts[k]) })}
             onChange={(v) => set({ exclude: { ...st.exclude, [k]: v } })} />;

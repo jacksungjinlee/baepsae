@@ -5,7 +5,7 @@ Jack, 2026-12-03 (그대로):
 - 답 3: "yes" — 물은 것: "may the '주식 분할 목록 (splits)' FAIL row accept an exact 무상증자 ratio that the three checks confirm, e.g. 대한제강
   ×1.6616554, 폰드그룹 ×1.780175?"
 - 답 8 (기록 시트의 줄): "{날짜} 무상증자로 1주당 {x}주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요." — {날짜} = 줄의 날짜 (권리락 날) ·
-  {x} = r − 1 (소수 둘째 자리까지).
+  {x} = r − 1 (소수 둘째 자리까지는 #205 의 표시 선택이었고 Jack 의 말이 아니에요 · #257 부터 줄의 수 그대로).
 
 여기서 보는 것:
 1. 관문 '주식 분할 목록 (splits)' (실패 줄) 이 깨끗한 분수가 아닌 배율을 받는 단 한 경우: 한국 코드 · splitsKr.rows 에 그 줄 (같은 코드 · 날짜) 의
@@ -406,7 +406,7 @@ def fill(tpl, **kw):
 @need_node
 def test_record_line_is_jacks_words_for_a_bonus_row_and_the_split_line_otherwise():
     """기록 시트의 줄 (splitline.js splitLine): 무상증자 줄 (splitsKr.rows 의 영수증 bonus · 같은 종목 · 날짜 · 배율) 은 답 8 의 줄 그대로 · {x} = r − 1
-    (소수 둘째 자리까지) · {date} 는 rec.split 의 {date} 와 같은 꼴 (올해는 'M월 D일', 다른 해는 'Y년 M월 D일'). 분할 · 병합 줄은 그대로. 영수증이 분할이거나
+    (줄의 수 그대로 · 2026-12-14 전에는 소수 둘째 자리까지 · tests/test_v2_ratio_text.py) · {date} 는 rec.split 의 {date} 와 같은 꼴 (올해는 'M월 D일', 다른 해는 'Y년 M월 D일'). 분할 · 병합 줄은 그대로. 영수증이 분할이거나
     없거나 배율 · 날짜가 다르면 분할 줄 (무상증자라고 말하지 않아요)."""
     data = {"splits": [], "splitsKr": {"rows": [
         bonus_rc("196170", "2026-08-05", 1.3), bonus_rc("183300", "2026-05-26", 2.0), bonus_rc("472850", "2026-01-02", 1.780175),
@@ -425,7 +425,7 @@ def test_record_line_is_jacks_words_for_a_bonus_row_and_the_split_line_otherwise
     assert f'bonus: "{LINE}",' in from_copy
     assert got["line"] == "8월 5일 무상증자로 1주당 0.3주를 더 받았어요. 그 전 기록은 늘어난 주식 수에 맞춰 계산했어요." == fill(LINE, date="8월 5일", x="0.3")
     assert got["two"] == fill(LINE, date="5월 26일", x="1")
-    assert got["pond"] == fill(LINE, date="1월 2일", x="0.78") and got["odd"] == fill(LINE, date="1월 5일", x="0.66")
+    assert got["pond"] == fill(LINE, date="1월 2일", x="0.780175") and got["odd"] == fill(LINE, date="1월 5일", x="0.6616554")
     assert got["lastYear"] == fill(LINE, date="2025년 11월 20일", x="0.5")
     split = "{date}에 주식 1주가 {r}주로 나뉘었어요. 그 전 기록은 나뉜 기준으로 맞춰 계산했어요."
     merge = "{date}에 주식 {r}주가 1주로 합쳐졌어요. 그 전 기록은 합친 기준으로 맞춰 계산했어요."
@@ -469,11 +469,14 @@ def test_pipeline_rows_to_the_app_shares_and_lines_end_to_end():
     by = {(t, d): s for t, d, s in got["lines"]}
     assert len(by) == 14 and all("무상증자로 1주당" in s and "나뉘었어요" not in s for s in by.values()), got["lines"]
     assert by[("196170", "2026-08-05")] == fill(LINE, date="8월 5일", x="0.3")
-    assert by[("472850", "2026-01-02")] == fill(LINE, date="1월 2일", x="0.78")
+    assert by[("472850", "2026-01-02")] == fill(LINE, date="1월 2일", x="0.780175")      # 줄의 수 그대로 (2026-12-14 전: "0.78")
     assert by[("480370", "2026-02-27")] == fill(LINE, date="2월 27일", x="2")
     assert by[("086280", "2024-07-12")] == fill(LINE, date="2024년 7월 12일", x="1")
     assert got["before"] == 130 and got["on"] == 100 and got["after"] == 100
     assert got["wonBefore"] == got["wonOn"] == 39000000                               # 넣은 돈 그대로
+    # #269 (무상증자 in whole new shares, Jack 12-16 저녁 답 1): this view is built from L.dataSplits(data).list, rows without the bonus mark,
+    # which is no longer the app's path. The app marks 무상증자 rows (lots.dataSdivs) and reads 폰드그룹 7주 as 12주 with a 12.4612 sale refused:
+    # tests/test_kr_bonus_whole.py test_pond_group_through_the_app_path_reads_12_and_refuses_the_part. The lines below check the unmarked path only.
     assert got["pond"] == 12.4612 and got["pondWon"] == 140000 and got["pondFrac"] is True
     assert got["pondSellAll"] == {"ok": True, "qty": 12.4612} and got["pondSellMore"] == {"ok": False}
 
@@ -525,16 +528,17 @@ def test_s1_a_market_candidate_that_is_refused_is_asked_again_the_next_run(monke
 
 def edge_case(name):
     """#205 리뷰 N1 의 세 가장자리 (공시의 수 · 그날 시세 모두 정수 가격 · 주식 수): 반올림 전의 수로는 세 확인을 지나지만 영수증의 6자리 수로는 관문이 거절해요.
-    → (판정 · 시세 후보 · r). tau: x 0.5000001 · τ 정확히 5% (m 1.475000095 → 1.475 · 관문의 τ 5.00002%) · m: x 0.10001 · m 1.1000001 → 1.1 (관문 m > 1.1) ·
-    px: x 0.3000005 · m 1.3000004 → 1.3 · 기준가 비 1.313 (반올림 전 0.99996% · 뒤 1.00000%+)."""
+    → (판정 · 시세 후보 · r). tau: x 0.5000001 · τ 정확히 5% (m 1.475000095 → 1.475 · 관문의 τ 5.00002%) · m: x 0.01501 · m 1.0150001 → 1.015 (관문 m > 1.015 —
+    2026-12-13 Jack 답 12b: DART 접수번호가 있는 영수증의 선이 10% 에서 1.5% 로 내려가 이 가장자리도 그 선으로 옮겼어요 · 예전 x 0.10001 · m 1.1000001 → 1.1 ·
+    후보는 그 공시의 접수번호 sm 으로 1.5% 시세 규칙) · px: x 0.3000005 · m 1.3000004 → 1.3 · 기준가 비 1.313 (반올림 전 0.99996% · 뒤 1.00000%+)."""
     b = 1e7
-    x, xp, m, close = {"tau": (0.5000001, 7, 1 + 0.95 * 0.5000001, 147500.0), "m": (0.10001, 5, 1.1000001, 110500.0),
+    x, xp, m, close = {"tau": (0.5000001, 7, 1 + 0.95 * 0.5000001, 147500.0), "m": (0.01501, 5, 1.0150001, 101510.0),
                        "px": (0.3000005, 7, 1.3000004, 131300.0)}[name]
     s = B.seed_of(A196, D196)
     r = round(1 + x, 7)
     ev = {"v": "ok", "k": "bonus", "src": "fric", "rc": "20260720000129", "x": x, "xp": xp, "r": r, "n": b * (m - 1), "b": b, "dr": "2026-08-06", "dl": s["dl"]}
     sb = float(round(b * (close / 100000.0 if name == "m" else m)))
-    c = F._kr_bonus_cand(A196, D196, close, 100000.0, s["dl"], b, sb, s["n1"], s["n2"], "krx")
+    c = F._kr_bonus_cand(A196, D196, close, 100000.0, s["dl"], b, sb, s["n1"], s["n2"], "krx", sm=ev["rc"] if name == "m" else None)
     assert c, name
     return ev, c, r
 
@@ -576,7 +580,9 @@ def test_n1_the_people_first_order_keeps_rc_and_dup_in_the_thirty():
     held += [["000001", "2020-01-02", 1.5, "rc"], ["000002", "2020-01-03", 1.5, "dup"], ["084010", "2026-01-05", 1.6616554, "tau"]]
     kept = F._kr_people_first(held, held)
     assert len(kept) == F.KR_SPLIT_KEEP and {x[3] for x in kept[:3]} == {"tau", "rc", "dup"}
-    assert set(F.KR_BONUS_HELD_WHY) == {"off", "tau", "frac", "rc", "dup"} and F.KR_BONUS_PEOPLE == ("tau", "rc", "dup")
+    # 2026-12-14 (#243 리뷰 S3 · 12c): 'sdiv' (실린 주식배당의 배당락 ~ 상장 사이라 싣지 않음 · 사람이 볼 것) 가 더해졌어요 — 싣지 않는 까닭이 하나 늘었을 뿐
+    # (받는 것은 그대로 · tests/test_kr_sdiv.py 가 그 길을 봐요)
+    assert set(F.KR_BONUS_HELD_WHY) == {"off", "tau", "frac", "rc", "dup", "sdiv"} and F.KR_BONUS_PEOPLE == ("tau", "rc", "dup", "sdiv")
 
 
 def test_n3_a_bonus_row_on_a_split_rows_day_never_replaces_the_split_receipt(monkeypatch):

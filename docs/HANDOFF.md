@@ -5,20 +5,756 @@ This document carries everything decided in ~3 months of building 뱁새 in clau
 
 ---
 
-## 0. Current state and next steps (updated 2026-12-13 KST — read this first)
+## 0. Current state and next steps (updated 2026-12-21 KST — read this first)
 
-**US 성장 list: its minimum size is on, with Jack's line (branch `claude/us-growth-min`, 2026-12-13; screen + its tests + docs, no
-pipeline or gate change; HELD until the US quarterly revenue fetch is fixed and has filled `qrev` on a real publish):** Jack's answer Q1
-of 12-13: "yes. Use \"분기 매출 25억원 이상\" word for word." `src/v2/ranks.js` `US_MIN_GROWTH_ON = true` and `src/copy/v2.js`
-`rank.p.floorGrowthUs` = "분기 매출 25억원 이상" (row moved from the pending doc to `docs/tasks/v18.3-approved-in-chat.md`). On 종목 순위 ·
-기준별 · 성장 under 미국, a company whose latest quarter's revenue (data.json `qrev`, dollars) × the day's rate (`fx`) is under 25억원,
-or unknown (no dollar figure), leaves the list, and the line ends "· 분기 매출 25억원 이상)예요."; until every US size is fetched
-(`usSize.pending` 0) the list and line are as before (`ranks.usMinState`). **Why held:** the live data lost `qrev`: 719 US companies on
-the 12-07 publish, 424 on 12-08, 127 on 12-09, 4 on 12-11 (`usSize.why.qrev` noRow 724; `qeq` stays 728). Each run refreshes about 300
-cached companies and Yahoo's answer has no quarterly TotalRevenue since about 12-08. Switched on today the list would drop from 749 to 3.
-On the 12-07 data (qrev full) it goes 747 → 700 (46 no dollar revenue, mostly other-currency filers; 1 under 25억원, CGON), top 10
-unchanged. **Next:** the qrev fix (branch `claude/us-qrev-fix`), then merge this once a real publish shows `qrev` filled again (gate row
-"미국 회사 크기 (qrev · qeq · 경고만)").
+**Jack's answers of 12-15 (design chat, relayed by Jack; every Korean line in it approved verbatim):** yes as recommended to 1 (#224's
+removal test edits: only that stock's tests, each named under 안전 규칙 변경), 3 (#235), 6 (156100 2020 off the left-out list), 9 (say-why
+a–k), 11, 14 (#254) and 15 (c: a line per tile only). With a condition or a line: 2 (split checks stay at 50 calls a run: at 75 a broken
+DART reader would stop nearly every publish (23 of 23 simulated runs) instead of 8 of 37, so 75 itself makes a stop likelier; #239 closed),
+5 (new left-out line), 7 (#244: three skips with lines), 10 (#249: if the 배당 tab's old line only becomes less precise, the follow-up merges
+before Wed 12-16 21:00 KST), 17, 18c and 19 (negative-equity PBR line), 20 (주식배당: whole shares only, two lines; switch on once built).
+Facts or wording first: 4 (나노 2018), 12 (ETF risk line: take the wrong line off now; answered 12-16 evening with two lines, shipped in #264), 13, 16 (#255: before → after to Jack), 18a/b.
+v17.6 3c (lock `main`) waits for Jack's clicks: the session's GitHub access refused to create the ruleset (2026-12-15).
+
+**US 성장 list: its minimum size is on, with Jack's line (branch `claude/us-growth-min`, #236, 2026-12-21; screen + its tests + docs, no pipeline or gate change; live once merged and deployed):** Jack's answer Q1 of 12-13: "yes. Use \"분기 매출 25억원 이상\" word for word." `src/v2/ranks.js` `US_MIN_GROWTH_ON = true` and `src/copy/v2.js` `rank.p.floorGrowthUs` = "분기 매출 25억원 이상" (row moved from the pending doc to `docs/tasks/v18.3-approved-in-chat.md`). On 종목 순위 · 기준별 · 성장 under 미국, a company whose latest quarter's revenue (data.json `qrev`, dollars) × the day's rate (`fx`) is under 25억원, or unknown (no dollar figure), leaves the list, and the line ends "· 분기 매출 25억원 이상)예요."; until every US size is fetched (`usSize.pending` 0) the list and line are as before (`ranks.usMinState`). Held from 12-13 because the live data had lost `qrev` (4 of 768 on the 12-12 publish); after #235 the publishes of pxDate 12-17 and 12-18 carry it for 724 of 729 dollar filers (`usSize.qrevSrc` OperatingRevenue 724, `lost` 0; gate row "미국 회사 크기 (qrev · qeq · 경고만)" PASS without a warning). On the 12-18 data, through 2.0's own load and list code: 751 → 706 companies. 43 leave with no dollar revenue figure (38 other-currency filers such as TSM, ASML, NVO, SAP and SONY; BHP, DEO, RIO and WSE with no quarterly line; HSBC with an old quarter) and 2 under 25억원 (CGON 21.5억원, DNTH 16.2억원); in the top 10 DNTH (#8) leaves and ASTS comes in at #10. Against 12-07's data (747 → 700): FORM and POWL now have a dollar figure (OperatingRevenue) and stay, AUGO is no longer in the data, DNTH is new; FISV (#271) is in the list, unaffected. Today's `qrev` is Yahoo's OperatingRevenue for every company (TotalRevenue is still missing): 88 of 704 same-quarter values differ from 12-07's TotalRevenue by more than 0.5% (MAR, HLT, V …; among kept companies at most about 2×, MRNA), but the kept companies under 300억원 (AUR 40.1억원, QNT 121.1억원) and CGON have the same figure under both and the 10 kept with no 12-07 figure are all above 1,400억원, so the line is true of every company shown. **Watch:** if Yahoo drops the quarterly revenue line again, every refreshed company becomes `noRevenue` and leaves this list: the gate row above and `usSize.lost` say so (RUNBOOK, US minimum sizes; to switch it off, `US_MIN_GROWTH_ON = false` with the matching checks). **Next:** after the deploy, on the live site 종목 순위 › 기준별 › 성장 › 미국: the line ends "· 분기 매출 25억원 이상)예요." and about 706 companies; then the queue below as it stands.
+
+**The new shares of a 무상증자 or 주식배당 come from what a brokerage account holds that day (branch `claude/v2-count-residue`, 2026-12-18, #282; #281 review, a wrong share count on `main`; `src/v2/sdiv.js` (`sdivAdds`' S now from new `holdingOn`; new `unitsBefore`; held.js's rounding moved here unchanged as `countUnits`), `src/v2/held.js` (uses it), `src/v2/lots.js` (`heldOn` reads `unitsBefore`: held = at least half a unit), `src/v2/reccompact.js` (comment), new `tests/test_v2_count_residue.py` (9 tests), `tests/test_v2_record_subunit.py` edited (PR 안전 규칙 변경); no change to records, storage, data, the pipeline or the gate; no new or changed wording; live once merged and deployed):** `sdivAdds` took floor(S × x) of S = the plain sum of the records before the day. After a sale of everything following a 병합 whose factor × 10,000 isn't whole (1:3, 1:6, 1:7 …), 팔았어요's sell-all quantity is rounded up to a whole unit, so the plain sum of a later buy-back is a part of a unit short: 025620 (1:3 2016-05-23, ×1.2 2021-08-02), 2 bought 2016-03-02, 0.6667 sold 2018-03-02, 5 bought 2019-03-04 → S 4.9999667 → 0 new shares where a brokerage credits 1 (and the sheet said a part was paid in cash). Now S is what a brokerage account holds just before the day, on that day's share basis, walked record by record with the split ratios as exact fractions: a position ends at a sale after which the share count (today's basis, records dated before the day) is exactly 0; a typed sale leaves the nearest whole number of 1/L shares (L: the split denominators since the position began) when within half a unit, else what was typed; under half a unit S is 0. n, the part sentence, the 기록 sheet's "held" (`heldOn`) and the compact form read this one number, so #281 (`lots.partOn`) is no longer needed. S is not the screen's count before the day (it differs by a few units on ~0.2% of event days, never changing n against the references): the PR's first version used the count's own units and dropped a whole share on plain holdings (10 shares through a 1:3 are 3.3333 units-wise, × 0.3 gave 0; review round 1 blocker). Numbers (the reviewer's round 2, an independent exact reference, 56,184 random portfolios, main- and branch-made): `main` short on 119 event days and over on 8; this branch short on 7, all one contrived shape (a typed sale leaving a 0.0001–0.0003-share sliver that a later 병합 closes on today's count, then a ratio like 0.3333333), where it gives what the share count shows; none on the 12-17 data; fewer than `main` on 15 days (8 where `main` over-counts, plus those 7). 12-17 data: 4,700 plain holdings (445 stocks) identical; sold-out-and-bought-back holdings on every stock with a split before a whole-share event: only 025620 and 025560 change (with 팔았어요's quantity 21 025620 holdings gain the missing share, e.g. 0.25 → 0.3주 today, 평균 단가 follows, and 21 lose an untrue part sentence; with typed quantities 58 gain a share, 42 on 025620 and 16 on 025560 (1:50 감자 then ×6: a typed 0.1401 sold all 0.14 shares, `main` gave 24 new shares, 25 is right), and 42 lose an untrue part sentence). #281's E1 (a typed 3.3334 sale of 10/3 shares) now reads as sold out: no 2021 line, and 2023's 5 new shares have no part sentence. **Stored records saved on `main` after such a day (rare, for the lead/Jack to judge):** a later "sell everything" recorded with `main`'s short count now leaves the missing share visible (025620: 0.05주; up to 0.3125주 after a typed over-sale on 025560); in random portfolios a part-share sale that only `main`'s short count allowed can make further sales of that stock refused (6 of 43,936 stored), and in 2 of 12,437 heavy 주식배당 portfolios the store's check would set the portfolio aside; separately, where `main` over-counted (a typed sale through a 1:3, then a ratio like 0.3333333) a later sell-all of `main`'s count is set aside on the branch (1 of 7,703 in one reviewer run; `main` over-counts on 0 holdings of the 12-17 data). On real data only 025620 has the 팔았어요 shape (025560 only a typed over-sale), neither has a 주식배당, and the branch opens every such 025620 record set that `main`'s own store accepts. A per-stock "keep the old S" exception is possible; not built. **Next:** after the merge, nothing to watch on the live site's own data.
+
+**"Held" on the 기록 sheet = what the share count holds (branch `claude/v2-held-half`, 2026-12-18, #280; #279 review S1's follow-up, the known gap below; `src/v2/lots.js` (new `heldOn`; `sdivsFor` · `heldBeforeFor` · `bonusEvents`' part and held), `src/v2/reccompact.js` (`compactWhy`'s part, history and unheld checks; a comment on its own `bonusUnheldFor` call, review nit), new `tests/test_v2_record_subunit.py` (10 tests); display only: no change to how shares are counted, to records, storage, data, the pipeline or the gate; no new or changed wording; live once merged and deployed):** the sheet decided "held shares just before a 무상증자 or 주식배당 day" as S > 1e-9 shares, S being the exact sum of the records on that day's share basis. After selling everything following a 병합 whose factor × 10,000 isn't whole (1:3, 1:6, 1:7 …), S can keep a leftover under one 1/10,000-share unit (025620: 10 bought 2016-03-02, 1:3 병합 2016-05-23, 3.3333 sold 2018-03-02 with 팔았어요's sell-all quantity: 0.0000333 left) that the count shows as 0; the sheet still listed 「2021년 8월 2일 전에 갖고 있던 주식은 무상증자로 1주당 0.2주를 더 받았어요. …」 (a 주식배당 there listed too, and the compact form could show a "+0주" row). Now `lots.heldOn(recs, t)(D)` asks the share count: the whole units held.js `unitEvents` gives the record set's events dated before D (today's share basis, rounded position by position, the units `heldUnits` adds up for the count shown) add up to at least one unit, or the count added whole new shares on D. Used in all five places the sheet decides held or part. Exception: an undated 가진 종목 넣기 row counts from the portfolio's creation day (as `sdivAdds` reads it), so in a portfolio made on or after an event day it was not held before that day (both fuzz harnesses leave such portfolios out). On a held day, whether a part below one share was left out still comes from `sdivAdds`' exact sum, as on `main`; review round 2 found a rare case where that disagrees with the count (several lots before an uneven 병합, then a typed sale 0.0001 above the shown count: count 0.0001주, 0 added, no part sentence). Its fix is its own PR (branch `claude/v2-part-on`). A first version (S × UNIT ≥ 0.5 on the event day's basis) failed review: a split after the day can make the count hold a unit that rule calls none (a later 2:1 after a hand-typed 3.3333 sale: 0.0001주 shown, line dropped), and a 병합 after it the other way round (025620's own 1:20 on 2022-12-19 with 3.3324–3.3332 typed: count 0, line shown; also on `main`). Counts did not change (the count reads none of these lines): a fuzz harness bundling the code before #279, `main` (#279), the first version and this branch side by side over 30,000 random portfolios (16,643 the app accepts; later 2:1 · 5:1 · 1:2 · 1:3 · 1:20, hand-typed and sell-all sales, history entries) found the count, every day's count and the whole-share events identical on all four; checked against the count itself (held.js `heldUnits` on the day before), every 주식배당 and 무상증자 line, part sentence and compact row on this branch matches, 0 mismatches. Side effect, stated in the PR: a history entry whose count is 0 no longer blocks the compact form (`history`) or turns a line into rec.bonusPart, and a 주식배당 day with count 0 drops out of the rows like any 주식배당 day with no shares. On the 12-18 data (pxDate 12-17) only 025620 has such a 병합 followed by a 무상증자: 5 of 9 sold-out holdings tried lose exactly that one line (the other 4 leave a negative leftover, already hidden by #279); with typed quantities and a later split or 병합 added, every line matches the count; #279's own sweep shape (748 holdings the app accepts, 437 stocks) is unchanged. **Next:** after the merge, nothing to watch on the live site's own data (only a 기록 sheet of a stock sold out after an uneven 병합 changes).
+
+**No 무상증자 line on the 기록 sheet for a day the records held no shares (branch `claude/v2-rec-unheld`, 2026-12-18, #279; #276 review S1's follow-up, already reported to Jack as a fix with no new wording; `src/v2/lots.js` (heldBeforeFor · bonusFor · bonusUnheldFor), `src/v2/reccompact.js`, `src/v2/records.jsx`, new `tests/test_v2_record_unheld.py`, smoke_v2 `scene_rec_unheld` (390, 320); display only: no change to how shares are counted, to records, storage, data, the pipeline or the gate; no new or changed wording; live once merged and deployed):** a holding whose every share was sold before a 무상증자 (bought back later, or not) still listed 「{date} 무상증자로 1주당 {x}주를 더 받았어요. …」 (or rec.bonusPart) for that day, though none of its new shares came to these records (the count already added 0). `bonusFor` now lists a 무상증자 only where the portfolio's own records, or a history entry still in the portfolio that day, held more than 0 shares just before the 권리락 day: `heldBeforeFor`, which reads each record set exactly as sdiv.js `sdivAdds` reads the S it takes floor(S × x) of (same records, order and sums), the rule `sdivsFor` already had for 주식배당. records.jsx applies the same rule to a 무상증자 still read × r (#269's exception, rec.bonus through splitLine). 분할 and 병합 lines stay wherever a record is dated before them: they say what happened to the company's shares and how earlier records are read, true with no shares held. The compact form is unchanged: compactWhy still reads the left-out days (`bonusUnheldFor`) and falls back to the full lines (`unheld`), now without the untrue line. Two test helpers that copy the sheet (test_v2_record_compact `full` · `splitLines`, test_kr_bonus_whole `lines`) apply the × r rule too, and one #276 assertion that pinned the untrue line now expects it gone (PR 안전 규칙 변경). On the 12-18 publish (pxDate 12-17): for each of the 380 Korean stocks with a 무상증자 receipt and each of its 무상증자 days (499 cases), 100 shares bought before its first event, all sold 5 days before that day and 10 bought back 5 days after: on `main` that day's line shows in all 499; on the branch it is gone in all 499 and nothing else changes (share count, 평균 단가, compact form and every other line equal); 264 of those holdings then show no event line at all. **Known gap (review S1, not new: `main` has it too):** "held" means more than 1e-9 shares, the same threshold `sdivsFor`, `bonusEvents`' part and `compactWhy` use. A leftover below one storage unit can stay after selling everything following a 병합 whose factor × 10,000 isn't whole (1/3, 1/6, 1/7 …): 025620 (1:3 병합 2016-05-23), 10 shares bought 2016-03-02, 3.3333 sold 2018-03-02 (팔았어요's sell-all quantity), 5 bought 2022-03-02 → the count holds 0 before the 2021-08-02 ×1.2 무상증자, but S is about 0.0000333 shares, so the sheet still shows that day's line with the part-share sentence (a 주식배당 there would list too, with 0 added). The sheet and the count agree on sdivAdds' S, not on the whole shares shown. Follow-up: "held" = at least half a storage unit, applied the same way in all four places (the counts can't change: floor(S × x) is 0 there). Done in #280 above, with "held" read from the share count itself (half a unit on the event day's basis failed that PR's review when a split or 병합 comes after the day). **Option for Jack (not built):** with the untrue rows gone, the compact form could be built from the held rows when two or more remain, as it already is for 주식배당 days with no shares (since #276: 셀트리온 sold out 2019-01-10 and bought back 2021 reads 「주식배당과 무상증자로 16주가 늘었어요.」, 2019 and 2020 not listed). **Next:** after the merge, nothing to watch on the live site's own data (only a 기록 sheet of a sold-out stock changes).
+
+**Test cleanup fix (branch `claude/test-bundle-pop`, 2026-12-18, #277; test-only):** `tests/test_kr_split_old_holdings.py`'s module cleanup pops `_B["p"]` as it deletes the esbuild bundle, so a later borrower (`tests/test_kr_split_nofile_keep.py` (i)) re-bundles instead of reading a deleted folder. Order old_holdings → nofile_keep failed before (1 failed, 32 passed) and passes now (33 passed). No expectation changed.
+
+**Compact 기록 sheet for two or more 주식배당 / 무상증자 lines (branch `claude/v2-record-compact`, 2026-12-17, #276; Jack's 12-17 answers, design chat item 1, his yes: it changes what the sheet shows; new `src/v2/reccompact.js` (compactWhy · compactFor · compactText), `src/v2/records.jsx`, `src/copy/v2.js` `rec.compactBoth` · `compactSdiv` · `compactBonus` · `compactRowSdiv` · `compactRowBonus` · `compactCash`, new `tests/test_v2_record_compact.py`, smoke_v2 `scene_rec_compact` (390 light and dark, 320); display only: no change to how shares are counted, to records, storage, data, the pipeline or the gate; live once merged and deployed):** when the 기록 sheet lists two or more 주식배당 or 무상증자 lines for a stock, they become one line on top (「주식배당과 무상증자로 {k}주가 늘었어요.」, or 「주식배당으로 …」 / 「무상증자로 …」 when only one kind applies), one short row per event (「{date} · 주식배당 · 1주당 {x}주 · +{n}주」, 무상증자 the same way) and 「1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요.」 once, only where some event's part below one share was left out for these records. The events are exactly the ones the sheet listed before (lots.js `sdivsFor` · `bonusFor`); a row's +n is that event's whole new shares for the portfolio's own records from sdiv.js `sdivAdds` (the count's own reader); {k} is the rows' sum and is checked against what held.js `unitEvents` added (else full lines). One event keeps today's full line. Today's full lines also stay, with the reason in the console, where the compact form would not be true: a 무상증자 still read × r (#269's exception), a history entry that held shares on one of the days, a 분할 or 병합 after the first event (the rows' shares would be on an older share basis), or no whole share added at all ({k} = 0, e.g. 서린바이오 10주: ten lines, 0 new shares). A 주식배당 taken back by an "out" row follows today's sheet (taken out: no row and not counted; kept because a sale rests on it: a row and counted). 셀트리온 100주 bought 2016-03-02 reads 「주식배당과 무상증자로 33주가 늘었어요.」, nine rows (+5 +2 +2 +5 +2 +2 +4 +6 +5) and the cash line once (133주, unchanged). On the 12-17 publish (pxDate 12-16, no 주식배당 rows yet) 64 Korean stocks have two or more 무상증자 rows; a holding of 100 shares bought before the first of them gets the compact form on 62 (보령 and 아이퀘스트 keep full lines: a split or 병합 after the first event); with #263's first rows simulated, 128 stocks, 119 compact, 9 full (split after). **Next:** after the merge, open a 셀트리온 holding from before 2016-12-28 on the live site once the 주식배당 rows have published (133주 and the compact sheet).
+
+**Wider owners' profit check (branch `claude/kr-nio-wider`, 2026-12-17, #274; `fetch_data.py` nio_nomin · nio_check_wide · nio_now_nomin · nio_wide_suspect · needs_nio_wide · nio_wide_backlog · nio_wide_targets, re-read tag `nio3`, a reason `nomin` and the record `nioChk.wide` in `nio_guard`, `nio_minority` pl0, `nio_known` wide.held; warning-only text in the 「지배주주 순이익 검사」 gate row; `data/nio_known_wrong.csv` kept its 22 rows until the first live publish, then #278 took off the 18 the check catches (4 stay); new `tests/test_nio_wide.py` + fixture `dart_nio_wide_samples.json`; no app or wording change; live from the first DART-on publish after the merge):** Jack's answers of 12-16 evening (item 1 of "The four problems") and 12-17 midday (answer 3: merge by Tue 12-22; a filing whose minority profit is 0 gets E1, not the blank). #262's sum check runs only where a filing has a minority profit line. Now, in every year where the same 사업보고서 shows no minority at all (no minority line in the income or comprehensive income statements, or one that reads 0 or is blank that year; no minority on the balance sheet at that year end and the year before (for the year two back, whose balance sheet the filing doesn't show: that year's minority profit line where it can be read, otherwise no minority on the balance sheet the filing does show, review S3); read from the 3-year evidence `nioEv`, never from cached values alone, because a minority that left mid-year leaves a year-end 0: SFA반도체), the owners' profit must equal the whole company's profit within 0.1억 (a hybrid payout taken off the owners' line still adds up; a hybrid whose side is unknown is skipped and counted) — consolidated and separate statements alike (separate ones are named, never blanked, as in #262). A failed year takes #262's path: this year E1 where the minority part is under 2% (`nio_minority`), else PER·EPS·ROE blank; an older year that year only (E2). `nio_minority`: in a this-year figure the wider check caught (reason `nomin`; review B1: not one only #262's rules or the list caught), where a filing has no comprehensive-income minority line but its minority profit line reads 0.0 this year, the minority part is small (`pl0`, E1: 삼익제약, 티케이지애강, 쿼드메디슨); a blank or missing line is unchanged (still blank: 오디텍, 엔케이젠바이오텍코리아, and now 아진전자부품, 큐리오시스). Statements saved without the evidence that look suspicious on cached values are read again once (`nio3`, inside `DART_REDO_PER_RUN`; about 80 on the first run). Caps: a company counts toward #262's 25-company cap exactly as before (years only this check caught are left out), and companies with a year only this check caught have their own cap (`NIO_WIDE_MAX` 25): above it those years are not blanked (#262's and the list's still are), named with '!!' and a gate warning, and kept out of the next run's 'already caught' set (`wide.held`) so a fault stays capped. Every run logs one line with counts per path (years seen, caught, consolidated/separate, this year/older, caught only by this check, new companies, hybrids skipped, E1 by the zero rule), and a '!!' line naming suspicious companies it could not see for lack of evidence (also a gate warning). Hand list: the 18 known-wrong rows (#268) the check now catches stayed on `data/nio_known_wrong.csv` until the first live publish showed each of them caught by the check itself (`self`), so a failed DART re-read on the first run couldn't put a wrong figure back on screen. That publish (12-18, update run 50164129738, data e9a14e59, pxDate 12-17) showed all 18 as `self`, with the same years blanked and the same lines as the list gave (this year: E1 on 에너토크 and 재영솔루텍, the blank on 오디텍 and 엔케이젠바이오텍코리아; 14 older years), so #278 (2026-12-18, branch `claude/nio-hand-trim`) took them off the list; an offline replay of the step on that day's data gives the same blanked years and lines with and without them. 4 rows stay for good (모두투어 2023–2025 and 알체라 2023: minority shareholders, so the wider check never sees them and only #262's sum check can catch them once their evidence is read; on 12-18 it caught 모두투어's three from the evidence the list's `nio2` re-read fetched, and only the list blanked 알체라 2023). Replay on the 12-17 data (219 statements, 100 DART calls in the session): 21 more figures blanked in 13 companies, none un-blanked; this-year E1 on 6 more pages (삼익제약, 티케이지애강, 이노메트리, 에이치엠넥스, 파로스아이바이오, 쿼드메디슨), blank on 2 (아진전자부품 1.4%, 큐리오시스 1.3%: no minority line this year, as 오디텍), older years only on 5 (남광토건, 상지건설, 앱코, 오리엔트정공, 쓰리빌리언). **Next:** after the first DART-on publish, read the log's 「더 넓은 지배주주 순이익 검사」 line (expect about 40 years caught, 7 new companies, 0 unseen), the hand list line (22 rows, 21 self) and the re-read line (its 'left' count is the whole cache's and never reaches 0), and open 302430, 014950 and 009320. The 12-18 publish's log read 40 years caught, 7 new companies, 0 unseen, and the hand list 22 rows, 21 `self`; the 18 rows came off the list in #278. **Next (#278):** after the first DART-on publish with it, the hand line must read 「목록 4줄 → 비움 4건 (E1 1 · 비움 0 · E2 3) · 그중 검사가 스스로 잡은 줄 3」 (or 4 `self`), and 「지배주주 순이익을 비운 회사」 must still name the same 26 companies and 51 years as 12-18 (plus any new filings), with the wide record's `noEv` 0 and no cap; if any of the 18 years comes back on screen, revert #278. Known trade-off: a run whose cap trips, or that restores a cache from before 12-18 and whose own re-read also fails, shows those years for that run, with a gate warning.
+
+**US 실적 tab says when Yahoo sent no ROE or 영업이익률 (branch `claude/us-ynone-saywhy`, 2026-12-17, #275; Jack's 12-17 answers, question 6; `fetch_data.apply_us_info` · `us_yno_line` · UNITS, `src/v2/company.js` usYahooNoOf, `src/v2/cotabs.jsx` EarnTab, `src/copy/v2.js` `co.earn.usNo`, new `tests/test_us_yahoo_blank.py`, smoke_v2 `scene_us_yno`; no gate change; live from the first publish after the merge):** `apply_us_info` writes data.json `yNo` = the fields among ROE · 영업이익률 · 차입금 비율 (US_YNO_FIELDS) Yahoo sent no value for (missing, null or not a number), never one it dropped as out of range or `us_info_cuts` blanked, company shares only, cleared every time; the run logs "· 야후가 값을 보내지 않은 칸 (data.json yNo): ROE n · 영업이익률 n · 차입금 비율 n". The 2.0 US 실적 tab shows Jack's 「{names} 자료를 받지 못해 비워 두었어요.」 once under its figures (in their place when neither is left), names in the order ROE · 영업이익률 joined by "·", for a figure blank there and listed in yNo; never with `fcur`, never a ROE with `qeq` below 0. With the marks the run would write (Yahoo details of 12-17 for the 73 companies with a blank ROE or 영업이익률): ROE on 12 pages (ARGX, ARXS, BA, BSP, BUD, CBRS, FERG, INIO, MTD, QNT, SPCX, SUPN), ROE·영업이익률 on FISV. Still without a line (for Jack): ROE dropped as out of range (KOD, NTNX, CLX, HPQ, MIRM), 영업이익률 cut or dropped (20: ERAS, ERIC, IMVT, KOD, KSPI, ORKA, PCVX, PRAX, SMMT, SYRE, VFS · ABVX, AUR, CGON, CYTK, DNTH, MSTR, QNT, ROIV, RVMD), ROE with equity below 0 (38), VFS (statements in VND). Jack's "부채비율 too": the US 실적 tab shows no 차입금 비율 (US debt is labelled 차입금 비율, never 부채비율), so the line is never named there. The US debt figure does show, and goes blank with no line, in three other places: 포트폴리오 만들기's 후보 receipts (the 「차입금 비율 (차입금 ÷ 자기자본)」 row is left out; so is the US ROE row), the company page's 8-card sheet (재무 안정 and 수익성 rows read "–" with only the general dash line) and 종목 순위 재무 안정 (the company is left out of the list); 92 of 768 US companies had no debt figure on the 12-16 publish. A follow-up for Jack (app-only: the daily run already lists `debt` in yNo). **Next:** after the first publish, the log line and `yNo` on those 13 (plus ROE-less companies with equity below 0, which the app leaves out), then BA → 실적 (ROE line under 영업이익률) and FISV → 실적 (ROE·영업이익률 line alone).
+
+**US companies whose own fine 업종 is under 5 say why (branch `claude/us-subgroup-small`, 2026-12-17, #273; Jack's 12-17 answers, design chat item 2; pipeline `fetch_data.assign_industries` · `ind_fine_lines` + `src/v2` (company.js `fineGroupOf` · `roePbrMapFine`, company.jsx Fit, cotabs.jsx ValueTab · Scatter) + `src/copy/v2.js` (`co.fit.indFine`, `co.map.fine`, `co.value.fine`) + new `tests/test_us_fine_groups.py` + smoke_v2 `scene_us_fine_group` (390 light and dark, 320); no gate change; live from the first publish after the merge):** #266 left APP · OMC · TTD (미디어·광고 3, beside 엔터·콘텐츠), NTES · TTWO (게임 2, beside 소프트웨어 · IT 서비스 · 인터넷) and DOW (화학 1, beside 정밀화학·소재) without a mark (review B1: their family has more than 5, so #266's lines would be false). `assign_industries` now writes data.json `indFine` = the company's own fine group (the group the table first gave it, before merging up) on each such US company (`held`: its wider group was dropped while a group under it was kept), only when fewer than 5 US companies have that fine group and that group is a lowest-level one (no kept group under it, review N1: a company whose own group is the umbrella over a kept group, e.g. BHP · RIO under 철강·금속 if 비철금속 ever reached 5 on its own, gets no mark and stays on #266's held log line); US only (the lines say 미국 회사), never with `indSmall`, never on a company with a group, an ETF or a fund; cleared on every run, so a company whose fine group reaches 5 (and gets a group) loses it. The run logs "· 세부 업종이 5곳이 안 되는 미국 회사: n (…)" right after #266's lines. 2.0 reads the mark through `fineGroupOf` (only where the data agrees: no US listing has that group as its own, fewer than 5 listings carry it; otherwise no line and one console warning) and shows Jack's three lines: 8-card sheet in the switch's place, 가치 자세히 map card with its title (when the company has its own ROE and a PBR above 0), 가치 tab under 「업종과 비교할 자료가 부족해요」. Offline replay of the step on the 12-16 publish: `indFine` on exactly the six (media 3, game 2, chem 1); no `ind` or `indSmall` change against `main`'s code; all six have their own ROE and PBR, so each page gains all three lines (checked at 390 px, light and dark, on that data with the marks added). Not CRH · MLM · VMC (`indSmall`: #266's lines), FISV (in IT 서비스 since #271: no mark on the replay with #271) or any company in a group. Known gaps, unchanged (questions for Jack): CRH · MLM · VMC's 가치 tab shows 「업종과 비교할 자료가 부족해요」 with no reason under it (Jack's new 가치 line is for the six), and the 요약 tab's 가치 tile of the six still reads 「업종 비교 자료가 부족해요」 with no reason (Jack gave lines for three places only; review N2). **Next:** after the merge, the first publish's log line (6: APP·OMC·TTD · NTES·TTWO · DOW) and data.json `indFine` on those six only, then on the live site APP (기준 카드 8개 모두 보기 → the line; 가치 → the line under the headline; 가치 자세히 → the map card's line), CRH (#266's lines, none of these) and AAPL (switch and map as before).
+
+**배당성향 line where the owners' profit check blanked the profit (branch `claude/v2-saywhy-1217`, 2026-12-17, #272; `src/v2/company.js` payoutNioOf, `src/v2/cotabs.jsx` DivTab, `src/copy/v2.js` `co.div.payoutNio`, new `tests/test_v2_payout_nio.py`, smoke_v2 `scene_payout_nio`; app only, no data, gate or pipeline change; live once merged and deployed):** Jack's 12-17 answers, design chat item 3 (오디텍): a Korean company that paid a cash dividend this report year (corp.json `cash3[0]` > 0) and whose this-year 지배주주 순이익 the owners' profit check blanked with PER · EPS · ROE (repair.js `nioNa`: #262, or #268's known-wrong list through the same path) had its 배당성향 card disappear with no line (#262 review S1 keeps the whole company's profit out of the owners' place). Now the 배당 tab shows 「공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 배당성향을 비워 두었어요.」 once in the card's place, after 100만원어치. Not for a company that pays nothing (엔케이젠바이오텍코리아), an E1 company (card kept on the whole profit), an older-year blank (E2), a page with its own line (no statements, 우선주, statements not in won, the unit check), a US company or a file before exact data. The 12-16 publish has no blanked company (0 pages); from the first DART-on publish after #268, 오디텍 080520 (its card read 78% on the wrong 13.2억 before). `tests/test_nio_guard_app.py`: one docstring updated (comment only). **Next:** after that publish, open 080520 → 배당 (the line, no 배당성향 card) and 005930 → 배당 (card as before).
+
+**FISV's empty Yahoo record filled from Yahoo data the run already reads (branch `claude/us-fisv-fill`, 2026-12-17, #271; `fetch_data.py` us_sp500_home · us_prev_fcur · us_sp500_usd · us_size_pick_prev (size cache `qrevY`) · us_g3_quarters · us_div_none · us_fill_step · us_fill_safe, `us_no_dividend_12m(div_none=)`, data.json `usFill`; `data/industry_overrides.csv` FISV → it_service; new `tests/test_us_fisv_fill.py`; no app, gate or wording change; live from the first publish after the merge, growth from the second):** Yahoo's company record for Fiserv has had no industry, statement currency, ROE, margin, revenue growth, debt or yield since 10-31; it was the only US company in `usFcurUnknown`, the size step skipped it and its 실적 and 배당 tiles read 「자료가 없어요」 with no reason. (1) Industry by hand: IT 서비스 (Yahoo's search listing: Information Technology Services, as FIS and JKHY). (2) An S&P 500 member Yahoo gives no statement currency is counted as dollar statements by the foreign-company check's own S&P 500 rule (S&P 500 = 10-K filer, minus the 21 hand-listed foreign companies; only on a day the S&P 500 list is trusted and the previous publish was read; never for a company the previous publish had with non-dollar statements (`fcur`), so the gate row 「어제 재무제표 통화가 있던 미국 종목이 오늘 통화 없음」 fails exactly as before, review B1), logged "야후가 재무제표 통화(financialCurrency)를 주지 않았지만 S&P 500 회사라 달러 재무제표로 본 회사 n곳"; it leaves `usFcurUnknown` (the gate's warning row passes) and the size step fetches its qrev · qeq. (3) Revenue growth only when Yahoo's record has neither `revenueGrowth` nor any financials (a company with financials but no growth is Yahoo's own call: AGNC's negative quarterly revenue would give −259%), from the size cache's latest quarter and the same row's quarter a year earlier (350–380 days), both above 0 (review S1), only while that quarter is confirmed as the latest reported one (Yahoo's `mostRecentQuarter` within 7 days, or, without it, a quarter end at most 90 days before the US price date); checked against 21 companies Yahoo gives growth for: within 0.05 points for the 13 where the conditions hold, up to 3.2 points where they don't (a table one quarter behind; banks and REITs whose quarterly row is not total revenue). FISV: −1.3% (Q3 2026 5,196M ÷ Q3 2025 5,263M, equal to its 10-Q). (4) 0% yield only for the same empty records (no financials at all; review N3: a company with financials but no yield stays blank and is counted in the log), when Yahoo gives no yield, its 12-month dividend is 0 and this run's price download has no dividend in 365 days and no day with a blank dividend value (Jack's 11-13 rule, `us_no_dividend_12m`, whose docstring wrongly said the run downloads no dividend events), and never for a company the previous publish had with non-dollar statements (review round 2 S-A: a 0 there would have turned the same gate row's warning 「통화 정보 · 숫자 없음」 into the failure 「통화 정보 없이 숫자 있음」; it stays blank, `usFill.dyBlank` "fcurY", logged with "!!", so the row behaves exactly as on `main` in both directions). Every fill and every blank is logged with counts and names. Effect on the 12-17 data: FISV 「매출이 비슷해요」 (최근 분기 매출, 1년 전보다 −1.3%), 「배당이 없어요」 (배당수익률 0.0% · 야후 파이낸스 기준), 「업종보다 싼 편이에요」 (PBR 1.19배 · 업종 4.92배); IT 서비스 median 5.55 → 4.92: ACN and SAIC 싼 편 → 비슷, EXLS and WSE (1.254 × the median) 비슷 → 비싼 편; every IT 서비스 company's 8-card 업종 ranks move (JKHY 가치 상위 50% → 하위 54%, CDW 배당 하위 54% → 상위 50%) and 93 of 768 US companies' market-wide 배당 or 성장 ranks move about 1 point (review S2). FISV's growth goes blank around 12-29 (90 days after 09-30) until Yahoo's table carries the December quarter (report expected about 2027-02-10), and blinks the same way every quarter. **Next:** after the merge, the first publish's log lines (S&P 500 rule 1곳 FISV; growth 0곳 with FISV "크기 보관본에 없음"; yield 0 1곳 FISV) and its `usSize.pending` 0 with FISV's qrev · qeq (pending 1 = FISV's first fetch failed, not a cache loss), then the second publish's growth line (1곳 FISV −1.3%), and on the live site FISV's 요약 · 실적 · 가치 · 배당 tabs and ACN's 가치 tile.
+
+**무상증자 counted in whole new shares (Jack's answer 1 of 12-16; branch `claude/kr-bonus-whole`, 2026-12-16, #269; `src/v2` sdiv.js · held.js · lots.js · splitline.js · records.jsx + `src/copy/v2.js` rec.bonusPart + tests + docs; no gate or pipeline change; merges before the 주식배당 switch-on #263; live once merged):** every 무상증자 (a data.json split row that a `bonus` receipt of splitsKr.rows names, same code, day and ratio) now goes through #256's machinery instead of × r: from its 권리락 day a holding gets floor(shares its records held before that day × (r − 1)) new shares, event by event in date order together with the 주식배당 (splits and 병합 keep × r), each record set (a portfolio, or a history entry until its `out` day) on its own, sales between events counted. 셀트리온 100 shares bought in 2016: 104 today (×1.04 gives exactly 4) and 133 once #263 is on (133.12 without this PR); HLB 028300 10 bought in 2022: 10 (10.5 before; 100 → 105, and 109 with #263). Where any record set dropped a part of a share, the 기록 sheet shows Jack's line `rec.bonusPart`; otherwise the existing `rec.bonus` line stays. Storage is unchanged (`deck.splits` keeps {t, date, r}, the marks live only on the view, `VIEW_SPLITS` moved to sdiv.js), so the store's own check still reads the 무상증자 × r, never below the screen's count (it can still lack a part the screen's count has: the 117670 case below). One exception, per record set and stock (review B1/S1): when its own records do not read back with every 무상증자 whole (a sale takes the stock below 0, or a part-share sale on or after its first 무상증자 sells a part the whole count does not have: records saved while 2.0 counted the parts, such as HLB's 10.5 sold, a 0.5 part sold, or 11 of 한미약품's 11.487 sold), that stock's 무상증자 stay × r with the old line (`held.js` bonusKeep; remembered per purchases list, which relies on record lists never being changed in place). A sale made now is checked against the reading the records had before it (`BONUS_KEEP`, records.js checkSale; sellAllUnits), so a sale never switches the reading: a part a later 병합 leaves can be sold (203400 2.4주 → 2), a 금액으로 넣기 holding sells out to 0, and more than the whole count is refused. A 지우기 (checked under the old reading, then read afresh) or a back-dated 샀어요 can switch a stock's reading either way, always with the matching line; both need records that already don't add up (review round 2, S2). **The form runs the store's own check first (review round 2, the 117670 case):** where a 병합 comes before a 무상증자 the screen's whole count can show a part the store's × r count lacks (117670: 10:1 병합 2025-07-09, then 1:1 무상증자 2026-10-21; 15주 read 2.5주, the store 3). records.js checkSale and checkPurchase now build the portfolio exactly as withRecord saves it (`deckWith`) and run the store's `deckProblem` on it (`storeRefusal`): its part-share refusal of that stock becomes why "input" on the quantity (`plan.badInput`, the line a part on a whole holding already gets); the store check itself is unchanged. So selling that 0.5 (or 팔고 빼기's 2.5) dated after the 무상증자 is refused in the form, no longer taken and then failed with `store.unavailable`; dated on the 병합 (or any day before the 무상증자) it saves. withoutRecord already ran the store's check (`rec.delFail`, never the storage line) and is unchanged. Any other store refusal of a new record (e.g. more sold than held where the screen's count says otherwise: no approved line is true there) still ends in `store.unavailable` as before, so 팔았어요, 팔고 빼기 and deletion answer as main's code does on decks without a 무상증자 (tests/test_v2_split_round.py). One change there: a back-dated 샀어요 on a 병합 deck that would leave a part sold after it with no part (15 bought, 1:10 병합, 0.5 sold, then 5 bought before the 병합) was taken and then hit `store.unavailable` on main; it is now refused with `plan.badInput`. Known limit: such a holding cannot record selling its last part after the 무상증자 (only 117670 in the 12-15 data); Jack accepted that on 2026-12-17 (his answers to the 12-17 midday update, Q1: "yes. Merge #269, then #263"; review round 2, S3); he writes a clearer line once he has the one-sentence reason, sent in the 12-17 evening update. Holdings left out for an unconfirmed share count (`nofile`, `hold`, `spNo`) are left out on exactly the same days as on `main` (the 35 stocks with both on the 12-15 data, 1, 7, 10 and 100 shares bought before each 무상증자: 144 cases, live and with #263 simulated). **Rollback:** a plain revert is safe at any time (nothing new is stored); a record set that sold its whole-share count meanwhile would show the part (e.g. 0.5주) again after a revert. This PR builds on #256's `sdiv.js`: a revert of #256 now needs this one reverted first. **Next:** #263 merges `main` and re-runs its checks (셀트리온 then reads 133); Jack's take-back line (answer 3) waits: the published `out` row cannot tell a row taken back because it was wrong from other removals (only free text differs).
+
+**Yahoo's blank S&P 500 close (branch `claude/us-index-blank`, 2026-12-17, #270; `fetch_data.py`, `already_published.py`, one warning-only
+gate row in `validate_data.py`, two new test files, RUNBOOK; no screen, wording or source change; live from the first run after the merge):**
+on 12-16 Yahoo's ^GSPC close for 12-15 was blank for hours; `_yf_close` drops a blank row, so five evening runs set the US date to 12-14 and
+were held (「날짜가 뒤로 가요」), and `already_published.py` (which built its US calendar from ^GSPC days with a close) started them as full runs.
+(1) `fetch_us` now downloads the stocks before it sets the US date, and `us_index_prev`: when ^GSPC has no close for D, the last finished
+US trading day (`us_last_complete_day` judged against `data/market_holidays.csv`, so a real US holiday never triggers it and a day the
+table does not cover is never judged), it reuses the previous publish's D close as the D row only if that publish has D (data.json
+`usPxDate` = D, macro.json `idxHist.SP500` last row and `asOf` = D, both files the same `publishedAt`), Yahoo's last bar is the trading day right before D (blank on D
+alone) and the 5 rows before it all match Yahoo within 1 cent, and at least 98% of the requested US tickers have their own finite D bar (counted before any
+cut). Then the US date stays D, every US stock keeps its D close, `idxHist.SP500` ends on D (the gate's 「지수 이력」 row still checks
+last row = `usPxDate`), the log says 「!! 야후 S&P 500 종가가 비어 있어요 (D) → 직전 발행본의 같은 날 종가 X 를 썼어요 · 그날 봉이 있는
+미국 종목 n / N …」, data.json `usSrc.idx` records it (only on such a day; a normal day's file is unchanged) and the new row 「S&P 500
+종가 출처 (usSrc.idx · 경고만)」 warns (never fails; PASS 「야후」 otherwise). Anything else is exactly as before, with a log line saying
+why. (2) `already_published.py` takes the expected US day from the holiday table, Yahoo only as a cross-check (a Yahoo close on a day the
+table calls a holiday raises the expectation), counts the US side as in when the published `usPxDate` is at least that day and not after the
+last finished weekday, and uses the weekday rule when the table can't be read or the Yahoo calendar is missing (as before). Korea is
+unchanged. Known trade-off: an unscheduled US closure the table doesn't know (e.g. a day of mourning) makes that day's scheduled runs full
+runs that publish nothing (the safe direction). Naver as a second S&P 500 source needs Jack's yes and is not used. **Next:** after the
+merge, the next scheduled runs' check lines (「· 미국 휴장일 표: …」, and on a blank day the note 「야후 ^GSPC 의 마지막 종가는 …」).
+
+**Known-wrong owners' profit figures off the screen by name (branch `claude/owners-known-wrong`, 2026-12-16, #268; new `data/nio_known_wrong.csv`, `fetch_data.py` load_nio_hand · nio_hand_mark · nio_hand_report + a hand reason in `nio_guard` + re-read tag `nio2`, a warning-only addition to the 「지배주주 순이익 검사」 gate row, new `tests/test_nio_hand.py`; no app or wording change; live from the first DART-on publish after the merge):** Jack's answer A1 of 12-16 ("A warning in the log is not enough for figures we know are wrong … take the known-wrong figures that #262 won't catch off the screen by name, with those same lines"). The 12-16 sweep confirmed 32 wrong owners' profit company-years in 19 companies; #262 catches 8. 22 of the other 24 (13 companies) are rows in the list (디지캡's 2 are left out: it is on separate statements, which #262 never blanks, 2.0 already shows its whole profit, and listing them only added a daily gate warning; review S3), each with the code, name, year, field (`nio3`), the published value, the right value from the same filing (blank for 오디텍, whose filing contradicts itself), the cause and the 사업보고서 receipt. Before `nio_guard`, `nio_hand_mark` marks a row only when today's figure for that year still equals the listed value (±0.05억); `nio_guard` then treats it as a failed year (reason `hand`), so it takes #262's own path: this year → E1 where the minority part is under 2% (`nio_minority`), else PER·EPS·ROE blank; an older year → that year only (E2 where a card needs it); a listed company on separate statements would not be blanked, as in #262. Listed years don't count toward the 25-company cap and are blanked even in a capped run. The list never stops the publish: an unreadable file or row, or a row that no longer matches (company gone, year out of the 3, value changed), is skipped and named with '!!' in the run log and as a gate warning (data.json `nioChk.hand`); a row the check now catches by itself stays on the list, is still blanked and is only named on a '·' line, never a warning (review: a row yellow every day would hide a real problem). Every run logs "손으로 확인한 틀린 지배주주 순이익: 목록 N줄 → 비움 n건 (E1 a · 비움 b · E2 c) …". The list's this-year companies are read again once for the 3-year evidence (tag `nio2`, ≤ 5 statements, inside `DART_REDO_PER_RUN`). Emulated first publish on the 12-15 data: 22 of 22 blanked (E1 3: 에너토크, 재영솔루텍, 모두투어 · blank 2: 오디텍, 엔케이젠바이오텍코리아 · older years 17, of which 미래산업 and 알체라 show E2 and 15 were on no screen), 9 rows then caught by the check itself after the re-read, 0 stale; the count line is '·'. Review round 1 found 6 more years with the same filing error, all small (삼익제약 2025, 티케이지애강 2025 and 2023, 이노메트리 2025 and 2023, 남광토건 2023: the owners' line carries total comprehensive income in all three years of those filings), so the total is at least 38 company-years; they are not listed because #262's rule would blank PER·EPS·ROE on two this-year ones over a 1.7–4.5% error (삼익제약, 티케이지애강; 이노메트리 2025 would get E1) and blank the older-year cards of three over a 0.4–2% error (Jack decides). Open wording question for Jack: 오디텍's 배당성향 card leaves the 배당 tab with no line (#262's choice for blanked companies). Per-row table for Jack: the PR body. **Next:** after the first DART-on publish, read the log line and open 049630, 080160, 080520 and 025560; once the wider check (sum test without a minority line, and on separate statements) lands, it replaces the list and only the rows it still misses stay. Done: the wider check (#274) landed 12-17, and #278 (12-18) took the 18 rows it catches off the list; 4 rows stay (모두투어 2023–2025, 알체라 2023).
+
+**Old app 배당 bars on today's share basis for split companies (branch `claude/old-div-trend`, 2026-12-16, #265; `src/data.js` krDivAdjBars, `src/corp.jsx` 배당수익률 tile, rebuilt `baepsae.html`, new `tests/test_oldapp_div_trend.py`; no 2.0, gate or wording change; live once merged):** the old app's 기업분석 labelled the 3-year dividend bars from the raw report DPS (`dps3[0] < dps3[1] × 0.97` → 감소), so a split or 무상증자 read as a cut (12-16 audit: 11 pages, 리노공업 3,000 → 800 = 600 → 800 per today's share). Narrowed to the one case 2.0 converts: divSt adj with a dividend this year, last year's figure, a verified yield (dyt 0–30), a report year (where 2.0's 배당 tab draws bars) and the latest year not recalculated (dpsF[0] 1 or blank; review B1: where the share count changed after the latest report, 2.0 pairs the line with its adjNote under the per-share figure, which the old tile lacks, and all three years are on one basis anyway). There the bars and label use 2.0's whole-won dps3a (krDivHistory) with the old ±3% band, and 2.0's co.div.barsAdjNote (byte-identical; the test reads `src/copy/v2.js`) shows where 2.0 shows it. Every other tile renders exactly as on main (the test keeps a frozen copy of main's tile code; on the 12-16 data only 38 adj tiles change, nothing else on any of the 2,470 pages). Labels on the 12-16 data: 감소 201 → 191, 증가 699 → 708, 유지 1,461 → 1,462 (10 감소 → 증가 · 유지, 3 유지 → 증가). Still raw, as before (pre-existing gaps for Jack): divSt nc and nd pages (19 payers show 「감소」: 탑런토탈솔루션 336680 clearly wrong, 3 right, 15 not decidable from the data), 아이퀘스트 262840 (2023 bar drawn tallest; per today's share 2025 is), cuts to 0 and no-dividend pages. **Next:** after the merge, open 058470, 000860, 005930 and 012450 in the old app (`baepsae.html?from=app#corp=CODE`).
+
+**CI test repair (branch `claude/test-hold-days`, 2026-12-15, #260; test only, no app, wording or gate change):** from the 12-15
+publish, `tests/test_kr_split_old_holdings.py::test_every_entry_of_the_repositorys_data_json` failed with `main`'s code and on every PR
+(main's last CI run, before the publish, was green). It read the published `splitsKr.nofile` and the stocks' `spNo` marks but not
+`splitsKr.hold`, which the app's `readHold` has joined to those days since #223. 270660's new `bwait` days (2021-02-17, 2022-09-06, from
+#229's seed) surround its unconfirmed split day (`nofile` 2021-07-28), so the app rightly leaves out a holding bought on 2021-07-28 and
+the test expected it to count. The test's `_days_of` now adds every hold entry's day as `readHold` does (any source; "" for an unreadable
+day), and the test checks every day of each stock: the day before it is left out, the day itself is left out unless it is the latest
+(review B1: checking only the earliest and latest days would have accepted an app that drops some days). 662 stocks checked (was 5 on
+the 12-15 publish). The daily run does not run this test, so no publish was held. Next: nothing; the other open PRs pick this up when
+they merge `main`.
+
+**Jack's answers of 12-13 (all 14 questions; file relayed from the design chat): work continuously until Wednesday 12-16 21:00 KST
+or about 95% of the week's usage, up to 4 helpers. Order: merge the 5 held PRs (#232 → #228 → #229 → #224 → #222), then 12b (small
+무상증자 become exact rows, DART-confirmed only, daily run included) and 12c (주식배당 by the filing's ratio), the split hand-checks, the
+dark-mode fixes, the say-why lines, the share-count follow-up, then v17.6 3c and branch protection. 12a (leave small-issue holdings
+out) is no.**
+
+**Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22 and 29: his newer words in place of older approved lines,
+plus row 49's follow-up; branch `claude/v2-saywhy-g`, 2026-12-14, #255; 2.0 screens + copy + tests, no gate change; Jack's yes to all five rows on 2026-12-17 (his answers to the 12-17 midday update); live once
+merged):** each only where it is literally true, counts on the 12-11 data. (5) the 내 점수 meter says "거래대금이 하루 5억원보다 적은 종목과
+우선주는 처음부터 빼고 셌어요." ("처음부터" holds: engine.screen drops both before the 빼기 switches count anything). (6) "필요한 자료가 없어
+재무 경고 신호를 다 확인하지 못했어요." wherever "필요한 자료가 없어서 확인하지 못했어요." showed (회사 재무 경고 card 123 pages, 두 종목 비교
+cell, 담기 sheet, 재무 경고 0개 rule tile); the count line co.warn.uncheckedN keeps its words (92 pages). The words are Jack's; the
+placement is the session lead's, and Jack said yes to it on 2026-12-17: the audit wrote row 6 for the case where some checks
+ran, under "확인한 재무 경고 신호는 없어요" (the alternative: the new line only there, keeping the 11-14 line where none ran). (22) a 우선주's line reads "우선주예요.
+회사 숫자는 보통주 페이지에서 볼 수 있어요."; the whole line is a button, its second sentence underlined, that opens the common share's
+company page (code with last character 0, the pipeline's pair) on the company page and the 관심 종목 card (59 of 59 우선주 pages link;
+두 종목 비교 keeps the words without a link). Only whole sentences are underlined: smoke_v2's visible-text check traces each piece on
+screen to a whole approved sentence, so two words cut out of one would fail it.
+**Known limit (row 22):** when the common share has no company page in today's data, the line shows without a link, exactly as main does;
+then the words claim a page 뱁새 doesn't have, as main's line already does (0 pages on the 12-11 data). (29) "기준 점수를 매길 수 없는
+우선주·ETF {n}개({names})는 비중 계산에만 넣었어요." when every unscored holding is a 우선주 or an ETF (104 of 108 one-stock cases); with a listed
+fund that is not an ETF or KRX 금현물 (088980, 415640, 094800, 04020000) the older "…처럼" line stays. (49) a US page no longer adds
+"원화는 {md} 환율 {fx}원으로 바꾼 값이에요." under "약 {won} · {md} 환율 {fx}원", which dates the rate itself (0 today; 768 on a day the rate's
+date differs). Jack's 12-13 table gave only the won line's wording (#251); he said yes to dropping the older sentence on 2026-12-17, which also
+covers the PR's three test edits for it (they remove an assertion that a line shows; listed under 안전 규칙 변경). **Next:** the live check after
+the merge (a 우선주 page's link, a US page's won line, 재무 경고 on a page with missing data).
+
+**주식배당 switched on (12c, the switch-on; branch `claude/kr-sdiv-switch-on`, 2026-12-16, #263; `validate_data.py` (the two switches,
+the date rule `kr_sdiv_day_check` / `kr_sdiv_day_ok` on the 주식배당 calendar `kr_sdiv_cal`, the count line), `data/krx_closed_past.csv`
+(new: KRX's closed weekdays 2016–2025), `fetch_data.py` (the same date rule; a date the calendar cannot tell is held, a `date` refusal
+is retried; the count line), 2.0's record forms (`records.js` `sdivSince`, `records.jsx`, `plan.jsx`, `src/copy/v2.js` `rec.sdivPrice`),
+tests (`tests/test_kr_sdiv.py`, `tests/test_kr_sdiv_whole.py`, a `smoke_v2.py` scene), docs; category 2, Jack's yes of 12-16 (answers
+F1, F2, F4), two reviewers (r263a, r263b: no blocker; their should-fixes fixed); live from the first publish after the merge; merges
+at least one day after the reader (#256) is live):** `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON` become True
+(`test_switches_are_on_after_jacks_yes` pins them). The first run publishes the 280 seed rows (103 simple ratios, 177 exact; 93 stocks),
+each with its `sdiv` receipt, and the reader counts them in whole shares. Two gate loosenings: the splits row accepts a non-simple ratio
+with exactly one passing `sdiv` receipt, and splitBlank no longer counts a new row with a passing `sdiv` receipt as bad; both only when
+the filing matches the row on the date (the row's date is the T+2 배당락 day of the filing's 배당기준일 on KRX's calendar, exact for
+every row from 2016 to the holiday table's last day, 2027-12-31; a date the calendar cannot tell is refused by the gate and held by the
+pipeline until next year's holiday rows are in; new and stricter, F1) and the ratio (to 10⁻⁹, as before). Every run logs
+`· 주식배당으로 설명된 비율 변경: n건 …` (pipeline and gate; 280 · 177 · 280 on the first publish; 「세지 못했어요 (…)」 with the reason if
+the count fails). In 2.0, a 샀어요 · 팔았어요 dated before a 주식배당 with no price typed is refused with Jack's line
+「주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.」 (F2; a split alone keeps 「날짜·수량·가격을 다시 확인해 주세요」); two
+portfolios round down separately (F4, as built). On real data 셀트리온 100 shares bought in 2016 read 133주 (128 from the eight
+주식배당, then 5 whole shares from its 2025-06-09 무상증자 ×1.04, which #269 counts in whole shares; a broker shows 133) with 9 lines on the
+기록 sheet; HLB 100 shares bought before its 2022-12-28 주식배당 read 109 (10 read 10, as today); 서린바이오 10 stay 10. Review r263b S2 (a later
+무상증자 kept its fraction) is settled by #269. Merged on Jack's yes of 12-17 (Q1: "Merge #269, then #263"). **Rollback:** reverting this PR alone is safe (no new rows;
+published rows and receipts stay, the gate keeps them, the reader keeps counting them), **except between the first publish with rows
+and the next publish**: then the reverted gate's `--live` check (deploy, watchdog) fails '주식 분할 목록' on the 177 non-simple rows, so
+revert after the next publish, or re-run Deploy after it (review r263a S2). Never revert the reader once a row has published (RUNBOOK
+'주식배당', Rollback). **Next:** the first publish's check (280 new rows, the count line 280 · 177 · 280, no new FAIL, one first-day
+warning) and a 셀트리온 holding from before 2024-12-27 on the live site (133주); add 2028's rows to `data/market_holidays.csv` and
+confirm 2027-05-03 / 07-19 this month; F3 (a line for a 주식배당 taken back by hand) is "not yet"; 셀트리온's compact 기록 sheet (Jack's yes of 12-17, a follow-up PR).
+
+**US groups dropped for size get a mark (Jack's 12-16 answers, H: "Pipeline mark for the 9 dropped US groups: yes"; branch `claude/us-small-groups`, 2026-12-16; pipeline (`fetch_data.assign_industries` · `ind_small_lines`, `data/industry_us.csv`, `data/industry_overrides.csv`) + `src/v2` + tests + docs; no new words, no gate change; live from the first publish after the merge):** `assign_industries` drops a group with fewer than 5 companies in its market (after merging it into its parent); each company of such a group now carries data.json `indSmall` = that group's id, but only when no group under the dropped one was kept in that market, so the whole family has fewer than 5 (review B1, Jack's 12-16 "Use each one only where it is true": DOW, merged into 화학·소재 and dropped while 정밀화학·소재 keeps 12 US chemical companies, would otherwise read 「같은 업종 회사가 5곳이 안 돼 …」, which is false). Never with `ind`, never on a 우선주, ETF or fund; cleared on every run. The run logs "· 업종 회사가 5곳이 안 되는 미국 회사: n (…)" and the same for 국내 (0 today), and on a line of its own the companies left unmarked for that reason, with the kept groups ("· 그룹이 빠졌지만 아래 그룹이 남아 표시하지 않은 미국 회사: n"). 2.0 reads the mark through company.js `smallGroupOf` (only when the data agrees: no listing keeps that group, fewer than 5 listings carry it; otherwise no line and one console warning) and shows Jack's existing row-48 line `co.fit.indFew` in the 8-card sheet (same place as for Korean companies) and #261's map line `co.map.few` on 가치 자세히 (`roePbrMapFewSmall`). Mapping (only where they belong): Yahoo "Other Industrial Metals & Mining" → metals 철강·금속 (BHP, RIO), "Broadcasting" → entertainment 엔터·콘텐츠 (NXST, beside FOX · FOXA · SKYD · DIS · SIRI; review S1), "Mortgage Finance" → finance (RKT; KSIC 649), and SharkNinja SN → appliance by company (`industry_overrides.csv`; Yahoo's "Furnishings, Fixtures & Appliances" also holds furniture makers, so the industry name stays unmapped and a new company there is logged). Offline replay of the step on the 12-15 publish (the replay with `main`'s tables reproduces every live US group): marked 3 (CRH · MLM · VMC, 시멘트·유리·건자재), each page gains both lines; left unmarked and unchanged 6 (APP · OMC · TTD beside 엔터·콘텐츠 14, NTES · TTWO beside 소프트웨어 66 · IT 서비스 13 · 인터넷 8, DOW beside 정밀화학·소재 12); BHP · RIO (metals 5 → 7), NXST (entertainment 13 → 14), RKT (finance 39 → 40), SN (hardware 11 → 12; US 가전 has under 5 and merges into it) gain 업종 rankings and a map; RKT, now a financial company (engine.isFin), shows 「금융회사는 해당 없음」 on 재무 안정 like the other 기타 금융 companies; knock-on: FCX · NEM · NUE · RGLD · STLD get a map instead of the too-few line, ANET · LOGI · P · SMCI · SONY get a map where they had none (5 of the 10 "one extreme peer" pages of 12-16 H), NWS's 가치 verdict moves 비슷 → 싼 편 (NXST raises the 엔터·콘텐츠 PBR median 2.19 → 2.32), the members of metals, entertainment, finance and hardware see their 업종 percentiles move by a few points, and 36 other US pages' market-wide 재무 안정 rank moves by 1 point (RKT leaves that pool). FISV (no Yahoo industry) has no mark and no line. Gate on the replayed copy: only "미국 업종 그룹 채움" moves; every group still ≥ 5. **BHP and RIO join 철강·금속 on Jack's yes of the 12-16 evening (Q5: "BHP and RIO go under 철강·금속. The other effects listed in #266, including NWS moving to 싼 편, are accepted"; it replaces his 11-14 "BHP/RIO without an 업종 group", RUNBOOK, PR #126).** To undo it, take the `Other Industrial Metals & Mining` row out of `data/industry_us.csv` with its test rows and these docs: BHP and RIO then keep no group, no mark and no line (as FISV), metals stays at 5 and FCX · NEM · NUE · RGLD · STLD keep #261's too-few line. **Next:** after the merge, the first publish's log lines (미국 3 marked · 6 unmarked; 국내 0 · 0) and data.json `indSmall` on CRH, MLM and VMC only, then on the live site: CRH (기준 카드 8개 모두 보기 → the line; 가치 자세히 → the map line), DOW and APP (neither, as today), BHP and NXST (업종 안에서 switch and a map), FISV (neither).
+
+**배당 삭감 compares what it honestly can (the #241 follow-up found by its two reviews; branch `claude/v2-div-cut-zero`, 2026-12-14,
+company page 2026-12-16; 2.0 rule check, company page and tests, Jack's line of 12-16 evening, no gate or pipeline change; live once merged):** the cut check compares this report with last year
+(and last year with the year before when both are after the purchase report). A Korean stock whose history is not comparable as a whole
+(`divSt` "nc" or "nd") used to stay 준비 중 even when those years could be compared. Now (`engine.divCutPairs`) a pair of years is compared
+when (b) both are on today's share count (`dps3a`) as the report gave them (that year's `dpsF` exactly 1, or the year paid 0: a
+year recalculated for a split or bonus issue is never compared, #249 review SHOULD 2, because the rule has no line saying so; 탑런토탈솔루션's
+100 → 50 after its 1:1 무상증자 stays 준비 중), or (a) the later year paid 0 (`dps3` and `dps3a` both 0) after a year that paid more
+than 0 as reported: a cut to 0 is a cut on any share basis, and the earlier year is shown as the report gave it. Every pair the check
+needs must compare, on a report from the purchase year or later; otherwise 준비 중 exactly as before (with #241's line where it applied).
+Never compared: marks 3 and 4, the #241 unsure list (divCheck proof.failT · proof.dataT · why.failT · raw.contra · prefOnly · dpsBad),
+우선주, US stocks, files before exact data; a blank year is never read as 0, and a company that has not filed this year's report still has
+last year's `fy`. The rule book (매수 계획) and 후보 고르기's 배당 감소 caution read the same pair. **On the 12-11 data, through 2.0's
+modules (this head):** a holding bought on last year's report (what the check gives once next year's reports arrive) gets a verdict for
+50 stocks: 27 from 준비 중 to 확인 필요 (22 cuts to 0 on any basis, the 10 "nc" ones that showed the row-9 line among them: 삼성SDI 1,000 →
+0, SK이노베이션 2,000 → 0, 한화솔루션 300 → 0 …, and 12 "nd" such as AK홀딩스 400 → 0; OCI 2,200 → 0, 이닉스 and 신흥에스이씨 to 0 on
+today's basis; 에코프로에이치엔 300 → 200, 우진엔텍 200 → 150) and 23 from 준비 중 to 괜찮아요 (HMM 600 → 700, 효성 3,000 → 5,000 …); the
+two REITs stay 준비 중 with the row-9 line (below). A holding bought on today's report (every 2.0 holding saved so far) and 매수 계획 change
+for 28 payers (26 from 준비 중 to the rule with its numbers, the 2 smaller cuts as the pre-purchase 확인 필요 pair on 매수 계획; the two REITs to
+the row-9 line); 후보 고르기 names 배당 as checked for 84 more stocks, 27 of them with the 배당 감소 caution. The row-9 line shows for 39
+held-last-year cases and 40 on 매수 계획 (this year or last year really not on today's basis, e.g. 한화에어로스페이스, and the two REITs). Test edit (listed in the PR): `tests/test_say_why_3.py`'s HMM · OCI ·
+삼성SDI-like rows now expect the compared results (they pinned the old 준비 중, marked "not compared yet: follow-up"). **Company page (Jack's decision of
+12-16 evening):** where only the year two back could not be put on today's share count (`engine.divTwoYears`: `divShareChanged`, the
+cut check's first pair as the report gave it, the year two back with a report figure but no `dps3a`, a payer with a verified yield) and
+the two years were paid on about the same number of shares (corp.json `cash3` ÷ `dps3` within 15%, the pipeline's `DRIFT_TOL`), `divKr`
+gives the trend on those two years with `leftOut`: the 배당 tab shows the trend headline, two bars and Jack's line
+「{y}년 배당은 지금 주식 수 기준으로 맞추지 못해 빼고 최근 2년만 비교했어요.」 (`co.div.twoYears`) instead of #241's years line, and the 요약
+tile shows the same trend. On the 12-16 data 22 pages (15 늘렸어요, 5 비슷하게, 2 줄였어요: 에코프로에이치엔 300 → 200, 우진엔텍 200 → 150),
+all with 2023 left out. Left as they were: 동운아나텍 and 케이엠 (#249 review B1: the new shares of a 주식배당 with record date 2024-12-31,
+동운아나텍 10% and 케이엠 5% (배당락 2024-12-27; 케이엠 again 2025-12-29), did not get 2024's dividend, so 2024 is not on today's share
+count either and Jack's line would not be true;
+`splitsKr.sdiv.held` lists only the newest 30 of 280 rows, so `engine.DIV_TWO_YEARS_HOLD` names them, code → the last year paid on fewer
+shares, with the seed rows in its comment; `divCutPairs` leaves out every pair that includes such a year, so both stocks show exactly as on
+`main` on every screen (후보 고르기, 매수 계획, both daily checks, the company page) until a report moves past it; a test checks every row
+against `data/kr_sdiv_seed.csv`, and #263's data rule replaces it; the
+other 22 pages have no share count event in any of the repo's lists after their 2024 record date), 신한알파리츠 and 디앤디플랫폼리츠 (shares
+paid +34% and +37% between 2024 and 2025: a 주주배정 rights issue sits between the two compared years too, so 2024 is not clearly on
+today's share count) and the four divSt nd pages with the
+same gap (SFA, 티쓰리, TBH글로벌, 포시에스: nd only says the factor could not be derived; SFA's and TBH글로벌's 2023 dividend tables don't add up
+with their share counts). New test `tests/test_div_two_years.py`; `tests/test_say_why_3.py`'s HMM row now expects the new line instead
+of the years line. **The cut check reads the same test (the session lead's decision, Jack's rule that a cut verdict which may exist only
+because the share count changed is wrong):** `divCutPairs` case (b) compares two paying years only when the report's totals show they
+were paid on about the same number of shares (`engine.divPaidShares`, within 15%; without the totals, not compared; a year that paid 0
+needs no count). On the 12-16 data that changes only the two REITs on 후보 고르기, 매수 계획 and the daily check: back to 준비 중 (as on
+`main` before #249), now with #241's 「주식 수가 바뀌어 작년 배당과 비교할 수 없어요.」 (`divNcVsLastYear`: an "nc" pair as reported whose
+shares paid are apart), and no 배당 감소 caution. `tests/test_div_cut_pairs.py` fixtures carry report totals, plus a narrowing test.
+Two stricter rules from the review (fixture tests in the same file): case (a) needs the earlier year's `cash3` blank or above 0 (S1: 국전's
+10원 a share with a total of 0 is not a cut to 0, back to `main`'s 준비 중; EG's pair one year back likewise), and case (b) gives no verdict
+when the drop is no bigger than the rise in shares paid (S2, `divDropWithinShareRise`: the total paid did not fall; 준비 중 with the row-9
+line on an "nc" stock, the generic line otherwise; 0 cases on the 12-16 data). Review round 2 (S-a): `divPaidShares` also refuses a year
+that paid 0 beside a paying year whose total is 0 or less, so case (b) can't read 국전's contradiction as a cut to 0 either (0 changes on
+the 12-16 and 12-11 data).
+**Next:** #263 (주식배당 switch-on) replaces `engine.DIV_TWO_YEARS_HOLD` and its guard test with a data rule, before the 2026
+사업보고서 arrive (March 2027): 케이엠 has paid a 주식배당 every December since 2016, and the list only knows those in the seed; 포시에스 and other divSt nd
+pages whose count really changed (a rule for "nd" pages, for Jack); 후보 고르기 has no line saying
+why 배당 isn't among a REIT's checks (design chat); 탑런토탈솔루션's 「감소」 in the old app (raw 100 → 75; 50 → 75 per today's share),
+pre-existing.
+
+**Owners' profit check (branch `claude/kr-owners-profit-guard`, 2026-12-15, #262; `fetch_data.py` + a warning-only gate row in
+`validate_data.py` + tests + Jack's three lines of 12-16 (E1, E2) in both apps; live from the first DART-on publish after the merge):** corp.json `nio3`
+(지배주주 순이익 [fy, fy−1, fy−2], 억원) was copied from the 사업보고서's income statement with no check, and two pages were wrong without
+saying so. 블랙야크아이앤씨 478560: its 2025 filing swapped the owners' and minority rows (owners 0.9 · 0.0 · 0.0억, minority −57.3 · 69.8 ·
+62.1억, basic EPS −299 · 355 · 327원), so the page showed ROE 0.2% (really about −15%), PER 5.5 on an owners' TTM of 156.2억 (really about
+98억) and a 지금 가격이 가정하는 것 sentence worked from a 0.9억 profit. HEM파마 376270: the 2023 owners' cell is 0 (whole −116.7억, EPS
+−1,938원). Now `parse_dart_list` also keeps, per year of the same report, the minority profit and the company's basic EPS (`nioEv`: the
+coded EPS row, else one uncoded row named 기본…주당…이익/손익/손실, which is where 478560's is), and `nio_guard` (after `blank_non_won`,
+before EPS, ROE and corp.json) checks each year: owners + minority = whole within 0.2억, and the owners' figure has the EPS sign when EPS ×
+today's shares is at least 1억 (on the loss side after that year's owners' hybrid payouts; skipped when they are unknown). A failing year's
+owners' figure is blanked, never set to 0 or derived, because the check alone cannot tell which row is wrong (in 478560's swap the minority
+row is wrong too). This year blanked: EPS/PER on the whole company's profit (`epsIn.b` "t", new `how` "chk", so the approved '지배주주 몫
+순이익을 따로 공시하지 않아' line, which is for `how` "total" only, does not show: it would not be true), ROE whole ÷ whole, and corp.json
+`nioChk` lists the blanked years; data.json `nioChk` keeps the run's counts. Must-have stocks keep this year's figure (blanking it would stop
+the publish; a warning instead). A company on separate statements (`fs` OFS) is not blanked: its owners' figure is its whole profit, so
+blanking changes nothing it shows; it is listed in data.json `nioChk.noBlank` with a loud log line and a gate warning. More than 25 hits
+that are new against the last publish's record (`nioChk.hy`; all hits when there is no record; after a capped run only what it blanked)
+blank nothing, and the gate row 「지배주주 순이익 검사 (nioChk · 경고만)」 warns (new hits by name, old ones as a count, every
+not-blanked case), never fails. Companies without an integer `fy` are skipped and logged. Entries cached before this read have no evidence, so this year's coded EPS (`epsRep`) is the only check until they are
+read again: the suspect consolidated statements (owners 0.0 with a whole figure, or opposite signs; 88 on the 12-15 data, one of them on
+separate statements, so at most 87) once in the first DART-on run (tag `nio1`, inside `DART_REDO_PER_RUN`), the rest through the 90-day
+revalidation (about 300 a run), which reaches the statements cached around 2026-11-08 only from about February 2027 (or with the March 2027
+사업보고서). DART checks of 38 statements (30 calls) also found
+JW신약 067290 2023 (owners 14.0억 + minority −0.2억 ≠ whole −374.0억), 아진전자부품 009320 2023 and 새론오토모티브 075180 2025 (both copy the
+comprehensive-income owners' row into the profit row; caught only where the sign differs). Of the 29 other pages on the 12-15 list of
+owners/whole gaps, 28 were checked against DART (042370's download failed) and pass, except 009320, which is wrong data after all (EPS +5원
+against owners −4.6억); 한일철강 002220 2023 passes (0.0 is right: 740,696원). What users see after the first DART-on publish: 478560 PER 8.7 (EPS 385원, receipt "주당순이익 385원") with Jack's E1 line, the
+지금 가격이 가정하는 것 card holding that line instead of its numbers, and 「순이익이 없거나 적자라 배당성향을 계산하지 않았어요.」 on its 배당 tab;
+376270's 주가는 무엇으로 움직였나 reads 「2023년 지배주주 순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요.」 instead of 「적자인 해가 있어서 …」. **Jack's lines (12-16, E1–E3):** where this year is blanked, `nio_minority` measures the minority part from the same reports (the profit rows
+are the suspect ones), and every measure must be under 2%: minority equity at the start and end of the year and at the latest quarter, each ÷
+the smaller of the whole profit and equity, and the minority's share of comprehensive income (`nioEv` c, read by the same re-read) ÷ the
+whole profit; a missing share counts as not small unless the company has no minority rows at all and equity = owners' equity at both ends
+(review B1: a minority that leaves during the year shows 0 at year end). In practice E1 means a company with almost no minority holders → PER, EPS and ROE on the whole company's profit with 「공시된 지배주주 순이익이 다른
+재무 숫자와 맞지 않아 PER·EPS·ROE는 회사 전체 순이익으로 계산했어요.」 (`fix.nioChk`, old app `FIX_NIO_CHK`), which also stands in the three
+cards (478560 1.6%: 0.9억 ÷ 56.4억, its comprehensive-income share the same 0.9억; 075180: no minority rows at all); otherwise or unmeasurable → PER, EPS and ROE blank (`nioNa`, corp.json
+`nioMin.ok` false, no epsIn) with 「…PER·EPS·ROE를 비워 두었어요.」 (`fix.nioNa`, `FIX_NIO_NA`); its 배당성향 is blank too, with no line (no approved line names 배당성향: a latent case for Jack), and a held stock's ROE rule shows that line instead of 「…자료를 받지 못해…」. A year two back blanked: 「{year}년 지배주주
+순이익은 공시된 숫자끼리 맞지 않아 비워 두었어요.」 (`fix.nioYear`) on 주가는 무엇으로 움직였나 and in place of 지금 가격이 가정하는 것's 지난 2년
+bar. Still open (category 2): whether a tripped cap, a kept must-have or a blanked year still filled should ever stop the publish (all warn
+only). **Next:** after the
+merge, the first DART-on run's log line 「지배주주 순이익 검사: …곳 중 어긋남 N (…)」 names every hit; check each against DART before
+trusting the blanks, and the gate row's count.
+
+**주식배당 counted in whole shares, still switched off (12c, the reader; Jack's answer 20 of the 12-15 update; branch
+`claude/kr-sdiv-on`, 2026-12-16, #256, draft; `src/v2/sdiv.js` (new) with `held.js`, `lots.js`, `store.js`, `records.js`, `app.jsx`, the
+기록 sheet and `src/copy/v2.js`, tests, docs; no gate change; no change for users until the switch-on):** 2.0 learns to count a
+published 주식배당 row like a broker, while `KR_SDIV_ROWS_ON` and `KR_SDIV_EXACT_ON` stay False (`tests/test_kr_sdiv.py` pins them off, as
+on `main`), so no row publishes and today's screens are unchanged (real-data checks). A row of data.json splits that an `sdiv` receipt
+names is never read as a split: from its 배당락 day a holding gets floor(shares its records held before that day × x) new shares, x the
+filing's 1주당 배당주식수 exactly as filed; the part below one share is not counted; records are never rescaled; the new shares cost
+nothing (원금 stays, 평균 단가 falls, as for a 무상증자). A portfolio stores the events its records need (`deck.sdivs`). 셀트리온 100 shares
+bought in 2016 → 128, 서린바이오 038070 10 → 10, HLB 10 → 10 (`tests/test_kr_sdiv_whole.py`; all 280 seed rows read as whole shares,
+`tests/test_kr_sdiv.py`). Line 1 of answer 20 is `rec.sdiv` (approved 12-15, design chat, relayed by Jack); line 2 is shown nowhere (뱁새
+recalculates no price for a 주식배당). Review round 1 (B1 rollback text, S1–S3, N1–N7) is addressed: a taken-back 주식배당 shows no
+「주식 분할 정보가 바뀌어서 …」 line (S2), a data.json split is matched to a 주식배당 only on its own day (N2), more tests (N1).
+**Rollback:** reverting this PR alone is safe only while the switch-on is not merged (merged but not yet published: revert the
+switch-on first); once a row has published never revert it (main would read the rows
+as fractional splits with no line): fix forward, or take rows out with `out` rows (RUNBOOK '주식배당', Rollback). **Next:** the switch-on,
+branch `claude/kr-sdiv-switch-on` (both switches and the pin test only; category 2, two gate loosenings; questions for Jack in its body: S3
+blank price before a 주식배당, N6 two portfolios rounding down separately, the S2 wording); it merges at least one day after this is
+live (old tabs, review S1); after it, the first publish's check (280 rows: 103 simple, 177 exact) and a 셀트리온 holding from before
+2024-12-27 on the live site.
+
+**점검 2022: ETF·펀드·금 (branch `claude/v2-saywhy-h`, 2026-12-16, #264; `src/v2` pf.js · report.jsx + copy + tests + docs, Jack's two approved lines of the 12-16 evening (problem 3) only, no gate, pipeline or 매수 계획 change; live once merged):** 점검's 2022 card (report.jsx Y2022) gave a held ETF, listed fund (088980, 415640, 094800) or KRX 금현물 the wrong reason 「일부 종목(비중 {pct}%)은 베타·변동성 자료가 없어요. …」: all 49 such listings have both; the figure leaves them out because 뱁새 uses beta for company shares only and its price history (about 3 years; macro gold from 2024) does not reach 2022 (114260 and 132030 have a real 2022 result and stay in). pf.noRecord2022 counts their share (`efg`: every listing flagged etf or fund), and the card shows, with a figure, 「2022년 가격 기록이 없는 ETF·펀드·금(비중 {pct}%)은 빼고 계산했어요.」 (rpt.y2022Efg; the fund and the ETF together, which fixes #264 review B1's mix where the old line said more of the money was used than was); stocks without a usable beta keep riskPartialBeta with their own share, names added by hand keep y2022Out. Without a figure (the section already shows no 내 포트폴리오 row and no sentence there): 「2022년 가격 기록이 없는 ETF·펀드·금이 투자금의 절반을 넘어 위험 수치를 계산할 수 없어요.」 (rpt.y2022EfgHalf) when they alone are more than half; with none held, riskHalf / riskNone as before; with some held, riskHalf only when the other holdings left out are by themselves more than half, never riskNone, and no line when neither group alone is (e.g. ETF 30% + a stock without beta 25%; a line for that mix is a question for the design chat). His 12-16 line 「ETF의 위험 숫자는 보여 드리지 않아요.」 never shipped and is gone. **Next:** after the merge, check 점검 with 삼성전자 + KODEX 200 on the live site (one line, 비중 with the ETF's share); a line for the mixed no-figure case if Jack wants one.
+
+**Say-why H1 (branch `claude/v2-saywhy-h1`, 2026-12-16; `src/v2` company.js · cotabs.jsx + copy + tests + docs, Jack's approved line of 12-16 only, no gate or pipeline change; live once merged):** (H1) 가치 자세히 keeps the 업종 지도 card with 「같은 업종에 숫자 차이가 너무 큰 회사가 한 곳 있어 이 지도는 그리지 않았어요.」 (co.map.oneFar) when the map is not drawn only because exactly one other company of the group with ROE and a PBR above 0 has |ROE| above 100% while 4 are inside the range, so counting that one inside would make the 5 the map needs (company.js roePbrMapOneFar; the page's own ROE and PBR present, not a 우선주, an industry group): 003490, 020560, 089590, 272450, 298690 on the 12-15 data (outlier 091810 트리니티항공 −652.5%, whose page draws its map). ANET, LOGI, P, SMCI and SONY (4 far peers: AAPL, SNDK, STX, WDC) keep no map and no line. (H2) not shipped: 036420 and 284620 have a ROE (−68.1%, −676.5%, from 사업보고서 owners' equity; used for the 수익성 rank), so "ROE와 PBR을 계산하지 않았어요" is untrue; only their PBR is missing (recorded under 'Approved but not shipped' in docs/tasks/v18.3-approved-in-chat.md). (H3) facts for Jack, no code: on the 12-15 data 173 pages lack the 업종 지도 for want of their own ROE or PBR (139 + 34); 145 of them already say why elsewhere on the page; a true number fallback exists only for 3 US pages (P/B = market cap ÷ equity: ARGX, SUPN, NTSK; only NTSK would gain a map); about 8 Korean pages look like reader gaps (equity row or net income not found). (B) the ETF line for 점검's 2022 card (「ETF의 위험 숫자는 보여 드리지 않아요.」, 12-15 question 12) is built on `claude/v2-saywhy-h` (#264) and held: with it the 2022 % and 원 figure no longer say they were worked out without the ETFs (#264 review B1), a question for Jack. **Next:** Jack's answers on B (a share in the ETF line), on the listed funds and KRX 금현물, which still get "베타·변동성 자료가 없어요" though they have both (#264 review S1), on words for a missing PBR alone (036420, 284620), and next week on pinning the far company at the map's edge instead of H1's line. After the merge, check 003490 가치 자세히.
+
+**Say-why batch G (branch `claude/v2-saywhy-g2`, 2026-12-15, #261; `src/v2` + copy + tests + docs, Jack's approved lines of 12-15 only, no gate or pipeline change; live once merged):** answers 9 b, 9 e (to the 12-14 questions), 17, 18c and 19. (1) 가치 tile and tab: 「순자산이 마이너스라 PBR을 계산하지 않았어요.」 when there is no PBR because the equity is below zero (company.js pbrNegOf: Korean, corp.json eq below 0 and the latest 자본잠식 check below the capital, 3 pages on the 12-14 data, DART Q3 confirms all three; US, Yahoo's latest-quarter common equity qeq below 0, 46 pages). Two 부분 자본잠식 companies show no PBR and no line: 036420 콘텐트리중앙 and 284620 카이노스메드 (the pipeline makes BPS from owners' equity, negative in the latest quarter, while total equity is still positive; Jack's call whether the line applies there). Other gaps with no line: 412540, 084850, 017040, 365590 (latest quarter negative on DART, not in our data), 9 US pages with positive equity and no PBR. (2) 가치 자세히: the 업종 지도 card keeps its title with 「같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.」 when fewer than 5 other companies of the group have ROE and a PBR (company.js roePbrMapFew, no ROE cap: 32 pages). The 10 pages where 5 or more do but the map's ±100% ROE cut leaves too few (the 대한항공 group, ANET, LOGI, P, SMCI, SONY) keep no map and no line, as before: wording for them waits for Jack (#261 review B1). (3) 두 종목 비교: "–" with 「인프라펀드와 금현물은 회사가 아니라서 PER·PBR이 없어요.」 instead of 「자료가 없어요」 for a held 088980, 415640 or 04020000 only (fcur.js INFRA_GOLD; 094800 맵스리얼티 keeps 자료가 없어요). (4) The 내 기준 card's dash line leaves out rows the tiles above explain (company.jsx pageSaidRows: 191 → 39 cards; the sheet keeps its rule). 15c/15d: already as Jack asked (one line per tile; 국고채 3년's line on 홈 and 시장), no change. **Not in this PR:** 9 c (#261 review B2: of the 15 US pages with no group, 9 were classified but their group was dropped for having fewer than 5 US companies (APP, OMC, TTD, CRH, MLM, VMC, DOW, NTES, TTWO), 5 have a Yahoo industry 뱁새's table does not map (BHP, RIO, NXST, RKT, SN), only FISV has none; the app can't tell them apart without a pipeline mark), question 12 (the ETF risk line stays until Jack answers), 9 f, 15e, 18a/b, the US growth mark, #255; also the same PBR blank in 두 종목 비교 and 관심 종목 for the 49 negative-equity companies (no line there yet), and the 171 pages that lose the 업종 지도 for lack of their own numbers (138 without their own ROE, 33 more without their own PBR; no line, as before). **Next:** after the merge, check 068240 and AAL (가치 tile and tab), 011200 가치 자세히.
+
+**엘앤케이바이오 156100 2020-05-06 off the left-out list (branch `claude/kr-hold-clear-156100`, 2026-12-15, #259; Jack's yes of 12-15 to
+the 12-14 question 6; one seed line out, one line into `tools/kr_hold_seed_no.csv`, eight numbers in three tests of `tests/test_kr_hold_odd.py`, RUNBOOK; no
+app code, wording or gate change; live from the next publish once merged):** the 2020-05-06 rise in listed shares (10,778,736 → 12,205,267)
+is exactly the 1,426,531 common shares made from preferred shares on 2020-04-07 (DART 반기보고서 20200814002833, 증자(감자)현황), so common
+holders kept their count and a 2.0 holding bought before that day counts again. DART: 2 OpenDART calls. **Next:** after the merge, the next
+publish's `splitsKr.hold` has no `[156100, 2020-05-06, odd]` entry.
+
+**US quarterly revenue (`qrev`) fills again (#235, merged 2026-12-15 after Jack's yes of 12-15 on the pinned Yahoo-call test (question 3: "Yes. It's a stricter check, so list it under 안전 규칙 변경."); branch `claude/us-qrev-fix`, built 2026-12-13; pipeline + its gate row's warn-only
+text + tests + RUNBOOK; no screen or wording change):** from about 2026-12-08 Yahoo stopped returning `TotalRevenue` (quarterly,
+annual and trailing; `CommonStockEquity` unchanged), so every refresh wiped that company's `qrev` as `noRow`: 719 filled on the
+12-08 publish → 424 → 127 → 6 → 4 on the 12-12 publish. Only the gate's "fill under 90%" warning showed it. The live site was not
+affected (the US 성장 minimum that reads `qrev` is off; 수익성 reads `qeq`). Probe on 12-13 (73 Yahoo requests, no refusal):
+`OperatingRevenue` is there for 60 of 60 random dollar filers; 51 of the 58 that had a 12-07 value in the same quarter match within 0.5%,
+and the other 7 (HST, NWSA, SPG, EVRG, VICI, ROL, OXY) differ by −9.8% to +7.8%. No company on 12-07's data sat within 10% of the 25억원 line. **The fix:**
+the same single request also asks `OperatingRevenue` (`US_SIZE_ALT`), used when `TotalRevenue` is missing or an older quarter; the
+log and `usSize.qrevSrc` count both sources; a wipe of a good cached value is logged `!!` with names and counted in `usSize.lost`,
+and the gate row (still warning only) warns at 10 or more; entries wiped since 12-08 are asked again once (`us_size_reask`) instead
+of waiting 7 days. Offline replay of the 60 real replies through the new step: 60 / 60 `qrev` filled, all from `OperatingRevenue`.
+**Next:** check `qrevSrc` and the `usSize.qrev` count over the next two or three publishes
+(about 300 a run). `claude/us-growth-min` (Jack's yes to "분기 매출 25억원 이상", Q1 12-13) waited for a real publish with `qrev` full;
+the pxDate 12-17 and 12-18 publishes had 724 of 729, and it went in as #236 (above).
+**#182 switch-on: repaired Korean price histories, with a line on screen (#224, merged 2026-12-15;
+Jack said yes on 2026-12-13 to his two lines, the test that pins the switch ON and the rollback plan; live from the first daily run
+that publishes after the merge):** `fetch_data.py` `KR_PX_REPAIR_ON = True`. The stocks the table repairs
+(on the 12-08 publish 10 stocks, 11 events: 110790's event has left the three-year window, and 009310 was carried on an earlier
+close that day, so it is repaired when its own close comes back; list in the #182 paragraph below) leave `krSeries.jump`, so their beta, volatility, 52주 and the other series numbers come
+back, built on the corrected history. Every repaired stock now carries a screen mark: data.json and corp.json `pxAdj` = [[first bar on
+the new basis, kind]…] and `pxAdjF` = the fields whose window holds a repaired bar (`kr_px_adj_marks` · `mark_px_adj`, right after the
+record, only for a series really repaired today). No repaired number ships without a mark (review S3): a stock whose mark can't be
+built is not repaired (hidden with the pxBad line as before); if marking fails after the loop, every repaired stock is marked with
+every field, and a stock still unmarkable has those numbers blanked, all with loud logs (`px_adj_mark_step`). Backup days (`kr_own_close_step`): a carried or reused stock keeps its marks, and its
+`krSeries.adj.fix` entries are copied from the previous publish with `pxd` (the day they were computed on); entries of stocks no longer
+published are dropped. **The line** (Jack's wording, 2026-12-13; `docs/tasks/v18.3-approved-in-chat.md` `co.pxAdj.share` · `co.pxAdj.bonus`):
+share events "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주 기준으로 다시 계산했어요." and 무상증자 "{date}에 무상증자가 있어 그 전 주가는
+지금 1주 기준으로 다시 계산했어요." ({date} as every past date: "8월 28일" this year, "2025년 3월 6일" before). One line per kind,
+the latest date of that kind (012170's two 감자 → one line, 2026-08-28), two lines when a stock has both kinds. Where: 2.0's company
+page header under the 52주 bar (`PxAdjNote`, all tabs) and 두 종목 비교 under 연 변동성 (or the beta band); 예전 뱁새's 기업분석 under
+the β line, 기업 비교 (card and table) and the 종목 고르기 row under the 52주 block. Only when one of the stock's repaired numbers is
+actually on that screen (`src/repair.js` `pxAdjShows`); Korean screens only. **Everywhere else the repaired numbers read "–"**, exactly
+like a pxBad stock (review B1; `src/repair.js` `pxAdjHold` at load, `pxAdjFull` / `pxAdjRowFull` on the line screens). **Pin:** `tests/test_kr_px_repair.py::test_switch_is_on_with_jacks_two_lines` (replaces the OFF pin; Jack's yes, 2026-12-13)
+checks the switch is ON and that both apps carry his two approved lines word for word (`src/copy/v2.js` `co.pxAdj`, the old app's
+`FIX_PX_ADJ_*` in `src/fixnote.jsx`, the rows in `docs/tasks/v18.3-approved-in-chat.md`). **Gate:** the warn-only row
+"국내 과거 주가 병합 보정 (krSeries.adj · 경고만)" now also checks the marks against the record and corp.json against data.json
+(`px_adj_mark_problems`) and the `pxd` shape; no FAIL row changed. **Rollback (RUNBOOK "Repairing the broken histories" § Revert or fix forward; Jack, 2026-12-13: "fixing forward after the first
+publish is fine, but only if the fix lands the same KST day. If the site shows wrong prices and you can't fix it that day, revert as
+usual."):** until the first switched-on publish lands (the first daily run after the merge that publishes; data.json on `data` has no
+`pxAdj` mark before it), a one-PR revert is the normal CLAUDE.md revert and is safe, once no daily run started from #224's code is
+still in progress (such a run can publish switched-on data after the revert merges). A change reaches the site only at the next
+successful publish: after merging a fix, a removal or a revert, the session starts a manual run (`dart=cache`). On a primary-source
+day (`pxSrc.px` `listing`) that run publishes the same KST day. On a backup day (`daum+yahoo`) a same-date run publishes only if it
+confirms more closes, which can't be counted on, so the wrong prices stay until the next new-date publish (normally the next
+morning), whatever path is taken; Jack's same-day condition can't be met then, and he is told right away. One cap for every removal
+from the table: **at most 7 − K stocks per successful publish** (`PX_BAD_NEW_FAIL` fails at 10 stocks new to `krSeries.jump`
+against the last successful publish; 7 leaves room for a normal day's 0–2; a held or failed run doesn't move that baseline; a KST
+day can have two publishes). K = removed stocks the last successful publish hasn't counted yet (still carried in `pxSrc.own`, or
+left out after 5 trading days unconfirmed): each turns up as new when its own close comes back, maybe with the next batch. A dry
+run shows the real margin only after merging `main` into the branch or with `prev_ref` = `data`. Fix forward only when it lands the
+same KST day: a code fix, or taking the wrong stocks off the table inside the cap. If the site shows wrong prices and the fix can't
+land that day, "revert as usual" is done without tripping a safety check: take the affected stocks off the table right away, inside
+the cap. More wrong than the cap allows takes more than one publish, so that part of Jack's same-day condition can't be met; it goes
+to Jack. They go back to blanked numbers with the existing pxBad line, with no code revert and no gate change, except a stock
+carried or reused on a backup day (`PX_SRC_FB`, for up to 5 trading days), which keeps its repaired numbers and its line until its
+own close comes back (likely: the KONEX stocks 227420 · 311060 · 331660 and 009310, carried on the 12-08 publish): after the
+removal's publish, check `pxSrc.own` for the removed stocks and tell Jack. Tell Jack right away. The staged plan is the only way out
+of the feature after the first publish: at most 7 − K off per successful publish until the table is empty, then wait for a
+successful publish in which no stock in data.json on `data` carries `pxAdj`, and only then switch off and revert the code (app and
+pipeline), because `main`'s app ignores `pxAdj` and `main`'s `KR_OWN_KEYS` lacks it. A one-step code revert after the first publish
+would stop every publish (`PX_BAD_NEW_FAIL`, against the last successful publish) and meanwhile show the switched-on files' repaired
+numbers with no line on `main`'s app. An app-only revert also shows the repaired numbers everywhere with no line, so it is Jack's
+call. **The tests a removal changes: Jack said yes on 2026-12-15 (design chat, relayed by Jack): "Yes. Change only that stock's tests, and list each one by name under 안전 규칙 변경."** every removal fails `test_table_entries_are_well_formed` (the count line), the removed entry's
+`test_each_table_entry_fits_the_real_naver_bars` case, `test_record_when_off` and `test_record_when_on_and_loud_skips`; some stocks
+also fail `test_known_values`, `test_one_stocks_repair_error_rehides_only_that_stock`, `test_a_repair_whose_mark_cannot_be_made_is_not_done`
+or `test_konex_limit_is_used` (which stock fails which: RUNBOOK); switching off fails `test_switch_is_on_with_jacks_two_lines`. The
+question: "When a repaired stock shows wrong prices and comes off the repair table (or the switch goes off), may these test lines
+change in the same PR, without asking you first: the removed entry's own fit and value checks, the table's entry and stock counts,
+and the switch pin? The other tests that use these stocks keep every check by using their own copy of the original entries." Under a
+yes, only those lines change (and the five other tests get a test-local copy of the original entries, passed as `table=`), each
+named under 안전 규칙 변경; the tests are never restructured. On a no, every removal waits for Jack's yes, and the wrong prices stay
+until he answers. 003060 and 007460 (two 에이프로젠 companies, the same 15:1 merge, re-listed 2026-05-08) likely come off together.
+Tests: `tests/test_kr_px_repair.py` (new mark, carry and gate tests),
+`tests/test_kr_px_repair_app.py` (new, both apps) and smoke_app `scene_px_adj` ("고친주가": a planted mark when the day's data has none,
+no stock named). **Not covered (no approved wording), so the repaired numbers read "–" there:** 2.0 홈, 내 기준으로 찾기, 종목 순위, 포트폴리오 risk,
+만들기 pick cards, the 추세 · 저변동 기준, 매수 계획; old-app 시장 지도, screener, collapsed 종목 고르기 rows, 내 포트폴리오 진단 σ · β; the
+English 종목 고르기 row. Old-app 기업분석 and 기업 비교 in English mode keep the numbers with the Korean line (as for pxBad). **Next:** after the first
+switched-on publish, check the run log's repair and mark lines and 012170 · 003060 on both apps (line, date, numbers), the same KST day.
+**원/달러 day change (the 12-15 update's question 14; branch `claude/v2-fx-day`, 2026-12-14, #254, merged 2026-12-15 on Jack's
+yes of 12-15; 2.0 screens + tests + docs, no new wording, no gate change; live once merged):** (a) the 원/달러 tile (시장
+and 홈's 시장 한눈에) shows today's change like the index tiles: data.json `fx` ÷ macro.json `fxHist`'s previous row − 1, only when `fx` is
+the history's last final row (same date and value) and no Korean trading day is missing between the two rows (fxday.js `fxTile`; 12-11:
+1,327.7 ÷ 1,321.2 − 1 = +0.49%, shown "+0.5%"). Otherwise the level with #251's row-53 line "하루 변화 자료는 없어요." as 국고채 3년. (b) 홈's
+오늘 counts dollar-priced holdings (before: any dollar holding left 오늘 out, with no line): shares × (today's $ close × today's rate −
+the previous US close × that close's date's rate). Dates: today's close is `usPxDate`'s; the previous one is the previous US trading day's
+(the basis of the US `d1`, worked back as price ÷ (1 + d1)); each close takes `fxHist`'s row of its date, or the last row before it when
+only Korean holidays lie between (the app's rate rule, Part I.1); today's rate must be data.json `fx` (so 오늘 = value now − value at the
+previous close). Records dated `usPxDate` count from their won cost; a dollar record on that date with no rate leaves 오늘 out (console
+line). Fallbacks: the previous close's rate missing → no 오늘 and Jack's row-26 line "어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요."
+(home.js `dayWhy` "fx"); today's rate not the history's last final row, or the rate and the US prices on different days (`usdDay`
+"date": the Bank of Korea's close not posted yet at publish, so the rate is a business day older, about 1 morning in 18
+(`validate_data.fx_close_floor`'s 5%), all day since no run follows for a late rate; or a US-holiday morning, about 9 a year) → no 오늘
+and no line, as on main (no approved line fits; the console says why). On a Korean holiday a mixed portfolio's 오늘 also adds the Korean
+holdings' last move again, as main does for won-only ones (`fxHist` has rows on some KRX holidays: 2026's 07-17, 08-17, 09-24, 09-25,
+10-05, 10-09; then the rate's move counts too). The 12-11 data, AAPL 10주 + 005930 10주: 오늘 −124,614원
+(−1.95%), shown "오늘 −12만원 (−2.0%)". **Open for Jack:** the US rows under 가진 종목 still show the dollar % (AAPL −0.8%) while 오늘 now
+includes the rate's move (no line says so; new wording would be needed); no line on the "date" days above (new wording needed). **Next:** after the merge, check 시장's 원/달러 tile and a
+dollar portfolio's 오늘 on the live site (the edited tests are listed in the PR's 안전 규칙 변경).
+
+**아이윈 090150's same-day 무상증자 + 주식배당 on the hold list (branch `claude/kr-hold-seed-aiwin`, 2026-12-14, #258; one line in
+`data/kr_hold_seed.csv` + tests + RUNBOOK, no app code, wording or gate change; live from the next publish once merged; covered by Jack's
+#232 yes):** found by #256's reviewer. On 2021-12-29 아이윈's 무상증자 (1 per share, 20211217000406, listed 2022-01-20) and 주식배당 (0.1 per
+share, 20211206900457, corrected 20211224900781, listed 2022-04-26) went ex on the same day (base 10,200 → 4,960, the two together;
+holders ×2.1). Neither had a row, a list entry or a seed line (12c left the 주식배당 out because the base drop is the pair's; the bonus
+pairing never saw the 무상증자), so a 2.0 holding from before that day was hidden only by the later `wait` entry of the 2026-08-18 merge
+and would have counted at about half its real number, with no line, once that merge is confirmed. Now one `bonus` line (date, shares
+and receipt of the 무상증자 listing, price_date 2021-12-29) puts `[090150, 2021-12-29, odd]` on the hold list: holdings bought before
+2021-12-29 are left out with #213's line, from that day they count. Today the merge's `wait` already leaves out holdings still held on
+2026-08-18 by 2.0's reckoning, which adds buys and sales at the old count. So one case changes from the next publish: a holding bought
+before 2021-12-29 whose recorded sales by 2026-08-18 reach its recorded buys (fully sold, or more than about half sold after the ×2.1)
+counted and is now left out too (its buys and sales are in different share counts; #232's approved rule). The seed now has 149 lines in 128 stocks
+(bonus 10). **Other candidates:** none. 12c looked at 298 주식배당 since 2016: its 280 seed lines and the 18 it left out. All 280 pass
+the loader's price check (the 배당락 base drop matches the 주식배당 alone), and so do 16 of the 18 (15 in 12c's proof file; 앤디포스
+2018 from its hold-seed line, 14,600 → 14,400 with x 0.015). The other two are 아이윈 (this line) and CJ 2018, paid in preferred shares
+(common counts unchanged). The four whose 무상증자 falls between the 배당락 and the listing (동양고속 2017, HLB테라퓨틱스 2022, 제놀루션 2022,
+에이치피오 2023) have that 무상증자 in a bonus seed (its own row or entry), and their 주식배당 part keeps the old count under 12a.
+DART: 2 OpenDART calls.
+**Next:** after the merge, the next publish should show the `odd` entry for 090150 2021-12-29 beside its `wait` 2026-08-18.
+
+**기록 sheet: share-change ratio shown exactly (branch `claude/v2-rec-ratio-exact`, 2026-12-14, #257; `src/v2/splitline.js` + tests + docs,
+no new wording, no gate change; live once merged):** the 기록 sheet's split, merge, 무상증자 (and later 주식배당) lines now write the ratio
+exactly as the row holds it (`ratioText`: no trailing zeros, up to 10 decimals, float noise taken off first), not cut to two decimals
+(three significant digits below 0.1 since #240). From Tuesday's DART-on publish, #240's small 무상증자 rows would otherwise have read
+rounded: 10 of its 93 lines (e.g. 0.0209218 as "0.0209"), and a ×1.025 split row as "1.03". A merge still writes 1 / r (1:3 reads
+"3", 2:3 reads "1.5"). Of the 433 rows published (the data branch and main's 20 publications back to 11-19; 45 distinct ratios), 429
+read as before and four US merges change from a rounded number to the exact one: UL 2025 1.13 → 1.125 (9 shares into 8), WTW 2016 2.65 →
+2.649, TRI 2018 1.1 → 1.1014428902 and TRI 2023 1.04 → 1.037390672 (1 / 0.9079 and 1 / 0.963957 do not end, so ten decimals).
+**Next:** after the merge, open a 기록 sheet with a split line on the live site (any held stock bought before its split).
+
+**Say-why lines, batch F (#252's round-2 notes; branch `claude/v2-saywhy-f`, 2026-12-14, #253; 2.0 company page + tests + docs, no
+new wording, no gate change; live once merged):** (19) "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요." now shows only when the whole
+company's 순이익 (corp.json `ni[0]`, the 실적 tab's) and the start profit on EPS's basis (the owners' `nio3[0]` where EPS stands on it, otherwise `ni[0]` itself) are both blank, the guard rows 20
+and 21 got in #252; with only one blank there is no card, as for any other missing input (company.js `dcfNoNiOf`; still 27 pages on the
+12-11 data, 0 changed; no company has only one of the two blank today). If one turns up where the owners' share is blank but the 실적 tab
+shows the whole company's 순이익, it joins the open question for Jack on rows 20 and 21 (should the line name 지배주주 순이익?). **Known limit (row 16):** the app can't tell "the latest quarter's equity was never read" from "read at 0 or below
+with capital blank", because the pipeline writes no marker for it (corp.json `eq` is the 사업보고서's; BPS, `bpsIn`, debt ratio and ROE need
+an equity above 0, the 자본잠식 check needs capital). Today at most one page could be affected: 조광피혁 (004700), where the line is almost
+certainly true (years of profit). Fixing it needs a pipeline marker (a corp.json field for the quarter's equity), left for later.
+**Open:** the "규칙이 {n}개" count (pfview.jsx `RulesHead`, home2.jsx `RulesHero`) still counts the 재무 경고 rule next to its 이자보상배율
+and 자료 lines: e.g. 삼성전기 alone, or 삼성전기 + AAPL, shows "필요한 자료가 없어서 확인하지 못했어요." (if Jack says yes to #255, "필요한 자료가
+없어 재무 경고 신호를 다 확인하지 못했어요.") and "자동으로 확인할 자료가 아직 없는 규칙이 1개 있어요" (#252 changed only the US/ETF-only case). **Next:** the rest of Jack's 12-13 order (above).
+
+**Say-why lines, batch E (Jack's answers of 12-13, § 4, audit rows 6, 7, 14 to 21, 24 and 25; branch `claude/v2-saywhy-e`, 2026-12-14,
+#252; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** each
+line only where it is true (company.js · pf.js), counts on the 12-11 data. (14) a 출렁임 tile with 자료가 없어요, and the 가치 tab where the
+출렁임 card would be: "주가 기록이 모자라 계산하지 못했어요." (no beta and no 1-year figures: 61 pages) or "오차가 너무 커서 보여 드리지
+않아요." (beta error above 0.5: 1); (15) "사업보고서에서 영업이익을 찾지 못했어요." on the 실적 tile, tab and 자세히 (26 Korean pages with a
+report year); (16) "사업보고서 자료가 없어 PBR을 계산하지 못했어요." on the 가치 tile and tab (28: the pipeline read no equity figure at all,
+from the 사업보고서 or the latest quarter); (17) "사업보고서에서 주당 배당을 찾지 못했어요." on the 배당 tile and tab (8); (18) 주가는 무엇으로
+움직였나 says "3년 주가 기록이 없어 나눠 볼 수 없어요." (121) or "사업보고서 자료가 모자라 나눠 볼 수 없어요." (29) under 자료가 없어요; (19) 지금
+가격이 가정하는 것 keeps its card with "사업보고서에서 순이익을 찾지 못해 이 계산은 빼 두었어요." (27); (20) "2년 전 순이익이 없거나 적자라 지난
+2년과 비교하지 않았어요." in the 지난 2년 bar's place (167); (21) the 배당 tab says why there is no 배당성향 (138 blank or loss, 89 above 100%).
+Rows 20 and 21 show only where the owners' share the ratio uses and the whole company's 순이익 on the 실적 tab tell the same story (#252
+review S1; 31 pages where they disagree get no line). (24) "가장 최근 10건만 보여 드려요." under the 공시 list (56); (25) US pages: "재무 경고
+신호와 공시는 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요." where the 재무 경고 card would be and "지금 가격이 가정하는 것은 미국 공시(SEC)
+자료를 더한 뒤에 보여 드려요." on the 가치 tab (768 each; still true: no SEC data in the app); (7) the 재무 경고 0개 tile (포트폴리오, 홈) says
+"미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" when a holding is a US stock or an ETF (not the listed infrastructure funds or KRX 금현물,
+which are not ETFs); when every unchecked holding is one, "규칙이 {n}개" no longer counts that rule too (#252 review S2). Already handled: 6
+(`co.warn.noData` and `co.warn.uncheckedN`, Jack 11-14). Not shipped (spec ≠ code): 15 and 16 for US stocks (recorded under "Approved but
+not shipped"). Known limit: row 15 names only 영업이익 where a whole year's column shows "–" (제너셈 2024). **Open for Jack:** row 6, swap to
+his new words?; row 7 for the infrastructure funds and KRX 금현물; row 14 for the 4 stocks halted all year, and for 에임드바이오 (its line
+would be true: 250 closes, one short of what the beta needs; left out as a single edge case); row 15 for 11 companies younger than three
+reports; row 16 for 9 Korean companies with 자본잠식; rows 15 and 16 for US stocks (a pipeline mark for figures dropped as out of range, and
+words for a negative book value); rows 20 and 21 where the owners' share and the whole company's 순이익 disagree (31 pages: should the line
+say 지배주주 순이익, or should 배당성향 use the 순이익 shown?). **Next:** the rest of Jack's 12-13 order (above).
+
+**Say-why lines, batch D (Jack's answers of 12-13, § 4, audit rows 41 to 60; branch `claude/v2-saywhy-d`, 2026-12-14, #251;
+2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (43) a stock with a
+price but no 52-week range (no low and high, or the two equal) says "52주 주가 기록이 모자라 범위를 그리지 않았어요." in the bar's place
+(company.js `rangeShortOf`; 0 pages on the 12-11 data; not for a stock with no trade today); (47) a Korean 실적 tile that shows the
+amount because the operating profit two years ago was a loss says "2년 전이 적자라 금액으로 보여 드려요." under it (228 pages); (49) the US
+won line names the rate's date, "약 {won} · {md} 환율 {fx}원" (802 pages; with an unreadable `fxDate` the old line without a date, as on main); (51) 점검 says "회사마다 사업보고서 연도가 달라요." under its
+date line when the Korean holdings' report years differ; (52) a 시장 tile with "–" says "자료를 받지 못했어요" under it, so `co.fit.dash`
+does not show there under #242's rule; (53) 국고채 3년 says "하루 변화 자료는 없어요." in the change's place (시장 and 홈; macro.json has the 3-year rate only
+as now and a year ago, no daily series); 원/달러 does not (macro.json `fxHist` has yesterday's rate: no line, no number, as on main; once the 원/달러 day change PR, `claude/v2-fx-day`, merges: its change from `fxHist`, and this line only when that cannot be worked out);
+(54) each 준비 중 빼기 switch says "아직 자료가 없어 켤 수 없어요."; (55) the 배당 성장 card says "배당 증가율 자료가 아직 없어요."; (56) the
+not-ready block of 포트폴리오 만들기 and 가진 종목 넣기 says "필요한 데이터가 아직 다 들어오지 않았어요."; (57) 가진 종목 넣기 says "오늘 가격이
+없는 종목은 넣을 수 없어요." under a stock with no price; (59) the example page's Korean company page says "미리 보기에는 공시가 없어요.";
+(60) 최근 본 종목 says "오늘 데이터에 없는 종목은 빼고 보여 드려요." when one left the data. Already handled: 41 (not in his table), 42 (Jack
+11-14's "오늘 등락률은 받지 못했어요." and the "거래 없음" line), 44 · 46 · 48 (#242). No change (Jack): 45, 50, 58. **Open for Jack:** row 43
+for the 33 Korean stocks halted all year (flat range, "거래 없음" line; "기록이 모자라" would not be true); row 49's old sentence
+"원화는 {md} 환율 {fx}원으로 바꾼 값이에요." still shows on days the rate's date differs from the price date (now a repeat of the date);
+the 주주환원 준비 중 card has no approved line; whether the 원/달러 tile should show its day change from `fxHist` (built in `claude/v2-fx-day`, waiting for his yes). **Next:** rows 6, 7 (US/ETF), 14–21, 24 and 25: batch E (above).
+
+**Say-why lines, batch C (Jack's answers of 12-13, § 4, audit rows 26 to 40, the portfolio screens; branch `claude/v2-saywhy-c`,
+2026-12-14, #248; 2.0 screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** (26) 홈's portfolio
+card says why "오늘" is missing in its place: "오늘 등락률이 없는 종목이 있어 오늘 변화는 계산하지 않았어요." with a holding that has no
+change today or was added by name (home.js `dayWhy`; no line for records that cannot be placed). Jack's dollar line ("어제 환율 자료가
+없어 …") is not shipped: macro.json `fxHist` has yesterday's rate, so it would not be true (fresh-eyes review B2); a dollar-priced holding
+shows the card as before, and whether to compute 오늘 from fxHist is a question for Jack (built in `claude/v2-fx-day`, waiting for his yes: 오늘 from `fxHist`, and this line only when the previous close's rate is missing). A built portfolio now reads a holding's currency
+from the data, so 379800 (won-priced, filed as US) no longer leaves 오늘 out; (27) a 가진 종목 portfolio without 원금 · 수익 because a holding has no 평균 단가 says so on
+포트폴리오; (28) 포트폴리오 만들기 4단계's 준비 중 sentence now says 공개매수·합병 are not checked yet; (31) a row put in by amount says it was
+turned into shares at that day's close, in its quantity's place; (32) 한 종목 · 한 업종 · 내 기준 tiles that read 확인하지 못했어요 say why (a
+holding without today's price, no industry group, or a chosen 기준 no holding has a number on: pf.js `pfState` why; in the tile on
+포트폴리오 and 점검, once under the tiles on 홈); (33) the 2022 line's partial note names beta and its error for Korean and US stocks without a usable beta; an ETF or fund
+without a 2022 figure (SPY, QQQ …) keeps the line it had, with its own share (review B1; the yearly swing keeps its own); (35) 점검 says "자료가 없는 칸은 –로 표시했어요." once under each section that shows a "–" no line of
+that section explains (#242's rule for 23: under 포트폴리오 전체로 보면 the 내 기준 tile's reason does;
+one copy key with #242's line, `co.fit.dash`); (36) 내 포트폴리오 · 코스피 says "같은 기간
+코스피 기록이 없어 비교하지 못했어요." when KOSPI's own record does not cover the dates (macro.json starts 2023-12-12 on the 12-11 data, so
+a portfolio bought before that shows it); (38) when a held stock in today's data has no price, 홈's card stays and names it ("{names}의
+오늘 가격이 없어 평가 금액을 계산하지 못했어요.", before: the card was left out), as 포트폴리오 does for both kinds; (40) the stale line
+reads "…오늘은 점검도, 금액 계산도 하지 않았어요" where the amounts are hidden (홈, 포트폴리오, 내 수익); 연말에 확인할 숫자 still shows its
+amounts, so on stale data from n = 2 its loss card now says the date line's stale words ("{n}일째 갱신이 멈췄어요", review S1;
+before: the old today.stale line); n ≤ 1 and late data say what they said on main. "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" on a 가진 종목
+portfolio's tiles no longer counts a rule whose own reason line shows (review: a missing price made it say the rules had no data). Already handled: 29 (Jack's 11-14 wording), 34 and 37 (not in his table), 39 (the lot
+maths is live). **Open for Jack:** row 30 is not built: the old sentence "{names} 가격은 {md} 종가예요." now shows only for a US stock
+whose own latest bar is older without a carry (no `pxc`: a halt or no trade; 0 on the 12-11 data), which Jack decided on 11-20 to keep
+"as before"; the carried stocks already use #159's wording. Row 32's price reason (홈, 포트폴리오, 점검) and row 38's line are not shown on an older close
+(they speak of today). Also open for Jack: row 26's dollar line (not shipped, see above). **Next:** batch D (data and source rows 14–21, 25, 43, 49–57, 59, 60).
+
+**3 more hand-confirmed Korean splits (#250, 2026-12-14; seventh batch after #227, #231, #233, #237, #245 and #246; pipeline table +
+its test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):**
+the 12-14 dry run 49164534390 judged three events that had been waiting for DART ("이 실행이 새로 판정 3건") and would put them in
+`nofile` at the next publish: 흥국에프엔비 189980 2019-10-18 ×5 (액면분할 500원 → 100원; `gone`: DART no longer serves the
+[기재정정] with the final listing date, read on its web viewer) and 헝셩그룹 900270 2026-03-20 ×1/10 and 2026-08-25 ×1/5 (two separate
+주식병합 of a Hong Kong company whose no-par shares are listed directly, not as KDRs, so no DR ratio is involved; `unread`: the form's
+'1주당 가액' is the capital per share in won, rounded, so its ratio is not clean; the filings say 10:1 and 5:1 and the share counts are
+exact). All three changed every holder's shares by one ratio with nothing else on the day (900270's 제3자배정 issues and bond
+conversions only add new holders' shares), so all three are `KR_SPLIT_OVERRIDES` rows with evidence. **Later events:** 189980's later
+share changes are all bond conversions; DART lists no later 주요사항 decision (무상증자, 유상증자, 감자, 합병) and no split, merge or
+stock-dividend exchange filing. 900270 decided a third merge (2:1) on 2026-12-09, listing 2027-02-04: not a row now; the daily run
+will find it when it lists. **Users see:** a 2.0 holding of 189980 bought before 2019-10-18 is converted (10 → 50) and counted; one of
+900270 bought before 03-20 becomes 0.2 and one bought before 08-25 becomes 2, counted instead of left out; 900270's numbers stay shown
+(the next publish would have blanked them; Naver's adjusted series has both merges applied). Rebuilt offline from the 12-12 publish:
+`splits` 441 → 444, `hold` 978 → 975, `wait` 297 → 294, `nofile` unchanged (5), no stock entry differs; gate: no new FAIL or warning.
+`tests/test_kr_split_hand_checked.py` pins 40 rows. DART: 14 OpenDART calls. **Next:** any further event a DART-on run moves into
+`nofile` gets the same hand check; 나노 187790 waits for Jack's wording.
+
+**주식배당 converted by the filing's exact ratio (12c, branch `claude/kr-stock-dividend`, #243, merged 2026-12-14 with both switches OFF; `fetch_data.py`,
+`validate_data.py`, new `data/kr_sdiv_seed.csv`, `src/v2/splitline.js` + `records.jsx`, tests, RUNBOOK; waits on Jack's Q1 and Q2):** about
+280 주식배당 since 2016 (셀트리온 ×1.05 a year, DI동일, 메디톡스 …) were on no list, so 2.0 counted a holding bought before one at the old
+share number with no line. Now each becomes a row r = 1 + x (x = 1주당 배당주식수 as filed) on its 배당락 day, with a receipt the gate
+re-checks (filing numbers tie out, the 배당락 base drop = the filing's m, the new shares listed = the filing's count). Past events come from
+the seed (280 events in 93 stocks, each filing read from DART once, no daily DART); new ones from the list files' base resets, asked on
+DART inside the 무상증자 budget (at most 30 calls a run, only what the big 무상증자 and 12b's scan leave of the 100, same 600 s; a
+trigger the budget can't reach waits in `splitsKr.sdiv.wq`, as the list files show it for only 19 trading days), converted once
+their new shares list (about April for a December one). 18 events stay without a row (listed in the PR; 12a "no": not put on the hold list;
+the exceptions are 영풍 2024 and 앤디포스 2018, already on it through #232's seed, and 아이윈 2021, added by #258 for its same-day 무상증자).
+HLB 2022, 도이치모터스 2020 and 위즈코프 2017 leave the hold list and convert. **Waiting on Jack:** Q1 the line `rec.sdiv` (null until then,
+so a converted 주식배당 shows no line: the split and 무상증자 lines never show for it) and Q2 (category 2) the splits gate row accepting
+an exact 주식배당 ratio such as ×1.0644504 (177 of the 280 are not simple fractions). **Both switches (`KR_SDIV_ROWS_ON`,
+`KR_SDIV_EXACT_ON`, in `validate_data.py`) ship OFF** (#243 review B1): merged as is, no 주식배당 row publishes and the daily output equals
+main's except `splitsKr.sdiv` (the decisions keep being read and kept). Jack's yes to Q1 turns on `KR_SDIV_ROWS_ON` with the line, his
+yes to Q2 `KR_SDIV_EXACT_ON`; without Q2 only simple ratios such as ×1.05 publish. Once rows have published, turning a switch off is not
+a clean undo: 2.0 has stored them in users' portfolios; each needs a `SPLIT_OVERRIDES` None line (RUNBOOK '주식배당' → Switches). A new
+split or 무상증자 inside a published 주식배당's 배당락 ~ listing window is held for a person (review S3; round 2's five NITs fixed). **Next:** the reader at the top of this section (#256: whole shares and the line, switches off), then the switch-on PR (`claude/kr-sdiv-switch-on`: both switches, on Jack's yes to question 8a and 8b of the 12-14 update, which he answered "8. Covered under 20").
+
+**1 more hand-confirmed Korean split (#246, 2026-12-14; sixth batch after #227, #231, #233, #237 and #245; pipeline table + its test +
+RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
+dry run 49152438277 judged one more event that had been waiting for DART ("이 실행이 새로 판정 1건") and would put it in `nofile` at the
+next publish: 경남스틸 039240 2018-05-02 ×5 (액면분할 500원 → 100원, 5,000,000 → 25,000,000 shares; `gone`: DART no longer serves
+either [기재정정], read on its web viewer; base 2,160 = 10,800 ÷ 5; Yahoo 5:1). It changed every holder's shares by one ratio with
+nothing else on the day, so it is a `KR_SPLIT_OVERRIDES` row with evidence. **Later events:** the only later share change, 2022-01-25
+25,000,000 → 26,979,604, is (주)포스코's 전환사채 conversion (holders' counts unchanged); DART lists no 주요사항보고서 since 2018-05-03
+and no 2026 split, merge or stock-dividend filing. **Users see:** a 2.0 holding bought before 2018-05-02 is converted (10 → 50) and
+counted instead of left out. Rebuilt offline from the 12-12 publish: `splits` 440 → 441, `hold` 979 → 978, `wait` 298 → 297, `nofile`
+unchanged (5), no stock entry differs; gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 37 rows. DART: 11
+OpenDART calls. **Next:** any further event a DART-on run moves into `nofile` gets the same hand check (12-14 dry run 49164534390 judged three more: 흥국에프엔비 189980 2019-10-18, 900270 2026-03-20 and 2026-08-25 → batch 7); 나노 187790 waits for Jack's
+wording.
+
+**Say-why lines, batch B (Jack's answers of 12-13, § 4, audit rows 23, 44, 46 and 48; branch `claude/v2-saywhy-b`, 2026-12-14,
+#242; 2.0 company page + copy + tests, Jack's approved wording only, no gate change; live once merged):** (44) the 실적 tab of a Korean
+company says "같은 업종에 비교할 회사가 5곳이 안 돼요." in the 업종 comparison card's place when fewer than 5 companies of its group have
+growth on the same basis (company.js `growthVsIndFew`; 16 pages on the 12-11 data, all in groups of 12 or more, so "비교할" carries the
+meaning); (46) 가치 자세히's 업종 지도 says "ROE가 같은 업종 회사들보다 너무 높거나 낮아 추세선과 비교하지 않았어요." in the sentence's
+place when the company's ROE is outside its peers' range (`roePbrMap` pos "out", 246 pages); (23) 내 기준과 맞는 정도 says
+"자료가 없는 칸은 –로 표시했어요." once under its rows, in the card and in its sheet, when a row reads "–" and none of that section's own
+lines says why (company.jsx `fitDashShown`; 189 cards, 332 sheets); (48) the 8-card sheet says "같은 업종 회사가 5곳이 안 돼 업종 안 순위는
+매기지 않았어요." in the 업종 안에서 switch's place when the stock's industry group has fewer than 5 companies (no page today; not for the
+15 company pages with no industry group, where it would not be true). Rows 5, 22 and 29 already say the same thing in earlier
+approved wording (kept; Jack can swap the words) and 23's 우선주 line is identical. **Open for Jack (spec ≠ code):** row 46's first
+line ("같은 업종 회사가 5곳이 안 돼 지도를 그리지 않았어요.") fits no page: the map is left out on 42 pages, all in groups of 5 or more
+companies counting the company itself, as the app counts them elsewhere ("업종 {n}개 회사 중 PBR 위치"): 17 have exactly 4 other
+companies, 25 have 5 or more but fewer than 5 with a usable ROE and PBR. Rows 35 (점검 tables) and 52 (시장 tiles) of the "–" line go
+with batches C and D.
+
+**3 more hand-confirmed Korean splits (#245, 2026-12-14; fifth batch after #227, #231, #233 and #237; pipeline table + its test +
+RUNBOOK, no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "old splits by hand: yes"):** the 12-14
+dry runs judged three events that had been waiting for DART ("이 실행이 새로 판정 3건") and would put them in `nofile` at Tuesday's
+publish: 서울식품공업 004410 2017-10-25 ×25 and 대창솔루션 096350 2018-08-24 ×5 (액면분할; `gone`: DART no longer serves the last
+correction, read on its web viewer) and 네오이뮨텍 950220 2026-06-10 ×1/5 (a 5:1 주식병합 of a US company listed as KDRs, with the
+matching KDR 병합; `unread`: the par value is in US dollars). All three changed every holder's shares by one ratio with nothing else on
+the day, so all three are `KR_SPLIT_OVERRIDES` rows with evidence (none left out; 2.0's line for each is true). **Users see:** a 2.0
+holding bought before 950220's merge is converted (10 → 2) instead of left out, and its numbers stay shown (the live 12-12 publish never blanked them; without this row the next publish would have, through `spNo`); 004410 and
+096350 holdings convert too, and count once their later events (2026-05-21 ×1/10, 2025-10-27 ×1/5, DART-confirmed in the dry runs)
+publish. Rebuilt offline from the 12-12 publish: `splits` 437 → 440, `hold` 983 → 980, `wait` 301 → 298, `nofile` unchanged (5), no
+stock entry differs; gate: no new FAIL or warning. `tests/test_kr_split_hand_checked.py` pins 36 rows. DART: 16 OpenDART calls.
+**Next:** any further event a DART-on run moves into `nofile` gets the same hand check; 나노 187790 waits for Jack's wording.
+
+**Say-why lines, batch A (Jack's answers of 12-13, § 4, audit rows 8 to 13; branch `claude/v2-saywhy-a`, 2026-12-14, #241; 2.0
+screens + copy + tests, Jack's approved wording only, no gate change; live once merged):** the November audit was re-measured on
+today's code and the 12-11 data first (rows already handled: 3, 4, 6 missing inputs, 23 (우선주), 42 and 49; rows 5, 22 and 29 have
+lines in Jack's earlier wording, kept; the inventory is with the session lead). This batch: (8) the count of rules not checked now reads "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" on
+홈, 포트폴리오, 오늘 and 왜 움직였나; (9) a rule that is never checked says why under its name instead of "아직 자동으로 확인할 수
+없어요": the three 공시 rules "이 공시는 아직 자동으로 읽지 못해요.", CET1 and 지급여력비율 "이 비율은 아직 데이터에 없어요.", and
+배당 삭감 when a Korean holding's share count changed in this report's year or last year "주식 수가 바뀌어 작년 배당과 비교할 수
+없어요." (포트폴리오, 다시 볼 조건, 왜 움직였나, 매수 계획; 48 stocks on the 12-11 data; an "nc" stock whose last two years compare,
+such as HMM, 효성 or OCI, keeps the generic line); (10, 12) a Korean payer whose yield is hidden with no pipeline reason
+line because its share count changed (6 stocks on the 12-11 data: 한화, 현대지에프홀딩스, 동아지질, 코메론, 토비스, 지구홀딩스) gets the short line in
+the 요약 tile and the long one in the 배당 tab, 관심 종목, 두 종목 비교 and 후보 고르기's 근거 수치 (which now also shows the existing
+`dvLine` lines in the 배당수익률 row's place); (11) a payer whose yield shows but whose years are not compared because its share count changed
+(50 stocks) says so under 배당을 줘요; (13) 연 배당금 (매수 계획, 점검) names the stocks it left out for that reason on their own line
+(15 stocks could be named), the others keep the old line. One rule decides "the share count changed" everywhere (engine.js
+`divShareChanged`, #241 review): `divSt` "nc" with no pipeline mark or mark 1 · 2, and not a stock whose check failed or whose dividend
+table was off (data.json divCheck proof.failT · proof.dataT · why.failT · raw); so mark 3 (엘앤씨바이오, 인터로조, 블랙야크아이앤씨: the
+dividend table disagrees with the share counts), mark 4 (한텍) and 고려아연 (its check failed) never get these lines. **Open for Jack (spec ≠ code):** `divSt` "nd" (the pipeline could not derive the factor: missing capital or par
+value, two candidate factors, an unread preferred class) is not proven to be a share-count change, so it gets none of these lines
+(on the 12-11 data: 20 hidden yields, of which 19 already carry a pipeline line and 1, 성우테크론, has none; 10 payers whose years are
+not compared; in 연 배당금 they keep the old line). The US source premise: the app has no SEC data yet (US PBR, growth and dividend come from Yahoo), so rows 15–16 (US) would
+name 야후 파이낸스 and the SEC "coming later" lines stay true. **Next:** batch B (#242: rows 23, 44, 46,
+48), then C (portfolio rows 26–40) and D (data and source rows 14–21, 25, 43, 49–57, 59, 60) after #241 and #242 are through review.
+Follow-up (not in #241, done in `claude/v2-div-cut-zero`, above): a cut to 0 is a cut on any share basis (삼성SDI 1,000 → 0; 10 "nc" stocks got the row-9 line with this year at 0, 23 counting "nd"), and the cut check runs on any
+two comparable years.
+
+**Small 무상증자 become rows when DART has the filing (#240, branch `claude/kr-bonus-small`, 2026-12-14, Jack's answer 12b; `fetch_data.py`,
+`validate_data.py` (the receipt rule and one warn-only note), `tools/kr_bonus_seed.py --small`, new `data/kr_bonus_seed_small.csv`,
+`src/v2/splitline.js` (the number format of a small {x}), tests, RUNBOOK; no new wording; live from the first DART-on run after it merges):** a 무상증자 of 10% or less (유한양행's,
+한미약품's, JW's yearly issues, 셀트리온 2025-06-09 ×1.04) never became a row, so 2.0 counted a holding bought before one at the old
+share number with no line. Now a candidate that carries the receipt number of its own DART 무상증자 decision (`sm`) is judged with a
+1.5% line instead of 10% in the record loader, DART's three checks and the gate's receipt rule (only for a receipt with a DART
+receipt number); everything that sees no filing keeps 10%. The new seed has 108 events in 40 stocks (2016-02 to 2026-03); offline on
+the 12-11 publish they give 93 rows and 15 `tau` holds (τ over 5%: 유한양행's eight, 삼일제약, 보령, 위즈코프 ×3, 프로텍, 하이로닉), 0 out;
+every row passes the gate. The daily run finds new ones from DART's market-wide filing list (`kr_bonus_scan`, inside #228's
+100-call budget: about 1–3 calls a normal run, up to 20 on a catch-up, at most a fifth of the budget on a day the DART day cap cuts it,
+its time inside the 600-second cap; it skips decisions it would later drop) and builds them from Daum once they list. 2.0 wrote an {x}
+below 0.1 with three significant digits (0.023, not 0.02), which still rounded 10 of the 93 lines (0.0209218 → 0.0209); since #257
+every {x} reads exactly as the row holds it, and the conversion was always exact. While a small event
+waits, or is confirmed but held for a person (`tau`), it is not put on the hold list (12a "no", the later and narrower answer for small
+issues, wins over the 12-03 `bheld` rule here): those holdings keep the old count until a person checks them (유한양행's eight are the
+main case); a big event's `tau` is still `bheld`. The first runs after the merge spend about
+216 calls on the seed (about 3 runs). RUNBOOK 'Korean stock splits' → 무상증자 → **Small 무상증자**. **Next:** 12c (주식배당 by exact
+ratio: the same scan can collect 주식배당결정 filings, and the filing-anchored builder fits them); 유한양행우's 8 issues cannot be
+built (Daum's share count never moves); 348210's 12-07 filing gives a record date a year before its listing (a person should look);
+review follow-ups: m is written with 6 decimals, so a receipt at the gate's τ floor can be refused (safe side; 291 of 2,000 in a
+synthetic run), and a 10-day piece with more than 800 filings stops the scan at that piece every run.
+
+**v17.6 Part 3b: the daily run saves data only to the `data` branch (#222, merged 2026-12-14 on Jack's yes of 12-13, question 3 a–d; branch `claude/v17.6-3b`, built 2026-12-09; pipeline, workflows and tests; Jack's queue item 4 of 12-08; live from the first daily run after the merge):** the daily run no longer commits the four data files to `main`, and `data.json`, `corp.json`, `disc.json` and `macro.json` are removed from `main` (their history stays; `.gitignore` keeps local copies out). Before it collects anything, the new step **직전 발행본 받기** (`tools/prev_data.sh`, no token) reads the `data` branch tip, puts its four files in the workspace and records the commit in `$RUNNER_TEMP/prev-data.sha`; that one commit is "the previous publish" for `fetch_data.py` (disclosure history, listing fallbacks, carried fields, same-day re-runs), the hold decision and the gate (both `--prev-ref` that commit, `--no-prev` only for a bootstrap run with no branch), and the publish. A missing `data` branch, a tip without all four files, an empty file or a remote that can't be read three times stops the run red before any download, unless `bootstrap=true` (manual, one time only); `fetch_data.prev_files_guard` stops a daily-workflow run whose workspace lacks the files the same way (the case of a run created before the merge, old workflow on the new `main`). The only publishing step is **data 브랜치에 올리기** (gate and screen receipts, then the token, then `tools/push_data_branch.sh`); "커밋 & 푸시" is gone. New check (category 2, waits for Jack's yes, asked in the plan): the push goes only on top of the commit the run compared with (the tip is checked at the start of the step and again right before the push); if the `data` tip moved during the run (a manual revert, say), it writes nothing and the run ends red ("data 브랜치에 올리지 않음"), and the next run compares with the new tip. Bad data on `data` is rolled back only with a revert commit, never a force push or reset (RUNBOOK "Roll back"). `already_published.py` reads only the `data` branch (no branch → not published → the run stops at 직전 발행본 받기). CI's checks job fetches the `data` tip with the same script right before pytest, so the tests that read the current publish keep running; the CI "committed page = source" check stays (removing it is Jack's call). DART cache keys and paths are unchanged, so the next scheduled run restores the cache as before. Deploy (push to `main`, success of 시세 데이터 갱신, manual) and the watchdog (follows the data run and Deploy) were already in place from 3a. Test edits listed in the PR under 안전 규칙 변경. RUNBOOK "How the pieces fit" › "The previous publish". **After merge:** merge only when no daily run is waiting or running (after the day's publish, before 03:47 KST); the 09:13 check needs no change (checked 12-08: it reads data.json from the live site and already looks for "data 브랜치에 올리기"); check the next scheduled run's 직전 발행본 받기 and publish steps, the deploy, the live site (005930, 현대차, every tab, dates), that `main` has no data files, and `disc.json` row counts over two runs (spec acceptance 3). **Next:** v17.6 Part 3c (lock `main`): Jack's clicks, exact, in `docs/tasks/v17.6-never-again.md` § 3c (Settings → Rules → Rulesets → New branch ruleset `protect-main`, Active, default branch; require a pull request with 0 approvals, require status check `ci`, block force pushes; bypass: Repository admin, for pull requests only).
+
+**Nine Korean share events cleared from the left-out lists (#238, 2026-12-14; pipeline tables + tests + RUNBOOK, no screen, wording
+or gate change; live from the next publish once merged; Jack 12-13: yes to the 12-09 question 7 and the 12-10 questions 13 and 14):**
+each one is an event where every holder kept the same share count, so a 2.0 holding bought before it was left out by mistake. (1) The
+seven KONEX→KOSDAQ moves with a public offering the 12-09 audit found still waiting for DART join `KR_HOLD_NO_EFFECT` (13 entries; each
+checked by `kr_hold_no_effect_ok` against the seed's share counts): 063760 이엘피 2017-04-06, 123010 MSDI 2016-07-20, 186230 그린플러스
+2019-08-07, 197140 디지캡 2018-09-07, 225220 제놀루션 2020-07-24, 277880 티에스아이 2020-07-22, 393210 토마토시스템 2023-04-27. (2)
+005070 코스모신소재 2018-05-16 (one board's 5:1 주식병합 and 1:5 주식분할, both listed on 05-16), 156100 엘앤케이바이오 2016-11-30 (a
+KONEX move with an offering; it was in `nofile`) and 197140 again are `SPLIT_OVERRIDES` rows with ratio `None` and the DART receipts in
+the note: never asked of DART, never a row, out of `nofile` and the hold list (`fixed`). 197140 is in both tables because the review
+found its seed line fits a clean 9/8 like 156100's, so a DART `nodoc` answer would have put it into `nofile` and 2.0 would leave its
+holdings out again (`KR_HOLD_NO_EFFECT` fixes only the hold list); `tests/test_kr_hold_odd.py` now checks that every no-effect entry
+with a clean seed ratio also has a `None` row. Rebuilt offline from the 12-12 publish (pxDate 12-11) on `main` (d2538279, with #229):
+`hold` 991 → 983 (exactly 005070 and the seven), `nofile` 10 → 9 (156100), `wait` 308 → 305, `splits` unchanged, no stock entry
+differs. **Users see:** through 2.0's modules, 10 shares of 005070 bought the day before its event now count (345,000원) instead of
+the left-out line. **The seven KONEX stocks don't change on screen yet:** each has a later 무상증자 from #229's 2016 seed still waiting
+for DART (`bwait`: 063760 2021-03-25, 123010 2022-09-01, 186230 2020-10-26, 197140 2018-11-19, 225220 2021-04-08 and 2023-04-19,
+277880 2021-03-08, 393210 2023-06-27), and a holding bought before the move is also bought before it, so it stays left out (correctly)
+until DART confirms that 무상증자. **Still left out:** 엘앤케이바이오 holdings bought before 2020-05-06, by #232's `odd` line `unclear`
+for that day; DART shows that rise was converted preferred shares (holders' counts unchanged), so it is a false positive too, reported to
+Jack. Tests: `tests/test_kr_split_hold.py` pins 13 no-effect entries (was 6, approved), uses 036630 세종텔레콤 2022-05-25 as its "stays
+on the list" example instead of 005070 (approved) and checks the three `None` rows through the pipeline (and that without 197140's row
+a `nodoc` answer puts it in `nofile`); `tests/test_kr_hold_odd.py` checks the seven and the clean-ratio rule;
+`tests/test_kr_split_hand_checked.py` keeps four left-out events (156100 moved to `CLEARED`); `tests/test_v196a_fxhist_splits.py`'s
+override pin lists the three new rows, and a new test checks every `SPLIT_OVERRIDES` note passes the gate's word check (they are
+published in `splitsInfo.fixed`). **Next:** clear 156100 2020-05-06 if Jack says yes; the first publish after the merge warns once in
+"공시로 확인하지 못한 분할 기록 이어짐 (경고만)" ("까닭 없이 사라진 줄 1: 156100 2016-11-30"; that row counts only `splits` rows as a
+reason; offline gate on the rebuild: the same 2 offline-only FAILs as `main`, this one new WARN).
+
+**4 more hand-confirmed Korean splits (#237, 2026-12-14; fourth batch after #227, #231 and #233; pipeline table + its test + RUNBOOK,
+no screen, wording or gate change; live from the next publish once merged; Jack 12-13: "keep confirming them from the filings under the
+11-27 procedure"):** the DART-on runs of the 12-11 (second) and 12-12 publishes moved five events that had been waiting for DART
+(`splitsKr.hold` `wait`) into `nofile`. Read on 12-13 the same way (filing text on OpenDART or DART's web viewer, Daum's unadjusted lines =
+the seed's, Yahoo): all five changed every holder's shares by the same ratio. Four are now rows in `KR_SPLIT_OVERRIDES` with evidence,
+each passing the three checks: 중앙에너비스 000440 2018-12-06 ×5, 와이어블 065530 2018-05-08 ×10 and 보락 002760 2017-05-11 ×5
+(액면분할; `gone`: the last [기재정정] is 014 on OpenDART), 페이퍼코리아 001020 2017-09-27 ×1/10 (10:1 무상감자 by 주식병합; the
+largest holder went 36,716,270 → 3,671,627 주, the same ×0.1; `cr` was a misread of '10 대 1'). **나노 187790 2018-03-06 ×2/5:
+confirmed by hand, held for wording (Jack asked 12-14).** A 5:1 주식병합 and a 1-for-1 무상증자 to every holder, both listed on 03-06
+after one halt. As one row, 2.0's only line for it would read "주식 2.5주가 1주로 합쳐졌어요", which is not what happened, so the
+fresh-eyes review took it out of the PR: it stays in `nofile` (a holding bought before it stays left out with #213's line) until Jack
+approves wording; the evidence is in RUNBOOK 'Korean stock splits' (fourth batch). `LEFT_OUT` unchanged (the 5 from #227 and #231).
+**Users see:** a 2.0 holding bought before any of the four is converted instead of left out with #213's line. Rebuilt offline from the
+12-12 publish (pxDate 12-11) on `main` (d2538279, with #229): 4 more rows, `nofile` 10 → 6, `hold` unchanged (991), `wait` 308 → 304,
+no stock entry differs; through 2.0's modules 10 shares bought the day before become 50 (000440), 100 (065530), 50 (002760) and 0.0667
+(001020, with its published 2020 ×1/3 and 2026 ×1/5), and 187790 stays left out; gate: no new FAIL and no new warning (only the split
+rows' counts change). `tests/test_kr_split_hand_checked.py` pins 33 rows and 5 left-out events; `tests/test_kr_split_seed_carry.py`
+(#230) used 000440 as its example of an unconfirmed seed event and now uses 000050 (same properties). **Also checked (for Jack's Q14):**
+엘앤케이바이오 156100 had no 무상증자, split, merge, 감자 or 주식배당 after 2016-11-30: DART's 주요사항보고서 list (type B) for 2016-11 →
+2026-12 has only 유상증자 and CB decisions (no 감자 or 무상증자 decision); split, merge and stock-dividend decisions are exchange
+disclosures, and the type-I list for 00918222 from 2016-11-01 to 2026-12-13 (236 filings, the fresh-eyes reviewer's check) has no
+주식분할결정, 주식병합결정 or 주식배당결정; Yahoo: no split; Daum: no share-count drop and no base move besides the two below. Its
+2020-05-06 share increase, which #232 seeded as an `unclear` `odd` line, is 1,426,531 common shares from converted preferred shares
+(issued 2020-04-07), listed right after an 11-month halt (상장적격성 실질심사, 상장유지 2020-04-29; the base was reset on 05-04), so
+holders' counts did not change; 2023-06-15 → 08-11 was a rights issue (주주배정후 실권주 일반공모, 6,524,000주). **Next:** 나노's
+wording (Jack); the other 5 left in `nofile` (000880, 182400, 270660, 001290, 156100) as before (156100 and the KONEX moves are cleared
+in #238); any event a later DART-on run moves into `nofile` gets the same hand check.
+
+**2.0 dark-mode fixes (Jack's decisions of 12-13, section 3 of his answers; branch `claude/v2-dark-fixes`, 2026-12-13,
+#234; 2.0 screens + colour tokens + tests + v19.6 Part D, no new wording, no gate change; live once merged):** one rule, Jack's:
+in dark the thing the eye should land on (data, the selected item, the main button) is the brightest thing in its group, tracks and
+unselected items stay dark, large areas top out at about `#AEBBCD`. Done: the 배당 payout ring's track is the dark 배당 chip `#362E1D`;
+the treemap, the 종목 바꾸기 industry bars (and their legend swatches) and 홈's weight bars share Jack's ramp `#AEBBCD` → `#46566F` with
+labels `#10151F` / `#E8ECF2` (black on `#6D7D96`, the one shade where neither reaches 4.5:1); the start card's 기준 카드 고르기 button is
+`#E8ECF2` with navy text and arrow, and its fanned picture tiles keep their light faces (new `LIGHT_FACE`: the light tokens re-declared
+inside); the 기준 cards' mini charts have dark tracks in the topic chip colour with the data in its topic colour; navy letter tiles
+(종목 list, 홈, the company header's 삼) are `#46566F` with a white letter; 홈 rule tiles keep the light "!" badge; 종목's 한국/미국
+switch shows the selected segment lighter (primary, white text). Light mode is pixel-identical on 12 of 13 checked spots; the one change
+is the 100만원어치 card's dashed arrow, now at most 168px with one clean head, in both modes: on PC it no longer runs across the card;
+on a 390px phone it is the same length as before, and on phones wider than about 392px it is shorter (1px at 393, about 38px at 430). The PC
+company name was not clipped: the earlier screenshot was an element shot scrolled under the sticky top bar (at the top of the page the
+whole header shows); the treemap's outer corners were already rounded in dark (the screenshot crop made them look square). Part D now
+lists these values. `tests/test_v196d_dark.py` pins the ramp, labels and new tokens; `tests/visualcheck.py` accepts light icon colours
+inside the start card's light face only (flagged for Jack under 안전 규칙 변경), and `test_light_face_only_on_the_start_card` fails if
+a light face appears anywhere else in `src/`. Dark-only side effects: the company 가치 tab's 업종 compare bar (the last weight shade)
+goes `#3D4B63` → `#46566F`; the lifted navy tile is within 1.04:1 of the letter-tile colour `#46536B`, so two of the ten tile colours
+look alike in dark (question for Jack). **Open for Jack:** Jack's note gave the light badge as `#F5C342` with a navy
+"!", but the light badge is `#FFE2A8` with a brown `#8A5A00` "!"; this keeps the real light badge (one token to change if he wants his
+values); and the company 배당/실적 tabs' latest-year bar stays ink `#E8ECF2` (near-white) in dark, against his "large areas never
+near-white" (question for Jack, not changed here). **Next:** the queue in Jack's answers above (say-why lines after this).
+
+**Older 무상증자 back to 2016 (#229, merged 2026-12-13 right after #228 on Jack's yes of 12-13, question 10; a new seed file, a new
+tool, a carry fix and a queue-order change in `fetch_data.py`, tests, RUNBOOK; no screen change, no gate change, no new wording; live
+from the next publish):**
+#223's end-to-end check found one holding still on the old count, 270660 에브리봇 bought before its 2022-09-06 ×2 무상증자, because the
+bonus seed started on 2023-10-19. `tools/kr_bonus_seed.py` (new) runs the pipeline's own `kr_bonus_pairs` once on Daum's unadjusted
+daily rows of every Korean stock in the publishes it is given (KONEX left out: not in Daum), and leaves out pairs more than 30 trading
+days apart (loudly; 090370 2016-11-01 was one). Run on 2026-12-09 (KST) for the union of the 15 publishes from 11-21 to 12-09 (2,521
+stocks, one request each, at most 2 a second) it found 438 events in 393 stocks with A from 2016-01-01 to 2023-10-18, now
+`data/kr_bonus_seed_2016.csv`, read with the first seed by `load_kr_bonus_seeds` (the first file and its 144-line test are unchanged).
+Checks: DART on 10 old events picked by hand (21 calls): 9 confirmed, 060250 held as `tau` (τ 6.0%); Yahoo's split records have 433
+of the 438 on the same day (390 with the same ratio, 43 with Yahoo's holder ratio 2–10% above the market's, the treasury-share effect).
+**About 40 of the 438 (9%) will be held, not confirmed:** Daum's share ratio against Yahoo's holder ratio implies a treasury share τ
+above 5% (5.4–18.6%; e.g. 181710 NHN 2021-12-29 about 8%, 003690 코리안리 2022-12-12 about 15%, 052460 about 19%), so DART will
+answer `tau` → `bheld`, cached, on the hold list until a person checks it and Jack approves the code and gate change that publishing
+it needs (RUNBOOK N6, category 2); a holding bought before one of them stays left out under the screen's "공시로 확인하지 못한" line,
+which is inaccurate for them. That is question 10. On a rebuild of the 12-09 publish (DART off): the hold list goes from 538 entries in
+410 stocks (bwait 135) on main to 964 in 721 (bwait 561: the 426 new events of stocks in that publish); the gate gives no new FAIL
+or WARN (only the hold row's counts change, PASS on both); through 2.0's own modules a 270660 holding bought 2022-09-05 is left out
+with #213's line, one bought 2022-09-06 is unchanged. **DART order:** the first seed's events now all go before the 2016 seed's
+(positions 0–134 of 561 on the 12-09 data; before, half sat after 243). **Carry fixes:** a 무상증자 seed file that cannot be read
+carries the previous publish's bonus-side hold entries (`holdErr`, a loud line), and every carried bonus-side entry now drops only on
+a row of its own day (on a carry day, 002900's carried 2023-05-31 무상증자 entry was dropped by its 2023-05-22 merge row). **Cost (DART pace):** the bonus loop gets
+6–8 of the 50 calls a run while the split backlog lasts (385 waiting on 12-09), more after; the queue goes from 135 to 561, about 40
+DART-on runs instead of about 18, unless #228's own budget lands. RUNBOOK 'Korean stock splits' → 무상증자 → **The 2016 seed**.
+**Next (not in this PR):** the split seed failing to load still drops its `wait` entries from the hold list (same gap, split side);
+200230 텔콘RF제약 2025-08-22 ×3 for the first seed; widen detection to spin-offs and to 무상증자 · 주식배당 under 10% (measured on
+12-09: 113 무상증자 in 46 stocks that no list has, 108 of them inside the 10% band, such as 유한양행's, 한미약품's and JW's yearly
+issues and 셀트리온 2025-06-09; the seed tool alone cannot take them, because the loader, DART's three checks and the gate's receipt
+check all hold the 10% line: a category 2 question for Jack; RUNBOOK **The 2016 seed** → small 무상증자); KONEX and
+pre-2016 events (need Jack's wording); whether the gate should fail on a missing or broken list (category 2, Jack).
+
+**Korean share events on no list leave holdings out too (`odd`, #232, merged 2026-12-13 on Jack's answer 11 of 12-13; PR 1 of 2;
+pipeline + seed + tool + tests + one new warn-only gate row + RUNBOOK, no screen, wording or gate-threshold change; live from the next
+publish):** a read-only scan of Daum's unadjusted daily rows for every stock on the 12-09 publish (2016-01-01 to 2026-12-08) found 131
+events that changed holders' share counts and were on no list (63 인적분할 such as LG 2021-05-27, 한화에어로스페이스 2024-09-27, 에코프로
+2021-05-28; 37 회생 or workout 감자, often 차등감자 plus 출자전환; 24 감자 or merges with odd ratios or in stocks the split seed never read;
+7 splits combined with another change), in 111 stocks; 24 are from 2026. A 2.0 holding bought before one counted at the old count with
+no line (오리온홀딩스: −97%). `data/kr_hold_seed.csv` holds them, plus from the 12-09 review 4 events where the shares fell after a halt
+but KRX left the base almost unchanged (`flat`: 롯데칠성 2017 분할합병, 대덕 2020 and 이지홀딩스 2020 인적분할, 세종텔레콤 2023 유상감자),
+5 주식배당 (HLB 2022, 위즈코프 2017, 도이치모터스 2020, 앤디포스 2018, 영풍 2024), 4 무상증자 the bonus pairing missed (one is
+에스와이 2020's 무상 part; the line first seeded for it was its rights 권리락, which leaves counts alone) and 4 events nobody could judge
+(the safe side): 148 lines in 127 stocks (spin 66 · restructure 37 · reduce 17 · merge 8 · split 7 · bonus 9 · unclear 4), each with
+Daum's numbers and the DART receipt where known; `load_kr_hold_odd` re-checks every line and refuses the whole file on one bad line.
+Every run adds each line as a permanent `splitsKr.hold` entry with source `odd` for a stock in today's list (`kr_hold_odd_add`), on the
+first day on the new count (for `bonus`, the 권리락/배당락 day). An entry drops only when a `splits` row, `nofile` entry, override or
+`KR_HOLD_NO_EFFECT` entry falls exactly on one of its own days, never because of one a few days away (it may be another event), and
+every dropped entry is named in a `!!` log line; today's entry with the same (code, day) from another source stays instead; a carried
+list treats `odd` entries the same way. 2.0 leaves those holdings out with #213's line and the 포트폴리오에서 빼기 button, as for every
+hold source. A seed that cannot be read carries the previous publish's `odd` entries with `holdErr` and a loud line; `holdErr` now has
+its own warn-only gate row (`보유 종목 빼기 목록 · 오늘 만들지 못한 몫`; it cannot fail the publish), because the hold row warns every day
+for 012450 한화에어로스페이스, a must-have stock with an `odd` entry. `tools/kr_hold_seed.py` reruns the scan with the pipeline's rule
+(`fetch_data.kr_hold_odd_find`, the function PR 2 will run daily) and prints candidates no list has; `tools/kr_hold_seed_no.csv` keeps
+64 judged not to be events (now with the 차등감자, related-party-only and treasury cancellations the `flat` rule finds: 진흥기업 2017,
+케이에스피 2017, 시큐레터 2025 …). **What the rule catches and what needs a person:** it catches share-count moves of 3% or more right
+after a trading halt when the KRX base moved 0.5% or more (same row, a base row within 5 rows, or a hidden base), and share-count drops
+after a halt with no base move (`flat`). It cannot tell a real 감자 from a treasury-only one or a 차등감자 that cut only the largest
+holder, so a person judges every candidate from the DART filing. It does not see events without a halt (most 주식배당 and 무상증자),
+events whose two days are more than 5 rows apart (a 주식배당's December 배당락 and April listing), moves under 3%, events before a
+stock's Daum rows begin (856 stocks), or events after 2026-12-08. **Known gap, not fixed here:** a DART keyword check of every
+base-only drop on no list (1,202 rows in 699 stocks: base down 0.5% or more, listed shares unchanged) found 289 likely 주식배당 in 95
+stocks (셀트리온, DI동일 …) and 113 likely 무상증자 in 46 stocks (mostly small yearly ones the bonus pairing does not take: 유한양행,
+종근당, 한미약품, JW중외제약 …), plus 39 유상 · 무상 mixes; holdings bought before them still count at the old number with no line. On the
+12-09 publish rebuilt offline (DART off): hold 518
+entries in 397 stocks → 666 in 502 (+148 `odd`, none dropped, 105 stocks newly affected), nothing else in data.json changes; gate: the
+hold row WARNs "필수 종목 1: 012450 한화에어로스페이스" (warn only), the holdErr row passes, no new FAIL; through 2.0's own modules 10 LG
+shares bought 2021-05-26 are left out with the line and 10 bought 2021-05-27 count (영풍 2024-12-26 / 12-27, HLB, 에스와이, 오리온홀딩스
+likewise). New `tests/test_kr_hold_odd.py` (fixtures `tests/fixtures/kr_hold_odd/`). **Not done, for Jack:** the 7 KONEX→KOSDAQ moves
+still on the hold list as `wait` (063760 2017-04-06, 123010 2016-07-20, 186230 2019-08-07, 197140 2018-09-07, 225220 2020-07-24, 277880
+2020-07-22, 393210 2023-04-27; holders' counts did not change, DART evidence gathered) need `KR_HOLD_NO_EFFECT` entries, but
+`tests/test_kr_split_hold.py` pins that table to its six entries, so the change waits for a yes on editing that test; the screen line says
+"공시로 확인하지 못한" although most `odd` events have a DART filing (as for `bheld`). **Next:** PR 2, the daily run finding new events with
+`kr_hold_odd_find` (and stocks that enter the list later, which the seed never read); the 289 주식배당 and 113 무상증자 above (and the 16
+possible 무상증자 the audit named), judged and written as `bonus` lines (a 주식배당 needs the hand pairing 영풍 has) or, better, a rule
+the daily run applies to a base-only drop with a DART 주식배당결정 / 무상증자결정; the `odd` events that are clean splits or merges in stocks
+the split seed did not read (list churn) could become rows through the split seed; #229 covers the 2016 무상증자.
 
 **4 more hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm-3`, 2026-12-09, #233; third batch after #227 and #231; pipeline
 table + its test + RUNBOOK, no screen, wording or gate change; live from the next publish once merged):** #231's dry run (48185395292, DART
@@ -55,8 +791,10 @@ publish: 6 new rows, `nofile` 11 → 5, `hold` unchanged, gate no new FAIL (one 
 5 left-out events. **Next:** the 5 left in `nofile` (000880, 182400, 270660, 001290, 156100) need Jack (에브리봇 and 엘앤케이바이오 could be cleared:
 holders' counts did not change; 상상인증권, like 세종텔레콤 2022 on the hold list, is a forced buy-back with cash, which no row can express today); 005070 코스모신소재 off the hold list, as below.
 
-**19 hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm`, 2026-12-09; #227; pipeline table + new test + RUNBOOK, no screen,
-wording or gate change; live from the next publish once merged):** the 12-08 price-and-filing check (the price-jump screen behind Jack's
+**무상증자 checks get their own DART budget (#228, merged 2026-12-13 on Jack's yes of 12-13, question 8; `fetch_data.py`, tests, RUNBOOK; pipeline only, no screen or gate change, no new wording; live from the next DART-on run once merged):** until now the 무상증자 (bonus-issue) DART lookups used only what the split loop left of its 50 calls a run (#205 review B1): 6–8 calls, 3–4 lookups a run, so the 132 waiting on the 12-09 publish (`bonus.wait`) needed about 33 DART-on runs (about 4 weeks at the 8 DART-on runs of 12-02 → 12-09), and each of them stays on #223's hold list at least until then. Now `KR_BONUS_DART_PER_RUN` = 100 new calls a run of its own, counted from 0 after the split loop has finished; the split loop is unchanged (same calls, same order, same stopping point; `KR_SPLIT_DART_PER_RUN` stays 50). Same run conditions as the splits (DART-on cache runs only, so never a full-DART run), the same stop on a DART daily-limit (020) or other fatal status or a lost connection, and a 무상증자 verdict still never enters `nofile` or `runNew`, so the FAIL row '한 실행에 새로 생긴 … (16건 이상이면 실패)' sees exactly what it saw. data.json `splitsKr.bonus.cap` (new, 100) reports the budget; the log prints both budgets and calls on one line (`· 한국 분할 · 무상증자 DART 새 호출 (두 한도는 따로 세요): 분할 40 / 한도 50회 · 무상증자 98 / 한도 100회 · 합 138 / 150회`, `!!` when DART stopped during the step). Offline run of main's and the branch's code on the 12-09 publish (fake DART at the 12-09 rate of 2 calls a lookup): the split loop's 40 calls identical in order, 무상증자 4 → 49 lookups a run (98 calls), so the 132 clear in about 3 DART-on runs instead of about 33. At most 150 new calls a run from the two loops (about 300 a day) against OpenDART's 20,000. Review round 1 (no blocker) added two limits: on a day this cache has already made more than 10,000 DART calls (`DART_LATE_DAY_STOP`, the count the late-filing window uses; a full-DART day uses about 16,000 before any cache run, and these lookups run before the disclosure step), the bonus loop gets only main's share, what the split loop left of its 50 (loud `!! 한국 무상증자: 오늘 DART 호출이 많아 …` line; `bonus.cap` shows it), so on such a day the bonus loop adds nothing over main and cannot be what pushes a later run into the daily limit (status 020 → nothing publishes that day); and the bonus loop stops asking after 600 seconds (`KR_BONUS_DART_MAX_SEC`; the rest waits, loud line). What it does not do: a checked 무상증자 leaves `splitsKr.hold` only if it becomes a row; one held for a person (`bheld`, τ above 5%: 3 of the 6 confirmed on 12-09) or not confirmed by the filings (`bout`, kept by `KR_HOLD_KEEP`) stays on it, so the hold list falls only by the new bonus rows, never empties, and the held-for-a-person checks pile up (no path yet to publish one after a check); users see no change from those (still left out with #213's line). Needs Jack's yes because the 50 is from his 11-23 brief and one existing test line (`test_run_one_runnew_pin_against_main`) that kept splits + 무상증자 within 50 now accepts up to 50 + 100 (category 2; listed in the PR). **Check after merge:** the next DART-on run's log line above and `splitsKr.bonus` (calls about 98, cap 100, wait about 83, or cap 10 or so with the busy-day line after a full-DART day); `splitsKr.hold` falls only by that run's new bonus rows, and `bonus.heldN` may grow. **Next:** Q2 (splits 50 → 75, a separate small PR), then extending the 무상증자 seed back to 2016 (plan B) once this has run 2–3 days.
+
+**19 hand-confirmed Korean splits (branch `claude/kr-split-hand-confirm`, 2026-12-09; #227, merged 2026-12-09; pipeline table + new test + RUNBOOK, no screen,
+wording or gate change; live from the next publish):** the 12-08 price-and-filing check (the price-jump screen behind Jack's
 answer 3 of 12-08) found 19 of the 22 data.json `splitsKr.nofile` entries it checked (27 on the 12-09 publish, pxDate 12-08) were ordinary splits or equal 감자 the DART reader could not
 confirm (14 `gone` 014 · 에스앤디 `nodoc` (KONEX, split in its 임시주주총회결과) · KBI메탈 `unread` · 아시아나항공, 버킷스튜디오, HMM `cr`
 misread as unequal). By the RUNBOOK's standing procedure (under Jack's 11-27 answer 4: "yes, as long as the filing text is cross-checked against the change in share count and the price jump on the effective date") they are rows in `fetch_data.KR_SPLIT_OVERRIDES` with
@@ -456,7 +1194,7 @@ they move by up to 3 (SPY `lz` 97 → 99, QQQ `vz` 77 → 79, 088980 unchanged).
 it warns: about 2,000 cells differ). No screen text. **Answered by Jack 11-27 (answer 12) and built in #203 (paragraph "ETF and fund PBR" above):** a US fund's 가치 score
 came from Yahoo's meaningless fund PBR (SOXX · TLT 100, used by the old app's 성향 card), and its PBR reached the old app's 종목 고르기 card
 and 2.0's 두 종목 비교; both are now blank for every fund, with Jack's line. RUNBOOK § Factor scores.
-**#182 (Korean price-history repair, Track 1 item 4), 2026-11-24 — built, switch OFF:** `fetch_data.py` `KR_PX_REPAIRS` · `kr_px_repair`
+**#182 (Korean price-history repair, Track 1 item 4), 2026-11-24 — built, switch OFF (switched on by #224 on Jack's yes of 2026-12-13: paragraph at the top of § 0):** `fetch_data.py` `KR_PX_REPAIRS` · `kr_px_repair`
 rescale the bars before 13 old share events Naver never rescaled (12 of the 20 stocks in `krSeries.jump` on the 11-21 publish: 001465,
 003060, 007460, 009310, 012170 ×2, 012210, 110790, 227420, 311060, 331660, 425040, 472850), each factor confirmed by two sources
 (listed shares or the KRX 기준가, and Yahoo's split record). Repaired stocks leave `krSeries.jump`, so #128 stops blanking them. Every
@@ -598,7 +1336,7 @@ the day's rate) need a small data PR first"):**
   - 37 leave as other-currency filers: Ascendis #16, ASML, NVO, TSM …
   - Follow-up: #181's non-dollar company totals could give those `qeq` in dollars.
 - **US 성장 minimum** (`qrev × fx` ≥ 25억원): built OFF here; Jack approved its line "분기 매출 25억원 이상" (`rank.p.floorGrowthUs`)
-  on 2026-12-13 and the switch-on PR (branch `claude/us-growth-min`) turns `ranks.US_MIN_GROWTH_ON` on.
+  on 2026-12-13 and the switch-on PR (#236, branch `claude/us-growth-min`) turns `ranks.US_MIN_GROWTH_ON` on.
 - **Expect in the first publish's log:** `미국 회사 크기 … 달러 약 728곳 (보관본에 있음 300) … 요청 300`, the `wait` lines,
   `usSize.pending): 아직 차례가 남은 달러 회사 428곳`, `⏱ 미국 회사 크기`, and the warning-only gate row
   `미국 회사 크기 (qrev · qeq · 경고만)` passing.

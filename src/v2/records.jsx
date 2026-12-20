@@ -15,13 +15,14 @@ import { writeStore } from "./store.js";
 import { withRemoval, sellAllQty } from "./edit.js";
 import { priceDate } from "./cofmt.js";
 import { signedPct } from "./deckcalc.js";
-import { splitsFor } from "./lots.js";
-import { bonusRows, splitLine } from "./splitline.js";
+import { splitsFor, sdivsFor, bonusFor, heldBeforeFor } from "./lots.js";
+import { bonusRows, isBonus, splitLine, sdivLine, bonusWholeLine } from "./splitline.js";
+import { compactWhy, compactText } from "./reccompact.js";
 import { spSaleOver } from "./spheld.js";
 import { SpDash } from "./fixnote.jsx";
 import {
   stockState, checkSale, checkPurchase, checkDiv, withRecord, withoutRecord, recordsOf, salePreview, soldOutNow, rateEnv, typed, decksFor, recordCcy,
-  closeIsDefault, rateRefusal, fracSaleOk, recordToday, hasTempRate,
+  closeIsDefault, rateRefusal, fracSaleOk, recordToday, hasTempRate, sdivSince,
 } from "./records.js";
 
 const usdText = (v) => "$" + nf(v, 2);
@@ -97,6 +98,30 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
   // #205 (Jack, 2026-12-03, answer 8): a 무상증자 row of data.json splits is told by its receipt (splitsKr.rows, kind "bonus") and
   // gets its own line (splitline.js); every other split keeps the split or merge line
   const bonus = useMemo(() => bonusRows(load && load.status === "ok" ? load.data : null), [load]);
+  // 12c (Jack, 2026-12-15, answer 20): a 주식배당 is not a split the records are read with (lots.splitsFor never lists one); each one the
+  // records of this stock held shares before gets its own line, rec.sdiv (lots.sdivsFor, splitline.sdivLine), among the split lines by date
+  // 무상증자 (Jack, 2026-12-16 evening, answer 1): one counted in whole new shares is not a split the records are read with either (lots.bonusFor
+  // lists it instead of splitsFor): rec.bonusPart where a part below one share was left out, else rec.bonus as before, in the same place
+  // #276 review S1's follow-up: a 무상증자 line only for a 권리락 day the records held shares before (lots.heldBeforeFor, the share count's
+  // reading; 주식배당 lines already had this rule): bonusFor leaves the others out, and so does splitShown below for a 무상증자 still read × r
+  // (#269's exception, rec.bonus through splitLine). Split and 병합 lines stay wherever a record is dated before them: they say what
+  // happened to the company's shares and how the records before were read, true with or without shares held.
+  const sdivs = sdivsFor(deck, t), bonuses = bonusFor(deck, t);
+  const splitShown = (s) => !isBonus(bonus, t, s) || heldBeforeFor(deck, t, s.date);
+  // Jack, 2026-12-17 (his yes; "For the design chat: the lines", item 1): two or more 주식배당 or 무상증자 lines read compactly, one line on top
+  // with the whole shares they added, one short row per event and the cash line once where a part was left out (reccompact.js). Only where
+  // that form is true; otherwise (and with one event) today's full lines stay, and the console says why. Split and 병합 lines stay as they are
+  // (in compact form every one is dated on or before the first event, so they come first, in date order)
+  const cpw = useMemo(() => {
+    const r = compactWhy(deck, t, { splits, sdivs, bonuses, bonus });
+    if (r.why) console.info(`[v2] ${deck.id}: ${t}: the stock dividend and bonus issue lines stay in full on the record sheet (${r.why})`);
+    return r;
+  }, [deck, t, bonus]);
+  const cp = cpw.cp;
+  const cpText = cp ? compactText(cp, today) : null;
+  const splitNotes = [...splits.filter(splitShown).map((s) => [s, splitLine(s, t, bonus, today), "split"]),
+    ...(cp ? [] : [...sdivs.map((e) => [e, sdivLine(e, today), "sdiv"]), ...bonuses.map((e) => [e, bonusWholeLine(e, today), e.part ? "bonusPart" : "split"])])]
+    .filter(([, line]) => line).sort((a, b) => (a[0].date < b[0].date ? -1 : a[0].date > b[0].date ? 1 : 0));
   const del = (it) => {
     const r = withoutRecord(store.data, deck.id, it, today);
     if (!r.ok) { setRefused({ key: it.key, why: r.why }); setAsk(null); return; }
@@ -122,9 +147,21 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
         {/* a split correction in data.json changed this stock's share count during this visit (app.jsx: an "out" row took a
             stored split out or moved it to the corrected date) */}
         {store.splitFixed && store.splitFixed.has(`${deck.id}|${t}`) && <Note data-ui-v2="rec-split-fixed">{C.rec.splitFixed}</Note>}
-        {splits.map((s) => (
-          <Note key={s.date} data-ui-v2="rec-split">{splitLine(s, t, bonus, today)}</Note>
+        {splitNotes.map(([s, line, kind]) => (
+          <Note key={kind + s.date} data-ui-v2={kind === "sdiv" ? "rec-sdiv" : kind === "bonusPart" ? "rec-bonus-part" : "rec-split"}>{line}</Note>
         ))}
+        {cpText && (
+          <div data-ui-v2="rec-compact" data-k={cp.k} style={{ marginTop: SPACE(2) }}>
+            <p data-ui-v2="rec-compact-head" style={tx(SIZE.xs, WEIGHT.semi, COLOR.ink, { wordBreak: "keep-all" })}>{cpText.head}</p>
+            <ul data-ui-v2="rec-compact-rows" style={{ listStyle: "none", margin: `${SPACE(1)}px 0 0`, padding: 0 }}>
+              {cp.rows.map((r, i) => (
+                <li key={(r.bonus ? "b" : "s") + r.date} data-ui-v2="rec-compact-row" data-kind={r.bonus ? "bonus" : "sdiv"} data-n={r.n}
+                  style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { wordBreak: "keep-all" })}>{cpText.rows[i]}</li>
+              ))}
+            </ul>
+            {cpText.cash && <p data-ui-v2="rec-compact-cash" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{cpText.cash}</p>}
+          </div>
+        )}
         {items.length > 0 && (
           <ul data-ui-v2="rec-list" style={{ listStyle: "none", margin: `${SPACE(3)}px 0 0`, padding: 0 }}>
             {items.map((it) => {
@@ -244,6 +281,10 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
   // the dividend and by-amount forms have no 수량 · 가격: their own line (rec.badAmount), never "날짜·수량·가격을 다시 확인해
   // 주세요" (round-2 review)
   const badLine = kind === "div" || byAmount ? C.rec.badAmount : C.plan.badInput;
+  // 12c (Jack, 2026-12-16, answer F2, his line): a 샀어요 · 팔았어요 dated before a 주식배당 of this stock, its price left blank, is refused (today's
+  // close is on another share basis: records.closeIsDefault); his line asks for the price, in place of badLine. Only then: a blank price before a
+  // split alone, or a refusal for anything else, keeps badLine (records.sdivSince)
+  const sdivPx = why === "noPrice" && kind !== "div" && !byAmount && typed(v.price) == null && sdivSince(deck, t, v.date || day, today) && !!C.rec.sdivPrice;
   return (
     <BottomSheet open title={title} onClose={close} closeLabel={C.app.close} shift={shift}>
       {sample}
@@ -288,7 +329,8 @@ function RecordForm({ flow, setFlow, load, store, setStoreData, deck, close, shi
         {rateLine && <Note tone="watch" data-ui-v2="rec-no-rate" data-why={rateNo}>{rateLine}</Note>}
         {why === "tooMany" && <Note tone="watch" data-ui-v2="rec-too-many">{C.rec.tooMany}</Note>}
         {why === "tooEarly" && <Note tone="watch" data-ui-v2="rec-too-early">{C.rec.tooEarly}</Note>}
-        {(why === "input" || why === "noPrice") && badLine && <Note tone="watch" data-ui-v2="bad-input">{badLine}</Note>}
+        {(why === "input" || why === "noPrice") && badLine && !sdivPx && <Note tone="watch" data-ui-v2="bad-input">{badLine}</Note>}
+        {sdivPx && <Note tone="watch" data-ui-v2="rec-sdiv-price">{C.rec.sdivPrice}</Note>}
         {fail === true && <Note tone="watch" data-ui-v2="store-fail">{C.store.unavailable}</Note>}
         {fail === "refused" && <Note tone="watch" data-ui-v2="edit-save-fail">{C.edit.saveFail}</Note>}
         <div style={{ marginTop: SPACE(4) }}><Button onClick={submit}>{C.plan.save}</Button></div>

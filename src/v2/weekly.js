@@ -70,6 +70,7 @@ import { num, isUsdPrice } from "./engine.js";
 import { isDay, isTradingDay } from "./tradedays.js";
 import { heldUnits, UNIT, VIEW_SPLITS, importedUnits, okUnits, unitEvents } from "./held.js";
 import { purchaseRate, recordSets, splitSince, dataSplits } from "./lots.js";
+import { VIEW_SDIVS } from "./sdiv.js";
 import { validRows, peerGroup } from "./track.js";
 import { issueCards, insiderCards, npsCards, dateRows, addDays, ROLE_OF } from "./look.js";
 import { filingsChecked, holdsKorean } from "./home.js";
@@ -173,7 +174,8 @@ export function weekMoney(deck, q) {
     const entry = set.history ? (deck.history || [])[set.entry] : null;
     if (entry && !(isDay(entry.out) && entry.out >= w.mon)) continue;          // taken out before the week (or no readable date)
     if (entry) hist.add(t);
-    const recs = set.history ? { ...set.recs, splits: deck.splits, [VIEW_SPLITS]: deck[VIEW_SPLITS], createdAt: deck.createdAt } : deck;
+    const recs = set.history ? { ...set.recs, splits: deck.splits, [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS],
+      createdAt: deck.createdAt } : deck;
     const s = q.byT && q.byT.get(t) ? q.byT.get(t) : null;
     const nk = (s && s.nk) || names.get(t) || (entry && entry.nk) || t;
     const uStart = heldUnits(recs, w.start).get(t) || 0;
@@ -432,7 +434,11 @@ export function weeklyModel({ deck, load, ctx, disc = null, nv = WEEK_NV, now = 
   const byT = (ctx && ctx.byT) || load.byT || new Map();
   const today = kstDate(now == null ? Date.now() : now);
   const rateAt = weekRate(load, today);
-  const splits = [...dataSplits(load.data).list, ...(Array.isArray(deck.splits) ? deck.splits : []), ...(Array.isArray(deck[VIEW_SPLITS]) ? deck[VIEW_SPLITS] : [])];
+  // a 주식배당 (12c) leaves a stock out of the week like a split (its share count and its price basis change that day): data.json's rows
+  // list it (dataSplits keeps the row), and a stored one (deck.sdivs) is named too
+  const sdivDays = [...(Array.isArray(deck.sdivs) ? deck.sdivs : []), ...(Array.isArray(deck[VIEW_SDIVS]) ? deck[VIEW_SDIVS] : [])]
+    .filter((x) => x && typeof x.t === "string" && typeof x.date === "string").map((x) => ({ t: x.t, date: x.date, r: 1 + x.x }));
+  const splits = [...dataSplits(load.data).list, ...(Array.isArray(deck.splits) ? deck.splits : []), ...(Array.isArray(deck[VIEW_SPLITS]) ? deck[VIEW_SPLITS] : []), ...sdivDays];
   const coByT = (ctx && ctx.coByT) || load.coByT || null;
   const money = weekMoney(deck, { byT, week, rateAt, usPxDate: load.data.usPxDate, nv, splits, today, coByT });
   const held = new Set([...heldUnits(deck, week.sun)].filter(([, u]) => u > 0).map(([t]) => t));

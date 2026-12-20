@@ -15,8 +15,8 @@ import { deckState, pickItems, computePlan, deckDisplayName, reasonsLine, clashV
 import { writeStore, recordId } from "./store.js";
 import { usdOf } from "./pf.js";
 import { rateFor, rateEnv, rateRefusal, recordToday, ratePart, DATE_FROM } from "./records.js";
-import { dataSplits, splitSince } from "./lots.js";
-import { KR_DIV_TREND, exactData, usDividendCounted } from "./engine.js";
+import { dataSplits, dataSdivs, splitSince } from "./lots.js";
+import { KR_DIV_TREND, exactData, usDividendCounted, uncheckedLines, divNcVsLastYear } from "./engine.js";
 import { epsFixFor } from "./fix.js";
 import { EpsFixNote } from "./fixnote.jsx";
 
@@ -126,7 +126,10 @@ function Summary({ r }) {
   // (engine.annualDividend: dy x cost), not the past year the label names. Said with 점검's line, word for word, when one
   // went into the total (engine.usDividendCounted). No US stock, or only ones whose dividend is unknown (divUnknown): no line.
   const usDiv = usDividendCounted(plan.rows);
-  const partial = (share) => share > 1e-9 && <div data-ui-v2="risk-partial" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(C.plan.riskPartial, { pct: missingPct(share) })}</div>;
+  // say-why 33 (Jack, 2026-12-13): under the 2022 line, the Korean or US stocks left out for no beta or a beta error missing or above
+  // 0.5 (engine.estimate2022 missingBeta): his line (C.plan.riskPartialBeta). #248 review B1: an ETF or fund with no 2022 figure, or
+  // another kind of listing (missingOther), keeps the line it had (C.plan.riskPartial). Under the yearly swing, the volatility line as before.
+  const partial = (share, line = C.plan.riskPartial) => share > 1e-9 && line && <div data-ui-v2="risk-partial" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(line, { pct: missingPct(share) })}</div>;
   const big = (v) => <div data-ui-v2="big-number" style={tx(SIZE.h3, WEIGHT.heavy, COLOR.ink)}><Amount text={v} /></div>;
   return (
     <Card data-ui-v2="plan-summary">
@@ -139,11 +142,12 @@ function Summary({ r }) {
       {div.unknown > 0 && <div data-ui-v2="div-unknown" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{fill(C.plan.divUnknown, { n: div.unknown })}</div>}
       {/* Korean holdings whose dividend the company page does not trust (engine.annualDividend unchecked): left out of the
           total and named, never silently (Jack, 2026-11-05). Long lists wrap; a name is never cut. */}
-      {div.unchecked.length > 0 && (
-        <div data-ui-v2="div-unchecked" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { overflowWrap: "anywhere" })}>
-          {fill(C.plan.divUnchecked, { n: div.unchecked.length, names: div.unchecked.map((x) => x.nk || x.t).join(", ") })}
+      {/* say-why 13 (Jack, 2026-12-13): the ones divNcYear(0) counts as a share-count change get their own line (engine.uncheckedLines) */}
+      {uncheckedLines(div.unchecked).filter((x) => C.plan[x.key]).map((x) => (
+        <div key={x.key} data-ui-v2={x.key === "divUncheckedNc" ? "div-unchecked-nc" : "div-unchecked"} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { overflowWrap: "anywhere" })}>
+          {fill(C.plan[x.key], { n: x.n, names: x.names })}
         </div>
-      )}
+      ))}
       {y2022.ok && (
         <div data-ui-v2="y2022" data-band={yv ? (yv.wide ? "wide" : yv.parts.length > 1 ? "range" : "one") : ""}>
           <div style={{ marginTop: SPACE(3), ...tx(SIZE.xs, WEIGHT.bold, COLOR.text2) }}>{C.plan.y2022}</div>
@@ -155,7 +159,8 @@ function Summary({ r }) {
             {yv && yv.parts.length > 1 && C.plan.y2022NoteRange ? C.plan.y2022NoteRange : C.plan.y2022Note}</div>}
           {yv && !yv.wide && yv.parts.length > 1 && C.plan.y2022Range && <div data-ui-v2="y2022-range-note" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{C.plan.y2022Range}</div>}
           <div data-ui-v2="y2022-source" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{C.plan.y2022Source}</div>
-          {!(yv && yv.wide) && partial(y2022.missing)}
+          {!(yv && yv.wide) && partial(y2022.missingBeta, C.plan.riskPartialBeta)}
+          {!(yv && yv.wide) && partial(y2022.missingOther)}
         </div>
       )}
       {!y2022.ok && !half && vol != null && (
@@ -195,7 +200,7 @@ function PlanRow({ x }) {
 
 // ---------------- 내 투자 규칙 ---------------- (rulesFor: deckcalc.js, shared with the daily-check tests)
 
-function RuleList({ rules, name, s }) {
+function RuleList({ rules, name, s, co = null }) {
   const R = C.plan.rules;
   const line = (x) => {
     const src = x.fy ? fill(C.app.reportYear, { year: x.fy }) : null;
@@ -203,21 +208,26 @@ function RuleList({ rules, name, s }) {
       // a checked dividend-cut rule is always Korean; with the trend switch off it is not checked (준비 중): its history may
       // hide a split (engine.js KR_DIV_TREND). The saved rule keeps its baseline for when the switch is on. v19.1b data
       // (exactData): the rule book is checked on a comparable, split-checked history (dps3a), so it shows as checked; one
-      // saved while the history is not comparable (comparable: false, engine.ruleBook) shows as 준비 중 until it is.
-      case "divCut": return x.check === "pending" || x.comparable === false || !(KR_DIV_TREND || exactData()) ? <RuleLine key={x.id} name={R.divCut} pending />
+      // saved while the history is not comparable (comparable: false, engine.ruleBook) shows as 준비 중 until it is. #241
+      // follow-up: an nc · nd history whose report year and last year are both on today's basis, as reported (factor 1 or 0),
+      // is written as a comparable one.
+      // say-why 9 (Jack, 2026-12-13): not comparable because the share count changed in this report's year or last year
+      // (engine.divNcVsLastYear, as rules.js evalDiv) -> its reason line
+      case "divCut": return x.check === "pending" || x.comparable === false || !(KR_DIV_TREND || exactData())
+        ? <RuleLine key={x.id} name={R.divCut} pending why={x.comparable === false && exactData() && divNcVsLastYear(s, co) ? R.whyDivNc : undefined} />
         // 사기 전에 이미 줄었으면 '팔 때'처럼 읽히지 않게, 승인된 확인 필요 문장 한 쌍으로 보여요 (스펙 규칙 4)
         : x.droppedBefore ? <RuleLine key={x.id} name={R.dividend} now={fill(C.pick.caution.divDrop, { name, a: nf(Math.round(x.prev)), b: nf(Math.round(x.dps)) })}
             note={divDropBody()} limit={R.divLimit} source={src} />
         : <RuleLine key={x.id} name={R.dividend} now={fill(R.dpsChange, { a: nf(Math.round(x.prev)), b: nf(Math.round(x.dps)) })} limit={R.divLimit} source={src} />;
-      case "audit": return <RuleLine key={x.id} name={R.audit} pending />;
-      case "acquisition": return <RuleLine key={x.id} name={R.acquisition} pending />;
-      case "embezzle": return R.embezzle ? <RuleLine key={x.id} name={R.embezzle} pending /> : null;
+      case "audit": return <RuleLine key={x.id} name={R.audit} pending why={R.whyDisc} />;
+      case "acquisition": return <RuleLine key={x.id} name={R.acquisition} pending why={R.whyDisc} />;
+      case "embezzle": return R.embezzle ? <RuleLine key={x.id} name={R.embezzle} pending why={R.whyDisc} /> : null;
       case "debtCeiling": return x.check === "pending" ? <RuleLine key={x.id} name={R.debt} pending />
         : <RuleLine key={x.id} name={R.debt} now={fill(R.now, { x: nf(Math.round(x.debt)) })} limit={fill(R.over, { x: x.limit })} source={src} />;
       case "roeFloor": return R.roeLimit ? <RuleLine key={x.id} name={R.roe} now={fill(R.now, { x: p1(x.roe) })} limit={fill(R.roeLimit, { x: x.floor })} source={src} /> : null;
       case "opDecline": return R.opLimit ? <RuleLine key={x.id} name={R.opProfit} now={opAmounts(x.op)} limit={R.opLimit} source={src} /> : null;
-      case "cet1": return <RuleLine key={x.id} name={R.cet1} pending />;
-      case "kics": return <RuleLine key={x.id} name={R.kics} pending />;
+      case "cet1": return <RuleLine key={x.id} name={R.cet1} pending why={R.whyRatio} />;
+      case "kics": return <RuleLine key={x.id} name={R.kics} pending why={R.whyRatio} />;
       default: return null;
     }
   };
@@ -268,7 +278,7 @@ function Rules({ load, rows, st, ds }) {
                 <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>
                   {why ? why : <CardScores list={b} />}
                 </div>
-                <RuleList rules={rulesFor(load, x, st, ds)} name={x.s.nk} s={x.s} />
+                <RuleList rules={rulesFor(load, x, st, ds)} name={x.s.nk} s={x.s} co={(load.coByT && load.coByT.get(x.t)) || null} />
               </div>
             </Collapsible>
           );
@@ -346,6 +356,10 @@ export function RecordSheet({ open, stage, onClose, load, st, plan, ds, store, s
   // must be typed (no default, no close as the placeholder; the sheet's "비워 두면 … 종가로 기록돼요" line is hidden then)
   const splits = useMemo(() => dataSplits(load.data).list, [load]);
   const needP = (x) => splitSince(splits, x.t, dayOf(x.s), today);
+  // 12c (Jack, 2026-12-16, answer F2, his line rec.sdivPrice): when that split is data.json's 주식배당 (lots.dataSdivs: its receipt), a row left
+  // without a price is asked for it with his line (in place of 날짜·수량·가격, which stays for any other bad field and for a split alone)
+  const sdivs = useMemo(() => dataSdivs(load.data, splits).sdivs, [load, splits]);
+  const needSd = (x) => splitSince(sdivs, x.t, dayOf(x.s), today);
   const parsed = rows.map((x) => {
     const v = vals[x.t] || {};
     const qs = v.qty != null ? String(v.qty).replace(/,/g, "").trim() : "";
@@ -354,11 +368,14 @@ export function RecordSheet({ open, stage, onClose, load, st, plan, ds, store, s
     const p = ps === "" ? (needP(x) ? null : x.s.price) : /^\d+(\.\d+)?$/.test(ps) ? Number(ps) : NaN;
     // a row not bought (0 shares) needs no price; a typed one must still be a price
     const badP = q === 0 && ps === "" ? false : !(Number.isFinite(p) && p > 0);
-    return { x, q, p, badQ: !(Number.isInteger(q) && q >= 0), badP };
+    return { x, q, p, badQ: !(Number.isInteger(q) && q >= 0), badP, sdP: badP && ps === "" && needSd(x) };
   });
   const anyNeedP = rows.some((x) => needP(x));
   // v19.6a round-2 review: a year before 2000 is a typo (records.js DATE_FROM): refused with the same line
   const badDate = date !== "" && !(/^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today && date >= DATE_FROM);
+  // F2: his line for the rows refused only for a blank price before a 주식배당; 날짜·수량·가격 for anything else wrong
+  const sdivPx = !badDate && parsed.some((r) => r.sdP) && !!C.rec.sdivPrice;
+  const otherBad = badDate || parsed.some((r) => r.badQ || (r.badP && !(r.sdP && sdivPx)));
   const save = () => {
     if (badDate || parsed.some((r) => r.badQ || r.badP)) { setTried(true); return; }
     // A US purchase keeps the exchange rate of its own date (v19.6a A.1: today's data.json fx, as before, or a past date's
@@ -421,7 +438,8 @@ export function RecordSheet({ open, stage, onClose, load, st, plan, ds, store, s
           </div>
         ))}
         {fail && <Note tone="watch" data-ui-v2="store-fail">{C.store.unavailable}</Note>}
-        {tried && (badDate || parsed.some((r) => r.badQ || r.badP)) && <Note tone="watch" data-ui-v2="bad-input">{P.badInput}</Note>}
+        {tried && otherBad && <Note tone="watch" data-ui-v2="bad-input">{P.badInput}</Note>}
+        {tried && sdivPx && <Note tone="watch" data-ui-v2="rec-sdiv-price">{C.rec.sdivPrice}</Note>}
         {noRate === "past" && <Note tone="watch" data-ui-v2="rec-no-rate" data-why="past">{C.rec.noPastRate}</Note>}
         {noRate === "today" && <Note tone="watch" data-ui-v2="rec-no-rate" data-why="today">{C.rec.noTodayRate}</Note>}
         {noRate === "notYet" && <Note tone="watch" data-ui-v2="rec-no-rate" data-why="notYet">{C.rec.rateNotYet}</Note>}

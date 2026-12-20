@@ -172,8 +172,10 @@ def test_compare_shows_a_dash_and_the_line_for_a_us_fund_and_nothing_else_change
         textSpy: JSON.stringify(cells(L.byT.get('SPY'))) };""")
     for t in ("spy", "soxx", "jepi", "k379800"):                            # 미국 ETF (PBR 이 있던 SPY · SOXX, 없던 JEPI) · 379800 (cls us 의 국내 상장 ETF)
         assert got[t] == ["–", LINE, "fund"], (t, got[t])
-    for t in ("k069500", "bond", "gold"):                                   # 국내 펀드 · 채권 · 금: PBR 이 원래 없어요 — 예전 그대로 (줄 없음)
+    for t in ("k069500", "bond"):                                           # 국내 펀드 · 채권: PBR 이 원래 없어요 — 예전 그대로 (줄 없음)
         assert got[t][0] == got["na"] and got[t][1] != LINE and got[t][2] is None, (t, got[t])
+    # KRX 금현물 (Jack, 2026-12-15, answer 17): not a company: "–" with his line (tests/test_say_why_g2.py has the rest of that rule)
+    assert got["gold"] == ["–", "인프라펀드와 금현물은 회사가 아니라서 PER·PBR이 없어요.", "infra"], got["gold"]
     assert got["aapl"][0].endswith("배") and got["aapl"][1] is None and got["sam"][0].endswith("배")
     assert got["rawSpy"][0].endswith("배") and got["rawSpy"][1] is None, got["rawSpy"]   # 숫자 옆에는 줄이 없어요 (불러오기가 빼니 화면에는 오지 않아요)
     assert "1.72" not in got["textSpy"]                                    # 시험 데이터의 SPY PBR 1.72 는 어느 칸에도 없어요

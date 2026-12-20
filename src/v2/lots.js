@@ -16,7 +16,9 @@
 //   a lot with no cost (an imported row without 평균 단가): no gain for a sale that touches it, never a guess
 //   a USD purchase without any rate (records from before Part C): no won cost (the existing noFx line)
 // No money here is rounded: the screens round once, and the rows they add up (내 수익) are rounded before they are added.
-import { UNIT, importedUnits, splitsOf, splitDateOf, VIEW_SPLITS, okSplit, sameSplit, heldUnits, unitEvents, belowZeroEach } from "./held.js";
+import { UNIT, importedUnits, splitsOf, splitDateOf, VIEW_SPLITS, okSplit, sameSplit, heldUnits, unitEvents, belowZeroEach, okUnits, toUnits,
+  splitFactor } from "./held.js";
+import { VIEW_SDIVS, sdivList, sdivAdds, sameSdiv, isSdivSplit, sdivReceipts, sdivsToStore, bonusReceipts, bonusSplits, bonusX, unitsBefore } from "./sdiv.js";
 import { deckProblem, problemText } from "./store.js";
 import { spStocks } from "./spheld.js";
 
@@ -176,8 +178,9 @@ export function stocksOf(d) {
 // deck: the portfolio as it is (with a new record, when one is being saved). -> the full list to store, or null.
 export function splitsToStore(deck, t) {
   const have = Array.isArray(deck && deck.splits) ? deck.splits : [];
+  const sd = sdivList(deck);
   const view = (deck && Array.isArray(deck[VIEW_SPLITS]) ? deck[VIEW_SPLITS] : [])
-    .filter((s) => s.t === t && !have.some((y) => y && ((y.t === s.t && y.date === s.date) || sameSplit(y, s))));
+    .filter((s) => s.t === t && !isSdivSplit(sd, s, 0) && !have.some((y) => y && ((y.t === s.t && y.date === s.date) || sameSplit(y, s))));
   if (!view.length) return null;
   const dates = recordDates(deck, t, true);
   const need = view.filter((s) => dates.some((d) => d && d < s.date));
@@ -260,11 +263,16 @@ function mainCountProblem(d, t) {
 }
 // The stored splits data.json does not list: said loudly once each (round-1 review). data.json lists every split since 2016
 // and carries a published row forward for good (#117), so a stored split it does not list is one the pipeline took out (an
-// "out" row: withoutOutSplits removes it where the records allow), or one stored from an older file. -> [{ id, t, date }]
-export function storedNotInData(data, splits) {
+// "out" row: withoutOutSplits removes it where the records allow), or one stored from an older file. 12c (#256 review N4): or a
+// 주식배당 that an older tab stored as a split (sdivs: data.json's 주식배당, dataSdivs; the portfolio's own deck.sdivs count too):
+// held.js splitsOf never applies that one (sdiv.js isSdivSplit), so it is marked sdiv and said as such. -> [{ id, t, date, r, sdiv }]
+export function storedNotInData(data, splits, sdivs = []) {
   const out = [];
   for (const d of (data && data.decks) || []) for (const s of Array.isArray(d && d.splits) ? d.splits : []) {
-    if (s && !(splits || []).some((x) => (x.t === s.t && x.date === s.date && x.r === s.r) || sameSplit(x, s))) out.push({ id: d.id, t: s.t, date: s.date, r: s.r });
+    if (s && !(splits || []).some((x) => (x.t === s.t && x.date === s.date && x.r === s.r) || sameSplit(x, s))) {
+      const sdiv = isSdivSplit(sdivList({ sdivs: [...(Array.isArray(d.sdivs) ? d.sdivs : []), ...(sdivs || [])] }), s);
+      out.push(sdiv ? { id: d.id, t: s.t, date: s.date, r: s.r, sdiv } : { id: d.id, t: s.t, date: s.date, r: s.r });   // sdiv only when true (the shape stays main's)
+    }
   }
   return out;
 }
@@ -278,6 +286,218 @@ export function splitsFor(deck, t) {
   return (splitsOf(deck).get(t) || []).filter((s) => dates.some((d) => d && d < s.date));
 }
 
+// ---------------- data.json 주식배당 (12c; Jack, 2026-12-15, answer 20: whole shares only) ----------------
+// A Korean 주식배당 is published as a row of data.json splits ([code, 배당락 day, 1 + x]) with a receipt of kind "sdiv" in splitsKr.rows (the
+// same stock, date and ratio). Such a row is never a split for the screens: it is a 주식배당 (sdiv.js), counted in whole new shares.
+// list: dataSplits(data).list (the rows as read; an "out" row's split is already left out). -> { sdivs: [{ t, date, x }] (x: the
+// filing's, sdiv.js sdivReceipts), splits: the other rows, the ones the screens apply as splits }
+// 무상증자 (Jack, 2026-12-16 evening, answer 1: whole new shares, as a 주식배당): a row a receipt of kind "bonus" names (the same stock, date
+// and ratio, splitline.js isBonus's match) stays in splits, marked { t, date, r, bonus: true }. It is stored as a split, as before (the
+// mark is never stored: splitsToStore keeps t, date and r), and the screens count it in whole new shares (sdiv.js bonusSplits).
+export function dataSdivs(data, list = null) {
+  const rows = list || dataSplits(data).list;
+  const rc = sdivReceipts(data);
+  const bon = bonusReceipts(data);
+  const sdivs = [], splits = [];
+  for (const s of rows) {
+    const m = rc.find((b) => b.t === s.t && b.date === s.date && Math.abs(b.r - s.r) < 1e-9 * Math.max(1, b.r));
+    if (m) { sdivs.push({ t: s.t, date: s.date, x: m.x }); continue; }
+    const b = bon.some((x) => x.t === s.t && x.date === s.date && Math.abs(x.r - s.r) < 1e-9 * Math.max(1, x.r));
+    splits.push(b ? { t: s.t, date: s.date, r: s.r, bonus: true } : s);
+  }
+  return { sdivs, splits };
+}
+// The store with data.json's 주식배당 put on an in-memory copy of every portfolio that has records of the stock (VIEW_SDIVS, never
+// written), as withDataSplits does for splits. One dated after today is not applied.
+export function withDataSdivs(data, sdivs, today = null) {
+  if (!data || !Array.isArray(data.decks)) return data;
+  const byT = new Map();
+  for (const s of sdivs || []) {
+    if (today && s.date > today) continue;
+    if (!byT.has(s.t)) byT.set(s.t, []);
+    byT.get(s.t).push(s);
+  }
+  let changed = false;
+  const decks = data.decks.map((d) => {
+    if (!d || typeof d !== "object") return d;
+    const mine = stocksOf(d).flatMap((t) => byT.get(t) || []);
+    if (!mine.length) {
+      if (!d[VIEW_SDIVS]) return d;
+      changed = true;
+      const { [VIEW_SDIVS]: _v, ...rest } = d;
+      return rest;
+    }
+    changed = true;
+    return { ...d, [VIEW_SDIVS]: mine };
+  });
+  return changed ? { ...data, decks } : data;
+}
+// The store with the 주식배당 its records need stored (sdivsToStore), stock by stock, when the portfolio then reads back
+// (store.deckProblem); as withStoredSplitsChecked, without main's count: main's code (an older tab, or main after a revert) does not
+// read sdivs and counts the records as it did before (a sale of a 주식배당's new shares, saved with this app, is what main would read
+// as sold more than held: RUNBOOK '주식배당', the revert note). skip(x) -> true: one not to try (refused earlier).
+// -> { data, added: [{ id, t, date, x }], refused: [{ id, t, date, x, why }] }
+export function withStoredSdivsChecked(data, today, skip = () => false) {
+  const added = [], refused = [];
+  if (!data || !Array.isArray(data.decks)) return { data, added, refused };
+  let changed = false;
+  const decks = data.decks.map((d) => {
+    if (!d || !Array.isArray(d[VIEW_SDIVS]) || !d[VIEW_SDIVS].length) return d;
+    let next = d;
+    for (const t of [...new Set(d[VIEW_SDIVS].map((s) => s.t))]) {
+      const sd = sdivsToStore(next, t, splitDateOf);
+      if (!sd) continue;
+      const mine = sd.slice((next.sdivs || []).length).map((s) => ({ id: d.id, t: s.t, date: s.date, x: s.x }));
+      if (!mine.length || mine.some(skip)) continue;
+      const trial = { ...next, sdivs: sd };
+      const p = deckProblem(trial, today);
+      if (p) { refused.push(...mine.map((x) => ({ ...x, why: problemText(trial, p) }))); continue; }
+      next = trial;
+      added.push(...mine);
+    }
+    if (next !== d) changed = true;
+    return next;
+  });
+  return { data: changed ? { ...data, decks } : data, added, refused };
+}
+// The store with every stored 주식배당 an "out" row names (data.json splitsInfo.fixed: the pipeline took that row back) taken out, one
+// at a time, when the records read back without it (store.deckProblem); else it stays, said loudly (kept: a sale rests on its new
+// shares). As withoutOutSplits, without a move (a 주식배당 taken back has no corrected date to move to: a corrected row is a new one,
+// stored again when the records need it). -> { data (the same object when nothing changes), removed, kept }: removed = [{ id, t, date,
+// x, held: { t, before, after } }] (units, as the screens count them), kept = [{ id, t, date, x, why }]
+export function withoutOutSdivs(data, outs, today = null) {
+  const removed = [], kept = [];
+  if (!data || !Array.isArray(data.decks) || !outs || !outs.length) return { data, removed, kept };
+  let changed = false;
+  const decks = data.decks.map((d) => {
+    if (!d || !Array.isArray(d.sdivs) || !d.sdivs.length) return d;
+    const hits = d.sdivs.filter((s) => s && outs.some((o) => o.t === s.t && o.date === s.date));
+    if (!hits.length) return d;
+    const { [VIEW_SDIVS]: _v, ...plain } = d;
+    let next = plain;
+    const heldOf = (deck, t) => heldUnits(deck).get(t) || 0;
+    for (const s of hits) {
+      const rest = next.sdivs.filter((x) => x !== s);
+      const trial = { ...next, sdivs: rest };
+      if (!rest.length) delete trial.sdivs;
+      const p = deckProblem(trial, today);
+      if (p) { kept.push({ id: d.id, t: s.t, date: s.date, x: s.x, why: problemText(trial, p) }); continue; }
+      removed.push({ id: d.id, t: s.t, date: s.date, x: s.x, held: { t: s.t, before: heldOf(next, s.t), after: heldOf(trial, s.t) } });
+      next = trial;
+    }
+    if (next === plain) return d;
+    changed = true;
+    return d[VIEW_SDIVS] ? { ...next, [VIEW_SDIVS]: d[VIEW_SDIVS] } : next;
+  });
+  return { data: changed ? { ...data, decks } : data, removed, kept };
+}
+// The stored 주식배당 data.json does not list (as storedNotInData): said loudly once each. -> [{ id, t, date, x }]
+export function storedSdivsNotInData(data, sdivs) {
+  const out = [];
+  for (const d of (data && data.decks) || []) for (const s of Array.isArray(d && d.sdivs) ? d.sdivs : []) {
+    if (s && !(sdivs || []).some((x) => (x.t === s.t && x.date === s.date) || sameSdiv(x, s))) out.push({ id: d.id, t: s.t, date: s.date, x: s.x });
+  }
+  return out;
+}
+// Did a record set hold shares just before a 주식배당's or 무상증자's day? The record sheet's lines and compact rows ask this (sdivsFor,
+// heldBeforeFor, bonusEvents' part, reccompact.js compactWhy): heldOn(recs, t) -> (date) => true when the records held at least half a
+// unit (1/10,000 share) before `date`, on that day's share basis, as a brokerage account holds them (sdiv.js unitsBefore: the records
+// dated before `date` and the whole new shares of earlier 주식배당 and 무상증자; a position the share count sold out counts for nothing; a
+// typed sale leaves the nearest quantity the split ratios allow when it is within half a unit; #282). It is the very S that sdiv.js
+// sdivAdds takes floor(S × x) of and tells a part from, so the line, its part sentence and the new shares the count adds read one
+// number. "Dated before": the day a record counts from for splits (held.js splitDateOf: its own; an imported row with no date, the day
+// the portfolio was made) is earlier than `date`.
+// Not the records' plain sum "more than 0": a sale of every share after a 병합 whose factor × 10,000 is not whole (1:3, 1:6, 1:7) leaves it
+// a part of a unit off (025620: 10 shares before its 1:3, 3.3333 sold, 0.0000333 left; 2 shares, 0.6667 sold, −0.0000333; #279 review
+// S1, #281 review). Not today's count either (#280): a split or 병합 after the day rounds today's units again, so the day's own basis is
+// read (a sale of everything shown on its day, then a later 2:1, shows 0.0001주 today; nothing was held).
+export function heldOn(recs, t) {
+  const before = unitsBefore(recs, t, LINE_H);
+  return (date) => typeof date === "string" && !!date && before(date) > 0;
+}
+// The 주식배당 that gave stock t's records in this portfolio new shares, or would have (the record sheet's lines, rec.sdiv): one per event
+// a record set of t (the portfolio's own records, or a history entry while the stock was still in the portfolio: dated on or before the
+// day it was taken out) held shares before (heldOn), oldest first: [{ date, x, n (the new shares the portfolio's own records got that day;
+// null when only a history entry held shares then) }]. A record set that held some shares but got no whole share (10 shares × 0.0429778)
+// still gets the line: it says why the count did not change. One that held none before the 배당락 day (a purchase on or after it, every
+// share sold before it, or a leftover the count rounds to 0) gets nothing: the line would not be true.
+export function sdivsFor(deck, t) {
+  if (!deck || typeof t !== "string") return [];
+  const H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
+  const sets = [[deck, null]];
+  for (const e of Array.isArray(deck.history) ? deck.history : []) {
+    if (e && e.t === t) sets.push([{ imported: e.imported ? [e.imported] : [], purchases: e.purchases || [], sales: e.sales || [],
+      splits: deck.splits, [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], createdAt: deck.createdAt },
+      typeof e.out === "string" ? e.out : ""]);
+  }
+  const out = new Map();
+  sets.forEach(([recs, until], i) => {
+    const on = heldOn(recs, t);
+    for (const a of sdivAdds(recs, t, H)) {
+      if (a.bonus || (until != null && !(a.date <= until)) || !on(a.date)) continue;   // a 무상증자's line: bonusFor
+      const k = a.date;
+      const had = out.get(k);
+      if (!had) out.set(k, { date: a.date, x: a.x, n: i === 0 ? a.n : null });
+      else if (i === 0) had.n = a.n;
+    }
+  });
+  return [...out.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+// The record sets of stock t that the sheet's 무상증자 lines read (sdivsFor's sets): the portfolio's own records (until null), then each
+// history entry of t (taken out of the portfolio) with the day it was taken out (until: "" when it has none, so it counts on no day).
+const LINE_H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
+function lineSets(deck, t) {
+  const sets = [[deck, null]];
+  for (const e of Array.isArray(deck.history) ? deck.history : []) {
+    if (e && e.t === t) sets.push([{ imported: e.imported ? [e.imported] : [], purchases: e.purchases || [], sales: e.sales || [],
+      splits: deck.splits, [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], createdAt: deck.createdAt },
+      typeof e.out === "string" ? e.out : ""]);
+  }
+  return sets;
+}
+// Did stock t's records in this portfolio hold shares just before `date` (a 무상증자's 권리락 day)? True when the portfolio's own records,
+// or a history entry of t that was still in the portfolio that day (taken out on or after it), held shares then as the share count counts
+// them (heldOn). The sheet lists a 무상증자 line only then (bonusFor; records.jsx for a 무상증자 still read × r): with no shares held,
+// 「…무상증자로 1주당 {x}주를 더 받았어요.」 is not true (#276 review S1's follow-up), nor where the count holds 0 but a leftover below one unit
+// stays in the exact sum (#279 review S1, #280 review).
+export function heldBeforeFor(deck, t, date) {
+  if (!deck || typeof t !== "string" || typeof date !== "string" || !date) return false;
+  return lineSets(deck, t).some(([recs, until]) => (until == null || date <= until) && heldOn(recs, t)(date));
+}
+// The 무상증자 of stock t that this portfolio counts in whole new shares (sdiv.js bonusSplits of its own records: held.js splitsOf no longer
+// lists them, so splitsFor does not either) and that changed a record (a record of t, its history included, dated before it: splitsFor's
+// rule), oldest first, each with held: whether the records held shares before its 권리락 day (heldBeforeFor) — [{ date, r, x (r − 1),
+// part, held }]. part (Jack, 2026-12-16 evening, answer 1): true when a record set (the portfolio's own records, or a history entry while
+// the stock was still in it) held shares before the 권리락 day (heldOn, as heldBeforeFor) and a part below one share of its new shares was
+// left out (records.jsx: rec.bonusPart); false: rec.bonus, the existing line (nothing was left out).
+function bonusEvents(deck, t) {
+  if (!deck || typeof t !== "string") return [];
+  const list = bonusSplits(deck).filter((s) => s.t === t);
+  if (!list.length) return [];
+  const dates = recordDates(deck, t);
+  const shown = list.filter((s) => dates.some((d) => d && d < s.date));
+  if (!shown.length) return [];
+  const part = new Set();
+  const sets = lineSets(deck, t).map(([recs, until]) => [recs, until, heldOn(recs, t)]);
+  for (const [recs, until, on] of sets) {
+    for (const a of sdivAdds(recs, t, LINE_H)) if (a.bonus && a.part && (until == null || a.date <= until) && on(a.date)) part.add(a.date);
+  }
+  // held: heldBeforeFor's answer, from the same sets
+  const held = (date) => sets.some(([, until, on]) => (until == null || date <= until) && on(date));
+  return shown.map((s) => ({ date: s.date, r: s.r, x: bonusX(s.r), part: part.has(s.date), held: held(s.date) }));
+}
+// The 무상증자 lines of stock t on the record sheet (rec.bonusPart or rec.bonus, records.jsx), oldest first: [{ date, r, x, part }]. Only
+// for a 권리락 day the records held shares before (sdivsFor's rule for 주식배당): a 무상증자 the records held no shares on (every share
+// sold before it and bought back later, or sold out for good; a leftover the count rounds to 0 is none: heldOn) gets no line, since
+// none of its new shares came to these records (the count adds nothing then). Before this fix such a day still got 「…무상증자로 1주당
+// {x}주를 더 받았어요. …」 (found by #276's review, S1).
+export const bonusFor = (deck, t) => bonusEvents(deck, t).filter((e) => e.held).map(({ held, ...e }) => e);
+// The 무상증자 of stock t that bonusFor leaves out because the records held no shares that day (a record dated before it, none held, or
+// a leftover the count rounds to 0: heldOn): [{ date, r, x }], oldest first. Not a line: reccompact.js reads it so the compact form still falls
+// back to the full lines for such a holding (compactWhy's "unheld"), as it did before these days were left out.
+export const bonusUnheldFor = (deck, t) => bonusEvents(deck, t).filter((e) => !e.held).map(({ date, r, x }) => ({ date, r, x }));
+
 // ---------------- one stock's ledger ----------------
 // The record set as held.js reads it (a history entry's imported row is one object; its splits, data.json's and createdAt
 // come from ctx, its portfolio's), and stock t's events with the units held.js counts them for.
@@ -285,14 +505,18 @@ function unitsOf(recs, t, ctx) {
   const c = ctx || {};
   return unitEvents({ imported: Array.isArray(recs.imported) ? recs.imported : recs.imported ? [recs.imported] : [], purchases: recs.purchases,
     sales: recs.sales, splits: c.splits != null ? c.splits : recs.splits, [VIEW_SPLITS]: c.view != null ? c.view : recs[VIEW_SPLITS],
+    sdivs: c.sdivs != null ? c.sdivs : recs.sdivs, [VIEW_SDIVS]: c.sview != null ? c.sview : recs[VIEW_SDIVS],
     createdAt: c.createdAt != null ? c.createdAt : recs.createdAt }, t);
 }
 // recs: a record set ({ imported?, purchases?, sales?, divs?, splits?, createdAt? }: a portfolio or one history entry; a
 // history entry's imported row is one object, its splits and createdAt come from its portfolio: pass ctx).
 // -> { t, ccy, lots: [open lots], sales: [per sale], divs: [per dividend], putIn: { won, own, unknown, usdOnlyOwn },
 //      removedWon (won cost taken out by sales, null when any was unknown), held (units now), avgOwn }
-// lot: { kind: "imp" | "buy", u (units, may be fractional after a sale), own (cost in the stock's currency, null = unknown),
+// lot: { kind: "imp" | "buy" | "sdiv", u (units, may be fractional after a sale), own (cost in the stock's currency, null = unknown),
 //        won (won cost at the lot's rate, null = unknown), rate (won per unit of currency; 1 for KRW; null), usdOnly, date }
+// 12c (Jack, 2026-12-15, answer 20): a 주식배당's whole new shares (held.js event kind 3) are a lot of their own that cost nothing (own 0,
+// won 0): the money put in stays, the 평균 단가 (money ÷ shares) falls, and a later sale takes its share of them like any lot's. The
+// same as a 무상증자 (records read × r: the same money over more shares). The part below one share, paid in cash, is not counted.
 // sale: { rec, u, proceedsOwn, rate, proceedsWon, removedWon, gain, why: null | "noCost" | "noRate", usdOnly, over }
 export function ledger(recs, t, ctx = {}) {
   const planFx = ctx.planFx != null ? ctx.planFx : recs.planFx;
@@ -324,6 +548,11 @@ export function ledger(recs, t, ctx = {}) {
       const lot = { kind: "buy", u: e.u, own, won: rate ? own * rate : null, rate, usdOnly: false, date: r.date || null };
       lots.push(lot);
       if (lot.won == null) { putIn.unknown = true; putIn.noRate = true; } else { putIn.won += lot.won; putIn.own += own; }
+      continue;
+    }
+    if (e.kind === 3) {
+      // a 주식배당's whole new shares: no money (rate 1: a Korean stock's own currency is won)
+      lots.push({ kind: "sdiv", u: e.u, own: 0, won: 0, rate: 1, usdOnly: false, date: r.date || null });
       continue;
     }
     // a sale: every open lot shrinks by the same fraction
@@ -465,6 +694,9 @@ export function kospiMirror(sets, rows, end, valueOf, closeBefore, withFlows = f
     let put = 0, soldMoney = 0;
     for (const e of L.events) {
       if (e.kind === 0) return { ok: false, why: "imported" };
+      // a 주식배당's new shares: no money in and no KOSPI units (KOSPI pays no such shares); they count in this stock's share units, so a
+      // later sale takes the same fraction of its KOSPI units as of its shares
+      if (e.kind === 3) { held += e.u; continue; }
       if (e.kind === 1) {
         const won = e.won;
         if (won == null) return { ok: false, why: "cost" };
@@ -531,9 +763,13 @@ function ledgerWithEvents(recs, t, ctx) {
     } else if (e.kind === 2) {
       const rate = r.ccy === "USD" ? (pos(r.fx) ? r.fx : null) : 1;
       events.push({ kind: 2, date: r.date || "", u: 0 - e.u, proceedsWon: rate ? r.qty * r.price * rate : null });
+    } else if (e.kind === 3) {
+      events.push({ kind: 3, date: r.date || "", u: e.u });
     }
   }
-  events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind - b.kind));
+  // a 주식배당 first on its day (it counts what was held before the day: held.js)
+  const rank = (k) => (k === 3 ? -1 : k);
+  events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : rank(a.kind) - rank(b.kind)));
   return { ...L, events };
 }
 
@@ -543,7 +779,8 @@ function ledgerWithEvents(recs, t, ctx) {
 export function recordSets(deck) {
   const out = [];
   if (!deck) return out;
-  const ctx = { splits: deck.splits || null, view: deck[VIEW_SPLITS] || null, createdAt: deck.createdAt || null, planFx: deck.planFx || null };
+  const ctx = { splits: deck.splits || null, view: deck[VIEW_SPLITS] || null, sdivs: deck.sdivs || null, sview: deck[VIEW_SDIVS] || null,
+    createdAt: deck.createdAt || null, planFx: deck.planFx || null };
   const own = new Set();
   for (const k of ["imported", "purchases", "sales", "divs"]) for (const r of deck[k] || []) if (r && typeof r.t === "string") own.add(r.t);
   for (const h of deck.holdings || []) if (h && typeof h.t === "string") own.add(h.t);

@@ -25,8 +25,8 @@ import { StatusChip, Segmented, BottomSheet, Amount, Button } from "../ui/compon
 import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
-import { findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
-  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divSmallView } from "./company.js";
+import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
+  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf, fineGroupOf } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
 import { limitPct } from "./pfview.jsx";
@@ -39,11 +39,11 @@ import { shownName } from "./legacy.js";
 import { withNote, noteOf, NOTE_MAX } from "./store.js";
 import { CO_TABS } from "./routes.js";
 import { isCompany } from "./stocklist.js";
-import { todayD1, isPreferred } from "./engine.js";
+import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
-import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank } from "./fix.js";
+import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote, prefFitText, smallFitText, fcurNoteText } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -93,6 +93,11 @@ export function tileViews(load, s) {
     const r = earnKr(co);
     const number = r.pct != null && T().opChange ? fill(T().opChange, { pct: signedPct(r.pct) }) : r.amount != null && T().opAmount && eokText(r.amount) ? fill(T().opAmount, { x: eokText(r.amount) }) : null;
     add("earn", T().label.earn, r, r.rule === "na" ? na : T().earnKr[r.rule], number, { op: r.op }, { kind: "bars", op: r.op });
+    // say-why 47 (Jack, 2026-12-13): the amount instead of the 2-year change because two years ago was a loss: why, under the number
+    const e = out[out.length - 1];
+    if (e && e.topic === "earn" && number && opLossAgoOf(r) && T().opLossAgo) { e.note = T().opLossAgo; e.noteUi = "earn-loss-ago"; }
+    // say-why 15 (Jack, 2026-12-13): 자료가 없어요 because the 사업보고서's operating profit was not found (company.js opMissingOf): why, under it
+    if (e && e.topic === "earn" && e.rule === "na" && opMissingOf(s, co, r) && T().opMissing) { e.note = T().opMissing; e.noteUi = "tile-op-missing"; }
   }
   // US statements not in dollars (data.json fcur, #114 review): the 가치 and 배당 tiles stay, as "–" with their number's label
   // ("PBR –", "배당수익률 –") and no picture, date or verdict; Tiles puts them last and the reason line right under them.
@@ -112,6 +117,10 @@ export function tileViews(load, s) {
     // #181 switch-on: a PBR converted from whole-company totals (data.json fcurTot) -> Tiles puts the converted line under the tiles
     const vt = out.find((x) => x.topic === "value");
     if (vt && vt.number && fcurTotOf(s).includes("pbr")) vt.conv = true;
+    // say-why 16 (Jack, 2026-12-13): 자료가 없어요 because the report data has no equity to make a BPS from (company.js pbrMissingOf)
+    if (vt && vt.rule === "na" && pbrMissingOf(s, co, r) && T().pbrMissing) { vt.note = T().pbrMissing; vt.noteUi = "tile-pbr-missing"; }
+    // say-why 18c · 19 (Jack, 2026-12-15): 자료가 없어요 because the company's equity is below zero (company.js pbrNegOf)
+    else if (vt && vt.rule === "na" && pbrNegOf(s, co, r) && T().pbrNeg) { vt.note = T().pbrNeg; vt.noteUi = "tile-pbr-neg"; }
   }
   if (fcurDyBlank(s) && T().label.div && C.pick.receipt.yield) blankTile("div", C.pick.receipt.yield);
   else if (fgnBlank(s, "dy") && T().label.div && C.pick.receipt.yield) blankTile("div", C.pick.receipt.yield, "fgn");
@@ -135,9 +144,13 @@ export function tileViews(load, s) {
     if (small && last && last.topic === "div") {
       last.note = C.co.div.smallLine;
       last.noteUi = "div-small";
-    } else if (hid && C.co.div[hid]) {
-      last.note = C.co.div[hid];
+    } else if (hid && C.co.div[divTileKey(hid)]) {
+      last.note = C.co.div[divTileKey(hid)];
       last.noteUi = DIV_HIDDEN_UI[hid];
+    } else if (last && last.topic === "div" && last.rule === "na" && !usOf(s) && dpsMissingOf(s, co, r) && T().dpsMissing) {
+      // say-why 17 (Jack, 2026-12-13): 자료가 없어요 because the 사업보고서's dividend per share was not found (company.js dpsMissingOf)
+      last.note = T().dpsMissing;
+      last.noteUi = "tile-dps-missing";
     }
   }
   if (pxBadFor(s, co) && T().label.risk) {
@@ -154,6 +167,11 @@ export function tileViews(load, s) {
     const number = r.rule === "na" ? null : riskBandText(s, r);
     add("risk", T().label.risk, r, r.rule === "na" ? na : T().risk[r.rule], number,
       { beta: r.beta ?? null, lo: r.band ? r.band.lo : null, hi: r.band ? r.band.hi : null }, { kind: "waves", rule: r.rule });
+    // say-why 14 (Jack, 2026-12-13): 자료가 없어요 because the price record is too short, or the beta's error too big (company.js riskWhyOf)
+    const rt = out[out.length - 1];
+    const why = rt && rt.topic === "risk" && rt.rule === "na" ? riskWhyOf(s, r) : null;
+    const whyText = why === "short" ? T().riskShort : why === "bigSe" ? T().riskBigSe : null;
+    if (whyText) { rt.note = whyText; rt.noteUi = why === "short" ? "tile-risk-short" : "tile-risk-big-se"; }
   }
   return out;
 }
@@ -315,13 +333,22 @@ function Header({ load, s }) {
           its "{md} 종가", once on the page (every tab) */}
       <KrOwnCloseLine load={load} s={s} style={{ marginTop: SPACE(1) }} />
       {won && <div data-ui-v2="co-won" style={tx(SIZE.xs, WEIGHT.semi, COLOR.text2, { marginTop: 2 })}>{(US_HEAD2 && wonLineUsd(load, s.price)) || won}</div>}
-      {/* The rate's own date (cofmt.fxDateLine): always without US_HEAD2; with it, whenever the rate is from another day than
-          the price date in the header, so the won line never reads as that day's rate */}
+      {/* The rate's own date (cofmt.fxDateLine): only where it is the one line that dates the rate, i.e. without US_HEAD2 (or
+          without its dated line). With it, "약 {won} · {md} 환율 {fx}원" names the rate's date itself (batch G #255; dropping the
+          older sentence there: Jack's yes, 2026-12-17) */}
       {won && fxDateLine(load, s) && <div data-ui-v2="co-fx" data-fx-date={load.data.fxDate} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{fxDateLine(load, s)}</div>}
       {/* 과거 주가 기록 오류 (data.json pxBad, Jack 2026-11-14): no 52주 bar; Jack's line in its place, once on the page (every tab) */}
-      {pxBadFullFor(s, load.coByT.get(s.t) || null) ? <PxBadNote s={s} co={load.coByT.get(s.t) || null} style={{ marginTop: SPACE(3) }} /> : <RangeBar s={s} />}
-      {/* say-why 22 (Jack, design chat 2026-11-08): a 우선주 page has no company numbers of its own; one line under the header, every tab */}
-      <PrefNote s={s} style={{ marginTop: SPACE(3) }} />
+      {/* say-why 43 (Jack, 2026-12-13): no bar because the 52-week record is too short (company.js rangeShortOf): his line in its place.
+          Never for a stock the pipeline marked (pxBad · spNo, fix.pxBadFor): its blank range has another reason */}
+      {pxBadFullFor(s, load.coByT.get(s.t) || null) ? <PxBadNote s={s} co={load.coByT.get(s.t) || null} style={{ marginTop: SPACE(3) }} />
+        : rangeShortOf(s) && !pxBadFor(s, load.coByT.get(s.t) || null) && C.co.rangeShort ? <Note data-ui-v2="co-range-short" style={{ marginTop: SPACE(3) }}>{C.co.rangeShort}</Note> : <RangeBar s={s} />}
+      {/* 과거 주가 병합 보정 (#182 switch-on, 2026-12-08): a stock whose price history 뱁새 repaired for an old share-count event (data.json
+          pxAdj) says why under the 52주 bar, once on the page (every tab: the page's 52주, 출렁임, 베타, returns and the 추세 · 저변동 rows
+          rest on that history), only while one of those numbers shows (fixnote.jsx PxAdjNote) */}
+      <PxAdjNote s={s} co={load.coByT.get(s.t) || null} style={{ marginTop: SPACE(3) }} />
+      {/* say-why 22 (Jack, design chat 2026-11-08; words and link Jack 2026-12-13): a 우선주 page has no company numbers of its own; one
+          line under the header, every tab, opening the common share's page */}
+      <PrefNote s={s} byT={load.byT} style={{ marginTop: SPACE(3) }} />
     </section>
   );
 }
@@ -387,6 +414,17 @@ function Warnings({ load, s, wide }) {
   const [open, setOpen] = useState(false);
   const w = useMemo(() => warnings(s, load.coByT.get(s.t) || null), [load, s]);
   const W = C.co.warn;
+  // say-why 25 (Jack, 2026-12-13): a US company has no 재무 경고 (and no 공시 tab) until US filings (SEC) are added; his line where the
+  // card would be (warn.warnings has nothing for a US stock: this card was empty for every US page before)
+  if (usOf(s)) {
+    if (!W.usLater) return null;
+    return (
+      <Card data-ui-v2="co-warn-us" style={{ display: "flex", gap: SPACE(3), alignItems: "center", padding: SPACE(4) }}>
+        <IconChip name="info" size={32} tone="risk" />
+        <Note data-ui-v2="co-warn-us-later" style={{ flex: 1, minWidth: 0, marginTop: 0 }}>{W.usLater}</Note>
+      </Card>
+    );
+  }
   // 공시 단위 확인 (Jack, 2026-11-13): no 재무 경고 is computed from statements read in the wrong unit (corp.json flRan []); the line
   // where the card would be, never "경고 신호는 없어요"
   if (unitHeldFor(s, load.coByT.get(s.t) || null) && C.co.unitChk) {
@@ -404,8 +442,9 @@ function Warnings({ load, s, wide }) {
   if (!w.flags.length) {
     // 2026-11-14 (Jack): no check could run (corp.json flRan []: no statements yet (KONEX, new listings), 우선주, statements
     // not in won (the currency line above the tiles says why)). Its own state, never '…없어요': the 재무 경고 chip's word
-    // (rank.warn) as the heading and Jack's line under it, "필요한 자료가 없어서 확인하지 못했어요." (co.warn.noData; it replaced this
-    // PR's placeholder pfr.unknown). Not for funds (no statements to check) or a file without flRan (nothing known).
+    // (rank.warn) as the heading and Jack's line under it (co.warn.noData; it replaced this PR's placeholder pfr.unknown): "필요한
+    // 자료가 없어서 확인하지 못했어요." (2026-11-14), in batch G (#255) Jack's 12-13 words "필요한 자료가 없어 재무 경고 신호를 다 확인하지
+    // 못했어요." (this placement: Jack's yes, 2026-12-17). Not for funds (no statements to check) or a file without flRan (nothing known).
     if (warnKind(s, w) === "unchecked" && all(C.rank.warn, W.noData)) {
       return (
         <Card data-ui-v2="co-warn-unchecked" style={{ display: "flex", gap: SPACE(3), alignItems: "center", padding: SPACE(4) }}>
@@ -540,6 +579,38 @@ function RankRow({ id, r, mine, basis }) {
     </div>
   );
 }
+// say-why 23 (Jack, 2026-12-13): "자료가 없는 칸은 –로 표시했어요." once under a section's rows when one of them reads "–" and no
+// line of that section says why (the 우선주, 차등배당, currency, PBR 0, foreign-numbers, 공시 단위 and price-history lines below each
+// explain their own rows: the same tests their notes use; 차등배당 and the currency line by their own text helpers (smallFitText,
+// fixnote.fcurNoteText: #242 review NIT), so a row counts as explained only when that line really shows, words included).
+// s: the data.json row · co: its corp.json row · rows: the section's rows as shown.
+// -> true when the line shows.
+// page (say-why 23, Jack 2026-12-15, answer 9e): the ids of the rows the page itself already explains (pageSaidRows), for the card only.
+export function fitDashShown(s, co, rows, page = null) {
+  if (!s || prefFitText(s)) return false;
+  const said = (r) => !!smallFitText(s, co, [r]) || (fcurRowsBlank(s, [r]) && !!fcurNoteText(s)) || pbrZeroRowsBlank(s, [r]) || fgnRowsBlank(s, [r])
+    || unitRowsBlank(s, co, [r]) || pxBadRowsBlank(s, co, [r]) || !!(page && page.has(r.id));
+  return (rows || []).some((r) => r && r.blank === true && !said(r));
+}
+// say-why 23 (Jack, 2026-12-15, answer 9e: "show it only where nothing else explains the '–'"): the 내 기준 card sits on 요약 under the
+// summary tiles, so a "–" row of the card is also explained when that page already names its cause in words: the 가치 tile's line for a
+// missing PBR (pbrMissing · pbrNeg), the 배당 tile's line for a hidden yield or a dividend per share not found, and the no-statements line
+// above the tiles (NoStmtNote) for the rows made from the statements (가치 · 배당 · 성장 · 수익성 · 안정성). Never 낮은 변동성 · 추세 · 규모.
+// The sheet (every card) covers the tiles while it is open, so it keeps fitDashShown's own rule (page null).
+// -> Set of card ids. Pure: the same tiles and tests Tiles draws (a tile Tiles leaves out says nothing).
+const TILE_SAYS = { value: ["tile-pbr-missing", "tile-pbr-neg"], div: [...Object.values(DIV_HIDDEN_UI), "tile-dps-missing"] };
+const STMT_ROWS = ["value", "div", "growth", "profit", "stable"];
+export function pageSaidRows(load, s) {
+  const ids = new Set();
+  if (!load || !s) return ids;
+  const co = load.coByT.get(s.t) || null;
+  const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co);
+  const views = tileViews(load, s).filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)));
+  if (!views.length) return ids;                               // no tiles: Tiles draws nothing, the no-statements line included
+  if (noStmtFor(s, co) && C.co.noStmt) STMT_ROWS.forEach((id) => ids.add(id));
+  for (const v of views) if (v.note && (TILE_SAYS[v.topic] || []).includes(v.noteUi)) ids.add(v.topic);
+  return ids;
+}
 function Fit({ load, s, store, wide }) {
   const F = C.co.fit;
   const [open, setOpen] = useState(false);
@@ -547,6 +618,9 @@ function Fit({ load, s, store, wide }) {
   const mine = useMemo(() => myCards(store.data.decks), [store.data.decks]);
   const mk = useMemo(() => cardRanks(s, load.data.stocks, "market"), [load, s]);
   const ind = useMemo(() => cardRanks(s, load.data.stocks, "ind"), [load, s]);
+  const small = useMemo(() => smallGroupOf(load.data.stocks, s), [load, s]);   // a group the daily run dropped for size (data.json indSmall)
+  const fine = useMemo(() => fineGroupOf(load.data.stocks, s), [load, s]);    // a US fine group under 5 companies (data.json indFine)
+  const page = useMemo(() => pageSaidRows(load, s), [load, s]);   // the rows 요약's tiles already explain (the card's dash line)
   if (!F.title || !mk.rows.length) return null;
   const byId = (res) => new Map(res.rows.map((r) => [r.id, r]));
   const m = byId(mk);
@@ -579,6 +653,7 @@ function Fit({ load, s, store, wide }) {
       {!pref && unitRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <UnitChkNote s={s} co={co} />}
       {/* 2026-11-14 evening (Jack): a 낮은 변동성 · 추세 row blank because of an old bad day (the 52주 range shows): the short line, once */}
       {!pref && pxBadRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
+      {F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id)), page) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}
       {(note || where(mk, "market")) && <Note>{[note, where(mk, "market")].filter(Boolean).map((x, i) => <span key={i}>{i ? " " : ""}{x}</span>)}</Note>}
       {F.all && F.sheet && (
         <div style={{ marginTop: SPACE(3) }}>
@@ -588,6 +663,17 @@ function Fit({ load, s, store, wide }) {
       <BottomSheet open={open} title={F.sheet || ""} onClose={() => setOpen(false)} closeLabel={C.app.close} shift={wide ? SIDE_W : 0}>
         <div data-ui-v2="co-fit-sheet" data-scope={cur === ind ? "ind" : "market"}>
           {indOk && <Segmented label={F.sheet} value={scope} onChange={setScope} options={[{ value: "market", label: F.market }, { value: "ind", label: F.ind }]} />}
+          {/* say-why 48 (Jack, 2026-12-13): no 업종 안에서 switch because the industry group has fewer than 5 companies: why, in its place
+              (not for a stock with no industry group at all, where the line would not be true) */}
+          {ind.few && hasGroup(s) && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}
+          {/* the same line, in the same place, for a company whose group the daily run dropped because fewer than 5 companies of its
+              market are in it (Jack's 12-16 answers, H: company.js smallGroupOf, data.json indSmall); never for a company with no
+              industry at all (no mark: FISV) */}
+          {ind.few && !hasGroup(s) && small && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}
+          {/* design chat item 2 (Jack, 2026-12-17): a US company whose own fine industry group has fewer than 5 US companies, while the
+              wider group it would merge into was dropped although a group under it was kept (company.js fineGroupOf, data.json indFine):
+              his line, in the same place; never with the line above (indSmall), never for a company with no mark */}
+          {ind.few && !hasGroup(s) && !small && fine && !pref && F.indFine && <Note data-ui-v2="co-fit-ind-fine" style={{ marginTop: 0 }}>{F.indFine}</Note>}
           <div style={{ marginTop: SPACE(2) }}>{RANK_CARDS.map((id) => <RankRow key={id} id={id} r={cm.get(id)} mine={mine.picked && mine.ids.includes(id)} basis />)}</div>
           {pref && <PrefFitNote s={s} />}
           <SmallFitNote s={s} co={co} rows={cur.rows} />
@@ -597,6 +683,7 @@ function Fit({ load, s, store, wide }) {
           {fgnRowsBlank(s, cur.rows) && <FgnCutNote s={s} fields={["pbr", "dy"]} />}
           {!pref && unitRowsBlank(s, co, cur.rows) && <UnitChkNote s={s} co={co} />}
           {!pref && pxBadRowsBlank(s, co, cur.rows) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
+          {F.dash && fitDashShown(s, co, cur.rows) && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}
           {where(cur, cur === ind ? "ind" : "market") && <Note>{where(cur, cur === ind ? "ind" : "market")}</Note>}
           {lineDate(load, s) && <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
         </div>
@@ -816,7 +903,9 @@ export function Company({ load, store, setStoreData, pad, code, ctab, disc, nav 
   if (ctab === "value-more" && C.co.valueMore.title) return <ValueMore load={load} s={s} store={store} setStoreData={setStoreData} pad={pad} onBack={nav.back} backLabel={backLabel} />;
   if (ctab === "earn-more" && C.co.earn.moreTitle && !usOf(s)) return <EarnMore load={load} s={s} pad={pad} onBack={nav.back} backLabel={backLabel} />;
   const shown = ctab === "value-more" ? "value" : ctab === "earn-more" ? "earn" : ctab;
-  return <CompanyPage load={load} s={s} store={store} setStoreData={setStoreData} pad={pad} ctab={shown} disc={disc} nav={nav} held={held} heldAll={heldAll}
+  // keyed by the code: harmless, it matches the screen's own key (app.jsx remounts the screen per code through the error boundary's
+  // key), so the 우선주 line's link to the common share's page (say-why 22) changes nothing here
+  return <CompanyPage key={s.t} load={load} s={s} store={store} setStoreData={setStoreData} pad={pad} ctab={shown} disc={disc} nav={nav} held={held} heldAll={heldAll}
     preview={preview} wide={wide} backLabel={backLabel} />;
 }
 
@@ -857,6 +946,8 @@ function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held,
         <MoveLine load={load} s={s} held={held} onWhy={nav.onWhy} />
         <div ref={mark} aria-hidden="true" />
         {labels ? <CoTabs labels={labels} value={tab || "summary"} onChange={setTab} stickyTop={stickyTop} /> : <span data-ui-v2="co-tabs" data-pending="1" hidden />}
+        {/* say-why 59 (Jack, 2026-12-13): the example page has no 공시 tab for a Korean company (discShown): why, under the tab bar */}
+        {preview && labels && !usOf(s) && C.co.previewDisc && <Note data-ui-v2="co-preview-disc">{C.co.previewDisc}</Note>}
         <TabBoundary key={tab || "summary"} name={tab || "summary"}>
         {!tab && (
           <div data-ui-v2="co-summary">

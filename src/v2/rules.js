@@ -27,15 +27,17 @@
 //   year and both numbers, so a later, newer cut is asked about again. A confirmed cut stays 규칙 깨짐 whatever later
 //   reports show (the sell condition fired; only the user's own answer can change it).
 // - Korean dividend-trend switch off (engine.js KR_DIV_TREND, Jack 2026-11-05): a Korean dividend-cut rule is not checked
-//   (준비 중, counted in "아직 자동으로 확인하지 못하는 규칙"), never passed, and today's history never fires it (no 확인 필요
+//   (준비 중, counted in "자동으로 확인할 자료가 아직 없는 규칙"), never passed, and today's history never fires it (no 확인 필요
 //   for a drop): the per-share history cannot tell a stock split from a cut. A cut the user already confirmed
 //   (실제로 줄였어요: they ruled out a split themselves) stays 규칙 깨짐, with both answers still open. US is not affected.
 //   v19.1b: the switch governs only files published before v19.1b. Exact data (engine.exactData: data.json divCheck) has
 //   the split-checked history on today's share basis (dps3a): the rule is checked on it whenever today's history is
 //   comparable (engine.krDivHistory: divSt same · adj · zero). Not comparable today (nc · nd, or no dps3a) -> 준비 중 as
-//   above (never a guessed cut), a confirmed cut still 규칙 깨짐. Answers keep their key { t, fy, a, b }: for a stock with
-//   no share change (same) dps3a is dps3, so earlier answers still match; after a split the numbers differ and a drop
-//   that is still there is asked about again (an answer about the old numbers never clears new ones).
+//   above (never a guessed cut), a confirmed cut still 규칙 깨짐; unless every pair of years the check reads can honestly be
+//   compared (#241 follow-up, engine.divCutPairs: both years as reported and unchanged on today's share basis, or a cut to 0 on any basis). Answers
+//   keep their key { t, fy, a, b }: for a stock with no share change (same) dps3a is dps3, so earlier answers still match;
+//   after a split the numbers differ and a drop that is still there is asked about again (an answer about the old numbers
+//   never clears new ones).
 // - Only reports NEWER than the rule's `since` can fire an annual rule: a fall that happened before purchase never
 //   counts. A report OLDER than at purchase (the pipeline fell back a year) is not used: the input counts as missing.
 // - A rule input that existed at purchase and is blank today -> "check" (missing), never 괜찮아요.
@@ -50,13 +52,14 @@
 //   and the backstop: data.js freshness) or failed data computes no status at all: the output says
 //   why. A rule this version cannot read is treated as not checked (준비 중), never as passed; a rule book with no rule
 //   that could be checked at all is 확인 필요, never 할 일 없음.
-import { num, isFin, priceWon, fyOf, fellTwice, KR_DIV_TREND, exactData, krDivHistory, todayD1, valueD1 } from "./engine.js";
+import { num, isFin, priceWon, fyOf, fellTwice, KR_DIV_TREND, exactData, krDivHistory, todayD1, valueD1, divNcVsLastYear, divCutPairs } from "./engine.js";
 import { STALE_DAYS, daysSince, ownCloseDate, ownCarried, backstopFirst, samePublish, kstDate } from "../data.js";
 import { lateDays, LATE_CHECK_DAYS, tradingDaysAfter, lateSay } from "./tradedays.js";
 import { sameConfirm, planWLimit, planWOk, PLANW_MAX_X } from "./store.js";
 import { heldQty as heldOf, heldUnits } from "./held.js";
-import { unitHeld } from "../repair.js";
+import { unitHeld, nioNa } from "../repair.js";
 import { spHeld } from "./spheld.js";
+import { usdDay } from "./fxday.js";
 
 export const BIG_MOVE = 5;                                       // |d1| >= 5% -> 크게 움직인 종목 (never a status)
 // 홈's calm line "크게 움직인 종목은 없어요" (today.jsx Hero) speaks for every held stock, so each one's move today must be known and
@@ -159,6 +162,9 @@ export function lateLeftOut(state, data, today) {
 
 // Everything the evaluation reads from today's data. On late data the stocks lateLeftOut names are not in byT · coByT (left out
 // of the day's check) and are in aged with the stocks the pipeline left out (load.aged: pxSrc.own.aged), for the line on their rows.
+// usdDay (the 12-15 update, question 14): the two rates a dollar holding's 오늘 needs on 홈 (fxday.usdDay, from data.json and macro.json
+// fxHist), or why they are not there. A ctx made without it (older callers, hand-made tests) leaves 오늘 out with a dollar holding and
+// says nothing, as before (home.js, track.deckDayMove).
 export function todayCtx(load, now) {
   const ok = load && load.status === "ok";
   const state = checkState(load, now);
@@ -176,7 +182,7 @@ export function todayCtx(load, now) {
   for (const [t, v] of out) if (!aged.has(t)) aged.set(t, { nk: v.nk, pxd: v.pxd });
   return { state, byT: ok ? without(load.byT) : new Map(), coByT: ok ? without(load.coByT) : new Map(),
     fx: ok ? load.data.fx : null, pxDate: ok ? load.data.pxDate : null, usPxDate: ok ? load.data.usPxDate || null : null,
-    today, aged, lateOut: out };
+    usdDay: ok ? usdDay(load.data, load.macro || null) : null, today, aged, lateOut: out };
 }
 
 // ---------------- one deck ----------------
@@ -337,6 +343,12 @@ const isYear = (y) => Number.isInteger(y);
 // nothing from today's history, which may hide a split: not checked (준비 중), unless the user already confirmed a cut
 // after purchase (then 규칙 깨짐 as always: the sell condition fired on their own answer).
 // Exact data (v19.1b): today's comparable history (dps3a) instead; not comparable today -> as with the switch off.
+// #241 follow-up: a history not comparable as a whole (divSt nc · nd) is still checked when every pair of years
+// the check reads can honestly be compared (engine.divCutPairs: both years as reported and unchanged on today's share basis
+// (never a recalculated year), or a cut to 0, which is a
+// cut on any share basis): this report against last year always (the shown 주당 {a}원 -> {b}원), and last year against the
+// year before when last year is after the purchase report too. Only on a report from the purchase year or later; anything
+// else stays 준비 중 as before (never a guessed cut, and never "자료를 받지 못해": the data came, it just cannot be compared).
 function evalDiv(r, h, s, co, deck, trend) {
   if (!isYear(r.since)) return pendingOf(r);
   const out = { id: "divCut", kind: "sell", check: "checked", input: "dps", since: r.since };
@@ -347,22 +359,30 @@ function evalDiv(r, h, s, co, deck, trend) {
   // exact: the stock is in today's data but its history is not comparable (a held stock missing from the data reads
   // nothing and is "missing" below, as with the switch on)
   const hist = exact && s ? krDivHistory(s, co) : null;
-  if ((exact && s && !hist) || (!exact && !trend && kr)) {
-    if (!drops.length) return pendingOf(r);
+  const fyNow = s ? fyOf(s, co) : null;
+  const pairs = exact && s && !hist ? divCutPairs(s, co) : null;
+  const byPairs = !!pairs && fyNow != null && fyNow >= r.since && !!pairs[0] && (fyNow - 1 <= r.since || !!pairs[1]);
+  if ((exact && s && !hist && !byPairs) || (!exact && !trend && kr)) {
+    // say-why 9 (Jack, 2026-12-13): not comparable today because the share count changed in this report's year or last year
+    // (engine.divNcVsLastYear) -> nc, so the screen says so (daily.jsx: plan.rules.whyDivNc); any other reason keeps the
+    // generic 준비 중 line
+    if (!drops.length) return { ...pendingOf(r), ...(exact && s && divNcVsLastYear(s, co) ? { nc: true } : {}) };
     drops.sort((x, y) => y.fy - x.fy);
     const fy = s ? fyOf(s, co) : null;
     return { ...out, result: "broken", missing: false, fy, now: null, newer: fy != null && fy > r.since, drops };
   }
-  const fy = s ? fyOf(s, co) : null;
+  const fy = fyNow;
   const d3 = exact ? hist : s && Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null;
   const v = d3 ? [0, 1, 2].map((i) => num(d3[i])) : [null, null, null];
-  let missing = fy == null || fy < r.since || v[0] == null || v[1] == null;
-  const now = missing ? null : { a: v[1], b: v[0] };             // 주당 {a}원 -> {b}원 (last year -> this report)
+  // the two pairs the check reads, { a: the earlier year, b: the later one }: from one history, or pair by pair (byPairs)
+  const P = byPairs ? pairs : [0, 1].map((i) => (v[i] != null && v[i + 1] != null ? { a: v[i + 1], b: v[i] } : null));
+  let missing = fy == null || fy < r.since || !P[0];
+  const now = missing ? null : { a: P[0].a, b: P[0].b };         // 주당 {a}원 -> {b}원 (last year -> this report)
   for (let i = 0; !missing && i < 2; i++) {
     const y = fy - i;
     if (y <= r.since) break;                                     // before purchase: never counts
-    const b = v[i], a = v[i + 1];
-    if (a == null || b == null) { missing = true; break; }
+    if (!P[i]) { missing = true; break; }
+    const { a, b } = P[i];
     if (b < a) {
       const item = { t: h.t, rule: "divCut", fy: y, a, b };
       if (drops.some((x) => sameConfirm(x, item))) continue;     // already a confirmed cut
@@ -393,6 +413,8 @@ function evalRoe(r, h, s, co) {
   const out = { id: "roeFloor", kind: "keep", check: "checked", input: "roe", since: us ? null : r.since, limit: r.floor };
   const fy = us || !s ? null : fyOf(s, co);
   const v = s ? num(s.roe) : null;
+  // #262 review S2: ROE blanked on purpose by the owners' profit check (repair.js nioNa): its own line, never "자료를 받지 못해"
+  if (v == null && !us && nioNa(co)) return { ...out, result: "missing", fy, na: true };
   if (v == null || (!us && (fy == null || fy < r.since))) return { ...out, result: "missing", fy };
   return { ...out, result: v < r.floor ? "fail" : "ok", fy, now: v, newer: us ? null : fy > r.since };
 }
@@ -467,7 +489,8 @@ function reasonsOf(results, unit = false) {
       if (!unitSaid) out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, unit: true });
       unitSaid = true;
     } else if (x.result === "missing" || x.missing) {
-      out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, ...(x.missingPrice ? { missingPrice: x.missingPrice } : {}) });
+      out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, ...(x.missingPrice ? { missingPrice: x.missingPrice } : {}),
+        ...(x.na ? { na: true } : {}) });
     }
     if (x.id === "divCut" && x.drops) {
       for (const d of x.drops) {
@@ -566,7 +589,7 @@ const zeroCounts = () => Object.fromEntries(STATUS_ORDER.map((s) => [s, 0]));
 //   spl: held stocks bought before a split no filing confirms (spheld.js; #186 follow-up): the same, their holding marked spl (only when
 //   there is one: otherwise main's shape, key for key)
 //   counts: holdings per status · todo: 규칙 깨짐 + 확인 필요 (오늘 확인할 일) · notChecked: 준비 중 rules of the held
-//   stocks (the "아직 자동으로 확인하지 못하는 규칙이 {n}개 있어요" line), notCheckedIds: which kinds of rule
+//   stocks (the "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" line), notCheckedIds: which kinds of rule
 export function evaluateDeck(deck, ctx) {
   if (!ctx.state.ok) return { ok: false, why: ctx.state.why, days: ctx.state.days ?? null, id: deck && deck.id };
   const held = heldQty(deck);

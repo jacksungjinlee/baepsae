@@ -64,8 +64,18 @@ export const isForeignIssuer = (t) => typeof t === "string" && t.length === 6 &&
 export function epsInTotal(co) {
   return !!co && typeof co === "object" && !!co.epsIn && typeof co.epsIn === "object" && co.epsIn.b === "t";
 }
-// After the marker: neither line's place, except through epsTotalNeeded ("t" or a foreign issuer).
-export const epsTotalSide = (co) => epsInTotal(co) || (!!co && typeof co === "object" && isForeignIssuer(co.t));
+// (2026-12-16, #262; Jack E1) The owners' profit check blanked this year's owners' profit and could not show that the minority
+// shareholders' part of the whole company's profit is small (corp.json nioMin.ok false, fetch_data.py nio_minority): the pipeline
+// blanked PER, EPS and ROE instead of computing them from the whole company's profit (no epsIn). Its line (2.0 C.fix.nioNa, the old
+// app FIX_NIO_NA) says so; cards that need EPS's basis show no numbers (epsBase bad), never a whole-profit fallback.
+export function nioNa(co) {
+  return !!co && typeof co === "object" && !!co.nioMin && typeof co.nioMin === "object" && co.nioMin.ok === false && Array.isArray(co.nioChk);
+}
+export function nioNaNeeded(corp, co) {
+  return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && nioNa(co);
+}
+// After the marker: neither line's place, except through epsTotalNeeded ("t" or a foreign issuer). A nioNa company has no basis either.
+export const epsTotalSide = (co) => epsInTotal(co) || nioNa(co) || (!!co && typeof co === "object" && isForeignIssuer(co.t));
 export function epsFixNeeded(corp, co) {
   return !stmtNotWon(co) && !unitHeld(co) && !(epsBasisLive(corp) && (epsInFixed(co) || epsTotalSide(co)));
 }
@@ -76,6 +86,17 @@ export function epsTotalNci(co) {
 // true = the total-profit line shows for this company (corp: corp.json on screen · co: its row).
 export function epsTotalNeeded(corp, co) {
   return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && epsTotalNci(co);
+}
+// (2026-12-15, #262) epsIn.b "t" because the pipeline's owners' profit check (fetch_data.py nio_guard) blanked this year's owners'
+// profit (how "chk"): the company did report one, but it disagreed with the same report's other numbers, so the total-profit line
+// above is not true for it. Its own line (2.0: src/copy/v2.js fix.nioChk · the old app: src/fixnote.jsx FIX_NIO_CHK) waits for
+// Jack's wording. While that text is null the company is like any other "t" company: no line, and the cards that need one basis
+// are left out (2.0 fix.js epsBasisCardGone). Once it is set, the line shows where the total-profit line would, the same way.
+export function epsChk(co) {
+  return epsInTotal(co) && co.epsIn.how === "chk";
+}
+export function epsChkNeeded(corp, co) {
+  return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && epsChk(co);
 }
 
 // The net income (억원) and share count (백만주) on which this company's EPS stands, for the report year fy − i (corp.json
@@ -103,11 +124,23 @@ export function epsNiSeries(co, e) {
 }
 export function epsBase(co, i) {
   if (!co || typeof co !== "object") return null;
+  if (nioNa(co)) return { bad: true };       // PER · EPS · ROE blanked by the owners' profit check: never ni ÷ shm in their place
   const at = (arr) => (Array.isArray(arr) ? finite(arr[i]) : null);
   const e = co.epsIn;
   if (e == null) return { basis: "today", ni: at(co.ni), sharesM: finite(co.shm) };
   if (typeof e !== "object" || !(finite(e.sh) > 0) || !EPS_IN_FIXED.includes(e.b)) return { bad: true };
   return { basis: e.b, ni: at(epsNiSeries(co, e)), sharesM: e.sh / 1e6 };
+}
+
+// (2026-12-16, #262; Jack E2) The report year fy − i whose owners' profit the owners' profit check blanked (corp.json nioChk), when
+// EPS stands on the owners' profit (epsIn.b "o": its yearly series is nio3) and that year's nio3 is blank — the reason a card that
+// needs that year shows no numbers. null otherwise (another reason, or EPS on another basis).
+export function nioYear(co, i) {
+  if (!co || typeof co !== "object" || !Array.isArray(co.nioChk) || finite(co.fy) == null) return null;
+  const y = co.fy - i;
+  const e = co.epsIn;
+  if (!co.nioChk.includes(y) || !e || typeof e !== "object" || e.b !== "o") return null;
+  return Array.isArray(co.nio3) && finite(co.nio3[i]) == null ? y : null;
 }
 
 // The period behind a per-share figure, for its label ("최근 4개 분기" or "사업보고서"). in: corp.json epsIn or bpsIn. When
@@ -287,6 +320,106 @@ export function spNoFields(row) {
 }
 export const spNoHides = (row, k) => spNoFields(row).includes(k);
 export const spNoFull = (row) => spNoHides(row, "hi");
+
+// ================= 8. 과거 주가 병합 보정 (#182, switch on 2026-12-08) =================
+// Naver's adjusted daily series left some old share-count events unadjusted (merges, capital reductions, splits, a bonus issue: the
+// stocks of fetch_data.py KR_PX_REPAIRS, each ratio confirmed from two sources). With the pipeline's switch KR_PX_REPAIR_ON on, 뱁새
+// multiplies the bars before each such event by that ratio, so those stocks leave krSeries.jump and their 52주 range, 출렁임, 베타 and
+// returns come back, built on a repaired history. Every such number says so (CLAUDE.md: every adjusted number says what happened and
+// why): the pipeline marks the stock pxAdj, its events today ([[date, kind]...], date order; kind merge · split · bonus), with pxAdjF,
+// the fields whose calculation window holds a repaired bar (the whole-series ones always; the 52주 · 1년 · 3개월 · 1개월 ones only when
+// the event is inside that window), in data.json and corp.json (fetch_data.py mark_px_adj · build_corp). A screen that shows one of
+// those fields for the stock says one line per kind of event, once (2.0: src/copy/v2.js co.pxAdj via src/v2/fix.js pxAdjFor; the old
+// app: src/fixnote.jsx FIX_PX_ADJ_SHARE · FIX_PX_ADJ_BONUS). Never for other stocks, US stocks or the English screens (no English line).
+// An event that cannot be read is left out (a line needs its date: never a line with an empty slot; the gate warns about the shape);
+// a field list that cannot be read counts as every field (never assume a number is not repaired).
+export const PX_ADJ_KINDS = ["merge", "split", "bonus"];
+const PX_ADJ_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export function pxAdjEvents(row) {
+  const ev = row && typeof row === "object" && Array.isArray(row.pxAdj) ? row.pxAdj : [];
+  return ev.filter((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === "string" && PX_ADJ_DAY.test(e[0]) && PX_ADJ_KINDS.includes(e[1]))
+    .map(([d, k]) => ({ d, k })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+}
+export const pxAdj = (row) => pxAdjEvents(row).length > 0;
+export function pxAdjFields(row) {
+  if (!pxAdj(row)) return [];
+  const f = row.pxAdjF;
+  return Array.isArray(f) && f.every((k) => typeof k === "string") ? f : PX_BAD_ALL;
+}
+// true when row shows a number (a finite value) of one of keys that rests on the repaired history. keys: the fields that screen shows
+// (default: all of them). A number blanked for another reason (pxBad, spNo: null in the files) is not shown, so it needs no line.
+export function pxAdjShows(row, keys = PX_BAD_ALL) {
+  const f = pxAdjFields(row);
+  return f.length > 0 && keys.some((k) => f.includes(k) && typeof row[k] === "number" && Number.isFinite(row[k]));
+}
+// The lines a screen says, in date order: one per kind of event — "share" (a merge, capital reduction or split: the share count
+// changed) and "bonus" (a bonus issue: the price basis changed) — each with that kind's latest date. Two events of one kind (012170:
+// merges on 2025-03-06 and 2026-08-28) make one line with the later date: every price before it was recalculated on today's one-share
+// basis (the earlier ones twice), so the line is true of them all, and one line per kind keeps it once per screen.
+// -> [{ kind: "share" | "bonus", date: "YYYY-MM-DD" }]
+export function pxAdjLines(row) {
+  const last = {};
+  for (const { d, k } of pxAdjEvents(row)) {
+    const kind = k === "bonus" ? "bonus" : "share";
+    if (!last[kind] || d > last[kind]) last[kind] = d;
+  }
+  return Object.entries(last).map(([kind, date]) => ({ kind, date })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+// #224 review round 1, B1 (2026-12-08): a repaired number never shows without its line. Only some screens say the line: 2.0's company
+// page (every tab) and 두 종목 비교; the old app's 기업분석, 기업 비교 and an opened 종목 고르기 row on the Korean screen. Every other screen
+// (2.0 홈, 내 기준으로 찾기, 종목 순위 on 종목 and 오늘, 만들기 with its pick cards and 추세 · 저변동 기준, 매수 계획, 포트폴리오's risk
+// numbers; the old app's 시장 지도, 조건 검색, the search card, collapsed 종목 고르기 rows, 내 포트폴리오 진단; every English screen) reads a
+// marked stock exactly as it read it while the stock was marked pxBad (before the switch-on): the repaired fields blank ("–"), the stock
+// out of the 추세 · 저변동 lists, the ranks and the risk sums, with that screen's own behaviour for a blank and no new line. So each app
+// takes the repaired values out of its rows once, where it loads them (pxAdjHold), and keeps them on the row (pxAdjV) only when a screen
+// can say the line for it; a screen that says the line reads the row back with them (pxAdjFull). A mark that cannot be read (an event
+// without a readable date and kind, a field list that is not a list of known field names) keeps nothing aside: those numbers show
+// nowhere, because no line could be said beside them.
+export const pxAdjMarked = (row) => !!row && typeof row === "object" && row.pxAdj != null && !(Array.isArray(row.pxAdj) && row.pxAdj.length === 0);
+// a field list the app can read: a non-empty list of names, every one of them a field the repair can touch (PX_BAD_ALL, the gate's
+// PX_BAD_DATA). #224 review round 2: a list with any other name (["price", …]) is a malformed mark, so it never takes a price or any
+// other field out of a row.
+const pxAdjFieldsOk = (f) => Array.isArray(f) && f.length > 0 && f.every((k) => typeof k === "string" && PX_BAD_ALL.includes(k));
+// the fields to take out of a marked row: its pxAdjF when the app can read it, else every repairable field (never assume a number is
+// not repaired). Always a part of PX_BAD_ALL.
+export function pxAdjHeld(row) {
+  const f = row && typeof row === "object" ? row.pxAdjF : null;
+  return pxAdjFieldsOk(f) ? f : PX_BAD_ALL;
+}
+// true when a line can be said from this mark: every event readable and a field list the app can read (pxAdjFieldsOk)
+export function pxAdjReadable(row) {
+  if (!pxAdjMarked(row) || !Array.isArray(row.pxAdj)) return false;
+  return pxAdjEvents(row).length === row.pxAdj.length && pxAdjFieldsOk(row.pxAdjF);
+}
+// rows: data.json stocks or corp.json companies (changed in place: the held fields are deleted, as the pipeline leaves a pxBad field out).
+// keep(row, mark): true when a screen can say the line for it (its values then wait in row.pxAdjV for pxAdjFull). markOf(row): the row
+// whose mark counts (default: itself; 2.0 falls back to the corp.json mark, as its line does). Calling it again on the same rows changes
+// nothing. -> { held: [codes], kept: [codes] } (the caller says the counts in the console).
+export function pxAdjHold(rows, keep = () => false, markOf = (r) => r) {
+  const held = [], kept = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || typeof row !== "object") continue;
+    const m = markOf(row);
+    if (!pxAdjMarked(m)) continue;
+    const v = row.pxAdjV && typeof row.pxAdjV === "object" ? { ...row.pxAdjV } : {};
+    for (const k of pxAdjHeld(m)) {
+      if (row[k] != null) v[k] = row[k];
+      delete row[k];
+    }
+    if (keep(row, m) && Object.keys(v).length) { row.pxAdjV = v; kept.push(row.t); } else delete row.pxAdjV;
+    held.push(row.t);
+  }
+  return { held, kept };
+}
+// The row with its repaired values back, for a screen that says the line beside them (the same object for one row each time, so a
+// screen's memos keep working). A row with nothing set aside: the row itself.
+const pxAdjFullMemo = new WeakMap();
+export function pxAdjFull(row) {
+  if (!row || typeof row !== "object" || !row.pxAdjV || typeof row.pxAdjV !== "object") return row;
+  let f = pxAdjFullMemo.get(row);
+  if (!f) { f = { ...row, ...row.pxAdjV }; pxAdjFullMemo.set(row, f); }
+  return f;
+}
 
 // ================= ETF and fund PBR (Jack, 2026-11-27, answer 12: "Yes, hide them") =================
 // A fund has no book value in the company sense, so Yahoo's fund-level PBR (SPY 1.70 against a real P/B of about 5) and the 가치 score

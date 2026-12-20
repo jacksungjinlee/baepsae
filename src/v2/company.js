@@ -7,12 +7,15 @@
 // "업종" is the `ind` group (hasGroup: never "other" / "etc" / missing) inside the same market, as 왜 움직였나 uses.
 // Units: corp.json op / ni / rev are 억원; KR prices are 원; US prices are $ (data.json units).
 import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
-  krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand } from "./engine.js";
+  krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand,
+  divShareChanged, divNcYear, divTwoYears, isPreferred, noTradeOf, BETA_SE_MAX } from "./engine.js";
+import { noStmtFor, stmtNotWonFor, unitHeldFor } from "./fix.js";
+import { fcurBlankOf, pbrZeroOf, fgnBlank } from "./fcur.js";
 import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
 import { okCode } from "./routes.js";
-import { epsBase, epsNiSeries } from "../repair.js";
+import { epsBase, epsNiSeries, pxAdjFull, nioYear, nioNa } from "../repair.js";
 import { SMALL_YIELD } from "./smallcfg.js";
 
 export { DCF, dcfPerShare, reverseDcf, okAssume } from "./dcf.js";
@@ -36,10 +39,12 @@ export function median(vals) {
 }
 
 // The company of a route code: a Korean or US company share in today's data (funds are not companies). null = not found.
+// #224 review B1 (2026-12-08): the company page says the repaired-history line (fixnote.jsx PxAdjNote, every tab), so it reads a stock
+// whose price history 뱁새 repaired with its repaired numbers back (repair.js pxAdjFull; load.js took them out for every other screen).
 export function findCompany(load, code) {
   if (!load || load.status !== "ok" || !okCode(code)) return null;
   const s = load.byT.get(code);
-  return s && isStockLike(s) ? s : null;
+  return s && isStockLike(s) ? pxAdjFull(s) : null;
 }
 
 // The stock's industry group in its own market (the stocks that can be ranked), memoised per loaded stock list.
@@ -66,6 +71,20 @@ export function earnKr(co) {
   return { rule, op, pct, amount: pct == null ? a : null, fy: num(co.fy) };
 }
 
+// say-why 47 (Jack, 2026-12-13): the 실적 tile shows the amount (opAmount) instead of the 2-year change because two years ago was
+// an operating loss, while this year is not one (rule "loss" says so itself, and a zero two years ago is not a loss). r: earnKr.
+export const opLossAgoOf = (r) => !!r && r.rule !== "na" && r.rule !== "loss" && r.pct == null && Array.isArray(r.op) && num(r.op[2]) != null && r.op[2] < 0;
+
+// say-why 43 (Jack, 2026-12-13): the header's 52주 bar is not drawn because the record is too short: a price, but no 52-week low
+// and high, or the two equal (a listing's first day). Not for a stock with no trade on the price date (engine.noTradeOf: its
+// "거래 없음" line is there, and a year without trades leaves a flat range for another reason than a short record). A stock the
+// pipeline marked (pxBad · spNo: fix.pxBadFor) never gets it either: company.jsx Header checks that (and shows the full line first).
+export function rangeShortOf(s) {
+  if (!s || typeof s.price !== "number" || !Number.isFinite(s.price)) return false;
+  if (typeof s.lo === "number" && typeof s.hi === "number" && s.hi > s.lo) return false;
+  return !noTradeOf(s);
+}
+
 // US until v19.2: g3 is Yahoo revenueGrowth (the latest quarter vs the same quarter a year ago, fetch_data.py
 // apply_us_info). Shown only with the label that says so (co.tiles.usGrowth, Jack 2026-11-05; cofmt.usGrowthText).
 // Never compared with a Korean figure.
@@ -73,6 +92,18 @@ export function earnUs(s) {
   const g = num(s && s.g3);
   if (g == null) return { rule: "na" };
   return { rule: g >= EARN_US_BAND ? "up" : g <= -EARN_US_BAND ? "down" : "flat", g };
+}
+
+// Jack's 12-17 answers, question 6: the US 실적 tab shows 영업이익률 and ROE from Yahoo (fetch_data.apply_us_info). A figure Yahoo sent
+// no value for at all is listed by the daily run in data.json yNo (never one it dropped as out of range, nor a 0 % 영업이익률 with no
+// revenue: those are blank for another reason, and get no line). -> the names to put in his line 「{names} 자료를 받지 못해 비워
+// 두었어요.」, in the order ROE · 영업이익률 (US_YNO_SHOWN): a figure that is blank on the tab and listed in yNo. Never for a company whose
+// statements are not in dollars (data.json fcur: its own line on the tabs that need it), never a ROE whose equity is below 0 (qeq: Yahoo
+// sends no ROE then, so "받지 못해" would not be the reason), never an ETF or fund. 차입금 비율 is not on the tab, so it is never named.
+export const US_YNO_SHOWN = ["roe", "opm"];
+export function usYahooNoOf(s) {
+  if (!s || s.cls !== "us" || !isStockLike(s) || !Array.isArray(s.yNo) || s.fcur) return [];
+  return US_YNO_SHOWN.filter((k) => s.yNo.includes(k) && num(s[k]) == null && !(k === "roe" && num(s.qeq) < 0));
 }
 
 // ---------------- 가치 tile ----------------
@@ -100,7 +131,8 @@ export function valueTile(s, group) {
 //   on:  the trend rules below; a yield with no earlier year to compare -> noPrev (작년과 비교할 기록이 없어요).
 // v19.1b: that history now exists (dps3a, PR #50). With such a file (engine.exactData) divKr reads it: the trend is on for
 // every comparable stock (engine.krDivHistory: divSt same · adj · zero) and off (pays · none · na, as above) for nc · nd,
-// whatever the switch says. The switch stays for files published before v19.1b.
+// whatever the switch says (one exception since 2026-12-16, #249: engine.divTwoYears, divKrExact below). The switch stays for
+// files published before v19.1b.
 export { KR_DIV_TREND };
 
 // KR yield on today's price and the interim split guard (Jack, 2026-11-05): engine.js krYieldToday · splitGuarded ·
@@ -186,7 +218,8 @@ export function divKr(s, co, trend = KR_DIV_TREND) {
 // (dpsOk), the yield with a report year as before.
 //   dps missing -> na · dps 0 -> none · a payer: not comparable (divSt nc · nd, or no dps3a) -> pays (배당을 줘요), never
 //   a trend · comparable -> the trend rules on whole won (cut · streak · raised · steady), noPrev when last year is blank
-//   and a yield is shown (else na).
+//   and a yield is shown (else na). One exception to "never a trend" (Jack, 2026-12-16 evening, #249): an nc payer whose only
+//   unreadable year is the year two back (engine.divTwoYears) gets the trend rules on its last two years, with leftOut = that year.
 function divKrExact(s, co) {
   const fy = num(s && s.fy) ?? (co ? num(co.fy) : null);
   const st = krDivState(s, co);
@@ -207,11 +240,16 @@ function divKrExact(s, co) {
   // change (that year's dpsF is not 1), oldest first, for the note under the bars. Only years that have a bar.
   const F = (s && Array.isArray(s.dpsF) ? s.dpsF : co && Array.isArray(co.dpsF) ? co.dpsF : null) || [];
   const adjYearsOf = (d3) => (fy == null ? [] : [2, 1].filter((i) => d3[i] != null && num(F[i]) != null && num(F[i]) !== 1).map((i) => fy - i));
-  const d3 = krDivHistory(s, co);                          // whole won
+  // Jack's decision of 2026-12-16 evening (#249): a payer whose share count changed, where only the year two back could not be put
+  // on today's share count (engine.divTwoYears), is compared on its last two years like any other stock, with a shown yield and
+  // amount and a report year only (the 배당 tab draws them as two bars with co.div.twoYears, which names leftOut, the year left out).
+  const hist = krDivHistory(s, co);                        // whole won
+  const two = !hist && fy != null && yieldPct != null && st.now != null ? divTwoYears(s, co) : null;
+  const d3 = hist || two;
   if (!d3 || !(d3[0] > 0)) return { rule: "pays", ...view };
   const cur = d3[0], prev = d3[1];
   if (prev == null) return { rule: yieldPct != null ? "noPrev" : "na", ...view, ...(yieldPct != null ? {} : { dps: null, dpsOk: false }) };
-  const base = { ...view, d3, adjYears: adjYearsOf(d3) };
+  const base = { ...view, d3, adjYears: adjYearsOf(d3), ...(two ? { leftOut: fy - 2 } : {}) };
   if (cur < prev) return { rule: "cut", ...base };
   const n = dividendStreak(d3);
   if (n >= 2) return { rule: "streak", n, ...base };
@@ -240,9 +278,29 @@ const DIV_HIDDEN_LINE = { 1: "shareHidden", 2: "rightsHidden", 3: "dataHidden", 
 // and 두 종목 비교's 배당수익률 cell (compare.jsx data-blank) share these (say-why N-01 · N-02, 2026-11-22). The 배당 tab keeps its
 // own co- marks (cotabs.jsx HID_UI).
 export const DIV_HIDDEN_UI = { shareHidden: "div-share-hidden", rightsHidden: "div-rights-hidden", dataHidden: "div-data-hidden",
-  missingHidden: "div-missing-hidden" };
+  missingHidden: "div-missing-hidden", shareChanged: "div-nc-hidden" };
+// say-why 10 (Jack, 2026-12-13): the 요약 배당 tile's short form of a hidden-yield line, where Jack gave one (company.jsx tileViews).
+// Every other place uses the long line, co.div[key]: the 배당 tab, 후보 고르기 근거 수치, 관심 종목 (watch.jsx) and 두 종목 비교
+// (compare.jsx). -> the copy key under C.co.div.
+const DIV_TILE_LINE = { shareChanged: "shareChangedTile" };
+export const divTileKey = (key) => (key && DIV_TILE_LINE[key]) || key;
+// say-why 10 · 12 (Jack, 2026-12-13): a Korean payer whose yield is hidden with no pipeline mark (no dvLine) because this report's
+// dividend could not be put on today's share basis after its share count changed (engine.divNcYear 0: divSt "nc", the pipeline's own
+// word for a rights issue, merger or spin-off sized change, and nothing says the "nc" came from a failed check or an off dividend
+// table; #241 review) -> "shareChanged" (co.div.shareChanged; the 요약 tile has its short form, co.div.shareChangedTile: divTileKey).
+// divSt "nd" (the factor could not be derived, e.g. missing capital or par value) gets no line (say-why inventory 2026-12-13:
+// spec ≠ code, for Jack). A pipeline mark always wins (divHiddenLine).
+export const divNcHidden = (s, co = null) => {
+  if (!divNcYear(s, co, 0)) return false;
+  const st = krDivState(s, co);
+  return !!st && !st.zero && st.y == null;
+};
+// say-why 11 (Jack, 2026-12-13): a Korean payer whose yield shows but whose years are not compared (no bars, no trend: divKr rule
+// "pays") because its share count changed in one of the report's years (engine.divShareChanged, as above). Not for nd.
+export const divYearsNc = (s, co, r) => !!r && r.rule === "pays" && r.yieldPct != null && divShareChanged(s, co);
 export function divHiddenLine(s, co = null) {
-  if (!exactData() || !s || s.cls !== "kr" || typeof s.dvLine !== "number") return null;
+  if (!exactData() || !s || s.cls !== "kr") return null;
+  if (typeof s.dvLine !== "number") return divNcHidden(s, co) ? "shareChanged" : null;
   const key = DIV_HIDDEN_LINE[s.dvLine];
   if (!key) return null;
   const st = krDivState(s, co);
@@ -341,6 +399,17 @@ export function perMillionKr(s, co = null) {
 // Exact data (v19.1b): the report's own totals, 현금배당금총액 over 당기순이익 (corp.json cash3[0] / ni[0], both 억원, the
 // same 사업보고서), for a payer (engine.krDivState: dps above 0). No share count and no per-share figure, so no split can
 // enter it, and no guess (no cross-check, no split guard). The same 0-100% rule.
+// Design chat item 3 (Jack, 2026-12-17: 오디텍): a payer (this year's cash dividends above 0, payoutIn's rule) whose 배당성향 card
+// is gone because the owners' profit check blanked this year's owners' profit (repair.js nioNa: #262's check, or #268's known-wrong
+// list, which takes the same path) -> true: his line goes where the card would be. Not on a page that already says why (ownLine: no
+// statements, 우선주, statements not in won, the unit check), not on a file before exact data, not for a company that pays nothing.
+// The whole company's profit never stands in (payout): 배당성향 stays blank, and the line says so.
+export function payoutNioOf(s, co) {
+  if (!s || s.cls !== "kr" || !co || !exactData() || ownLine(s, co) || !nioNa(co)) return false;
+  const { cash, fy0, pays } = payoutIn(s, co);
+  return !!pays && cash > 0 && fy0 != null;
+}
+
 // 2026-11-08 (data review of the DART re-read): for a group company the payout ratio is dividends ÷ the OWNERS' net income.
 // After the re-read (corp.json epsIn, nio3 in 억원): epsIn.b "o" -> cash3[0] / nio3[0] (basis "o"; no nio3[0] -> no ratio,
 // as for any ratio that cannot be computed). "s" (separate statements: total = owners') and files before the re-read (no
@@ -348,16 +417,11 @@ export function perMillionKr(s, co = null) {
 // cash3[0] / ni[0], basis "total": the screen keeps the PER/EPS line under it (cotabs DivTab).
 export function payout(s, co) {
   if (!s || s.cls !== "kr" || !co) return null;
+  // #262 review S1: PER · EPS · ROE blanked by the owners' profit check (repair.js nioNa) -> no payout either: never the whole
+  // company's profit in the owners' place (a payer says why in the card's place: payoutNioOf, Jack's line of 2026-12-17)
+  if (nioNa(co)) return null;
   if (exactData()) {
-    const st = krDivState(s, co);
-    const e = co.epsIn && typeof co.epsIn === "object" ? co.epsIn : null;
-    const basis = !e ? "today" : e.b === "o" || e.b === "s" ? e.b : "total";
-    const cash = Array.isArray(co.cash3) ? num(co.cash3[0]) : null;
-    const src = basis === "o" || basis === "s" ? epsNiSeries(co, e) : co.ni;    // repair.js: "s" with hybrid payouts reads nio3 too
-    const ni0 = Array.isArray(src) ? num(src[0]) : null;
-    const fy0 = num(co.fy) ?? num(s.fy);
-    // 2026-11-23: a payer whose per-share cell was not a per-share figure (divBlankKind "pays") keeps its 배당성향 — it uses the totals only
-    const pays = st ? !st.zero : divBlankKind(s, co) === "pays";
+    const { e, basis, cash, ni0, fy0, pays } = payoutIn(s, co);
     if (!pays || !(cash > 0) || !(ni0 > 0) || fy0 == null) return null;
     const p = (cash / ni0) * 100;
     const b = e ? { basis } : {};                  // files before the re-read: the same result as before, nothing added
@@ -371,6 +435,20 @@ export function payout(s, co) {
   if (d == null || !(d > 0) || !(ni > 0) || !(sh > 0) || fy == null) return null;
   const pct = ((d * sh) / (ni * 1e8)) * 100;
   return pct > 0 && pct <= 100 ? { pct, fy } : { out: pct, fy };
+}
+
+// payout's inputs on exact data (shared with payoutWhyOf, so the reason line reads the very numbers the ratio would).
+function payoutIn(s, co) {
+  const st = krDivState(s, co);
+  const e = co.epsIn && typeof co.epsIn === "object" ? co.epsIn : null;
+  const basis = !e ? "today" : e.b === "o" || e.b === "s" ? e.b : "total";
+  const cash = Array.isArray(co.cash3) ? num(co.cash3[0]) : null;
+  const src = basis === "o" || basis === "s" ? epsNiSeries(co, e) : co.ni;    // repair.js: "s" with hybrid payouts reads nio3 too
+  const ni0 = Array.isArray(src) ? num(src[0]) : null;
+  const fy0 = num(co.fy) ?? num(s.fy);
+  // 2026-11-23: a payer whose per-share cell was not a per-share figure (divBlankKind "pays") keeps its 배당성향 — it uses the totals only
+  const pays = st ? !st.zero : divBlankKind(s, co) === "pays";
+  return { e, basis, cash, ni0, fy0, pays };
 }
 
 // ---------------- 출렁임 tile ----------------
@@ -464,7 +542,10 @@ function scoresFor(list, cardId) {
 }
 export function cardRanks(s, stocks, scope = "market") {
   if (!s || (s.cls !== "kr" && s.cls !== "us")) return { n: 0, rows: [] };
-  const list = scope === "ind" ? groupOf(stocks, s) : marketList(stocks, s.cls);
+  const list0 = scope === "ind" ? groupOf(stocks, s) : marketList(stocks, s.cls);
+  // #224 review B1: on its company page (the line is said there) a repaired stock is ranked with its repaired numbers among the others as
+  // every list reads them (repair.js pxAdjFull: the page's own row replaces the list's blanked one). Other stocks: the list as it is.
+  const list = s.pxAdjV && list0.some((x) => x.t === s.t && x !== s) ? list0.map((x) => (x.t === s.t ? s : x)) : list0;
   if (scope === "ind" && list.length < GROUP_MIN) return { n: list.length, rows: [], few: true };
   const inList = list.some((x) => x.t === s.t);
   const rows = RANK_CARDS.map((id) => {
@@ -500,6 +581,13 @@ export function growthVsInd(s, co, stocks, coByT) {
   if (vals.length < GROUP_MIN) return null;
   const med = round(median(vals), 1), mine = round(g, 1);
   return { basis, mine, med, n: vals.length, rule: mine > med + GROWTH_SAME ? "faster" : mine < med - GROWTH_SAME ? "slower" : "similar" };
+}
+// say-why 44 (Jack, 2026-12-13): the comparison above is left out only because fewer than GROUP_MIN peers' growth stands on the
+// company's own basis (the company has its growth, its basis and an industry group; not a 우선주, whose page shows no figures).
+// -> true then (co.earn.vsFew where the card would be). No group, no growth or no basis of its own: false (not this reason).
+export function growthVsIndFew(s, co, stocks, coByT) {
+  if (!s || s.cls !== "kr" || isPreferred(s) || !hasGroup(s) || !growthBasis(s, co) || num(s.g3) == null) return false;
+  return !growthVsInd(s, co, stocks, coByT);
 }
 
 // Annual figures oldest first for the bars and the table: [{ year, rev, op, ni }] (억원), null when any year is missing.
@@ -592,6 +680,106 @@ export function roePbrMap(s, group) {
   // co: the companies on the map for "{ind} {n}개 회사의 ROE와 PBR" (this company's other share class is the same company)
   return { pts: [...peers.map((p) => ({ ...p, mine: false })), { ...me, mine: true }], a, b, pos, n: n + 1, co: companyCount([...used, s]), range: [lo, hi] };
 }
+// say-why 46 (Jack, 2026-12-15, answer 9b): the map above is left out because fewer than VALUE_MIN OTHER companies of the group have
+// both numbers (ROE and a PBR above 0), while the company has its own ROE and PBR (without them the map is left out for another
+// reason). No |ROE| cap here (#261 review B1): a peer the map leaves out only for its scale (|ROE| above 100%) is still a company with
+// both numbers, so where 5 or more have them the line would not be true (the map is then out with no line, as before; its wording waits
+// for Jack). The map's peers are a subset of these, so the line never shows with a map. Fewer listings means fewer companies too (two
+// share classes of one company are two listings), so "비교할 회사가 5곳이 안 돼" holds. Only for a Korean or US company in an industry
+// group, never a 우선주 (no figures on its page). -> true then (co.map.few where the map would be).
+export function roePbrMapFew(s, group) {
+  if (!s || (s.cls !== "kr" && s.cls !== "us") || !hasGroup(s) || isPreferred(s)) return false;
+  if (num(s.roe) == null || !(num(s.pbr) > 0)) return false;
+  const ok = (x) => x.t !== s.t && num(x.roe) != null && num(x.pbr) > 0;
+  return (group || []).filter(ok).length < VALUE_MIN;
+}
+// 12-16 (Jack, answer H): the map above is left out only because exactly ONE other company of the group with both numbers (ROE and a PBR
+// above 0) has a ROE beyond −100% to 100% (the map's scale cut): the other VALUE_MIN − 1 are inside it, so that one company alone is
+// why the map has fewer than VALUE_MIN peers. The company has its own ROE and PBR; a Korean or US company in an industry group, not a
+// 우선주. Where two or more are beyond it (the US hardware group on the 12-15 data: AAPL, SNDK, STX, WDC), "한 곳" would not be true, and
+// where fewer would remain the map is out for too few companies (roePbrMapFew): no line from here. -> true then (co.map.oneFar).
+export function roePbrMapOneFar(s, group) {
+  if (!s || (s.cls !== "kr" && s.cls !== "us") || !hasGroup(s) || isPreferred(s)) return false;
+  if (num(s.roe) == null || !(num(s.pbr) > 0) || roePbrMap(s, group)) return false;
+  const both = (group || []).filter((x) => x.t !== s.t && num(x.roe) != null && num(x.pbr) > 0);
+  const far = both.filter((x) => Math.abs(num(x.roe)) > 100);
+  return far.length === 1 && both.length - far.length === VALUE_MIN - 1;
+}
+
+// 2026-12-16 (Jack's 12-16 answers, H: "Pipeline mark for the 9 dropped US groups: yes"): a company whose industry group the daily run
+// dropped because fewer than 5 companies of its market are in it (data.json indSmall = that group's id, fetch_data.assign_industries;
+// CRH · MLM · VMC on the 12-15 data). It has no group (hasGroup false), so every screen treats it as before; only row 48's line
+// (co.fit.indFew) and the map line (co.map.few) become true for it. A company with no industry at all (FISV: no Yahoo industry) has no
+// mark and gets neither. -> the listings of that dropped group in the market (engine.universe), when the data agrees with the mark: the
+// company has no group of its own, no listing of the market keeps that group as its own (it really was dropped), and fewer than
+// GROUP_MIN listings carry the mark. Else null (no line). Never a 우선주.
+// #266 review B1: the pipeline marks a company only when no group under the dropped one was kept in that market either (the whole
+// family has fewer than 5 companies: DOW, whose 정밀화학·소재 siblings were kept, gets no mark). The app has no table of parent groups,
+// so it trusts the pipeline on that; what it can check is above. #266 review N1: when the data contradicts the mark, a console
+// warning (once per group and data load) says so; the screen shows no line, as before.
+const smallMemo = new WeakMap();
+export function smallGroupOf(stocks, s) {
+  if (!s || (s.cls !== "kr" && s.cls !== "us") || hasGroup(s) || isPreferred(s) || !Array.isArray(stocks)) return null;
+  const g = s.indSmall;
+  if (typeof g !== "string" || !hasGroup({ ind: g })) return null;
+  let m = smallMemo.get(stocks);
+  if (!m) { m = new Map(); smallMemo.set(stocks, m); }
+  const key = s.cls + "|" + g;
+  if (!m.has(key)) {
+    const kept = stocks.some((x) => x && x.cls === s.cls && hasGroup(x) && x.ind === g);
+    const list = universe(stocks, s.cls).filter((x) => !hasGroup(x) && x.indSmall === g);
+    const bad = kept || list.length >= GROUP_MIN;
+    if (bad) {
+      console.warn(`[v2] ${s.t}: data.json indSmall ${JSON.stringify(g)} (${s.cls}) is not read: `
+        + (kept ? "a listing of the market still has that group as its own" : `${list.length} listings carry it (${GROUP_MIN} or more)`)
+        + "; no too-few line for its companies");
+    }
+    m.set(key, bad ? null : list);
+  }
+  return m.get(key);
+}
+// Design chat item 2 (Jack, 2026-12-17: APP · OMC · TTD · NTES · TTWO · DOW): a US company whose own fine industry group (the group the
+// table first gave it, before merging up: 미디어·광고 media · 게임 game · 화학 chem) has fewer than 5 US companies, while the wider group it
+// merged into was dropped although a group under it was kept (so co.fit.indFew / co.map.few would not be true: #266 review B1). The daily
+// run marks it (data.json indFine = that fine group's id, fetch_data.assign_industries; computed every run, so a company whose group later
+// reaches 5 loses it). -> the US listings carrying the same mark, when the data agrees with it: a US company with no group of its own,
+// no indSmall, no US listing keeps that fine group as its own, and fewer than GROUP_MIN listings carry the mark. Else null (no line; a
+// console warning when the data contradicts it). Never a 우선주, never a Korean company (the lines say "미국 회사"), never by ticker.
+const fineMemo = new WeakMap();
+export function fineGroupOf(stocks, s) {
+  if (!s || s.cls !== "us" || hasGroup(s) || isPreferred(s) || s.indSmall != null || !Array.isArray(stocks)) return null;
+  const g = s.indFine;
+  if (typeof g !== "string" || !hasGroup({ ind: g })) return null;
+  let m = fineMemo.get(stocks);
+  if (!m) { m = new Map(); fineMemo.set(stocks, m); }
+  if (!m.has(g)) {
+    const kept = stocks.some((x) => x && x.cls === "us" && hasGroup(x) && x.ind === g);
+    const list = universe(stocks, "us").filter((x) => !hasGroup(x) && x.indFine === g);
+    const bad = kept || list.length >= GROUP_MIN;
+    if (bad) {
+      console.warn(`[v2] ${s.t}: data.json indFine ${JSON.stringify(g)} is not read: `
+        + (kept ? "a US listing still has that group as its own" : `${list.length} listings carry it (${GROUP_MIN} or more)`)
+        + "; no fine-group line for its companies");
+    }
+    m.set(g, bad ? null : list);
+  }
+  return m.get(g);
+}
+// The map line (co.map.fine) for such a company: its own ROE and a PBR above 0 (else the map is missing for lack of its own numbers,
+// as before: no line). It has no group, so no map can be drawn for it.
+export function roePbrMapFine(s, fine) {
+  if (!s || !Array.isArray(fine) || hasGroup(s) || isPreferred(s)) return false;
+  return num(s.roe) != null && num(s.pbr) > 0;
+}
+// The map line (co.map.few) for such a company: the same test as roePbrMapFew, on its dropped group (smallGroupOf's list): its own ROE
+// and a PBR above 0, and fewer than VALUE_MIN other listings of that group with both. Always true then (the group has fewer than
+// GROUP_MIN listings), never without the company's own numbers.
+export function roePbrMapFewSmall(s, small) {
+  if (!s || !Array.isArray(small) || hasGroup(s) || isPreferred(s)) return false;
+  if (num(s.roe) == null || !(num(s.pbr) > 0)) return false;
+  const ok = (x) => x.t !== s.t && num(x.roe) != null && num(x.pbr) > 0;
+  return small.filter(ok).length < VALUE_MIN;
+}
 
 // KR only (US until v19.2), with the old DcfCard's own defaults (discount 10%, 5년 뒤 성장률 2%, the growth rate fading
 // over the 5 years to it): g is the first year's growth. Start profit: the latest 사업보고서's net income (corp.json ni[0],
@@ -644,6 +832,131 @@ export function receipt(price, per, ratio, d) {
   if (!(p > 0) || !(q > 0) || r == null) return null;
   const got = round(p / q, d);
   return Math.abs(got - r) <= Math.pow(10, -d) + EPS ? { price: p, per: q, value: r } : null;
+}
+
+// ---------------- say-why, batch E (Jack, 2026-12-13, his answers § 4: audit rows 14 to 21) ----------------
+// Each returns whether (or which) one of Jack's lines is true for this page; the screens (company.jsx, cotabs.jsx) put the line where
+// the number would be. A Korean page that already says why on its own says nothing more (ownLine): no statements at all
+// (fix.noStmtFor), a 우선주 (its header line), statements not in won (fix.stmtNotWonFor) or held by the unit check (fix.unitHeldFor).
+// The lines that say "사업보고서에서 … 찾지 못했어요" need a report year in the data (corp.json or data.json fy): a 사업보고서 was filed.
+const ownLine = (s, co) => noStmtFor(s, co) || isPreferred(s) || stmtNotWonFor(s, co) || unitHeldFor(s, co);
+const reportYear = (s, co) => (!!co && num(co.fy) != null) || num(s && s.fy) != null;
+
+// 14 · the 출렁임 tile reads 자료가 없어요 (r: riskTile "na"). "short": no beta and no 1-year statistics at all (data.json mdd and vol
+// blank): the pipeline makes beta, its error, the drawdown and the volatility only from 250 or more daily closes (fetch_data.py
+// beta_fit · perf_stats · ann_vol, MIN_DAYS), so the price record is too short. "bigSe": a beta whose error is above BETA_SE_MAX
+// (engine.betaBand). null otherwise: a beta blanked for another reason (a whole year halted: a drawdown of 0 with no beta; a beta past
+// ±5), and a stock the pipeline marked (pxBad · spNo), which the screens send to its own line before asking.
+export function riskWhyOf(s, r) {
+  if (!s || !r || r.rule !== "na") return null;
+  if (num(s.beta) == null) return num(s.mdd) == null && num(s.vol) == null ? "short" : null;
+  return r.noBand && num(s.betaSE) != null && s.betaSE > BETA_SE_MAX ? "bigSe" : null;
+}
+
+// 15 (KR) · the 실적 tile reads 자료가 없어요 (r: earnKr "na") although a 사업보고서 was filed: every operating-profit year is blank (a
+// KONEX or K-GAAP filer DART has no statements for), or a year is blank with an older one read. Not when only the oldest years are blank:
+// a company younger than three reports (a spin-off, a new listing) — "찾지 못했어요" would blame a report that does not exist.
+export function opMissingOf(s, co, r) {
+  if (!s || s.cls !== "kr" || !co || !r || r.rule !== "na" || ownLine(s, co) || !reportYear(s, co)) return false;
+  const blank = [0, 1, 2].map((i) => !Array.isArray(r.op) || num(r.op[i]) == null);
+  return blank.every(Boolean) || blank.some((b, i) => b && blank.slice(i + 1).some((x) => !x));
+}
+
+// 16 (KR) · the 가치 tile reads 자료가 없어요 (r: valueTile "na": no PBR) because the report data has no equity at all, so no BPS could be
+// made. Not when the pipeline read an equity figure anywhere (eqReadOf): zero or below — 자본잠식 — or one it made no BPS from, from the
+// 사업보고서 or the latest quarter's balance sheet (#252 review B1: 제일엠앤에스, whose quarterly equity is below its capital). "자료가
+// 없어" would not be true there.
+// eqReadOf: each field the pipeline writes only from an equity figure it read (fetch_data.py): corp.json eq (the 사업보고서's), data.json
+// bps (an equity above 0, latest quarter first), the 자본잠식 check in flRan (equity and capital read, latest quarter first: imp), debt
+// and roe (liabilities or net income over an equity above 0), bpsIn and roeIn (the DART re-read's equity).
+const eqReadOf = (s, co) => num(co.eq) != null || num(s.bps) != null || (Array.isArray(co.flRan) && co.flRan.includes("imp"))
+  || !!(co.fl && co.fl.imp) || num(co.debt) != null || num(s.debt) != null || num(co.roe) != null || num(s.roe) != null || !!co.bpsIn || !!co.roeIn;
+export function pbrMissingOf(s, co, r) {
+  return !!s && s.cls === "kr" && !!co && !!r && r.rule === "na" && !ownLine(s, co) && !s.pbrZero && !eqReadOf(s, co);
+}
+// 18c · 19 (Jack, 2026-12-15, answers 18c and 19) · the 가치 tile reads 자료가 없어요 (r: valueTile "na": no PBR) because the company's
+// equity is below zero: the pipeline makes a PBR only from an equity above 0 (fetch_data.py: KR a BPS only from equity above 0; US Yahoo's
+// P/B kept only between 0 and 100). KR: the 사업보고서's equity (corp.json eq) is below 0 AND the latest 자본잠식 check (the latest quarter's
+// equity first) found the equity below the capital (fl.imp), so a later quarter has not turned it positive (row 16's line is not true
+// here: eqReadOf). US: Yahoo's latest-quarter common stock equity (data.json qeq, the book value behind the P/B) is below 0. Not where the
+// page says why already: a Korean page's own line (ownLine; PBR 0.00), a US PBR blanked for its statements' currency, for rounding to 0.00
+// or for a foreign company's figures (fcur · pbrZero · fgn: their tiles and lines come first). Partial 자본잠식 (equity still above 0)
+// usually keeps its PBR (036420 · 284620: no PBR on the owners' basis, and no line here, since the equity is above 0).
+export function pbrNegOf(s, co, r) {
+  if (!s || !r || r.rule !== "na" || num(s.pbr) > 0) return false;
+  if (s.cls === "kr") return !!co && !ownLine(s, co) && !s.pbrZero && num(co.eq) != null && co.eq < 0 && !!(co.fl && co.fl.imp);
+  if (s.cls === "us") return !fcurBlankOf(s, "pbr") && !pbrZeroOf(s) && !fgnBlank(s, "pbr") && num(s.qeq) != null && s.qeq < 0;
+  return false;
+}
+
+// 17 · the 배당 tile reads 자료가 없어요 (r: divKr "na") because the latest 사업보고서's dividend per share is blank (data.json dps and
+// dps3a[0]) although the report was filed. Not where the pipeline marked the reason (divBlankKind · divHiddenLine: their own lines).
+export function dpsMissingOf(s, co, r) {
+  if (!s || s.cls !== "kr" || !r || r.rule !== "na" || ownLine(s, co) || !reportYear(s, co)) return false;
+  if (divBlankKind(s, co) || divHiddenLine(s, co)) return false;
+  return num(s.dps) == null && (!Array.isArray(s.dps3a) || num(s.dps3a[0]) == null);
+}
+
+// 18 · 주가는 무엇으로 움직였나 reads 자료가 없어요 (d: decompose "missing", on the same co the card used). "price": no 3-year price
+// change (corp.json r36: the pipeline makes it only from more than 500 daily closes). "report": EPS now, the net income two years back
+// or the share count is blank. null otherwise (a price ratio that cannot be read).
+// "nio" (#262, Jack 2026-12-16 E2): the only missing input is the net income two years back, which the pipeline's owners' profit check
+// blanked (repair.js nioYear: co.fy − 2 is in corp.json nioChk) — his line says that year was blanked, not that the report lacked data.
+export function decompWhyOf(s, co, d) {
+  if (!s || s.cls !== "kr" || !co || !d || d.why !== "missing" || ownLine(s, co)) return null;
+  if (num(co.r36) == null) return "price";
+  const b = epsBase(co, 2);
+  if (b && !b.bad && b.sharesM && num(co.eps) != null && b.ni == null && nioYear(co, 2) != null) return "nio";
+  return b && !b.bad && (!b.sharesM || num(co.eps) == null || b.ni == null) ? "report" : null;
+}
+
+// 19 · 지금 가격이 가정하는 것 cannot be computed (r: impliedGrowth "notReady") because the 사업보고서's net income was not found:
+// corp.json ni[0] is blank (so dcfReady is false) and so is the start profit on EPS's basis (owners' nio3). Not for a missing share
+// count or price, not without a report year. #252 round 2 (batch F), the guard rows 20 and 21 have: both figures must be blank. With
+// only the owners' share blank, the 실적 tab still shows the whole company's 순이익 (ni[0]), so "순이익을 찾지 못해" would contradict it
+// (no card then, as for any other missing input); with only ni[0] blank, the owners' share was found.
+export function dcfNoNiOf(s, co, r) {
+  if (!s || s.cls !== "kr" || !co || !r || r.why !== "notReady" || ownLine(s, co) || !reportYear(s, co)) return false;
+  const b = epsBase(co, 0);
+  if (!b || b.bad) return false;
+  return wholeNi(co, 0) == null && b.ni == null;
+}
+
+// 20 · the 지난 2년 실제 이익 bar is left out (pastNiGrowth null) while the card shows its rate (r.g), because the net income two years
+// back on the same basis is blank or a loss. Not for exactly 0 (neither). #252 review S1: the basis can be the owners' share (nio3)
+// while the 실적 tab shows the whole company's 순이익 (corp.json ni), so the line also needs the whole company's figure two years back to
+// be blank or a loss; where the two disagree (비츠로테크: owners −8.1억, whole 223.6억) there is no line.
+const noneOrLoss = (v) => v == null || v < 0;
+const wholeNi = (co, i) => (Array.isArray(co.ni) ? num(co.ni[i]) : null);
+export function dcfNoPastOf(co, r) {
+  if (!co || !r || r.g == null || pastNiGrowth(co) || dcfNoPastNioOf(co, r) != null) return false;
+  const b = epsBase(co, 2);
+  return !!b && !b.bad && noneOrLoss(b.ni) && noneOrLoss(wholeNi(co, 2));
+}
+// #262 (Jack, 2026-12-16 E2): the same bar is left out because the pipeline's owners' profit check blanked the net income two years
+// back on EPS's basis (repair.js nioYear) -> that year (his line instead of the one above), else null.
+export function dcfNoPastNioOf(co, r) {
+  if (!co || !r || r.g == null || pastNiGrowth(co)) return null;
+  const b = epsBase(co, 2);
+  return b && !b.bad && b.ni == null ? nioYear(co, 2) : null;
+}
+
+// 21 · a Korean payer with no 배당성향 (payout's exact rule): "loss" its net income on that basis is blank or below 0, "over" the cash
+// dividends are more than it (above 100%). null for exactly 0, no cash-dividend total, no report year, a file before exact data, or a
+// page that already says why (ownLine: the unit check has its own card there).
+// #252 review S1: the basis is the owners' share (nio3) for a group company, while the 실적 tab shows the whole company's 순이익
+// (corp.json ni[0]). The line shows only where that figure tells the same story: "loss" needs it blank or a loss too (현대제철: owners
+// −69.2억, whole 13.9억 — no line); "over" needs it above 0 and below the dividends too (신세계: dividends 455.9억, whole 646억 — no
+// line; a whole-company loss is the other story — no line).
+export function payoutWhyOf(s, co) {
+  if (!s || s.cls !== "kr" || !co || !exactData() || ownLine(s, co) || nioNa(co)) return null;   // #262 S1: no reason line either
+  const po = payout(s, co);
+  if (po && po.pct != null) return null;
+  const { cash, ni0, fy0, pays } = payoutIn(s, co);
+  const w0 = wholeNi(co, 0);
+  if (po && po.out != null) return po.out > 100 && w0 > 0 && cash > w0 ? "over" : null;
+  if (!pays || !(cash > 0) || fy0 == null) return null;
+  return noneOrLoss(ni0) && noneOrLoss(w0) ? "loss" : null;
 }
 
 // ---------------- 공시 tab (KR, disc.json) ----------------

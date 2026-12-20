@@ -8,14 +8,14 @@
 장면(시나리오)마다 새 브라우저 문맥을 열어요.
   정상        모든 탭 · 시작 덱으로 덱 짜기 끝까지 · 빈 덱으로 덱 짜기 끝까지 · 샀어요 → 새로 고침해도 기록이 남음 ·
               기록 내보내기 → 지우기 → 불러오기 · 지킬 수 없는 설정은 막힘 · 화면마다 내용 날짜 · 가로 스크롤 없음
-  멈춤        발행 6일 전 → 오늘에 '데이터가 6일째 갱신되지 않아 오늘은 점검하지 않았어요', 날짜 줄에 멈춤 표시
+  멈춤        발행 6일 전 → 오늘에 '데이터가 6일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요', 날짜 줄에 멈춤 표시
   옛 형식     pxDate·publishedAt 없는 데이터 → 불러오기 실패 문구 (예시 데이터 없음)
   실패        data.json 404 · corp.json 깨짐 → 불러오기 실패 문구
   필드 없음   ind · val20 이 없는 데이터 → 덱 짜기가 '준비 중'만 보여요 (순위·비중을 만들지 않음)
   저장 불가   브라우저 저장소가 막힘 → '이 기기에서는 기록을 저장할 수 없어요…'
   매일 점검   (Part C) 저장된 덱 + 산 뒤에 나온 2025년 보고서: 매도 조건(실제로 줄였어요 → 규칙 깨짐, 새로 고침해도 남음) ·
               줄인 게 아니에요 → 해제 · 답은 바꿀 수 있고 바꾼 답이 남아요 · 지켜봐요(부채비율) · 확인 필요(배당 감소 ·
-              자료 없음) · 비중 벗어남 · 할 일 없음 · 큰 움직임은 표시만 · '아직 자동으로 확인하지 못하는 규칙' 줄 ·
+              자료 없음) · 비중 벗어남 · 할 일 없음 · 큰 움직임은 표시만 · '자동으로 확인할 자료가 아직 없는 규칙' 줄 ·
               멈춘 데이터에서는 판정 없이 멈춤 문장, 불러오기 실패에서는 판정 없이 실패 문구
   정상의 샀어요 뒤 내 덱: 계획대로 산 날에는 모든 종목이 할 일 없음 (비중 때문에 뜨는 것 없음)
   오늘·내 덱  (Part E) 덱 하나씩: 매도 조건(받침 있는 이름 → '…이 매도 조건에 걸렸어요') · 지켜봐요 → 초록 띠 · 확인 필요 →
@@ -37,7 +37,7 @@
               홈 '오늘 확인할 일'의 그 종목 안내 · 열어 둔 화면도 시계가 staleAfter 를 지나면(타이머 · 다시 보일 때) 새로 고침 없이 경고
   우선주·거래 (Jack, 2026-11-14, design chat 2026-11-08 의 문구) 거래 없는 종목(noTrade)과 ±30% 밖으로 빈 종목(d1Why): 회사 페이지 머리의 가격
               밑 · 홈 · 포트폴리오 가진 종목 · 종목 탭 줄에 '{md} 거래 없음 (거래정지일 수 있어요)' · '오늘 등락률은 받지 못했어요.' (0.0% 없음 · 거래 없는
-              종목의 포트폴리오 '오늘'은 그대로) · 우선주 페이지 머리 밑 '우선주라 …' (모든 탭) · 내 기준과 맞는 정도 밑 '우선주는 순위를 …' (390 · 1280) ·
+              종목의 포트폴리오 '오늘'은 그대로) · 우선주 페이지 머리 밑 '우선주예요. …' (모든 탭) · 내 기준과 맞는 정도 밑 '우선주는 순위를 …' (390 · 1280) ·
               종목 순위의 등락 자리에 '거래 없음' · '등락률 없음' (Jack, 2026-11-15 · 58px 한 줄 · 320 · 390 · 1280 · 어두운 화면)
   주가 기록   (Jack, 2026-11-14) 과거 주가 기록에 오류가 있는 한국 종목(pxBad · pxBadF): 52주까지 비운 종목은 회사 페이지 머리의 52주 막대 자리에
               '과거 주가 기록 일부에 오류가 있어서 52주 범위와 출렁임·위험 숫자는 비워 두었어요.' 한 번 (모든 탭) · 출렁임 칸 '–' · 출렁임 카드 ·
@@ -917,7 +917,7 @@ def scene_normal(R, files, width):
         hero = page.locator('[data-ui-v2="today-hero"]')                      # 저장한 덱이 있으면 오늘부터, 판정 띠와 함께
         hero.wait_for(state="visible")
         assert hero.get_attribute("data-state") == "calm", hero.inner_text()     # 산 날: 매도 조건도 확인할 일도 없어요
-        assert re.search(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", hero.inner_text()), hero.inner_text()
+        assert re.search(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", hero.inner_text()), hero.inner_text()
         assert page.locator('nav[data-ui="bottom-tab-bar"]').count() == 1 and page.get_by_text(C["build"]["s0"]["title"]).count() == 0
         glance = page.locator('[data-ui-v2="market-glance"]')                # 다시 온 방문자의 홈: 시장 한눈에 (뱁이 없음)
         assert glance.locator("h3").inner_text() == (C["home"]["market"] or TABS["market"]) and glance.locator('[data-ui-v2="market-tile"]').count() == 4
@@ -1524,7 +1524,7 @@ def to_plan_mix(page, mix):
 
 
 def scene_say_why(R, files, width):
-    """기준 단계: 내 점수 칸 바로 밑에 '하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요.' (점수를 주기 전에도 · 준 뒤에도. 위에 붙는
+    """기준 단계: 내 점수 칸 바로 밑에 '거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요.' (점수를 주기 전에도 · 준 뒤에도. 위에 붙는
     칸 안이 아니라 그 밑이라 칸의 높이는 그대로예요) · 12px 이상 · 가로 스크롤 없음. 매수 계획 · 연 배당금: 미국 종목을 산 계획에만
     점검과 같은 줄(같은 키 rpt.divUs) '미국 종목은 최근 배당을 1년치로 환산한 값이에요.' 가 '세전 금액이에요' 바로 밑에, 한국만이면 없어요."""
     S = f"say-why {width}"
@@ -1546,7 +1546,7 @@ def scene_say_why(R, files, width):
         assert meter(page)["pool"]                                         # 점수 전: 기준 전의 수
         line = page.locator('[data-ui-v2="meter-why"]')
         line.wait_for(state="visible")
-        assert why == "하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요." and line.inner_text().strip() == why, line.inner_text()
+        assert why == "거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요." and line.inner_text().strip() == why, line.inner_text()
         page.evaluate("() => window.scrollTo(0, 0)")
         page.wait_for_timeout(100)
         g = line_geo()
@@ -1561,7 +1561,7 @@ def scene_say_why(R, files, width):
         floor_ok(page, "기준 단계 say-why")
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "기준 단계: 내 점수 칸 바로 밑(칸 밖)에 '하루 거래대금 5억원 미만 종목과 우선주는 빼고 셌어요.' · 점수 전 · 후 · 12px 이상", meter_line)
+    R.check(page, S, "기준 단계: 내 점수 칸 바로 밑(칸 밖)에 '거래대금이 하루 5억원보다 적은 종목과 우선주는 처음부터 빼고 셌어요.' · 점수 전 · 후 · 12px 이상", meter_line)
     ctx.close()
     srv.shutdown()
 
@@ -1768,7 +1768,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
         assert row("dcalm", "000660").locator('[data-ui="status-chip"]').all_inner_texts() == [C["daily"]["bigMove"]]
         assert row("dcalm", "005930").locator('[data-ui="status-chip"]').count() == 0       # 칩이 없으면 괜찮은 종목
         nc = calm.locator('[data-ui-v2="not-checked"]').inner_text()
-        assert re.fullmatch(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", nc), nc
+        assert re.fullmatch(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", nc), nc
         folds = calm.locator('[data-ui="collapsible"]')
         for i in range(folds.count()):
             folds.nth(i).locator("button").first.click()
@@ -1782,7 +1782,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
             "계획한 3종목 중 2종목만 샀어요. 목표 비중은 산 종목끼리 다시 나눠 계산해요.", note.all_inner_texts()
         assert page.locator('[data-ui-v2="not-checked"]').count() == 8
         R.collect(page)
-    R.check(page, S, "비중 벗어남 · 할 일 없음(칩 없음) · 큰 움직임은 칩만 · '아직 자동으로 확인하지 못하는 규칙' 줄", bands_and_calm)
+    R.check(page, S, "비중 벗어남 · 할 일 없음(칩 없음) · 큰 움직임은 칩만 · '자동으로 확인할 자료가 아직 없는 규칙' 줄", bands_and_calm)
 
     def answer(i, which):
         row(i, "005380").get_by_role("radio", name=C["daily"][which]).click()
@@ -1860,7 +1860,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
         assert txt.startswith(f"오늘 확인할 일 {len(items)}개"), txt
         assert C["daily"]["sellNow"] in txt and C["today"]["sellLabel"] in txt and "배당 삭감 · 주당 12,000원 → 10,000원" in txt, txt
         assert "부채비율 자료를 받지 못해 확인이 필요해요" in txt and C["today"]["calmTitle"].replace("\n", "") not in txt.replace("\n", "")
-        assert re.search(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", txt)
+        assert re.search(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", txt)
         big = page.locator('[data-ui-v2="big-moves"]')                 # 큰 움직임은 판정과 따로, 표시만
         assert "SK하이닉스" in big.inner_text() and big.locator('[data-ui-v2="why-link"]').count() == 1
         assert page.locator('[data-ui-v2="home-block"]').count() == len(DAILY_DECKS["decks"])
@@ -1878,7 +1878,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
         assert txt.startswith("오늘 확인할 일 1개") and "부채비율 자료를 받지 못해 확인이 필요해요" in txt, txt
         for bad in (C["daily"]["sellNow"], C["today"]["sellLabel"], "배당 삭감", "배당이 줄었어요", C["pick"]["caution"]["divDropBody"]):
             assert bad not in txt, (bad, txt)
-        assert re.search(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", txt)
+        assert re.search(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", txt)
         assert page.locator('[data-ui-v2="home-block"]').count() == len(DAILY_DECKS["decks"])
         no_hscroll(page, width)
         R.collect(page)
@@ -1896,7 +1896,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
             wait_ready(page)
             tab(page, C["app"]["tabs"]["home"])                          # 오늘: 멈춤 띠 또는 불러오기 실패, 할 일 띠는 없음
             if how == "멈춤":
-                see(page, "데이터가 6일째 갱신되지 않아 오늘은 점검하지 않았어요")
+                see(page, "데이터가 6일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요")   # say-why 40 (Jack, 2026-12-13)
                 band = page.locator('[data-ui-v2="today-stale"] [data-ui="hero-band"]')     # 판정이 아니라서 상태 아이콘 없음, 지켜봐요 바탕
                 assert band.get_attribute("data-tone") == "stale" and band.locator('[data-ui="state-icon"], img').count() == 0
                 assert hero_colours(band)[0] == "rgb(255, 243, 214)"
@@ -1911,7 +1911,7 @@ def scene_daily(R, files, width, trend=KR_DIV_TREND):
             tab(page, C["app"]["tabs"]["portfolio"])
             see(page, "조용한 포트폴리오")
             if how == "멈춤":
-                assert page.locator('[data-ui-v2="deck-stale"]').inner_text() == "데이터가 6일째 갱신되지 않아 오늘은 점검하지 않았어요"
+                assert page.locator('[data-ui-v2="deck-stale"]').inner_text() == "데이터가 6일째 갱신되지 않아 오늘은 점검도, 금액 계산도 하지 않았어요"   # say-why 40
                 assert page.locator('[data-ui-v2="load-fail"]').count() == 0
             else:                                                       # 칩 없는 종목이 '괜찮음'으로 읽히지 않게
                 assert page.locator('[data-ui-v2="deck-stale"]').count() == 0
@@ -1993,7 +1993,7 @@ def scene_today(R, files, width, trend=KR_DIV_TREND):
         return h
 
     def not_checked(text):
-        assert re.search(r"아직 자동으로 확인하지 못하는 규칙이 \d+개 있어요", text), text
+        assert re.search(r"자동으로 확인할 자료가 아직 없는 규칙이 \d+개 있어요", text), text
 
     def no_cut(t):
         # 스위치 꺼짐: 기록의 배당 감소(답하지 않은 것)는 판정하지 않아요 (주식 분할일 수 있어요). 배당 삭감 규칙은 준비 중으로
@@ -2192,7 +2192,10 @@ def scene_today(R, files, width, trend=KR_DIV_TREND):
         assert C["why"]["c1Title"] in peers.inner_text() and re.search(r"반도체 종목 (\d+)개 중 \1개가 빠졌어요", peers.inner_text()), peers.inner_text()
         assert peers.locator('[data-ui="dot-strip"] [data-mine="1"]').count() == 1
         rules = page.locator('[data-ui-v2="why-rules"]').inner_text()
-        assert f"규칙 {kept}개가 모두 지켜지고 있어요" in rules and C["app"]["notChecked"] in rules, rules
+        assert f"규칙 {kept}개가 모두 지켜지고 있어요" in rules and C["plan"]["rules"]["whyDisc"] in rules, rules
+        # say-why 9 (Jack, 2026-12-13): the 공시 rules (감사의견 · 횡령·배임 · 인수·합병) say why in place of the plain 준비 중 line,
+        # which stays only for 배당 삭감 while the trend switch is off (not checked: its history may hide a split)
+        assert (C["app"]["notChecked"] in rules) == (not trend), rules
         assert C["why"]["alertLine"] and C["why"]["alertLine"] in rules and "오늘 화면" not in rules, rules   # Jack, 2026-11-04 승인
         assert "뉴스" not in page.locator("main").inner_text() and "다음에 확인할 일" not in page.locator("main").inner_text()
         rebased = "계획한 3종목 중 2종목만 샀어요. 목표 비중은 산 종목끼리 다시 나눠 계산해요."
@@ -2780,8 +2783,9 @@ def tile(page, i):
 
 
 def scene_market(R, files, width):
-    """시장 (Jack 승인: 네 칸 + 예전 뱁새로 가는 두 버튼): 코스피 · S&P 500 은 수준과 변화, 국고채 3년 · 원/달러는 수준만(데이터에 하루
-    변화가 없어서 지어내지 않아요) · 칸마다 자기 날짜 · 값이 없으면 '–' · macro.json 을 못 읽으면 실패 문구."""
+    """시장 (Jack 승인: 네 칸 + 예전 뱁새로 가는 두 버튼): 코스피 · S&P 500 은 수준과 변화, 국고채 3년은 수준만(데이터에 하루 변화가
+    없어서 지어내지 않아요), 원/달러는 수준과 macro.json fxHist 의 하루 변화(12-15 업데이트 질문 14 · 픽스처에는 fxHist 가 없어 수준만:
+    변화는 scene_fx_day 가 봐요) · 칸마다 자기 날짜 · 값이 없으면 '–' · macro.json 을 못 읽으면 실패 문구."""
     S = f"시장 {width}"
     f = clone(files)
     hist = f["macro.json"]["idxHist"]
@@ -2804,7 +2808,7 @@ def scene_market(R, files, width):
         r3 = tile(page, "kr3y")
         assert r3["name"] == C["market"]["kr3y"] and r3["value"] == f"{cv['now'][cv['tenors'].index(3)]:.2f}%" and r3["change"] == [], r3   # 수준만
         fx = tile(page, "usdkrw")
-        assert fx["name"] == C["market"]["usdkrw"] and fx["value"] == f"{f['data.json']['fx']:,.1f}원" and fx["change"] == [], fx      # 수준만
+        assert fx["name"] == C["market"]["usdkrw"] and fx["value"] == f"{f['data.json']['fx']:,.1f}원" and fx["change"] == [], fx      # 수준만 (픽스처에 fxHist 없음)
         assert r3["date"] == ["10월 30일 기준"] and fx["date"] == ["10월 30일 기준"], (r3, fx)
         links = page.locator('[data-ui-v2="old-screen"]')
         got = [(links.nth(i).inner_text().strip(), links.nth(i).get_attribute("href")) for i in range(links.count())]
@@ -2812,7 +2816,7 @@ def scene_market(R, files, width):
         assert page.locator(MASCOT_IN_MAIN).count() == 0
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "네 칸: 코스피 · S&P 500 수준과 변화 · 국고채 3년 · 원/달러 수준만 · 칸마다 날짜 · 예전 뱁새 두 버튼", tiles)
+    R.check(page, S, "네 칸: 코스피 · S&P 500 수준과 변화 · 국고채 3년 수준만 · 원/달러 수준(픽스처에 환율 이력 없음: 변화는 scene_fx_day) · 칸마다 날짜 · 예전 뱁새 두 버튼", tiles)
 
     def into_old_app():
         with page.expect_navigation():
@@ -2868,6 +2872,62 @@ def scene_market(R, files, width):
     R.check(page, S, "macro.json 을 못 읽으면: 시장은 실패 문구 · 세 칸 '–' · 원/달러 그대로, 홈의 시장 한눈에는 같은 실패 문구만", no_macro)
     ctx.close()
     srv.shutdown()
+
+
+def scene_fx_day(R, files, width):
+    """원/달러의 하루 변화 · 달러 종목의 '오늘' (12-15 업데이트 질문 14, src/v2/fxday.js): macro.json fxHist 가 있으면 시장과 홈의 시장
+    한눈에 원/달러 칸이 지수 칸처럼 하루 변화를 보이고 (data.json fx ÷ 그 전 한국 영업일 줄 − 1), 홈의 '오늘'은 달러 종목을 원화로 세요 —
+    주식 수 × (오늘 $ 종가 × 오늘 환율 − 그 전 $ 종가 × 그 날짜의 환율). 그 전 영업일 줄이 없으면: 원/달러 칸은 수준과 '하루 변화 자료는
+    없어요.', 홈은 '오늘' 없이 '어제 환율 자료가 없어 오늘 변화는 계산하지 않았어요.'."""
+    S = f"원/달러 하루 변화 {width}"
+    f = daily_files(files)
+    d = f["data.json"]
+    by = {s["t"]: s for s in d["stocks"]}
+    fx, pxd = d["fx"], d["pxDate"]
+    assert d["usPxDate"] == pxd == d["fxDate"] == "2026-10-30"             # 금요일: 그 전 미국 · 한국 거래일은 10-29
+    r0 = 1330.0
+    full = [["2026-10-27", 1325.0], ["2026-10-28", 1328.0], ["2026-10-29", r0], [pxd, fx]]
+    deck = e_imported(by, pxd, [("005930", 10, None), ("AAPL", 2, None)])
+    for label, rows in (("이력 있음", full), ("그 전 영업일 줄 없음", [r for r in full if r[0] != "2026-10-29"])):
+        g = clone(f)
+        g["macro.json"]["fxHist"] = {"asOf": pxd, "final": True, "rows": rows}
+        srv, ctx, page, base = R.open(build_site(g), width, init=e_store([deck]), path="/app.html?dev=1#market")
+
+        def check(rows=rows, label=label):
+            wait_ready(page)
+            at(page, "market")
+            t = page.locator('[data-ui-v2="market-tile"][data-id="usdkrw"]')
+            t.wait_for(state="visible")
+            ok = rows is full
+            assert t.locator('[data-ui-v2="tile-value"]').inner_text() == f"{fx:,.1f}원"
+            want = [signed_pct((fx / r0 - 1) * 100)] if ok else []
+            assert t.locator('[data-ui-v2="tile-change"]').all_inner_texts() == want, t.inner_text()
+            assert t.locator('[data-ui-v2="tile-no-day"]').all_inner_texts() == ([] if ok else [C["market"]["noDay"]]), t.inner_text()
+            assert t.locator('[data-ui-v2="tile-date"]').all_inner_texts() == ["10월 30일 기준"]
+            no_hscroll(page, width)
+            R.collect(page)
+            tab(page, TABS["home"])
+            at(page, "home")
+            money = page.locator('[data-ui-v2="home-money"]')
+            money.wait_for(state="visible")
+            glance = page.locator('[data-ui-v2="market-glance"] [data-ui-v2="market-tile"][data-id="usdkrw"]')
+            assert glance.locator('[data-ui-v2="tile-change"]').all_inner_texts() == want, glance.inner_text()
+            day, why = money.locator('[data-ui-v2="home-day"]'), money.locator('[data-ui-v2="home-day-why"]')
+            if ok:
+                a, k = by["AAPL"], by["005930"]
+                now = 2 * a["price"] * fx + 10 * k["price"]
+                prev = 2 * a["price"] / (1 + a["d1"] / 100) * r0 + 10 * k["price"] / (1 + k["d1"] / 100)
+                assert day.count() == 1 and why.count() == 0, money.inner_text()
+                assert abs(float(day.get_attribute("data-pct")) - round((now / prev - 1) * 100, 3)) < 0.002, (day.get_attribute("data-pct"), now, prev)
+                assert day.inner_text() == fillp(C["home"]["day"], amount=signed_won(now - prev), pct=signed_pct((now / prev - 1) * 100)), day.inner_text()
+            else:
+                assert day.count() == 0 and why.count() == 1 and why.inner_text() == C["home"]["dayUsd"], money.inner_text()
+            floor_ok(page, "홈 (원/달러 하루 변화)")
+            no_hscroll(page, width)
+            R.collect(page)
+        R.check(page, S, f"{label}: 시장 · 홈 원/달러 칸 · 홈 '오늘'", check)
+        ctx.close()
+        srv.shutdown()
 
 
 def scene_stocks(R, files, width):
@@ -5074,7 +5134,10 @@ def scene_company(R, files, width):
         if us:                                                               # 미국: 1주 가격은 $ 먼저, 원은 작게 (Jack 결정 7)
             assert re.fullmatch(r"\$[\d,]+\.\d\d", price), price
             won = page.locator('[data-ui-v2="co-won"]').inner_text()
-            assert CO["usWon"] == "약 {won} · 환율 {fx}원" and re.fullmatch(r"약 [\d,]+원 · 환율 [\d,]+\.\d원", won), won
+            # say-why 49 (Jack, 2026-12-13): the rate's own date in the line ("약 {won} · {md} 환율 {fx}원")
+            fxd = f["data.json"]["fxDate"]
+            fxmd = f"{int(fxd[5:7])}월 {int(fxd[8:])}일"
+            assert CO["usWon"] == "약 {won} · {md} 환율 {fx}원" and re.fullmatch(r"약 [\d,]+원 · " + fxmd + r" 환율 [\d,]+\.\d원", won), won
             assert date == fillp(CO["usCloseTime"], date=md), date
         else:
             assert re.fullmatch(r"[\d,]+원", price) and page.locator('[data-ui-v2="co-won"]').count() == 0, price
@@ -8098,7 +8161,7 @@ def scene_v193d(R, files, width):
         fit, less = int(page.locator('[data-ui-v2="report-fit"]').get_attribute("data-n")), int(page.locator('[data-ui-v2="report-less"]').get_attribute("data-n"))
         assert fit + less == 4
         assert page.locator('[data-ui-v2="report-headline"]').inner_text().replace("\n", " ") == fillp(C["rpt"]["head"], a=fit, b=less)
-        assert page.locator('[data-ui-v2="report-unscored"]').inner_text() == fillp(C["rpt"]["unscoredPref"], n=1, names="삼성전자우")   # Jack's yes 2026-11-15 (say-why 29)
+        assert page.locator('[data-ui-v2="report-unscored"]').inner_text() == fillp(C["rpt"]["unscoredPrefEtf"], n=1, names="삼성전자우")   # Jack 2026-12-13 (say-why 29; 예전 unscoredPref, 2026-11-15)
         mine = page.locator('[data-ui-v2="report-mine"]').inner_text()
         assert mine.startswith(C["rpt"]["mine"]) and fillp(C["build"]["s1"]["slot"], card=C["build"]["cards"]["value"]["name"], n=2) in mine
         for t in scored:                                                # 빈칸 → '–'(데이터 없음) · 해당 없음 → 글자, 둘 다 빈 점이 아니에요
@@ -8109,6 +8172,7 @@ def scene_v193d(R, files, width):
                 assert dot in want, (t, c, raw, dot)
                 if dot == "blank":
                     assert page.locator(f'[data-report-row="{t}"] [data-cell="{c}"] [data-dot]').get_attribute("aria-label") == C["rpt"]["noData"]
+        dash_notes(page)                                                # say-why 35: '–' 칸이 있는 부분 밑에만 그 줄
         avgs = page.locator("[data-report-card]")
         assert avgs.count() == 3 and all(fillp(C["rpt"]["avgTop"], x="") .rstrip("%") in avgs.nth(i).inner_text() for i in range(3))
         line = page.locator('[data-ui-v2="y2022-line"]').inner_text()
@@ -8287,7 +8351,8 @@ def scene_v193d2(R, files, width):
     by["080220"].update(ind="elec_parts", indName="전자부품")
     for t in ("005930", "000990", "080220", "005380"):                   # 2022년 추정에 쓰는 betaSE
         by[t]["betaSE"] = 0.05
-    # 삼성전자우는 2022년 주가가 있지만 쓸 수 있는 베타가 없어요 (betaSE 없음): #83 의 '베타·변동성 자료가 없어요' 줄(비중)로 빠져요.
+    # 삼성전자우는 2022년 주가가 있지만 쓸 수 있는 베타가 없어요 (betaSE 없음): say-why 33 (Jack, 2026-12-13) 의 '베타가 없거나 오차가
+    # 너무 커요' 줄(비중)로 빠져요 (전: #83 의 '베타·변동성 자료가 없어요').
     # 2022년 주가가 없는 종목은 이름으로 넣은 '비상장 회사' 하나뿐이에요.
     by["005935"].pop("betaSE", None)
     srv, ctx, page, base = R.open(build_site(data), width, device=pc_device(width) if wide else None)
@@ -8434,7 +8499,8 @@ def scene_v193d2(R, files, width):
         share = 10 * by["005935"]["price"] / total * 100                  # 삼성전자우의 비중 (deckcalc.js missingPct 처럼)
         pct = f"{math.floor(share + 0.5):,}" if share >= 1 else f"{max(share, 0.1):.1f}"
         part = page.locator('[data-ui-v2="y2022-partial"]')
-        assert part.inner_text() == fillp(C["plan"]["riskPartial"], pct=pct), (part.inner_text(), pct)
+        assert part.inner_text() == fillp(C["plan"]["riskPartialBeta"], pct=pct), (part.inner_text(), pct)   # say-why 33 (Jack, 2026-12-13)
+        dash_notes(page)                                                # say-why 35
         assert page.locator('[data-ui-v2="report-unscored"]').inner_text() == fillp(C["rpt"]["unscored"], n=2, names="삼성전자우, 비상장 회사")
         floor_ok(page, "점검 (v19.3d2)")
         no_hscroll(page, width)
@@ -8566,7 +8632,10 @@ def e_store(decks):
 
 def no_claim_pf(page, head, md):
     """가진 종목 포트폴리오 줄의 규칙 머리(pfview.jsx RulesHead: 포트폴리오 탭 · 스위치를 끈 홈)에서 아무 규칙도 확인하지 못했을 때: 네 칸
-    모두 확인하지 못했어요 · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중 {k}개를 지키고 있어요' · ✓ 없음, '…규칙이 4개 있어요'만."""
+    모두 확인하지 못했어요 · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중 {k}개를 지키고 있어요' · ✓ 없음, '…규칙이 1개 있어요'만.
+    #248 리뷰 (2026-12-14): 세 칸은 그 칸의 까닭('오늘 가격이 없는 종목이 있어 확인하지 못했어요', say-why 32)이 말하니 '자동으로 확인할 자료가
+    아직 없는 규칙' 수에서 빠져요 (pfview.notCheckedN) — 재무 경고 하나만 남아요 (전: 4개). 픽스처의 한국 회사들은 검사를 다 돌리지
+    못했어요(flRan 없음). 미국 종목 · ETF 만 확인하지 못했다면 그 칸의 줄(say-why 7)이 말하니 이것도 세지 않아요 (#252 리뷰 S2)."""
     st = head.locator('[data-ui-v2="pf-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
     assert st == ["stock:unknown", "ind:unknown", "fit:unknown", "warn:unknown"], st
     assert head.get_attribute("data-checked") == "0" and head.get_attribute("data-kept") == "0"
@@ -8575,7 +8644,25 @@ def no_claim_pf(page, head, md):
     assert fillp(C["pfr"]["checked"], date=md) not in body and C["pfr"]["checked"].split("{date}")[1] not in body, "점검하지 못했는데 '점검했어요'"
     assert C["pfr"]["kept"].split("{k}")[1] not in body
     assert head.locator(f'[aria-label="{C["daily"]["ok"]}"]').count() == 0
-    assert head.locator('[data-ui-v2="pf-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=4)
+    assert head.locator('[data-ui-v2="pf-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=1)
+
+
+def dash_notes(page):
+    """say-why 35 (Jack, 2026-12-13): 점검의 '–' 칸 밑에 '자료가 없는 칸은 –로 표시했어요.' — 그 칸이 있는 부분(전체 · 종목별 · 비중을
+    바꿔 보면)마다 한 번, 없는 부분엔 없어요. 그 부분의 다른 줄이 이유를 말하면(#242의 say-why 23 규칙: 전체로 보면의 내 기준 칸이
+    '기준 점수를 매길 종목이 없어 …' 같은 이유를 보일 때) 이 줄은 없어요. -> 줄이 나온 부분들."""
+    rep = page.locator('[data-ui-v2="report"]')
+    whole_why = rep.locator('[data-ui-v2="report-whole"] [data-ui-v2="pf-rule-unknown"][data-why]').count() > 0
+    has = {"whole": rep.locator("[data-report-card]:not([data-avg])").count() > 0 and not whole_why,
+           "bystock": rep.locator('[data-report-row] [data-dot="blank"]').count() > 0,
+           "sandbox": any("–" in t for t in rep.locator("[data-sandbox-card]").all_inner_texts())}
+    for sec, want in has.items():
+        loc = rep.locator(f'[data-ui-v2="rpt-dash"][data-sec="{sec}"]')
+        assert loc.count() == (1 if want else 0), (sec, want, loc.count())
+        if want:
+            assert loc.inner_text() == C["co"]["fit"]["dash"], loc.inner_text()       # 23 · 35 · 52 는 한 줄 (co.fit.dash)
+    assert rep.locator('[data-ui-v2="rpt-dash"]').count() == sum(has.values())
+    return sorted(k for k, v in has.items() if v)
 
 
 def e_imported(by, pxd, rows, did="dimp", name="포트폴리오"):
@@ -8623,7 +8710,7 @@ def scene_v193e_home(R, files, width):
         tiles = {t.get_attribute("data-rule"): t for t in hero.locator('[data-ui-v2="home-rule"]').all()}
         assert set(tiles) == {"stock", "ind", "fit", "warn"}, tiles.keys()
         st = {k: t.get_attribute("data-state") for k, t in tiles.items()}
-        assert st["warn"] == "unknown", st                                   # 미국 종목이 있어 재무 경고는 확인하지 못했어요
+        assert st["warn"] == "unknown", st                                   # 미국 종목 · 검사를 다 못 돌린 한국 회사(픽스처)가 있어 확인하지 못했어요
         assert tiles["warn"].locator('[data-ui-v2="home-rule-unknown"]').inner_text() == C["pfr"]["unknown"]
         for k, t in tiles.items():                                           # ✓ 는 지킨 규칙에만, 확인하지 못한 규칙에는 없어요
             assert t.locator(f'[aria-label="{C["daily"]["ok"]}"]').count() == (1 if st[k] == "ok" else 0), (k, st[k])
@@ -8647,7 +8734,11 @@ def scene_v193e_home(R, files, width):
         want = fillp(C["home"]["gain"], amount=g_amt, pct=signed_pct((now / cost - 1) * 100)) + " · " + fillp(C["home"]["gainBasis"], n=2)
         assert gain.inner_text().replace("\n", " ") == want, (gain.inner_text(), want)
         assert money.locator('[data-ui-v2="usd-today"]').inner_text() == C["pfr"]["usdToday"]
-        assert money.locator('[data-ui-v2="home-day"]').count() == 0          # 미국 종목이 있으면 오늘 변화 없음 (환율이 하루 전 것이 없어요)
+        assert money.locator('[data-ui-v2="home-day"]').count() == 0          # 픽스처 macro.json 에 환율 이력(fxHist)이 없어 달러 종목의 오늘 변화 없음
+        # say-why 26 첫 줄 (12-15 업데이트 질문 14): 그 전 종가의 환율이 데이터에 없으니 '어제 환율 자료가 없어 …' (#248 리뷰 B2 때는 줄 없음).
+        # 환율 이력이 있으면 오늘을 계산해요: scene_fx_day
+        why = money.locator('[data-ui-v2="home-day-why"]')
+        assert why.count() == 1 and why.inner_text() == C["home"]["dayUsd"] and why.get_attribute("data-why") == "fx", money.inner_text()
         assert page.locator('[data-ui-v2="home-block"] polyline, [data-ui-v2="home-money"] svg:not([data-icon])').count() == 0, "3개월 그래프"
         # 가진 종목: 비중 큰 순 · 남색 단계 색 · 오늘 변화(빼기는 U+2212)
         held = page.locator('[data-ui-v2="home-held"]')
@@ -8669,7 +8760,7 @@ def scene_v193e_home(R, files, width):
         floor_ok(page, "새 홈 (가진 종목)")
         no_hscroll(page, width)
         R.collect(page)
-    R.check(page, S, "가진 종목 포트폴리오: 규칙 띠(✓ 는 지킨 규칙만) · 산 가격보다는 평균 단가 넣은 2종목만 · 오늘 환율 줄 · 오늘 없음 · 그래프 없음 · 비중 막대", imported)
+    R.check(page, S, "가진 종목 포트폴리오: 규칙 띠(✓ 는 지킨 규칙만) · 산 가격보다는 평균 단가 넣은 2종목만 · 오늘 환율 줄 · 오늘 없음(환율 이력 없음: 그 줄) · 그래프 없음 · 비중 막대", imported)
 
     def look():
         ind = page.locator('[data-ui-v2="home-rule"][data-rule="ind"]').get_attribute("data-state")
@@ -8747,7 +8838,9 @@ def scene_v193e_home(R, files, width):
 
     def nothing_checked():
         """아무 규칙도 확인하지 못한 가진 종목 포트폴리오 (네 칸 모두 확인하지 못했어요): '{date} 종가로 점검했어요' · '내 규칙 {n}개 중' ·
-        ✓ · '오늘은 할 일이 없어요' 모두 없어요. '아직 자동으로 확인하지 못하는 규칙이 4개 있어요'만."""
+        ✓ · '오늘은 할 일이 없어요' 모두 없어요. '자동으로 확인할 자료가 아직 없는 규칙이 1개 있어요'만 (#248 리뷰: 까닭 줄이 말하는
+        세 칸은 세지 않아요 — 남는 건 재무 경고: 픽스처의 한국 회사들이 검사를 다 돌리지 못했어요(flRan 없음). 미국 종목 · ETF 만
+        확인하지 못했다면 say-why 7 의 줄이 말하니 그것도 세지 않아요, #252 리뷰 S2; 전: 4개)."""
         hero = page.locator('[data-ui-v2="home-rules"]')
         st = hero.locator('[data-ui-v2="home-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
         assert st == ["stock:unknown", "ind:unknown", "fit:unknown", "warn:unknown"], st
@@ -8757,17 +8850,27 @@ def scene_v193e_home(R, files, width):
         assert fillp(C["pfr"]["checked"], date=md) not in body and C["pfr"]["checked"].split("{date}")[1] not in body, "점검하지 못했는데 '점검했어요'"
         assert C["today"]["calmEyebrow"] not in body, "아무 규칙도 확인하지 못했는데 '오늘은 할 일이 없어요'"
         assert page.locator(f'[aria-label="{C["daily"]["ok"]}"]').count() == 0
-        assert page.locator('[data-ui-v2="home-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=4)
+        assert page.locator('[data-ui-v2="home-not-checked"]').inner_text() == fillp(C["daily"]["notChecked"], n=1)
+
+    nopx_nk = next(x["nk"] for x in nopx["data.json"]["stocks"] if x["t"] == "000660")
 
     def no_price():
         wait_ready(page)
         page.locator('[data-ui-v2="home-rules"]').wait_for(state="visible")
-        assert page.locator('[data-ui-v2="home-money"]').count() == 0          # 값을 모르면 빈 카드를 그리지 않아요
+        # say-why 38 (Jack, 2026-12-13): 값을 모르면 값 자리에 그 까닭 (가격이 없는 종목 이름) — 숫자 없는 카드 (전: 카드가 빠졌어요)
+        money = page.locator('[data-ui-v2="home-money"]')
+        assert money.count() == 1 and money.locator('[data-ui-v2="home-value"], [data-ui-v2="home-day"], [data-ui-v2="home-gain"]').count() == 0
+        assert money.locator('[data-ui-v2="home-no-price"]').inner_text() == fillp(C["deck"]["noPrice"], names=nopx_nk), money.inner_text()
+        assert money.locator('[data-ui-v2="home-day-why"]').count() == 0
+        # say-why 32 (Jack, 2026-12-13): 한 종목 · 한 업종 · 내 기준이 확인하지 못한 까닭은 같으니 띠 밑에 한 줄
+        why = page.locator('[data-ui-v2="home-rule-why"]').all_inner_texts()
+        assert why == [C["pfr"]["noPrice"]], why
         st = page.locator('[data-ui-v2="home-rule"]').evaluate_all("els => els.map((e) => e.dataset.rule + ':' + e.dataset.state)")
         assert "stock:unknown" in st and "ind:unknown" in st, st             # 비중을 모르니 확인하지 못했어요 (✓ 아님)
         nothing_checked()                                                     # 미국 종목도 있어 네 칸 모두: '점검했어요' · '할 일이 없어요' 없음
         R.collect(page)
-    R.check(page, S, "오늘 가격이 없는 종목 + 미국 종목: 포트폴리오 카드는 빠지고 네 규칙 모두 확인하지 못했어요 · '점검했어요' · '오늘은 할 일이 없어요' 없음", no_price)
+    R.check(page, S, "오늘 가격이 없는 종목 + 미국 종목: 포트폴리오 카드는 값 대신 '{names}의 오늘 가격이 없어 …' 줄 · 네 규칙 모두 확인하지 못했어요 "
+                     "(띠 밑에 '오늘 가격이 없는 종목이 있어 확인하지 못했어요' 한 줄) · '점검했어요' · '오늘은 할 일이 없어요' 없음", no_price)
 
     def no_price_portfolio():
         tab(page, TABS["portfolio"]) if width < 1024 else side_tab(page, "portfolio")
@@ -8775,8 +8878,17 @@ def scene_v193e_home(R, files, width):
         head = page.locator(f'[data-deck-id="{deck["id"]}"] [data-ui-v2="pf-head"]')
         head.wait_for(state="visible")
         no_claim_pf(page, head, md)
+        for r in ("stock", "ind", "fit"):                                     # say-why 32: 칸 안에서 '확인하지 못했어요' 대신 까닭이 든 줄
+            u = head.locator(f'[data-ui-v2="pf-rule"][data-rule="{r}"] [data-ui-v2="pf-rule-unknown"]')
+            assert u.get_attribute("data-why") == "noPrice" and u.inner_text() == C["pfr"]["noPrice"], (r, u.inner_text())
+        u = head.locator('[data-ui-v2="pf-rule"][data-rule="warn"] [data-ui-v2="pf-rule-unknown"]')
+        assert u.get_attribute("data-why") is None and u.inner_text() == C["pfr"]["unknown"], u.inner_text()
+        line = page.locator(f'[data-deck-id="{deck["id"]}"] [data-ui-v2="deck-no-price"]')   # say-why 38: 평가 금액 자리에
+        assert line.inner_text() == fillp(C["deck"]["noPrice"], names=nopx_nk), line.inner_text()
+        assert page.locator(f'[data-deck-id="{deck["id"]}"] [data-ui-v2="deck-money"], [data-deck-id="{deck["id"]}"] [data-ui-v2="deck-no-avg"]').count() == 0
         R.collect(page)
-    R.check(page, S, "같은 경우 포트폴리오 탭: 네 규칙 모두 확인하지 못했어요 · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중' · ✓ 없음", no_price_portfolio)
+    R.check(page, S, "같은 경우 포트폴리오 탭: 네 규칙 모두 확인하지 못했어요 (세 칸은 '오늘 가격이 없는 종목이 있어 확인하지 못했어요') · 값 자리에 "
+                     "'{names}의 오늘 가격이 없어 …' · '{date} 종가로 점검했어요' · '내 규칙 {n}개 중' · ✓ 없음", no_price_portfolio)
     ctx.close()
     srv.shutdown()
 
@@ -8791,6 +8903,8 @@ def scene_v193e_home(R, files, width):
         money = page.locator('[data-ui-v2="home-money"]')                     # 값은 나머지 종목으로, 빠진 종목은 이름으로 말해요
         miss = money.locator('[data-ui-v2="missing-line"]')
         assert money.count() == 1 and miss.count() == 1 and by["000660"]["nk"] in miss.inner_text(), money.inner_text()
+        assert money.locator('[data-ui-v2="home-no-price"]').count() == 0     # 데이터에서 빠진 종목은 빠진 종목 줄이 말해요 (say-why 38 아님)
+        assert page.locator('[data-ui-v2="home-rule-why"]').all_inner_texts() == [C["pfr"]["noPrice"]]   # say-why 32: 오늘 가격이 없는 종목
         R.collect(page)
     R.check(page, S, "오늘 데이터에서 빠진 종목 + 미국 종목: 네 규칙 모두 확인하지 못했어요 · '점검했어요' · '오늘은 할 일이 없어요' 없음", left_data)
     ctx.close()
@@ -9154,7 +9268,7 @@ def scene_v193e_company(R, files, width):
     재무 경고 칩은 돌았고 걸리지 않은 확인만(해당 없음 · 못 돌린 이자보상배율은 칩 없음) · 가진 포트폴리오가 하나면 '내 포트폴리오의
     {x}%' · 가치: '업종 {n}개 회사와 비교' 카드와 '업종 안 PBR 위치', 지금 가격이 가정하는 것은 순이익끼리(지난 2년 연평균, 둘 다 0보다
     클 때만, 매출 이름표 없음) · 배당: 동전 그림 '1년 동안 → 약 {x}', 배당성향 고리 '이익 100원 중 {x}원' · 오른 날의 업종 줄 ·
-    미국 머리줄 '{date} 종가 (미국 시간)' · '약 {won} · 환율 {fx}원'."""
+    미국 머리줄 '{date} 종가 (미국 시간)' · '약 {won} · {md} 환율 {fx}원' (say-why 49, Jack 2026-12-13: 환율의 날짜와 함께)."""
     S = f"v19.3e 회사 {width}"
     f = v191b_files(co_files(files))
     d = f["data.json"]
@@ -9359,14 +9473,17 @@ def scene_v193e_company(R, files, width):
         assert page.locator('[data-ui-v2="co-date"]').inner_text() == fillp(CO["usCloseTime"], date=md)
         won = int(js_round(by["AAPL"]["price"] * d["fx"] / 100, 0) * 100)
         fxs = f"{js_round(d['fx'], 1):,.1f}"
-        assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", fx=fxs)
+        fxmd = f"{int(d['fxDate'][5:7])}월 {int(d['fxDate'][8:])}일"
+        assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", md=fxmd, fx=fxs)
         assert page.locator('[data-ui-v2="co-fx"]').count() == 0
         R.collect(page)
-    R.check(page, S, "미국 머리줄: '{date} 종가 (미국 시간)' · '약 {won} · 환율 {fx}원'", us_head)
+    R.check(page, S, "미국 머리줄: '{date} 종가 (미국 시간)' · '약 {won} · {md} 환율 {fx}원'", us_head)
     ctx.close()
     srv.shutdown()
 
-    # 환율이 머리줄의 가격 날짜와 다른 날 것이면 '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.'를 그대로 보여요 (그 날 환율로 읽히지 않게)
+    # 환율이 머리줄의 가격 날짜와 다른 날 것이면: 그 날짜는 '약 {won} · {md} 환율 {fx}원' 이 말해요. '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.'는
+    # 그 밑에 다시 나오지 않아요 (batch G #255; 예전에는 보였어요). Jack 의 12-13 표는 그 줄의 말만 줬어요 (say-why 49): 이 줄을 빼는 건
+    # Jack 의 yes (2026-12-17)
     fxo = clone(f)
     fx_day = (dt.date.fromisoformat(d["usPxDate"]) + dt.timedelta(days=1)).isoformat()
     fxo["data.json"]["fxDate"] = fx_day
@@ -9378,12 +9495,11 @@ def scene_v193e_company(R, files, width):
         assert page.locator('[data-ui-v2="co-date"]').inner_text() == fillp(CO["usCloseTime"], date=md)
         won = int(js_round(by["AAPL"]["price"] * d["fx"] / 100, 0) * 100)
         fxs = f"{js_round(d['fx'], 1):,.1f}"
-        assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", fx=fxs)
-        line = page.locator('[data-ui-v2="co-fx"]')
-        assert line.count() == 1 and line.get_attribute("data-fx-date") == fx_day
-        assert line.inner_text() == fillp(CO["fxWon"], md=f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일", fx=fxs), line.inner_text()
+        assert page.locator('[data-ui-v2="co-won"]').inner_text() == fillp(CO["usWon"], won=f"{won:,}원", md=f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일", fx=fxs)
+        assert page.locator('[data-ui-v2="co-fx"]').count() == 0              # 예전: '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.' 한 줄 (빼는 건 Jack 의 yes 를 기다려요: 12-15 Q16)
+        assert page.locator('[data-ui-v2="co-head"]').inner_text().count(f"{int(fx_day[5:7])}월 {int(fx_day[8:])}일 환율") == 1   # 환율 날짜는 한 번
         R.collect(page)
-    R.check(page, S, "미국 머리줄: 환율 날짜가 가격 날짜와 다르면 '원화는 {md} 환율 {fx}원으로 바꾼 값이에요.'", us_head_fx_day)
+    R.check(page, S, "미국 머리줄: 환율 날짜가 가격 날짜와 다르면 그 날짜는 '약 {won} · {md} 환율 {fx}원' 에 한 번 (그 밑의 '원화는 …' 줄 없이)", us_head_fx_day)
     ctx.close()
     srv.shutdown()
 
@@ -10138,7 +10254,7 @@ def scene_pref_notrade(R, files, width):
     - 거래 없는 종목(흥구석유): 회사 페이지 머리의 가격 바로 밑 "{md} 거래 없음 (거래정지일 수 있어요)" (모든 탭 · 0.0% 없음 · '{md} 종가' 그대로) ·
       홈 가진 종목 줄 · 포트폴리오 가진 종목 줄 · 종목 탭의 내 포트폴리오 종목 줄 (등락 칸은 비고 그 줄). 그 포트폴리오의 '오늘'은 그대로 있어요.
     - ±30% 밖으로 빈 종목(넥스트칩): 같은 자리에 "오늘 등락률은 받지 못했어요.".
-    - 우선주(삼성전자우): 머리 밑 "우선주라 회사 숫자는 보통주 페이지에서 볼 수 있어요." (요약 · 실적 · 가치 · 배당) · 내 기준과 맞는 정도의 줄들 밑
+    - 우선주(삼성전자우): 머리 밑 "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요." (Jack 2026-12-13, say-why 22) (요약 · 실적 · 가치 · 배당) · 내 기준과 맞는 정도의 줄들 밑
       "우선주는 순위를 매기지 않아요." (카드와 시트에 한 번씩).
     - 삼성전자: 그 줄들이 없어요. 12px 이상 · 가로 스크롤 없음 · 뱁이 없음 (회사 화면)."""
     S = f"우선주 · 거래 없음 {width}"
@@ -10187,6 +10303,10 @@ def scene_pref_notrade(R, files, width):
         # 거래 없는 종목이 있어도 그 포트폴리오의 '오늘'은 그대로 (기준가 변화 0) · ±30% 밖으로 빈 종목이 있는 포트폴리오는 예전처럼 '오늘' 없음
         assert page.locator('[data-ui-v2="home-money"][data-deck-id="dnt"] [data-ui-v2="home-day"]').count() == 1
         assert page.locator('[data-ui-v2="home-money"][data-deck-id="dmiss"] [data-ui-v2="home-day"]').count() == 0
+        # say-why 26 (Jack, 2026-12-13): 그 자리에 까닭 한 줄 (오늘 등락률이 없는 종목) · '오늘'이 있는 포트폴리오엔 없어요
+        dw = page.locator('[data-ui-v2="home-money"][data-deck-id="dmiss"] [data-ui-v2="home-day-why"]')
+        assert dw.get_attribute("data-why") == "d1" and dw.inner_text() == C["home"]["dayNoD1"], dw.inner_text()
+        assert page.locator('[data-ui-v2="home-money"][data-deck-id="dnt"] [data-ui-v2="home-day-why"]').count() == 0
         tidy("홈")
     R.check(page, S, "홈 가진 종목: 흥구석유 '10월 30일 거래 없음 (거래정지일 수 있어요)' · 넥스트칩 '오늘 등락률은 받지 못했어요.' · 0.0% 없음 · '오늘' 그대로", home)
 
@@ -10265,7 +10385,64 @@ def scene_pref_notrade(R, files, width):
                 page.keyboard.press("Escape")
                 sheet.wait_for(state="detached")
             tidy(f"삼성전자우 {ctab or 'summary'}", company=True)
-    R.check(page, S, "삼성전자우: 머리 밑 '우선주라 …' (요약 · 실적 · 가치 · 배당) · 내 기준과 맞는 정도 밑 '우선주는 순위를 매기지 않아요.' (카드 · 시트)", pref)
+    R.check(page, S, "삼성전자우: 머리 밑 '우선주예요. …' (요약 · 실적 · 가치 · 배당) · 내 기준과 맞는 정도 밑 '우선주는 순위를 매기지 않아요.' (카드 · 시트)", pref)
+    ctx.close()
+    srv.shutdown()
+
+
+def scene_pref_link(R, files, width):
+    """say-why 22 (Jack, 2026-12-13): 우선주 페이지 머리 밑 "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요." (뒤 문장에 밑줄) 줄이 그 보통주
+    (코드 끝자리를 0 으로: 삼성전자우 → 삼성전자) 회사 페이지를 열어요 (기록 한 칸 · 요약부터 · 그 줄 없음). 줄 전체가 누르는 곳 (44px 이상) ·
+    12px 이상 · 가로 스크롤 없음 · 뒤로 가면 우선주 페이지. 그 보통주가 오늘 데이터에 없으면 그 줄은 main 처럼 링크 없이 나와요 (알려진 한계,
+    12-14 option B: 12-11 데이터에선 0곳)."""
+    S = f"우선주 → 보통주 페이지 {width}"
+    wide = width >= 1024
+    srv, ctx, page, base = R.open(build_site(files), width, path=f"/app.html?dev=1#stocks/{PREF_T}/value", device=pc_device(width) if wide else None)
+
+    def link():
+        page.locator('[data-ui-v2="company"][data-t="005935"]').wait_for(state="visible")
+        line = page.locator('[data-ui-v2="co-head"] [data-ui-v2="co-pref"]')
+        assert line.count() == 1 and line.inner_text().strip() == C["co"]["pref"] == "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요.", line.inner_text()
+        assert line.get_attribute("data-common") == "005930"
+        btn = line.locator('[data-ui-v2="co-pref-link"]')
+        assert btn.count() == 1 and btn.get_attribute("type") == "button"
+        under = btn.evaluate("(b) => [...b.querySelectorAll('span')].filter((x) => getComputedStyle(x).textDecorationLine.includes('underline')).map((x) => x.textContent)")
+        assert under == ["회사 숫자는 보통주 페이지에서 볼 수 있어요."] and C["co"]["pref"].endswith(" " + under[0]), under   # 뒤 문장에 밑줄
+        box = btn.bounding_box()
+        assert box["height"] >= 44 - 0.5 and box["x"] >= 0 and box["x"] + box["width"] <= width + 0.5, box
+        assert float(btn.evaluate("(b) => getComputedStyle(b).fontSize").replace("px", "")) >= 12
+        floor_ok(page, "우선주 줄")
+        no_hscroll(page, width)
+        if R.shots:
+            page.screenshot(path=os.path.join(R.shots, f"pref-link-{width}.png"))
+        btn.click()
+        page.wait_for_function("() => location.hash === '#stocks/005930'")
+        page.locator('[data-ui-v2="company"][data-t="005930"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="company"]').get_attribute("data-tab") == "summary"
+        assert page.locator('[data-ui-v2="co-name"]').inner_text() == "삼성전자"
+        assert page.locator('[data-ui-v2="co-pref"]').count() == 0
+        page.go_back()
+        page.locator('[data-ui-v2="company"][data-t="005935"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-pref-link"]').count() == 1
+        R.collect(page)
+    R.check(page, S, "삼성전자우: '보통주 페이지' 를 누르면 삼성전자 회사 페이지 (요약) · 뒤로 가면 삼성전자우 · 44px · 12px 이상", link)
+    ctx.close()
+    srv.shutdown()
+
+    # the common share is not in today's data: the line as on main, without a link (known limit, option B; 0 pages on the 12-11 data)
+    gone = clone(files)
+    gone["data.json"]["stocks"] = [x for x in gone["data.json"]["stocks"] if x["t"] != "005930"]
+    srv, ctx, page, base = R.open(build_site(gone), width, path=f"/app.html?dev=1#stocks/{PREF_T}", device=pc_device(width) if wide else None)
+
+    def none():
+        page.locator('[data-ui-v2="company"][data-t="005935"]').wait_for(state="visible")
+        line = page.locator('[data-ui-v2="co-head"] [data-ui-v2="co-pref"]')
+        assert line.count() == 1 and line.inner_text().strip() == C["co"]["pref"], line.count()
+        assert line.get_attribute("data-common") is None and page.locator('[data-ui-v2="co-pref-link"]').count() == 0
+        floor_ok(page, "우선주 줄 (링크 없음)")
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "보통주가 오늘 데이터에 없으면 우선주 줄은 링크 없이 (main 과 같음)", none)
     ctx.close()
     srv.shutdown()
 
@@ -11215,7 +11392,10 @@ def scene_kr_bonus_line(R, files, width=390):
     10-15, a test row) told by its receipt in splitsKr.rows (kind "bonus") shows rec.bonus above the stock's records, word for
     word ("{date} 무상증자로 1주당 0.3주를 …"), never the split line (no "나뉘었어요"); a real split in the same file (삼성전자 2:1
     on 10-20 with a split receipt, and SK하이닉스 ×1.3 on 10-20 whose receipt is a split one) keeps rec.split. 5 shares bought
-    before the 권리락 day read as 6.5 (same won); no page errors, no sideways scroll, no 12px text."""
+    before the 권리락 day read as 6.5 (same won); no page errors, no sideways scroll, no 12px text.
+    Jack, 2026-12-16 evening, answer 1 ("Every 무상증자 counts whole new shares … Where a part of a share was dropped: 「…」"): the 5 shares
+    now get floor(5 × 0.3) = 1 whole new share, so they read 6 (same won), and the 0.5 left out gets rec.bonusPart instead of rec.bonus
+    (data-ui-v2 "rec-bonus-part"); a holding with nothing left out keeps rec.bonus (tests/test_kr_bonus_whole.py)."""
     S = f"kr bonus line {width}"
     data = v196a_files(files)
     d = data["data.json"]
@@ -11241,7 +11421,7 @@ def scene_kr_bonus_line(R, files, width=390):
         at(page, "portfolio")
         page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
         page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
-        sp = page.locator('[data-ui-v2="rec-split"]')
+        sp = page.locator('[data-ui-v2="rec-split"], [data-ui-v2="rec-bonus-part"]')
         got = [sp.nth(i).inner_text() for i in range(sp.count())]
         floor_ok(page, f"기록 시트 {t}")
         no_hscroll(page, width)
@@ -11256,13 +11436,338 @@ def scene_kr_bonus_line(R, files, width=390):
     def check():
         page.locator('[data-holding="005380"]').wait_for(state="visible")
         hy = page.locator('[data-holding="005380"]').inner_text()
-        assert "6.5주" in hy, hy                                                   # 5주 × 1.3 (넣은 돈 130만원 그대로)
+        assert re.search(r"(?<![\d.,])6주", hy) and "6.5주" not in hy, hy        # 5 + floor(5 × 0.3) (넣은 돈 130만원 그대로 · Jack 12-16 저녁 답 1) · 16주 는 아니에요
         got = line("005380")
-        assert got == [fillp(R_["bonus"], date=mdtext("2026-10-15"), x="0.3")], got
+        assert R_["bonusPart"] == ("{date} 전에 갖고 있던 주식은 무상증자로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 "
+                                   "주식 수에는 넣지 않았어요."), R_["bonusPart"]
+        assert got == [fillp(R_["bonusPart"], date=mdtext("2026-10-15"), x="0.3")], got
         assert "나뉘었어요" not in got[0] and "합쳐졌어요" not in got[0]
         assert line("005930") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="2")]
         assert line("000660") == [fillp(R_["split"], date=mdtext("2026-10-20"), r="1.3")]   # 분할 영수증 · 같은 배율이어도 분할 줄
-    R.check(page, S, "무상증자 줄 (영수증 bonus) 은 rec.bonus 그대로 · 분할 줄은 rec.split 그대로 · 5주 → 6.5주", check)
+    R.check(page, S, "무상증자 줄 (영수증 bonus · 몫을 뺐어요) 은 rec.bonusPart 그대로 · 분할 줄은 rec.split 그대로 · 5주 → 6주", check)
+    ctx.close()
+    srv.shutdown()
+
+
+def scene_kr_bonus_after_merge(R, files, width=390):
+    """#269 review round 2 (the 117670 case, test rows only): 15 shares of 현대차 bought 2025-01-02, a 병합 x0.1 on 2025-07-09 (1.5: the part
+    stays, as before) and a 무상증자 x2 on 2026-10-15 told by its bonus receipt (1.5 + floor(1.5) = 2.5 on screen; the store reads its
+    stored split x r: 3, no part). A 0.5 sale dated after the 무상증자 is refused in the 팔았어요 form itself with the 날짜·수량·가격 line
+    (plan.badInput, the quantity marked), never the storage line (store.unavailable) and nothing is saved; the same sale dated on the 병합
+    saves. No page errors, no sideways scroll, no 12px text."""
+    S = f"kr bonus after merge {width}"
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splits"] = [["005380", "2025-07-09", 0.1], ["005380", "2026-10-15", 2]]
+    bonus = {"rule": "bonus", "dx": "2026-10-15", "dl": "2026-10-28", "dr": "2026-10-16", "x": 1, "m": 2, "tau": 0.003333, "px": 2, "shr": 2}
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [["005380", "2026-10-15", 2, "bonus", "20260925000001", "fric", bonus]]}
+    pxd = d["pxDate"]
+    deck = {"id": "dmerge", "name": "배당 생활비 포트폴리오", "createdAt": "2025-01-01", "planFx": 1300,
+            "holdings": [{"t": "005380", "nk": "현대차", "cls": "kr", "target": 1}],
+            "purchases": [{"id": "p1aaaaaa", "t": "005380", "qty": 15, "price": 26000, "date": "2025-01-02", "ccy": "KRW"}]}
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    R_ = C["rec"]
+    stored = lambda: page.evaluate(STORED_JS)
+
+    def check():
+        at(page, "portfolio")
+        page.locator('[data-holding="005380"]').wait_for(state="visible")
+        hy = page.locator('[data-holding="005380"]').inner_text()
+        assert re.search(r"(?<![\d.,])2\.5주", hy), hy
+        page.locator('[data-holding="005380"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        page.locator('[data-ui-v2="rec-actions"] button', has_text=R_["sell"]).click()
+        form = page.locator('[data-ui-v2="rec-form"]')
+        form.wait_for(state="visible")
+        inputs = form.locator("input")
+        inputs.nth(0).fill("0.5")
+        inputs.nth(1).fill("40000")
+        inputs.nth(2).fill("2026-10-20")
+        form.locator("button", has_text=C["plan"]["save"]).click()
+        bad = form.locator('[data-ui-v2="bad-input"]')
+        bad.wait_for(state="visible")
+        assert bad.inner_text() == C["plan"]["badInput"] == "날짜·수량·가격을 다시 확인해 주세요", bad.inner_text()
+        assert inputs.nth(0).get_attribute("aria-invalid") == "true"
+        assert form.locator('[data-ui-v2="store-fail"]').count() == 0 and C["store"]["unavailable"] not in form.inner_text()
+        assert not (stored()["decks"][0].get("sales") or [])
+        floor_ok(page, "무상증자 뒤 몫 판매 (거절)")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-bonus-after-merge-{width}.png"), full_page=True)
+        inputs.nth(2).fill("2025-07-09")
+        form.locator("button", has_text=C["plan"]["save"]).click()
+        page.locator('[data-ui-v2="rec-saved"]').wait_for(state="visible")
+        sales = stored()["decks"][0]["sales"]
+        assert len(sales) == 1 and sales[0]["qty"] == 0.5 and sales[0]["date"] == "2025-07-09", sales
+        assert page.locator('[data-ui-v2="store-fail"]').count() == 0
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        hy = page.locator('[data-holding="005380"]').inner_text()
+        assert re.search(r"(?<![\d.,])2주", hy), hy                    # 1.5 − 0.5 = 1 → x2 = 2
+    R.check(page, S, "병합 뒤 무상증자: 무상증자 뒤 0.5주 판매는 팔았어요에서 '날짜·수량·가격' 줄로 거절 (저장 줄 아님) · 병합 날로 적으면 저장", check)
+    ctx.close()
+    srv.shutdown()
+
+
+
+def scene_kr_sdiv_line(R, files, width=390):
+    """12c switch-on, whole shares only (Jack, 2026-12-15, answer 20): a Korean 주식배당 row of data.json splits ([code, 배당락 day, 1 + x];
+    here 현대차 ×1.0644504 on 10-15 and 삼성전자 ×1.05 on 10-20, test rows) told by its receipt in splitsKr.rows (kind "sdiv") adds
+    floor(shares × x) whole shares, never × its ratio: 5 현대차 shares bought before the 배당락 stay 5주 (0.32 of a share: none), 20
+    삼성전자 read 21주; rec.sdiv shows above each stock's records, word for word, with {x} the receipt's x exactly as filed
+    ("0.0644504", never "0.0645"), also where no whole share came (it says why); never the split or 무상증자 line, and Jack's second
+    line (prices recalculated) nowhere; SK하이닉스 ×1.05 on 10-20 with a split receipt keeps rec.split and reads 10.5주. No page errors,
+    no sideways scroll, no 12px text."""
+    S = f"kr sdiv line {width}"
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splits"] = [["005380", "2026-10-15", 1.0644504], ["005930", "2026-10-20", 1.05], ["000660", "2026-10-20", 1.05]]
+    sdiv = lambda t, day, x: [t, day, round(1 + x, 9), "sdiv", "20260925000001", "seed", {"rule": "sdiv", "dx": day, "x": x}]  # noqa: E731
+    split = ["000660", "2026-10-20", 1.05, "split", "20261001000001", "doc", {"dl": "2026-10-20", "shr": 1.05, "px": 1.05, "rule": "split"}]
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [sdiv("005380", "2026-10-15", 0.0644504), sdiv("005930", "2026-10-20", 0.05), split]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    krw = lambda i, t, q, px: {"id": i, "t": t, "qty": q, "price": px, "date": "2026-10-01", "ccy": "KRW"}  # noqa: E731
+    deck = {"id": "dsdiv", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 1 / 3, "rules": band(1 / 3)}
+                         for t, nk in (("005380", "현대차"), ("005930", "삼성전자"), ("000660", "SK하이닉스"))],
+            "purchases": [krw("p1sdivaa", "005380", 5, 260000), krw("p2sdivaa", "005930", 20, 200000), krw("p3sdivaa", "000660", 10, 1300000)]}
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    R_ = C["rec"]
+    assert R_["sdiv"] == ("{date} 전에 갖고 있던 주식은 주식배당으로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 "
+                          "넣지 않았어요."), R_["sdiv"]
+
+    def line(t):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sp = page.locator('[data-ui-v2="rec-split"], [data-ui-v2="rec-sdiv"]')
+        got = [(sp.nth(i).get_attribute("data-ui-v2"), sp.nth(i).inner_text()) for i in range(sp.count())]
+        assert "주식배당이 있어 그 전 주가는" not in page.locator('[data-ui-v2="rec-sheet"]').inner_text()
+        floor_ok(page, f"기록 시트 {t}")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-sdiv-{t}-{width}.png"), full_page=True)
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        return got
+
+    def check():
+        page.locator('[data-holding="005380"]').wait_for(state="visible")
+        assert "5주" in page.locator('[data-holding="005380"]').inner_text()                  # 5 × 0.0644504 = 0.32주: 온주가 없어요
+        assert "5.3223주" not in page.locator('[data-holding="005380"]').inner_text()
+        assert "21주" in page.locator('[data-holding="005930"]').inner_text()                 # 20 × 0.05 = 1주
+        assert "10.5주" in page.locator('[data-holding="000660"]').inner_text()               # 분할 영수증: × 1.05 그대로
+        assert "주식배당이 있어 그 전 주가는" not in page.locator("body").inner_text()
+        got = line("005380")
+        assert got == [("rec-sdiv", fillp(R_["sdiv"], date=mdtext("2026-10-15"), x="0.0644504"))], got   # 공시의 x 그대로 (반올림한 0.0645 아님)
+        assert not any(w in got[0][1] for w in ("나뉘었어요", "합쳐졌어요", "무상증자"))
+        assert line("005930") == [("rec-sdiv", fillp(R_["sdiv"], date=mdtext("2026-10-20"), x="0.05"))]
+        assert line("000660") == [("rec-split", fillp(R_["split"], date=mdtext("2026-10-20"), r="1.05"))]   # 분할 영수증 · 같은 배율이어도 분할 줄
+    R.check(page, S, "주식배당 (영수증 sdiv) 은 온주만 (5주 → 5주 · 20주 → 21주) · 줄은 rec.sdiv 그대로 · {x} 는 공시의 x 그대로 · 분할 줄은 rec.split", check)
+    ctx.close()
+    srv.shutdown()
+
+def scene_kr_sdiv_out(R, files, width=390):
+    """#256 review S2: a stored 주식배당 that data.json takes back (an "out" row of splitsInfo.fixed; here 삼성전자 +0.05 per share on 10-20,
+    a test row) is taken out of the records (lots.withoutOutSdivs): 20 shares bought before it read 21주, then 20주. The record sheet shows
+    neither rec.sdiv (it no longer applies) nor rec.splitFixed (「주식 분할 정보가 바뀌어서 …」 would say a split changed, which is not what
+    happened; a wording for this waits for Jack), and the console says why, once. No page errors."""
+    S = f"kr sdiv out {width}"
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splitsInfo"] = {"fixed": [["005930", "2026-10-20", None, "test"]]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    deck = {"id": "dsdivout", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr", "target": 1, "rules": band(1)}],
+            "purchases": [{"id": "p1sdivout", "t": "005930", "qty": 20, "price": 200000, "date": "2026-10-01", "ccy": "KRW"}],
+            "sdivs": [{"t": "005930", "date": "2026-10-20", "x": 0.05}]}
+    seed = ("(() => { const keep = (f) => function (...a) { try { const l = JSON.parse(sessionStorage.getItem('logs') || '[]'); l.push(a.join(' '));"
+            " sessionStorage.setItem('logs', JSON.stringify(l)); } catch (e) {} return f.apply(this, a); };"
+            " console.warn = keep(console.warn); console.info = keep(console.info);"
+            " if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    logs = lambda: page.evaluate("() => JSON.parse(sessionStorage.getItem('logs') || '[]')")  # noqa: E731
+
+    def check():
+        at(page, "portfolio")
+        page.wait_for_function("() => !('sdivs' in JSON.parse(localStorage.getItem('baepsae2.v1')).decks[0])")
+        page.locator('[data-holding="005930"]').wait_for(state="visible")
+        assert "20주" in page.locator('[data-holding="005930"]').inner_text()
+        L = logs()
+        assert any("stored stock splits taken out" in l and "dsdivout 005930 2026-10-20 stock dividend +0.05/share, 005930 shares 21 -> 20" in l for l in L), L
+        quiet = [l for l in L if "no line on the record sheet for a stock dividend taken back" in l]
+        assert len(quiet) == 1 and "dsdivout 005930 2026-10-20" in quiet[0], L
+        page.locator('[data-holding="005930"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sheet = page.locator('[data-ui-v2="rec-sheet"]')
+        assert sheet.locator('[data-ui-v2="rec-split-fixed"], [data-ui-v2="rec-sdiv"], [data-ui-v2="rec-split"]').count() == 0
+        assert C["rec"]["splitFixed"] not in sheet.inner_text() and "주식배당" not in sheet.inner_text()
+        floor_ok(page, "기록 시트 (주식배당 뺌)")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-sdiv-out-{width}.png"), full_page=True)
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+    R.check(page, S, "되돌린 주식배당 (out 줄): 21주 → 20주 · 기록 시트에 '주식 분할 정보가 바뀌어서 …' 도 주식배당 줄도 없음 · console 이 왜인지 한 번", check)
+    ctx.close()
+    srv.shutdown()
+
+
+def scene_kr_sdiv_price(R, files, width=390):
+    """Jack 2026-12-16, answer F2 (verbatim: "Yes. Line: 「주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.」"): a 샀어요 · 팔았어요 dated before a
+    주식배당 of that stock (here 삼성전자 +0.05 per share on 10-20, a test row with its receipt), its price left blank, is refused (today's close is on
+    another share basis) and the form shows his line (rec.sdivPrice) word for word, in place of 「날짜·수량·가격을 다시 확인해 주세요」, with the price field
+    marked and nothing saved; a typed price saves. Only where true: a blank quantity keeps the old line (its own problem), a date on or after the
+    배당락 saves at today's close with no line, and 현대차 (a split alone, 10-15) keeps the old line. 매수 계획's 샀어요 (every Korean stock but 현대차 given
+    the same 주식배당 on 10-20): dated 10-15, the Korean rows need a price and the sheet says his line, not the old one. No page errors, no
+    sideways scroll, no 12px text."""
+    S = f"kr sdiv price {width}"
+    R_ = C["rec"]
+    assert R_["sdivPrice"] == "주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.", R_["sdivPrice"]
+    sdiv = lambda t, day, x: [t, day, round(1 + x, 9), "sdiv", "20260925000001", "seed", {"rule": "sdiv", "dx": day, "x": x}]  # noqa: E731
+    data = v196a_files(files)
+    d = data["data.json"]
+    d["splits"] = d["splits"] + [["005930", "2026-10-20", 1.05]]
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [sdiv("005930", "2026-10-20", 0.05)]}
+    by = {x["t"]: x for x in d["stocks"]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    deck = {"id": "dsdivpx", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr", "target": 0.5, "rules": band(0.5)},
+                         {"t": "005380", "nk": "현대차", "cls": "kr", "target": 0.5, "rules": band(0.5)}],
+            "purchases": [{"id": "p1sdivpx", "t": "005930", "qty": 20, "price": 200000, "date": "2026-10-01", "ccy": "KRW"},
+                          {"id": "p2sdivpx", "t": "005380", "qty": 5, "price": 250000, "date": "2026-10-01", "ccy": "KRW"}]}
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio")
+    stored = lambda: page.evaluate(STORED_JS)  # noqa: E731
+    form = lambda: page.locator('[data-ui-v2="rec-form"]')  # noqa: E731
+    qty_in = lambda: form().locator("input").first  # noqa: E731
+    price_in = lambda: form().locator("input").nth(1)  # noqa: E731
+    line = lambda: form().locator('[data-ui-v2="rec-sdiv-price"]')  # noqa: E731
+    old = lambda: form().locator('[data-ui-v2="bad-input"]')  # noqa: E731
+    save = lambda: form().locator("button", has_text=C["plan"]["save"]).click()  # noqa: E731
+
+    def open_form(t, label):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        page.locator('[data-ui-v2="rec-actions"] button', has_text=label).click()
+        form().wait_for(state="visible")
+
+    def close_sheet():
+        page.locator('[data-ui="bottom-sheet"]').get_by_role("button", name=C["app"]["close"]).first.click()
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+
+    def check_page(where, name):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.screenshot(path=os.path.join(R.shots, f"kr-sdiv-price-{name}-{width}.png"))
+
+    def buy_before():
+        open_form("005930", C["plan"]["bought"])
+        form().locator('input[type="date"]').fill("2026-10-02")                                  # 10-20 주식배당 전
+        save()                                                                                   # 수량도 비었어요: 예전 줄 (그 줄의 일)
+        old().wait_for(state="visible")
+        assert old().inner_text() == C["plan"]["badInput"] and line().count() == 0
+        qty_in().fill("1")
+        save()
+        line().wait_for(state="visible")
+        assert line().inner_text() == R_["sdivPrice"] and old().count() == 0
+        assert price_in().get_attribute("aria-invalid") == "true" and len(stored()["decks"][0]["purchases"]) == 2   # 저장 안 함
+        check_page("샀어요 · 주식배당 전 날짜", "buy")
+        price_in().fill("201000")
+        save()
+        page.wait_for_function("() => JSON.parse(localStorage.getItem('baepsae2.v1')).decks[0].purchases.length === 3")
+        p = stored()["decks"][0]["purchases"][-1]
+        assert p["t"] == "005930" and p["price"] == 201000 and p["date"] == "2026-10-02" and p["qty"] == 1, p
+        close_sheet()
+    R.check(page, S, "샀어요 삼성전자 · 주식배당 전 날짜 · 빈 가격: Jack 의 줄 (rec.sdivPrice) 그대로 · 예전 줄 없음 · 저장 안 함 · 적으면 저장", buy_before)
+
+    def sell_before_and_after():
+        open_form("005930", R_["sell"])
+        form().locator('input[type="date"]').fill("2026-10-02")
+        qty_in().fill("1")
+        save()
+        line().wait_for(state="visible")
+        assert line().inner_text() == R_["sdivPrice"] and old().count() == 0 and price_in().get_attribute("aria-invalid") == "true"
+        assert not stored()["decks"][0].get("sales")
+        check_page("팔았어요 · 주식배당 전 날짜", "sell")
+        form().locator('input[type="date"]').fill("2026-10-21")                                  # 주식배당 뒤: 오늘 종가 그대로 · 줄 없음
+        save()
+        page.wait_for_function("() => (JSON.parse(localStorage.getItem('baepsae2.v1')).decks[0].sales || []).length === 1")
+        s = stored()["decks"][0]["sales"][0]
+        assert s["price"] == by["005930"]["price"] and s["date"] == "2026-10-21" and s["qty"] == 1, s
+        close_sheet()
+    R.check(page, S, "팔았어요 삼성전자: 주식배당 전 날짜의 빈 가격은 Jack 의 줄 · 그 뒤 날짜는 오늘 종가로 저장 (줄 없음)", sell_before_and_after)
+
+    def split_alone():
+        open_form("005380", C["plan"]["bought"])
+        form().locator('input[type="date"]').fill("2026-10-02")                                  # 10-15 분할 (주식배당 아님) 전
+        qty_in().fill("1")
+        save()
+        old().wait_for(state="visible")
+        assert old().inner_text() == C["plan"]["badInput"] and line().count() == 0 and price_in().get_attribute("aria-invalid") == "true"
+        assert R_["sdivPrice"] not in form().inner_text()
+        close_sheet()
+    R.check(page, S, "샀어요 현대차 (분할만): 분할 전 날짜의 빈 가격은 예전 줄 그대로 · Jack 의 주식배당 줄 없음", split_alone)
+    ctx.close()
+    srv.shutdown()
+
+    # 매수 계획의 샀어요: 현대차 말고 한국 종목 모두 10-20 에 주식배당 (영수증과 함께) · 10-15 로 적으면 한국 줄은 가격을 적어야 하고 Jack 의 줄
+    plan = v196a_files(files)
+    pd_ = plan["data.json"]
+    krs = sorted(x["t"] for x in pd_["stocks"] if x.get("cls") == "kr" and x["t"] != "005380")
+    pd_["splits"] = pd_["splits"] + [[t, "2026-10-20", 1.05] for t in krs]
+    pd_["splitsKr"] = {**(pd_.get("splitsKr") or {}), "rows": [sdiv(t, "2026-10-20", 0.05) for t in krs]}
+    seed2 = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"
+             f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(v196a_store(pxd), ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(plan), width, init=seed2, path="/app.html?dev=1#portfolio")
+    stored = lambda: page.evaluate(STORED_JS)  # noqa: E731
+
+    def plan_sheet():
+        at(page, "portfolio")
+        rows = to_plan(page)
+        kr = [t for t, _ in rows if t in krs]
+        assert kr, rows
+        action(page).click()
+        see(page, C["plan"]["sheetTitle"])
+        sheet = page.locator('[data-ui-v2="record-form"]')
+        sheet.locator('input[type="date"]').fill("2026-10-15")
+        n = len(stored()["decks"])
+        page.get_by_role("button", name=C["plan"]["save"]).click()
+        sheet.locator('[data-ui-v2="rec-sdiv-price"]').wait_for(state="visible")
+        assert sheet.locator('[data-ui-v2="rec-sdiv-price"]').inner_text() == R_["sdivPrice"]
+        assert sheet.locator('[data-ui-v2="bad-input"]').count() == 0
+        assert all(sheet.locator(f'[data-record="{t}"] input').nth(1).get_attribute("aria-invalid") == "true" for t in kr)
+        assert all(sheet.locator(f'[data-record="{t}"] input').nth(1).get_attribute("aria-invalid") != "true" for t, _ in rows if t not in kr)
+        assert len(stored()["decks"]) == n                                                        # 저장 안 함
+        check_page("매수 계획 · 주식배당 전 날짜", "plan")
+        for t in kr:
+            sheet.locator(f'[data-record="{t}"] input').nth(1).fill("100000")
+        page.get_by_role("button", name=C["plan"]["save"]).click()
+        page.locator('[data-ui-v2="record-done"]').wait_for(state="visible")
+        new = [x for x in stored()["decks"] if x["id"] not in ("dbuilt", "dimp")][0]
+        for t in kr:
+            p = [x for x in new["purchases"] if x["t"] == t][0]
+            assert p["price"] == 100000 and p["date"] == "2026-10-15", p
+    R.check(page, S, "매수 계획의 샀어요: 주식배당 전 날짜면 한국 줄은 가격을 적어야 · Jack 의 줄 (예전 줄 없음) · 적으면 저장", plan_sheet)
     ctx.close()
     srv.shutdown()
 
@@ -13003,7 +13508,7 @@ def scene_late_check(R, files, width, dark=False):
             R.collect(page)
         R.check(page, S, {"fresh": "제때: '오늘은 할 일이 없어요' 그대로 · 날짜 줄에 멈춤 말 없음",
                           "late": f"5거래일 안 ({md_in} 종가): 날짜 줄 '{late_words}' · 띠 '{calm_late}' · '{checked}' · 포트폴리오 칸 그대로",
-                          "beyond": "6거래일: 멈춤 띠 '데이터가 2일째 …점검하지 않았어요' · 점검 없음 (예전 그대로)"}[state], home)
+                          "beyond": "6거래일: 멈춤 띠 '데이터가 2일째 …점검도, 금액 계산도 하지 않았어요' · 점검 없음 (예전 그대로)"}[state], home)
 
         def portfolio():
             tab(page, TABS["portfolio"])
@@ -13038,7 +13543,7 @@ def scene_late_check(R, files, width, dark=False):
             R.collect(page)
         R.check(page, S, {"fresh": "제때: 포트폴리오 · 내 수익 그대로 (늦음 줄 없음)",
                           "late": f"5거래일 안: 포트폴리오 '{checked}' · 칩 그대로 · 내 수익 숫자 + '{late_words}'",
-                          "beyond": "6거래일: 포트폴리오 '…오늘은 점검하지 않았어요' · 칩 없음 · 내 수익 멈춤 줄만"}[state], portfolio)
+                          "beyond": "6거래일: 포트폴리오 '…오늘은 점검도, 금액 계산도 하지 않았어요' · 칩 없음 · 내 수익 멈춤 줄만"}[state], portfolio)
 
         if state == "late":
             def why():
@@ -13154,8 +13659,8 @@ def scene_late_today_words(R, files, width=390):
                     assert fillp(C["home"]["cols"]) in got[key] and any(w.startswith(C["today"]["todoN"].split("{n}")[0]) for w in got[key]), got[key]
                 if state == "fresh" and key == "ret-built":
                     assert page.locator('[data-ui-v2="ret-fx-line"]').count() == 1
-                if state == "beyond" and key == "tax":                    # 점검하지 않던 그대로: 예전 멈춤 줄
-                    assert page.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["today"]["stale"], n=2)
+                if state == "beyond" and key == "tax":                    # #248 리뷰 S1: 이 화면은 금액을 보여 주니 날짜 줄의 멈춤 말 (app.stale)
+                    assert page.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["app"]["stale"], n=2)
                 if state == "late":
                     extra = got[key] - seen["beyond"][key]
                     assert not extra, (key, extra)                        # 늦은 점검이 더한 '오늘' 글이 없어요
@@ -13276,7 +13781,7 @@ def fin_warn_files(files):
 
 def scene_fin_warn_partial(R, files, width):
     """Jack, 2026-11-14: 재무 경고가 확인이 덜 돌았다고 사라지거나 다 본 것처럼 읽히면 안 돼요.
-    - 하나도 못 돈 한국 회사(채비 · 삼성전자우 · 두산밥캣): 카드가 있고 '재무 경고' + '필요한 자료가 없어서 확인하지 못했어요.', '없어요' · ✓ 없음.
+    - 하나도 못 돈 한국 회사(채비 · 삼성전자우 · 두산밥캣): 카드가 있고 '재무 경고' + '필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요.' (Jack 2026-12-13, say-why 6), '없어요' · ✓ 없음.
     - 걸린 경고 + 이자보상배율만 이자 줄이 없어 못 돌림(지노믹트리): 목록 줄과 시트 목록 밑에 PR #68 의 승인된 이유 줄.
     - 걸린 경고 + 다른 확인이 못 돎(엘앤에프): 경고 둘 그대로 (그 확인의 줄은 아직 승인된 말이 없어요).
     - 기아(자본잠식 못 돌림): '재무 경고 신호는 없어요'라고 하지 않고 자본잠식 ✓ 없음.
@@ -13316,7 +13821,7 @@ def scene_fin_warn_partial(R, files, width):
             no_hscroll(page, width)
             no_mascot(page)
             R.collect(page)
-    R.check(page, S, "재무 경고를 하나도 확인하지 못한 회사 (채비 · 삼성전자우 · 두산밥캣): 카드가 있고 '재무 경고' + '필요한 자료가 없어서 …' · '없어요' · ✓ 없음", no_check)
+    R.check(page, S, "재무 경고를 하나도 확인하지 못한 회사 (채비 · 삼성전자우 · 두산밥캣): 카드가 있고 '재무 경고' + '필요한 자료가 없어 …' · '없어요' · ✓ 없음", no_check)
 
     def interest_line():
         co_hash(page, "#stocks/228760")
@@ -13404,7 +13909,7 @@ def fin_lines_files(files):
 def scene_fin_warn_lines(R, files, width):
     """Jack 이 2026-11-14 에 승인한 세 줄 (390 · 1280):
     - '4가지 중 {k}가지는 필요한 자료가 없어서 확인하지 못했어요.': 엘앤에프 경고 줄과 목록 밑 · 기아 '확인한 …' 밑. 지노믹트리는 PR #68 줄만.
-    - '필요한 자료가 없어서 확인하지 못했어요.': 채비의 '재무 경고' 밑 · 기아만 가진 포트폴리오의 '재무 경고 0개 · 확인하지 못했어요' 칸 밑 (홈도).
+    - '필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요.' (Jack 2026-12-13, say-why 6): 채비의 '재무 경고' 밑 · 기아만 가진 포트폴리오의 '재무 경고 0개 · 확인하지 못했어요' 칸 밑 (홈도).
     - '공시된 재무제표가 아직 없어서 계산할 수 없어요.': 채비(새로 상장, 사업보고서 없음)의 한눈에 칸 위 · 실적 · 가치 · 배당 탭. 본시스템즈(KONEX,
       2024년 사업보고서를 냈어요)에는 없어요.
     - 종목 바꾸기 → 이름으로 찾기 → 담기 시트도 같은 규칙 (엘앤에프 · 기아 · 채비 · 지노믹트리).
@@ -13482,7 +13987,7 @@ def scene_fin_warn_lines(R, files, width):
         page.locator('[data-ui-v2="co-warn-unchecked"]').wait_for(state="visible")
         assert page.locator('[data-ui-v2="no-stmt"]').count() == 0
         tidy("본시스템즈 · 삼성전자우")
-    R.check(page, S, "'필요한 자료가 없어서 …' 카드 제목 밑 · '공시된 재무제표가 아직 없어서 …' 채비의 칸들 위와 실적 · 가치 · 배당 탭에 한 번씩 · 본시스템즈(KONEX) · 우선주에는 없음", no_data_and_no_stmt)
+    R.check(page, S, "'필요한 자료가 없어 …' 카드 제목 밑 · '공시된 재무제표가 아직 없어서 …' 채비의 칸들 위와 실적 · 가치 · 배당 탭에 한 번씩 · 본시스템즈(KONEX) · 우선주에는 없음", no_data_and_no_stmt)
 
     def tiles():
         page.evaluate("() => { location.hash = '#portfolio'; }")
@@ -13497,7 +14002,7 @@ def scene_fin_warn_lines(R, files, width):
         hero.wait_for(state="visible")
         assert hero.locator('[data-ui-v2="warn-nodata"]').inner_text() == W_["noData"]
         tidy("홈 규칙")
-    R.check(page, S, "기아만 가진 포트폴리오: '재무 경고 0개 · 확인하지 못했어요' 밑에 '필요한 자료가 없어서 …' (포트폴리오 · 홈)", tiles)
+    R.check(page, S, "기아만 가진 포트폴리오: '재무 경고 0개 · 확인하지 못했어요' 밑에 '필요한 자료가 없어 …' (포트폴리오 · 홈)", tiles)
 
     def add_sheet():
         page.evaluate("() => { location.hash = '#portfolio'; }")
@@ -15352,7 +15857,9 @@ def scene_v196f_states(R, files, width=390):
                 assert int(page.locator('[data-ui-v2="tax-div"]').get_attribute("data-v")) == 235000
                 lc = page.locator('[data-ui-v2="tax-loss"]')
                 assert lc.count() == 1 and lc.get_attribute("data-stale") == "1" and lc.locator('[data-ui-v2="tax-loss-row"]').count() == 0
-                assert lc.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["today"]["stale"], n=6), lc.inner_text()
+                # #248 리뷰 S1: 위의 양도소득 · 배당 금액은 그대로 보이니 '…금액 계산도 하지 않았어요'(today.stale)가 아니라 날짜 줄의 멈춤 말
+                assert lc.locator('[data-ui-v2="tax-stale"]').inner_text() == fillp(C["app"]["stale"], n=6), lc.inner_text()
+                assert C["today"]["stale"].split("{n}")[1] not in lc.inner_text()
             elif case == "fail":
                 at(page, "portfolio/returns/dtaxa")
                 page.locator('[data-ui-v2="load-fail"]').first.wait_for(state="visible")
@@ -17931,6 +18438,679 @@ def scene_small_fit(R, files, width, dark=False):
     srv.shutdown()
 
 
+# ── say-why 4 (Jack, 2026-12-13, § 4 rows 23 · 44 · 46 · 48): 업종 비교 · 업종 지도 · 순위 칸의 '–' · 업종 안 순위가 없는 이유 ──
+def scene_say_why_4(R, files, width, dark=False):
+    """회사 페이지의 네 줄 (시험 데이터, 종목은 데이터의 모양으로 골라요: 업종 회사 수 · 성장률 기준 · ROE 범위 · 빈 순위 칸):
+    한화에어로스페이스 (방산 4개 회사) 의 '기준 카드 8개 모두 보기' 시트: '업종 안에서' 고르기 자리에 '같은 업종 회사가 5곳이 안 돼 …' 한 번 (순위 줄들 위) ·
+    삼성전자는 고르기가 있고 그 줄 없음 · LIG디펜스앤에어로스페이스 실적 탭: 업종 비교 카드 자리에 '같은 업종에 비교할 회사가 5곳이 안 돼요.' 한 번 ·
+    삼성전자 실적 탭은 업종 비교 카드 그대로 · SK하이닉스 가치 자세히: ROE 가 업종 범위 밖이라 업종 지도 밑에 그 이유 한 번 (추세선 문장 없음) ·
+    삼성전자 지도는 문장 그대로 · 삼성전기 요약: 배당 줄이 '–' 이고 다른 줄이 없어 '자료가 없는 칸은 –로 표시했어요.' 카드에 한 번 · 시트에 한 번 (줄들 밑) ·
+    12px 이상 · 화면의 작은 회색 (밝게 · 어둡게) · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"say-why 4 {width}{' 어두운' if dark else ''}"
+    F, E_, M = C["co"]["fit"], C["co"]["earn"], C["co"]["map"]
+    assert (F["dash"], F["indFew"], E_["vsFew"], M["outWhy"]) == (
+        "자료가 없는 칸은 –로 표시했어요.", "같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지 않았어요.",
+        "같은 업종에 비교할 회사가 5곳이 안 돼요.", "ROE가 같은 업종 회사들보다 너무 높거나 낮아 추세선과 비교하지 않았어요.")
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(files), width, init=theme, path="/app.html?dev=1#stocks/012450")
+
+    def look(loc, where):
+        fg, bg, size = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert size >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, size)
+
+    def common(where):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        R.collect(page)
+
+    def go(h):
+        co_hash(page, h)
+        t = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"], [data-ui-v2=\"co-value-more\"]');"
+                               " return !!e && (e.dataset.t === t || !e.dataset.t); }", arg=t)
+
+    def sheet_of(t):
+        go(f"#stocks/{t}")
+        fit = page.locator('[data-ui-v2="co-fit"]')
+        fit.wait_for(state="visible")
+        fit.get_by_role("button", name=F["all"]).click()
+        sh = page.locator('[data-ui-v2="co-fit-sheet"]')
+        sh.wait_for(state="visible")
+        return sh
+
+    def close(sh):
+        page.keyboard.press("Escape")
+        sh.wait_for(state="detached")
+
+    def ind_few():
+        sh = sheet_of("012450")
+        one = sh.locator('[data-ui-v2="co-fit-ind-few"]')
+        assert one.count() == 1 and one.inner_text().strip() == F["indFew"], one.count()
+        assert sh.locator('[data-ui="segmented"]').count() == 0 and sh.inner_text().count(F["indFew"]) == 1
+        rows = sh.locator('[data-ui-v2="rank-row"]')
+        assert one.bounding_box()["y"] + one.bounding_box()["height"] <= min(rows.nth(i).bounding_box()["y"] for i in range(rows.count())) + 0.5
+        look(one, "업종 회사 5곳 미만 시트")
+        common("한화에어로스페이스 시트")
+        close(sh)
+        sh = sheet_of("005930")
+        assert sh.locator('[data-ui="segmented"]').count() == 1 and sh.locator('[data-ui-v2="co-fit-ind-few"]').count() == 0
+        assert F["indFew"] not in page.locator("main").inner_text()
+        close(sh)
+    R.check(page, S, "기준 카드 시트: 방산(4개 회사)은 '업종 안에서' 자리에 그 줄 한 번 · 삼성전자는 고르기 그대로", ind_few)
+
+    def growth_few():
+        go("#stocks/079550/earn")
+        card = page.locator('[data-ui-v2="co-growth-few"]')
+        card.wait_for(state="visible")
+        assert card.count() == 1 and card.inner_text().strip() == E_["vsFew"] and page.locator("main").inner_text().count(E_["vsFew"]) == 1
+        look(card.locator("div").first, "실적 탭 업종 비교 자리")
+        common("LIG디펜스앤에어로스페이스 실적 탭")
+        go("#stocks/005930/earn")
+        page.locator('[data-ui-v2="co-earn"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-growth-few"]').count() == 0 and E_["vsFew"] not in page.locator("main").inner_text()
+        assert any(page.locator("main").inner_text().count(E_["vs"][k]) == 1 for k in ("faster", "slower", "similar"))
+    R.check(page, S, "실적 탭: 같은 기준의 업종 회사가 5곳이 안 되면 업종 비교 자리에 그 줄 한 번 · 삼성전자는 비교 카드 그대로", growth_few)
+
+    def map_out():
+        go("#stocks/000660/value-more")
+        mp = page.locator('[data-ui-v2="co-map"]')
+        mp.wait_for(state="visible")
+        assert mp.get_attribute("data-pos") == "out", mp.get_attribute("data-pos")
+        one = mp.locator('[data-ui-v2="co-map-out"]')
+        assert one.count() == 1 and one.inner_text().strip() == M["outWhy"] and page.locator("main").inner_text().count(M["outWhy"]) == 1
+        assert not any(M[k] in mp.inner_text() for k in ("below", "above", "near"))
+        look(one, "업종 지도")
+        common("SK하이닉스 가치 자세히")
+        go("#stocks/005930/value-more")
+        mp = page.locator('[data-ui-v2="co-map"]')
+        mp.wait_for(state="visible")
+        assert mp.get_attribute("data-pos") in ("below", "above", "near") and M[mp.get_attribute("data-pos")] in mp.inner_text()
+        assert page.locator('[data-ui-v2="co-map-out"]').count() == 0 and M["outWhy"] not in page.locator("main").inner_text()
+    R.check(page, S, "업종 지도: ROE 가 업종 범위 밖이면 문장 자리에 그 이유 한 번 · 삼성전자는 문장 그대로", map_out)
+
+    def dash():
+        go("#stocks/009150")
+        fit = page.locator('[data-ui-v2="co-fit"]')
+        fit.wait_for(state="visible")
+        one = fit.locator('[data-ui-v2="co-fit-dash"]')
+        div = fit.locator('[data-ui-v2="rank-row"][data-card="div"]')
+        assert div.get_attribute("data-side") == "blank" and div.inner_text().strip().endswith("–"), div.inner_text()
+        assert one.count() == 1 and one.inner_text().strip() == F["dash"] and fit.inner_text().count(F["dash"]) == 1
+        box = div.bounding_box()
+        assert one.bounding_box()["y"] >= box["y"] + box["height"] - 0.5
+        look(one, "카드")
+        common("삼성전기 요약")
+        fit.get_by_role("button", name=F["all"]).click()
+        sh = page.locator('[data-ui-v2="co-fit-sheet"]')
+        sh.wait_for(state="visible")
+        one = sh.locator('[data-ui-v2="co-fit-sheet-dash"]')
+        rows = sh.locator('[data-ui-v2="rank-row"]')
+        assert one.count() == 1 and one.inner_text().strip() == F["dash"] and sh.inner_text().count(F["dash"]) == 1
+        assert one.bounding_box()["y"] > max(rows.nth(i).bounding_box()["y"] for i in range(rows.count()))
+        look(one, "시트")
+        common("삼성전기 시트")
+        close(sh)
+        go("#stocks/005930")
+        page.locator('[data-ui-v2="co-fit"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-fit-dash"]').count() == 0 and F["dash"] not in page.locator("main").inner_text()
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "내 기준과 맞는 정도: '–' 칸의 이유가 없을 때 그 줄 한 번 (카드 · 시트, 줄들 밑) · 삼성전자는 없음", dash)
+    ctx.close()
+    srv.shutdown()
+
+
+# ── 2026-12-16 (Jack 의 12-16 답 H: "Pipeline mark for the 9 dropped US groups: yes"): 인원이 모자라 매일 실행이 뺀 미국 업종 그룹 ──
+def scene_us_small_group(R, files, width, dark=False):
+    """회사가 5곳이 안 돼 그룹이 빠진 미국 회사 (data.json indSmall, 시험 데이터에서 규칙으로 골라요: 가장 큰 미국 그룹에서 ROE · PBR 이 있는
+    앞의 세 곳을 'cement' 3곳으로, 넷째는 업종이 아예 없게): '기준 카드 8개 모두 보기' 시트의 '업종 안에서' 자리에 '같은 업종 회사가 5곳이 안 돼 …'
+    한 번 (순위 줄들 위, 한국 회사와 같은 자리) · 가치 자세히의 업종 지도 자리에 '같은 업종에 비교할 회사가 5곳이 안 돼 지도를 …' 한 번 ·
+    업종이 아예 없는 회사는 둘 다 없음 · 그 그룹에 남은 회사는 고르기 그대로 · 12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"미국 작은 업종 {width}{' 어두운' if dark else ''}"
+    F, M = C["co"]["fit"], C["co"]["map"]
+    assert (F["indFew"], M["few"]) == ("같은 업종 회사가 5곳이 안 돼 업종 안 순위는 매기지 않았어요.",
+                                       "같은 업종에 비교할 회사가 5곳이 안 돼 지도를 그리지 않았어요.")
+    f = clone(files)
+    d = f["data.json"]
+    co = [s for s in d["stocks"] if s.get("cls") == "us" and s.get("etf") is not True and not s.get("fund")
+          and isinstance(s.get("price"), (int, float)) and s["price"] > 0 and isinstance(s.get("ind"), str) and s["ind"] not in ("etc", "other")]
+    size = {}
+    for s in co:
+        size[s["ind"]] = size.get(s["ind"], 0) + 1
+    big = sorted(size.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    pick = sorted(s["t"] for s in co if s["ind"] == big and isinstance(s.get("roe"), (int, float))
+                  and isinstance(s.get("pbr"), (int, float)) and s["pbr"] > 0)
+    assert size[big] >= 10 and len(pick) >= 5, (big, size[big], pick)
+    small, bare, keep = pick[:3], pick[3], pick[4]
+    for s in d["stocks"]:
+        if s["t"] in small:
+            s.pop("ind", None)
+            s.pop("indName", None)
+            s["indSmall"] = "cement"
+        elif s["t"] == bare:
+            s.pop("ind", None)
+            s.pop("indName", None)
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(f), width, init=theme, path=f"/app.html?dev=1#stocks/{small[0]}")
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def common(where):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        R.collect(page)
+
+    def go(h):
+        co_hash(page, h)
+        t = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"], [data-ui-v2=\"co-value-more\"]');"
+                               " return !!e && (e.dataset.t === t || !e.dataset.t); }", arg=t)
+
+    def sheet_of(t):
+        go(f"#stocks/{t}")
+        fit = page.locator('[data-ui-v2="co-fit"]')
+        fit.wait_for(state="visible")
+        fit.get_by_role("button", name=F["all"]).click()
+        sh = page.locator('[data-ui-v2="co-fit-sheet"]')
+        sh.wait_for(state="visible")
+        return sh
+
+    def close(sh):
+        page.keyboard.press("Escape")
+        sh.wait_for(state="detached")
+
+    def sheet():
+        sh = sheet_of(small[0])
+        one = sh.locator('[data-ui-v2="co-fit-ind-few"]')
+        assert one.count() == 1 and one.inner_text().strip() == F["indFew"], one.count()
+        assert sh.locator('[data-ui="segmented"]').count() == 0 and sh.inner_text().count(F["indFew"]) == 1
+        rows = sh.locator('[data-ui-v2="rank-row"]')
+        assert rows.count() > 0, "순위 줄 없음"
+        assert one.bounding_box()["y"] + one.bounding_box()["height"] <= min(rows.nth(i).bounding_box()["y"] for i in range(rows.count())) + 0.5
+        look(one, "작은 업종 시트")
+        common("작은 업종 회사 시트")
+        close(sh)
+        assert F["indFew"] not in page.locator("main").inner_text(), "시트를 닫은 뒤에도 그 줄"     # the sheet only, as for a Korean company
+        sh = sheet_of(bare)                                                                  # no industry at all: no line, no switch
+        assert sh.locator('[data-ui-v2="co-fit-ind-few"]').count() == 0 and sh.locator('[data-ui="segmented"]').count() == 0, "업종 없는 회사"
+        assert F["indFew"] not in sh.inner_text(), "업종 없는 회사의 시트에 그 줄"
+        close(sh)
+        sh = sheet_of(keep)                                                                  # its group kept 5 or more: the switch
+        assert sh.locator('[data-ui="segmented"]').count() == 1 and sh.locator('[data-ui-v2="co-fit-ind-few"]').count() == 0, "큰 그룹 회사"
+        close(sh)
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "기준 카드 시트: 작은 업종 미국 회사는 '업종 안에서' 자리에 그 줄 한 번 · 업종이 없는 회사는 없음 · 큰 그룹은 고르기", sheet)
+
+    def map_few():
+        go(f"#stocks/{small[0]}/value-more")
+        card = page.locator('[data-ui-v2="co-map-few"]')
+        card.wait_for(state="visible")
+        one = card.locator('[data-ui-v2="co-map-few-line"]')
+        assert one.count() == 1 and one.inner_text().strip() == M["few"] and page.locator("main").inner_text().count(M["few"]) == 1
+        assert page.locator('[data-ui-v2="co-map"]').count() == 0
+        look(one, "업종 지도 자리")
+        common("작은 업종 회사 가치 자세히")
+        go(f"#stocks/{bare}/value-more")
+        page.locator('[data-ui-v2="co-value-more"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-map-few"]').count() == 0 and M["few"] not in page.locator("main").inner_text()
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "가치 자세히: 작은 업종 미국 회사는 지도 자리에 그 줄 한 번 · 업종이 없는 회사는 없음", map_few)
+    ctx.close()
+    srv.shutdown()
+
+
+# ── 2026-12-17 (Jack 12-17, 디자인 채팅 2): 자기 세부 업종의 미국 회사가 5곳이 안 되는 회사 (data.json indFine · company.js fineGroupOf) ──
+def scene_us_fine_group(R, files, width, dark=False):
+    """자기 세부 업종이 5곳이 안 되는데 위 갈래에 다른 그룹이 남아 그룹이 없는 미국 회사 (data.json indFine, 시험 데이터에서 규칙으로 골라요:
+    가장 큰 미국 그룹에서 ROE · PBR 이 있는 앞의 세 곳을 'game' 3곳으로, 넷째는 업종이 아예 없게): '기준 카드 8개 모두 보기' 시트의 '업종 안에서'
+    자리에 '세부 업종이 같은 미국 회사가 5곳이 안 돼 업종 안 순위는 …' 한 번 (순위 줄들 위) · 가치 탭의 '업종과 비교할 자료가 부족해요' 밑에
+    '… 업종과 비교하지 않았어요.' 한 번 · 가치 자세히의 업종 지도 자리에 (제목 그대로) '… 지도를 그리지 않았어요.' 한 번 · 업종이 아예 없는 회사는
+    셋 다 없음 · 그 그룹에 남은 회사는 고르기 · 지도 그대로 · 12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"미국 세부 업종 {width}{' 어두운' if dark else ''}"
+    F, M, V = C["co"]["fit"], C["co"]["map"], C["co"]["value"]
+    assert (F["indFine"], M["fine"], V["fine"]) == ("세부 업종이 같은 미국 회사가 5곳이 안 돼 업종 안 순위는 매기지 않았어요.",
+                                                    "세부 업종이 같은 미국 회사가 5곳이 안 돼 지도를 그리지 않았어요.",
+                                                    "세부 업종이 같은 미국 회사가 5곳이 안 돼 업종과 비교하지 않았어요.")
+    f = clone(files)
+    d = f["data.json"]
+    co = [s for s in d["stocks"] if s.get("cls") == "us" and s.get("etf") is not True and not s.get("fund")
+          and isinstance(s.get("price"), (int, float)) and s["price"] > 0 and isinstance(s.get("ind"), str) and s["ind"] not in ("etc", "other")]
+    size = {}
+    for s in co:
+        size[s["ind"]] = size.get(s["ind"], 0) + 1
+    big = sorted(size.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    pick = sorted(s["t"] for s in co if s["ind"] == big and isinstance(s.get("roe"), (int, float))
+                  and isinstance(s.get("pbr"), (int, float)) and s["pbr"] > 0)
+    assert size[big] >= 10 and len(pick) >= 5 and "game" not in size, (big, size[big], pick)
+    fine, bare, keep = pick[:3], pick[3], pick[4]
+    for s in d["stocks"]:
+        if s["t"] in fine:
+            s.pop("ind", None)
+            s.pop("indName", None)
+            s["indFine"] = "game"
+        elif s["t"] == bare:
+            s.pop("ind", None)
+            s.pop("indName", None)
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(f), width, init=theme, path=f"/app.html?dev=1#stocks/{fine[0]}")
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def common(where):
+        floor_ok(page, where)
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{where}: 뱁이가 있어요 (숫자가 있는 화면)"
+        R.collect(page)
+
+    def go(h):
+        co_hash(page, h)
+        t = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"], [data-ui-v2=\"co-value-more\"]');"
+                               " return !!e && (e.dataset.t === t || !e.dataset.t); }", arg=t)
+
+    def sheet_of(t):
+        go(f"#stocks/{t}")
+        fit = page.locator('[data-ui-v2="co-fit"]')
+        fit.wait_for(state="visible")
+        fit.get_by_role("button", name=F["all"]).click()
+        sh = page.locator('[data-ui-v2="co-fit-sheet"]')
+        sh.wait_for(state="visible")
+        return sh
+
+    def close(sh):
+        page.keyboard.press("Escape")
+        sh.wait_for(state="detached")
+
+    def sheet():
+        sh = sheet_of(fine[0])
+        one = sh.locator('[data-ui-v2="co-fit-ind-fine"]')
+        assert one.count() == 1 and one.inner_text().strip() == F["indFine"], one.count()
+        assert sh.locator('[data-ui="segmented"]').count() == 0 and sh.inner_text().count(F["indFine"]) == 1
+        assert sh.locator('[data-ui-v2="co-fit-ind-few"]').count() == 0 and F["indFew"] not in sh.inner_text()
+        rows = sh.locator('[data-ui-v2="rank-row"]')
+        assert rows.count() > 0, "순위 줄 없음"
+        assert one.bounding_box()["y"] + one.bounding_box()["height"] <= min(rows.nth(i).bounding_box()["y"] for i in range(rows.count())) + 0.5
+        look(one, "세부 업종 시트")
+        common("세부 업종 회사 시트")
+        close(sh)
+        assert F["indFine"] not in page.locator("main").inner_text(), "시트를 닫은 뒤에도 그 줄"
+        sh = sheet_of(bare)                                                                  # no industry at all: no line, no switch
+        assert sh.locator('[data-ui-v2="co-fit-ind-fine"]').count() == 0 and sh.locator('[data-ui="segmented"]').count() == 0, "업종 없는 회사"
+        assert F["indFine"] not in sh.inner_text(), "업종 없는 회사의 시트에 그 줄"
+        close(sh)
+        sh = sheet_of(keep)                                                                  # its group kept 5 or more: the switch
+        assert sh.locator('[data-ui="segmented"]').count() == 1 and sh.locator('[data-ui-v2="co-fit-ind-fine"]').count() == 0, "큰 그룹 회사"
+        close(sh)
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "기준 카드 시트: 세부 업종 미국 회사는 '업종 안에서' 자리에 그 줄 한 번 · 업종이 없는 회사는 없음 · 큰 그룹은 고르기", sheet)
+
+    def value_tab():
+        go(f"#stocks/{fine[0]}/value")
+        box = page.locator('[data-ui-v2="co-value"]')
+        box.wait_for(state="visible")
+        assert box.get_attribute("data-rule") == "few"
+        one = page.locator('[data-ui-v2="co-value-fine"]')
+        assert one.count() == 1 and one.inner_text().strip() == V["fine"] and page.locator("main").inner_text().count(V["fine"]) == 1
+        head = box.get_by_text(V["head"]["few"], exact=True)
+        assert head.count() == 1 and head.bounding_box()["y"] + head.bounding_box()["height"] <= one.bounding_box()["y"] + 0.5, "제목 밑이 아님"
+        look(one, "가치 탭 제목 밑")
+        common("세부 업종 회사 가치 탭")
+        for t in (bare, keep):                                                               # no mark / a group: no line
+            go(f"#stocks/{t}/value")
+            page.locator('[data-ui-v2="co-value"]').wait_for(state="visible")
+            assert page.locator('[data-ui-v2="co-value-fine"]').count() == 0 and V["fine"] not in page.locator("main").inner_text(), t
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "가치 탭: 세부 업종 미국 회사는 '업종과 비교할 자료가 부족해요' 밑에 그 줄 한 번 · 업종 없는 회사 · 큰 그룹은 없음", value_tab)
+
+    def map_fine():
+        go(f"#stocks/{fine[0]}/value-more")
+        card = page.locator('[data-ui-v2="co-map-fine"]')
+        card.wait_for(state="visible")
+        one = card.locator('[data-ui-v2="co-map-fine-line"]')
+        assert one.count() == 1 and one.inner_text().strip() == M["fine"] and page.locator("main").inner_text().count(M["fine"]) == 1
+        assert card.get_by_text(M["title"], exact=True).count() == 1, "지도 카드 제목"
+        assert page.locator('[data-ui-v2="co-map"]').count() == 0 and page.locator('[data-ui-v2="co-map-few"]').count() == 0
+        look(one, "업종 지도 자리")
+        common("세부 업종 회사 가치 자세히")
+        go(f"#stocks/{bare}/value-more")
+        page.locator('[data-ui-v2="co-value-more"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-map-fine"]').count() == 0 and M["fine"] not in page.locator("main").inner_text()
+        go(f"#stocks/{keep}/value-more")
+        page.locator('[data-ui-v2="co-value-more"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-map-fine"]').count() == 0 and page.locator('[data-ui-v2="co-map"]').count() == 1
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "가치 자세히: 세부 업종 미국 회사는 지도 카드에 제목과 그 줄 한 번 · 업종 없는 회사는 없음 · 큰 그룹은 지도", map_fine)
+    ctx.close()
+    srv.shutdown()
+
+
+# ── 2026-12-17 (디자인 채팅 3, Jack 12-17 · 오디텍): 지배주주 순이익 검사가 올해 지배주주 순이익을 비워 사라진 배당성향 카드의 자리 ──
+def scene_payout_nio(R, files, width, dark=False):
+    """배당을 준 한국 회사의 올해 지배주주 순이익을 검사가 비웠을 때 (corp.json nioChk · nioMin.ok false, #262 · #268 의 꼴; 시험 데이터에서
+    규칙으로 골라요: 배당을 준 한국 보통주 중 삼성전자가 아닌 첫 회사): 배당 탭의 배당성향 카드 자리에 「공시된 지배주주 순이익이 … 배당성향을
+    비워 두었어요.」 한 번 (100만원어치 카드 뒤) · 회사 전체 순이익으로 계산한 배당성향 · '적자라' 줄 없음 · 다른 탭에는 없음 · 검사가 비우지
+    않은 회사(삼성전자)는 배당성향 카드 그대로 · 12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"배당성향 비움 {width}{' 어두운' if dark else ''}"
+    Dv = C["co"]["div"]
+    assert Dv["payoutNio"] == "공시된 지배주주 순이익이 다른 재무 숫자와 맞지 않아 배당성향을 비워 두었어요."
+    f = v191b_files(files)
+    d, cp = f["data.json"], f["corp.json"]
+    coby = {c["t"]: c for c in cp["companies"]}
+    special = {V191B_SPLIT, V191B_CUT, V191B_NC, V191B_ND, V191B_FIN, V191B_HOLD, V191B_PART, V191B_OPMISS, V191B_ICRCF, V191B_ICRLOSS,
+               V191B_SPLIT10, "005930"}
+    pay = sorted(s["t"] for s in d["stocks"] if s.get("cls") == "kr" and s.get("divSt") == "same" and isinstance(s.get("dps"), (int, float))
+                 and s["dps"] > 0 and s["t"] not in special and s["t"] in coby and coby[s["t"]].get("fy") is not None
+                 and isinstance(coby[s["t"]].get("ni"), list) and isinstance(coby[s["t"]]["ni"][0], (int, float)) and coby[s["t"]]["ni"][0] > 0)
+    assert pay, "배당을 준 한국 회사가 없어요"
+    t = pay[0]
+    o, sam = coby[t], coby["005930"]
+    o.update(nio3=[None, None, None], nioChk=[o["fy"] - 2, o["fy"] - 1, o["fy"]], cash3=[round(o["ni"][0] * 0.3, 2), 1.0, 1.0],
+             nioMin={"ok": False, "nci": 0.0, "base": o["ni"][0], "pct": 0.0, "why": "noCi"}, eps=None, per=None, roe=None)
+    for k in ("epsIn", "roeIn"):
+        o.pop(k, None)
+    for s in d["stocks"]:
+        if s["t"] == t:
+            s.update(eps=None, per=None, roe=None)
+    sam["cash3"] = [round(sam["ni"][0] * 0.3, 2), 1.0, 1.0]                 # 대조: 같은 규칙의 배당성향 30% 카드
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(f), width, init=theme, path=f"/app.html?dev=1#stocks/{t}/div")
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def go(h):
+        co_hash(page, h)
+        tt = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"]'); return !!e && e.dataset.t === t; }", arg=tt)
+
+    def div_tab():
+        go(f"#stocks/{t}/div")
+        card = page.locator('[data-ui-v2="co-payout-nio"]')
+        card.wait_for(state="visible")
+        one = card.locator('[data-ui-v2="co-payout-nio-line"]')
+        main = page.locator("main").inner_text()
+        assert one.count() == 1 and one.inner_text().strip() == Dv["payoutNio"] and main.count(Dv["payoutNio"]) == 1, main[:300]
+        assert page.locator('[data-ui-v2="co-payout"]').count() == 0 and Dv["payoutLoss"] not in main and Dv["payoutOver"] not in main
+        mil = page.locator('[data-ui-v2="co-million"]')
+        if mil.count():
+            assert card.bounding_box()["y"] >= mil.bounding_box()["y"] + mil.bounding_box()["height"] - 0.5, "100만원어치 카드 앞"
+        look(one, "배당성향 자리")
+        floor_ok(page, "배당 탭")
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, "배당 탭에 뱁이"
+        R.collect(page)
+        for tab in ("", "/earn", "/value"):
+            go(f"#stocks/{t}{tab}")
+            page.wait_for_timeout(200)
+            assert Dv["payoutNio"] not in page.locator("main").inner_text(), f"다른 탭에 그 줄: {tab}"
+        go("#stocks/005930/div")
+        page.locator('[data-ui-v2="co-payout"]').first.wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-payout-nio"]').count() == 0 and Dv["payoutNio"] not in page.locator("main").inner_text()
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "배당 탭: 검사가 올해 지배주주 순이익을 비운 배당 회사는 배당성향 자리에 그 줄 한 번 · 삼성전자는 카드 그대로", div_tab)
+    ctx.close()
+    srv.shutdown()
+
+
+# ── 2026-12-17 (Jack 12-17, 질문 6): 미국 실적 탭, 야후가 값을 보내지 않은 ROE · 영업이익률 (data.json yNo · company.js usYahooNoOf) ──
+def scene_us_yno(R, files, width, dark=False):
+    """야후가 값을 보내지 않아 빈 ROE · 영업이익률 (시험 데이터에서 규칙으로: 영업이익률 · ROE · 매출 증가율이 있는 미국 회사 앞의 셋):
+    첫째는 ROE 만 비우고 yNo ['roe'] → 실적 탭에 'ROE 자료를 받지 못해 비워 두었어요.' 한 번 (영업이익률 칸 아래) · 둘째는 둘 다 비우고
+    yNo ['roe', 'opm'] → 'ROE·영업이익률 자료를 …' 한 번 · 셋째는 ROE 를 비우고 yNo ['roe'] 이지만 자본이 0 보다 작음(qeq) → 줄 없음 ·
+    요약 · 가치 · 배당 탭에는 없음 · 12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"미국 야후 빈 칸 {width}{' 어두운' if dark else ''}"
+    E = C["co"]["earn"]
+    assert (E["usNo"], E["opm"]) == ("{names} 자료를 받지 못해 비워 두었어요.", "영업이익률")
+    one_l, both_l = "ROE 자료를 받지 못해 비워 두었어요.", "ROE·영업이익률 자료를 받지 못해 비워 두었어요."
+    f = clone(files)
+    d = f["data.json"]
+    us = sorted(s["t"] for s in d["stocks"] if s.get("cls") == "us" and s.get("etf") is not True and not s.get("fund")
+                and isinstance(s.get("price"), (int, float)) and s["price"] > 0 and not s.get("fcur")
+                and all(isinstance(s.get(k), (int, float)) for k in ("roe", "opm", "g3")))
+    assert len(us) >= 3, us
+    a, b, n = us[:3]
+    for s in d["stocks"]:
+        if s["t"] == a:
+            s["roe"], s["yNo"] = None, ["roe"]
+        elif s["t"] == b:
+            s["roe"], s["opm"], s["yNo"] = None, None, ["roe", "opm"]
+        elif s["t"] == n:
+            s["roe"], s["yNo"], s["qeq"] = None, ["roe"], -500000000
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(f), width, init=theme, path=f"/app.html?dev=1#stocks/{a}/earn")
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def go(h):
+        co_hash(page, h)
+        t = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"]');"
+                               " return !!e && (e.dataset.t === t || !e.dataset.t); }", arg=t)
+
+    def earn():
+        for t, line in ((a, one_l), (b, both_l)):
+            go(f"#stocks/{t}/earn")
+            box = page.locator('[data-ui-v2="co-earn"]')
+            box.wait_for(state="visible")
+            one = box.locator('[data-ui-v2="co-earn-us-yno"]')
+            assert one.count() == 1 and one.inner_text().strip() == line, (t, one.count())
+            assert page.locator("main").inner_text().count("자료를 받지 못해 비워 두었어요.") == 1, t
+            look(one, f"{t} 실적 탭")
+            floor_ok(page, f"{t} 실적 탭")
+            no_hscroll(page, width)
+            assert page.locator(MASCOT_IN_MAIN).count() == 0, f"{t}: 뱁이가 있어요 (숫자가 있는 화면)"
+            R.collect(page)
+        lab = page.locator('[data-ui-v2="co-earn"]').get_by_text(E["opm"], exact=True)
+        assert lab.count() == 0, "둘째 회사: 영업이익률 칸이 남아 있어요"
+        go(f"#stocks/{a}/earn")
+        page.locator('[data-ui-v2="co-earn-us-yno"]').wait_for(state="visible")
+        lab = page.locator('[data-ui-v2="co-earn"]').get_by_text(E["opm"], exact=True)
+        one = page.locator('[data-ui-v2="co-earn-us-yno"]')
+        assert lab.count() == 1 and lab.bounding_box()["y"] < one.bounding_box()["y"], "영업이익률 칸 아래가 아님"
+        go(f"#stocks/{n}/earn")                                                          # 자본이 0 보다 작음: 줄 없음
+        page.locator('[data-ui-v2="co-earn"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="co-earn-us-yno"]').count() == 0 and "자료를 받지 못해" not in page.locator("main").inner_text()
+        for tab in ("", "/value", "/div"):                                               # 다른 탭에는 없음
+            go(f"#stocks/{b}{tab}")
+            page.wait_for_timeout(200)
+            assert "자료를 받지 못해" not in page.locator("main").inner_text(), tab
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "실적 탭: 야후가 보내지 않은 ROE · 영업이익률은 그 줄 한 번 (ROE · ROE·영업이익률) · 자본이 0 보다 작은 회사 · 다른 탭은 없음", earn)
+    ctx.close()
+    srv.shutdown()
+
+
+# ── 기록 시트: 주식배당 · 무상증자 줄이 둘 이상이면 짧게 (Jack 2026-12-17 · src/v2/reccompact.js · records.jsx) ──
+REC_CEL_X = (("2016-12-28", 0.05), ("2017-12-27", 0.02), ("2018-12-27", 0.02), ("2019-12-27", 0.05), ("2020-12-29", 0.02), ("2021-12-29", 0.02),
+             ("2022-12-28", 0.04), ("2024-12-27", 0.05))                      # data/kr_sdiv_seed.csv 의 셀트리온 (tests/test_kr_sdiv_whole.py CEL_X)
+
+
+def scene_rec_compact(R, files, width, dark=False):
+    """Jack 2026-12-17 ("For the design chat: the lines" 1, his yes): 주식배당 · 무상증자 줄이 둘 이상인 종목의 기록 시트는 짧게 — 셀트리온처럼 (시험 데이터의
+    068270 에 시드의 주식배당 여덟 줄과 2025-06-09 무상증자 ×1.04, 2016-03-02 에 산 100주 → 133주): 머리줄 「주식배당과 무상증자로 33주가 늘었어요.」 한 번 ·
+    짧은 줄 아홉 (「{date} · 주식배당 · 1주당 {x}주 · +{n}주」, 무상증자도 같은 꼴) · 현금 줄 한 번 · 긴 주식배당 · 무상증자 줄은 없어요. HLB 100주 (주식배당
+    2022-12-28 0.0429778 · 무상증자 2023-08-02 ×1.05 → 109주): 「주식배당과 무상증자로 9주가 늘었어요.」 두 줄 · 현금 줄. 사건 하나뿐인 삼성전자 (시험용 주식배당
+    10-20 · 20주 → 21주) 는 오늘의 긴 줄 그대로. 12px 이상 · 대비 4.5 이상 · 가로 스크롤 없음 · 페이지 오류 없음."""
+    S = f"기록 시트 짧은 줄 {width}{' 어두운' if dark else ''}"
+    R_ = C["rec"]
+    assert (R_["compactBoth"], R_["compactSdiv"], R_["compactBonus"]) == ("주식배당과 무상증자로 {k}주가 늘었어요.", "주식배당으로 {k}주가 늘었어요.",
+                                                                       "무상증자로 {k}주가 늘었어요.")
+    assert (R_["compactRowSdiv"], R_["compactRowBonus"]) == ("{date} · 주식배당 · 1주당 {x}주 · +{n}주", "{date} · 무상증자 · 1주당 {x}주 · +{n}주")
+    assert R_["compactCash"] == "1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요."
+    data = v196a_files(files)
+    d = data["data.json"]
+    sd = [("068270", day, x) for day, x in REC_CEL_X] + [("028300", "2022-12-28", 0.0429778), ("005930", "2026-10-20", 0.05)]
+    bon = [("068270", "2025-06-09", 1.04), ("028300", "2023-08-02", 1.05)]
+    d["splits"] = [[t, day, round(1 + x, 9)] for t, day, x in sd] + [[t, day, r] for t, day, r in bon]
+    sdrc = lambda t, day, x: [t, day, round(1 + x, 9), "sdiv", "20161201000001", "seed", {"rule": "sdiv", "dx": day, "x": x}]  # noqa: E731
+    brc = lambda t, day, r: [t, day, r, "bonus", "20250528000411", "dart", {"rule": "bonus", "dx": day, "x": round(r - 1, 12)}]  # noqa: E731
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [sdrc(*e) for e in sd] + [brc(*e) for e in bon]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    krw = lambda i, t, q, px, day: {"id": i, "t": t, "qty": q, "price": px, "date": day, "ccy": "KRW"}  # noqa: E731
+    deck = {"id": "dcompact", "name": "내 포트폴리오", "createdAt": "2016-01-04", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 1 / 3, "rules": band(1 / 3)}
+                         for t, nk in (("068270", "셀트리온"), ("028300", "HLB"), ("005930", "삼성전자"))],
+            "purchases": [krw("p1compact", "068270", 100, 100000, "2016-03-02"), krw("p2compact", "028300", 100, 50000, "2022-06-02"),
+                          krw("p3compact", "005930", 20, 200000, "2026-10-01")]}
+    theme = f" localStorage.setItem('{THEME_KEY}', '{'dark' if dark else 'light'}');"
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');" + theme +
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio",
+                                  device={"viewport": {"width": width, "height": 780}, "device_scale_factor": 2, "color_scheme": "dark" if dark else "light"})
+    ymd = lambda iso: fillp(C["app"]["ymd"], y=iso[:4], m=int(iso[5:7]), d=int(iso[8:10]))  # noqa: E731
+    cash = R_["compactCash"]
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def sheet(t):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sh = page.locator('[data-ui-v2="rec-sheet"]')
+        cp = sh.locator('[data-ui-v2="rec-compact"]')
+        got = {"full": [(sh.locator(q).nth(i).get_attribute("data-ui-v2"), sh.locator(q).nth(i).inner_text())
+                        for q in ('[data-ui-v2="rec-sdiv"], [data-ui-v2="rec-bonus-part"], [data-ui-v2="rec-split"]',) for i in range(sh.locator(q).count())],
+               "n": cp.count(), "text": sh.inner_text()}
+        if cp.count():
+            got.update(head=cp.locator('[data-ui-v2="rec-compact-head"]').inner_text(), k=cp.get_attribute("data-k"),
+                       rows=[r.inner_text() for r in cp.locator('[data-ui-v2="rec-compact-row"]').all()],
+                       cash=[c.inner_text() for c in cp.locator('[data-ui-v2="rec-compact-cash"]').all()])
+            look(cp.locator('[data-ui-v2="rec-compact-head"]'), "머리줄")
+            look(cp.locator('[data-ui-v2="rec-compact-row"]').first, "짧은 줄")
+            if got["cash"]:
+                look(cp.locator('[data-ui-v2="rec-compact-cash"]'), "현금 줄")
+            # 머리줄 → 줄들 → 현금 줄 순서, 기록 목록 위
+            ys = cp.evaluate("""(c) => [...c.querySelectorAll('[data-ui-v2^="rec-compact-"]')].map((e) => e.getBoundingClientRect().top)""")
+            assert ys == sorted(ys), ys
+            lst = sh.locator('[data-ui-v2="rec-list"]')
+            assert cp.bounding_box()["y"] + cp.bounding_box()["height"] <= lst.bounding_box()["y"] + 0.5, "짧은 줄이 기록 목록 아래"
+        floor_ok(page, f"기록 시트 {t}")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.locator('[data-ui="bottom-sheet"]').first.screenshot(path=os.path.join(R.shots, f"rec-compact-{t}-{width}{'-dark' if dark else ''}.png"))
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        return got
+
+    def check():
+        page.locator('[data-holding="068270"]').wait_for(state="visible")
+        assert re.search(r"(?<![\d.,])133주", page.locator('[data-holding="068270"]').inner_text())
+        assert re.search(r"(?<![\d.,])109주", page.locator('[data-holding="028300"]').inner_text())
+        assert re.search(r"(?<![\d.,])21주", page.locator('[data-holding="005930"]').inner_text())
+        cel = sheet("068270")
+        ns = [5, 2, 2, 5, 2, 2, 4, 6, 5]
+        want = [fillp(R_["compactRowSdiv"], date=ymd(day), x=str(x), n=n) for (day, x), n in zip(REC_CEL_X, ns)]
+        want.append(fillp(R_["compactRowBonus"], date=ymd("2025-06-09"), x="0.04", n=5))
+        assert cel["n"] == 1 and cel["full"] == [], cel["full"]
+        assert cel["head"] == "주식배당과 무상증자로 33주가 늘었어요." and cel["k"] == "33", cel["head"]
+        assert cel["rows"] == want, cel["rows"]
+        assert cel["rows"][0] == "2016년 12월 28일 · 주식배당 · 1주당 0.05주 · +5주"
+        assert cel["cash"] == [cash] and cel["text"].count(cash) == 1, cel["text"]
+        assert "전에 갖고 있던 주식은" not in cel["text"] and "그 전 기록은" not in cel["text"]
+        hlb = sheet("028300")
+        assert hlb["n"] == 1 and hlb["full"] == [] and hlb["head"] == "주식배당과 무상증자로 9주가 늘었어요."
+        assert hlb["rows"] == ["2022년 12월 28일 · 주식배당 · 1주당 0.0429778주 · +4주", "2023년 8월 2일 · 무상증자 · 1주당 0.05주 · +5주"], hlb["rows"]
+        assert hlb["cash"] == [cash] and hlb["text"].count(cash) == 1
+        sam = sheet("005930")                                                      # 사건 하나: 오늘의 긴 줄 그대로
+        assert sam["n"] == 0 and sam["full"] == [("rec-sdiv", fillp(R_["sdiv"], date=mdtext("2026-10-20"), x="0.05"))], sam["full"]
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "주식배당 · 무상증자 줄이 둘 이상: 셀트리온 100주 → 「…33주가 늘었어요.」 · 아홉 줄 · 현금 줄 한 번 · HLB 9주 · 하나뿐인 삼성전자는 긴 줄", check)
+    ctx.close()
+    srv.shutdown()
+
+
+# ── 기록 시트: 주식이 없던 날의 무상증자 줄은 없어요 (#276 리뷰 S1 의 뒤 · src/v2/lots.js bonusFor · heldBeforeFor · records.jsx) ──
+def scene_rec_unheld(R, files, width, dark=False):
+    """다 팔고 다시 산 종목의 기록 시트는 기록에 0주였던 날의 무상증자 줄을 보여 주지 않아요 (받지 않은 주식을 받았다고 하던 줄 · 새 문구 없음).
+    SK하이닉스 (시험용 무상증자 ×1.1 셋: 2018-06-01 · 2020-06-01 · 2022-06-01 · 100주 2017-03-02 → 110 → 2019-03-04 에 110주 다 팔기 → 2021-03-02 에 40주 →
+    44주): 2018 · 2022 의 rec.bonus 줄만, 2020 줄 없음, 짧은 꼴 없음. NAVER (× r 로 읽는 무상증자, #269 의 예외: 10주 → 2023-08-02 ×1.05 → 2023-09-01 에
+    10.5주 판 옛 기록 → 시험용 2024-08-01 ×1.1 (0주) → 2024-09-02 에 10주): 2023 줄만. 두 포트폴리오 모두 2.0 이 기록과 함께 저장한 분할 (deck.splits) 이
+    있어요. 12px 이상 · 가로 스크롤 없음 · 페이지 오류 없음."""
+    S = f"기록 시트 0주 날 무상증자 {width}{' 어두운' if dark else ''}"
+    R_ = C["rec"]
+    data = v196a_files(files)
+    d = data["data.json"]
+    bon = [("000660", "2018-06-01", 1.1), ("000660", "2020-06-01", 1.1), ("000660", "2022-06-01", 1.1),
+           ("035420", "2023-08-02", 1.05), ("035420", "2024-08-01", 1.1)]
+    d["splits"] = [[t, day, r] for t, day, r in bon]
+    brc = lambda t, day, r: [t, day, r, "bonus", "20250528000411", "dart", {"rule": "bonus", "dx": day, "x": round(r - 1, 12)}]  # noqa: E731
+    d["splitsKr"] = {**(d.get("splitsKr") or {}), "rows": [brc(*e) for e in bon]}
+    pxd = d["pxDate"]
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    krw = lambda i, t, q, px, day: {"id": i, "t": t, "qty": q, "price": px, "date": day, "ccy": "KRW"}  # noqa: E731
+    deck = {"id": "dunheld", "name": "내 포트폴리오", "createdAt": "2016-01-04", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 0.5, "rules": band(0.5)} for t, nk in (("000660", "SK하이닉스"), ("035420", "NAVER"))],
+            "purchases": [krw("p1unheld", "000660", 100, 50000, "2017-03-02"), krw("p2unheld", "000660", 40, 90000, "2021-03-02"),
+                          krw("p3unheld", "035420", 10, 200000, "2023-01-02"), krw("p4unheld", "035420", 10, 180000, "2024-09-02")],
+            "sales": [krw("s1unheld", "000660", 110, 70000, "2019-03-04"), krw("s2unheld", "035420", 10.5, 210000, "2023-09-01")],
+            "splits": [{"t": t, "date": day, "r": r} for t, day, r in bon]}
+    theme = f" localStorage.setItem('{THEME_KEY}', '{'dark' if dark else 'light'}');"
+    seed = ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');" + theme +
+            f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps({'v': 2, 'decks': [deck], 'guideSeen': pxd}, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed, path="/app.html?dev=1#portfolio",
+                                  device={"viewport": {"width": width, "height": 780}, "device_scale_factor": 2, "color_scheme": "dark" if dark else "light"})
+    ymd = lambda iso: fillp(C["app"]["ymd"], y=iso[:4], m=int(iso[5:7]), d=int(iso[8:10]))  # noqa: E731
+    old = lambda iso, x: fillp(R_["bonus"], date=ymd(iso), x=x)  # noqa: E731
+
+    def sheet(t):
+        at(page, "portfolio")
+        page.locator(f'[data-holding="{t}"] [data-ui-v2="row-actions"] button').first.click()
+        page.locator('[data-ui-v2="rec-sheet"]').wait_for(state="visible")
+        sh = page.locator('[data-ui-v2="rec-sheet"]')
+        q = '[data-ui-v2="rec-sdiv"], [data-ui-v2="rec-bonus-part"], [data-ui-v2="rec-split"]'
+        got = {"full": [(sh.locator(q).nth(i).get_attribute("data-ui-v2"), sh.locator(q).nth(i).inner_text()) for i in range(sh.locator(q).count())],
+               "n": sh.locator('[data-ui-v2="rec-compact"]').count(), "text": sh.inner_text()}
+        floor_ok(page, f"기록 시트 {t}")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            page.locator('[data-ui="bottom-sheet"]').first.screenshot(path=os.path.join(R.shots, f"rec-unheld-{t}-{width}{'-dark' if dark else ''}.png"))
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        return got
+
+    def check():
+        page.locator('[data-holding="000660"]').wait_for(state="visible")
+        assert re.search(r"(?<![\d.,])44주", page.locator('[data-holding="000660"]').inner_text())
+        assert re.search(r"(?<![\d.,])10주", page.locator('[data-holding="035420"]').inner_text())
+        sk = sheet("000660")
+        assert sk["full"] == [("rec-split", old("2018-06-01", "0.1")), ("rec-split", old("2022-06-01", "0.1"))], sk["full"]
+        assert sk["n"] == 0 and ymd("2020-06-01") not in sk["text"], sk["text"]
+        nv = sheet("035420")
+        assert nv["full"] == [("rec-split", old("2023-08-02", "0.05"))], nv["full"]
+        assert nv["n"] == 0 and ymd("2024-08-01") not in nv["text"], nv["text"]
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "다 팔았다 다시 산 종목: 0주였던 날의 무상증자 줄 없음 (SK하이닉스 2018 · 2022 줄만 · 44주 · × r 로 읽는 NAVER 는 2023 줄만 · 10주)", check)
+    ctx.close()
+    srv.shutdown()
+
+
 # ── 2026-11-24 (감사 4.2): 홈 포트폴리오 카드의 '오늘'은 그 변화 동안 가지고 있던 주식만 (src/v2/dayshare.js dayShare · home.js · track.js) ──
 def scene_home_day_after(R, files, width):
     """감사 4.2 (2026-11-24): 가격 날짜 다음 날(토요일)에 그 날짜의 종가로 산 기록만 있는 포트폴리오(매수 계획 → 샀어요, 가장 흔한 길)는
@@ -18033,6 +19213,7 @@ def main():
                       lambda: scene_daily(R, files, width, trend=not KR_DIV_TREND), lambda: scene_today(R, files, width, trend=not KR_DIV_TREND),
                       lambda: scene_about(R, files, width), lambda: scene_routes(R, files, width),
                       lambda: scene_market(R, files, width), lambda: scene_stocks(R, files, width),
+                      lambda: scene_fx_day(R, files, width),           # 12-15 업데이트 질문 14: 원/달러 하루 변화 · 달러 종목의 오늘
                       lambda: scene_missing(R, files, width), lambda: scene_no_holding(R, files, width),
                       lambda: scene_sp_held(R, files, width),         # #186 후속 (Jack 2026-12-03 답 9): 공시로 확인하지 못한 분할 전에 산 보유 종목
                       lambda: scene_sp_old(R, files, width),          # #213 후속: 표시 없는 옛 분할 (splitsKr.nofile) 전에 산 보유 종목도
@@ -18078,6 +19259,7 @@ def main():
                    lambda: scene_unit_chk(R, files, 390), lambda: scene_unit_chk(R, files, 1280),             # 2026-11-13 공시 단위 확인
                    lambda: scene_px_bad(R, files, 390), lambda: scene_px_bad(R, files, 1280),                 # 2026-11-14 과거 주가 기록 오류
                    lambda: scene_pref_notrade(R, files, 390), lambda: scene_pref_notrade(R, files, 1280),     # 2026-11-14 우선주 · 거래 없음 · 오늘 등락률
+                   lambda: scene_pref_link(R, files, 390), lambda: scene_pref_link(R, files, 1280),           # say-why 22 (Jack 12-13): 보통주 페이지로
                    lambda: scene_pref_rank(R, files, 320), lambda: scene_pref_rank(R, files, 390),             # 2026-11-15 종목 순위의 거래 없음 · 등락률 없음
                    lambda: scene_pref_rank(R, files, 1280), lambda: scene_pref_rank(R, files, 390, dark=True),
                    lambda: scene_pref_rank(R, files, 1280, dark=True),
@@ -18103,6 +19285,10 @@ def main():
                    lambda: scene_v196a_split_price(R, files, 390),                                          # v19.6a 리뷰 3차: 분할 사이의 빈 가격
                    lambda: scene_split_round(R, files, 390),                                                # audit 1.1: 1/10,000 주로 안 나뉘는 분할
                    lambda: scene_kr_bonus_line(R, files, 390),                                              # #205 무상증자 기록 줄 (Jack 12-03 답 8)
+                   lambda: scene_kr_bonus_after_merge(R, files, 390),                                       # #269 리뷰 2차: 병합 뒤 무상증자의 몫 판매
+                   lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당: 온주 · 기록 줄 (Jack 12-15 답 20)
+                   lambda: scene_kr_sdiv_out(R, files, 390),                                                # #256 리뷰 S2: 되돌린 주식배당엔 분할 고침 줄 없음
+                   lambda: scene_kr_sdiv_price(R, files, 390),                                              # Jack 12-16 답 F2: 주식배당 전 날짜의 빈 가격 줄
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기
@@ -18154,7 +19340,17 @@ def main():
                    lambda: scene_kospi_flow(R, files, 390, dark=True),
                    lambda: scene_watch_small(R, files, 390), lambda: scene_watch_small(R, files, 1280),     # 관심 종목 소액주주 배당수익률 (Jack 11-27, 14)
                    lambda: scene_small_fit(R, files, 390), lambda: scene_small_fit(R, files, 320),         # 차등배당 회사의 배당 순위 줄 (Jack 12-07, 8)
-                   lambda: scene_small_fit(R, files, 390, dark=True), lambda: scene_small_fit(R, files, 320, dark=True)):
+                   lambda: scene_small_fit(R, files, 390, dark=True), lambda: scene_small_fit(R, files, 320, dark=True),
+                   lambda: scene_say_why_4(R, files, 390), lambda: scene_say_why_4(R, files, 320),         # say-why 23 · 44 · 46 · 48 (Jack 12-13)
+                   lambda: scene_say_why_4(R, files, 390, dark=True),
+                   lambda: scene_us_small_group(R, files, 390),                                            # 미국 작은 업종 (Jack 12-16 H)
+                   lambda: scene_us_fine_group(R, files, 390),                                             # 미국 세부 업종 (Jack 12-17, 2)
+                   lambda: scene_us_fine_group(R, files, 390, dark=True), lambda: scene_us_fine_group(R, files, 320),
+                   lambda: scene_payout_nio(R, files, 390), lambda: scene_payout_nio(R, files, 390, dark=True),   # 배당성향 비움 (Jack 12-17)
+                   lambda: scene_us_yno(R, files, 390), lambda: scene_us_yno(R, files, 390, dark=True),   # 야후 빈 칸 (Jack 12-17, 6)
+                   lambda: scene_rec_compact(R, files, 390), lambda: scene_rec_compact(R, files, 390, dark=True),   # 기록 시트 짧은 줄 (Jack 12-17)
+                   lambda: scene_rec_compact(R, files, 320),
+                   lambda: scene_rec_unheld(R, files, 390), lambda: scene_rec_unheld(R, files, 320)):   # 0주 날의 무상증자 줄 없음 (#276 리뷰 S1 의 뒤)
             try:
                 fn()
             except Exception as e:

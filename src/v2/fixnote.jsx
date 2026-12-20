@@ -14,12 +14,12 @@
 // FcurNote (Jack, 2026-11-12): "주가는 달러, 재무제표는 {currency} 기준이라 이 숫자는 계산하지 않았어요." once where a US
 // company's blanked PER · PBR · 배당수익률 would be (src/v2/fcur.js: data.json fcur; {currency} = its Korean name, no line without one).
 import React from "react";
-import { COLOR, SIZE, WEIGHT } from "../ui/tokens.js";
-import { C, fill, mdText, todayKst } from "./format.js";
-import { Note, tx } from "./ui.jsx";
-import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor } from "./fix.js";
+import { COLOR, SIZE, WEIGHT, SPACE, TOUCH } from "../ui/tokens.js";
+import { C, fill, mdText, recDate, todayKst } from "./format.js";
+import { Note, tx, tap, useNav } from "./ui.jsx";
+import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor, pxAdjLinesFor } from "./fix.js";
 import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
-import { isPreferred, noTradeOf, d1MissingOf } from "./engine.js";
+import { isPreferred, prefCommonOf, noTradeOf, d1MissingOf } from "./engine.js";
 import { smallRowsBlank } from "./company.js";
 
 // The line with its date ("11월 10일"), or null when a word or the date is missing (never a line with an empty slot).
@@ -30,11 +30,14 @@ export function epsFixText() {
 
 // Never on the example page (fix.js fixNotesHidden), even where a card would show the line in place of its numbers.
 // s: the stock of this section (one company). After the marker, a company on total profit with minority shareholders gets
-// C.fix.total in the same place (fix.js epsLineKind, Jack 2026-11-08); without s the being-fixed line.
+// C.fix.total in the same place (fix.js epsLineKind, Jack 2026-11-08); one whose this-year owners' profit the pipeline's check
+// blanked gets C.fix.nioChk there (Jack, 2026-12-16 E1), or C.fix.nioNa when that check blanked PER · EPS · ROE instead; without s
+// the being-fixed line.
 export function EpsFixNote({ show, s, style }) {
   const kind = show && !fixNotesHidden() ? epsLineKind(s) : null;
-  const text = kind === "eps" ? epsFixText() : kind === "total" ? C.fix.total || null : null;
-  return text ? <Note data-ui-v2={kind === "total" ? "eps-total" : "eps-fix"} style={style}>{text}</Note> : null;
+  const text = kind === "eps" ? epsFixText() : kind === "total" ? C.fix.total || null : kind === "chk" ? C.fix.nioChk || null
+    : kind === "na" ? C.fix.nioNa || null : null;
+  return text ? <Note data-ui-v2={kind === "total" ? "eps-total" : kind === "chk" ? "eps-chk" : kind === "na" ? "eps-na" : "eps-fix"} style={style}>{text}</Note> : null;
 }
 
 export function IcrOffNote({ show, style }) {
@@ -82,6 +85,29 @@ export const pxBadOneText = (s, co, field) => (spOne(s, co, field) ? C.co.spNo |
 export function PxBadOneNote({ s, co, field, show = true, style }) {
   const text = show ? pxBadOneText(s, co, field) : null;
   return text ? <Note data-ui-v2={spOne(s, co, field) ? "sp-no-one" : "px-bad-one"} style={style}>{text}</Note> : null;
+}
+
+// 과거 주가 병합 보정 (#182 switch-on, 2026-12-08; repair.js pxAdj · fix.js pxAdjLinesFor): a Korean stock whose price history 뱁새 repaired
+// for an old share-count event says why, once per screen that shows a repaired number: "{date}에 주식 수가 바뀌어 그 전 주가는 지금 1주
+// 기준으로 다시 계산했어요." (a merge, capital reduction or split: C.co.pxAdj.share) or "{date}에 무상증자가 있어 그 전 주가는 지금 1주
+// 기준으로 다시 계산했어요." (a bonus issue: C.co.pxAdj.bonus; Jack, 2026-12-13), one line per kind in date order, {date} the event's date in the app's
+// full-date form (format.js recDate: "8월 28일" this year, "2025년 3월 6일" before). On the company page header (every tab, under the 52주
+// bar) and in 두 종목 비교 that stock's 주가 변동 cell. Shown on the example page too: it is about the data. Never beside 뱁이.
+// keys: the fields the place shows (fix.js pxAdjShownFor) · today: KST "YYYY-MM-DD" (default now). -> [{ kind, date, text }]
+export function pxAdjTexts(s, co, keys, today = todayKst()) {
+  const P = C.co.pxAdj || {};
+  return pxAdjLinesFor(s, co, keys).map(({ kind, date }) => {
+    const d = recDate(date, today);
+    return { kind, date, text: P[kind] && d ? fill(P[kind], { date: d }) : null };
+  }).filter((x) => x.text);
+}
+export function PxAdjNote({ s, co, keys, today, style }) {
+  const lines = pxAdjTexts(s, co, keys, today);
+  return lines.length ? (
+    <>{lines.map((x, i) => (
+      <Note key={x.kind} data-ui-v2="px-adj" data-kind={x.kind} data-date={x.date} style={i ? { marginTop: SPACE(1) } : style}>{x.text}</Note>
+    ))}</>
+  ) : null;
 }
 
 // #186 follow-up (Jack, 2026-12-03, answer 9): a holding bought before a split no DART filing confirms (spheld.js: its records count the old
@@ -148,6 +174,13 @@ export function NoStmtNote({ s, co, show = true, style }) {
 export function NoDataLine({ show = true, style }) {
   const text = show && C.co.warn && C.co.warn.noData ? C.co.warn.noData : null;
   return text ? <span data-ui-v2="warn-nodata" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", marginTop: 2, ...style })}>{text}</span> : null;
+}
+
+// The reason inside a rule tile (phrasing content) when a holding is a US stock or an ETF, which the warn rule does not check yet
+// (pf.js rule "warn" usEtf · Jack 2026-12-13, say-why 7: his approved pfr.usEtf line).
+export function UsEtfLine({ show = true, style }) {
+  const text = show && C.pfr && C.pfr.usEtf ? C.pfr.usEtf : null;
+  return text ? <span data-ui-v2="warn-us-etf" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", marginTop: 2, ...style })}>{text}</span> : null;
 }
 
 // s: the data.json row · co: its corp.json row. data-cur: the code shown (tests).
@@ -257,12 +290,40 @@ export function rankDayLabel(s, halt = HALT_LABEL) {
   return null;
 }
 
-// PrefNote (say-why 22): "우선주라 회사 숫자는 보통주 페이지에서 볼 수 있어요." once under the header of a Korean preferred share's company
-// page (engine.isPreferred: a KRX code not ending in 0, the rule 2.0 already uses for 우선주), on every tab.
+// PrefNote (say-why 22; Jack 2026-12-13): "우선주예요. 회사 숫자는 보통주 페이지에서 볼 수 있어요." once under the header of a Korean
+// preferred share's company page (engine.isPreferred: a KRX code not ending in 0, the rule 2.0 already uses for 우선주), on every tab,
+// and where a 관심 종목 card or 두 종목 비교 gives a 우선주's blank its reason. Known limit (session lead's call, batch G): when the common
+// share has no company page in today's data (engine.prefCommonOf null; 0 of 59 on the 12-11 data) the line still shows, without
+// its link, exactly as main's line did: its words then name a page 뱁새 does not have.
 export const prefText = (s) => (!!s && isPreferred(s) && C.co.pref ? C.co.pref : null);
-export function PrefNote({ s, style }) {
+// The words of the line that carry the link: its last sentence ("회사 숫자는 보통주 페이지에서 볼 수 있어요.", the one that names the
+// page), underlined. Cut at a sentence end only, so every piece on screen is a whole sentence of the approved line (the visible-text
+// check in tests/smoke_v2.py traces each piece to it; two words cut out of a sentence would not trace). -> [before, words, after]
+export function prefLinkParts(text) {
+  if (typeof text !== "string" || !text) return null;
+  let cut = 0;
+  for (const m of text.matchAll(/[.?!]\s+(?=\S)/g)) cut = m.index + m[0].length;
+  return [text.slice(0, cut), text.slice(cut), ""];
+}
+// The line opens the common share's company page (useNav().openStock: the app's own in-app navigation, one history entry) where the
+// app shell provides it and the common share has a page today (byT: data.json stocks by code); the whole line is the button (44px
+// tall, as the other in-line links of 2.0) and its last sentence is underlined. Elsewhere (the preview, a test without the shell,
+// no common share page) the plain line.
+export function PrefNote({ s, byT, style }) {
+  const { openStock } = useNav();
   const text = prefText(s);
-  return text ? <Note data-ui-v2="co-pref" style={style}>{text}</Note> : null;
+  if (!text) return null;
+  const common = byT ? prefCommonOf(s, byT) : null;
+  const parts = common && openStock ? prefLinkParts(text) : null;
+  if (!parts) return <Note data-ui-v2="co-pref" style={style}>{text}</Note>;
+  return (
+    <Note data-ui-v2="co-pref" data-common={common.t} style={style}>
+      <button type="button" data-ui-v2="co-pref-link" onClick={() => openStock(common.t)}
+        style={{ ...tap, border: "none", background: "none", padding: 0, textAlign: "left", minHeight: TOUCH, color: "inherit", font: "inherit", wordBreak: "keep-all" }}>
+        {parts[0]}<span style={{ textDecoration: "underline", textUnderlineOffset: 3 }}>{parts[1]}</span>{parts[2]}
+      </button>
+    </Note>
+  );
 }
 // The 내 기준과 맞는 정도 card and sheet of a preferred share (say-why 23): "우선주는 순위를 매기지 않아요." under the rows.
 export const prefFitText = (s) => (!!s && isPreferred(s) && C.co.fit && C.co.fit.pref ? C.co.fit.pref : null);

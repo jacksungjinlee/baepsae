@@ -780,3 +780,17 @@ def test_the_naver_footnote_names_every_number_that_reads_such_a_close_capped_at
     assert got["six"][4] == [["left", "이번 주 움직임을 확인하지 못한 " + names5 + " 외 1종목은 빼고 계산했어요."]]
     assert got["sixWorded"] == ["note", 7, [["nv", names5 + "|1"]]]
     assert got["moverOnly"] == ["종목000060"]
+
+
+def test_a_stored_stock_dividend_after_last_weeks_close_leaves_the_stock_out():
+    """12c (Jack, 2026-12-15, answer 20): a 주식배당 changes the share count and the price basis on its 배당락 day like a split, so one after
+    the stock's week date leaves it out ("split") the same way, also when only the portfolio stored it (deck.sdivs: data.json's row may be
+    gone); one on or before that date does not."""
+    got = run("""
+      const st = [kr('005930', { c1w: 100000, price: 101000 }), kr('000660', { c1w: 100000, price: 99000 })];
+      const deck = deckOf([imp('005930', 10), imp('000660', 1)]);
+      const g = (d) => model(d, loadOf(st)).money.left.map((x) => x.t + ':' + x.why);
+      out = { after: g({ ...deck, sdivs: [{ t: '005930', date: '2026-11-17', x: 0.05 }] }), before: g({ ...deck, sdivs: [{ t: '005930', date: '2026-11-13', x: 0.05 }] }),
+        none: g(deck) };""")
+    assert got["after"] == ["005930:split"]
+    assert got["before"] == got["none"] == []

@@ -31,8 +31,9 @@ FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 MODS = {"L": "src/v2/load.js", "CO": "src/v2/company.jsx", "W": "src/v2/warn.js", "K": "src/v2/company.js", "P": "src/v2/pf.js",
         "PV": "src/v2/pfview.jsx", "FX": "src/v2/fix.js", "CP": "src/copy/v2.js"}
 COUNT = "4가지 중 {k}가지는 필요한 자료가 없어서 확인하지 못했어요."
-NO_DATA = "필요한 자료가 없어서 확인하지 못했어요."
+NO_DATA = "필요한 자료가 없어 재무 경고 신호를 다 확인하지 못했어요."   # Jack 의 말 (2026-12-13 § 4, row 6). 이 자리(아무 검사도 못 돈 곳)는 session lead 의 배치, Jack 의 yes (2026-12-17). 예전 "필요한 자료가 없어서 확인하지 못했어요." (2026-11-14)
 NO_STMT = "공시된 재무제표가 아직 없어서 계산할 수 없어요."
+US_ETF = "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요"     # Jack, 2026-12-13 (say-why 7, pfr.usEtf): a US stock or an ETF in the portfolio
 NO_ICR = "이자보상배율은 재무제표에서 이자 비용을 찾지 못해 확인하지 못했어요. 유동비율, 3년 연속 순손실, 자본잠식은 최근 공시로 확인했어요."
 _TMP = {}
 
@@ -112,8 +113,8 @@ def test_the_three_lines_are_jacks_words():
     assert got == [COUNT, NO_DATA, NO_STMT]
     with open(os.path.join(ROOT, "docs", "tasks", "v18.3-approved-in-chat.md"), encoding="utf-8") as f:
         doc = f.read()
-    for key, text in (("co.warn.uncheckedN", COUNT), ("co.warn.noData", NO_DATA), ("co.noStmt", NO_STMT)):
-        assert f"| `{key}` | {text} | Jack, 2026-11-14" in doc, key
+    for key, text, day in (("co.warn.uncheckedN", COUNT, "2026-11-14"), ("co.warn.noData", NO_DATA, "2026-12-13"), ("co.noStmt", NO_STMT, "2026-11-14")):
+        assert f"| `{key}` | {text} | Jack, {day}" in doc, key            # co.warn.noData: Jack 의 12-13 말 (say-why 6; 자리는 12-15 Q16)
 
 
 def test_state_and_count_rules():
@@ -188,9 +189,11 @@ def test_holdings_tile_says_no_data_only_for_korean_holdings_with_missing_checks
         return { state: r.state, noData: r.noData, tile: lines(renderToStaticMarkup(h(PV.RuleTile, { r }))) }; };
       out = { kia: warn(['000270']), chabi: warn(['0011T0']), bon: warn(['496320']), pref: warn(['005935']), samUs: warn(['005930', 'AAPL']),
         kiaUs: warn(['000270', 'AAPL']), usd: warn(['241560']), lnfKia: warn(['066970', '000270']), sam: warn(['005930']) };""", STOCKS=stocks, CORPS=corps)
-    for k in ("kia", "chabi", "bon", "pref", "kiaUs"):
+    for k in ("kia", "chabi", "bon", "pref"):
         assert got[k]["state"] == "unknown" and got[k]["noData"] is True and got[k]["tile"] == ["재무 경고 0개", "확인하지 못했어요", NO_DATA], (k, got[k])
-    assert got["samUs"]["tile"] == ["재무 경고 0개", "확인하지 못했어요"] and got["samUs"]["noData"] is False   # 미국 종목은 자료가 없어서가 아니에요
+    # say-why 7 (Jack, 2026-12-13): a US holding adds his US · ETF line after the Korean holding's reason
+    assert got["kiaUs"]["state"] == "unknown" and got["kiaUs"]["noData"] is True and got["kiaUs"]["tile"] == ["재무 경고 0개", "확인하지 못했어요", NO_DATA, US_ETF], got["kiaUs"]
+    assert got["samUs"]["tile"] == ["재무 경고 0개", "확인하지 못했어요", US_ETF] and got["samUs"]["noData"] is False   # 미국 종목은 자료가 없어서가 아니에요: 미국 · ETF 줄
     assert got["usd"]["noData"] is False and NO_DATA not in got["usd"]["tile"]          # 원화가 아닌 재무제표: 통화 줄이 말해요
     assert got["lnfKia"]["state"] == "broken" and NO_DATA not in got["lnfKia"]["tile"]  # 걸린 경고가 있으면 확인하지 못했어요가 아니에요
     assert got["sam"]["state"] == "ok"
