@@ -116,3 +116,36 @@ In each evening update until it's done: calls used, companies finished, and the 
 - Check C5 (the 5th check) runs on failed companies only.
 - Before reading outcomes, write down how each delisting is classified and from which source. A delisting with no known reason counts as failed, and the counts are reported.
 - The original rule (every company that left at −100%, C5 on all of them) is kept as one robustness table.
+
+## Changes before results (2026-12-20, Jack's yes via the design chat, before any outcome was read)
+
+Written by the design chat on 12-17 midday and relayed by Jack on 12-20. No outcome had been read when this was committed,
+and no data has been pulled since 12-18 18:27 KST. Nothing here changes a claim or a pass line.
+
+Why: a stress test of the formula on the data already in hand. Its guarantees hold on every company. Two inputs do not:
+the share counts and one-off profit years.
+
+1. **Share-count sanity gate (data rule).** A year-end 유통주식수 that moves by more than +30% or −20% from the year
+   before, on the same share basis, must be matched to a filed event: 유상증자, 합병, 전환, 감자, 자사주 소각, or a split,
+   병합, 무상증자 or 주식배당 adjustment. If it can't be matched, the company has "no share count" at that start date
+   (n = 0, counted and listed), as for missing counts above.
+   - Evidence, from the compass-study tables on `research/compass-study`: `a.csv`, rows with `shc_status = ok`, 2023 to
+     2025: 포스코퓨처엠 +204% a year, 삼천당제약 +148%, 코스맥스 +27%. `b.csv`, `shares_adjusted_to_today`, 2020 to 2025:
+     크래프톤 +41% a year, 에코프로비엠 +36%, SK텔레콤 +22% (these look like a split, a bonus issue, and a split with a
+     spin-off that were not adjusted).
+   - Each of these six is checked and its cause reported. If the cause is one shared bug, the other companies it touches
+     are named.
+2. **인적분할 and mergers inside the share-count window (data rule).** Share counts on the two sides of an 인적분할 or a
+   merger are not comparable. Only the year-ends after the event are used to work out n. If no two year-ends remain,
+   n = 0 under "no share count".
+3. **Report only, no claim.**
+   - Middle year instead of the average: the main tables are repeated with normal ROE = the median of the yearly ROEs
+     held, next to the mean. (On today's data, switching from the mean to the middle year moves 뱁새 비율 by more than
+     20 points for 46% of companies.)
+   - Stability counts, per start date: the share of companies whose BR changes sign (a) between mean and median, and
+     (b) when normal ROE is moved 1 point up or down.
+   - One-off years, per start date: how many companies have one year's ROE more than 10 points above the median year
+     and more than double it. The main tables are reported with and without them.
+4. **Keep the share table reusable.** The year-end 유통주식수 table (every company, every year, one share basis, with the
+   event that explains each large change) is saved in a form the product can use later: `step1/share_table.csv`, with
+   its columns described in `step1/README.md`.
