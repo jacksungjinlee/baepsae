@@ -248,6 +248,39 @@ def test_aiwin_holdings_from_before_the_shared_ex_day_are_left_out_and_from_that
     assert got["onDay"] == {"value": 100000 + 10 * 5200, "spl": None, "line": None}
 
 
+def test_woojin_bng_holdings_from_before_the_2016_ex_day_are_left_out_and_from_that_day_counted():
+    """우진비앤지 018620 (2026-12-23 · data/kr_hold_seed.csv 의 bonus 줄 · #286 의 표): 주식배당 1주당 0.05주 · 배당락 2016-12-28. 파이프라인이 시드에서
+    만든 그대로의 목록을 2.0 에 줘요: 배당락 하루 전에 산 기록은 빠지고 (#213 의 두 줄 · 그 줄이 없는 main 은 100주를 105주 대신 100주로 줄도 없이 세었어요) ·
+    그날 · 그 뒤에 산 기록은 세어요. 가진 종목 넣기 (날짜 없이 넣은 포트폴리오는 만든 날로) 도 같아요. 시험의 값은 줄 (split 변환 없이) 의 빼기만 봐요."""
+    wj = [c for c in F.load_kr_hold_odd() if c["t"] == "018620"]
+    after = F.kr_hold_odd_add([], None, {"018620": 1.0}, [], [], wj)[0]
+    main = F.kr_hold_odd_add([], None, {"018620": 1.0}, [], [], [])[0]                       # 이 줄이 없는 main 의 오늘
+    assert after == [["018620", "2016-12-28", "odd"]] and main == []
+    got = run("""
+      const WJ = kr('018620', '우진비앤지', 2400, { ind: 'auto' });
+      const ctx = ctxOf([WJ, DA]);
+      const at = (hold, date) => { loadOf(dataOf({ v: 2, nofile: [], hold }, [WJ, DA])); return S.spHeld(recs([buy(WJ.t, 100, 7000, date)]), WJ.t, WJ, null); };
+      const money = (hold, date) => { loadOf(dataOf({ v: 2, nofile: [], hold }, [WJ, DA]));
+        const deck = built([DA, WJ], [buy(DA.t, 1, 90000, '2026-10-01'), buy(WJ.t, 100, 7000, date)]);
+        const de = R.evaluateDeck(deck, ctx); const m = T.deckMoney(deck, de, ctx);
+        return { value: m.value ?? null, spl: m.spl ?? null, paused: !!de.weights.paused,
+          line: m.spl ? text(renderToStaticMarkup(h(TR.SpNote, { spl: m.spl, deckId: deck.id }))) : null }; };
+      const imp = (hold, createdAt) => { loadOf(dataOf({ v: 2, nofile: [], hold }, [WJ, DA]));
+        const d = imported([{ t: DA.t, nk: DA.nk, qty: 1, avg: 90000 }, { t: WJ.t, nk: WJ.nk, qty: 100, avg: 7000 }], createdAt);
+        const v = P.pfRows(d, ctx); return { rows: v.rows.map((r) => [r.t, !!r.spl, r.value]), spl: v.spl ?? null }; };
+      out = { after: ['2016-12-27', '2016-12-28', '2017-04-21'].map((d) => at(AFTER, d)), main: ['2016-12-27', '2016-12-28'].map((d) => at(MAIN, d)),
+        before: money(AFTER, '2016-12-27'), onDay: money(AFTER, '2016-12-28'), mainBefore: money(MAIN, '2016-12-27'),
+        impOld: imp(AFTER, '2016-12-01'), impNew: imp(AFTER, '2017-01-02') };""", AFTER=after, MAIN=main)
+    assert got["after"] == [True, False, False] and got["main"] == [False, False]
+    assert got["before"]["spl"] == [{"t": "018620", "nk": "우진비앤지", "cls": "kr", "cost": 700000}] and got["before"]["value"] == 100000
+    assert got["before"]["paused"] is True                                                         # 비중은 기다려요 (아이윈 · nofile 과 같아요)
+    assert got["before"]["line"] == LEFT.replace("{n}", "1").replace("{names}", "우진비앤지 70만원")            # #213 의 줄 그대로
+    assert got["onDay"] == {"value": 100000 + 100 * 2400, "spl": None, "paused": False, "line": None}
+    assert got["mainBefore"] == got["onDay"]                                                        # main: 줄도 없이 100주로 (실제는 105주)
+    assert got["impOld"] == {"rows": [["099980", False, 100000], ["018620", True, None]], "spl": ["018620"]}
+    assert got["impNew"] == {"rows": [["099980", False, 100000], ["018620", False, 100 * 2400]], "spl": None}
+
+
 def test_no_new_wording_and_the_old_app_never_reads_the_list():
     """새 문구 없음: 2.0 은 #213 의 두 줄만 (한 번씩) · 목록을 읽는 console 줄이 있어요. 예전 뱁새 (baepsae.html) 는 splitsKr 을 읽지 않아요."""
     for f in ("app.html", "app-preview.html"):

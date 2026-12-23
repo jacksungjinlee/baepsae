@@ -22942,8 +22942,14 @@ def kr_hold_odd_step(hold, prev, listed, rows, nofile, odd, why=None):
         log(f"  !! 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd) — {reason} → 지난 발행본의 odd 줄을 이어 {n.get('odd', 0):,}줄"
             + (f" (뺀 것: {drop})" if drop else "") + f" (splitsKr.holdErr · 관문이 경고해요) → 모두 {len(got):,}")
         return got, True
+    # 2026-12-23: 손으로 적은 bonus 줄 (무상증자 · 주식배당 — 그 날 전에 산 보유 종목을 빼요) 중 오늘 목록에 든 것은 수와 이름도 남겨요 (#286 의 표에서
+    # 더한 018620 처럼 · 주식배당이 줄로 실리면 그 줄은 빠져요 · 이름은 KR_SPLIT_SHOW 까지)
+    mine = {(x[0], x[1]) for x in got if isinstance(x, (list, tuple)) and len(x) == 3 and x[2] == "odd"}
+    bon = sorted(f"{c['t']} {c['day']}" for c in odd or [] if isinstance(c, dict) and c.get("kind") == "bonus" and (c.get("t"), c.get("day")) in mine)
     log(f"· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) {len(odd or []):,} 중 {n.get('odd', 0):,}줄을 더했어요"
-        + (f" (뺀 것: {drop})" if drop else "") + f" → 모두 {len(got):,} · 종목 {len({x[0] for x in got}):,}")
+        + (f" (뺀 것: {drop})" if drop else "") + f" → 모두 {len(got):,} · 종목 {len({x[0] for x in got}):,}"
+        + (f" · 그중 bonus (무상증자 · 주식배당) {len(bon):,}: " + ", ".join(bon[:KR_SPLIT_SHOW])
+           + (f" … (모두 {len(bon):,})" if len(bon) > KR_SPLIT_SHOW else "") if bon else ""))
     return got, False
 
 
