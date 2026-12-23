@@ -1523,7 +1523,7 @@ KONEX is published; a confirmed KONEX stock under the cut-off is not counted); t
   not run. The routine 3–9 disagreements alone do not warn (they are in the value every day; a warning that is on every day gets
   ignored). On a volunteer-file day it warns when a published KONEX close differs from Naver, has no Naver value, was cut by the
   time limit or Naver could not be read. On any day it warns when the record is malformed or its codes differ from the published
-  KONEX stocks (read from the description's "KONEX 상장"). A file from before #PR has no `pxSrc.knx`: SKIP. It never fails.
+  KONEX stocks (read from the description's "KONEX 상장"). A file from before #288 has no `pxSrc.knx`: SKIP. It never fails.
 - **"가격 확인 시간 한도 (경고만)"** also lists the KONEX phases ("코넥스 2차 출처: 묻지 못함 야후 일봉 · 야후 다시 읽기 · 네이버") and the
   volunteer-day Naver check ("1차 출처 코넥스 네이버 확인").
 - The gate's own price re-check on second-source days (`http_px_alt`) still samples KOSPI/KOSDAQ only; KONEX closes rest on the
@@ -2017,12 +2017,12 @@ missing one is a bug, and that day only the gate's own check was counted (#216 r
 2. A FAIL means that run did not publish; the next scheduled start tries again, but a code bug usually repeats. If the data becomes more
    than one trading day late, it is an emergency (CLAUDE.md): fix the code first.
 
-## Korean dividend proof (배당 기준 증명, since #PR — Jack 2026-11-14, item 5)
+## Korean dividend proof (배당 기준 증명, since #288 — Jack 2026-11-14, item 5)
 
 A Korean payer whose dividend could not be put on today's share basis (`divSt` nc · nd) used to show "배당을 줘요" with no
 yield. The daily run now tries to prove that basis (`fetch_data.py` `DivWhy.prove`, after the `dvWhy` check, before the
 yield and the 배당 rank): the factor is the product of the 액면분할 · 주식병합 · 무상증자 filings after the report year
-(the same DART decision lookups and cache entry as `dvWhy`; whole split ratios such as 2, 5, 0.5, and since #PR the exact bonus
+(the same DART decision lookups and cache entry as `dvWhy`; whole split ratios such as 2, 5, 0.5, and since #288 the exact bonus
 ratio a 무상증자 filing gives, below), and it must agree with
 the share counts, either **today** (the dividend total ÷ today's listed shares = the dividend per share ÷ the factor, ±3%) or
 **yearEnd** (the shares that got the dividend = that year-end's outstanding shares in 주식의 총수 현황 ±3%, and today's
@@ -2030,7 +2030,7 @@ listed shares between those × the factor and the year-end issued shares × the 
 제3자배정 · 일반공모 rights issues and bonds explain, each scaled only by the share events after its own date, +3%).
 An earlier year's bar comes back only when the shares that got each year's dividend differ by the filings' factor (±15%).
 
-**Exact bonus ratios (since #PR — Jack's explicit yes, 2026-11-15, answer 12; a loosening of the gate's whole-ratio rule, recorded
+**Exact bonus ratios (since #288 — Jack's explicit yes, 2026-11-15, answer 12; a loosening of the gate's whole-ratio rule, recorded
 under 안전 규칙 변경).** A 무상증자 ratio that is not a whole split ratio (대한제강 ×1.6616554, TJ미디어 ×1.5, 알테오젠 ×1.3 …) is
 used when all three guards hold: (a) every event whose ratio is not a whole split ratio is a bonus read from the fricDecsn · pifricDecsn
 API with r = 1 + x (x = new shares per common share, the API's own value; the pipeline computes with 1 + x, `prove_exact_bonus` ·
@@ -2054,12 +2054,12 @@ It does **not** restore (the stock stays exactly as before, with its reason in `
   price is on the new basis while the filed dividend is on the old one. This is checked on every restore path (today and
   yearEnd, whether or not new shares were needed to explain the count) and for an earlier bar when such an issue falls between
   the two years. A rights decision whose method or size could not be read is a lookup failure (`fail`), never restored.
-  Dividing by the 권리락 factor is a later PR. Since #PR (Jack, 2026-11-15, answer 11) the 2.0 app says why — "유상증자로 주가 기준이
+  Dividing by the 권리락 factor is a later PR. Since #288 (Jack, 2026-11-15, answer 11) the 2.0 app says why — "유상증자로 주가 기준이
   바뀌어서, 배당수익률은 다시 계산하는 동안 비워 두었어요." (`dvLine` 2) — only where it is literally true: a blocking decision is read as
   주주배정 and its new shares are already in today's listed count (listing comes after payment, so the 권리락 has passed; `sh`). A
   주주배정 whose new shares are not listed yet (`shnew`) or a decision whose method is unknown (`unk`) gets no line;
 - `uncounted` — a filing explains the change but its share count is not read (주식교환, 합병, 감자, 주식소각);
-- `data` — the stock's dividend table cannot be matched to its share counts. Since #PR (Jack, 2026-11-15, answer 13) the case is
+- `data` — the stock's dividend table cannot be matched to its share counts. Since #288 (Jack, 2026-11-15, answer 13) the case is
   recorded (`divCheck.proofSub.data`) and only a real disagreement gets the line "회사가 공시한 배당 자료와 주식 수가 서로 맞지 않아서
   배당수익률은 비워 두었어요." (`dvLine` 3): `div`, the cash dividend total ÷ the dividend per share is more than 3% off both the
   company's year-end outstanding common shares (주식의 총수 현황) and today's listed shares ÷ the factor (each of the 15 on 11-14 was read
@@ -2078,13 +2078,13 @@ It does **not** restore (the stock stays exactly as before, with its reason in `
   the next run tries again.
 
 `line` gets Jack's line "주식 수가 바뀐 비율을 공시로 확인하지 못해 배당수익률은 보여 드리지 않아요." on the 2.0 배당 tile and
-tab (`dvLine` 1; since #PR `rights` and `data` can carry their own lines above, 2 and 3, in the same two places, one line at most): the proof found the share count changed and no filing at all in between (no rights issue, bond, cancellation, exchange,
+tab (`dvLine` 1; since #288 `rights` and `data` can carry their own lines above, 2 and 3, in the same two places, one line at most): the proof found the share count changed and no filing at all in between (no rights issue, bond, cancellation, exchange,
 spin-off or stock dividend). That one place sets both `dvWhy` nc-unexplained and `dvLine: 1` (data.json); the app shows the
 line only where `dvLine` is 1, so a `dvWhy` nc-unexplained from the older #98 check alone (which looks only at rights issues and
 bonds, e.g. after a spin-off) never shows it, and the stock stays exactly as before. A restored stock carries `dvProof`
 (data.json), including the share events (`ev`) its factor came from.
 On the 2026-11-14 publish: 29 of the 72 hidden yields come back (21 with their bars), 23 of the 86 yields without bars get their
-bars back; still hidden: ratio 7, basis 4, rights 7, uncounted 2, data 22, a 32.5% yield 1; line 0. With #PR on the same data: 35
+bars back; still hidden: ratio 7, basis 4, rights 7, uncounted 2, data 22, a 32.5% yield 1; line 0. With #288 on the same data: 35
 of the 72 come back (+ the 6 exact bonus ratios), 31 of the 86 get all their bars back (+ 8); still hidden: ratio 0, basis 4, rights 8 (+ 대동기어),
 uncounted 2, data 22, the 32.5% yield 1; lines: 1 → 0 stocks, 2 → 8, 3 → 15, 4 → 7 (every `rights` and `data` stock has a line).
 
@@ -2111,19 +2111,19 @@ uncounted 2, data 22, the 32.5% yield 1; lines: 1 → 0 stocks, 2 → 8, 3 → 1
   year-end outstanding shares and against corp.json. That is a wrong conversion; never loosen the row. The detail list under
   the table names each stock and the failing number.
 - **WARN "배당 기준 증명 경고 (되살리지 않은 이유 · 조회 실패)"**: names the stocks not restored, by reason (with the `proofSub` case and
-  whether it shows a line, since #PR).
+  whether it shows a line, since #288).
 - **"숨긴 배당수익률의 줄 (divCheck.proofSub · dvLine 2 · 3 · 4)"** — since #149 under Jack's standing rule (section "Checks on our own
   processing" above): the run blanks every line the record does not back (`ownDrop.divLine`) and publishes; the row fails only when
   more than 5 distinct stocks lose their line in the run (blanked, still wrong, or lost together with a missing or malformed `proofSub`,
   counted from the previous publish, all added up) or a line the record does not back is still in the file, and warns otherwise. The rules below are
   what "backed" means, and they are the whole rule for files without `ownDrop` (#142's FAIL as written).
-  (since #PR): `divCheck.proofSub` is not v1 with exactly `rights`
+  (since #288): `divCheck.proofSub` is not v1 with exactly `rights`
   and `data`, its stocks differ from the proof's `rightsT` · `dataT`, a case is unknown, or the marks differ: `dvLine` 2 must be on
   exactly the `rights` stocks with case `sh`, `dvLine` 3 on exactly the `data` stocks with case `div`, `dvLine` 4 on exactly the `data`
   stocks with case `nototal` · `nostk` · `pref0` · `nopfo` · `prefmix`, and since #179 `nodps` while the stock's `dps` and
   `dps3[0]` are blank, `divCheck.raw.contra` lists this year and corp.json's `cash3[0]` is above 0 (`PROVE_SUB_LINE`; section "Korean dividend tables that contradict themselves" below); a `data` stock with case `other` carries no
   line, and any `other` turns the row into a WARN (see `data` above). Our own bookkeeping only: look at the run's
-  "숨긴 배당수익률의 줄" and "그대로 숨김" log lines. A file without `proofSub` (before #PR) is only a warning unless the previous publish
+  "숨긴 배당수익률의 줄" and "그대로 숨김" log lines. A file without `proofSub` (before #288) is only a warning unless the previous publish
   had it; without it a `dvLine` 2, 3 or 4 fails the "배당 기준 증명 기록" row.
 
 ## Korean dividend tables that contradict themselves (since #179, 2026-11-23 audit of the 11-21 publish)
@@ -2345,7 +2345,7 @@ throwaway build with the switch off). `tests/test_v196c_watch.py`
 and a dividend value as a leak; since the switch-on it excepts exactly the labelled 소액주주 value (`watchSmall` true, `dytSmall` a
 positive number, and the value exactly `dytSmall` rounded as the chip shows it), so any other value behind a blank `dyt` still fails.
 
-## 오늘 볼 것 data (v19.6b, since #PR): disc.json `issue`, insider `role`, US `ed` · `xd`
+## 오늘 볼 것 data (v19.6b, since #288): disc.json `issue`, insider `role`, US `ed` · `xd`
 
 What the daily run writes (`fetch_data.py` `fetch_issues`, `fill_issue_bd`, `insider_pos_role`, `us_event_dates`):
 - **`issue`** — 유상증자 · 전환사채 · 신주인수권부사채 decisions of Korean stocks in our list, filed in the last 90 days, and
@@ -2420,7 +2420,7 @@ and runs the same function on the file:
   and 5 branch dry runs, all 0 → max(5, 3 × 0)), or when a bad value is still in the file and would show a wrong number (the
   drop step failed).
 - **WARN** (naming the rows) when 1..N rows were dropped or blanked, or a remaining bad value shows no number.
-- **PASS** when 0. A file without the record (from before #PR) keeps the old rule of each row: a bad row fails. A file whose
+- **PASS** when 0. A file without the record (from before #288) keeps the old rule of each row: a bad row fails. A file whose
   `ownDrop` is not an object, or whose record has the wrong shape, also keeps the old rule, plus a warning (as #149 does).
 - The rule is about single rows. A whole section is never replaced: an `insider` that is not a list is left as it is and
   logged with "!!", so the gate fails (an empty list would make the 공시 tab show "no reports" as live data). An `issue` that is
@@ -2434,7 +2434,7 @@ and runs the same function on the file:
 | 임원 · 주요주주 역할 (`disc.json` `insiderRole`) | a `role` other than 임원, 주요주주, 임원·주요주주 or null; a row that is not an object | blanks `role` (the trade's numbers are right; the role is a title word) · drops a non-object row | yes for a non-object row (the old app reads fields of every row and throws on one that isn't an object: `src/disc.jsx` `x.s`, `src/corp.jsx` `x.t`; 2.0 reads its share count and amount); no for a bad role (no screen reads `role` yet). `insider` not a list still fails (left as it is, see above) |
 | 미국 일정 (`data.json` `usDates`) | an `ed` / `xd` that is not a real YYYY-MM-DD, or one on a stock that is not American | blanks that field only; the stock row stays (prices and dividends are right; dropping a stock would break other checks such as the v19.1i dividend proof lists) | no (event dates, not dates that label a number) |
 
-Other WARNs, unchanged: no `issue` section (a file from before #PR, e.g. the live site right after the merge), `issueOk` false
+Other WARNs, unchanged: no `issue` section (a file from before #288, e.g. the live site right after the merge), `issueOk` false
 (the list failed and last run's rows were kept), 0 rows, a row whose stock left today's list, a ratio (`p` or `p2`) above
 3,000 % (check the filing; STX's 1,855.66 % on 2026-10-14 is real), more than 10 % of rows without any number (normal on the
 first run after the merge), rights rows with a blank board date, insider rows without `role` or with "-" as the position, no US
@@ -2786,7 +2786,7 @@ has 10% of the sale proceeds withheld, and several Korean brokers restricted buy
 
 **To add a US stock** (one small PR):
 1. `EXTRA_US_ADDED` (or `EXTRA_US`), and `US_NOT_ETF` or `US_ETFS` (the run refuses to start if a ticker has no ETF decision).
-2. A foreign company (ADR or foreign ordinary share): nothing to add since #PR — the daily rule finds it (statement currency,
+2. A foreign company (ADR or foreign ordinary share): nothing to add since #288 — the daily rule finds it (statement currency,
    or headquarters outside the US for a company outside the S&P 500; see "Which companies count as foreign" below). Check its
    Yahoo `country` once. `US_FOREIGN` stays the 21 of #126 (a floor, and pinned by a test).
 3. The gate's own copy in `validate_data.py`: `US_ADDED_SET` (or `US_ETF_SET`). The tests check that the two files agree.
@@ -2845,10 +2845,10 @@ blanked number as "–" under its label with Jack's line "자료의 숫자가 �
 (card and sheet), the 가치 tab, 가치 자세히 and the 배당 tab. A number blanked because the statement currency was not
 confirmed gets the same line (the currency line needs a currency name). **On a day the check itself stops** (run log "!! 미국
 상장 외국 회사 검사가 멈췄어요"), the companies it had already finished keep their blanks and their line; every remaining
-foreign company that reports in dollars (since #PR the whole `usForeign.set` without `fcur`: 40 on 2026-11-14, the 21 included)
+foreign company that reports in dollars (since #288 the whole `usForeign.set` without `fcur`: 40 on 2026-11-14, the 21 included)
 has PER, PBR and 배당수익률 blanked unchecked, each marked `stopped`, and 2.0 shows "–" with Jack's line "오늘은 이 숫자를 확인하지
 못해서 비워 두었어요." (`co.fgnStopped`, Jack 2026-11-15) in the same places — no longer "자료가 없어요". The gate row warns that day
-(naming the companies; it never holds the publish). The next run checks again. A file from before #PR has no marks on such a day
+(naming the companies; it never holds the publish). The next run checks again. A file from before #288 has no marks on such a day
 (the gate reads it as before). The old app shows "–" for these, as for the currency case.
 
 **Recently split US companies (since #188, 2026-11-24; SNDK).** After its 8:1 split on 2026-11-20, Yahoo's trailing EPS for Sandisk
@@ -2904,7 +2904,7 @@ entry #176 chose, so a copy × split factor that agrees stays; Yahoo's fresh EPS
 blanked here. Rolling back: a revert PR; the old gate and app ignore `splCut` and `usSplitChk`, and the blanked number comes back with
 the next publish.
 
-**Which companies count as foreign (since #PR; Jack, 2026-11-14 Q5: "widen it").** The run finds them by a rule every day
+**Which companies count as foreign (since #288; Jack, 2026-11-14 Q5: "widen it").** The run finds them by a rule every day
 (`us_foreign_set` in `fetch_data.py`, never a hand list), among company shares (not ETFs or funds):
 1. statements not in dollars (`fcur`, #114): their PER, PBR and yield are already blank with the currency line; this check skips
    them, so they keep exactly #114's line and never get a second one;
@@ -2924,7 +2924,7 @@ AON, CB, EG, JCI, LYB, TEL, TT: Yahoo's dividend records miss a payment) plus AP
 ("S&P 500 회사라 외국 회사로 보지 않은 미국 밖 본사 N곳"). A company outside the S&P 500 whose country Yahoo did not give is not
 counted as foreign (as #114 does for an unknown currency): the log names it, `usForeign.unknown` records it, the gate row
 warns, and the next run asks Yahoo again. The run also re-reads, once, any cached entry of a company outside the S&P 500 that
-has no country yet (about 270 on the first run after #PR; the S&P 500 companies are not re-read).
+has no country yet (about 270 on the first run after #288; the S&P 500 companies are not re-read).
 
 **When the S&P 500 list can't be trusted.** The run trusts the S&P 500 list only when it overlaps today's priced US list by at
 least 400 tickers and has at most 550 (`US_SP500_MIN`, `US_SP500_MAX` in `validate_data.py`; 503 listed, 500 in our list on
@@ -2954,7 +2954,7 @@ Jack's 11-13 rule blanks a number when there is nothing to compare it with, and 
 blanks on 2026-11-15 (Q8): "회사 전체 숫자와 비교할 수 없어서 이 숫자는 비워 두었어요." (`co.fgnNoCmp`). The switch is
 `US_FGN_NOCMP` in `validate_data.py`, now `"own"`; the pipeline and the gate follow it, and the app follows the kind the pipeline
 wrote into the data:
-- `"own"` (now, since #PR, Jack 2026-11-15): blank, kind `nocompare-own`; the app shows `co.fgnNoCmp` for those numbers only (a
+- `"own"` (now, since #288, Jack 2026-11-15): blank, kind `nocompare-own`; the app shows `co.fgnNoCmp` for those numbers only (a
   plain "–" if that copy key were missing — a test asks for it whenever the switch is `"own"`). After any own → line flip, keep the
   copy key until a `"line"` run has published: until then the live file still carries `nocompare-own`;
 - `"line"` (= #126): blank, kind `nocompare`, the approved line "자료의 숫자가 회사 전체 재무제표와 맞지 않아서 비워 두었어요.";
@@ -2966,7 +2966,7 @@ Changing the switch is a safety-rule change: its own PR, with Jack's yes. The ga
 values, or (when publishing) a file written under a different switch than the gate's; the site check (`--live`) reads each file
 under its own switch.
 
-**Rolling back #PR** is a revert PR **plus a data run**: the gate before #PR does not know the `nocompare` kind or marks on
+**Rolling back #288** is a revert PR **plus a data run**: the gate before #288 does not know the `nocompare` kind or marks on
 companies outside the 21, so the reverted code's deploy check and site check fail on today's published file until a data run with
 the reverted pipeline republishes it (Actions → 시세 데이터 갱신 → Run workflow, following the DART rule).
 
@@ -2985,7 +2985,7 @@ without a currency on the stock, `country` with no country or the US, `floor` ou
 or with `fcur` is missing from `set`: all of these are our own bookkeeping, never the market. It warns (never holds the publish)
 for `unknown`, for basis `error`, for a day the S&P 500 list was not trusted, and if TSM, ASML, BABA, NVO or SHOP is listed but not
 in `set`. A file without `set` (before
-#PR) is read as before: the 21 only.
+#288) is read as before: the 21 only.
 
 BHP and Rio Tinto had no 업종 group until #266 (Yahoo's "Other Industrial Metals & Mining" was not in `data/industry_us.csv`;
 Jack, 2026-11-14: keep it that way). Jack's 12-16 answers (H, the 12-16 update's question H4 "map the 5 Yahoo industries 뱁새
@@ -3205,7 +3205,7 @@ their SEC filings (tagged figures of the annual report: 20-F, 40-F, 10-K; Enbrid
   by the year's change (TSMC's profit up 49%: PER 23.3 vs 34.7 on 2025's EPS).
 - Sony's own report shows Jack's case: EPS −54.70 JPY for the whole company, +172.51 from continuing operations; our PER stays blank.
 
-## US share-class tickers (주식 종류 티커, since #PR)
+## US share-class tickers (주식 종류 티커, since #288)
 
 Jack, 2026-11-15: "fix Brown-Forman B, then check every share-class ticker in the S&P 500 and NASDAQ sources (dots, missing
 separators, A/B classes) and add any others missing for the same reason."
@@ -3311,7 +3311,7 @@ list; see "When the S&P 500 list can't be read" above).
   - **Fails on a publish, warns on the site checks** (deploy, watchdog): a joined form mapped differently from the gate's own copy of
     the table (`US_CLASS_JOINED_SET`), or a record with a bad shape (including `spGone` without a `spTickers` list, or `spGone` names
     outside `spTickers`, which would switch the check above off). On the site checks these warn so that a later PR that adds a field
-    is not blocked by the older file that is still live; the publish gate still fails them. (These rows are new in #PR, so this is
+    is not blocked by the older file that is still live; the publish gate still fails them. (These rows are new in #288, so this is
     not a loosening.)
   - **Warns** when a source ticker could not be mapped (`unmapped`), when an S&P 500 ticker got no price at all (`noPx`: what a new
     dotted class looks like), when processing an S&P 500 ticker stopped on an error (`spErr`), or when the run left no ticker record.
@@ -3343,7 +3343,7 @@ and `US_CLASS_ADDED` (that removes a check), or move it to `EXTRA_US` and the ga
 (that changes the pinned list of 67 and its tests). Keep the `US_CLASS_JOINED` line either way: it is harmless when the S&P list no
 longer holds `BFB`.
 
-**Rolling back #PR**: a revert PR. The reverted gate ignores `usListSym`; the next data run drops BF-B again (users who saved it
+**Rolling back #288**: a revert PR. The reverted gate ignores `usListSym`; the next data run drops BF-B again (users who saved it
 see the existing "no longer in today's data" handling). No data run is needed for the site checks.
 
 ## US company sizes for 종목 순위 (미국 최소 크기, since #185)
@@ -4742,7 +4742,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     rights 권리락 of 2020-09-03, which leaves holders' counts alone, so it moved to the judged-no list) and 4 events nobody could judge
     (kept, the safe side: 003380 하림지주 2017-06-30 and 198940 한주라이트메탈 2023-01-19 are listings after years without trading whose
     earlier share counts changed, unknown how): 148 lines in 127 stocks (spin 66 · restructure 37 · reduce 17 · merge 8 · split 7 ·
-    bonus 9 · unclear 4). **Since 2026-12-23 (#PR): 149 lines in 128 stocks, bonus 11**, with 018620 우진비앤지 2016-12-28, a 주식배당 (0.05 per share, 주식배당결정 20161212900115, 536,272 new shares = 0.05 × (10,725,897 − 457 treasury) listed 2017-04-21, base 7,150 → 6,810) from #286's list of 주식배당 no list had: 12c's reader skips its 3-digit treasury count and reads the filing as 'tie'. The other 10 on that list (145270 케이탑리츠 2016 · 2017 · 2018 · 2019 · 2021, 900110 딥커머스 2016 · 2017, 900120 씨엑스아이 2016, 900140 엘브이엠씨홀딩스 2018, 900250 크리스탈신소재 2016) cannot be seed lines: KRX left the base at the previous close on their 배당락, so the loader's check below refuses the line and the whole file with it (`tests/test_kr_hold_odd.py` pins that); a kind for them would change that check (Jack decides). **Since 2026-12-15 (#259): 148 lines in 127 stocks, unclear 3 (156100 2020-05-06 cleared, above). Since 2026-12-14 (#258): 149 lines in 128 stocks, bonus 10**, with 090150 아이윈 2021-12-29, a 무상증자
+    bonus 9 · unclear 4). **Since 2026-12-23 (#288): 149 lines in 128 stocks, bonus 11**, with 018620 우진비앤지 2016-12-28, a 주식배당 (0.05 per share, 주식배당결정 20161212900115, 536,272 new shares = 0.05 × (10,725,897 − 457 treasury) listed 2017-04-21, base 7,150 → 6,810) from #286's list of 주식배당 no list had: 12c's reader skips its 3-digit treasury count and reads the filing as 'tie'. The other 10 on that list (145270 케이탑리츠 2016 · 2017 · 2018 · 2019 · 2021, 900110 딥커머스 2016 · 2017, 900120 씨엑스아이 2016, 900140 엘브이엠씨홀딩스 2018, 900250 크리스탈신소재 2016) cannot be seed lines: KRX left the base at the previous close on their 배당락, so the loader's check below refuses the line and the whole file with it (`tests/test_kr_hold_odd.py` pins that); a kind for them would change that check (Jack decides). **Since 2026-12-15 (#259): 148 lines in 127 stocks, unclear 3 (156100 2020-05-06 cleared, above). Since 2026-12-14 (#258): 149 lines in 128 stocks, bonus 10**, with 090150 아이윈 2021-12-29, a 무상증자
     (1 new share per share, 주요사항보고서(무상증자결정) 20211217000406, 16,677,159 new shares listed 2022-01-20) and a 주식배당 (0.1 per
     share, 주식배당결정 20211206900457, corrected 20211224900781, 1,667,715 new shares listed 2022-04-26) with the same 권리락/배당락
     day (KRX notice 권배락(무상증자 및 배당) 20211228900755): the base 10,200 → 4,960 is the two together (10,200 × 17,358,393 ÷
