@@ -5522,6 +5522,11 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     portfolio's own records, or one history entry) holds n = floor(S × x) more whole shares, S = the shares its records held before D
     (every record dated before D; on D's share basis; earlier 주식배당's new shares included), the way a brokerage account credits them:
     the part below one share is paid in cash and is not counted (`sdiv.js` sdivAdds, an event of kind 3 first on day D in `held.js`).
+    **With a typed share count (#244, 지금 가진 주식 수를 알려 주세요; Jack's answer 9 of 12-23):** the in-memory row also carries the
+    receipt's listing day `dl` (never stored). A 주식배당 the app had read when the count was typed (the entry's `sd` dates) adds its
+    whole shares at the typed ratio, which is solved with it. One published after typing is inside the typed count when its new shares
+    were listed on or before the typed day (not stored), adds its whole shares when listed after, and with no `dl` leaves the holding
+    out again with its line and the question (`sdiv.js` typedSdiv, `held.js` decide, `spheld.js` spHeldDays).
     A purchase on or after D gets nothing; a sale on or after D is on the new count; nothing is rescaled. The new shares cost nothing
     (`lots.js` ledger: a lot with no money), so 원금 (the money put in) stays and the 평균 단가 falls to 원금 ÷ (shares bought + new
     shares), as for a 무상증자 (whose records are read × r: the same money over more shares); 내 수익 does not count the cash paid for
