@@ -3673,34 +3673,42 @@ published before #203); after the first publish with #203 the file has none, so 
 
 Jack, 2026-12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8." A US company's
 ROE (net income ÷ equity) and PBR (price ÷ book value per share) mean nothing when its common equity is below zero, yet on the 12-22 publish six
-such companies showed a ROE (COKE 90.0, DVA 96.8, FDXF 69.1, HALO 216.4, IT 365.8, LVS 207.1) and one a PBR (HPQ 53.59), ranked on 수익성 and
-가치 with them. **Pipeline:** `fetch_data.us_neg_eq_step`, at the very end of `main`, right after `us_size_step` (which attaches `qeq`, Yahoo's
+such companies showed a ROE (COKE 90.0, DVA 96.8, FDXF 69.1, HALO 216.4, IT 365.8, LVS 207.1), ranked on 수익성 with it. **Pipeline:** `fetch_data.us_neg_eq_step`, at the very end of `main`, right after `us_size_step` (which attaches `qeq`, Yahoo's
 latest-quarter common stock equity) and before data.json is written again: `us_neg_eq_blank` removes `roe`, `pbr` and the `pbrZero` mark from
-every US company share (`cls` "us", not a fund: `validate_data.us_neg_eq_of`, shared with the gate) whose `qeq` is a finite number below 0;
-`qeq`, `yNo` and every other field stay. When it blanked anything it removes every US factor score and runs `add_percentiles(us)` again (that
+every US company share (`cls` "us", not a fund: `validate_data.us_neg_eq_of`, shared with the gate) whose `qeq` is a finite number below 0
+and whose Yahoo PBR is not above 0; `qeq`, `yNo` and every other field stay. **A PBR above 0 keeps the row out** (`us_neg_eq_pbr_kept`, #289
+review B1): Yahoo's quarterly `qeq` can be a quarter old, and a positive PBR means Yahoo's newer book is positive. HPQ on 12-22: `qeq` −92M at
+2026-07-31 (`qeqD`), its 10-K +527M at 2026-10-31, PBR 53.59 matching the newer book; it keeps its PBR, its 가치 score and gets no line. Such
+rows are named in the log, the record (`kept`) and the gate row. DELL and LOW (no Yahoo PBR, still below zero in the later quarter) stay in. When it blanked anything it removes every US factor score and runs `add_percentiles(us)` again (that
 function sets scores but never removes one whose input went blank), then logs the factor-pool line again with "— 자본이 0 밑인 회사의 ROE · PBR
-을 비운 뒤 다시 매김". Log line `· 미국 자기자본 마이너스 (최근 분기 qeq < 0 · 자본이 있는 회사 N곳 중 n곳): ROE 비움 k (tickers) · PBR 비움 k
-(tickers) · 이미 비어 있던 ROE x · PBR y — 앱은 qeq 로 까닭 줄을 보여요`; record data.json `usNegEq` = {"v": 1, "n": companies below 0, "roe": […],
-"pbr": […], "pbr0": […]} (tickers blanked this run). On the 12-22 data (simulated): 46 of 729 companies below 0, ROE blanked on the six, PBR on
-HPQ, 40 ROE and 45 PBR already blank; 퀄리티 (`qz`) changed on 288 companies (the six lose theirs, 282 move by at most 1 point), 가치 (`vz`)
-on 54 (HPQ loses its 1, 53 move by 1); 규모 · 추세 · 저변동 did not move; the gate's factor re-rank found 0 differences. If the step itself
-stops, the run logs `!! 미국 자기자본 마이너스 회사의 ROE · PBR 을 비우다가 멈췄어요 (…) — 그대로 써요` and publishes the file as it was (no record).
+을 비운 뒤 다시 매김". Log line `· 미국 자기자본 마이너스 (최근 분기 qeq < 0 · 자본이 있는 회사 N곳 중 n곳 · PBR 이 0 보다 커서 뺀 회사 m (tickers)): ROE 비움 k
+(tickers) · PBR 비움 k (tickers) · 이미 비어 있던 ROE x · PBR y — 앱은 qeq 로 까닭 줄을 보여요`; record data.json `usNegEq` = {"v": 1, "n":
+companies below 0, "roe": […], "pbr": […], "pbr0": […], "kept": […]} (tickers blanked this run; `kept`: below 0 by `qeq` but a PBR above 0). On
+the 12-22 data (simulated on the published file): 45 of 729 companies below 0, 1 kept out (HPQ), ROE blanked on the six, PBR on none, 39 ROE
+and 45 PBR already blank; 퀄리티 (`qz`) changed on 288 companies (the six lose theirs, 282 move by at most 1 point); 가치 · 규모 · 추세 ·
+저변동 did not move; the gate's factor re-rank found 0 differences. If the step itself stops (#289 review N1), it puts `roe`, `pbr`,
+`pbrZero` and every factor score back to their first values on every US row, logs `!! 미국 자기자본 마이너스 단계가 멈춰서 (…) 미국 행 N개의
+ROE · PBR · 팩터 점수를 처음 값으로 되돌렸어요`, and `main` logs `!! 미국 자기자본 마이너스 회사의 ROE · PBR 을 비우다가 멈췄어요 (…) — 바꾼
+칸을 되돌리고 그대로 써요` and writes the file with those rows as they came from the US size step (no `usNegEq` record; the gate row warns).
 If `us_size_step` stopped, no row has `qeq`, so nothing is blanked (the `usSize` gate row already says so). **Gate row**
 `미국 자본이 0 밑인 회사에 ROE · PBR 없음 (data.json · 경고만)` (`check_us_neg_eq`, every mode): PASS `없음 (자본(qeq)이 있는 미국 회사 N곳 중 0 밑
-n곳 · 이번 실행: …)`; WARN naming each cell left (`COKE.roe`, `HPQ.pbr`), a malformed `usNegEq`, or a check that stopped. It never fails:
-Jack approved no stricter gate. Until the first publish after the merge, checks of the file already on the site warn (7 cells, "기록 없음");
+n곳 · 야후 PBR 이 0 보다 커서 뺀 곳 m (tickers) · 이번 실행: …)`; WARN naming each cell left (`COKE.roe`), a malformed `usNegEq`, or a check
+that stopped. It never fails: Jack approved no stricter gate. Until the first publish after the merge, checks of the file already on the site
+warn (6 cells, "기록 없음");
 that is expected. Rows without `qeq` cannot be checked. There is no US ROE or PBR coverage row, so no coverage row moves. **Apps (2.0):**
-where both are blank and `qeq` is below 0 (`src/v2/company.js` `usNegEqOf` "both": not for a PBR the page explains another way: statements
+where both are blank and `qeq` is below 0 (`src/v2/company.js` `usNegEqOf` "both": not where a PBR is in the data, as HPQ's; not for a PBR the
+page explains another way: statements
 not in dollars, rounding to 0.00, a foreign company's figures; not for a fund or a Korean company), the 12-16 line `co.tiles.roePbrNeg`
 「주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.」 once per place: 요약's 가치 tile (it also counts as explaining the 수익성 row of
 내 기준과 맞는 정도), the 가치 tab, the US 실적 tab in ROE's place, 가치 자세히's ratios card, 포트폴리오 만들기's 후보 receipt and 두 종목 비교's
 PBR cell; never together with `co.tiles.pbrNeg`, which stays where only the PBR is blank (a file published before this change). A held US
 stock's ROE rule in 매일 점검 shows Jack's question-8 line `daily.negEqRoe` 「자기자본이 마이너스라 ROE를 계산하지 못했어요. 확인이 필요해요.」
 (`rules.js` evalRoe `negEq`) instead of 「ROE 자료를 받지 못해 확인이 필요해요」, which stays where the ROE did not arrive and `qeq` is not
-below 0. On the 12-22 file the 2.0 line shows on 39 pages at once (ROE and PBR already blank: AAL, ABBV, AZO …); after the first publish with
-the change, on 46. 종목 순위 has no place for a line: the companies leave 가치 (HPQ) and were already out of 수익성 (the US minimum size, `qeq` ×
-rate ≥ 100억, keeps out every company below 0). **Known limits:** the old app (`baepsae.html`) shows "–" for ROE and in "PER / PBR" with no
-line (no approved line there); 부채비율 (차입금 비율) is unchanged (HPQ 1975.9, DVA 1189.6 on 12-22; no line approved). Rolling back: a plain
+below 0, and where a PBR above 0 is in the data (HPQ). On the 12-22 file the 2.0 line shows on 39 pages at once (ROE and PBR already blank: AAL, ABBV, AZO …); after the first publish with
+the change, on 45. 종목 순위 has no place for a line: no company leaves 가치 on 12-22, and every company below 0 was already out of 수익성 (the
+US minimum size, `qeq` × rate ≥ 100억, keeps them out). **Known limits:** the old app (`baepsae.html`) shows "–" for ROE and in "PER / PBR" with no
+line (no approved line there); 부채비율 (차입금 비율) is unchanged (HPQ 1975.9, DVA 1189.6 on 12-22; no line approved); the Korean case of
+Jack's rule (Q14) is still open: Korean ROE and PBR are not touched here. Rolling back: a plain
 revert PR; the next publish then carries the ROE and PBR again.
 
 ## DART: asking again after a filing deadline (마감 뒤 매일 다시 묻기, since #180)

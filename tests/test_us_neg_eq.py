@@ -3,16 +3,19 @@
 
 Jack, 12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8."
 On the 12-22 publish six US companies whose latest-quarter common equity (data.json qeq) is below 0 showed a ROE (COKE 90.0, DVA 96.8,
-FDXF 69.1, HALO 216.4, IT 365.8, LVS 207.1) and one a PBR (HPQ 53.59). Now:
-- the daily run blanks roe and pbr (and a pbrZero mark) on a US company share whose qeq is a finite number below 0, at the end of the
-  run right after the US size step (which attaches qeq), logs the count and the tickers, writes data.json usNegEq and, when it blanked
-  anything, ranks the US factor scores again (no stale 퀄리티 or 가치 score is left on a blanked row); qeq stays;
+FDXF 69.1, HALO 216.4, IT 365.8, LVS 207.1). Now:
+- the daily run blanks roe and pbr (and a pbrZero mark) on a US company share whose qeq is a finite number below 0 and whose Yahoo PBR
+  is not above 0, at the end of the run right after the US size step (which attaches qeq), logs the count and the tickers, writes
+  data.json usNegEq and, when it blanked anything, ranks the US factor scores again (no stale 퀄리티 or 가치 score is left on a blanked
+  row); qeq stays. A row whose PBR is above 0 is left alone and named (record kept, log, gate row): Yahoo's quarterly qeq can be a
+  quarter old (#289 review B1: HPQ's qeq −92M at 2026-07-31, its 10-K +527M at 2026-10-31, and its PBR 53.59 matches the newer book).
+  If the step stops partway, it puts every field it may change back and re-raises (#289 review N1);
 - the gate has one warning-only row for any ROE or PBR left on such a row (never fails the publish);
 - the 2.0 app shows the 12-16 line 「주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.」 where both are blank (요약 가치 tile,
   실적 tab, 가치 tab, 가치 자세히, 후보 고르기's receipt, 비교's PBR cell), once per place and never with pbrNeg; pbrNeg
   「순자산이 마이너스라 PBR을 계산하지 않았어요.」 stays where only the PBR is blank (a file from before this run); the daily check's ROE
   rule shows Jack's question-8 line 「자기자본이 마이너스라 ROE를 계산하지 못했어요. 확인이 필요해요.」 instead of 「ROE 자료를 받지 못해 …」
-  only where qeq is below 0.
+  only where qeq is below 0 and there is no PBR above 0; a Korean page never shows the 12-16 line (#289 review S2).
 Fixture data only (no stock or day of real data is needed: the scenes pick a US company by rule).
 """
 import copy
@@ -52,7 +55,7 @@ def co(t, qeq, **kw):
 # ── 1. the pipeline: us_neg_eq_blank ─────────────────────────────────────────────────────────
 def test_blank_clears_roe_pbr_and_the_pbr0_mark_only_on_us_companies_below_zero():
     rows = [co("NEG", -5e8, roe=90.0, pbr=None, yNo=None, qrev=1e9),
-            co("NEGP", -1.0, pbr=53.59),
+            co("NEGP", -1.0, pbr=0.0),                                         # a PBR not above 0 is blanked (not in real data: 0 < P/B < 100)
             co("NEG0", -2e8, pbr=None, pbrZero=True, roe=12.0),
             co("BARE", -3e8, yNo=["roe"]),                                     # Yahoo sent nothing: already blank, not counted as blanked
             co("ZERO", 0, roe=10.0, pbr=2.0), co("POS", 5e8, roe=10.0, pbr=2.0), co("NONE", None, roe=10.0, pbr=2.0),
@@ -60,11 +63,13 @@ def test_blank_clears_roe_pbr_and_the_pbr0_mark_only_on_us_companies_below_zero(
             co("BOOL", True, roe=10.0), co("STR", "-5", roe=10.0, pbr=2.0),
             {"t": "SPY", "cls": "us", "etf": True, "qeq": -1.0, "roe": 10.0, "pbr": 2.0},      # a fund: never
             {"t": "379800", "cls": "us", "fund": True, "qeq": -1.0, "roe": 10.0},
-            {"t": "005930", "cls": "kr", "etf": False, "qeq": -1.0, "roe": 10.0, "pbr": 1.4}]   # Korean: never
+            {"t": "005930", "cls": "kr", "etf": False, "qeq": -1.0, "roe": 10.0, "pbr": 1.4},   # Korean: never
+            co("HPQ", -9.2e7, pbr=53.59, vz=1, debt=1975.9),                    # #289 B1: a PBR above 0, qeq a quarter old: left alone
+            co("HPQR", -1.0, pbr=2.5, roe=30.0, pbrZero=None)]                  # ROE too: left alone (both stay)
     del rows[7]["qeq"]
     keep = copy.deepcopy(rows)
     rec = F.us_neg_eq_blank(rows)
-    assert rec == {"v": 1, "n": 4, "roe": ["NEG", "NEG0"], "pbr": ["NEGP"], "pbr0": ["NEG0"]}
+    assert rec == {"v": 1, "n": 4, "roe": ["NEG", "NEG0"], "pbr": ["NEGP"], "pbr0": ["NEG0"], "kept": ["HPQ", "HPQR"]}
     assert rows[0] == {"t": "NEG", "cls": "us", "etf": False, "qeq": -5e8, "pbr": None, "yNo": None, "qrev": 1e9}   # qeq and the rest stay
     assert rows[1] == {"t": "NEGP", "cls": "us", "etf": False, "qeq": -1.0}
     assert rows[2] == {"t": "NEG0", "cls": "us", "etf": False, "qeq": -2e8, "pbr": None}
@@ -74,8 +79,27 @@ def test_blank_clears_roe_pbr_and_the_pbr0_mark_only_on_us_companies_below_zero(
             assert math.isnan(rows[i]["qeq"]) and {k: v for k, v in rows[i].items() if k != "qeq"} == {k: v for k, v in keep[i].items() if k != "qeq"}
         else:
             assert rows[i] == keep[i], (i, rows[i])
-    assert F.us_neg_eq_blank(rows) == {"v": 1, "n": 4, "roe": [], "pbr": [], "pbr0": []}   # a second pass finds nothing left
-    assert F.us_neg_eq_blank([]) == {"v": 1, "n": 0, "roe": [], "pbr": [], "pbr0": []}
+    assert F.us_neg_eq_blank(rows) == {"v": 1, "n": 4, "roe": [], "pbr": [], "pbr0": [], "kept": ["HPQ", "HPQR"]}   # a second pass: nothing left
+    assert F.us_neg_eq_blank([]) == {"v": 1, "n": 0, "roe": [], "pbr": [], "pbr0": [], "kept": []}
+
+
+def test_a_negative_equity_row_with_a_pbr_above_zero_is_skipped_by_the_pipeline_and_the_gate():
+    """#289 review B1 (HPQ on 12-22): qeq −92M at 2026-07-31 is a quarter old; its 10-K shows +527M at 2026-10-31 and Yahoo's PBR 53.59
+    matches that newer book. The row is not 'below zero' for the pipeline or the gate; it keeps its PBR, 가치 score and ROE, and is named."""
+    hpq = co("HPQ", -9.2e7, pbr=53.59, vz=1, qz=None, debt=1975.9, qeqD="2026-07-31")
+    dell = co("DELL", -4.56e8, pbr=None, roe=None, yNo=["roe"], qeqD="2026-07-31")      # still below zero: in
+    for s in (hpq, dell):
+        assert V.us_neg_eq_qeq(s)
+    assert V.us_neg_eq_pbr_kept(hpq) and not V.us_neg_eq_of(hpq)
+    assert not V.us_neg_eq_pbr_kept(dell) and V.us_neg_eq_of(dell)
+    for p in (None, 0, 0.0, -1.0, float("nan"), float("inf"), "x", True):                 # only a finite PBR above 0 keeps the row out
+        assert V.us_neg_eq_of(co("X", -1.0, pbr=p)), p
+    rows = [copy.deepcopy(hpq), copy.deepcopy(dell)]
+    rec = F.us_neg_eq_blank(rows)
+    assert rec == {"v": 1, "n": 1, "roe": [], "pbr": [], "pbr0": [], "kept": ["HPQ"]} and rows[0] == hpq
+    assert V.us_neg_eq_left({"stocks": [hpq, dell]}) == [] and V.us_neg_eq_kept({"stocks": [hpq, dell]}) == ["HPQ"]
+    line = F.us_neg_eq_line(rec, rows)
+    assert "자본이 있는 회사 2곳 중 1곳 · PBR 이 0 보다 커서 뺀 회사 1 (HPQ)): " in line, line
 
 
 def test_the_gate_and_the_pipeline_share_one_definition():
@@ -84,14 +108,15 @@ def test_the_gate_and_the_pipeline_share_one_definition():
 
 
 def test_the_log_line_counts_and_names_every_blanked_company_even_at_zero():
-    rows = [co("COKE", -1.0, roe=90.0), co("DVA", -1.0, roe=96.8), co("HPQ", -1.0, pbr=53.59), co("BARE", -1.0), co("OK", 5.0, roe=1.0),
-            co("NOQ", None, roe=1.0)]
+    rows = [co("COKE", -1.0, roe=90.0), co("DVA", -1.0, roe=96.8), co("Z0", -1.0, pbr=0.0), co("BARE", -1.0), co("OK", 5.0, roe=1.0),
+            co("NOQ", None, roe=1.0), co("HPQ", -1.0, pbr=53.59)]
     rec = F.us_neg_eq_blank(rows)
     line = F.us_neg_eq_line(rec, rows)
-    assert line == ("· 미국 자기자본 마이너스 (최근 분기 qeq < 0 · 자본이 있는 회사 5곳 중 4곳): ROE 비움 2 (COKE, DVA) · PBR 비움 1 (HPQ)"
-                    " · 이미 비어 있던 ROE 2 · PBR 3 — 앱은 qeq 로 까닭 줄을 보여요"), line
+    assert line == ("· 미국 자기자본 마이너스 (최근 분기 qeq < 0 · 자본이 있는 회사 6곳 중 4곳 · PBR 이 0 보다 커서 뺀 회사 1 (HPQ)): ROE 비움 2 "
+                    "(COKE, DVA) · PBR 비움 1 (Z0) · 이미 비어 있던 ROE 2 · PBR 3 — 앱은 qeq 로 까닭 줄을 보여요"), line
     z = F.us_neg_eq_line(F.us_neg_eq_blank([]), [])
-    assert z.startswith("· 미국 자기자본 마이너스 (최근 분기 qeq < 0 · 자본이 있는 회사 0곳 중 0곳): ROE 비움 0 · PBR 비움 0 · "), z
+    assert z.startswith("· 미국 자기자본 마이너스 (최근 분기 qeq < 0 · 자본이 있는 회사 0곳 중 0곳 · PBR 이 0 보다 커서 뺀 회사 0): ROE 비움 0 · "
+                        "PBR 비움 0 · "), z
     r0 = [co("Z", -1.0, pbrZero=True)]
     assert " · PBR 0 표시 비움 1 (Z) · " in F.us_neg_eq_line(F.us_neg_eq_blank(r0), r0)
 
@@ -106,22 +131,51 @@ def us_1124():
 def test_the_step_ranks_the_us_scores_again_and_leaves_no_stale_score(monkeypatch):
     monkeypatch.setattr(F, "log", lambda *a, **k: None)
     us = us_1124()
-    F.add_percentiles(us)
     cos = sorted((s for s in us if not s.get("etf") and s.get("roe") is not None and s.get("pbr") is not None), key=lambda s: s["t"])
-    a, b = cos[0], cos[1]
-    a["qeq"], b["qeq"] = -5e8, -1.0
-    b.pop("roe")                                                                # b: ROE already blank, PBR left
+    a, b, c = cos[0], cos[1], cos[2]
+    a.pop("pbr")                                                                # a: Yahoo sends no PBR for it (as for the six on 12-22)
+    F.add_percentiles(us)
+    a["qeq"], b["qeq"], c["qeq"] = -5e8, -1.0, -2.0
+    b.pop("roe")                                                                # b: ROE already blank, a PBR above 0 (HPQ's shape): left alone
     for s in us:
         s.setdefault("qeq", 1e9)
     before = {s["t"]: {k: s.get(k) for k in F.FACTOR_KEYS} for s in us}
+    bk, ck = copy.deepcopy(b), {k: c[k] for k in ("roe", "pbr")}
     rec = F.us_neg_eq_step(us)
-    assert rec["roe"] == [a["t"]] and rec["pbr"] == sorted([a["t"], b["t"]]) and rec["n"] == 2
+    assert rec["roe"] == [a["t"]] and rec["pbr"] == [] and rec["n"] == 1 and rec["kept"] == sorted([b["t"], c["t"]])
     assert "roe" not in a and "pbr" not in a and "qz" not in a and "vz" not in a and a["qeq"] == -5e8
-    assert "pbr" not in b and "vz" not in b
+    assert {k: v for k, v in b.items() if k != "qz"} == {k: v for k, v in bk.items() if k != "qz"} and "vz" in b   # PBR and 가치 kept
+    assert {k: c[k] for k in ("roe", "pbr")} == ck and "qz" in c and "vz" in c
     assert V.factor_score_diffs({"stocks": us}) == []                           # the gate's own re-rank agrees with every score
-    moved = sum(1 for s in us for k in ("qz", "vz") if s.get(k) != before[s["t"]][k])
-    assert moved >= 3                                                           # the blanked ones and some neighbours
-    assert all(s.get(k) == before[s["t"]][k] for s in us for k in ("pz", "mz", "lz", "dz"))   # other scores do not move
+    assert sum(1 for s in us if s.get("qz") != before[s["t"]]["qz"]) >= 1      # a's 퀄리티 is gone (and neighbours may move)
+    assert all(s.get(k) == before[s["t"]][k] for s in us for k in ("pz", "vz", "mz", "lz", "dz"))   # no PBR blanked: 가치 does not move
+
+
+def test_a_step_that_stops_puts_every_row_back_and_says_so(monkeypatch):
+    """#289 review N1: a stop partway (here in the re-rank, after the rows were blanked and their scores removed) must not publish half-done
+    rows: every field the step may change goes back to its first value, one '!!' line, and the error goes up to main (which writes no record)."""
+    lines = []
+    monkeypatch.setattr(F, "log", lambda m, *a, **k: lines.append(m))
+    us = us_1124()
+    F.add_percentiles(us)
+    for s in us:
+        s["qeq"] = 1e9
+    t = sorted(s["t"] for s in us if not s.get("etf") and s.get("roe") is not None)[0]
+    row = next(s for s in us if s["t"] == t)
+    row["qeq"], row["pbrZero"] = -1.0, True
+    row.pop("pbr", None)
+    first = copy.deepcopy(us)
+
+    def boom(rows):
+        raise RuntimeError("add_percentiles stopped")
+    monkeypatch.setattr(F, "add_percentiles", boom)
+    with pytest.raises(RuntimeError):
+        F.us_neg_eq_step(us)
+    assert us == first                                                          # ROE, pbrZero and every factor score are back
+    assert lines[-1].startswith("  !! 미국 자기자본 마이너스 단계가 멈춰서 (RuntimeError) 미국 행 ") and "처음 값으로 되돌렸어요" in lines[-1]
+    src = read("fetch_data.py")
+    i = src.index('payload[US_NEG_EQ_REC] = ph.run("미국 자기자본 마이너스", us_neg_eq_step, us)')
+    assert "바꾼 칸을 되돌리고 그대로 써요" in src[i:i + 600]
 
 
 def test_the_step_changes_no_score_when_nothing_is_blanked(monkeypatch):
@@ -133,7 +187,7 @@ def test_the_step_changes_no_score_when_nothing_is_blanked(monkeypatch):
         s["qeq"] = 1e9
     us[0]["qz"] = -7                                                            # a marker: a re-rank would change it
     rec = F.us_neg_eq_step(us)
-    assert rec == {"v": 1, "n": 0, "roe": [], "pbr": [], "pbr0": []} and us[0]["qz"] == -7
+    assert rec == {"v": 1, "n": 0, "roe": [], "pbr": [], "pbr0": [], "kept": []} and us[0]["qz"] == -7
     assert len(lines) == 1 and lines[0].startswith("· 미국 자기자본 마이너스")
 
 
@@ -161,7 +215,7 @@ def test_the_record_reaches_data_json_as_plain_numbers_and_text():
         F.write_json(p, {"stocks": rows, "usNegEq": rec})
         with open(p, encoding="utf-8") as f:
             got = json.load(f)
-    assert got["usNegEq"] == {"v": 1, "n": 1, "roe": ["COKE"], "pbr": [], "pbr0": []}
+    assert got["usNegEq"] == {"v": 1, "n": 1, "roe": ["COKE"], "pbr": [], "pbr0": [], "kept": []}
     assert got["stocks"][0] == {"t": "COKE", "cls": "us", "etf": False, "qeq": -1.5e8, "pbr": None}
 
 
@@ -175,19 +229,21 @@ def gate(data):
 
 
 def test_the_gate_row_warns_for_what_is_left_and_never_fails():
-    ok = {"stocks": [co("COKE", -1.0), co("AAPL", 1e9, roe=150.0, pbr=46.0), co("NOQ", None, roe=1.0)],
-          "usNegEq": {"v": 1, "n": 1, "roe": ["COKE"], "pbr": [], "pbr0": []}}
+    ok = {"stocks": [co("COKE", -1.0), co("AAPL", 1e9, roe=150.0, pbr=46.0), co("NOQ", None, roe=1.0), co("HPQ", -1.0, pbr=53.59)],
+          "usNegEq": {"v": 1, "n": 1, "roe": ["COKE"], "pbr": [], "pbr0": [], "kept": ["HPQ"]}}
     st, val = gate(ok)
-    assert st == "PASS" and val.startswith("없음 (자본(qeq)이 있는 미국 회사 2곳 중 0 밑 1곳 · 이번 실행: 자본이 0 밑인 회사 1곳 · ROE 비움 1 (COKE)"), val
-    left = {"stocks": [co("COKE", -1.0, roe=90.0), co("HPQ", -1.0, pbr=53.59), co("SPY", -1.0, roe=1.0, etf=True),
+    assert st == "PASS" and val.startswith("없음 (자본(qeq)이 있는 미국 회사 3곳 중 0 밑 1곳 · 야후 PBR 이 0 보다 커서 뺀 곳 1 (HPQ) · 이번 실행: "
+                                           "자본이 0 밑인 회사 1곳 · ROE 비움 1 (COKE) · PBR 비움 0 · PBR 이 0 보다 커서 뺀 회사 1 (HPQ)"), val
+    left = {"stocks": [co("COKE", -1.0, roe=90.0), co("HPQ", -1.0, pbr=53.59), co("Z0", -1.0, pbr=0.0), co("SPY", -1.0, roe=1.0, etf=True),
                        {"t": "005930", "cls": "kr", "qeq": -1.0, "roe": 9.0}]}
     st, val = gate(left)
-    assert st == "WARN" and val.startswith("남은 칸 2 (2곳 · ") and val.endswith(": COKE.roe, HPQ.pbr"), val
-    assert "기록 없음" in val
+    assert st == "WARN" and val.startswith("남은 칸 2 (2곳 · ") and val.endswith(": COKE.roe, Z0.pbr"), val      # HPQ (PBR above 0): not left
+    assert "기록 없음" in val and "야후 PBR 이 0 보다 커서 뺀 곳 1 (HPQ)" in val
     st, val = gate({"stocks": [co("A", 1.0)]})                                  # a file from before usNegEq: no record, nothing left
     assert st == "PASS" and "기록 없음" in val
-    st, val = gate({"stocks": [co("A", -1.0)], "usNegEq": {"v": 1, "n": "1", "roe": [], "pbr": [], "pbr0": []}})
-    assert st == "WARN" and "기록 모양이 잘못됨" in val
+    for rec in ({"v": 1, "n": "1", "roe": [], "pbr": [], "pbr0": [], "kept": []}, {"v": 1, "n": 1, "roe": [], "pbr": [], "pbr0": []}):
+        st, val = gate({"stocks": [co("A", -1.0)], "usNegEq": rec})
+        assert st == "WARN" and "기록 모양이 잘못됨" in val, rec
     for bad in ({}, {"stocks": None}, None, {"stocks": "x"}):
         st, val = gate(bad)
         assert st == "WARN" and val.startswith("검사가 멈췄어요"), (bad, val)
@@ -262,6 +318,8 @@ HARNESS = (
     # a file from before this run: PBR blank (Yahoo sends none), ROE still there
     "const OLD = (s) => { s.qeq = -5e8; s.pbr = null; s.bps = null; delete s.vz; };\n"
     "const S = (L) => L.byT.get(U);\n"
+    # #289 review B1 (HPQ's shape on 12-22): qeq a quarter old and below zero, Yahoo's PBR above 0 (its newer book is positive), no ROE
+    "const KEPT = (s) => { s.qeq = -9.2e7; s.roe = null; };\n"
 )
 
 
@@ -292,9 +350,9 @@ def test_which_case_reads_from_the_data():
         noQ: f((s) => { NEG(s); delete s.qeq; }), pbrLeft: f((s) => { NEG(s); s.pbr = 2.0; }),
         pbr0: f((s) => { NEG(s); s.pbrZero = true; }), fcur: f((s) => { NEG(s); s.fcur = 'JPY'; s.per = null; s.dy = null; }),
         fgn: f((s) => { NEG(s); s.fgnCut = { pbr: 'nocompare' }; }), etf: f((s) => { NEG(s); s.etf = true; }),
-        kr: K.usNegEqOf({ ...S(scene(NEG)), cls: 'kr' }), none: K.usNegEqOf(null) };""")
-    assert got["neg"] == "both" and got["old"] == "pbr"
-    for k in ("plain", "zero", "pos", "noQ", "pbrLeft", "pbr0", "fcur", "fgn", "etf", "kr", "none"):
+        kr: K.usNegEqOf({ ...S(scene(NEG)), cls: 'kr' }), none: K.usNegEqOf(null), kept: f(KEPT), keptPbr: S(scene(KEPT)).pbr > 0 };""")
+    assert got["neg"] == "both" and got["old"] == "pbr" and got["keptPbr"] is True
+    for k in ("plain", "zero", "pos", "noQ", "pbrLeft", "pbr0", "fcur", "fgn", "etf", "kr", "none", "kept"):
         assert got[k] is None, (k, got[k])
 
 
@@ -308,7 +366,7 @@ def test_the_company_page_says_it_once_in_each_place_and_never_with_pbr_neg():
           value: [ui(T.value, 'co-roe-pbr-neg'), ui(T.value, 'co-pbr-neg'), ...per(T.value)],
           more: [ui(T.more, 'co-value-more-negeq'), ui(T.more, 'co-ratios'), ...per(T.more)], div: per(T.div) }; };
       out = { neg: one(NEG), old: one(OLD), plain: one(() => {}), pos: one((s) => { NEG(s); s.qeq = 5e8; }),
-        yno: one((s) => { NEG(s); s.yNo = ['roe']; }) };""")
+        yno: one((s) => { NEG(s); s.yNo = ['roe']; }), kept: one(KEPT) };""")
     n = got["neg"]
     assert n["summary"] == [1, 0, 1, 0], n                                      # the 가치 tile, once
     assert n["earn"] == [1, 1, 0, 0], n                                         # in ROE's place, never "받지 못해"
@@ -323,6 +381,9 @@ def test_the_company_page_says_it_once_in_each_place_and_never_with_pbr_neg():
         assert g["summary"][:4] == [0, 0, 0, 0] and g["earn"][:3] == [0, 0, 0] and g["value"][:4] == [0, 0, 0, 0], (k, g)
         assert g["more"][0] == 0 and g["more"][2:] == [0, 0], (k, g)
     assert got["yno"]["earn"] == [1, 1, 0, 0], got["yno"]                       # Yahoo sent nothing too: still the equity line only
+    k = got["kept"]                                                             # #289 B1: a PBR above 0 (HPQ): neither line anywhere
+    assert k["summary"] == [0, 0, 0, 0] and k["value"] == [0, 0, 0, 0] and k["earn"][:3] == [0, 0, 0], k
+    assert k["more"][0] == 0 and k["more"][2:] == [0, 0] and k["div"] == [0, 0], k
 
 
 @node
@@ -342,10 +403,11 @@ def test_the_pick_receipt_and_compare_cell_say_it_once():
       const h0 = (L) => h(PK.Receipts, { s: S(L), co: null, c: { total: null, scores: {} }, st: { points: {} }, load: L });
       const cmp = (g) => { const L = scene(g); const ctx = { stocks: L.data.stocks, points: null, names: null, load: L, groups: null, row: null };
         const c = CM.compareCells(S(L), null, ctx).pbr; return [c.text, c.note, c.data && c.data.neg || null]; };
-      out = { rec: { neg: rec(NEG), old: rec(OLD), plain: rec(() => {}), pos: rec((s) => { NEG(s); s.qeq = 5e8; }) },
-        cmp: { neg: cmp(NEG), old: cmp(OLD), plain: cmp(() => {}), pos: cmp((s) => { NEG(s); s.qeq = 5e8; }) }, na: C2.co.tiles.na };""")
+      out = { rec: { neg: rec(NEG), old: rec(OLD), plain: rec(() => {}), pos: rec((s) => { NEG(s); s.qeq = 5e8; }), kept: rec(KEPT) },
+        cmp: { neg: cmp(NEG), old: cmp(OLD), plain: cmp(() => {}), pos: cmp((s) => { NEG(s); s.qeq = 5e8; }), kept: cmp(KEPT) }, na: C2.co.tiles.na };""")
     assert got["rec"]["neg"] == [1, 1, 0], got
-    for k in ("old", "plain", "pos"):
+    assert got["cmp"]["kept"][0] != got["na"] and got["cmp"]["kept"][1:] == [None, None], got["cmp"]   # HPQ's shape: its PBR, no line
+    for k in ("old", "plain", "pos", "kept"):
         assert got["rec"][k] == [0, 0, 0], (k, got["rec"][k])
     na = got["na"]
     assert got["cmp"]["neg"] == [na, BOTH, "both"] and got["cmp"]["old"] == [na, PBR_NEG, "pbr"], got["cmp"]
@@ -365,15 +427,40 @@ def test_the_daily_check_says_jacks_line_only_where_the_equity_is_below_zero():
           views: x.reasons.map((r) => DY.reasonView(r, x, names)).filter(Boolean).map((v) => v.pieces.join(' ')),
           line: count(html, C2.daily.negEqRoe), missing: count(html, '받지 못해') }; };
       out = { neg: one(NEG), noRoe: one((s) => { s.roe = null; s.qeq = 5e8; }), noQ: one((s) => { s.roe = null; delete s.qeq; }),
-        ok: one((s) => { s.qeq = -5e8; s.roe = 12.0; }) };""")
+        ok: one((s) => { s.qeq = -5e8; s.roe = 12.0; }), kept: one(KEPT) };""")
     n = got["neg"]
     assert n["status"] == "check" and n["reasons"] == [["missing", "roeFloor", True]] and n["views"] == [Q8], n
     assert n["line"] >= 1 and n["missing"] == 0, n
-    for k in ("noRoe", "noQ"):                                                  # a ROE that did not arrive: the old line, as before
+    for k in ("noRoe", "noQ", "kept"):                                          # a ROE that did not arrive (HPQ: a PBR above 0): the old line
         g = got[k]
         assert g["reasons"] == [["missing", "roeFloor", False]] and g["line"] == 0 and g["missing"] >= 1, (k, g)
         assert len(g["views"]) == 1 and "받지 못해" in g["views"][0], (k, g)
     assert got["ok"]["reasons"] == [] or all(not r[2] for r in got["ok"]["reasons"]), got["ok"]   # a ROE in the data: checked as usual
+
+
+@node
+def test_a_korean_negative_equity_page_never_shows_the_us_line():
+    """#289 review S2: the Korean negative-equity scene of tests/test_say_why_g2.py (005930 with no PBR, the 사업보고서 equity below 0 and
+    the latest 자본잠식 check finding it below the capital) shows pbrNeg, as before, and the 12-16 line 0 times on 요약, 실적, 가치,
+    가치 자세히, the 후보 receipt and the 비교 cell; also with a US-style qeq below 0 and no ROE put on the Korean row."""
+    got = run("""
+      const noPbr = (s) => { s.pbr = null; s.bps = null; delete s.vz; };
+      const neg = (o) => { o.eq = -1200; o.fl = { ...(o.fl || {}), imp: 1 }; o.flRan = ['cr', 'icr', 'l3', 'imp']; };
+      const KR = (fs) => { const d = clone(DATA0), c = clone(CORP0); fs(d.stocks.find((x) => x.t === '005930'));
+        neg(c.companies.find((x) => x.t === '005930')); return mk(d, c); };
+      const one = (L) => { const T = tabs(L, '005930'), s = L.byT.get('005930'), co = L.coByT.get('005930');
+        const rec = renderToStaticMarkup(h(PK.Receipts, { s, co, c: { total: null, scores: {} }, st: { points: {} }, load: L }));
+        const ctx = { stocks: L.data.stocks, points: null, names: null, load: L, groups: null, row: null };
+        const cell = CM.compareCells(s, co, ctx).pbr;
+        const all = [T.summary, T.earn, T.value, T.more, rec];
+        return { both: all.map((x) => count(x, C2.co.tiles.roePbrNeg)), cmp: cell.note || null, pbrNeg: count(T.summary + T.value, C2.co.tiles.pbrNeg),
+          ui: all.map((x) => ui(x, 'tile-roe-pbr-neg') + ui(x, 'co-roe-pbr-neg') + ui(x, 'co-earn-us-negeq') + ui(x, 'co-value-more-negeq')
+            + ui(x, 'receipt-negeq')), kind: K.usNegEqOf(s) }; };
+      out = { kr: one(KR(noPbr)), krQeq: one(KR((s) => { noPbr(s); s.qeq = -5e8; s.roe = null; })) };""")
+    for k in ("kr", "krQeq"):
+        g = got[k]
+        assert g["both"] == [0, 0, 0, 0, 0] and g["ui"] == [0, 0, 0, 0, 0] and g["cmp"] != BOTH and g["kind"] is None, (k, g)
+    assert got["kr"]["pbrNeg"] == 2, got["kr"]                                  # the scene is the negative-equity one: pbrNeg on tile and tab
 
 
 @pytest.mark.parametrize("built", ["app.html", "app-preview.html"])

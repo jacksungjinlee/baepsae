@@ -416,8 +416,10 @@ function evalRoe(r, h, s, co) {
   // #262 review S2: ROE blanked on purpose by the owners' profit check (repair.js nioNa): its own line, never "자료를 받지 못해"
   if (v == null && !us && nioNa(co)) return { ...out, result: "missing", fy, na: true };
   // 2026-12-23 (Jack, question 8): a US ROE that is blank because the latest-quarter equity is below zero (data.json qeq; the daily run
-  // blanks that ROE, fetch_data.us_neg_eq_blank): his line for it (negEq), never "자료를 받지 못해" (that stays for a ROE that did not arrive)
-  if (v == null && us && s && num(s.qeq) < 0) return { ...out, result: "missing", fy, negEq: true };
+  // blanks that ROE, fetch_data.us_neg_eq_blank): his line for it (negEq), never "자료를 받지 못해" (that stays for a ROE that did not arrive).
+  // #289 review B1: not when Yahoo sends a PBR above 0 (its newer book is positive and qeq may be a quarter old, as HPQ's: the daily run
+  // leaves that row alone, validate_data.us_neg_eq_of), so the old line stays there
+  if (v == null && us && s && num(s.qeq) < 0 && !(num(s.pbr) > 0)) return { ...out, result: "missing", fy, negEq: true };
   if (v == null || (!us && (fy == null || fy < r.since))) return { ...out, result: "missing", fy };
   return { ...out, result: v < r.floor ? "fail" : "ok", fy, now: v, newer: us ? null : fy > r.since };
 }

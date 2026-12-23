@@ -3558,21 +3558,47 @@ def check_fund_book(rep, data, corp):
 
 # 2026-12-23 (Jack, 12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8."):
 # 미국 회사의 최근 분기 보통주 자본 (data.json qeq · 야후 CommonStockEquity · fetch_data.us_size_step 이 붙여요) 이 0 밑이면 ROE (순이익 ÷ 자본)
-# 와 PBR (주가 ÷ 주당 자본) 은 뜻이 없어요 (12-22 발행본: COKE 90.0 · DVA 96.8 · FDXF 69.1 · HALO 216.4 · IT 365.8 · LVS 207.1 의 ROE ·
-# HPQ 의 PBR 53.59 가 화면에 있었어요). 파이프라인이 그 행의 roe · pbr (· pbrZero 표시) 를 비우고 순위를 다시 매겨요 (fetch_data.us_neg_eq_blank ·
-# data.json usNegEq = {"v": 1, "n": 자본이 0 밑인 회사 수, "roe": [비운 티커], "pbr": [...], "pbr0": [...]}). 앱은 qeq 로 그 까닭 줄을 보여요.
-# 관문 줄은 발행 파일에 남은 칸을 봐요 — **경고만** (발행을 멈추는 줄은 Jack 의 답이 있어야 해요).
+# 와 PBR (주가 ÷ 주당 자본) 은 뜻이 없어요 (12-22 발행본: COKE 90.0 · DVA 96.8 · FDXF 69.1 · HALO 216.4 · IT 365.8 · LVS 207.1 의 ROE 가
+# 화면에 있었어요). 파이프라인이 그 행의 roe · pbr (· pbrZero 표시) 를 비우고 순위를 다시 매겨요 (fetch_data.us_neg_eq_blank · data.json
+# usNegEq = {"v": 1, "n": 자본이 0 밑인 회사 수, "roe": [비운 티커], "pbr": [...], "pbr0": [...], "kept": [PBR 이 0 보다 커서 뺀 티커]}).
+# 앱은 qeq 로 그 까닭 줄을 보여요. 관문 줄은 발행 파일에 남은 칸을 봐요 — **경고만** (발행을 멈추는 줄은 Jack 의 답이 있어야 해요).
+# #289 리뷰 B1: 야후의 분기 자본(qeq)은 한 분기 늦을 수 있어요. HPQ 는 qeq −0.92억 달러 (2026-07-31) 인데 2026-10-31 사업보고서(10-K)는 +5.27억
+# 달러이고, 야후의 PBR 53.59 가 그 새 자본과 맞아요. 그래서 PBR 이 0 보다 큰 행은 '자본이 0 밑' 으로 보지 않아요 (야후의 더 새 자본이 0 위라는
+# 뜻이에요) — 그 행은 건드리지 않고 이름을 남겨요 (us_neg_eq_pbr_kept · 기록 kept · 로그 · 이 줄의 값 칸). DELL · LOW 처럼 qeq 가 같은 분기여도
+# 야후가 PBR 을 보내지 않는 회사는 (그 뒤 분기에도 자본이 0 밑이에요) 그대로 '자본이 0 밑' 이에요.
 US_NEG_EQ_KEYS = ("roe", "pbr")
 US_NEG_EQ_REC = "usNegEq"
 US_NEG_EQ_ROW = "미국 자본이 0 밑인 회사에 ROE · PBR 없음 (data.json · 경고만)"
 
 
-def us_neg_eq_of(s):
-    """미국 회사 행 (cls us · 펀드 아님) 이고 qeq 가 0 밑의 유한한 숫자인지. (순수 함수)"""
+def us_neg_eq_qeq(s):
+    """미국 회사 행 (cls us · 펀드 아님) 이고 qeq 가 0 밑의 유한한 숫자인지 (PBR 은 보지 않아요). (순수 함수)"""
     if not isinstance(s, dict) or s.get("cls") != "us" or factor_fund(s):
         return False
     q = s.get("qeq")
     return isinstance(q, (int, float)) and not isinstance(q, bool) and math.isfinite(q) and q < 0
+
+
+def us_neg_eq_pbr_kept(s):
+    """qeq 는 0 밑인데 야후의 PBR 이 0 보다 큰 미국 회사 행 (#289 리뷰 B1: qeq 가 낡았을 수 있어요 · 건드리지 않고 이름을 남겨요). (순수 함수)"""
+    if not us_neg_eq_qeq(s):
+        return False
+    p = num(s.get("pbr"))
+    return p is not None and p > 0
+
+
+def us_neg_eq_of(s):
+    """ROE · PBR 을 비울 '자본이 0 밑인' 미국 회사 행인지: qeq 가 0 밑의 유한한 숫자이고 PBR 이 0 보다 크지 않음 (파이프라인 · 관문 · 같은 정의).
+    (순수 함수)"""
+    return us_neg_eq_qeq(s) and not us_neg_eq_pbr_kept(s)
+
+
+def us_neg_eq_kept(data):
+    """us_neg_eq_pbr_kept 행의 티커 (정렬). (순수 함수)"""
+    rows = (data or {}).get("stocks") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("stocks 가 목록이 아님")
+    return sorted(str(s.get("t")) for s in rows if us_neg_eq_pbr_kept(s))
 
 
 def us_neg_eq_left(data):
@@ -3588,7 +3614,7 @@ def us_neg_eq_rec_text(data):
     rec = (data or {}).get(US_NEG_EQ_REC) if isinstance(data, dict) else None
     if rec is None:
         return "기록 없음 (usNegEq 전에 발행된 파일이거나 미국 회사 크기 단계가 끝나지 않음)", True
-    lists = ("roe", "pbr", "pbr0")
+    lists = ("roe", "pbr", "pbr0", "kept")
     ok = (isinstance(rec, dict) and rec.get("v") == 1 and isinstance(rec.get("n"), int) and not isinstance(rec.get("n"), bool)
           and rec["n"] >= 0 and all(isinstance(rec.get(k), list) and all(isinstance(t, str) and t for t in rec[k]) for k in lists))
     if not ok:
@@ -3597,23 +3623,26 @@ def us_neg_eq_rec_text(data):
     def names(ts):
         return f" ({', '.join(ts[:US_OWN_SHOW])}{' 외 ' + str(len(ts) - US_OWN_SHOW) if len(ts) > US_OWN_SHOW else ''})" if ts else ""
     return (f"이번 실행: 자본이 0 밑인 회사 {rec['n']}곳 · ROE 비움 {len(rec['roe'])}{names(rec['roe'])} · PBR 비움 {len(rec['pbr'])}{names(rec['pbr'])}"
-            + (f" · PBR 0 표시 지움 {len(rec['pbr0'])}{names(rec['pbr0'])}" if rec["pbr0"] else "")), True
+            + (f" · PBR 0 표시 지움 {len(rec['pbr0'])}{names(rec['pbr0'])}" if rec["pbr0"] else "")
+            + f" · PBR 이 0 보다 커서 뺀 회사 {len(rec['kept'])}{names(rec['kept'])}"), True
 
 
 def check_us_neg_eq(rep, data):
     """2026-12-23 (Jack, 12-23): 자본(qeq)이 0 밑인 미국 회사 행에 ROE · PBR 이 남지 않았는지. **경고만** — 어떤 모드에서도 실패하지 않아요 ·
     검사가 멈춰도 경고. 남았으면 그 칸 수와 처음 몇 칸 · 기록 usNegEq 의 모양이 틀려도 경고. 값 칸에 이번 실행이 비운 회사의 이름을 적어요."""
     rule = ("미국 회사 (cls us · 펀드 아님) 의 qeq 가 0 밑이면 roe · pbr 이 없음 (남으면 경고 · 실패 없음 · 앱은 qeq 로 까닭 줄을 보여요) · "
-            "qeq 가 없는 행은 보지 못해요 (미국 회사 크기 줄)")
+            "야후 PBR 이 0 보다 큰 행은 빼요 (qeq 가 낡았을 수 있어요 · 이름을 적어요) · qeq 가 없는 행은 보지 못해요 (미국 회사 크기 줄)")
     try:
         left = us_neg_eq_left(data)
         rec, rec_ok = us_neg_eq_rec_text(data)
         neg = sum(1 for s in data["stocks"] if us_neg_eq_of(s))
+        kept = us_neg_eq_kept(data)
         has_q = sum(1 for s in data["stocks"] if isinstance(s, dict) and s.get("cls") == "us" and not factor_fund(s) and num(s.get("qeq")) is not None)
     except Exception as e:
         rep.add(US_NEG_EQ_ROW, True, f"검사가 멈췄어요: {type(e).__name__}: {str(e)[:120]}", rule + " (멈춰도 경고만)", warn=True)
         return
-    seen = f"자본(qeq)이 있는 미국 회사 {has_q:,}곳 중 0 밑 {neg}곳 · {rec}"
+    kt = f" ({', '.join(kept[:US_OWN_SHOW])}{' 외 ' + str(len(kept) - US_OWN_SHOW) if len(kept) > US_OWN_SHOW else ''})" if kept else ""
+    seen = f"자본(qeq)이 있는 미국 회사 {has_q:,}곳 중 0 밑 {neg}곳 · 야후 PBR 이 0 보다 커서 뺀 곳 {len(kept)}{kt} · {rec}"
     if not left:
         rep.add(US_NEG_EQ_ROW, True, f"없음 ({seen})", rule, warn=not rec_ok)
         return

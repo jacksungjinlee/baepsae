@@ -890,7 +890,8 @@ export function pbrMissingOf(s, co, r) {
 // -> "both" when the ROE and the PBR are both blank (the 12-16 line co.tiles.roePbrNeg names both), "pbr" when only the PBR is (a file
 // from before that run, whose ROE is still there: pbrNeg, as before), null otherwise: equity at or above 0 or unknown, a PBR in the
 // data, a PBR the page already says why for (statements not in dollars, rounding to 0.00, a foreign company's figures: their own
-// lines), an ETF or fund, a Korean stock. One line per place: never pbrNeg where this is "both".
+// lines), an ETF or fund, a Korean stock. One line per place: never pbrNeg where this is "both". A PBR in the data (Yahoo's newer book is
+// positive; qeq may be a quarter old, as HPQ's on 12-22, #289 review B1) is null too: the daily run leaves that row alone.
 export function usNegEqOf(s) {
   if (!s || s.cls !== "us" || !isStockLike(s) || !(num(s.qeq) < 0) || num(s.pbr) != null) return null;
   if (fcurBlankOf(s, "pbr") || pbrZeroOf(s) || fgnBlank(s, "pbr")) return null;
