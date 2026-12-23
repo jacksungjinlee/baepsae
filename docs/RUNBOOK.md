@@ -3669,7 +3669,7 @@ old app's 종목 데이터 수정 shows on 종목 고르기, without the line be
 Rolling back: a plain revert PR. The apps then show a fund PBR again at once only while the file on the site still carries them (a file
 published before #203); after the first publish with #203 the file has none, so they come back with the next publish after the revert.
 
-## US companies with equity below zero: no ROE and no PBR (미국 자기자본 마이너스 · gate warning "미국 자본이 0 밑인 회사에 ROE · PBR 없음", since #PR)
+## US companies with equity below zero: no ROE and no PBR (미국 자기자본 마이너스 · gate warning "미국 자본이 0 밑인 회사에 ROE · PBR 없음", since #289)
 
 Jack, 2026-12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8." A US company's
 ROE (net income ÷ equity) and PBR (price ÷ book value per share) mean nothing when its common equity is below zero, yet on the 12-22 publish six
