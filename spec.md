@@ -168,3 +168,34 @@ dilutions, which is the effect C2 and C3 try to measure. Unmatched is not the sa
    a 감자.
 5. Extra DART calls for matching (for example the periodic report's 증자(감자) 현황 table, one call per report) are
    spent only after Jack's yes, with their cost stated first.
+
+## Changes before results (2026-12-23, Jack's yes via the design chat, before any outcome was read)
+
+Relayed by Jack on 12-23. No outcome has been read: the pull so far holds only inputs (DART statements, dividends, share
+counts and events) for 1,409 of 2,377 companies, and no price after any start date has been read or computed. Nothing
+here changes a claim or a pass line.
+
+1. **주식배당 is a share-basis event (a deviation from the plan).** The plan's share basis lists splits, 병합, 무상증자
+   and 감자. 주식배당 is added: per-share figures on the two sides of a 주식배당 are put on one basis with its ratio, the
+   same way as 무상증자. (It was already a matching event for the 12-20 share-count gate.)
+2. **A stock halted but still listed on the outcome date** counts as −100% in the main tables, as the plan's rule says.
+   The 12-17 change (merged or taken over = last traded price) covers only companies that left the market, so it does
+   not apply to these. **One report-only row** repeats the main result with the last traded price for these stocks
+   instead, so the size of this choice can be seen. Their count is reported per start date.
+3. **Statements as they were known on the start date.** DART serves the latest version of each filing, and 8–23% of
+   the statements read at each start date were corrected later. Each statement is re-read in the version DART had
+   received before the start date (the original, or a correction filed before that date). Report, per start date, how
+   many company-dates changed by more than 1% between that version and the latest one. Dividends and share counts
+   cannot be re-read this way: the report lists that as a known weakness.
+4. **The 증자(감자) 현황 table (about 220 DART calls).** Read from the periodic reports to match share changes the gate
+   still finds unmatched, and for exact 무상증자 ratios. The calls count in the day's tally, inside the 15:30–23:30 KST
+   window and the 8,000-a-day cap.
+5. **The 자본변동표 (statement of changes in equity) counts as "the same year's statements"** under the 12-21 rule 4,
+   but a line in it counts as a match only if it points the same way as the share change (an issue for an increase, a
+   cancellation or 감자 for a decrease).
+6. **Three companies whose DART share count is ×1,000 or ×1,000,000 too big:** the pull's own figure is rescaled by
+   1,000 or 1,000,000. 자본금 ÷ 액면가 is used only as the check: the rescaled count must be within 5% of it, else that
+   company-date has "no share count".
+7. Proposed in the 12-23 update as "unless you say no", with no objection in Jack's reply: a share change explained only
+   by the company buying or selling its own shares counts as matched, and the event table is refreshed from the data of
+   the day the gate runs.
