@@ -84,7 +84,8 @@ def run(body):
             "const tileOf = (html) => { const i = html.indexOf('>배당수익률<'); const e = html.indexOf('싼 값이', i); return i < 0 || e < 0 ? '' : html.slice(i, e); };\n"
             "const VIEW = (t) => { const tile = tileOf(renderToStaticMarkup(h(OLD.CompanyView, { data: CORP, t, heldInfo: null, onBack() {}, onOpen() {},"
             " onCompare() {}, setExplain() {} }))); const m = /data-div-line=\"perHidden\"[^>]*>([^<]*)</.exec(tile);"
-            " return { line: m ? ent(m[1]) : null, payout: tile.includes('배당성향'), lines: (tile.match(/data-div-line=/g) || []).length }; };\n"
+            " return { line: m ? ent(m[1]) : null, payout: tile.includes('배당성향'), lines: (tile.match(/data-div-line=/g) || []).length,"
+            " barsHidden: tile.includes('data-div-bars=\"perHidden\"'), trend: /증가|감소|유지/.test(tile), noData: tile.includes('3년 추이 데이터 없음') }; };\n"
             "const TAB = (t) => { const html = renderToStaticMarkup(h(CT.DivTab, { load: LOAD, s: S(t) })); const r = K.divKr(S(t), O(t));"
             " const notes = [...html.matchAll(/data-ui-v2=\"(co-div-[a-z-]+-hidden)\"[^>]*>([^<]*)</g)].map((m) => [m[1], ent(m[2])]);"
             " return { rule: r.rule, yieldPct: r.yieldPct, dps: r.dps, bars: html.includes('data-ui-v2=\"bars\"'), notes }; };\n"
@@ -126,6 +127,9 @@ def test_an_already_hidden_reit_keeps_its_own_line_in_2_0_and_the_old_app_says_l
 def test_the_old_app_tile_says_line_1a_instead_of_a_one_period_payout():
     got = run("out = { a: VIEW('293940'), was: VIEW('900001'), zero: VIEW('232530') };")
     assert got["a"]["line"] == LINE_1A and got["a"]["lines"] == 1 and not got["a"]["payout"]
+    # #287 review S2: no per-period bars, no 증가·감소·유지 and no untrue "데이터 없음" above line 1a
+    assert got["a"]["barsHidden"] and not got["a"]["trend"] and not got["a"]["noData"]
+    assert not got["was"]["barsHidden"]
     assert got["was"]["line"] is None and got["was"]["payout"]               # dvPer 없는 회사는 예전 그대로
     assert got["zero"]["line"] is None
 

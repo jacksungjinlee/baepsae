@@ -2233,10 +2233,11 @@ full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily ru
 - **The rule** (`fetch_data.kr_per_step` · `kr_per_caught`; the gate re-counts it with its own copy, `validate_data.per_caught`): every
   company's 사업보고서 list (OpenDART `list.json`, `pblntf_detail_ty=A001`, `last_reprt_at=Y`, no corp code, 90-day windows). Each
   report's period end is read from its name ("사업보고서 (2026.09)", corrected reports too). A stock is caught when two different
-  period ends within the 15 months before the price date's month are less than 12 months apart. On 2026-12-23 that is 21 listed
-  stocks: 20 REITs and one non-REIT, 이엠티 (232530, KONEX, moved its year-end from December to March).
+  period ends within the 15 months before the price date's month are less than 12 months apart. On 2026-12-23 that is 22 listed
+  stocks (dry run of 12-23, list read to 12-22): 20 REITs and two that aren't REITs, 이엠티 (232530, KONEX, moved its year-end
+  from December to March) and 아시아종묘 (154030, moved it from September to December). Both pay nothing and keep 0% with no line.
 - **The list's state** lives in the publication (`data.json` `divCheck.per`: `to` read up to, `since` read from, `ends` period end →
-  codes). The first run after a missing state reads 480 days back (about 45 calls); a normal day reads one page. At most 80 calls a run
+  codes). The first run after a missing state reads 480 days back (39 calls in the 12-23 dry run); a normal day reads one page. At most 80 calls a run
   (`KR_PER_MAX`), inside the day's DART budget. A window is kept only when it was read to its end; a failed page, a status other than
   000 · 013 or the cap stops there and the next run starts from that window.
 - **What is hidden** (`apply_div_basis`, after the proof and before `dyt`): a caught stock that paid this report (`dps3[0]` > 0) loses
