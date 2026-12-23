@@ -90,6 +90,7 @@ import requests
 from validate_data import DIV_RANK_MISS_FAIL, DYT_COVER_BANDS, floor_1, rank_miss_reason, US_FCUR_KEEP_ZERO_DY
 # 2026-11-23 (Jack 2026-11-13 "Next"): 달러 아닌 재무제표 회사의 회사 합계 숫자를 종목 칸에 싣을지 — 스위치는 관문 파일에 하나 (지금 꺼짐)
 from validate_data import US_FCUR_TOT_ON, US_FCUR_TOT_FIELDS
+from validate_data import US_SIZE_FILL_WARN   # 미국 최소 크기 로그 · UNITS 글의 90% (#284 리뷰 1차 m2)
 # 2026-11-28 (#181 켜기 리뷰 2차 S1): 회사 합계 단계는 반올림한 값을 관문(us_fcur_tot_ok)과 같은 범위로 봐요 — 범위 끝의 회사는 빈 칸(range)이지
 # 발행을 막지 않아요
 from validate_data import US_FCUR_TOT_PER_MAX, US_FCUR_TOT_PBR_RANGE, US_FCUR_TOT_DY_MAX
@@ -16000,7 +16001,7 @@ def us_info_due(entry, today):
 # 켜지지 않아요: 그 칸이 달러 재무제표 회사의 90% 이상에 있어야 그 목록이 켜져요 (src/v2/ranks.js US_MIN_FILL_PCT · #236 리뷰 1차 B1 — 야후가
 # 줄을 주지 않으면 pending 은 0 인데 칸이 비어요 · 관문 경고 '채움이 90% 아래'와 같은 90%). 켜지면 그 목록에서 크기를 아는 회사 중 기준 아래와
 # 크기를 모르는 회사가 모두 빠져요 — 한국 목록이 자본이 빈 회사를 빼는 것처럼, 그래야
-# 승인된 줄 '자본 100억원 이상'이 목록의 모든 회사에 맞아요 (리뷰 2026-11-24 · Fable S3, Jack 에게 알림). 크기를 영영 모르는 회사(달러가 아닌
+# 승인된 줄(수익성 '자본 100억원 이상' · 성장 '분기 매출 25억원 이상')이 목록의 모든 회사에 맞아요 (리뷰 2026-11-24 · Fable S3, Jack 에게 알림). 크기를 영영 모르는 회사(달러가 아닌
 # 재무제표 · 통화 모름 · 반기 보고 · 오래된 분기 · US_SIZE_TRIES 번 이어서 받지 못함)는 pending 이 아니에요. 빠지는 회사는 모두 로그와 앱 콘솔이
 # 이름과 이유로 말해요 (usSize.blank). 후속: #181 의 달러가 아닌 회사 회사 합계가 켜지면 그 회사들도 달러 자본(qeq)을 얻을 수 있어요.
 # 출처: 상세 정보(get_info)를 받는 그 야후의 분기 재무제표 — 회사마다 요청 한 번에 두 줄만 (yfinance 의 분기 재무제표 시계열 함수 ·
@@ -16436,12 +16437,12 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
         log(f"  !! 미국 회사 크기: {tries}번 이어서 받지 못한 회사 {len(gave_up):,}곳 (늘 빈 답 · 오류 · 7일에 한 번만 다시 · 빈 답 셈에서 빠짐): "
             + ", ".join(gave_up))
     # #236 뒤 (로그 글만): 앱은 목록마다 따로 켜요 — 성장은 매출 qrev, 수익성은 자본 qeq 가 달러 재무제표 회사의 90% 이상에 있을 때만.
-    # 90% = src/v2/ranks.js US_MIN_FILL_PCT (= validate_data.US_SIZE_FILL_WARN · tests/test_us_min_fill.py 가 둘을 묶어요)
+    # 90% = US_SIZE_FILL_WARN (validate_data · = src/v2/ranks.js US_MIN_FILL_PCT · tests/test_us_min_fill.py 가 둘을 묶어요) — 글에 그 값을 그대로 써요
     log(f"{'  !! ' if pending else '· '}미국 회사 크기 다 받았는지 (usSize.pending): " + (
         f"아직 차례가 남은 달러 회사 {len(pending):,}곳 → 앱의 종목 순위는 미국 최소 크기와 그 줄 없이 예전처럼 (다 받으면 켜져요 · 성장은 매출, "
-        "수익성은 자본이 달러 재무제표 회사의 90% 이상에 있을 때만)" if pending
-        else "0 → 앱의 종목 순위가 미국 최소 크기와 그 줄을 켜요: 성장은 매출(qrev), 수익성은 자본(qeq)이 달러 재무제표 회사의 90% 이상에 있는 "
-        "목록만 (아래면 그 목록은 예전처럼 · 관문 경고 '채움이 90% 아래') · 켜진 목록에서는 크기를 모르는 회사와 기준 아래인 회사가 빠져요"))
+        f"수익성은 자본이 달러 재무제표 회사의 {US_SIZE_FILL_WARN:g}% 이상에 있을 때만)" if pending
+        else f"0 → 앱의 종목 순위가 미국 최소 크기와 그 줄을 켜요: 성장은 매출(qrev), 수익성은 자본(qeq)이 달러 재무제표 회사의 {US_SIZE_FILL_WARN:g}% 이상에 있는 "
+        f"목록만 (아래면 그 목록은 예전처럼 · 관문 경고 '채움이 {US_SIZE_FILL_WARN:g}% 아래') · 켜진 목록에서는 크기를 모르는 회사와 기준 아래인 회사가 빠져요"))
     log(f"{'  !! ' if any(no_data.values()) else '· '}미국 회사 크기가 빈 회사: 매출 {no_data['qrev']:,} · 자본 {no_data['qeq']:,} — 앱의 미국 최소 크기가 "
         "켜지면 매출이 빈 회사는 성장 목록에서, 자본이 빈 회사는 수익성 목록에서 빠져요 (크기를 확인할 수 없어서) · 이유와 티커는 아래 줄")
     for key, row in US_SIZE_ROWS:
@@ -26037,7 +26038,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "usSize": ("미국 qrev · qeq 기록 (v19.5b 후속 · 실행의 맨 끝에서 채워 data.json 을 다시 써요): unit USD · src 출처 · maxAge 분기 말이 "
                     "usPxDate 보다 이만큼(일) 넘게 앞이면 빈 칸 · n 회사 행 (ETF · 펀드 빼고) · usd 그중 재무제표 통화가 달러 · qrev · qeq 채운 행 · "
                     "noData 칸마다 빈 칸 행 · pending 아직 크기를 알아볼 차례가 남은 달러 회사 (보관본 항목 없음 · 한 번도 답을 받지 못했는데 tries 번 "
-                    "전 · 0 일 때만 앱이 미국 최소 크기와 그 줄을 켜요: 성장은 qrev, 수익성은 qeq 가 달러 재무제표 회사의 90% 이상에 있는 목록만 · 켜진 "
+                    f"전 · 0 일 때만 앱이 미국 최소 크기와 그 줄을 켜요: 성장은 qrev, 수익성은 qeq 가 달러 재무제표 회사의 {US_SIZE_FILL_WARN:g}% 이상에 있는 목록만 · 켜진 "
                     "목록에서는 크기를 모르는 회사도 빠져요) · why 칸마다 빈 칸 "
                     "이유별 수 (fcur 통화가 달러가 아님 · cur 통화를 모름 · wait 아직 받지 않음 (한 실행에 perRun 곳씩) · time 시간 상한 · stop 이 "
                     "단계를 멈춰 받지 못함 · retry 받으려 했는데 받지 못함 (tries 번까지 pending) · gaveUp tries 번 이어서 받지 못함 (영영 모름 · "
