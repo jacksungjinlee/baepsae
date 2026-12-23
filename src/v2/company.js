@@ -885,10 +885,23 @@ export function pbrMissingOf(s, co, r) {
 // page says why already: a Korean page's own line (ownLine; PBR 0.00), a US PBR blanked for its statements' currency, for rounding to 0.00
 // or for a foreign company's figures (fcur · pbrZero · fgn: their tiles and lines come first). Partial 자본잠식 (equity still above 0)
 // usually keeps its PBR (036420 · 284620: no PBR on the owners' basis, and no line here, since the equity is above 0).
+// 2026-12-23 (Jack: "If equity is below 0, ROE should be blank with a reason"): a US company share whose latest-quarter common equity
+// (data.json qeq) is below 0. The daily run blanks its ROE and PBR then (fetch_data.us_neg_eq_blank, data.json usNegEq) and keeps qeq.
+// -> "both" when the ROE and the PBR are both blank (the 12-16 line co.tiles.roePbrNeg names both), "pbr" when only the PBR is (a file
+// from before that run, whose ROE is still there: pbrNeg, as before), null otherwise: equity at or above 0 or unknown, a PBR in the
+// data, a PBR the page already says why for (statements not in dollars, rounding to 0.00, a foreign company's figures: their own
+// lines), an ETF or fund, a Korean stock. One line per place: never pbrNeg where this is "both".
+export function usNegEqOf(s) {
+  if (!s || s.cls !== "us" || !isStockLike(s) || !(num(s.qeq) < 0) || num(s.pbr) != null) return null;
+  if (fcurBlankOf(s, "pbr") || pbrZeroOf(s) || fgnBlank(s, "pbr")) return null;
+  return num(s.roe) == null ? "both" : "pbr";
+}
+// The 12-16 line's places that hang on the 가치 tile's rule (r: valueTile; its "na" is "no PBR"): the tile and the 가치 tab.
+export const roePbrNegOf = (s, r) => !!r && r.rule === "na" && usNegEqOf(s) === "both";
 export function pbrNegOf(s, co, r) {
   if (!s || !r || r.rule !== "na" || num(s.pbr) > 0) return false;
   if (s.cls === "kr") return !!co && !ownLine(s, co) && !s.pbrZero && num(co.eq) != null && co.eq < 0 && !!(co.fl && co.fl.imp);
-  if (s.cls === "us") return !fcurBlankOf(s, "pbr") && !pbrZeroOf(s) && !fgnBlank(s, "pbr") && num(s.qeq) != null && s.qeq < 0;
+  if (s.cls === "us") return usNegEqOf(s) === "pbr";
   return false;
 }
 

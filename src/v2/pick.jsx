@@ -13,7 +13,7 @@ import { epsFixFor, nioNaFor } from "./fix.js";
 import { EpsFixNote, UnitChkNote, FcurTotNote } from "./fixnote.jsx";
 import { fcurTotOf } from "./fcur.js";
 import { priceMd } from "./cofmt.js";
-import { divHiddenLine, divSmallView } from "./company.js";
+import { divHiddenLine, divSmallView, usNegEqOf } from "./company.js";
 
 export function Pick({ load, builder, setBuilder }) {
   const st = builder.settings;
@@ -168,12 +168,16 @@ export function Receipts({ s, co, c, st, load }) {
   // Korean growth is labelled by how it was actually calculated (engine.growthBasis); no label = the row is hidden.
   const gb = s.cls === "kr" ? growthBasis(s, co) : null;
   const growth = num(s.g3), growthLabel = s.cls === "us" ? R.growthUs : gb === "y2" ? R.growthKr : gb === "y1" ? R.growthKr1y : null;
+  // 2026-12-23 (Jack): a US company whose equity is below zero has no PBR and no ROE row (the daily run blanked both: company.js
+  // usNegEqOf "both"): the company page's 12-16 line once, where the PBR row would be
+  const negText = usNegEqOf(s) === "both" && C.co.tiles.roePbrNeg ? C.co.tiles.roePbrNeg : null;
   return (
     <div data-ui-v2="receipts">
       {c.total != null && CARDS.filter((x) => !x.pending && (st.points[x.id] || 0) > 0).map((x) => (
         <Row key={x.id} card={x.id} k={C.build.cards[x.id].name} v={c.scores[x.id] === NA ? C.build.s1.finNA : fill(C.build.s1.score, { score: Math.round(c.scores[x.id]) })} />
       ))}
       {pbr != null && <Row k="PBR" v={fill(R.times, { x: nf(pbr, 2) })} />}
+      {negText && <div data-ui-v2="receipt-negeq" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{negText}</div>}
       {y != null && (s.cls === "us" || fy != null) && <Row k={R.yield} v={`${p1(y)}%`} />}
       {hidText && <div data-ui-v2="receipt-div-hidden" data-key={hidKey} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{hidText}</div>}
       {roe != null && (s.cls === "us" || fy != null) && <Row k="ROE" v={`${p1(roe)}%`} />}

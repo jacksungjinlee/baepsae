@@ -96,6 +96,7 @@ from validate_data import DIV_RANK_MISS_FAIL, DYT_COVER_BANDS, floor_1, rank_mis
 # 2026-11-23 (Jack 2026-11-13 "Next"): 달러 아닌 재무제표 회사의 회사 합계 숫자를 종목 칸에 싣을지 — 스위치는 관문 파일에 하나 (지금 꺼짐)
 from validate_data import US_FCUR_TOT_ON, US_FCUR_TOT_FIELDS
 from validate_data import US_SIZE_FILL_WARN   # 미국 최소 크기 로그 · UNITS 글의 90% (#284 리뷰 1차 m2)
+from validate_data import US_NEG_EQ_KEYS, US_NEG_EQ_REC, us_neg_eq_of   # 2026-12-23 (Jack): 자본이 0 밑인 미국 회사의 ROE · PBR (관문 줄과 같은 정의)
 # 2026-11-28 (#181 켜기 리뷰 2차 S1): 회사 합계 단계는 반올림한 값을 관문(us_fcur_tot_ok)과 같은 범위로 봐요 — 범위 끝의 회사는 빈 칸(range)이지
 # 발행을 막지 않아요
 from validate_data import US_FCUR_TOT_PER_MAX, US_FCUR_TOT_PBR_RANGE, US_FCUR_TOT_DY_MAX
@@ -16744,6 +16745,62 @@ def us_size_stopped(out, err):
     return {"v": 1, "unit": "USD", "stopped": type(err).__name__}
 
 
+# 2026-12-23 (Jack, 12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8."):
+# 미국 회사의 최근 분기 보통주 자본(qeq · us_size_step 이 붙여요)이 0 밑이면 야후의 ROE (순이익 ÷ 자본) 와 PBR (주가 ÷ 주당 자본) 은 뜻이 없어요.
+# 12-22 발행본에서 ROE 가 보인 6곳 (COKE 90.0 · DVA 96.8 · FDXF 69.1 · HALO 216.4 · IT 365.8 · LVS 207.1) 과 PBR 이 보인 HPQ (53.59) — 그 행의
+# roe · pbr 를 비워요 (PBR 이 0.00 으로 반올림된다는 pbrZero 표시도: 까닭이 자본이에요). qeq 는 그대로 둬요: 앱이 그것으로 까닭 줄을 보여요
+# (src/v2/company.js usNegEqOf). qeq 는 main 의 맨 끝 us_size_step 에서야 붙어서, 이 단계도 거기서 돌고 비운 칸이 있으면 미국 팩터 점수를
+# 다시 매겨요 (add_percentiles(us) · 관문의 팩터 줄이 같은 셈으로 맞춰 봐요). 미국 회사 크기 단계가 멈추면 qeq 가 없어 이 단계도 아무것도
+# 비우지 못해요 (그 줄이 크게 남고 관문이 경고해요). data.json usNegEq 기록 · 관문 경고 줄 (validate_data.check_us_neg_eq).
+
+
+def us_neg_eq_blank(out):
+    """미국 행(out) 중 회사 (cls us · 펀드 아님) 의 qeq 가 0 밑의 유한한 숫자이면 roe · pbr 칸과 pbrZero 표시를 지워요 (그 자리에서).
+    → data.json usNegEq 기록 {"v": 1, "n": 자본이 0 밑인 회사 수, "roe": [ROE 를 지운 티커], "pbr": [PBR 을 지운 티커], "pbr0": [pbrZero 를
+    지운 티커]} (모두 정렬). 이미 빈 칸은 세지 않아요 (yNo 는 그대로: 야후가 보내지 않은 것도 사실이에요). (행을 그 자리에서 바꿔요)"""
+    hit = {k: [] for k in (*US_NEG_EQ_KEYS, "pbr0")}
+    n = 0
+    for rec in out:
+        if not us_neg_eq_of(rec):
+            continue
+        n += 1
+        for k in US_NEG_EQ_KEYS:
+            if rec.get(k) is not None:
+                rec.pop(k)
+                hit[k].append(str(rec.get("t")))
+        if rec.pop("pbrZero", None) is not None:
+            hit["pbr0"].append(str(rec.get("t")))
+    return {"v": 1, "n": n, **{k: sorted(v) for k, v in hit.items()}}
+
+
+def us_neg_eq_line(rec, out):
+    """us_neg_eq_blank 뒤 로그 한 줄 — 자본이 0 밑인 회사 수 · 비운 ROE · PBR 의 수와 티커 (모두) · 이미 비어 있던 수. (순수 함수)"""
+    neg = [s for s in out if us_neg_eq_of(s)]
+    has_q = sum(1 for s in out if isinstance(s, dict) and s.get("cls") == "us" and not factor_fund(s) and _fin(s.get("qeq")) is not None)
+
+    def part(k, ko):
+        ts = rec[k]
+        return f"{ko} 비움 {len(ts)}" + (f" ({', '.join(ts)})" if ts else "")
+    return (f"· 미국 자기자본 마이너스 (최근 분기 qeq < 0 · 자본이 있는 회사 {has_q:,}곳 중 {rec['n']}곳): " + part("roe", "ROE") + " · "
+            + part("pbr", "PBR") + (" · " + part("pbr0", "PBR 0 표시") if rec["pbr0"] else "")
+            + f" · 이미 비어 있던 ROE {sum(1 for s in neg if s.get('roe') is None) - len(rec['roe'])} · PBR "
+            f"{sum(1 for s in neg if s.get('pbr') is None) - len(rec['pbr'])} — 앱은 qeq 로 까닭 줄을 보여요")
+
+
+def us_neg_eq_step(us):
+    """main 의 맨 끝 (us_size_step 뒤 · data.json 을 다시 쓰기 앞): us_neg_eq_blank → 로그 → 비운 칸이 있으면 미국 팩터 점수를 다시 매기고
+    그 줄도 다시 남겨요. → data.json usNegEq 기록."""
+    rec = us_neg_eq_blank(us)
+    log(us_neg_eq_line(rec, us))
+    if any(rec[k] for k in US_NEG_EQ_KEYS):
+        for s in us:                     # add_percentiles 는 빈 값의 점수를 지우지 않아요 (처음에는 점수가 없던 행이라): 모두 지우고 처음처럼 다시
+            for k in FACTOR_KEYS:
+                s.pop(k, None)
+        add_percentiles(us)
+        log(factor_pool_line("us", us) + " — 자본이 0 밑인 회사의 ROE · PBR 을 비운 뒤 다시 매김")
+    return rec
+
+
 # 2026-11-14: 미국 상장 외국 회사(US_FOREIGN)의 주당 숫자를 회사 합계 · 실제 배당과 맞춰 봐요 (us_foreign_cuts). 허용 폭 = 큰 값 ÷ 작은 값.
 # 2026-11-14 야후 값으로 정했어요 (달러로 보고하는 10곳): 맞는 회사의 PER 은 1.00~1.02 배 · PBR 은 1.04~1.24 배 (ROE 가 평균 자본이라 더 흔들려요)
 # · 배당은 1.00~1.03 배였고, 틀린 값은 PER 1.70 배 (BP) · PBR 4.3~19 배 (BP · HSBC · 디아지오) · 배당 1.88 배 (HSBC: 야후 '앞으로 1년' 값이 큰
@@ -26331,6 +26388,9 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "못한 회사의 빈 답 · 오류가 이어짐) · kept 받지 못해 보관본 값 · stopped 이 단계가 오류로 멈추거나 돌지 못한 까닭 (notRun: 실행이 맨 "
                     "끝까지 가지 못함 · 그날은 모든 행이 빈 칸) · qrevSrc 채운 qrev 가 온 줄별 수 (TotalRevenue · 그 줄이 없거나 더 낡아 대신 쓴 OperatingRevenue · "
                     "2026-12-13) · lost 칸마다 답은 왔는데 그 줄이 없어 보관본의 값을 지운 회사 수 (한꺼번에 많으면 야후가 줄을 바꾼 것일 수 있어요)"),
+         "usNegEq": ("2026-12-23 (Jack): 자본(qeq)이 0 밑인 미국 회사의 ROE · PBR 을 비운 기록 (실행의 맨 끝 · usSize 뒤): v 1 · n 자본이 0 밑인 "
+                         "회사 수 · roe · pbr 이번 실행이 그 칸을 지운 티커 · pbr0 pbrZero 표시를 지운 티커 — 그런 행에는 roe · pbr 이 없고 qeq 는 그대로예요 "
+                         "(앱이 그것으로 까닭 줄을 보여요) · 미국 팩터 점수는 지운 뒤 다시 매겨요 · 칸이 없으면 그 단계까지 가지 못한 파일"),
          "usSrc": ("미국 종가의 출처 기록 (2026-11-20 · Jack: 야후 종가가 없는 미국 종목도 마지막 확인 종가로): own {v · max 나이 상한 (그 종가 뒤 미국 "
                    "거래일) · n 실은 수 · codes 마지막 확인 종가(pxc)로 실은 티커 · same 지난 발행본이 같은 usPxDate 라 그날 종가와 d1 을 그대로 실은 티커 "
                    "(pxd 없음) · from (머지 확인) codes · same 의 행마다 야후가 준 것 {티커: bar 시계열은 있고 기준일 봉만 없음 · empty 쓸 수 있는 가격이 "
@@ -27089,6 +27149,12 @@ def main():
         payload["usSize"] = ph.run("미국 회사 크기", us_size_step, us, (umeta.get("_usCur") or {}).get, dt.date.fromisoformat(umeta["usPxDate"]), today)
     except Exception as e:
         payload["usSize"] = us_size_stopped(us, e)
+    # 2026-12-23 (Jack): 자본(qeq)이 0 밑인 미국 회사의 ROE · PBR 을 비우고 (그 뒤 미국 팩터 점수를 다시 매겨요) 같이 다시 써요. 멈추면 크게
+    # 남기고 그대로 써요 (관문의 '미국 자본이 0 밑인 회사에 ROE · PBR 없음' 줄이 남은 칸을 경고해요)
+    try:
+        payload[US_NEG_EQ_REC] = ph.run("미국 자기자본 마이너스", us_neg_eq_step, us)
+    except Exception as e:
+        log(f"  !! 미국 자기자본 마이너스 회사의 ROE · PBR 을 비우다가 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 그대로 써요 (관문이 남은 칸을 경고해요)")
     try:
         write_json(OUT, payload)
         log(f"✓ {OUT} 다시 저장 (미국 회사 크기 칸) — {os.path.getsize(OUT) / 1e6:.1f}MB")
