@@ -2224,6 +2224,38 @@ as unknown (line 4); taking such a mislabelled row would be a separate parser ch
     our parse broke, fix the parser; if the tables really say so (a new annual-report season), ask Jack with the evidence — never
     raise the number on your own.
 
+## Short fiscal periods: hidden dividend yields (짧은 회계기간, since #287 — Jack 2026-12-23 A2 · A5 · A6 · line 1a)
+
+Most REITs file a 사업보고서 two or four times a year (6- or 3-month fiscal periods). DART's dividend table holds one period's
+dividend per share, so that ÷ today's close is not a yearly yield (신한알파리츠 showed 3.07%; a full year is about 6.5%). Until the
+full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily run hides it, by rule, not by a hand list (A5):
+
+- **The rule** (`fetch_data.kr_per_step` · `kr_per_caught`; the gate re-counts it with its own copy, `validate_data.per_caught`): every
+  company's 사업보고서 list (OpenDART `list.json`, `pblntf_detail_ty=A001`, `last_reprt_at=Y`, no corp code, 90-day windows). Each
+  report's period end is read from its name ("사업보고서 (2026.09)", corrected reports too). A stock is caught when two different
+  period ends within the 15 months before the price date's month are less than 12 months apart. On 2026-12-23 that is 22 listed
+  stocks (dry run of 12-23, list read to 12-22): 20 REITs and two that aren't REITs, 이엠티 (232530, KONEX, moved its year-end
+  from December to March) and 아시아종묘 (154030, moved it from September to December). Both pay nothing and keep 0% with no line.
+- **The list's state** lives in the publication (`data.json` `divCheck.per`: `to` read up to, `since` read from, `ends` period end →
+  codes). The first run after a missing state reads 480 days back (39 calls in the 12-23 dry run); a normal day reads one page. At most 80 calls a run
+  (`KR_PER_MAX`), inside the day's DART budget. A window is kept only when it was read to its end; a failed page, a status other than
+  000 · 013 or the cap stops there and the next run starts from that window.
+- **What is hidden** (`apply_div_basis`, after the proof and before `dyt`): a caught stock that paid this report (`dps3[0]` > 0) loses
+  `dyt`, `dz`, `dps3a` and `dpsF` (each one counts a period as a year), gets `divSt` nd and `dvLine` 5 (2.0 line 1a: 「한 해에 여러 번
+  주는 배당을 한 번만 세고 있어, 고치는 동안 배당수익률을 비워 두었어요.」). Every caught payer also loses DART's own yield `dy`
+  (the old app's tile) and gets `dvPer` 1 (data.json and corp.json; the old app puts line 1a under its 배당수익률 tile). A stock
+  already hidden for another reason keeps that line (`dvLine` 1 to 4, `kept`: line); one the proof restored (`dvProof`, `kept`: proof)
+  keeps its yield and the run and the gate say so loudly. A zero dividend (이엠티 0%) is right and stays.
+- **When the list cannot be read** (no DART key, a same-day rerun, DART down): the last published state is used (`src` prev). A state
+  not yet covering 15 months uses the last published result (`prevT`). With neither, nothing is hidden (`none`): the log says so with
+  `!!` and the gate warns.
+- **Gate:** "배당 기준 증명 기록 (divCheck.proof)" takes `dvLine` 5 only on stocks the record lists under `hid` (inside `T`), with a
+  well-formed record; every other rule of that row is unchanged (안전 규칙 변경, Jack's yes A2 · line 1a). The new row "짧은 회계기간
+  배당수익률 숨김 (divCheck.per · 줄 1a)" only warns (A6): no record, a run that did not read the list, a state older than 7 days or not
+  yet covering 15 months, a re-count that differs, a caught payer whose `dyt` or `dy` still shows, `dvPer` or `dvLine` 5 that differs
+  from the record, or a caught payer left as it was.
+- **To switch it off:** `KR_PER_ON = False` in `fetch_data.py` (a PR; the wrong one-period yields come back and the gate warns).
+
 ## 소액주주 yield for differential dividends (차등배당, since #183 — Jack 2026-11-19 Q6, 2026-11-23)
 
 Some Korean companies pay a **차등배당**: the largest shareholder takes less (often nothing) and everyone else gets the per-share
