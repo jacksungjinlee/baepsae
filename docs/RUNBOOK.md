@@ -3403,10 +3403,13 @@ cached yet, or no successful answer yet with fewer than 3 tries. A refused or fa
 | `future` | The quarter end is after the US price date (a broken value). |
 
 **The app** (`src/v2/ranks.js` `usMinState`, `usMinOf`, `critOut`, `noteCrit`; `rank.jsx` `critBasis`):
-- **On only when the fill is complete** (`usSize.pending` 0). While companies are pending, or for a file without the figures, `fx`
-  or a valid `pending`, the US lists are exactly as today with no minimum and no line. The console names the state:
+- **On only when the fill is complete** (`usSize.pending` 0) **and the list's figure is on at least 90% of dollar-statement
+  companies** (`US_MIN_FILL_PCT` = `validate_data.US_SIZE_FILL_WARN`, #236: 성장 uses `qrev`, 수익성 `qeq`; below it the state is
+  `lowFill`). While companies are pending, below that fill, or for a file without the figures, `fx` or a valid `pending`, the US
+  lists are exactly as today with no minimum and no line. The console names the state:
   - `pending`: "keeps no minimum size (no line), as before: N US companies still wait to be fetched";
   - `on`: "applies the US minimum …";
+  - `lowFill`: off, with the list's fill and the 90% it needs;
   - `noFigure`, `noFx` or `noPending`: off, with the reason.
 - **기준별 · 수익성 under 미국, when on** (review 2026-11-24, Fable S3; decided in the build session, Jack told and can reverse it):
   - A company leaves when its equity is known and under 100억원 (`qeq × fx ÷ 10⁸ < 100`, `US_MIN_EQ_EOK`; negative included,
@@ -5434,7 +5437,7 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     `주식배당으로 설명된 비율 변경 n건 (…)` to the '주식 분할 목록 (splits)' row's value: n rows whose ratio a matching receipt explains,
     k of them not simple fractions (loosening 1), m new today (loosening 2). Expected: 0 before the first publish with rows, 280 · 177 ·
     280 on it, 280 · 177 · 0 after (more when new 주식배당 publish); 281 · 178 · 1 on the first publish with NHN KCP's 2021 line
-    (2026-12-23), 281 · 178 · 0 after; 282 · 178 · 1 on the first publish with 서부T&D's 2017 line (282 · 178 · 2 if both lines
+    (2026-12-24, 06:40 run), 281 · 178 · 0 after; 282 · 178 · 1 on the first publish with 서부T&D's 2017 line (282 · 178 · 2 if both lines
     first publish the same day), 282 · 178 · 0 after. A line `!! 주식배당으로 설명된 비율 변경: 세지 못했어요 (…)` means
     the count stopped, with the reason: in the pipeline log, the gate counts again; in the gate report (and the splits row's value), no
     `sdiv` receipt's exact ratio is accepted that run, so a non-simple 주식배당 row fails the splits row (fail-safe).
