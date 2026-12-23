@@ -25,7 +25,7 @@ import { StatusChip, Segmented, BottomSheet, Amount, Button } from "../ui/compon
 import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
-import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
+import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, roePbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
   splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf, fineGroupOf } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
@@ -119,6 +119,9 @@ export function tileViews(load, s) {
     if (vt && vt.number && fcurTotOf(s).includes("pbr")) vt.conv = true;
     // say-why 16 (Jack, 2026-12-13): 자료가 없어요 because the report data has no equity to make a BPS from (company.js pbrMissingOf)
     if (vt && vt.rule === "na" && pbrMissingOf(s, co, r) && T().pbrMissing) { vt.note = T().pbrMissing; vt.noteUi = "tile-pbr-missing"; }
+    // 2026-12-23 (Jack): a US company whose equity is below zero, with ROE and PBR both blanked by the daily run (company.js
+    // roePbrNegOf): the 12-16 line names both, in pbrNeg's place (one line per place)
+    else if (vt && roePbrNegOf(s, r) && T().roePbrNeg) { vt.note = T().roePbrNeg; vt.noteUi = "tile-roe-pbr-neg"; }
     // say-why 18c · 19 (Jack, 2026-12-15): 자료가 없어요 because the company's equity is below zero (company.js pbrNegOf)
     else if (vt && vt.rule === "na" && pbrNegOf(s, co, r) && T().pbrNeg) { vt.note = T().pbrNeg; vt.noteUi = "tile-pbr-neg"; }
   }
@@ -598,7 +601,10 @@ export function fitDashShown(s, co, rows, page = null) {
 // above the tiles (NoStmtNote) for the rows made from the statements (가치 · 배당 · 성장 · 수익성 · 안정성). Never 낮은 변동성 · 추세 · 규모.
 // The sheet (every card) covers the tiles while it is open, so it keeps fitDashShown's own rule (page null).
 // -> Set of card ids. Pure: the same tiles and tests Tiles draws (a tile Tiles leaves out says nothing).
-const TILE_SAYS = { value: ["tile-pbr-missing", "tile-pbr-neg"], div: [...Object.values(DIV_HIDDEN_UI), "tile-dps-missing"] };
+// 2026-12-23: the 가치 tile's line for a US company whose equity is below zero names ROE too (co.tiles.roePbrNeg), so it also explains
+// the 수익성 row (ROE) — TILE_ALSO.
+const TILE_SAYS = { value: ["tile-pbr-missing", "tile-pbr-neg", "tile-roe-pbr-neg"], div: [...Object.values(DIV_HIDDEN_UI), "tile-dps-missing"] };
+const TILE_ALSO = { "tile-roe-pbr-neg": ["profit"] };
 const STMT_ROWS = ["value", "div", "growth", "profit", "stable"];
 export function pageSaidRows(load, s) {
   const ids = new Set();
@@ -608,7 +614,11 @@ export function pageSaidRows(load, s) {
   const views = tileViews(load, s).filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)));
   if (!views.length) return ids;                               // no tiles: Tiles draws nothing, the no-statements line included
   if (noStmtFor(s, co) && C.co.noStmt) STMT_ROWS.forEach((id) => ids.add(id));
-  for (const v of views) if (v.note && (TILE_SAYS[v.topic] || []).includes(v.noteUi)) ids.add(v.topic);
+  for (const v of views) {
+    if (!v.note || !(TILE_SAYS[v.topic] || []).includes(v.noteUi)) continue;
+    ids.add(v.topic);
+    (TILE_ALSO[v.noteUi] || []).forEach((id) => ids.add(id));
+  }
   return ids;
 }
 function Fit({ load, s, store, wide }) {

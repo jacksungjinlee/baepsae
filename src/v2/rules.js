@@ -415,6 +415,9 @@ function evalRoe(r, h, s, co) {
   const v = s ? num(s.roe) : null;
   // #262 review S2: ROE blanked on purpose by the owners' profit check (repair.js nioNa): its own line, never "자료를 받지 못해"
   if (v == null && !us && nioNa(co)) return { ...out, result: "missing", fy, na: true };
+  // 2026-12-23 (Jack, question 8): a US ROE that is blank because the latest-quarter equity is below zero (data.json qeq; the daily run
+  // blanks that ROE, fetch_data.us_neg_eq_blank): his line for it (negEq), never "자료를 받지 못해" (that stays for a ROE that did not arrive)
+  if (v == null && us && s && num(s.qeq) < 0) return { ...out, result: "missing", fy, negEq: true };
   if (v == null || (!us && (fy == null || fy < r.since))) return { ...out, result: "missing", fy };
   return { ...out, result: v < r.floor ? "fail" : "ok", fy, now: v, newer: us ? null : fy > r.since };
 }
@@ -490,7 +493,7 @@ function reasonsOf(results, unit = false) {
       unitSaid = true;
     } else if (x.result === "missing" || x.missing) {
       out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, ...(x.missingPrice ? { missingPrice: x.missingPrice } : {}),
-        ...(x.na ? { na: true } : {}) });
+        ...(x.na ? { na: true } : {}), ...(x.negEq ? { negEq: true } : {}) });
     }
     if (x.id === "divCut" && x.drops) {
       for (const d of x.drops) {

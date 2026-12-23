@@ -45,7 +45,7 @@ import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOw
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
   divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf, payoutNioOf,
-  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf } from "./company.js";
+  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf, usNegEqOf, roePbrNegOf } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
@@ -237,12 +237,15 @@ export function EarnTab({ load, s, onMore }) {
     const noY = usYahooNoOf(s);
     const noYText = noY.length && E.usNo && E.opm ? fill(E.usNo, { names: noY.map((k) => (k === "roe" ? "ROE" : E.opm)).join("·") }) : null;
     const stat = (num(s.opm) != null && !!E.opm) || num(s.roe) != null;
+    // 2026-12-23 (Jack): ROE (and PBR) blanked by the daily run because the latest-quarter equity is below zero (company.js usNegEqOf
+    // "both"): the 12-16 line where the ROE would be (usYahooNoOf never names that ROE)
+    const negText = num(s.roe) == null && usNegEqOf(s) === "both" && C.co.tiles.roePbrNeg ? C.co.tiles.roePbrNeg : null;
     return (
       <div data-ui-v2="co-earn" data-cls="us" data-rule={r.rule}>
         <Card>
           {head && <H>{head}</H>}
           {growth && <p data-ui-v2="co-us-g3" data-g={r.g} style={tx(SIZE.body, WEIGHT.bold, COLOR.ink, { marginTop: SPACE(2) })}>{growth}</p>}
-          {(!noYText || stat) && (
+          {((!noYText && !negText) || stat) && (
             <Stats>
               {num(s.opm) != null && E.opm && <Stat label={E.opm} value={pctText(s.opm)} />}
               {num(s.roe) != null && <Stat label="ROE" value={pctText(s.roe)} />}
@@ -250,6 +253,7 @@ export function EarnTab({ load, s, onMore }) {
           )}
           {/* with no figure left above it, the line takes the figures' place (no empty row, as before only when it shows) */}
           {noYText && <Note data-ui-v2="co-earn-us-yno" style={stat || head || growth ? undefined : { marginTop: 0 }}>{noYText}</Note>}
+          {negText && <Note data-ui-v2="co-earn-us-negeq" style={stat || head || growth || noYText ? undefined : { marginTop: 0 }}>{negText}</Note>}
           <Src>{C.why.srcPriceUs && md ? fill(C.why.srcPriceUs, { md }) : null}</Src>
           {E.usLater && <Note>{E.usLater}</Note>}
         </Card>
@@ -583,6 +587,11 @@ export function ValueTab({ load, s, store, onMore }) {
         {r.rule === "na" && C.co.tiles.pbrMissing && pbrMissingOf(s, co, r) && (
           <Note data-ui-v2="co-pbr-missing" style={head ? undefined : { marginTop: 0 }}>{C.co.tiles.pbrMissing}</Note>
         )}
+        {/* 2026-12-23 (Jack): a US company whose equity is below zero, ROE and PBR both blanked by the daily run (company.js
+            roePbrNegOf): the 12-16 line in pbrNeg's place (one line per place) */}
+        {C.co.tiles.roePbrNeg && roePbrNegOf(s, r) && (
+          <Note data-ui-v2="co-roe-pbr-neg" style={head ? undefined : { marginTop: 0 }}>{C.co.tiles.roePbrNeg}</Note>
+        )}
         {/* say-why 18c · 19 (Jack, 2026-12-15): no PBR because the company's equity is below zero (company.js pbrNegOf) */}
         {r.rule === "na" && C.co.tiles.pbrNeg && pbrNegOf(s, co, r) && (
           <Note data-ui-v2="co-pbr-neg" style={head ? undefined : { marginTop: 0 }}>{C.co.tiles.pbrNeg}</Note>
@@ -832,6 +841,9 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
   const cP = !fc && fcurBlankOf(s, "pbr"), cE = !fc && fcurBlankOf(s, "per"), nE = fcurNiOf(s);
   const cAll = (cP || cE || nE) && (cP || r.pbr == null) && (cE || nE || per == null);
   const conv = fcurTotOf(s).some((k) => FCUR_TOT_CONV.includes(k));
+  // 2026-12-23 (Jack): a US company whose equity is below zero, ROE and PBR both blanked by the daily run (company.js usNegEqOf): the
+  // 12-16 line once in the ratios card, where the PBR row would be (the card shows for it even when no other row is left)
+  const negV = usNegEqOf(s) === "both" && !!C.co.tiles.roePbrNeg;
   const rows = fc ? [V.mean.pbr ? { label: "PBR", mean: V.mean.pbr, value: "–" } : null, V.mean.per ? { label: "PER", mean: V.mean.per, value: "–" } : null].filter(Boolean) : [
     p0 && V.mean.pbr ? { label: "PBR", mean: V.mean.pbr, value: "–" } : null,
     gP && V.mean.pbr ? { label: "PBR", mean: V.mean.pbr, value: "–" } : null,
@@ -856,10 +868,11 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
         {/* 2026-11-19 (Jack; review S1): a Korean stock at its last confirmed close (pxd): the receipts ("{p}원"), the map and the
             calculator below all use that close — his line once, at the top of the page */}
         <KrOwnCloseLine load={load} s={s} />
-        {rows.length > 0 && V.ratios && (
+        {(rows.length > 0 || negV) && V.ratios && (
           <Card data-ui-v2="co-ratios">
             <CardHead icon="tag" tone="value" title={V.ratios} />
-            <div style={{ marginTop: SPACE(2) }}>{rows.map((x, i) => <RatioRow key={x.label} {...x} first={i === 0} />)}</div>
+            {rows.length > 0 && <div style={{ marginTop: SPACE(2) }}>{rows.map((x, i) => <RatioRow key={x.label} {...x} first={i === 0} />)}</div>}
+            {negV && <Note data-ui-v2="co-value-more-negeq">{C.co.tiles.roePbrNeg}</Note>}
             {/* #262 review N3: not when the owners' profit check blanked PER (its line below says so) */}
             {!usOf(s) && !(num(s.per) == null && nioNaFor(s)) && valueBasis(co) && <Src>{valueBasis(co)}</Src>}
             {/* 공시 단위 고침 (corp.json unitFix): the receipts above use a quarterly report read in the right unit; Jack's approved
@@ -871,7 +884,7 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
             {(cP || cE) && <FcurNote s={s} />}
             {nE && <FcurNiNote s={s} />}
             {conv && <FcurTotNote s={s} md={priceMd(load, s)} />}
-            {fc ? <FcurNote s={s} /> : gAll || cAll ? null : <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
+            {fc ? <FcurNote s={s} /> : gAll || cAll || !rows.length ? null : <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
           </Card>
         )}
         <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} fine={fineGroupOf(load.data.stocks, s)} />
