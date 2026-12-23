@@ -2224,7 +2224,7 @@ as unknown (line 4); taking such a mislabelled row would be a separate parser ch
     our parse broke, fix the parser; if the tables really say so (a new annual-report season), ask Jack with the evidence — never
     raise the number on your own.
 
-## Short fiscal periods: hidden dividend yields (짧은 회계기간, since #PR — Jack 2026-12-23 A2 · A5 · A6 · line 1a)
+## Short fiscal periods: hidden dividend yields (짧은 회계기간, since #287 — Jack 2026-12-23 A2 · A5 · A6 · line 1a)
 
 Most REITs file a 사업보고서 two or four times a year (6- or 3-month fiscal periods). DART's dividend table holds one period's
 dividend per share, so that ÷ today's close is not a yearly yield (신한알파리츠 showed 3.07%; a full year is about 6.5%). Until the
