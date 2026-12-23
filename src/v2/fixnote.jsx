@@ -17,6 +17,7 @@ import React from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, TOUCH } from "../ui/tokens.js";
 import { C, fill, mdText, recDate, todayKst } from "./format.js";
 import { Note, tx, tap, useNav } from "./ui.jsx";
+import { CoMark } from "./logo.jsx";
 import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor, pxAdjLinesFor } from "./fix.js";
 import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
 import { isPreferred, prefCommonOf, noTradeOf, d1MissingOf } from "./engine.js";
@@ -121,11 +122,53 @@ export const SP_DASH = "–";
 export function SpDash({ t = null, style }) {
   return <span data-ui-v2="sp-no-dash" data-t={t || undefined} style={style}>{SP_DASH}</span>;
 }
-export function SpHeldNote({ show = true, t = null, block = true, style }) {
-  const text = show && C.co.spNo ? C.co.spNo : null;
+// Jack, 2026-12-15 (answers 5 and 7 of the 12-14 update): why (spheld.js spWhy / spWhyOf) picks his line for this holding in place of
+// co.spNo where every word of it is true: "check" co.spHeld · "held" co.spNoRatio (Jack, 2026-12-16, answer C) · "spin" co.spSpin(Short) ·
+// "two" co.spTwo(Short) (the short form, without
+// 확인될 때까지, unless the daily run re-checks every entry behind it by itself: why.until). Anything else, or a line that is missing, co.spNo.
+// today: the KST date the {date} is written against (recDate: "8월 25일" this year, "2025년 9월 18일" before).
+export function spHeldText(why, today = todayKst()) {
+  const key = !why ? null : why.k === "two" ? (why.until ? "spTwo" : "spTwoShort") : why.k === "spin" ? (why.until ? "spSpin" : "spSpinShort")
+    : why.k === "held" ? "spNoRatio" : why.k === "check" ? "spHeld" : null;
+  const date = key && why.day ? recDate(why.day, today) || why.day : null;
+  if (key && C.co[key] && (key.startsWith("spTwo") || date)) return fill(C.co[key], { date });
+  return C.co.spNo || null;
+}
+export function SpHeldNote({ show = true, t = null, block = true, why = null, style }) {
+  const text = show ? spHeldText(why) : null;
   if (!text) return null;
-  if (block) return <Note data-ui-v2="sp-no-held" data-t={t || undefined} style={style}>{text}</Note>;
-  return <span data-ui-v2="sp-no-held" data-t={t || undefined} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>;
+  const k = why && text !== C.co.spNo ? why.k : undefined;
+  if (block) return <Note data-ui-v2="sp-no-held" data-t={t || undefined} data-why={k} style={style}>{text}</Note>;
+  return <span data-ui-v2="sp-no-held" data-t={t || undefined} data-why={k} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>;
+}
+
+// Jack, 2026-12-16 (answer A) and 2026-12-17 (answer 5): 점검 leaves out alone a holding held over one day (pf.js pfRows check · pfState
+// left; spheld.js spOutWhy) and says so with his line, once per holding, in the 점검 block: 포트폴리오 and the old 홈 (pfview.jsx RulesHead),
+// the new 홈 (home2.jsx RulesHero, dark) and 가진 종목 넣기's 점검 step (report.jsx). 점검 lists no rows there, so 이 종목 is the logo and name
+// the line stands beside. k "check" (the daily run asks DART about it again by itself): "{date}에 주식 수가 바뀌었는데 아직 확인하는 중이라 이
+// 종목은 점검에서 뺐어요." (pfr.spOut) · k "ratio" (nothing re-checks it): "{date}에 주식 수가 바뀌었는데 바뀐 비율을 확인하지 못해 이 종목은
+// 점검에서 뺐어요." (pfr.spOutNoRatio). Any other k, or no day: no line.
+export function spOutText(day, today = todayKst(), k = "check") {
+  const key = k === "check" ? "spOut" : k === "ratio" ? "spOutNoRatio" : null;
+  const date = typeof day === "string" && day ? recDate(day, today) || day : null;
+  return date && key && C.pfr && C.pfr[key] ? fill(C.pfr[key], { date }) : null;
+}
+export function SpOutNote({ left, dark = false, style }) {
+  const list = (Array.isArray(left) ? left : []).map((x) => ({ ...x, text: x ? spOutText(x.day, todayKst(), x.k) : null })).filter((x) => x.text);
+  if (!list.length) return null;
+  return (
+    <div data-ui-v2="sp-out" style={style}>
+      {list.map((x) => (
+        <div key={x.t} data-ui-v2="sp-out-row" data-t={x.t} data-why={x.k} style={{ display: "flex", alignItems: "flex-start", gap: SPACE(2), marginTop: SPACE(2) }}>
+          <CoMark t={x.t} name={x.nk} size={SPACE(7)} />
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={tx(SIZE.xs, WEIGHT.bold, dark ? COLOR.onPrimary : COLOR.ink, { display: "block" })}>{x.nk}</span>
+            <span data-ui-v2="sp-out-line" style={tx(SIZE.xs, WEIGHT.regular, dark ? COLOR.onPrimary3 : COLOR.text2, { display: "block", wordBreak: "keep-all" })}>{x.text}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 // The unit-check line inside a rule tile (phrasing content): the reason 재무 경고 0개 could not be checked for a holding the

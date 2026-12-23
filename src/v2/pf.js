@@ -25,7 +25,7 @@ import { ledger } from "./lots.js";
 import { dayState } from "./rules.js";
 import { warnings } from "./warn.js";
 import { icrOffShown, stmtCurFor, unitHeldFor, stmtNotWonFor } from "./fix.js";
-import { spHeld } from "./spheld.js";
+import { spHeld, spOutWhy } from "./spheld.js";
 
 export const LIMITS = { stock: 30, ind: 35 };          // Part G defaults (%), editable per portfolio (store.js limits)
 export const LOOSE_TOP = 50;                            // 넉넉하게 has no cut: the grouping and the 내 기준 rule use 50%
@@ -91,7 +91,14 @@ export function avgOf(deck, t) {
 //   price today. absent: not in today's data at all.
 //   spl (#186 follow-up; Jack, 2026-12-03, answer 9): held stocks bought before a split no filing confirms (spheld.js): the records count
 //   the old number of shares, so the row has no value (the screens blank it with Jack's line) and the weights wait, as for a missing price.
-export function pfRows(deck, ctx) {
+//   check (점검: pfState; Jack, 2026-12-16 answer A and 2026-12-17 answer 5): an spl stock held over one day that one of his two 점검 lines
+//   names truly (spheld.js spOutWhy: "check", the daily run asks DART about it again by itself, or "ratio", it does not) is left out of
+//   점검 alone (out: true on its row; out: [{ t, nk, day, k }], only when there is one, for his line: fixnote.jsx SpOutNote). Its value is
+//   unknown, so the weights stay blank for every row as long as it is held (below): the rules and sections that need weights are not
+//   judged (pfState: unknown, as on main), never judged on the rest as if it were the whole. The 기준 scores, which do not need its
+//   share count, leave it out and say so; 재무 경고 reads it as on main (pfState: Jack, 2026-12-23, answer 10). Any other spl stock (two
+//   days, a dq or reset day, an odd or manual entry, ...: neither line is true) stays in them, as on main, with its row's own line.
+export function pfRows(deck, ctx, { check = false } = {}) {
   const rows = [], missing = [], absent = [], spl = [];
   const byT = (ctx && ctx.byT) || new Map();
   const names = new Map(((deck && deck.holdings) || []).map((h) => [h.t, h]));
@@ -111,10 +118,22 @@ export function pfRows(deck, ctx) {
     rows.push({ key: "name:" + i, t: null, nk: r.nk, cls: null, s: null, qty: null, px: null, value: r.amountWon, w: null, absent: false,
       frozen: true, date: r.date || null, byAmount: true, ccy: "KRW" });
   });
+  let out = null;
+  if (check && spl.length) {
+    for (const t of spl) {
+      const w = spOutWhy(deck, t, byT.get(t), ctx && ctx.coByT ? ctx.coByT.get(t) || null : null);
+      if (!w || typeof w.day !== "string") continue;
+      const r = rows.find((y) => y.t === t);
+      r.out = true;
+      (out || (out = [])).push({ t, nk: r.nk, day: w.day, k: w.k });
+    }
+  }
+  // weights only over every row (main's rule): a row left out (out) has no value, so no row gets a weight while one is left out, and
+  // no weight, 비중 or weight rule is ever worked out on a total without it (a 50 : 50 portfolio would read 100% on the one kept)
   const ok = rows.length > 0 && rows.every((r) => r.value != null && r.value > 0);
   const total = ok ? rows.reduce((a, r) => a + r.value, 0) : null;
   if (ok) for (const r of rows) r.w = r.value / total;
-  return { rows, total, ok, missing, absent, ...(spl.length ? { spl } : {}) };
+  return { rows, total, ok, missing, absent, ...(spl.length ? { spl } : {}), ...(out ? { out } : {}) };
 }
 
 // ---------------- 기준 ranks (Part G 1-3) ----------------
@@ -246,10 +265,16 @@ export function warnOf(s, co) {
 //   stock: { limit, max: { t, nk, w } }        ind: { limit, top: { ind, name, w, names }, none: [names] }
 //   fit:   { limit (top), avg, cards }          warn: { flagged: [names], unknown: [names] }
 //   an unknown stock · ind · fit rule: why "noPrice" | "noInd" | "noScore" (say-why 32), only when one is true
+//   left (Jack, 2026-12-16 answer A, 2026-12-17 answer 5; only when there is one): pfRows' out, the holdings 점검 leaves out alone, each
+//   with his line (view has the other rows only: the 기준 scores are worked out without them, beside that line; 재무 경고 reads every row,
+//   the left-out ones included, exactly as on main: Jack, 2026-12-23, answer 10; view.ok stays false while one is held, so the weight
+//   rules are unknown and the report's weight sections wait, as on main); rowsAll: every row, the left-out ones included, for the
+//   screens that list the holdings (pfview.jsx ImportedDeck).
 export function pfState(deck, ctx, stocks) {
   const state = ctx && ctx.state ? ctx.state : { ok: false, why: "loading" };
   if (!state.ok) return { ok: false, why: state.why, days: state.days ?? null };
-  const view = pfRows(deck, ctx);
+  const all = pfRows(deck, ctx, { check: true });
+  const view = all.out ? { ...all, rows: all.rows.filter((r) => !r.out) } : all;
   const stats = cardStats(view.rows, stocks || [], deck && deck.settings);
   const lim = limitsOf(deck);
   const rules = [];
@@ -294,9 +319,11 @@ export function pfState(deck, ctx, stocks) {
   // usEtf (Jack, 2026-12-13, say-why 7): an unknown holding that is a US stock or an ETF (usEtfOf; not a listed infrastructure fund
   // or KRX 금현물): the tile says "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" (pfr.usEtf). usEtfOnly: every unknown holding is one
   // (#252 review S2: that line is then the whole reason, so pfview.notCheckedN does not count the rule again).
+  // Jack, 2026-12-23 (answer 10): "keep counting 재무 경고 for a stock left out of 점검. Same as today's site." So every holding is read
+  // here, the ones 점검 leaves out alone included (all.rows, as main reads pfRows' rows): its flag shows and counts, as on main.
   const flagged = [], unknown = [];
   let offN = 0, cur = null, unitN = 0, noDataN = 0, usEtfN = 0;
-  for (const r of view.rows) {
+  for (const r of all.rows) {
     const co = r.t && ctx.coByT ? ctx.coByT.get(r.t) || null : null;
     const w = warnOf(r.s, co);
     if (w === "flag") flagged.push(r.nk);
@@ -318,7 +345,7 @@ export function pfState(deck, ctx, stocks) {
   const kept = rules.filter((x) => x.state === "ok").length;
   const checked = rules.filter((x) => x.state !== "unknown").length;
   return { ok: true, pxDate: ctx.pxDate || null, view, stats, ind, rules, kept, checked, unchecked: rules.length - checked,
-    broken: rules.find((x) => x.state === "broken") || null };
+    broken: rules.find((x) => x.state === "broken") || null, ...(all.out ? { left: all.out, rowsAll: all.rows } : {}) };
 }
 
 // ---------------- 어느 업종에 몰려 있나요? ----------------

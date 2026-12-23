@@ -17,7 +17,7 @@
 //   a USD purchase without any rate (records from before Part C): no won cost (the existing noFx line)
 // No money here is rounded: the screens round once, and the rows they add up (내 수익) are rounded before they are added.
 import { UNIT, importedUnits, splitsOf, splitDateOf, VIEW_SPLITS, okSplit, sameSplit, heldUnits, unitEvents, belowZeroEach, okUnits, toUnits,
-  splitFactor } from "./held.js";
+  splitFactor, countsState, inCountEvent } from "./held.js";
 import { VIEW_SDIVS, sdivList, sdivAdds, sameSdiv, isSdivSplit, sdivReceipts, sdivsToStore, bonusReceipts, bonusSplits, bonusX, unitsBefore } from "./sdiv.js";
 import { deckProblem, problemText } from "./store.js";
 import { spStocks } from "./spheld.js";
@@ -176,11 +176,15 @@ export function stocksOf(d) {
 // the store's own check then reads the records exactly as the screens do. A record dated on the split day is already at
 // the new basis and needs nothing. The same split stored a few days apart is one split (held.sameSplit).
 // deck: the portfolio as it is (with a new record, when one is being saved). -> the full list to store, or null.
+// A share count the user typed that is in use for the event (held.js splitsOf: typed) stands for it: data.json's split of that event (any
+// split of the stock the entry stands for, held.inCountEvent) is not stored (the store's check reads the typed count, as the screens do).
 export function splitsToStore(deck, t) {
   const have = Array.isArray(deck && deck.splits) ? deck.splits : [];
+  const typed = Array.isArray(deck && deck.counts) && deck.counts.length ? (splitsOf(deck).get(t) || []).filter((x) => x.typed) : [];
   const sd = sdivList(deck);
   const view = (deck && Array.isArray(deck[VIEW_SPLITS]) ? deck[VIEW_SPLITS] : [])
-    .filter((s) => s.t === t && !isSdivSplit(sd, s, 0) && !have.some((y) => y && ((y.t === s.t && y.date === s.date) || sameSplit(y, s))));
+    .filter((s) => s.t === t && !isSdivSplit(sd, s, 0) && !have.some((y) => y && ((y.t === s.t && y.date === s.date) || sameSplit(y, s)))
+      && !typed.some((x) => inCountEvent(x, s.date)));
   if (!view.length) return null;
   const dates = recordDates(deck, t, true);
   const need = view.filter((s) => dates.some((d) => d && d < s.date));
@@ -278,19 +282,47 @@ export function storedNotInData(data, splits, sdivs = []) {
 }
 // The splits that changed a record of stock t in this portfolio (a record dated before the split), oldest first:
 // [{ date, r }] (the record sheet's lines, Appendix 1). A split after every record, or before every record, changed nothing.
+// A share count the user typed is not one of them (its holding says so with its own line, sharecount.jsx).
 export function splitsFor(deck, t) {
   const dates = [];
   const add = (list) => { for (const r of Array.isArray(list) ? list : list ? [list] : []) if (r && r.t === t) dates.push(splitDateOf(r, deck)); };
   for (const k of ["imported", "purchases", "sales"]) add(deck && deck[k]);
   for (const e of (deck && deck.history) || []) if (e && e.t === t) { add(e.imported); add(e.purchases); add(e.sales); }
-  return (splitsOf(deck).get(t) || []).filter((s) => dates.some((d) => d && d < s.date));
+  return (splitsOf(deck).get(t) || []).filter((s) => !s.typed && dates.some((d) => d && d < s.date));
+}
+
+// The share-count follow-up (jack_1213 section 5): the store without the typed counts DART has since confirmed with the same whole share
+// count (held.js countsState: not in use, data.json's split applies instead), portfolio by portfolio, each only when the portfolio then
+// reads back (store.deckProblem). The screens already read the records with data.json's split, so nothing a user sees changes; the app
+// saves it when the records can be written (app.jsx), said in the console. data: the store with data.json's splits on it (withDataSplits).
+// -> { data (the same object when nothing changes), removed: [{ id, t, date, n }], kept: [{ id, t, date, n, why }] }
+export function withoutAgreedCounts(data, today) {
+  const removed = [], kept = [];
+  if (!data || !Array.isArray(data.decks)) return { data, removed, kept };
+  let changed = false;
+  const decks = data.decks.map((d) => {
+    if (!d || !Array.isArray(d.counts) || !d.counts.length) return d;
+    const agreed = countsState(d).filter((x) => !x.use).map((x) => x.c);
+    if (!agreed.length) return d;
+    const counts = d.counts.filter((c) => !agreed.includes(c));
+    const { counts: _c, ...plain } = d;
+    const next = counts.length ? { ...plain, counts } : plain;
+    const name = (c) => ({ id: d.id, t: c.t, date: c.date, n: c.n });
+    const p = deckProblem(next, today);
+    if (p) { kept.push(...agreed.map((c) => ({ ...name(c), why: problemText(next, p) }))); return d; }
+    removed.push(...agreed.map(name));
+    changed = true;
+    return next;
+  });
+  return { data: changed ? { ...data, decks } : data, removed, kept };
 }
 
 // ---------------- data.json 주식배당 (12c; Jack, 2026-12-15, answer 20: whole shares only) ----------------
 // A Korean 주식배당 is published as a row of data.json splits ([code, 배당락 day, 1 + x]) with a receipt of kind "sdiv" in splitsKr.rows (the
 // same stock, date and ratio). Such a row is never a split for the screens: it is a 주식배당 (sdiv.js), counted in whole new shares.
-// list: dataSplits(data).list (the rows as read; an "out" row's split is already left out). -> { sdivs: [{ t, date, x }] (x: the
-// filing's, sdiv.js sdivReceipts), splits: the other rows, the ones the screens apply as splits }
+// list: dataSplits(data).list (the rows as read; an "out" row's split is already left out). -> { sdivs: [{ t, date, x, dl? }] (x: the
+// filing's, sdiv.js sdivReceipts; dl: the listing day of the new shares, for a share count the user typed: sdiv.js typedSdiv; never
+// stored), splits: the other rows, the ones the screens apply as splits }
 // 무상증자 (Jack, 2026-12-16 evening, answer 1: whole new shares, as a 주식배당): a row a receipt of kind "bonus" names (the same stock, date
 // and ratio, splitline.js isBonus's match) stays in splits, marked { t, date, r, bonus: true }. It is stored as a split, as before (the
 // mark is never stored: splitsToStore keeps t, date and r), and the screens count it in whole new shares (sdiv.js bonusSplits).
@@ -301,7 +333,7 @@ export function dataSdivs(data, list = null) {
   const sdivs = [], splits = [];
   for (const s of rows) {
     const m = rc.find((b) => b.t === s.t && b.date === s.date && Math.abs(b.r - s.r) < 1e-9 * Math.max(1, b.r));
-    if (m) { sdivs.push({ t: s.t, date: s.date, x: m.x }); continue; }
+    if (m) { sdivs.push({ t: s.t, date: s.date, x: m.x, ...(m.dl ? { dl: m.dl } : {}) }); continue; }
     const b = bon.some((x) => x.t === s.t && x.date === s.date && Math.abs(x.r - s.r) < 1e-9 * Math.max(1, x.r));
     splits.push(b ? { t: s.t, date: s.date, r: s.r, bonus: true } : s);
   }
@@ -345,7 +377,7 @@ export function withStoredSdivsChecked(data, today, skip = () => false) {
     if (!d || !Array.isArray(d[VIEW_SDIVS]) || !d[VIEW_SDIVS].length) return d;
     let next = d;
     for (const t of [...new Set(d[VIEW_SDIVS].map((s) => s.t))]) {
-      const sd = sdivsToStore(next, t, splitDateOf);
+      const sd = sdivsToStore(next, t, splitDateOf, splitsOf);
       if (!sd) continue;
       const mine = sd.slice((next.sdivs || []).length).map((s) => ({ id: d.id, t: s.t, date: s.date, x: s.x }));
       if (!mine.length || mine.some(skip)) continue;
@@ -503,9 +535,10 @@ export const bonusUnheldFor = (deck, t) => bonusEvents(deck, t).filter((e) => !e
 // come from ctx, its portfolio's), and stock t's events with the units held.js counts them for.
 function unitsOf(recs, t, ctx) {
   const c = ctx || {};
+  // counts: the share counts the user typed (a portfolio's own, or a history entry's for its stock: recordSets)
   return unitEvents({ imported: Array.isArray(recs.imported) ? recs.imported : recs.imported ? [recs.imported] : [], purchases: recs.purchases,
     sales: recs.sales, splits: c.splits != null ? c.splits : recs.splits, [VIEW_SPLITS]: c.view != null ? c.view : recs[VIEW_SPLITS],
-    sdivs: c.sdivs != null ? c.sdivs : recs.sdivs, [VIEW_SDIVS]: c.sview != null ? c.sview : recs[VIEW_SDIVS],
+    counts: recs.counts, sdivs: c.sdivs != null ? c.sdivs : recs.sdivs, [VIEW_SDIVS]: c.sview != null ? c.sview : recs[VIEW_SDIVS],
     createdAt: c.createdAt != null ? c.createdAt : recs.createdAt }, t);
 }
 // recs: a record set ({ imported?, purchases?, sales?, divs?, splits?, createdAt? }: a portfolio or one history entry; a
@@ -787,7 +820,8 @@ export function recordSets(deck) {
   for (const t of own) out.push({ recs: deck, ctx, t, history: false });
   (deck.history || []).forEach((e, i) => {
     if (!e || typeof e.t !== "string") return;
-    out.push({ recs: { imported: e.imported ? [e.imported] : [], purchases: e.purchases || [], sales: e.sales || [], divs: e.divs || [] }, ctx, t: e.t, history: true, entry: i });
+    out.push({ recs: { imported: e.imported ? [e.imported] : [], purchases: e.purchases || [], sales: e.sales || [], divs: e.divs || [],
+      ...(Array.isArray(e.counts) ? { counts: e.counts } : {}) }, ctx, t: e.t, history: true, entry: i });
   });
   return out;
 }

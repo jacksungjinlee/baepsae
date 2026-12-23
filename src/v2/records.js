@@ -6,7 +6,7 @@
 // Every edit returns the whole store (the caller saves it with store.writeStore, which checks it again) or a refusal
 // { ok: false, why } the screen turns into an approved line. Nothing is saved that the store's own check would refuse.
 import { recordId, deckProblem, problemText } from "./store.js";
-import { belowZero, heldUnits, UNIT, okUnits, byAmount, VIEW_SPLITS, sellAllUnits, fracHeld, fracSalesOk, splitDateOf, bonusKept } from "./held.js";
+import { belowZero, heldUnits, UNIT, okUnits, byAmount, VIEW_SPLITS, sellAllUnits, fracHeld, fracSalesOk, splitDateOf, bonusKept, splitsOf } from "./held.js";
 import { ledger, splitsToStore, purchaseRate, splitSince } from "./lots.js";
 import { VIEW_SDIVS, sdivsToStore, BONUS_KEEP } from "./sdiv.js";
 import { validRows } from "./track.js";
@@ -336,7 +336,7 @@ function deckWith(deck, kind, rec) {
   const sp = splitsToStore(next, t);
   if (sp) next.splits = sp;
   // 12c: likewise a 주식배당 a record of this stock now lies before (sdiv.js sdivsToStore), so the store counts its new shares
-  const sd = sdivsToStore(next, t, splitDateOf);
+  const sd = sdivsToStore(next, t, splitDateOf, splitsOf);
   if (sd) next.sdivs = sd;
   return next;
 }
@@ -408,7 +408,8 @@ export function withoutRecord(data, deckId, item, today) {
     if (!l) return { ok: false, why: "gone" };
     const ne = { ...e, [item.list]: l };
     const setOf = (x) => ({ imported: x.imported ? [x.imported] : [], purchases: x.purchases || [], sales: x.sales || [], splits: deck.splits,
-      [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], createdAt: deck.createdAt });
+      [VIEW_SPLITS]: deck[VIEW_SPLITS], sdivs: deck.sdivs, [VIEW_SDIVS]: deck[VIEW_SDIVS], ...(Array.isArray(x.counts) ? { counts: x.counts } : {}),
+      createdAt: deck.createdAt });
     if (belowZero({ ...setOf(ne), [BONUS_KEEP]: bonusKept(setOf(e)) })) return { ok: false, why: "below" };
     next = { ...deck, history: deck.history.map((x, j) => (j === item.entry ? ne : x)) };
   }

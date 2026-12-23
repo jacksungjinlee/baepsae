@@ -258,7 +258,7 @@ function ImportedStrip({ deck, de, ctx, load, go, late = false }) {
   const st = useMemo(() => pfState(deck, ctx, load.status === "ok" ? load.data.stocks : []), [deck, ctx, load]);
   const m = de && de.ok ? deckMoney(deck, de, ctx) : { ok: false };
   return <ImportedDeck deck={deck} st={st} m={m} openStock={openStock} byT={ctx.byT} onMore={() => go("portfolio")} aged={ctx.aged} home
-    pxDate={load.status === "ok" ? load.data.pxDate : null} late={late} />;
+    pxDate={load.status === "ok" ? load.data.pxDate : null} late={late} countCtx={ctx} />;
 }
 
 // 홈's first visit (no saved portfolio): the descriptor, 포트폴리오 만들기 and 종목 순위 (v19.5b: with its numbers, so no 뱁이

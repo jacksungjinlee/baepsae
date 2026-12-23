@@ -59,7 +59,9 @@ import { MarketGlance, Hero, calmLine } from "./today.jsx";
 import { RankCard } from "./rank.jsx";
 import { discDate } from "./company.js";
 import { filingRows, filingsChecked, holdsKorean } from "./home.js";
-import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash, SpOutNote } from "./fixnote.jsx";
+import { HeldCountNote } from "./sharecount.jsx";
+import { spWhyOf } from "./spheld.js";
 import { watchHits } from "./watch.js";
 import { lateSay } from "./tradedays.js";
 import { WatchHitRows } from "./watch.jsx";
@@ -119,6 +121,8 @@ export function RulesHero({ block, many, narrow, late = false }) {
         {st.rules.map((r) => <HeroTile key={r.id} r={r} />)}
       </div>
       {whys.map((w) => <p key={w} data-ui-v2="home-rule-why" style={tx(SIZE.xs, WEIGHT.regular, COLOR.onPrimary3, { marginTop: SPACE(3), wordBreak: "keep-all" })}>{w}</p>)}
+      {/* Jack, 2026-12-16 (answer A): a holding 점검 leaves out alone (pf.js pfState left), with his line, in the hero's light grey */}
+      <SpOutNote left={st.left} dark style={{ marginTop: SPACE(1) }} />
       {/* 2026-11-08 (Jack): why 재무 경고 0개 could not be checked, when a Korean holding's 이자보상배율 check is off (pf.js icrOff);
           under the tiles, in the hero's light grey (a tile is too narrow for the sentence) */}
       <IcrOffLine show={st.rules.some((x) => x.id === "warn" && x.state === "unknown" && x.icrOff)} style={{ color: COLOR.onPrimary3, marginTop: SPACE(3) }} />
@@ -263,7 +267,9 @@ function HeldCard({ block, onWhy, md = null, late = false, aged = null }) {
               {/* 2026-11-20 (Jack, a): left out past the age limit of its last confirmed close */}
               {r.absent && <KrAgedLine aged={aged} t={r.t} style={{ marginTop: SPACE(1) }} />}
               {/* #186 follow-up (Jack, 2026-12-03, answer 9): bought before a split no filing confirms: its weight is blank, said here */}
-              <SpHeldNote show={!!r.spl} t={r.t} block={false} style={{ marginTop: SPACE(1) }} />
+              <SpHeldNote show={!!r.spl} t={r.t} block={false} why={r.spl && r.t && block.ctx ? spWhyOf(deck, r.t, block.ctx) : null} style={{ marginTop: SPACE(1) }} />
+              {/* 지금 가진 주식 수를 알려 주세요 (jack_1213 section 5): a holding counted with the share count the user typed says so */}
+              {r.t && !r.absent && block.ctx && <HeldCountNote deck={deck} t={r.t} ctx={block.ctx} block={false} style={{ marginTop: SPACE(1) }} />}
             </span>
             <span data-ui-v2="home-change" style={tx(SIZE.sm, WEIGHT.heavy, r.d1 == null ? COLOR.text3 : tone(Math.round(r.d1 * 10)), { minWidth: 56, textAlign: "right", flexShrink: 0, whiteSpace: "nowrap" })}>
               {r.d1 != null && !late ? signedPct(r.d1) : ""}</span>
@@ -434,7 +440,7 @@ export function Home2({ load, store, ev, ctx, onConfirm, pad, onWhy, go, disc = 
   const roomy = useRoomy();
   const rankInMain = wide && !roomy;
   const rankCard = ok && <RankCard key="rank" load={load} store={store} go={go} />;
-  const blocks = useMemo(() => (ev.ok ? homeBlocks(decks, ev, ctx, ok ? load.data.stocks : []).map((b) => ({ ...b, byT: ctx.byT })) : []), [decks, ev, ctx, load, ok]);
+  const blocks = useMemo(() => (ev.ok ? homeBlocks(decks, ev, ctx, ok ? load.data.stocks : []).map((b) => ({ ...b, byT: ctx.byT, ctx })) : []), [decks, ev, ctx, load, ok]);
   // a US stock held today (a sold-out kept one, 0 shares, does not count: final review N3). A US stock is one priced in
   // dollars (pf.usdOf, as usHeld and 포트폴리오, #187): x.cls "us" also took 379800 KODEX 미국S&P500, a KRX listing priced in
   // won at the Korean close, and said its price was the US close

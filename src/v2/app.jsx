@@ -34,7 +34,7 @@ import { Editor } from "./editor.jsx";
 import { emptyDraft, pending as editPending } from "./edit.js";
 import { BottomSheet, Button } from "../ui/components.jsx";
 import { isImported } from "./pf.js";
-import { dataSplits, withDataSplits, storedNotInData, withStoredSplitsChecked, outSplits, withoutOutSplits, dataSdivs, withDataSdivs,
+import { dataSplits, withDataSplits, storedNotInData, withStoredSplitsChecked, outSplits, withoutOutSplits, withoutAgreedCounts, dataSdivs, withDataSdivs,
   withStoredSdivsChecked, withoutOutSdivs, storedSdivsNotInData } from "./lots.js";
 import { withOfficialRates } from "./records.js";
 import { UNIT } from "./held.js";
@@ -576,6 +576,36 @@ export function App({ source }) {
     setStoreData((cur) => {
       const n = withStoredSplitsChecked(withDataSplits(cur, splitList, today), today, skip);
       return n.added.length ? n.data : null;
+    });
+  }, [view, load.status]);
+  // 지금 가진 주식 수를 알려 주세요 (Jack, jack_1213 section 5): a share count the user typed is used only until DART confirms the change. Once
+  // data.json's split gives the same whole share count, the screens already read the records with it (held.js splitsOf), and the typed count
+  // is taken out of the records (lots.withoutAgreedCounts: only when the portfolio then reads back), said once in the console. Only when the
+  // records can be written; a save that is refused is not tried again in this visit. A count that differs stays (the screens say so).
+  // It reads the records with the splits the effect above is storing in this same render (lots.withStoredSplitsChecked, the same refusals
+  // skipped): a sale the typed count allowed needs data.json's split stored before the entry can go (round-2 review: without it the entry
+  // was said to stay, and was not tried again in this visit).
+  const countsTried = useRef(new Set());
+  useEffect(() => {
+    if (load.status !== "ok" || !store.writable || store.locked) return;
+    const today = todayKst();
+    const key = (x) => `${x.id}|${x.t}|${x.date}|${x.n}`;
+    const tried = countsTried.current;
+    const skipSplit = (x) => splitsTried.current.has(`${x.id}|${x.t}|${x.date}|${x.r}`);
+    const r = withoutAgreedCounts(withStoredSplitsChecked(view.data, today, skipSplit).data, today);
+    for (const x of r.kept) {
+      if (tried.has(key(x))) continue;
+      tried.add(key(x));
+      console.warn(`[v2] ${x.id}: the share count typed for ${x.t} on ${x.date} (${x.n}) agrees with data.json's split but stays (${x.why})`);
+    }
+    const mine = r.removed.filter((x) => !tried.has(key(x)));
+    if (!mine.length) return;
+    for (const x of mine) tried.add(key(x));
+    console.info("[v2] share counts typed by the user, now confirmed by data.json's splits with the same count, taken out of the records: "
+      + mine.map((x) => `${x.id} ${x.t} ${x.date} (${x.n})`).join(", "));
+    setStoreData((cur) => {
+      const n = withoutAgreedCounts(withStoredSplitsChecked(withDataSplits(cur, splitList, today), today, skipSplit).data, today);
+      return n.removed.length ? n.data : null;
     });
   }, [view, load.status]);
   // 12c: a data.json 주식배당 that a saved record already lies before is stored with the records at once, the way a split is (above):

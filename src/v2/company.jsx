@@ -44,6 +44,8 @@ import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotab
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
   DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote, prefFitText, smallFitText, fcurNoteText } from "./fixnote.jsx";
+import { HeldCountNote } from "./sharecount.jsx";
+import { spWhyOf } from "./spheld.js";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -727,7 +729,9 @@ export function holdLine(h, single) {
 }
 // action (v19.6a): the 기록 button, under the rows.
 // onRemove (Jack 2026-11-13, J4): (deckId, t) opens 종목 바꾸기 of that portfolio with the stock's 빼기 sheet (the sold-out line)
-function Holdings({ held, single, action = null, onRemove = null }) {
+// decks · ctx: the store's portfolios as the screens read them and rules.js todayCtx, for the lines of a share count the user typed
+// (지금 가진 주식 수를 알려 주세요, jack_1213 section 5: sharecount.jsx HeldCountNote).
+function Holdings({ held, single, action = null, onRemove = null, decks = null, ctx = null }) {
   if (!held.length) return action ? <Card data-ui-v2="co-held" data-empty="1" style={{ padding: `${SPACE(3)}px ${SPACE(4)}px` }}>{action}</Card> : null;
   return (
     <Card data-ui-v2="co-held" style={{ padding: `${SPACE(2)}px ${SPACE(4)}px` }}>
@@ -753,7 +757,9 @@ function Holdings({ held, single, action = null, onRemove = null }) {
               {/* #213 review: bought before a split no filing confirms: "–" in the value's place, Jack's line under it */}
               {x.spl && !(x.value > 0) && <SpDash t={x.t} style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink, { whiteSpace: "nowrap" })} />}
             </div>
-            <SpHeldNote show={!!x.spl} t={x.t} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />
+            <SpHeldNote show={!!x.spl} t={x.t} why={x.spl && decks && ctx ? spWhyOf(decks.find((d) => d && d.id === deckId), x.t, ctx) : null}
+              style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />
+            {decks && ctx && <HeldCountNote deck={decks.find((d) => d && d.id === deckId)} t={x.t} ctx={ctx} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />}
             {(chips || k > 0) && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE(1), marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }}>
                 {chips || <span style={tx(SIZE.xs, WEIGHT.semi, COLOR.ok)}>{fill(C.why.keptTitle, { n: k })}</span>}
@@ -906,10 +912,10 @@ export function Company({ load, store, setStoreData, pad, code, ctab, disc, nav 
   // keyed by the code: harmless, it matches the screen's own key (app.jsx remounts the screen per code through the error boundary's
   // key), so the 우선주 line's link to the common share's page (say-why 22) changes nothing here
   return <CompanyPage key={s.t} load={load} s={s} store={store} setStoreData={setStoreData} pad={pad} ctab={shown} disc={disc} nav={nav} held={held} heldAll={heldAll}
-    preview={preview} wide={wide} backLabel={backLabel} />;
+    preview={preview} wide={wide} backLabel={backLabel} ctx={ctx} />;
 }
 
-function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held, heldAll, preview, wide, backLabel }) {
+function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held, heldAll, preview, wide, backLabel, ctx = null }) {
   const discShown = !usOf(s) && !preview && disc && disc.status !== "none";
   // v19.6a: 기록 when a portfolio has the stock (held, sold out, planned, or taken out: then 배당 받았어요 only); two or more
   // portfolios ask which one first (records.jsx)
@@ -954,7 +960,7 @@ function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held,
             <Tiles load={load} s={s} onTab={setTab} tabsOn={!!labels} />
             <Warnings load={load} s={s} wide={wide} />
             <Fit load={load} s={s} store={store} wide={wide} />
-            <Holdings held={heldAll} single={store.data.decks.length === 1}
+            <Holdings held={heldAll} single={store.data.decks.length === 1} decks={store.data.decks} ctx={ctx}
               action={canRecord ? <div data-ui-v2="co-record"><RecordButton name={s.nk} onClick={() => setFlow(companyFlow(store.data, s.t, s.nk))} /></div> : null}
               onRemove={nav.removeFrom && store.writable && !store.locked ? nav.removeFrom : null} />
             <Memo s={s} store={store} setStoreData={setStoreData} held={held} />
