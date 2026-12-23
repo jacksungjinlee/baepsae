@@ -227,7 +227,7 @@ export function usMinState(stocks, mk, id, file = null) {
     const what = { qrev: "quarterly revenue", qeq: "latest-quarter equity" }[m.field] || m.field;
     if (state === "noFigure") console.warn(off + `no US stock of this file has ${m.field}: the data file carries no ${what} for the US companies these lists rank, `
       + `so the ${id} minimum stays off (` + (stop ? `the pipeline's US size step did not finish: usSize.stopped ${stop})`
-        : "see data.json usSize and the gate row 미국 회사 크기)"));
+        : "see data.json usSize and the publish check's US company-size row)"));
     else if (state === "noFx") console.warn(off + `no day's rate (data.json fx) to convert ${m.field} with`);
     else if (state === "noPending") console.warn(off + "the file does not say whether every US size is fetched (no usSize.pending)");
     else if (state === "pending") console.info(off + `${pending} US companies still wait to be fetched (usSize.pending; the pipeline fetches 300 a run)`);
