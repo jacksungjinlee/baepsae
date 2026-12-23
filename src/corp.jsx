@@ -7,7 +7,7 @@ import { C, FONT, SERIF, RAD, HAIR, navPush } from "./tokens.js";
 import { GUIDES, GUIDE_ORDER } from "./guides.jsx";
 import { Ic } from "./icons.jsx";
 import { Bird, store, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, T_LOAD_FAIL, SiteFooterLine } from "./detail.jsx";
-import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold, krDivAdjBars } from "./data.js";
+import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold, krDivAdjBars, oldDivPerHidden } from "./data.js";
 // 2026-11-08 (Jack): PER · EPS (와 같은 순이익으로 계산한 ROE · 배당성향 · 주가 분해 · DCF) 칸마다 한 줄, 이자보상배율이 꺼진 회사의
 // 재무 신호 밑에 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
 import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED, FIX_NIO_NA } from "./fixnote.jsx";
@@ -1162,6 +1162,8 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
   // 2026-12-16: 분할 · 무상증자로 지금 1주 기준으로 다시 계산한 회사(divSt adj)만, 2.0 회사 화면과 같은 지금 1주 기준 숫자로 막대와
   // 증가 · 감소 · 유지를 정해요 (data.js krDivAdjBars: 리노공업 3,000 → 800원은 지금 1주 기준 600 → 800원). 그 밖의 회사는 예전 그대로 dps3.
   const divAdj = krDivAdjBars(c);
+  // 2026-12-23 (Jack A 1a): 회계기간이 12개월보다 짧은 배당 회사 (corp.json dvPer · 파이프라인이 dy 를 비웠어요) — 배당수익률 칸 밑 줄은 2.0 과 같은 줄 하나
+  const perLine = oldDivPerHidden(c);
   const dps3 = divAdj ? divAdj.d3 : c.dps3;
   const dpsTrend = (() => {
     const d3 = dps3;
@@ -1305,7 +1307,7 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
               </div>
               {divAdj && divAdj.line && <div data-div-line="barsAdj" style={{ fontSize: 10.5, color: C.sub, lineHeight: 1.5 }}>{divAdj.line}</div>}
             </>) : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
-            cap={payout == null ? (cur || naC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
+            cap={perLine ? <span data-div-line="perHidden">{perLine}</span> : payout == null ? (cur || naC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
         </div>
         {/* #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check (nioNa): the tiles' "—" without a cap, his line here */}
         <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null || naC} style={{ marginTop: 10 }} />

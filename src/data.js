@@ -549,6 +549,10 @@ export function krRevDcfText(rev) {
 // 줄은 2.0 의 승인된 문장 C.co.div.barsAdjNote 를 글자 그대로 써요 (예전 뱁새는 2.0 문구 파일을 가져오지 않아서 여기 따로 두고,
 // tests/test_oldapp_div_trend.py 가 src/copy/v2.js 와 같은지 봐요).
 export const OLD_DIV_BARS_ADJ = "주식 수가 달라지기 전인 {years}년 배당은 지금 1주 기준으로 다시 계산했어요.";   // 2.0 C.co.div.barsAdjNote ({years}: 오래된 해 먼저, '·')
+// 2026-12-23 (Jack A 1a): 회계기간이 12개월보다 짧은 배당 회사 (corp.json dvPer 1 · 파이프라인이 DART 배당수익률 dy 를 비웠어요) — 기업분석 배당수익률
+// 칸 밑에 2.0 과 같은 줄 (2.0 C.co.div.periodHidden · 테스트가 같은지 봐요). dy 가 비었을 때만
+export const OLD_DIV_PER_HIDDEN = "한 해에 여러 번 주는 배당을 한 번만 세고 있어, 고치는 동안 배당수익률을 비워 두었어요.";
+export const oldDivPerHidden = (c) => (!!c && c.dvPer === 1 && finNum(c.dy) == null ? OLD_DIV_PER_HIDDEN : null);
 const DIV_Y_MAX = 30;                                     // 2.0 engine.DY_MAX: 30% 넘는 배당수익률은 믿지 않아요
 const finNum = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 // c: corp.json 회사 하나 → null (예전 그대로) 또는 { d3, line }

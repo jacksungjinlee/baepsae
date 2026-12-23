@@ -904,7 +904,7 @@ export function payoutWon(pct) {
 }
 const warnedPayout = new Set();
 const HID_UI = { shareHidden: "co-div-share-hidden", rightsHidden: "co-div-rights-hidden", dataHidden: "co-div-data-hidden",
-  missingHidden: "co-div-missing-hidden", shareChanged: "co-div-nc-hidden" };
+  missingHidden: "co-div-missing-hidden", periodHidden: "co-div-period-hidden", shareChanged: "co-div-nc-hidden" };
 export function DivTab({ load, s }) {
   const Dv = C.co.div;
   const co = load.coByT.get(s.t) || null;
