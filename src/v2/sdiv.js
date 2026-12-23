@@ -35,6 +35,7 @@ const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 export const SDIV_X_MAX = 1;                 // the gate's KR_SDIV_RC_X_MAX bounds x well below this; 1 is "one new share per share held"
 export const SAME_DAYS = 10;                 // held.js SAME_SPLIT_DAYS (the pipeline's same-event window, fetch_data.py SPLIT_SAME_EVENT_DAYS)
 const dayNo = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
+const realDay = (x) => typeof x === "string" && DAY.test(x) && Number.isFinite(dayNo(x)) && new Date(x + "T00:00:00Z").toISOString().slice(0, 10) === x;
 
 // A stored or data.json 주식배당 { t, date, x }: a stock code, the 배당락 day, x = the filing's new shares per share held (0 < x ≤ 1).
 export const okSdiv = (s) => !!s && typeof s === "object" && !Array.isArray(s) && typeof s.t === "string" && s.t.length > 0
@@ -107,15 +108,45 @@ export function wholeList(recs) {
 }
 
 // Every 주식배당 of a record set: the stored ones (recs.sdivs), then data.json's (recs[VIEW_SDIVS]) that are not the same event, one per
-// stock and date, oldest first. -> [{ t, date, x }]
+// stock and date, oldest first. -> [{ t, date, x, dl?, stored? }]
+// #244 round 3: dl is the listing day of the new shares (data.json's receipt, sdivReceipts; a stored one takes its data.json twin's) and
+// stored marks one the portfolio stored. Only a share count the user typed reads them (typedSdiv below); neither is ever stored.
 export function sdivList(recs) {
   const kept = [];
-  for (const s of [...(recs && Array.isArray(recs.sdivs) ? recs.sdivs : []), ...(recs && Array.isArray(recs[VIEW_SDIVS]) ? recs[VIEW_SDIVS] : [])]) {
-    if (!okSdiv(s) || kept.some((k) => (k.t === s.t && k.date === s.date) || sameSdiv(k, s))) continue;
-    kept.push({ t: s.t, date: s.date, x: s.x });
+  const stored = recs && Array.isArray(recs.sdivs) ? recs.sdivs : [];
+  for (const s of [...stored, ...(recs && Array.isArray(recs[VIEW_SDIVS]) ? recs[VIEW_SDIVS] : [])]) {
+    if (!okSdiv(s)) continue;
+    const twin = kept.find((k) => (k.t === s.t && k.date === s.date) || sameSdiv(k, s));
+    if (twin) { if (twin.dl == null && realDay(s.dl)) twin.dl = s.dl; continue; }
+    kept.push({ t: s.t, date: s.date, x: s.x, ...(realDay(s.dl) ? { dl: s.dl } : {}), ...(stored.includes(s) ? { stored: true } : {}) });
   }
   return kept.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
+
+// ---------------- a share count the user typed, and the 주식배당 of its stock (#244 round 3) ----------------
+// A typed count (held.js `counts`: n whole shares on the day typed, `at`) holds the new shares of every 주식배당 the broker app had credited
+// by then: those listed on or before `at`. The entry keeps the dates of the stock's 주식배당 that were read when it was typed (`sd`,
+// held.js typedRatio: each was read with the records, its whole new shares added, so the ratio does not hold them). How a 주식배당 e of
+// the stock is read beside typed entry c:
+//   "top"     its new shares are added as usual: one dated after `at`; one read when c was typed (in sd, within SAME_DAYS days: the
+//             same event); an entry with no sd (one written before this, or a trial inside typedRatio): every one, as before #244's
+//             round C; one not read then whose listing day is after `at` (typed between its 배당락 day and the listing: the broker app
+//             did not hold its shares yet); a stored one with no listing day (one this app stores is read this way; see sdivsToStore)
+//   "cover"   it adds no shares: not read when c was typed and listed on or before `at` (its row was published after the count was
+//             typed: the count already holds them, and adding them would count them twice)
+//   "unsure"  as "cover", and the holding is not confirmed (spheld.js: left out with today's lines, and the question is asked again):
+//             a data.json 주식배당 not read when c was typed with no listing day, so whether the count holds its shares is not known
+export function typedSdiv(c, e) {
+  if (!c || !e || typeof c.at !== "string" || !realDay(e.date) || e.date > c.at || !Array.isArray(c.sd)) return "top";
+  if (c.sd.some((d) => realDay(d) && Math.abs(dayNo(d) - dayNo(e.date)) <= SAME_DAYS)) return "top";
+  if (realDay(e.dl)) return e.dl <= c.at ? "cover" : "top";
+  return e.stored ? "top" : "unsure";
+}
+// The dates of stock t's 주식배당 that a count typed on `at` is read with (typedRatio: the entry's sd), oldest first.
+export const sdivDatesFor = (recs, t, at) => sdivList(recs).filter((e) => e.t === t && e.date <= at).map((e) => e.date);
+// Is a 주식배당 of t not known to be held by one of its typed counts in use (typed: held.js splitsOf's typed entries of t)? -> true
+// for "unsure" (held.js decide marks the entry, spheld.js leaves the holding out).
+export const sdivUnsure = (recs, c) => !!c && Array.isArray(c.sd) && sdivList(recs).some((e) => e.t === c.t && typedSdiv(c, e) === "unsure");
 
 // The share count's rounding (held.js count(): every screen, the ledger and the store's check read one stock's events through it). It lives
 // here since #282, moved from held.js unchanged, so that S below finds the positions the count sold out by the count's own rules
@@ -311,13 +342,13 @@ export function sdivAdds(recs, t, h) {
   const applied = (e) => (sp.get(t) || []).some((s) => s.date === e.date && Math.abs(s.r - (1 + e.x)) <= 1e-9 * Math.max(1, s.r));
   // A share count the user typed (held.js `counts`, a typed entry of sp) stands for its event: a 무상증자 inside it (held.js inCountEvent:
   // from SAME_DAYS days before its date to the later of its `at` and SAME_DAYS days after its date) adds no whole new shares, since the
-  // broker app's count already holds them (the typed ratio does). A 주식배당 dated on or before the day the count was typed (`at`) adds none
-  // either (#244 round C S2): the broker app's count on `at` already holds its new shares, whether its row was published before the count
-  // was typed (typedRatio then reads it inside the ratio) or after (#263's rows publish after the listing day: read on top, it would count
-  // twice). One dated after `at` adds its shares as usual.
-  const typedCovers = (e) => (sp.get(t) || []).some((s) => s.typed && typeof s.at === "string" && DAY.test(s.at)
-    && (e.bonus ? dayNo(e.date) >= dayNo(s.date) - SAME_DAYS && dayNo(e.date) <= Math.max(dayNo(s.date) + SAME_DAYS, dayNo(s.at))
-      : dayNo(e.date) <= dayNo(s.at)));
+  // broker app's count already holds them (the typed ratio does). A 주식배당 adds none only when the count holds its shares and they were
+  // not read when it was typed (typedSdiv above: "cover" or "unsure"; #244 round 3, the round-C cover of every 주식배당 dated on or before
+  // `at` undone): one read then was read with the records, so the ratio does not hold it and its shares are added as usual.
+  const typed = (sp.get(t) || []).filter((s) => s.typed && typeof s.at === "string" && DAY.test(s.at));
+  const typedCovers = (e) => typed.some((s) => (e.bonus
+    ? dayNo(e.date) >= dayNo(s.date) - SAME_DAYS && dayNo(e.date) <= Math.max(dayNo(s.date) + SAME_DAYS, dayNo(s.at))
+    : typedSdiv(s, e) !== "top"));
   const list = all.filter((e) => !(e.bonus ? applied(e) || typedCovers(e) : typedCovers(e)));
   if (!list.length) return [];
   const before = holdingOn(recs, t, h, sp);
@@ -346,10 +377,15 @@ export function unitsBefore(recs, t, h) {
 // hold shares that day, so the count may rest on its new shares (a sale of them). Stored once: the same event stored a few days apart is
 // one (sameSdiv). splitDateOf: held.js's (the date a record counts from; here, not imported, so records.js and lots.js can both call it
 // whatever lots.js a test bundles with them). -> the full list to store, or null.
-export function sdivsToStore(deck, t, splitDateOf) {
+// #244 round 3: not one that a share count typed for t and in use reads as adding no shares (typedSdiv "cover" or "unsure"; splitsOf:
+// held.js's, whose typed entries sdivAdds reads): the store's own check then reads the records as the screens do (a stored one has no
+// listing day, so it would read it on top). With no splitsOf (a caller that has none), as before.
+export function sdivsToStore(deck, t, splitDateOf, splitsOf = null) {
   const have = Array.isArray(deck && deck.sdivs) ? deck.sdivs : [];
+  const typed = typeof splitsOf === "function" ? (splitsOf(deck).get(t) || []).filter((s) => s && s.typed) : [];
   const view = (deck && Array.isArray(deck[VIEW_SDIVS]) ? deck[VIEW_SDIVS] : [])
-    .filter((s) => s.t === t && !have.some((y) => y && ((y.t === s.t && y.date === s.date) || sameSdiv(y, s))));
+    .filter((s) => s.t === t && !have.some((y) => y && ((y.t === s.t && y.date === s.date) || sameSdiv(y, s)))
+      && !typed.some((c) => typedSdiv(c, s) !== "top"));
   if (!view.length) return null;
   const dates = [];
   const add = (l) => { for (const r of Array.isArray(l) ? l : l ? [l] : []) if (r && r.t === t) dates.push(splitDateOf(r, deck)); };
@@ -364,6 +400,8 @@ export function sdivsToStore(deck, t, splitDateOf) {
 // x = the filing's 1주당 배당주식수 as the receipt carries it (its 7th cell's x, e.g. 0.0644504, or 0.03552017938 where r was rounded to
 // 1.035520179) when it is the row's ratio (|1 + x − r| ≤ 1e-9 · r, the gate's own check, validate_data.kr_sdiv_receipt_ok); otherwise r − 1
 // without float noise (12 decimals). Rows of another kind, or not of the receipt's shape, are left out. (splitline.js sdivRows is this.)
+// #244 round 3: dl, the listing day of the new shares (the receipt's 7th cell's dl), when it is a real day on or after the 배당락 day; a
+// share count the user typed reads it (typedSdiv). -> [{ t, date, r, x, dl? }]
 export function sdivReceipts(data) {
   const info = data && data.splitsKr && typeof data.splitsKr === "object" && !Array.isArray(data.splitsKr) ? data.splitsKr : null;
   const rows = info && Array.isArray(info.rows) ? info.rows : [];
@@ -371,7 +409,8 @@ export function sdivReceipts(data) {
     && DAY.test(x[1]) && isNum(x[2]) && x[2] > 1).map((x) => {
     const c = x[6] && typeof x[6] === "object" && !Array.isArray(x[6]) ? x[6] : null;
     const filed = c && isNum(c.x) && c.x > 0 && c.x <= SDIV_X_MAX && Math.abs(1 + c.x - x[2]) <= 1e-9 * x[2] ? c.x : null;
-    return { t: x[0], date: x[1], r: x[2], x: filed != null ? filed : Number((x[2] - 1).toFixed(12)) };
+    const dl = c && realDay(c.dl) && c.dl >= x[1] ? c.dl : null;
+    return { t: x[0], date: x[1], r: x[2], x: filed != null ? filed : Number((x[2] - 1).toFixed(12)), ...(dl ? { dl } : {}) };
   });
 }
 

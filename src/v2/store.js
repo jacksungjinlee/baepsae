@@ -36,9 +36,10 @@
 //            stores a split (from data.json splits) together with a record of that stock, so the store's own check (no sale
 //            below 0 shares) reads the records exactly as the screens do and a sale of the new share count is never refused.
 //            One per stock and date.
-//   counts   [{ t, date, n, r, at, ts? }] (Jack's share-count follow-up, jack_1213 section 5; held.js): the share count the user
+//   counts   [{ t, date, n, r, at, sd?, ts? }] (Jack's share-count follow-up, jack_1213 section 5; held.js): the share count the user
 //            typed for a holding bought before a Korean share-count change DART has not confirmed (n whole shares on `at`, the day
-//            typed), with the ratio r worked out from it once (held.js typedRatio). held.js reads an entry like a split on `date`
+//            typed), with the ratio r worked out from it once (held.js typedRatio) and sd the dates of the stock's 주식배당 read then
+//            (#244 round 3: a list of days, none after `at`; sdiv.js typedSdiv). held.js reads an entry like a split on `date`
 //            (records stay as typed; 원금 stays the same) until DART confirms the event with the same whole share count. One per stock
 //            and event (two of one stock within SAME_SPLIT_DAYS days are refused), not after today; ts the time it was saved (ms),
 //            so two copies keep the later one. The store's check reads it with the records (no sale below 0 shares of the typed
@@ -122,13 +123,14 @@ const SDIV_H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, s
 // held.js okCount (a share count the user typed, the `counts` part above), spelled here for the same reason as fracHeld below: this file
 // is read with held.js of 511fd6f, which has none of it, and some tests copy only store.js, held.js and dcf.js (a second tab of this
 // app). tests/test_share_count_ask.py checks the two agree.
-const COUNT_KEYS = ["t", "date", "n", "r", "at", "ts"];
+const COUNT_KEYS = ["t", "date", "n", "r", "at", "sd", "ts"];
 const countDay = (x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x + "T00:00:00Z"))
   && new Date(x + "T00:00:00Z").toISOString().slice(0, 10) === x;
 const countDayNo = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
 const okCount = (c) => !!c && typeof c === "object" && !Array.isArray(c) && typeof c.t === "string" && c.t.length > 0
   && countDay(c.date) && countDay(c.at) && c.at >= c.date && Number.isInteger(c.n) && c.n >= 1 && c.n <= 9e11
-  && typeof c.r === "number" && Number.isFinite(c.r) && c.r >= 0.001 && c.r <= 1000;
+  && typeof c.r === "number" && Number.isFinite(c.r) && c.r >= 0.001 && c.r <= 1000
+  && (c.sd === undefined || (Array.isArray(c.sd) && c.sd.length <= 1000 && c.sd.every((d) => countDay(d) && d <= c.at)));
 // held.js fracHeld, spelled with the parts held.js has had since v19.6a: tests/test_v2_split_round.py reads this file with main's held.js of
 // 511fd6f, which has no fracHeld (tests/test_kr_split_fractions.py checks the two give the same answer). The exact units of each record on
 // the date's basis, summed before rounding (review #186 round 1, Opus S4).
@@ -972,7 +974,7 @@ export function withoutHolding(data, deckId, t, today = null, ts = null, reason 
 }
 
 // The share-count follow-up (jack_1213 section 5): the store with one typed count saved for a holding of one portfolio (entry: held.js
-// typedRatio's, { t, date, n, r, at }; it replaces the stock's entry for the same event), or (entry null) with that event's entry taken
+// typedRatio's, { t, date, n, r, at, sd }; it replaces the stock's entry for the same event), or (entry null) with that event's entry taken
 // out (date: the event's day). Pure: the caller saves it. null when the deck, the holding or the result is not valid (nothing saved,
 // said in the console unless quiet: the caller then tries another way and says what it did, sharecount.countSave).
 export function withCount(data, deckId, t, date, entry, today, ts = null, quiet = false) {
@@ -980,7 +982,8 @@ export function withCount(data, deckId, t, date, entry, today, ts = null, quiet 
   if (!deck || typeof t !== "string" || typeof date !== "string" || !deck.holdings.some((h) => h && h.t === t)) return null;
   const near = (c) => plainObj(c) && c.t === t && isDate(c.date) && Math.abs(countDayNo(c.date) - countDayNo(date)) <= SAME_SPLIT_DAYS;
   const kept = (Array.isArray(deck.counts) ? deck.counts : []).filter((c) => !near(c));
-  const counts = entry ? [...kept, { t: entry.t, date: entry.date, n: entry.n, r: entry.r, at: entry.at, ts: okTs(ts) ? ts : Date.now() }] : kept;
+  const counts = entry ? [...kept, { t: entry.t, date: entry.date, n: entry.n, r: entry.r, at: entry.at, ...(Array.isArray(entry.sd) ? { sd: [...entry.sd] } : {}),
+    ts: okTs(ts) ? ts : Date.now() }] : kept;
   const { counts: _c, ...plain } = deck;
   const next = counts.length ? { ...plain, counts } : plain;
   const p = deckProblem(next, today);

@@ -241,7 +241,9 @@ export function heldOver(recs, t, date) {
 // the stock, said in the console), [] when none. recs: the records (a portfolio, or one history entry with the portfolio's createdAt and
 // splits: lots.js recordSets) · s: today's data.json row · co: its corp.json row.
 // The share-count question: a day a typed count stands for (held.js splitsOf: a typed entry within SAME_SPLIT_DAYS days) no longer counts
-// while it can be asked about (spAskable); spHeldRaw gives the days before that.
+// while it can be asked about (spAskable); spHeldRaw gives the days before that. #244 round 3: not a typed entry marked unsure (held.js
+// decide: a data.json 주식배당 published after the count was typed, with no listing day, so whether the count holds its shares is not
+// known): the day still counts, so the holding stays left out with today's lines and the question is asked again (spAskDay).
 export function spHeldRaw(recs, t, s, co) {
   const ds = spDays(t, s, co);
   if (ds.includes("")) {
@@ -257,7 +259,7 @@ export function spHeldRaw(recs, t, s, co) {
 export function spHeldDays(recs, t, s, co) {
   const raw = spHeldRaw(recs, t, s, co);
   if (!raw.length || raw[0] === "") return raw;
-  const typed = (splitsOf(recs).get(t) || []).filter((x) => x && x.typed);
+  const typed = (splitsOf(recs).get(t) || []).filter((x) => x && x.typed && !x.unsure);
   return typed.length ? raw.filter((d) => !(typed.some((x) => nearDay(x.date, d)) && spAskable(t, d))) : raw;
 }
 // The day the user can be asked about for this record set of t: the only day it holds shares over that no typed count stands for, when that

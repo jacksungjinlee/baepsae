@@ -320,8 +320,9 @@ export function withoutAgreedCounts(data, today) {
 // ---------------- data.json 주식배당 (12c; Jack, 2026-12-15, answer 20: whole shares only) ----------------
 // A Korean 주식배당 is published as a row of data.json splits ([code, 배당락 day, 1 + x]) with a receipt of kind "sdiv" in splitsKr.rows (the
 // same stock, date and ratio). Such a row is never a split for the screens: it is a 주식배당 (sdiv.js), counted in whole new shares.
-// list: dataSplits(data).list (the rows as read; an "out" row's split is already left out). -> { sdivs: [{ t, date, x }] (x: the
-// filing's, sdiv.js sdivReceipts), splits: the other rows, the ones the screens apply as splits }
+// list: dataSplits(data).list (the rows as read; an "out" row's split is already left out). -> { sdivs: [{ t, date, x, dl? }] (x: the
+// filing's, sdiv.js sdivReceipts; dl: the listing day of the new shares, for a share count the user typed: sdiv.js typedSdiv; never
+// stored), splits: the other rows, the ones the screens apply as splits }
 // 무상증자 (Jack, 2026-12-16 evening, answer 1: whole new shares, as a 주식배당): a row a receipt of kind "bonus" names (the same stock, date
 // and ratio, splitline.js isBonus's match) stays in splits, marked { t, date, r, bonus: true }. It is stored as a split, as before (the
 // mark is never stored: splitsToStore keeps t, date and r), and the screens count it in whole new shares (sdiv.js bonusSplits).
@@ -332,7 +333,7 @@ export function dataSdivs(data, list = null) {
   const sdivs = [], splits = [];
   for (const s of rows) {
     const m = rc.find((b) => b.t === s.t && b.date === s.date && Math.abs(b.r - s.r) < 1e-9 * Math.max(1, b.r));
-    if (m) { sdivs.push({ t: s.t, date: s.date, x: m.x }); continue; }
+    if (m) { sdivs.push({ t: s.t, date: s.date, x: m.x, ...(m.dl ? { dl: m.dl } : {}) }); continue; }
     const b = bon.some((x) => x.t === s.t && x.date === s.date && Math.abs(x.r - s.r) < 1e-9 * Math.max(1, x.r));
     splits.push(b ? { t: s.t, date: s.date, r: s.r, bonus: true } : s);
   }
@@ -376,7 +377,7 @@ export function withStoredSdivsChecked(data, today, skip = () => false) {
     if (!d || !Array.isArray(d[VIEW_SDIVS]) || !d[VIEW_SDIVS].length) return d;
     let next = d;
     for (const t of [...new Set(d[VIEW_SDIVS].map((s) => s.t))]) {
-      const sd = sdivsToStore(next, t, splitDateOf);
+      const sd = sdivsToStore(next, t, splitDateOf, splitsOf);
       if (!sd) continue;
       const mine = sd.slice((next.sdivs || []).length).map((s) => ({ id: d.id, t: s.t, date: s.date, x: s.x }));
       if (!mine.length || mine.some(skip)) continue;

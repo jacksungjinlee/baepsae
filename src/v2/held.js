@@ -11,7 +11,7 @@
 // a holding below 0 (store.js) all read this module; the account server (v19.4) is meant to reuse it.
 
 import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS, VIEW_SPLITS, VIEW_SDIVS, bonusSplits, wholeList, setBonusKeep, BONUS_ALL,
-  BONUS_KEEP, countUnits } from "./sdiv.js";
+  BONUS_KEEP, countUnits, sdivDatesFor, sdivUnsure } from "./sdiv.js";
 
 export const UNIT = 10000;                                     // 1 unit = 1/10,000 share
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -89,13 +89,14 @@ const toMap = (list, bon = []) => {
   for (const s of list) {
     if (bon.includes(s)) continue;
     if (!m.has(s.t)) m.set(s.t, []);
-    m.get(s.t).push(s.typed ? { date: s.date, r: s.r, typed: true, n: s.n, at: s.at } : { date: s.date, r: s.r });
+    m.get(s.t).push(s.typed ? { date: s.date, r: s.r, typed: true, n: s.n, at: s.at, ...(s.sd ? { sd: s.sd } : {}), ...(s.unsure ? { unsure: true } : {}) }
+      : { date: s.date, r: s.r });
   }
   for (const l of m.values()) l.sort((a, b) => (a.date < b.date ? -1 : 1));
   return m;
 };
 // Every split of the record set, one per (stock, date), oldest first. Map t -> [{ date, r }], and (a share count the user typed,
-// below) [{ date, r, typed: true, n, at }].
+// below) [{ date, r, typed: true, n, at, sd?, unsure? }] (sd: the entry's; unsure: decide below).
 // A typed count in use (countsState) stands for its event: a stored or data.json split of that stock it stands for (inCountEvent)
 // is not applied, so the event never counts twice. r may be 1 (the records already matched the broker app): factor 1. A 무상증자 it
 // stands for adds no whole new shares either (typedCovers, events below).
@@ -108,7 +109,7 @@ export function splitsOf(recs) {
 // A holding bought before a Korean share-count change DART has not confirmed is left out of the totals (spheld.js). 포트폴리오 asks
 // for the share count the user's broker app shows now (sharecount.jsx), and the answer is kept with the portfolio's records (store.js
 // `counts`, one entry per stock and event):
-//   { t, date, n, r, at, ts? }
+//   { t, date, n, r, at, sd?, ts? }
 //     t     the stock code
 //     date  the event's day (the first day on the new count, as spheld.js lists it)
 //     n     the whole shares the user typed (what the broker app showed on `at`)
@@ -116,6 +117,10 @@ export function splitsOf(recs) {
 //           (typedRatio below): splitsOf reads the entry like a split, so a record dated before `date` is read x r and its money is
 //           unchanged (원금 stays the same; 평균 단가 = 원금 / the new count)
 //     at    the day it was typed (KST), on or after `date`
+//     sd    the dates of the stock's 주식배당 read when it was typed (#244 round 3; typedRatio: every one dated on or before `at` that the
+//           records were read with, stored and data.json's), so one whose row is published later is told apart (sdiv.js typedSdiv:
+//           its shares are already in the count when it was listed on or before `at`). Optional: an entry without it reads every
+//           주식배당 on top of the ratio, as before
 //     ts    when it was saved (ms), so two tabs' copies merge by the later one
 // The entry is used only until DART confirms the event (splitsOf: data.json's split row then wins when it gives the same whole share
 // count on `at` as the typed ratio does, both on today's records; otherwise the typed count stays in use and the screens say the two
@@ -131,14 +136,17 @@ export function splitsOf(recs) {
 export const COUNT_MAX = 9e11;                 // whole shares (the units counted here stay safe integers: 9e11 x 10,000 < 2^53)
 export const COUNT_R_MIN = 0.001;              // the range okSplit allows a split's ratio
 export const COUNT_R_MAX = 1000;
-export const COUNT_KEYS = ["t", "date", "n", "r", "at", "ts"];
+export const COUNT_KEYS = ["t", "date", "n", "r", "at", "sd", "ts"];
+export const COUNT_SD_MAX = 1000;              // dates in sd (data.json has had at most 10 주식배당 of one stock since 2016)
 export const realDay = (x) => typeof x === "string" && SPLIT_DATE.test(x) && !Number.isNaN(Date.parse(x + "T00:00:00Z"))
   && new Date(x + "T00:00:00Z").toISOString().slice(0, 10) === x;
 const countDayNo = (d) => Date.parse(d + "T00:00:00Z") / 86400000;
-// A readable entry (the shape above; ts optional). The store adds its own checks (no other key, not after today, a time).
+// A readable entry (the shape above; sd and ts optional; sd a list of real days, none after `at`). The store adds its own checks (no other
+// key, not after today, a time).
 export const okCount = (c) => !!c && typeof c === "object" && !Array.isArray(c) && typeof c.t === "string" && c.t.length > 0
   && realDay(c.date) && realDay(c.at) && c.at >= c.date && Number.isInteger(c.n) && c.n >= 1 && c.n <= COUNT_MAX
-  && typeof c.r === "number" && Number.isFinite(c.r) && c.r >= COUNT_R_MIN && c.r <= COUNT_R_MAX;
+  && typeof c.r === "number" && Number.isFinite(c.r) && c.r >= COUNT_R_MIN && c.r <= COUNT_R_MAX
+  && (c.sd === undefined || (Array.isArray(c.sd) && c.sd.length <= COUNT_SD_MAX && c.sd.every((d) => realDay(d) && d <= c.at)));
 const nearDay = (a, b) => Math.abs(countDayNo(a) - countDayNo(b)) <= SAME_SPLIT_DAYS;
 // Does typed entry c stand for a split of its stock dated `day` (see above: from SAME_SPLIT_DAYS days before its date to the later of
 // its `at` and SAME_SPLIT_DAYS days after its date)?
@@ -163,7 +171,8 @@ export function countsOf(recs) {
 }
 // The base splits with these typed entries standing for their events (inCountEvent).
 const withTyped = (base, used) => [...base.filter((s) => !used.some((c) => c.t === s.t && inCountEvent(c, s.date))),
-  ...used.map((c) => ({ t: c.t, date: c.date, r: c.r, typed: true, n: c.n, at: c.at }))];
+  ...used.map((c) => ({ t: c.t, date: c.date, r: c.r, typed: true, n: c.n, at: c.at, ...(Array.isArray(c.sd) ? { sd: c.sd } : {}),
+    ...(c.unsure ? { unsure: true } : {}) }))];
 // Whole shares of t held on `day` (records dated on or before it; an undated imported row too), read with the splits sp and
 // brought back to that day's share basis, rounded down (a merge's part of a share is paid in cash: a broker app never shows it).
 function countOn(recs, t, day, sp) {
@@ -178,8 +187,11 @@ function countOn(recs, t, day, sp) {
 // later and dated before that day counts in both, never a mismatch by itself) -> data.json's split applies and the entry can go
 // (lots.js withoutAgreedCounts).
 // Disagreeing, the typed count stays in use until the user types one that agrees (jack_1213 5).
-// -> { base, bon (sdiv.js bonusSplits: the 무상증자 counted in whole new shares, toMap), used: [entry], state: [{ c, use, dart (a split
-//   confirms the event; a 무상증자 row too), dartN (its whole share count on c.at, or null),
+// #244 round 3: an entry in use is marked unsure when a data.json 주식배당 of its stock that was not read when it was typed has no listing
+// day (sdiv.js sdivUnsure, typedSdiv): it stays in use (the records stay readable: a sale may rest on it), and spheld.js leaves the holding
+// out with today's lines and asks for the count again (the new count then reads that 주식배당 with the records).
+// -> { base, bon (sdiv.js bonusSplits: the 무상증자 counted in whole new shares, toMap), used: [entry, or a copy marked unsure: true],
+//   state: [{ c, use, unsure, dart (a split confirms the event; a 무상증자 row too), dartN (its whole share count on c.at, or null),
 //   typedN (the typed ratio's on the same records), dartShown (DART's count for the mismatch line, on the typed count's footing:
 //   c.n + dartN - typedN, never below 0; dartN itself while no record dated on or before c.at has changed since) }] }
 function decide(recs) {
@@ -192,9 +204,10 @@ function decide(recs) {
     const dartN = dart ? countOn(recs, c.t, c.at, toMap(withTyped(base, used), bon)) : null;
     const typedN = dart ? countOn(recs, c.t, c.at, toMap(withTyped(base, [...used, c]), bon)) : null;
     const use = !(dart && dartN != null && dartN === typedN);
-    if (use) used.push(c);
+    const unsure = use && sdivUnsure(recs, c);
+    if (use) used.push(unsure ? { ...c, unsure: true } : c);
     const dartShown = dart && dartN != null && typedN != null ? Math.max(0, c.n + dartN - typedN) : null;
-    state.push({ c, use, dart, dartN, typedN, dartShown });
+    state.push({ c, use, unsure, dart, dartN, typedN, dartShown });
   }
   return { base, used, state, bon };
 }
@@ -204,7 +217,7 @@ export const countsState = (recs) => decide(recs).state;
 // The ratio a typed count n of stock t gives the event on `date` (typed on `at`): the broker app shows the whole holding, so
 // n x UNIT = A x r + B, where A is the units of the records dated before `date` (held.js splitDateOf) and B those dated on or
 // after it, up to `at`, both on `at`'s share basis, read with every other split and typed count (this event's own taken off).
-// -> { r, entry: { t, date, n, r, at }, agree (DART's split gives n: no entry is needed) } or { why }:
+// -> { r, entry: { t, date, n, r, at, sd }, agree (DART's split gives n: no entry is needed) } or { why }:
 //   "n" not a whole number from 1 to COUNT_MAX · "date" · "none" nothing held over the day · "after" a record dated after `at` ·
 //   "below" n is not more than the shares recorded from `date` on · "range" r outside COUNT_R_MIN..COUNT_R_MAX (or the count does
 //   not come back as n) · "sold" a sale recorded after `date` then takes the holding below 0 · "split" a split of t is dated more than
@@ -234,17 +247,23 @@ export function typedRatio(recs, t, date, n, at) {
     const e = { t, date, n, r, at };
     const trial = { ...rest, counts: [...others, e] };
     const spR = toMap(withTyped(st.base.filter((s) => !(s.t === t && nearDay(s.date, date))), [...st.used, e]), st.bon);
-    let b = 0;
-    for (const x of events(trial, t, spR)) if (!(x.date && x.date > at) && !(splitDateOf(x.r, trial) < date)) b += x.x;
-    return { count: countOn(trial, t, at, spR), b: b / splitFactor(spR, t, at) };
+    let b = 0, u = 0;
+    for (const x of events(trial, t, spR)) {
+      if (x.date && x.date > at) continue;
+      u += x.x;
+      if (!(splitDateOf(x.r, trial) < date)) b += x.x;
+    }
+    const f = splitFactor(spR, t, at);
+    return { count: countOn(trial, t, at, spR), b: b / f, u: u / f };
   };
   // n is not more than the shares recorded from `date` on, at the smallest ratio: the records before it would count for nothing
   const low = read(COUNT_R_MIN);
   if (!(n * UNIT - low.b >= 0.5)) return { why: "below" };
   // The count never falls as r grows (the records before `date` are read x r, and whole new shares are a floor of the shares held then),
   // so the smallest r whose count reaches n is found by halving [COUNT_R_MIN, COUNT_R_MAX] (#244 round C B2: a fixed point could swing
-  // around a step and refuse a true count). Accepted only when that count is n; then snapped to the exact r of its step,
-  // (n x UNIT - b) / A, which is the plain formula whenever nothing moves with r.
+  // around a step and refuse a true count). Then snapped to the exact r of its step, (n x UNIT - b) / A (the plain formula whenever
+  // nothing moves with r), a few rounds since b may move with r (#244 round 3, NIT 1): accepted only when the units on `at` are then
+  // n x UNIT (within half a unit), so the saved ratio gives exactly the typed count, never a count that only rounds down to it.
   if (low.count == null) return { why: "range" };
   let lo = COUNT_R_MIN, hi = COUNT_R_MIN;
   if (low.count < n) {
@@ -258,11 +277,14 @@ export function typedRatio(recs, t, date, n, at) {
       if (c != null && c >= n) hi = mid; else lo = mid;
     }
   }
-  const atHi = read(hi);
-  let r = (n * UNIT - atHi.b) / A;
-  if (!(Number.isFinite(r) && r >= COUNT_R_MIN && r <= COUNT_R_MAX && read(r).count === n)) r = atHi.count === n ? hi : NaN;
-  if (!(Number.isFinite(r) && r >= COUNT_R_MIN && r <= COUNT_R_MAX)) return { why: "range" };
-  const entry = { t, date, n, r, at };
+  let r = hi;
+  for (let i = 0; i < 8; i++) {
+    const r2 = (n * UNIT - read(r).b) / A;
+    if (!Number.isFinite(r2) || r2 === r) break;
+    r = r2;
+  }
+  if (!(Number.isFinite(r) && r >= COUNT_R_MIN && r <= COUNT_R_MAX && Math.abs(read(r).u - n * UNIT) < 0.5)) return { why: "range" };
+  const entry = { t, date, n, r, at, sd: sdivDatesFor(rest, t, at) };
   const trial = { ...rest, counts: [...others, entry] };
   const withIt = toMap(withTyped(st.base.filter((s) => !(s.t === t && nearDay(s.date, date))), [...st.used, entry]), st.bon);
   if (countOn(trial, t, at, withIt) !== n) return { why: "range" };

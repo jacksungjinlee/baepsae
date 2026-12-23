@@ -26,7 +26,7 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None or not os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "esbuild")), reason="node · esbuild 가 없어요")
 MODS = {"H": "src/v2/held.js", "S": "src/v2/spheld.js", "St": "src/v2/store.js", "L": "src/v2/lots.js", "Q": "src/v2/sharecount.js",
         "QV": "src/v2/sharecount.jsx", "P": "src/v2/pf.js", "T": "src/v2/track.js", "R": "src/v2/rules.js",
-        "E": "src/v2/engine.js", "CP": "src/copy/v2.js", "Ed": "src/v2/edit.js", "R2": "src/v2/records.js"}
+        "E": "src/v2/engine.js", "CP": "src/copy/v2.js", "Ed": "src/v2/edit.js", "R2": "src/v2/records.js", "SD": "src/v2/sdiv.js"}
 OLD = os.path.join(ROOT, "tests", "fixtures", "old_client_c5f29b6e")
 _B = {}
 
@@ -81,7 +81,7 @@ def _cleanup():
 #   가나전자 099990 · 2026-03-02 분할 · 병합 후보 (wait)          다라화학 099980 · 아무 사건 없음
 #   마바산업 099970 · 두 날 (2025-05-02 bwait · 2026-04-01 wait)   사아바이오 099960 · 2026-06-01 manual (사람이 확인: 인적분할일 수 있어요)
 HELP = r"""
-const { H, S, St, L, Q, QV, P, T, R, E, CP, Ed, R2, Old, OldH } = B; const C = CP.C;
+const { H, S, St, L, Q, QV, P, T, R, E, CP, Ed, R2, SD, Old, OldH } = B; const C = CP.C;
 const warns = []; console.warn = (m) => warns.push(String(m)); console.info = () => {}; console.log = () => {};
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k),
@@ -135,7 +135,7 @@ def test_ratio_from_the_broker_count_and_every_edge_case():
       parse: ['1,250', ' 12 ', '0', '1.5', '-3', 'abc', '', '1234567890123', '999999999999'].map(Q.parseCount),
     };
     """)
-    assert out["plain"]["r"] == 5 and out["plain"]["agree"] is False and out["plain"]["entry"] == {"t": "099990", "date": "2026-03-02", "n": 50, "r": 5, "at": "2026-12-13"}
+    assert out["plain"]["r"] == 5 and out["plain"]["agree"] is False and out["plain"]["entry"] == {"t": "099990", "date": "2026-03-02", "n": 50, "r": 5, "at": "2026-12-13", "sd": []}
     assert out["reBuy"]["r"] == 5                                    # (45 − (−10 + 5)) ÷ 10
     assert out["afterOnly"] == {"why": "none"} and out["soldBefore"] == {"why": "none"}
     assert out["below"] == {"why": "below"}
@@ -166,7 +166,7 @@ def test_typed_count_reads_like_a_split_cost_stays_and_the_average_is_cost_over_
     };
     """)
     assert out["before"] == 5 and out["after"] == 45                 # 10 → (sold 10) → +5 = 5 at the old count; 45 typed
-    assert out["splits"] == [{"date": "2026-03-02", "r": 5, "typed": True, "n": 45, "at": "2026-12-13"}]
+    assert out["splits"] == [{"date": "2026-03-02", "r": 5, "typed": True, "n": 45, "at": "2026-12-13", "sd": []}]   # sd: no 주식배당 read (#244 round 3)
     assert out["putIn"][0] == out["putIn"][1] == 550000              # 원금 (money put in) unchanged: 10 × 50,000 + 5 × 10,000
     # the sale after the day is now 10 of 50 shares (a fifth of the first lot's cost), not all 10 of 10
     assert out["sales"] == [[100000, 100000]] and out["removed"] == [500000, 100000]
@@ -201,7 +201,7 @@ def test_dart_agreeing_takes_over_and_disagreeing_keeps_the_typed_count():
     assert out["agree"][0] == [{"use": False, "dart": True, "dartN": 50}]
     assert out["agree"][1] == 50 and out["agree"][2] == [{"date": "2026-03-04", "r": 5}]
     assert out["differ"][0] == [{"use": True, "dart": True, "dartN": 40}]
-    assert out["differ"][1] == 50 and out["differ"][2] == [{"date": "2026-03-02", "r": 5, "typed": True, "n": 50, "at": "2026-12-13"}]
+    assert out["differ"][1] == 50 and out["differ"][2] == [{"date": "2026-03-02", "r": 5, "typed": True, "n": 50, "at": "2026-12-13", "sd": []}]
     assert out["stored"] == [[{"use": True, "dart": True, "dartN": 40}], 50]      # a stored split of the same event: the typed one stands
     assert out["merge"] == [[{"use": False, "dart": True, "dartN": 1}], 1.5]
     assert out["typedAgain"]["agree"] is True
@@ -321,7 +321,7 @@ def test_saving_from_the_screen_and_later():
     # the field keeps digits (11 at most: 99,999,999,999 is under COUNT_MAX), commas, spaces, a decimal point and a leading minus
     assert out["kept"] == ["123", "-5", "5", "12345678901", "1,234.5", ""]
     assert out["fit"] == "fit"                                            # no more than the 20 shares bought after the day
-    assert out["counts"] == [{"t": "099990", "date": "2026-03-02", "n": 50, "r": 5, "at": "2026-12-13", "ts": 1700000000000}]
+    assert out["counts"] == [{"t": "099990", "date": "2026-03-02", "n": 50, "r": 5, "at": "2026-12-13", "sd": [], "ts": 1700000000000}]
     assert out["valid"] is True and out["v"] == 1                     # not a version-2 part: a v1 store stays v1
     assert out["fix"] == {"agree": True, "counts": None}              # typing DART's count takes the entry out
     assert out["apply"] is True
@@ -341,9 +341,12 @@ def test_store_checks_each_entry_and_refuses_a_file_with_a_bad_one():
       big: [{ ...good, n: 1e12 }], r0: [{ ...good, r: 0 }], rHuge: [{ ...good, r: 1001 }], rNaN: [{ ...good, r: 'x' }],
       atBefore: [{ ...good, at: '2026-03-01' }], atFuture: [{ ...good, at: '2026-12-14' }], badDate: [{ ...good, date: '2026-02-30' }],
       badTs: [{ ...good, ts: -1 }], code: [{ ...good, t: '' }], twoNear: [good, { ...good, date: '2026-03-09', ts: 2 }],
+      // #244 round 3: sd, the 주식배당 dates read when it was typed (optional): a list of real days, none after `at`, at most 1,000
+      sdNotList: [{ ...good, sd: '2026-06-30' }], sdBadDay: [{ ...good, sd: ['2026-02-30'] }], sdAfter: [{ ...good, sd: ['2026-12-11'] }],
+      sdLong: [{ ...good, sd: Array.from({ length: 1001 }, () => '2026-06-30') }], sdNum: [{ ...good, sd: [20260630] }],
     };
     out = {
-      good: p([good]), r1: p([{ ...good, r: 1, n: 10 }], deckOf([buy('099990', 10, 50000, '2026-01-05')])), twoFar: p([good, { ...good, date: '2026-04-01' }]),
+      good: p([good]), sdOk: p([{ ...good, sd: [] }, { ...good, date: '2026-05-04', sd: ['2026-03-30', '2026-12-10'] }]), r1: p([{ ...good, r: 1, n: 10 }], deckOf([buy('099990', 10, 50000, '2026-01-05')])), twoFar: p([good, { ...good, date: '2026-04-01' }]),
       without: p(undefined), withoutSaleOk: (() => { const q = St.deckProblem(d, TODAY); return q && q.why; })(),
       bad: Object.fromEntries(Object.entries(bad).map(([k, v]) => [k, p(k === 'noTs' ? [{ t: good.t, date: good.date, n: good.n, r: good.r, at: good.at }] : v)])),
       fileGood: !!file([good]), fileBad: file([{ ...good, n: 0 }]), why: St.importProblem(St.exportText(storeOf([{ ...d, counts: [{ ...good, n: 0 }] }])), TODAY, false),
@@ -359,13 +362,16 @@ def test_store_checks_each_entry_and_refuses_a_file_with_a_bad_one():
       ['2026-03-02', '2026-13-01'], [20260302, '2026-12-10'], ['2024-02-29', '2024-02-29'], ['2023-02-29', '2024-03-01'], ['', '2026-12-10']])
       cases.push({ t: '099990', date, n: 50, r: 5, at });
     cases.push({ t: '', date: '2026-03-02', n: 50, r: 5, at: '2026-12-10' }, { t: 99990, date: '2026-03-02', n: 50, r: 5, at: '2026-12-10' }, null, [], 'x');
+    for (const sd of [[], ['2026-06-30'], ['2026-12-10'], ['2026-12-11'], ['2026-02-30'], ['2026-6-30'], '2026-06-30', [20260630], [null], {}, null,
+      Array.from({ length: 1000 }, () => '2026-01-02'), Array.from({ length: 1001 }, () => '2026-01-02')])
+      cases.push({ t: '099990', date: '2026-03-02', n: 50, r: 5, at: '2026-12-10', sd });
     out.agree = cases.filter((c) => {
       const held = H.okCount(c) && c.t === '099990';
       const store = St.deckProblem({ ...one, counts: [c] }, TODAY) == null;
       return held !== store;
     }).map((c) => JSON.stringify(c));
     """)
-    assert out["good"] is None and out["r1"] is None and out["twoFar"] is None
+    assert out["good"] is None and out["sdOk"] is None and out["r1"] is None and out["twoFar"] is None
     assert out["without"] == "sales:sold more than held (2026-06-01)"   # the sale of 30 needs the typed count (50)
     assert out["withoutSaleOk"] == "sold more than held (2026-06-01)"
     assert out["bad"].pop("noTs") is None                               # ts is optional
@@ -698,7 +704,7 @@ def test_a_typed_count_stands_for_a_bonus_issue_counted_in_whole_shares():
     assert out["plain"] == 15                                        # 10 + 5 whole new shares (#269)
     assert out["r16"] == 1.6 and out["q16"] == 16                     # 16 typed: 10 x 1.6, the 무상증자's 5 not added on top
     assert out["st16"] == [[True, 15, 16, 15]]                        # DART's count 15 differs: the typed count stays, the line says 15
-    assert out["sp16"] == [{"date": "2026-03-02", "r": 1.6, "typed": True, "n": 16, "at": "2026-12-13"}]
+    assert out["sp16"] == [{"date": "2026-03-02", "r": 1.6, "typed": True, "n": 16, "at": "2026-12-13", "sd": []}]
     assert out["agree15"] is True and out["q15"] == 15 and out["st15"] == [[False, 15, 15]]
 
 
@@ -733,9 +739,11 @@ def test_the_reviewers_three_counts_are_taken_and_saved_as_typed():
 
 @pytest.mark.parametrize("shape", ["094170", "072990"])
 def test_every_count_some_ratio_gives_is_taken_and_no_other(shape):
-    """#244 round C (B2): over a 094170 and a 072990 shape, every broker count (the event's whole shares, then each 주식배당's) and every
-    count the app's own reading gives at some ratio is accepted and saved as typed (0 refusals); an accepted count always comes back as
-    itself (0 accepted counts that no ratio gives)."""
+    """#244 round C (B2): over a 094170 and a 072990 shape, every broker count (the event's whole shares, then each 주식배당's; on a grid of
+    ratios and at random ones) is accepted and saved as typed (0 refusals); an accepted count always comes back as itself, exactly (0
+    accepted counts that no ratio gives). #244 round 3 (NIT 1 · NIT 2, Jack's Q9 of 12-23): a count the app's own reading only rounds down
+    to at a random ratio (553.44 shares read as 553) is no broker count; the solve now takes a count only when the saved ratio gives it
+    exactly, so such a count may be refused, and when taken it comes back as itself."""
     day, sd = SD_094170 if shape == "094170" else SD_072990
     out = run(SD_HELP + f"""
     const day = {json.dumps(day)}, sd = {json.dumps(sd)};
@@ -748,44 +756,159 @@ def test_every_count_some_ratio_gives_is_taken_and_no_other(shape):
       const x = save(A, day, sd, n);
       if (x.why) refused.push([A, rt, n, x.why]); else if (x.q !== n) wrong.push([A, rt, n, x.q]);
     }}
-    for (let i = 0; i < 300; i++) {{                                             // a ratio drawn at random: the count the app reads with it
-      const A = 1 + Math.floor(rnd() * 400), r = 0.05 + rnd() * 20;
-      const e = {{ t: TS, date: day, n: 1, r, at: TODAY }};
-      const n = Math.floor(H.heldQty(sdDeck(A, sd, {{ counts: [e] }})).get(TS) + 1e-6);   // the whole shares a broker app would show
+    for (let i = 0; i < 300; i++) {{                                             // a ratio drawn at random: the broker count it gives
+      const A = 1 + Math.floor(rnd() * 400), rt = 0.05 + rnd() * 20;
+      const n = broker(A, rt, sd);
       if (!(n >= 1)) continue;
       tried++;
       const x = save(A, day, sd, n);
-      if (x.why) refused.push([A, r, n, x.why]); else if (x.q !== n) wrong.push([A, r, n, x.q]);
+      if (x.why) refused.push([A, rt, n, x.why]); else if (x.q !== n) wrong.push([A, rt, n, x.q]);
+    }}
+    let own = 0, ownTaken = 0;
+    for (let i = 0; i < 300; i++) {{                                             // the app's own reading at a random ratio: if taken, exact
+      const A = 1 + Math.floor(rnd() * 400), r = 0.05 + rnd() * 20;
+      const e = {{ t: TS, date: day, n: 1, r, at: TODAY }};
+      const n = Math.floor(H.heldQty(sdDeck(A, sd, {{ counts: [e] }})).get(TS) + 1e-6);
+      if (!(n >= 1)) continue;
+      own++;
+      const x = save(A, day, sd, n);
+      if (!x.why) {{ ownTaken++; if (x.q !== n) wrong.push([A, r, n, x.q]); }}
     }}
     for (let i = 0; i < 300; i++) {{                                             // any count: if taken, it comes back as itself
       const A = 1 + Math.floor(rnd() * 400), n = 1 + Math.floor(rnd() * 3000);
       const x = save(A, day, sd, n);
       if (!x.why) {{ acc++; if (x.q !== n) wrong.push([A, null, n, x.q]); }}
     }}
-    out = {{ tried, refused: refused.slice(0, 10), nRefused: refused.length, wrong: wrong.slice(0, 10), nWrong: wrong.length, acc }};
+    out = {{ tried, refused: refused.slice(0, 10), nRefused: refused.length, wrong: wrong.slice(0, 10), nWrong: wrong.length, acc, own, ownTaken }};
     """)
-    assert out["tried"] > 600 and out["acc"] > 100, out
+    assert out["tried"] > 600 and out["acc"] > 100 and out["own"] > 250 and out["ownTaken"] > 100, out
     assert out["nRefused"] == 0, out
     assert out["nWrong"] == 0, out
 
 
-def test_a_typed_count_holds_every_stock_dividend_up_to_the_day_it_was_typed():
-    """#244 round C (S2): a count typed for 094170 before #263's 주식배당 rows were published stays the typed count when they arrive (dated
-    before the day it was typed: the broker app's count already held their new shares); a 주식배당 dated after that day adds its shares."""
-    out = run(SD_HELP + """
-    const day = '2018-06-12', rows = [['2018-12-27', 0.1], ['2020-12-29', 0.1], ['2024-12-27', 0.1]];
-    const typed = H.typedRatio(sdDeck(17, []), TS, day, 22, TODAY);          // typed today, no 주식배당 row yet
-    const q = (sd) => H.heldQty(sdDeck(17, sd, { counts: [typed.entry] })).get(TS);
-    const st = (sd) => H.countsState(sdDeck(17, sd, { counts: [typed.entry] })).map((s) => [s.use, s.dart]);
-    out = { r: typed.r, before: q([]), arrived: q(rows), later: q([...rows, ['2026-12-20', 0.1]]), stBefore: st([]), stArrived: st(rows),
-      plain: H.heldQty(sdDeck(17, rows)).get(TS) };
-    """)
-    assert out["r"] == 22 / 17 and out["before"] == 22
-    assert out["arrived"] == 22                                          # not 22 + 2 + 2 + 2
-    assert out["later"] == 24                                            # a 주식배당 after the day it was typed: 22 + floor(22 x 0.1)
-    assert out["stBefore"] == out["stArrived"] == [[True, False]]
-    assert out["plain"] == 20                                            # no typed count: 17 → 18 → 19 → 20 (the event itself not read)
+SD3_HELP = r"""
+const SDV = (t, rows) => rows.map(([date, x, dl]) => ({ t, date, x, ...(dl ? { dl } : {}) }));
+// A shares of t bought 2016-06-01 at 1,000원 (more buys and sales [date, qty]); data.json's 주식배당 rows [date, x, dl?] on the view
+const vDeck = (t, buys, rows, sales = [], more = {}) => ({ ...deckOf(buys.map(([date, qty]) => buy(t, qty, 1000, date)), sales.map(([date, qty]) => sell(t, qty, 1500, date)),
+  { createdAt: '2010-01-01', ...more }), [SD.VIEW_SDIVS]: SDV(t, rows) });
+const qOn = (d, t, day) => (H.heldUnits(d, day).get(t) || 0) / H.UNIT;
+const money = (d, t) => { const x = L.ledger(d, t); return { held: x.held / H.UNIT, won: Math.round(x.lots.reduce((a, l) => a + (l.won || 0), 0)),
+  avg: Math.round(x.avgOwn * 10) / 10, gains: x.sales.map((v) => Math.round(v.gain)) }; };
+"""
 
+
+def test_a_stock_dividend_read_when_the_count_was_typed_adds_its_shares_as_before():
+    """#244 round 3 (round-2 review BLOCKER 1, Jack's Q9 of 12-23): round C's cover of every 주식배당 dated on or before the day a count was
+    typed is undone. A 주식배당 the records were read with when the count was typed (typedRatio: the entry's sd) adds its whole new shares on
+    its own day, as before round C, so the ratio is the event's alone and 원금, 평균 단가, sale gains and dated counts stay exact:
+    (b) 094170's shape with a sale between, (c) every share sold (the 주식배당's too) and bought back, (d) dated counts, (e) the 기록 sheet."""
+    out = run(SD3_HELP + """
+    const T2 = '094170', D2 = '2018-06-12', AT = TODAY;
+    const post = [['2018-12-27', 0.1], ['2020-12-29', 0.1], ['2024-12-27', 0.1]], pre = [['2017-12-27', 0.1]];
+    const typed = (d, t, day, n) => { const r = H.typedRatio(d, t, day, n, AT); return r.entry ? { r: r.r, sd: r.entry.sd, d: { ...d, counts: [r.entry] } } : { why: r.why }; };
+    // (b) 17 bought, true x2 on the day, three 10% 주식배당, 10 sold in 2022: broker 33 (34 → 37 → 40, 30 → 33)
+    const b0 = vDeck(T2, [['2016-06-01', 17]], post, [['2022-06-02', 10]]), b = typed(b0, T2, D2, 33);
+    // (c) 100 bought, +10 (2017-12-27), all 110 sold, 50 bought back, then the event x2: broker 100
+    const c0 = vDeck(T2, [['2016-06-01', 100], ['2018-04-02', 50]], pre, [['2018-03-02', 110]]), c = typed(c0, T2, D2, 100);
+    // (d) 100 bought, +10, 55 sold, the event x2: broker 110; and 060250's shape: 100 → 107 → 117 → 122 → 130 before its event, x1.5: 195
+    const d0 = vDeck(T2, [['2016-06-01', 100]], pre, [['2018-03-02', 55]]), d = typed(d0, T2, D2, 110);
+    const k = [['2016-12-28', 0.07], ['2017-12-27', 0.1], ['2018-12-27', 0.05], ['2020-12-29', 0.07]];
+    const k0 = vDeck('060250', [['2016-06-01', 100]], k), kt = typed(k0, '060250', '2021-11-25', 195);
+    out = {
+      b: { r: b.r, sd: b.sd, m: money(b.d, T2) }, c: { r: c.r, q: H.heldQty(c.d).get(T2) },
+      d: { r: d.r, m: money(d.d, T2), on: qOn(d.d, T2, '2018-01-02') },
+      k: { r: kt.r, sd: kt.sd, on: qOn(kt.d, '060250', '2019-01-02'), now: H.heldQty(kt.d).get('060250'),
+        lines: [L.sdivsFor(k0, '060250').map((x) => x.date), L.sdivsFor(kt.d, '060250').map((x) => x.date)] },
+    };
+    """)
+    assert out["b"]["r"] == 2 and out["b"]["sd"] == ["2018-12-27", "2020-12-29", "2024-12-27"]
+    assert out["b"]["m"] == {"held": 33, "won": 12750, "avg": 386.4, "gains": [10750]}   # 17,000 x (1 - 10/40); 10 x 1,500 - 4,250
+    assert out["c"] == {"r": 2, "q": 100}                                                # round C refused 100 with askErrAfter
+    assert out["d"]["r"] == 2 and out["d"]["m"] == {"held": 110, "won": 50000, "avg": 454.5, "gains": [32500]}
+    assert out["d"]["on"] == 220                                                          # 110 old shares before the sale, x2 (round C: 244.44)
+    assert out["k"]["r"] == 1.5 and out["k"]["on"] == 183 and out["k"]["now"] == 195     # 122 x 1.5 before the 2020 주식배당 (round C: 195)
+    assert out["k"]["sd"] == ["2016-12-28", "2017-12-27", "2018-12-27", "2020-12-29"]
+    assert out["k"]["lines"][0] == out["k"]["lines"][1] == ["2016-12-28", "2017-12-27", "2018-12-27", "2020-12-29"]   # round C: none
+
+
+def test_a_stock_dividend_published_after_the_count_was_typed():
+    """#244 round 3 (round C's S2, kept by the review's fix 2; Jack's Q9 of 12-23): a 주식배당 whose row is published after the count was
+    typed (not in the entry's sd) adds no shares when its new shares were listed on or before the day typed (data.json's receipt "dl": the
+    broker app's count held them), and adds them as usual when they were listed later (a count typed between the 배당락 day and the
+    listing: the broker did not hold them yet; the round-2 review's case (a)). The store keeps only the rows the screens read on top, so
+    its own check reads the records as the screens do. One with no listing day: the count may or may not hold it, so the holding is not
+    confirmed again: left out with today's lines, and the question is asked again (the new count reads that row with the records)."""
+    out = run(SD3_HELP + """
+    // the 072990 shape (bwait 2019-03-22, seven small 주식배당), 1,000 shares, true x1.1: the broker's count after the seven
+    const T7 = '072990', D7 = '2019-03-22';
+    const seven = [['2019-12-27', 0.0084969], ['2020-12-29', 0.0100477], ['2021-12-29', 0.0109637], ['2022-12-28', 0.0144287], ['2023-12-27', 0.0167772],
+      ['2024-12-27', 0.0107001], ['2025-12-29', 0.0063861]];
+    let h7 = Math.floor(1000 * 1.1); for (const [, x] of seven) h7 += Math.floor(h7 * x + 1e-9);
+    const late = (dl) => [...seven, ['2026-12-29', 0.01, dl]];
+    const lateCase = (at, dl, n) => { const d = vDeck(T7, [['2016-06-01', 1000]], seven); const r = H.typedRatio(d, T7, D7, n, at);
+      const x = { ...d, counts: [r.entry], [SD.VIEW_SDIVS]: SDV(T7, late(dl)) };
+      return { r: r.r, sd: r.entry.sd.length, q: qOn(x, T7, '2027-05-01'), unsure: H.countsState(x).map((s) => s.unsure) }; };
+    // S2's case: 094170, 17 shares, 22 typed before any 주식배당 row was published; the rows come later with their listing days, or none
+    const T4 = '094170';
+    const rows = [['2017-12-27', 0.1, '2018-02-01'], ['2018-12-27', 0.1, '2019-02-01'], ['2020-12-29', 0.1, '2021-02-01'], ['2024-12-27', 0.1, '2025-02-01']];
+    const e4 = H.typedRatio(vDeck(T4, [['2016-06-01', 17]], []), T4, '2018-06-12', 22, TODAY).entry;
+    const s2 = (rs) => { const x = { ...vDeck(T4, [['2016-06-01', 17]], rs), counts: [e4] }; return { q: H.heldQty(x).get(T4), unsure: H.countsState(x).map((s) => s.unsure),
+      lines: L.sdivsFor(x, T4).map((v) => v.date), store: L.withStoredSdivsChecked(storeOf([x]), TODAY).added.map((v) => v.date) }; };
+    // the question and the lines (가나전자 099990, its 2026-03-02 change waits for DART): 10 shares, 50 typed in July, a 10% 주식배당 of 06-30
+    set(undefined);
+    const ctx = ctxOf();
+    const ga0 = deckOf([buy('099990', 10, 50000, '2026-01-05')]);
+    const eGa = H.typedRatio(ga0, '099990', '2026-03-02', 50, '2026-07-15').entry;
+    const ga = (dl) => { const x = { ...ga0, counts: [eGa], [SD.VIEW_SDIVS]: SDV('099990', [['2026-06-30', 0.1, dl]]) };
+      // what the store keeps, and the count its own check reads back from it (stored records only, no data.json rows)
+      const kept = L.withStoredSdivsChecked(storeOf([x]), TODAY).data.decks[0];
+      const back = St.checkStore(JSON.parse(JSON.stringify(storeOf([kept]))), TODAY).data.decks[0];
+      return { q: H.heldQty(x).get('099990'), days: S.spHeldDays(x, '099990', GA, null), view: Q.countView(x, '099990', ctx, [x]),
+        why: S.spWhy(x, '099990', GA, null), out: [...T.spOut(x, ctx)].includes('099990'),
+        stored: (kept.sdivs || []).map((v) => v.date), storeQ: H.heldQty(back).get('099990'),
+        again: (() => { const r = Q.countSave(storeOf([x]), x.id, '099990', '2026-03-02', '55', TODAY, 9); if (!r.next) return r;
+          const y = { ...r.next.decks[0], [SD.VIEW_SDIVS]: x[SD.VIEW_SDIVS] };
+          return { sd: r.entry.sd, q: H.heldQty(y).get('099990'), view: Q.countView(y, '099990', ctx, [y]) }; })() }; };
+    // the listing day comes from the receipt (dataSdivs → sdivList), a stored row takes its data.json twin's; never stored
+    const rc = { pxDate: PX, stocks: STOCKS, splits: [['099990', '2026-06-30', 1.1]], splitsKr: { v: 2, nofile: [], hold: HOLD, out: [],
+      rows: [['099990', '2026-06-30', 1.1, 'sdiv', '20260610000001', 'doc', { dl: '2026-08-01', x: 0.1 }]] } };
+    const fromData = L.dataSdivs(rc).sdivs;
+    const stored = { ...ga0, sdivs: [{ t: '099990', date: '2026-06-30', x: 0.1 }], [SD.VIEW_SDIVS]: fromData };
+    out = {
+      a: lateCase('2027-01-15', '2027-04-10', h7), a2: lateCase('2027-04-20', '2027-04-10', h7 + Math.floor(h7 * 0.01 + 1e-9)), a3: lateCase('2027-01-15', null, h7),
+      h: h7, s2: [s2(rows), s2(rows.map(([a, b]) => [a, b])), (() => { const x = { ...vDeck(T4, [['2016-06-01', 17]], [...rows, ['2026-12-29', 0.1, '2027-02-01']]), counts: [e4] };
+        return qOn(x, T4, '2027-03-01'); })()],
+      ga: { listed: ga('2026-07-10'), later: ga(null), after: ga('2026-07-20'), before: S.spWhy(ga0, '099990', GA, null) },
+      dl: { fromData, list: SD.sdivList(stored), back: St.deckProblem(stored, TODAY) },
+    };
+    set(undefined);
+    """)
+    h = out["h"]
+    # (a) typed 2027-01-15 between the 배당락 day (2026-12-29) and the listing (2027-04-10): the late row adds its shares (round C: never)
+    assert out["a"] == {"r": 1.1, "sd": 7, "q": h + h // 100, "unsure": [False]}
+    # listed before the count was typed, its row published after: the broker's count held them, nothing added
+    assert out["a2"]["q"] == h + h // 100 and out["a2"]["unsure"] == [False]
+    # no listing day: not added, and the entry is marked unsure (the holding is not confirmed: below)
+    assert out["a3"]["q"] == h and out["a3"]["unsure"] == [True]
+    # S2: the rows arrive with listing days before the day typed: 22 stays (pre-round-C: 28); none of them is stored, and no 기록 line
+    assert out["s2"][0] == {"q": 22, "unsure": [False], "lines": [], "store": []}
+    assert out["s2"][1]["q"] == 22 and out["s2"][1]["unsure"] == [True] and out["s2"][1]["store"] == []
+    assert out["s2"][2] == 24                                                    # a 주식배당 after the day typed adds floor(22 x 0.1)
+    g = out["ga"]
+    assert g["listed"]["q"] == 50 and g["listed"]["days"] == [] and g["listed"]["view"] == {"kind": "entered", "day": "2026-03-02", "n": 50}
+    assert g["listed"]["out"] is False and g["listed"]["stored"] == [] and g["listed"]["storeQ"] == 50
+    # no listing day: the holding is left out again with today's line and asked again; the new count reads the row with the records
+    assert g["later"]["q"] == 50 and g["later"]["days"] == ["2026-03-02"] and g["later"]["view"] == {"kind": "ask", "day": "2026-03-02"}
+    assert g["later"]["why"] == g["before"] == {"k": "check", "day": "2026-03-02"} and g["later"]["out"] is True   # co.spHeld, as before typing
+    assert g["later"]["stored"] == [] and g["later"]["storeQ"] == 50
+    assert g["later"]["again"]["sd"] == ["2026-06-30"] and g["later"]["again"]["q"] == 55
+    assert g["later"]["again"]["view"] == {"kind": "entered", "day": "2026-03-02", "n": 55}
+    # listed after the day typed (07-15): its 5 new shares are added; the holding stays in
+    assert g["after"]["q"] == 55 and g["after"]["days"] == [] and g["after"]["view"] == {"kind": "entered", "day": "2026-03-02", "n": 50}
+    assert g["after"]["stored"] == ["2026-06-30"] and g["after"]["storeQ"] == 55     # stored, so the store's check counts its shares too
+    assert out["dl"]["fromData"] == [{"t": "099990", "date": "2026-06-30", "x": 0.1, "dl": "2026-08-01"}]
+    assert out["dl"]["list"] == [{"t": "099990", "date": "2026-06-30", "x": 0.1, "dl": "2026-08-01", "stored": True}]
+    assert out["dl"]["back"] is None                                             # the stored row has no dl: the store reads it
 
 
 # ---------------- the screen ----------------

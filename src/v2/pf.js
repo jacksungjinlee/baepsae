@@ -96,7 +96,7 @@ export function avgOf(deck, t) {
 //   점검 alone (out: true on its row; out: [{ t, nk, day, k }], only when there is one, for his line: fixnote.jsx SpOutNote). Its value is
 //   unknown, so the weights stay blank for every row as long as it is held (below): the rules and sections that need weights are not
 //   judged (pfState: unknown, as on main), never judged on the rest as if it were the whole. The 기준 scores, which do not need its
-//   share count, leave it out and say so; 재무 경고 is never ✓ while it is out (pfState, #244 round C B1). Any other spl stock (two
+//   share count, leave it out and say so; 재무 경고 reads it as on main (pfState: Jack, 2026-12-23, answer 10). Any other spl stock (two
 //   days, a dq or reset day, an odd or manual entry, ...: neither line is true) stays in them, as on main, with its row's own line.
 export function pfRows(deck, ctx, { check = false } = {}) {
   const rows = [], missing = [], absent = [], spl = [];
@@ -266,10 +266,10 @@ export function warnOf(s, co) {
 //   fit:   { limit (top), avg, cards }          warn: { flagged: [names], unknown: [names] }
 //   an unknown stock · ind · fit rule: why "noPrice" | "noInd" | "noScore" (say-why 32), only when one is true
 //   left (Jack, 2026-12-16 answer A, 2026-12-17 answer 5; only when there is one): pfRows' out, the holdings 점검 leaves out alone, each
-//   with his line (view has the other rows only: the 기준 scores are worked out without them, beside that line; 재무 경고 is "broken" when
-//   a holding still in it has a flag and otherwise "unknown", never "ok", while one is left out (#244 round C B1); view.ok stays false
-//   while one is held, so the weight rules are unknown and the report's weight sections wait, as on main); rowsAll: every row, the
-//   left-out ones included, for the screens that list the holdings (pfview.jsx ImportedDeck).
+//   with his line (view has the other rows only: the 기준 scores are worked out without them, beside that line; 재무 경고 reads every row,
+//   the left-out ones included, exactly as on main: Jack, 2026-12-23, answer 10; view.ok stays false while one is held, so the weight
+//   rules are unknown and the report's weight sections wait, as on main); rowsAll: every row, the left-out ones included, for the
+//   screens that list the holdings (pfview.jsx ImportedDeck).
 export function pfState(deck, ctx, stocks) {
   const state = ctx && ctx.state ? ctx.state : { ok: false, why: "loading" };
   if (!state.ok) return { ok: false, why: state.why, days: state.days ?? null };
@@ -319,9 +319,11 @@ export function pfState(deck, ctx, stocks) {
   // usEtf (Jack, 2026-12-13, say-why 7): an unknown holding that is a US stock or an ETF (usEtfOf; not a listed infrastructure fund
   // or KRX 금현물): the tile says "미국 종목과 ETF는 재무 경고를 아직 확인하지 않아요" (pfr.usEtf). usEtfOnly: every unknown holding is one
   // (#252 review S2: that line is then the whole reason, so pfview.notCheckedN does not count the rule again).
+  // Jack, 2026-12-23 (answer 10): "keep counting 재무 경고 for a stock left out of 점검. Same as today's site." So every holding is read
+  // here, the ones 점검 leaves out alone included (all.rows, as main reads pfRows' rows): its flag shows and counts, as on main.
   const flagged = [], unknown = [];
   let offN = 0, cur = null, unitN = 0, noDataN = 0, usEtfN = 0;
-  for (const r of view.rows) {
+  for (const r of all.rows) {
     const co = r.t && ctx.coByT ? ctx.coByT.get(r.t) || null : null;
     const w = warnOf(r.s, co);
     if (w === "flag") flagged.push(r.nk);
@@ -338,13 +340,8 @@ export function pfState(deck, ctx, stocks) {
       }
     }
   }
-  // #244 round C (B1): a holding 점검 leaves out alone is not checked here either, so with one left out the rule is never "ok" (that
-  // would be a ✓ over the rest, or over nothing): "broken" when a holding still in it has a flag (true whatever the left-out one has),
-  // else "unknown" (확인하지 못했어요; not kept, not checked). Its line in the 점검 block names it; usEtfOnly stays false then, so the
-  // rule is counted in "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" like the weight rules that wait for it.
-  const leftN = all.out ? all.out.length : 0;
-  rules.push({ id: "warn", state: flagged.length ? "broken" : unknown.length || leftN ? "unknown" : "ok", flagged, unknown, icrOff: offN > 0, stmtCur: cur, unit: unitN > 0,
-    noData: noDataN > 0, usEtf: usEtfN > 0, usEtfOnly: !leftN && unknown.length > 0 && usEtfN === unknown.length });
+  rules.push({ id: "warn", state: flagged.length ? "broken" : unknown.length ? "unknown" : "ok", flagged, unknown, icrOff: offN > 0, stmtCur: cur, unit: unitN > 0,
+    noData: noDataN > 0, usEtf: usEtfN > 0, usEtfOnly: unknown.length > 0 && usEtfN === unknown.length });
   const kept = rules.filter((x) => x.state === "ok").length;
   const checked = rules.filter((x) => x.state !== "unknown").length;
   return { ok: true, pxDate: ctx.pxDate || null, view, stats, ind, rules, kept, checked, unchecked: rules.length - checked,

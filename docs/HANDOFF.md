@@ -117,7 +117,11 @@ an agreeing count refused after a sale), 3 shoulds and nits, all fixed with test
 button under a later split, where every save was refused) and four nits, fixed with tests. Round-C review (12-17): 2 blockers (재무 경고
 read ✓ over the holdings still in while one was left out; `typedRatio` refused counts a ratio does give when a 주식배당 follows) and 2
 shoulds (a stock's own odd/manual day took 「바뀐 비율을 확인하지 못해」, which is not true there; a 주식배당 dated before the count was
-typed was added on top of it), all fixed with tests; a second review checks only these fixes.
+typed was added on top of it), all fixed with tests. Its review (round 2 of the fixes, 12-17): 2 blockers (S2's cover moved a 주식배당's shares
+to the event day, so a sale or a dated count between read wrong 원금, gains and counts, and a row published later but listed after the
+count was typed was never added; 재무 경고 left unknown only by the leave-out was counted in 「자동으로 확인할 자료가 아직 없는 규칙이 {n}개
+있어요」), 1 should (a left-out holding's own 재무 경고 flag was hidden) and 4 nits. Jack's answers of 12-23 (9: fix both, no new wording;
+10: keep counting 재무 경고 for a stock left out of 점검, as on the live site) settle them; a third review checks only those fixes.
 **Jack's answers of 12-15 (questions 5 and 7 of the 12-14 update; 2026-12-15):** yes to A, B and C. His lines now say why a holding is
 left out, under its "–" in place of #213's `co.spNo`, only where every word is true (`src/v2/spheld.js` `spWhy`, `fixnote.jsx`
 `spHeldText`; 포트폴리오, 홈, the company page): two or more days (days within 10 days count once; a `reset`-only day doesn't count)
@@ -145,11 +149,13 @@ person classified it and its ratio can be known, e.g. 017650's 2020-07-08 is a 5
 점검's other checks with no line, as on `main`. **False-verdict fix (session lead, 12-17):** weights are worked out only over every holding (`pf.js`
 `pfRows`, `main`'s rule), so while one is left out no holding has a weight, 한 종목 / 한 업종 / 내 기준 stay 확인하지 못했어요 and the
 report's weight sections wait, as on `main` with any such holding (never 「삼성전자가 100%예요」 on the rest); the 기준 scores leave the
-holding out, and (round C) 재무 경고 is never ✓ while one is left out: 확인하지 못했어요, or "broken" when a holding still in it has a
-flag, so a left-out holding's own flag reads 확인하지 못했어요 instead of being counted; the weekly card shows the line under its count.
+holding out; 재무 경고 reads every holding, the left-out one included, and counts its flags, as on `main` (Jack, 12-23, answer 10;
+round C had made it never ✓ while one was out); the weekly card shows the line under its count.
 홈 and the company page read `main`'s weights again. On the 12-17 publish (pxDate 12-16), for a holding bought before every listed
 day (375 stocks): `pfr.spOut` 149, `pfr.spOutNoRatio` 55 (held/bheld 25, nofile 18, bout 7, out 3, a spin-off class 1, bwait with a
-reset day 1), neither 171 (two or more days 65, odd 95, manual 7, dq 2, reset only 2); 115 of the 204 left out have a 재무 경고 flag.
+reset day 1), neither 171 (two or more days 65, odd 95, manual 7, dq 2, reset only 2); 115 of the 204 left out have a 재무 경고 flag, which shows and counts (answer 10). On the 12-23 publish (pxDate 12-22),
+for a holding of each of the 239 stocks with an unconfirmed day beside 005930 (94 left out of 점검): every rule state, kept and
+checked count and the 「자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요」 count equal `main`'s.
 (G) `share.askErrDec` 「주식 수는 소수점 없이 적어 주세요.」 for a decimal in a number of 1 or more; `share.askErr` for
 anything below 1; (12-17, answer 5) `share.askErrAfter` 「이 주식 수는 적어 두신 매매 기록과 맞지 않아요. 증권사 앱에서 지금 주식 수를
 다시 확인해 주세요.」 for a whole number of 1 or more the records cannot take (`countSave` "fit"; a portfolio gone or a day that cannot
@@ -157,11 +163,15 @@ be read shows no line); `share.askReopen` 「주식 수 알려 주기」; the fi
 at most 11 digits (`sharecount.js` `countInput`, `countErr`).
 Merged with `main` on 12-17 (#269: a typed count stands for a 무상증자 counted in whole new shares, `sdiv.js` `sdivAdds`, so its new
 shares are never added on top of the typed ratio; then #263, #255 and #272, where #263's 주식배당 adds whole shares that grow with the
-typed ratio). Round C: a typed count also stands for every 주식배당 dated on or before the day it was typed (`sdiv.js` `typedCovers`:
-the broker count already holds those shares), and `held.js` `typedRatio` finds the ratio by bisection (the smallest ratio whose count
-reaches the typed number, taken only when it gives exactly that number; 100 shares, 2:1, then a 5% 주식배당 typed as 210 is taken as
-typed); a 주식배당 dated after the typed day adds its whole shares at the typed ratio. **Next:** the review of the round-C fixes, then
-ready-for-review and merge. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
+typed ratio). `held.js` `typedRatio` finds the ratio by bisection (the smallest ratio whose count reaches the typed number), then snaps it until the
+units on the typed day are exactly the typed number, else refuses (round C, then answer 9: 100 shares, 2:1, then a 5% 주식배당 typed
+as 210 is taken as typed). **12-23 (answer 9):** every 주식배당 the app has read when the count is typed is solved into the ratio and
+adds its whole shares at it, so 원금, sale gains and dated counts stay exact; the typed entry keeps those dates (`sd`). A 주식배당 row
+published after typing (`sdiv.js` `typedSdiv`) is inside the typed count only when its new shares were listed on or before the typed
+day (`dl` from the receipt, carried through `lots.js` `dataSdivs` and `sdivList`; the broker count holds them only from listing);
+listed after, it adds its whole shares; with no listing day (none on the 12-23 publish: its 280 rows all carry one, and the daily run's receipt check needs it) the holding is left out again
+with its line and the question asked again. Rows a typed count covers are not stored (`sdivsToStore`). **Next:** the review of the
+answer-9 and answer-10 fixes, then ready-for-review and merge. Follow-up (not in #244): publish each `odd` seed line's kind in data.json so `co.spSpin(Short)` can go on a stock's
 own spin-off / 감자 lines and not on its 무상증자, 주식배당 or plain 병합 lines (a pipeline PR with a dry run).
 **Say-why lines, batch G (Jack's answers of 12-13, § 4, audit rows 5, 6, 22 and 29: his newer words in place of older approved lines,
 plus row 49's follow-up; branch `claude/v2-saywhy-g`, 2026-12-14, #255; 2.0 screens + copy + tests, no gate change; Jack's yes to all five rows on 2026-12-17 (his answers to the 12-17 midday update); live once

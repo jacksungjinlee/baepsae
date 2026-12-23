@@ -132,7 +132,8 @@ function Headline({ st, deck, load, late = false }) {
       )}
       {/* Jack, 2026-12-16 (answer A): a holding 점검 leaves out alone (pf.js pfState left), with his line, beside the counts above and
           the 재무 경고 tile below: the 기준 counts and the 종목별 dots leave it out; while it is out no holding has a weight, so the weight
-          sections (포트폴리오 전체 averages, 업종, 2022, 배당, 비중을 바꿔 보면) show "–" or wait, and 재무 경고 is never ✓ (#244 round C) */}
+          sections (포트폴리오 전체 averages, 업종, 2022, 배당, 비중을 바꿔 보면) show "–" or wait; 재무 경고 reads it as on main (Jack,
+          2026-12-23, answer 10) */}
       <SpOutNote left={st.left} />
       <div data-ui-v2="report-mine" style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { marginTop: SPACE(3) })}>
         {[C.rpt.mine, ...s.cards.map((c) => fill(C.build.s1.slot, { card: cardName(c.id), n: c.pts }))].join(" · ")}

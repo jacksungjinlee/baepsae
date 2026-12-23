@@ -198,7 +198,7 @@ export function WeeklyCard({ block, m, v, many, onClose, nvSet }) {   // exporte
         <h2 id={titleId} data-ui-v2="weekly-title" style={tx(SIZE.h2, WEIGHT.heavy, COLOR.onPrimary, { marginTop: SPACE(1) + 2, lineHeight: 1.3 })}>{W().title}</h2>
         {kept && <p data-ui-v2="weekly-kept" data-n={st.checked} data-k={st.kept} style={tx(14, WEIGHT.regular, COLOR.onPrimary2, { marginTop: SPACE(1) + 2, wordBreak: "keep-all" })}>
           {fill(C.pfr.kept, { n: st.checked, k: st.kept })}</p>}
-        {/* PR 244 round C (B1): while 점검 leaves a holding out (pf.js pfState left), Jack's line for it under the count, as in 홈's 점검 hero
+        {/* PR 244: while 점검 leaves a holding out (pf.js pfState left), Jack's line for it under the count, as in 홈's 점검 hero
             (fixnote.jsx SpOutNote, its light grey on the navy) */}
         {kept && <SpOutNote left={st.left} dark style={{ marginTop: SPACE(1) }} />}
       </div>

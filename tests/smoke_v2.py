@@ -3878,8 +3878,9 @@ def scene_sp_why(R, files, width, dark=False):
         for rid in ("stock", "ind", "fit"):
             assert c.locator(f'[data-ui-v2="pf-rule"][data-rule="{rid}"]').get_attribute("data-state") == "unknown", rid
         assert "100%" not in c.locator('[data-ui-v2="pf-head"]').inner_text()
-        # #244 round C (B1): 재무 경고 is never ✓ while a holding is left out
-        assert c.locator('[data-ui-v2="pf-rule"][data-rule="warn"]').get_attribute("data-state") != "ok"
+        # Jack, 2026-12-23 (answer 10): 재무 경고 reads every holding, NAVER included, as on main: in the test data neither 삼성전자 nor
+        # NAVER has every check run, so 확인하지 못했어요, as main shows it (round C's B1 check, "never ✓", replaced)
+        assert c.locator('[data-ui-v2="pf-rule"][data-rule="warn"]').get_attribute("data-state") == "unknown"
         # LG화학 (one day nothing re-checks): 점검 leaves out LG화학 only, with Jack's 12-17 line; no weights, the weight rules unknown
         r = deck("dwhyr")
         o = r.locator('[data-ui-v2="pf-head"] [data-ui-v2="sp-out-row"]')
@@ -3889,7 +3890,9 @@ def scene_sp_why(R, files, width, dark=False):
         assert r.locator('[data-pf-holding="051910"] [data-ui-v2="sp-no-dash"]').count() == 1
         for rid in ("stock", "ind", "fit"):
             assert r.locator(f'[data-ui-v2="pf-rule"][data-rule="{rid}"]').get_attribute("data-state") == "unknown", rid
-        assert r.locator('[data-ui-v2="pf-rule"][data-rule="warn"]').get_attribute("data-state") != "ok"
+        # answer 10: LG화학's own flag (이자보상배율 in the test data) shows and counts while it is left out of 점검, as on main
+        w = r.locator('[data-ui-v2="pf-rule"][data-rule="warn"]')
+        assert w.get_attribute("data-state") == "broken" and by["051910"]["nk"] in w.inner_text(), w.inner_text()
         if R.shots:
             os.makedirs(R.shots, exist_ok=True)
             for k, loc in (("check", c), ("held2", i), ("ratio", r)):
