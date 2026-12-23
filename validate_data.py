@@ -676,6 +676,17 @@ EXACT_TOL = 1e-6
 # 꼭 맞아요. fetch_data.py 와 같은 값을 따로 적어요. data 의 other (리뷰 2026-11-19) = 파이프라인이 이름을 붙이지 않은 배당 표 이유 — 줄이
 # 있으면 실패 (PROVE_SUB_LINE 에 없어요), 있기만 해도 그 줄이 경고 (새 이유 글에 이름을 붙일 때까지 이유를 말하지 않는 종목).
 PROVE_LINE = {"line": 1, "rights": 2, "data": 3, "missing": 4}
+# 2026-12-23 (Jack A2 · A5 · A6 · 줄 1a): 12개월보다 짧은 회계기간 (리츠 대부분) — 한 기간의 1주 배당 ÷ 오늘 종가는 1년 치 배당수익률이 아니에요.
+# 파이프라인 (fetch_data.kr_per_step · apply_div_basis) 이 모든 회사의 사업보고서 목록에서 규칙으로 고른 종목 (divCheck.per.T) 중 배당 종목의
+# 배당수익률을 비우고 dvLine 5 를 달아요. 관문은 그 줄을 기록 (divCheck.per.hid) 에 있는 종목에서만 받아요 ('배당 기준 증명 기록' 줄 · 안전 규칙
+# 변경: Jack 이 오늘 승인한 숨김만). 기록 자체는 경고 줄 하나 (A6: 발행을 막는 줄은 Jack 이 정해요). 값은 fetch_data.KR_PER_* 와 같아요 (테스트).
+PER_LINE = 5
+PER_LOOK = 15
+PER_GAP = 12
+PER_STALE = 7
+PER_SRC = ("dart", "prev", "prevT", "none", "off")
+PER_ROW = "짧은 회계기간 배당수익률 숨김 (divCheck.per · 줄 1a)"
+PER_SHOW = 12
 # 2026-11-23 (DART 배당 표 안의 어긋남 · 아래 DPS_CASH_FAR 설명): nodps — 총액은 있는데 올해 보통주 주당 배당 칸이 0 · '-' 라 '모름'으로 비운 회사
 # (div_raw_guard · 이 경우 하나만 새로 · 다른 경우와 줄은 그대로). 줄 4 의 말("회사 공시에 배당 계산에 필요한 자료가 빠져 있어서 …")이 그대로 맞아요:
 # 공시에 쓸 수 있는 주당 배당이 없어요. 있던 다섯 경우(nototal 총액 없음 · nostk · pref0 · nopfo · prefmix)는 저마다 빠진 조각을 이름으로 말해서, 총액이
@@ -3929,6 +3940,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_v191b(rep, data, kr, us, by, comps, pdata, today)
     check_v191h(rep, data, kr, by, comps, pdata, today)
     check_v191i(rep, data, kr, by, comps, pdata, today, mode)   # Jack 2026-11-14 (item 5): 되살린 배당수익률 = 배당 총액 ÷ 시가총액
+    check_div_per(rep, data, kr)          # 2026-12-23 (Jack A2 · A6): 짧은 회계기간 배당수익률 숨김 (divCheck.per · 경고만 · 실패 없음)
     check_div_raw(rep, data, kr, comps)   # 2026-11-23: DART 배당 표 0원인데 총액이 있는 해 · 그럴듯하지 않은 주당 배당 · 배당수익률 (경고만 · 실패 없음)
     check_div_unknown_new(rep, data, pdata, ((prev or {}).get("corp") or {}).get("companies") if rel else None)   # Jack 2026-11-27 (#179): 한 실행에 새로
     #                                     모름이 된 배당이 DIV_UNKNOWN_NEW_FAIL 이상이면 실패 (그 아래는 경고 · 직전 발행본에 기록이 없으면 그 행으로 셈)
@@ -9885,6 +9897,134 @@ def exact_bonus_set(data, kr, comps, today=None):
     return out
 
 
+def per_caught(ends, px):
+    """짧은 회계기간 규칙 (fetch_data.kr_per_caught 와 같은 규칙 · 관문이 따로 적어요): ends {'YYYY.MM': [코드]} · 종가일 px (date) →
+    {코드: [끝]} — 종가일이 든 달 앞 PER_LOOK 달 안에 끝난 서로 다른 회계기간 중 이웃한 두 끝이 PER_GAP 달보다 가까운 종목. (순수 함수)"""
+    now = px.year * 12 + px.month
+    by_t = collections.defaultdict(set)
+    for e, codes in (ends or {}).items():
+        if isinstance(e, str) and re.fullmatch(r"\d{4}\.(0[1-9]|1[0-2])", e) and isinstance(codes, list):
+            m = int(e[:4]) * 12 + int(e[5:7])
+            if 0 <= now - m <= PER_LOOK:
+                for t in codes:
+                    if isinstance(t, str):
+                        by_t[t].add(m)
+    return {t: sorted(ms) for t, ms in by_t.items() if any(b - a < PER_GAP for a, b in zip(sorted(ms), sorted(ms)[1:]))}
+
+
+def per_rec(dc):
+    """divCheck.per 기록 → (기록, 문제 [글]). 기록이 없으면 (None, []). 모양: v1 · src (PER_SRC) · T · hid · dy 는 겹치지 않는 코드 목록 · hid ⊆ T ·
+    kept {코드: line · proof · blank} ⊆ T · hid 와 겹치지 않음 · ends {'YYYY.MM': [코드]} · to · since 는 날짜 또는 없음. (순수 함수)"""
+    r = dc.get("per") if isinstance(dc, dict) else None
+    if r is None:
+        return None, []
+    if not isinstance(r, dict):
+        return None, ["기록 모양"]
+    probs = []
+    if r.get("v") != 1 or isinstance(r.get("v"), bool):
+        probs.append(f"v{r.get('v')}")
+    if r.get("src") not in PER_SRC:
+        probs.append(f"src {r.get('src')!r}")
+    lists = {}
+    for k in ("T", "hid", "dy"):
+        v = r.get(k)
+        if not isinstance(v, list) or not all(isinstance(t, str) for t in v) or len(set(v)) != len(v):
+            probs.append(f"{k} 모양")
+            lists[k] = set()
+        else:
+            lists[k] = set(v)
+    kept = r.get("kept")
+    if not isinstance(kept, dict) or any(v not in ("line", "proof", "blank") for v in kept.values()):
+        probs.append("kept 모양")
+        kept = {}
+    if not lists["hid"] <= lists["T"] or not set(kept) <= lists["T"] or lists["hid"] & set(kept):
+        probs.append("hid · kept 가 걸린 종목 (T) 밖이거나 서로 겹쳐요")
+    ends = r.get("ends")
+    if not isinstance(ends, dict) or any(not (isinstance(e, str) and re.fullmatch(r"\d{4}\.(0[1-9]|1[0-2])", e)) or not isinstance(v, list)
+                                         for e, v in ends.items()):
+        probs.append("ends 모양")
+    for k in ("to", "since"):
+        if r.get(k) is not None and not is_day(r.get(k)):
+            probs.append(f"{k} {r.get(k)!r}")
+    return r, probs
+
+
+def per_hid_set(dc):
+    """'배당 기준 증명 기록' 줄이 dvLine 5 를 받는 종목: 모양이 맞는 divCheck.per 기록의 hid (걸린 종목 T 안). 기록이 없거나 모양이 틀리면 빈 set
+    (예전처럼 dvLine 5 에 실패). (순수 함수)"""
+    r, probs = per_rec(dc)
+    if r is None or probs:
+        return set()
+    return set(r["hid"]) & set(r["T"])
+
+
+def check_div_per(rep, data, kr):
+    """2026-12-23 (새 줄 · 경고만 · Jack A6): 짧은 회계기간 배당수익률 숨김 (divCheck.per). 검사 코드가 멈춰도 경고예요."""
+    try:
+        _check_div_per(rep, data if isinstance(data, dict) else {}, kr or [])
+    except Exception as e:
+        if not any(r[0] == PER_ROW for r in rep.rows):
+            rep.add(PER_ROW, True, f"검사가 오류로 멈췄어요: {type(e).__name__}: {str(e)[:120]}", "오류 없이 끝나야 함 (경고만 · 발행을 막지 않아요)",
+                    warn=True)
+
+
+def _check_div_per(rep, data, kr):
+    want = ("걸린 종목 (사업보고서 회계기간 끝 두 개가 12달보다 가까움 · 종가일 앞 15달 안) = 기록의 규칙으로 다시 센 종목 · 그중 올해 배당한 종목은 "
+            "배당수익률 (dyt) · DART 배당수익률 (dy) 이 없고 dvPer 1 · dvLine 5 = hid · 이 실행에 목록을 읽음 · 읽은 끝이 "
+            f"{PER_STALE}일 안 — 어긋나면 경고 (발행을 막지 않아요)")
+    dc = data.get("divCheck")
+    if not isinstance(dc, dict):
+        return
+    r, probs = per_rec(dc)
+    if r is None and not probs:
+        rep.add(PER_ROW, True, "기록 없음 — 한 해에 여러 번 주는 배당을 한 번만 센 배당수익률을 숨기지 못했을 수 있어요", want, warn=True)
+        return
+    if r is None or probs:
+        rep.add(PER_ROW, True, "기록 모양이 틀려요: " + " · ".join(probs[:4]) + " (dvLine 5 는 '배당 기준 증명 기록' 줄이 받지 않아요)", want, warn=True)
+        return
+    px = day(data.get("pxDate")) if is_day(data.get("pxDate")) else None
+    by = {s.get("t"): s for s in kr}
+    nm = lambda ts: ", ".join(f"{t} {(by.get(t) or {}).get('nk') or ''}".strip() for t in sorted(ts)[:PER_SHOW]) \
+        + (f" 외 {len(ts) - PER_SHOW}" if len(ts) > PER_SHOW else "")      # noqa: E731
+    T, hid, dyb, kept = set(r["T"]), set(r["hid"]), set(r["dy"]), r["kept"]
+    notes = []
+    if r["src"] != "dart":
+        notes.append({"prev": "이 실행은 목록을 읽지 않아 지난 발행본의 상태 그대로", "prevT": "상태가 덜 읽혀 지난 발행본의 결과 그대로",
+                      "none": "쓸 상태가 없어 아무 종목도 숨기지 않았어요", "off": "스위치가 꺼져 있어요"}[r["src"]])
+    if r.get("note"):
+        notes.append(f"멈춤 {str(r['note'])[:80]}")
+    to = day(r["to"]) if r.get("to") else None
+    if px and (to is None or (px - to).days > PER_STALE):
+        notes.append(f"읽은 끝 {r.get('to') or '없음'} 이 {PER_STALE}일보다 오래예요")
+    if px and r.get("ready"):
+        again = {t for t in per_caught(r.get("ends") or {}, px) if t in by}
+        if again != T:
+            notes.append(f"규칙으로 다시 센 종목과 달라요 (더 {nm(again - T) or '없음'} · 덜 {nm(T - again) or '없음'})")
+    elif not r.get("ready"):
+        notes.append("상태가 아직 규칙에 쓸 만큼 읽히지 않았어요")
+    pay = {t for t in T if t in by and not is_pref(t)
+           and (((_nums3(by[t].get("dps3")) or [None])[0] or 0) > 0 or (num(by[t].get("dps")) or 0) > 0)}
+    five = {s.get("t") for s in kr if s.get("dvLine") == PER_LINE and not isinstance(s.get("dvLine"), bool)}
+    if five != hid:
+        notes.append(f"dvLine 5 와 기록 (hid) 이 달라요: {nm(five ^ hid)}")
+    shown = {t for t in pay if num(by[t].get("dyt")) is not None}
+    if shown:
+        notes.append(f"걸린 배당 종목인데 배당수익률 (dyt) 이 보여요: {nm(shown)}")
+    dyl = {t for t in pay if by[t].get("dy") is not None}
+    if dyl:
+        notes.append(f"걸린 배당 종목인데 DART 배당수익률 (dy) 이 남았어요: {nm(dyl)}")
+    pm = {s.get("t") for s in kr if s.get("dvPer") is not None}
+    if pm != pay or any(by[t].get("dvPer") != 1 for t in pm):
+        notes.append(f"dvPer 표시가 걸린 배당 종목과 달라요: {nm(pm ^ pay) or '값'}")
+    odd_k = {t for t, v in kept.items() if v != "line"}
+    if odd_k:
+        notes.append(f"다른 줄 없이 그대로 둔 걸린 배당 종목: {nm(odd_k)}")
+    rep.add(PER_ROW, True,
+            f"걸린 {len(T):,} (배당 {len(pay):,}) · 숨김 dvLine 5 {len(hid):,} · 다른 줄 그대로 {len(kept):,} · dy 비움 {len(dyb):,} · 읽은 끝 "
+            f"{r.get('to') or '없음'} · {r['src']}" + (f" · 걸린 종목: {nm(T)}" if T else "") + (" · " + " · ".join(notes) if notes else ""),
+            want, warn=bool(notes))
+
+
 def check_v191i(rep, data, kr, by, comps, pdata, today=None, mode="publish"):
     """v19.1i 새 줄 (Jack 2026-11-14 item 5): 배당 기준 증명 (dvProof · divCheck.proof).
     mode: Jack 의 상시 규칙 (2026-11-19) 의 '비운 줄이 N 을 넘음' 실패는 발행 때만 (사이트 점검 live 는 경고 · check_v191j_lines)."""
@@ -9941,8 +10081,12 @@ def check_v191i(rep, data, kr, by, comps, pdata, today=None, mode="publish"):
     # v19.1j: dvLine 2 · 3 · 4 (답 11 · 13 · Jack 2026-11-19 의 줄)은 divCheck.proofSub 가 있을 때만 — 그 맞춤은 아래 '숨긴 배당수익률의 줄' 줄이 봐요. 1 의 규칙은 그대로.
     sub_ok = isinstance(dc.get("proofSub"), dict)
     vals = (1, 2, 3, 4) if sub_ok else (1,)
+    # 2026-12-23 (안전 규칙 변경 · Jack A2 · 줄 1a): dvLine 5 는 짧은 회계기간 기록 (divCheck.per) 이 숨겼다고 적은 종목 (hid · 걸린 종목 T 안) 에서만.
+    # 그 밖의 dvLine 5 · 기록의 모양이 틀린 날의 dvLine 5 는 예전처럼 실패해요 (아래 조건들 — 우선주 · 배당수익률 · dvProof — 도 그대로)
+    per5 = per_hid_set(dc)
     marked = {s2["t"] for s2 in kr if s2.get("dvLine") == 1 and not isinstance(s2.get("dvLine"), bool)}
-    odd = [s2["t"] for s2 in kr if "dvLine" in s2 and (s2["dvLine"] not in vals or isinstance(s2["dvLine"], bool) or is_pref(s2["t"])
+    odd = [s2["t"] for s2 in kr if "dvLine" in s2 and ((s2["dvLine"] not in vals and not (s2["dvLine"] == PER_LINE and s2["t"] in per5))
+                                                         or isinstance(s2["dvLine"], bool) or is_pref(s2["t"])
                                                          or num(s2.get("dyt")) is not None or "dvProof" in s2
                                                          or (s2["dvLine"] == 1 and (s2.get("dvWhy") or {}).get("st") != "nc-unexplained"))]
     lst = pf.get("lineT") if isinstance(pf.get("lineT"), list) else []

@@ -711,7 +711,9 @@ def test_apply_div_basis_hides_the_yield_before_ranking_and_records_the_counts(m
 def test_main_checks_the_reasons_and_saves_the_cache_before_ranking():
     src = inspect.getsource(F.main)
     i = src.find("why = DivWhy(client, px_date)")
-    assert 0 < i < src.find("apply_div_basis(kr, fin_map, kmeta.get(\"_prefShares\") or {}, why=why)") < src.find("add_percentiles(kr)")
+    # 2026-12-23 (짧은 회계기간 · Jack A2): 부르는 줄에 per=per_rec 이 붙었어요 — 순서는 같아요 (이유 확인 → 짧은 회계기간 → 배당 기준 → 순위)
+    j = src.find("apply_div_basis(kr, fin_map, kmeta.get(\"_prefShares\") or {}, why=why, per=per_rec)")
+    assert 0 < i < src.find("per_rec = kr_per_step(kr, client, prev, today, px_date)") < j < src.find("add_percentiles(kr)")
     assert "client.save()" in src[i:src.find("n_dy = ")]
 
 
