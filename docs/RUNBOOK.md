@@ -5391,7 +5391,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     `data/kr_sdiv_seed.csv` (280 events in 93 stocks, 2016-06 to 2026-03; made once on 12-14 from the 12a evidence, every filing read
     from DART, prices and shares from Daum; since 2026-12-23, 281: NHN KCP 060250 2021-12-29 ×1.12, filing 20211220900417, which 12a's
     candidate search had dropped as 'already on a list' because its 2021-11-25 무상증자 listed new shares on 2021-12-20, within
-    `KR_HOLD_NEAR_DAYS` (10) of the 배당락; the line was built the same way, with the same functions): each line carries the receipt's inputs and re-runs the same check when loaded (src
+    `KR_HOLD_NEAR_DAYS` (10) of the 배당락; the line was built the same way, with the same functions; 282 with 서부T&D 006730
+    2017-12-27 ×1.1, filing 20171204900032, the same cause: its 2017-11-20 무상증자 listed on 2017-12-19): each line carries the receipt's inputs and re-runs the same check when loaded (src
     `seed`); one bad line refuses the whole file loudly and the run publishes no new seed row that day (published rows stay). The 18
     events the checks refuse stay without a row (Jack's 12a "no"; listed in the 12c PR): 15 at the old count with no line, and three
     on the hold list through `data/kr_hold_seed.csv` (영풍 2024 and 앤디포스 2018 since #232; 아이윈 2021, whose 무상증자 went ex
@@ -5436,7 +5437,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     `주식배당으로 설명된 비율 변경 n건 (…)` to the '주식 분할 목록 (splits)' row's value: n rows whose ratio a matching receipt explains,
     k of them not simple fractions (loosening 1), m new today (loosening 2). Expected: 0 before the first publish with rows, 280 · 177 ·
     280 on it, 280 · 177 · 0 after (more when new 주식배당 publish); 281 · 178 · 1 on the first publish with NHN KCP's 2021 line
-    (2026-12-24, 06:40 run), 281 · 178 · 0 after. A line `!! 주식배당으로 설명된 비율 변경: 세지 못했어요 (…)` means
+    (2026-12-24, 06:40 run), 281 · 178 · 0 after; 282 · 178 · 1 on the first publish with 서부T&D's 2017 line (282 · 178 · 2 if both lines
+    first publish the same day), 282 · 178 · 0 after. A line `!! 주식배당으로 설명된 비율 변경: 세지 못했어요 (…)` means
     the count stopped, with the reason: in the pipeline log, the gate counts again; in the gate report (and the splits row's value), no
     `sdiv` receipt's exact ratio is accepted that run, so a non-simple 주식배당 row fails the splits row (fail-safe).
     **The 주식배당 calendar (#263 review S1: the date must match for every row, not only in the holiday table's years):**
