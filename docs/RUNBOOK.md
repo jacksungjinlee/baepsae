@@ -3403,10 +3403,13 @@ cached yet, or no successful answer yet with fewer than 3 tries. A refused or fa
 | `future` | The quarter end is after the US price date (a broken value). |
 
 **The app** (`src/v2/ranks.js` `usMinState`, `usMinOf`, `critOut`, `noteCrit`; `rank.jsx` `critBasis`):
-- **On only when the fill is complete** (`usSize.pending` 0). While companies are pending, or for a file without the figures, `fx`
-  or a valid `pending`, the US lists are exactly as today with no minimum and no line. The console names the state:
+- **On only when the fill is complete** (`usSize.pending` 0) **and the list's figure is on at least 90% of dollar-statement
+  companies** (`US_MIN_FILL_PCT` = `validate_data.US_SIZE_FILL_WARN`, #236: 성장 uses `qrev`, 수익성 `qeq`; below it the state is
+  `lowFill`). While companies are pending, below that fill, or for a file without the figures, `fx` or a valid `pending`, the US
+  lists are exactly as today with no minimum and no line. The console names the state:
   - `pending`: "keeps no minimum size (no line), as before: N US companies still wait to be fetched";
   - `on`: "applies the US minimum …";
+  - `lowFill`: off, with the list's fill and the 90% it needs;
   - `noFigure`, `noFx` or `noPending`: off, with the reason.
 - **기준별 · 수익성 under 미국, when on** (review 2026-11-24, Fable S3; decided in the build session, Jack told and can reverse it):
   - A company leaves when its equity is known and under 100억원 (`qeq × fx ÷ 10⁸ < 100`, `US_MIN_EQ_EOK`; negative included,
