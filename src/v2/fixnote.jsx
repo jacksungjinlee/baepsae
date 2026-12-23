@@ -20,7 +20,7 @@ import { Note, tx, tap, useNav } from "./ui.jsx";
 import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor, pxAdjLinesFor } from "./fix.js";
 import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
 import { isPreferred, prefCommonOf, noTradeOf, d1MissingOf } from "./engine.js";
-import { smallRowsBlank } from "./company.js";
+import { smallRowsBlank, usDebtNoOf, usDebtRowsBlank, valueFewWhyOf } from "./company.js";
 
 // The line with its date ("11월 10일"), or null when a word or the date is missing (never a line with an empty slot).
 export function epsFixText() {
@@ -341,4 +341,29 @@ export const smallFitText = (s, co, rows) => (C.co.fit && C.co.fit.smallDiv && C
 export function SmallFitNote({ s, co, rows, style }) {
   const text = smallFitText(s, co, rows);
   return text ? <Note data-ui-v2="co-fit-small" style={style}>{text}</Note> : null;
+}
+
+// Jack's 12-23 answers, question 4: 「{names} 자료를 받지 못해 비워 두었어요.」 (co.earn.usNo, the US 실적 tab's line, unchanged) for a US
+// debt figure Yahoo sent no value for (company.js usDebtNoOf). {names} = the figure's name as the 후보 receipts label it: the name part of
+// pick.receipt.debtUs ("차입금 비율 (차입금 ÷ 자기자본)" -> "차입금 비율"; US debt is never called 부채비율). -> the words, or null.
+const debtUsName = () => {
+  const l = C.pick && C.pick.receipt ? C.pick.receipt.debtUs : null;
+  const i = typeof l === "string" ? l.indexOf(" (") : -1;
+  return i > 0 ? l.slice(0, i) : null;
+};
+export const usDebtNoText = (s) => (usDebtNoOf(s) && C.co.earn && C.co.earn.usNo && debtUsName() ? fill(C.co.earn.usNo, { names: debtUsName() }) : null);
+// The 8-card sheet: once under its rows when its 재무 안정 row reads "–" for this reason (company.js usDebtRowsBlank).
+export const usDebtFitText = (s, rows, stocks) => (usDebtRowsBlank(s, rows, stocks) ? usDebtNoText(s) : null);
+export function UsDebtFitNote({ s, rows, stocks, style }) {
+  const text = usDebtFitText(s, rows, stocks);
+  return text ? <Note data-ui-v2="co-fit-debt-yno" style={style}>{text}</Note> : null;
+}
+// Jack's 12-23 answers, question 5: the reason under 「업종 비교 자료가 부족해요」 (요약 가치 tile) and 「업종과 비교할 자료가 부족해요」
+// (가치 tab): co.value.fewCos with {n}, or co.value.fewData (company.js valueFewWhyOf). -> { why, text } or null.
+export function valueFewWhy(stocks, s) {
+  const r = valueFewWhyOf(stocks, s);
+  const V = C.co.value || {};
+  if (!r) return null;
+  if (r.why === "fewCos") return V.fewCos ? { why: r.why, n: r.n, text: fill(V.fewCos, { n: String(r.n) }) } : null;
+  return V.fewData ? { why: r.why, text: V.fewData } : null;
 }

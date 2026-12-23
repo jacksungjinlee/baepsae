@@ -43,7 +43,8 @@ import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote, prefFitText, smallFitText, fcurNoteText } from "./fixnote.jsx";
+  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote, prefFitText, smallFitText, fcurNoteText,
+  UsDebtFitNote, usDebtFitText, valueFewWhy } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -121,6 +122,10 @@ export function tileViews(load, s) {
     if (vt && vt.rule === "na" && pbrMissingOf(s, co, r) && T().pbrMissing) { vt.note = T().pbrMissing; vt.noteUi = "tile-pbr-missing"; }
     // say-why 18c · 19 (Jack, 2026-12-15): 자료가 없어요 because the company's equity is below zero (company.js pbrNegOf)
     else if (vt && vt.rule === "na" && pbrNegOf(s, co, r) && T().pbrNeg) { vt.note = T().pbrNeg; vt.noteUi = "tile-pbr-neg"; }
+    // Jack's 12-23 answers, question 5: 업종 비교 자료가 부족해요, with the line for its true reason under the PBR (company.js valueFewWhyOf:
+    // too few companies to group with, n ≥ 2, or the group's other figures missing); none for any other reason
+    const why = vt && vt.rule === "few" ? valueFewWhy(load.data.stocks, s) : null;
+    if (why) { vt.note = why.text; vt.noteUi = why.why === "fewCos" ? "tile-value-few-cos" : "tile-value-few-data"; }
   }
   if (fcurDyBlank(s) && T().label.div && C.pick.receipt.yield) blankTile("div", C.pick.receipt.yield);
   else if (fgnBlank(s, "dy") && T().label.div && C.pick.receipt.yield) blankTile("div", C.pick.receipt.yield, "fgn");
@@ -683,7 +688,11 @@ function Fit({ load, s, store, wide }) {
           {fgnRowsBlank(s, cur.rows) && <FgnCutNote s={s} fields={["pbr", "dy"]} />}
           {!pref && unitRowsBlank(s, co, cur.rows) && <UnitChkNote s={s} co={co} />}
           {!pref && pxBadRowsBlank(s, co, cur.rows) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
-          {F.dash && fitDashShown(s, co, cur.rows) && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}
+          {/* Jack's 12-23 answers, question 4: its 재무 안정 row reads "–" because Yahoo sent no 차입금 비율 (company.js usDebtRowsBlank):
+              the 실적 tab's line, once; that row then counts as explained for the general dash line below */}
+          <UsDebtFitNote s={s} rows={cur.rows} stocks={load.data.stocks} />
+          {F.dash && fitDashShown(s, co, cur.rows, usDebtFitText(s, cur.rows, load.data.stocks) ? new Set(["stable"]) : null)
+            && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}
           {where(cur, cur === ind ? "ind" : "market") && <Note>{where(cur, cur === ind ? "ind" : "market")}</Note>}
           {lineDate(load, s) && <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
         </div>

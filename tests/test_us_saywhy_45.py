@@ -1,0 +1,248 @@
+# -*- coding: utf-8 -*-
+"""Two say-why lines Jack approved on 12-23 (his answers to the 12-23 update, questions 4 and 5), each only where it is true.
+
+Question 4 (US debt figure): 「{names} 자료를 받지 못해 비워 두었어요.」, the US 실적 tab's line (co.earn.usNo), unchanged, with
+{names} = 「차입금 비율」, where the US 차입금 비율 (data.json debt, Yahoo debtToEquity) is blank because Yahoo sent no value for it
+(data.json yNo lists debt; company.js usDebtNoOf): 포트폴리오 만들기's 후보 receipts (in the 차입금 비율 row's place) and the 8-card sheet
+(under its rows when its 재무 안정 row reads "–"). Never with statements not in dollars (fcur), never with equity below 0 (qeq: Yahoo leaves
+the ratio out then, as for ROE), never a financial company (its 재무 안정 is 해당 없음), never a figure 뱁새 dropped itself (not in yNo).
+Not on 종목 순위's 재무 안정: a company without the figure is left off that list, so nothing on it is blank.
+
+Question 5 (업종 비교 자료가 부족해요 with no reason): under 「업종 비교 자료가 부족해요」 (요약 가치 tile) and 「업종과 비교할 자료가 부족해요」
+(가치 tab), the line for the true reason (company.js valueFewWhyOf): 「같은 업종으로 묶을 회사가 {n}곳뿐이라 업종 비교는 하지 않았어요.」 for a
+company with no group because its dropped group (indSmall) or US fine group (indFine) has only n companies, itself included, n ≥ 2 (n ≤ 1:
+no line, by rule); 「같은 업종 회사들의 자료가 모자라 업종 비교는 하지 않았어요.」 for a group of 5 or more of which fewer than 5 have a PBR.
+The 가치 tab keeps the fine-group line alone where that one already says why.
+Fixture data only (no stock or day of real data is needed): the companies are picked by rule in test_us_small_groups.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import test_us_small_groups as T  # noqa: E402  (its fixture-data Node harness: page renderer, the scene picked by rule)
+from copytrace import chat_approved  # noqa: E402
+
+USNO = "{names} 자료를 받지 못해 비워 두었어요."                                  # Jack, 2026-12-17 (question 6), unchanged
+DEBT = "차입금 비율 자료를 받지 못해 비워 두었어요."                             # Jack, 2026-12-23 (question 4): the same line, 차입금 비율
+FEW_COS = "같은 업종으로 묶을 회사가 {n}곳뿐이라 업종 비교는 하지 않았어요."       # Jack, 2026-12-23 (question 5), verbatim
+FEW_DATA = "같은 업종 회사들의 자료가 모자라 업종 비교는 하지 않았어요."           # Jack, 2026-12-23 (question 5), verbatim
+read, node = T.read, T.node
+MODS = {**T.MODS, "FX": "src/v2/fixnote.jsx", "PK": "src/v2/pick.jsx"}
+_B = {}
+
+
+def bundle_dir():
+    if "p" not in _B:
+        tmp = tempfile.mkdtemp(prefix="baepsae-saywhy45-")
+        with open(os.path.join(tmp, "entry.js"), "w", encoding="utf-8") as f:
+            f.write("".join(f"export * as {k} from {json.dumps(os.path.join(ROOT, v))};\n" for k, v in MODS.items()))
+        exe = os.path.join(ROOT, "node_modules", ".bin", "esbuild")
+        r = subprocess.run([exe, os.path.join(tmp, "entry.js"), "--bundle", "--format=esm", "--platform=node", "--jsx=automatic",
+                            "--loader:.js=jsx", "--charset=utf8", f"--outfile={tmp}/b.mjs", "--log-level=error",
+                            "--external:react", "--external:react-dom"], cwd=ROOT, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        os.symlink(os.path.join(ROOT, "node_modules"), os.path.join(tmp, "node_modules"))
+        _B["p"] = tmp
+    return _B["p"]
+
+
+@pytest.fixture(autouse=True, scope="module")
+def cleanup():
+    yield
+    if "p" in _B:
+        shutil.rmtree(_B.pop("p"), ignore_errors=True)
+
+
+# DEBT_A, DEBT_B: the first two US company shares of the fixture (by ticker) that are not financial companies and have a debt figure,
+# ROE and a PBR; the line is made to show by blanking the figure and listing it in yNo, as the daily run would. FIN: the first financial
+# one with a debt figure. fine(k): the first k of SMALL marked with a US fine group ('game', no US listing of the fixture has it).
+SCENE = (
+    "const { FX, PK } = B;\n"
+    "const lines = (html) => text(html).split('\\n').map((x) => x.trim()).filter(Boolean);\n"
+    "const US = DATA0.stocks.filter((s) => s.cls === 'us' && E.inUniverse(s) && !E.isFin(s) && s.debt != null && s.roe != null && s.pbr > 0)"
+    ".map((s) => s.t).sort();\n"
+    "const DEBT_A = US[0], DEBT_B = US[1];\n"
+    "const FIN = DATA0.stocks.filter((s) => s.cls === 'us' && E.inUniverse(s) && E.isFin(s) && s.debt != null).map((s) => s.t).sort()[0];\n"
+    "const edit = (f = () => {}) => { const d = clone(DATA0), c = clone(CORP0); f(d, (t) => d.stocks.find((x) => x.t === t)); return mk(d, c); };\n"
+    "const noDebt = (o = {}) => edit((d, by) => { for (const t of [DEBT_A, DEBT_B, FIN]) Object.assign(by(t), { debt: null, yNo: ['debt'] }, o[t] || {}); });\n"
+    "const fine = (k) => { const d = clone(DATA0), c = clone(CORP0);\n"
+    "  for (const s of d.stocks) if (SMALL.slice(0, k).includes(s.t)) { delete s.ind; delete s.indName; s.indFine = 'game'; }\n"
+    "  return mk(d, c); };\n"
+    "const KR_THIN = DATA0.stocks.filter((s) => s.cls === 'kr' && E.inUniverse(s) && E.hasGroup(s) && K.groupOf(DATA0.stocks, s).length >= 5"
+    " && K.valueTile(s, K.groupOf(DATA0.stocks, s)).rule === 'few').map((s) => s.t).sort();\n"
+    "const RC = (L, t) => renderToStaticMarkup(h(PK.Receipts, { s: S(L, t), co: L.coByT.get(t) || null, c: { total: null, scores: {} },"
+    " st: { points: {} }, load: L }));\n"
+)
+
+
+def run(body):
+    code = T.HARNESS + SCENE + "let out;\n" + body + "\nconsole.log(JSON.stringify(out));"
+    fd, path = tempfile.mkstemp(suffix=".mjs", dir=bundle_dir())
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(code)
+    try:
+        r = subprocess.run([T.NODE, path], cwd=bundle_dir(), capture_output=True, text=True, timeout=300)
+    finally:
+        os.unlink(path)
+    assert r.returncode == 0, r.stderr[-3000:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+# ── the words ──
+@node
+def test_the_lines_are_jacks_and_the_debt_line_is_the_earn_tabs_line_unchanged():
+    got = run("out = [C2.co.earn.usNo, FX.usDebtNoText(S(noDebt(), DEBT_A)), C2.co.value.fewCos, C2.co.value.fewData, C2.pick.receipt.debtUs,"
+              " !!DEBT_A && !!DEBT_B && !!FIN && DEBT_A !== DEBT_B];")
+    assert got == [USNO, DEBT, FEW_COS, FEW_DATA, "차입금 비율 (차입금 ÷ 자기자본)", True]
+
+
+def test_each_new_line_is_recorded_as_approved_on_12_23():
+    ap = chat_approved()
+    assert ap["co.value.fewCos"] == FEW_COS and ap["co.value.fewData"] == FEW_DATA and ap["co.earn.usNo"] == USNO
+    doc = read("docs/tasks/v18.3-approved-in-chat.md")
+    for key in ("co.value.fewCos", "co.value.fewData"):
+        row = [l for l in doc.splitlines() if l.startswith(f"| `{key}` |")]
+        assert len(row) == 1 and row[0].split("|")[3].strip().startswith("Jack, 2026-12-23"), key
+    usno = [l for l in doc.splitlines() if l.startswith("| `co.earn.usNo` |")]
+    assert len(usno) == 1 and "Jack, 2026-12-23" in usno[0] and "question 4" in usno[0]
+
+
+# ── question 4: the US debt figure ──
+@node
+def test_the_debt_line_only_where_yahoo_sent_nothing_and_no_other_reason_applies():
+    got = run("""
+      const L = noDebt(), a = S(L, DEBT_A), f = (x) => FX.usDebtNoText(x), o = K.usDebtNoOf;
+      const before = S(mk(clone(DATA0), clone(CORP0)), DEBT_A);
+      out = { a: f(a), b: f(S(L, DEBT_B)), fin: f(S(L, FIN)), finOf: o(S(L, FIN)), before: f(before),
+        shown: f({ ...a, debt: 45.0 }),                         // listed but there: nothing to explain
+        notListed: f({ ...a, yNo: undefined }), roeOnly: f({ ...a, yNo: ['roe'] }),   // 뱁새 dropped it (not in yNo), or another figure
+        fcur: f({ ...a, fcur: 'EUR' }), neg: f({ ...a, qeq: -5e8 }), zero: f({ ...a, qeq: 0 }), noQeq: f({ ...a, qeq: undefined }),
+        etf: f({ ...a, etf: true }), fund: f({ ...a, fund: true }), kr: f({ ...a, cls: 'kr' }), str: f({ ...a, yNo: 'debt' }),
+        // the 실적 tab's names never take the debt figure (it is not on that tab)
+        earn: K.usYahooNoOf({ ...a, roe: null, yNo: ['roe', 'debt'] }), earnNeg: K.usYahooNoOf({ ...a, qeq: -5e8 }, ['debt']) };""")
+    assert got["a"] == DEBT and got["b"] == DEBT
+    assert got["fin"] is None and got["finOf"] is False               # a financial company: 재무 안정 is 해당 없음 anyway
+    assert got["before"] is None and got["shown"] is None
+    for k in ("notListed", "roeOnly", "fcur", "neg", "etf", "fund", "kr", "str"):
+        assert got[k] is None, (k, got[k])
+    assert got["zero"] == DEBT and got["noQeq"] == DEBT                 # equity 0 or unknown: as the ROE rule
+    assert got["earn"] == ["roe"] and got["earnNeg"] == []
+
+
+@node
+def test_the_receipts_say_why_in_the_debt_rows_place_once():
+    got = run("""
+      const one = (L, t) => { const html = RC(L, t), x = text(html);
+        return [ui(html, 'receipt-debt-us-yno'), count(html, DEBT_LINE), ui(html, 'debt-us'), x.indexOf(DEBT_LINE), x.indexOf('ROE')]; };
+      const DEBT_LINE = FX.usDebtNoText(S(noDebt(), DEBT_A));
+      const L = noDebt(), L0 = mk(clone(DATA0), clone(CORP0));
+      out = { a: one(L, DEBT_A), b: one(L, DEBT_B), fin: one(L, FIN), before: one(L0, DEBT_A),
+        neg: one(noDebt({ [DEBT_A]: { qeq: -5e8 } }), DEBT_A), fcur: one(noDebt({ [DEBT_A]: { fcur: 'EUR' } }), DEBT_A),
+        dropped: one(noDebt({ [DEBT_A]: { yNo: undefined } }), DEBT_A) };""")
+    a = got["a"]
+    assert a[:3] == [1, 1, 0] and 0 <= a[4] < a[3], a                  # once, no 차입금 비율 row, where that row stands (after ROE)
+    assert got["b"][:3] == [1, 1, 0]
+    assert got["before"][:3] == [0, 0, 1]                              # the figure is there: the row, no line
+    for k in ("fin", "neg", "fcur", "dropped"):
+        assert got[k][:3] == [0, 0, 0], (k, got[k])                    # no row and no line, as before
+
+
+@node
+def test_the_sheet_says_why_when_its_stable_row_is_blank_for_that_reason():
+    got = run("""
+      const L = noDebt(), st = L.data.stocks;
+      const one = (L2, t, sc = 'market') => { const s = S(L2, t), rows = K.cardRanks(s, L2.data.stocks, sc).rows;
+        return [FX.usDebtFitText(s, rows, L2.data.stocks), (rows.find((r) => r.id === 'stable') || {}).blank === true,
+                CO.fitDashShown(s, L2.coByT.get(t) || null, rows, new Set(['stable'])), CO.fitDashShown(s, L2.coByT.get(t) || null, rows)]; };
+      out = { a: one(L, DEBT_A), ind: one(L, DEBT_A, 'ind'), fin: one(L, FIN), before: one(mk(clone(DATA0), clone(CORP0)), DEBT_A),
+        // not in the market's ranked list (every row "–" for that other reason): no line
+        out: FX.usDebtFitText({ ...S(L, DEBT_A), t: 'ZZZQ' }, K.cardRanks(S(L, DEBT_A), st, 'market').rows, st),
+        noStocks: FX.usDebtFitText(S(L, DEBT_A), K.cardRanks(S(L, DEBT_A), st, 'market').rows, null),
+        neg: one(noDebt({ [DEBT_A]: { qeq: -5e8 } }), DEBT_A) };""")
+    assert got["a"] == [DEBT, True, False, True]                       # the line; the dash line is not needed for that row
+    assert got["ind"][0] in (DEBT, None) and (got["ind"][0] == DEBT) == got["ind"][1]
+    assert got["fin"][0] is None and got["fin"][1] is False            # 해당 없음, not "–"
+    assert got["before"][0] is None and got["before"][1] is False
+    assert got["out"] is None and got["noStocks"] is None
+    assert got["neg"][0] is None and got["neg"][1] is True and got["neg"][3] is True   # equity below 0: "–" with the general line only
+
+
+def test_the_sheet_wires_the_line_once_under_its_rows_and_the_card_does_not():
+    src = read("src/v2/company.jsx")
+    fit = src.split("function Fit(", 1)[1].split("\n}\n", 1)[0]
+    card, sheet = fit.split("<BottomSheet", 1)
+    assert "UsDebtFitNote" not in card and "usDebtFitText" not in card          # the 요약 card: not one of Jack's three places
+    note = "<UsDebtFitNote s={s} rows={cur.rows} stocks={load.data.stocks} />"
+    dash = 'fitDashShown(s, co, cur.rows, usDebtFitText(s, cur.rows, load.data.stocks) ? new Set(["stable"]) : null)'
+    assert sheet.count(note) == 1 and sheet.count(dash) == 1
+    assert sheet.index("RANK_CARDS.map(") < sheet.index(note) < sheet.index(dash) < sheet.index('data-ui-v2="co-fit-sheet-dash"')
+    # 종목 순위: a company without the figure is left off the list, so the list never carries the line
+    assert "usNo" not in read("src/v2/rank.jsx") and "usDebtNo" not in read("src/v2/rank.jsx")
+
+
+# ── question 5: 업종 비교 자료가 부족해요 ──
+@node
+def test_value_few_why_by_rule():
+    got = run("""
+      const w = (L, t) => K.valueFewWhyOf(L.data.stocks, S(L, t));
+      const grp = (L) => K.groupOf(L.data.stocks, S(L, KEEP));
+      // a group of 5 or more where fewer than 5 have a PBR: blank the PBR of every member but the company and three others
+      const thin = edit((d, by) => { const g = d.stocks.filter((x) => x.cls === 'us' && x.ind === big && E.inUniverse(x)).map((x) => x.t).filter((t) => t !== KEEP);
+        for (const t of g.slice(3)) by(t).pbr = null; });
+      out = { small: SMALL.map((t) => w(scene(), t)), bare: w(scene(), BARE), keep: w(scene(), KEEP),
+        fine3: w(fine(3), SMALL[0]), fine2: [w(fine(2), SMALL[0]), w(fine(2), SMALL[1])], fine1: w(fine(1), SMALL[0]),
+        thin: w(thin, KEEP), thinSize: grp(thin).length, thinOwnNo: K.valueFewWhyOf(thin.data.stocks, { ...S(thin, KEEP), pbr: null }),
+        before: w(mk(clone(DATA0), clone(CORP0)), SMALL[0]),
+        // a mark the company's own list does not hold (outside the universe): no line
+        noPrice: K.valueFewWhyOf(scene().data.stocks, { ...S(scene(), SMALL[0]), t: 'ZZZQ' }),
+        // a Korean company in the same state (a group of 5 or more, fewer than 5 with a PBR): Jack's question was about US pages
+        kr: KR_THIN.map((t) => w(mk(clone(DATA0), clone(CORP0)), t)), krN: KR_THIN.length };""")
+    assert got["small"] == [{"why": "fewCos", "n": 3}] * 3             # the dropped group's 3 companies, the company included
+    assert got["bare"] is None and got["keep"] is None and got["before"] is None   # no group and no mark · a group with 5 PBRs
+    assert got["fine3"] == {"why": "fewCos", "n": 3} and got["fine2"] == [{"why": "fewCos", "n": 2}] * 2
+    assert got["fine1"] is None                                       # n = 1: the one company is the company itself (DOW's rule)
+    assert got["thin"] == {"why": "fewData"} and got["thinSize"] >= 5
+    assert got["thinOwnNo"] is None and got["noPrice"] is None         # no PBR of its own: 자료가 없어요, not this
+    assert got["krN"] >= 1 and got["kr"] == [None] * got["krN"]
+
+
+@node
+def test_the_tile_and_the_value_tab_say_why_once_under_the_existing_text():
+    got = run("""
+      const one = (L, t) => { const sum = page(L, t), val = page(L, t, 'value'), xs = lines(sum), xv = lines(val);
+        const lc = (x) => x.filter((l) => l.startsWith('같은 업종으로 묶을 회사가')), ld = (x) => x.filter((l) => l === C2.co.value.fewData);
+        return { tileCos: lc(xs), tileData: ld(xs).length, tabCos: lc(xv), tabData: ld(xv).length, fineLine: count(val, C2.co.value.fine),
+          uiTile: ui(sum, 'tile-value-few-cos') + ui(sum, 'tile-value-few-data'), uiTab: ui(val, 'co-value-few-why'),
+          tileOrder: xs.indexOf(C2.co.tiles.value.few) >= 0 && xs.indexOf(C2.co.tiles.value.few) < xs.findIndex((l) => l.startsWith('같은 업종')),
+          tabOrder: xv.indexOf(C2.co.value.head.few) >= 0 && xv.indexOf(C2.co.value.head.few) < xv.findIndex((l) => l.startsWith('같은 업종')) }; };
+      const thin = edit((d, by) => { const g = d.stocks.filter((x) => x.cls === 'us' && x.ind === big && E.inUniverse(x)).map((x) => x.t).filter((t) => t !== KEEP);
+        for (const t of g.slice(3)) by(t).pbr = null; });
+      out = { small: one(scene(), SMALL[0]), fine2: one(fine(2), SMALL[0]), fine1: one(fine(1), SMALL[0]), thin: one(thin, KEEP),
+        bare: one(scene(), BARE), keep: one(scene(), KEEP), kr: one(mk(clone(DATA0), clone(CORP0)), KR_THIN[0]) };""")
+    s = got["small"]
+    assert s["tileCos"] == ["같은 업종으로 묶을 회사가 3곳뿐이라 업종 비교는 하지 않았어요."] and s["tabCos"] == s["tileCos"], s
+    assert s["uiTile"] == 1 and s["uiTab"] == 1 and s["tileOrder"] and s["tabOrder"] and s["fineLine"] == 0
+    f2 = got["fine2"]                                                 # the fine-group line already says why on the 가치 tab
+    assert f2["tileCos"] == ["같은 업종으로 묶을 회사가 2곳뿐이라 업종 비교는 하지 않았어요."] and f2["tabCos"] == [] and f2["fineLine"] == 1, f2
+    f1 = got["fine1"]                                                 # n = 1: no new line anywhere; the 가치 tab keeps its fine-group line
+    assert f1["tileCos"] == [] and f1["tabCos"] == [] and f1["uiTile"] == 0 and f1["uiTab"] == 0 and f1["fineLine"] == 1, f1
+    t = got["thin"]
+    assert t["tileData"] == 1 and t["tabData"] == 1 and t["tileCos"] == [] and t["tabCos"] == [] and t["tileOrder"] and t["tabOrder"], t
+    for k in ("bare", "keep", "kr"):
+        g = got[k]
+        assert g["tileCos"] == [] and g["tileData"] == 0 and g["tabCos"] == [] and g["tabData"] == 0 and g["uiTile"] == 0 and g["uiTab"] == 0, (k, g)
+
+
+@pytest.mark.parametrize("built", ["app.html", "app-preview.html"])
+def test_the_built_app_has_each_line_once(built):
+    html = read(built)
+    assert html.count(FEW_COS) == 1 and html.count(FEW_DATA) == 1 and html.count(USNO) == 1, built
+    assert "receipt-debt-us-yno" in html and "co-fit-debt-yno" in html and "co-value-few-why" in html, built

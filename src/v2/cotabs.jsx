@@ -53,7 +53,7 @@ import { OLD_LINKS, dartFilingUrl } from "./routes.js";
 import { usOf, priceMd, priceDate, lineDate, timesText, pctText, yieldText, manWon, bigWon, usGrowthText, dcfHeadText, riskBandText, riskBandNote } from "./cofmt.js";
 import { epsFixFor, epsBasisCardGone, nioNaFor, stmtNotWonFor, unitHeldFor, pxBadFor, pxBadFullFor, pxBadPartFor } from "./fix.js";
 import { epsPeriod, bpsPeriod, nioYear } from "../repair.js";
-import { EpsFixNote, StmtCurNote, FcurNote, FcurTotNote, FcurNiNote, PbrZeroNote, FgnCutNote, UnitChkNote, unitChkText, NoStmtNote, PxBadOneNote, pxBadOneText } from "./fixnote.jsx";
+import { EpsFixNote, StmtCurNote, FcurNote, FcurTotNote, FcurNiNote, PbrZeroNote, FgnCutNote, UnitChkNote, unitChkText, NoStmtNote, PxBadOneNote, pxBadOneText, valueFewWhy } from "./fixnote.jsx";
 import { fcurBlank, fcurBlankOf, fcurDyBlank, fcurNiOf, fcurTotOf, FCUR_TOT_CONV, pbrZeroOf, fgnBlank } from "./fcur.js";
 import { CoinFlow, PayoutRing } from "./coart.jsx";
 
@@ -532,6 +532,7 @@ export function ValueTab({ load, s, store, onMore }) {
   const group = groupOf(load.data.stocks, s);
   const r = valueTile(s, group);
   const fine = useMemo(() => fineGroupOf(load.data.stocks, s), [load, s]);   // a US fine group under 5 companies (data.json indFine)
+  const fewWhy = useMemo(() => (r.rule === "few" ? valueFewWhy(load.data.stocks, s) : null), [load, s, r.rule]);   // question 5 (12-23)
   const per = num(s.per);
   // statements not in won (corp.json stmtCur): no PER · PBR, so no basis line, date line or 자세히 for them
   // The same with the unit check (unitChk).
@@ -575,6 +576,9 @@ export function ValueTab({ load, s, store, onMore }) {
         {/* design chat item 2 (Jack, 2026-12-17): "업종과 비교할 자료가 부족해요" because the company's own fine industry group has fewer than
             5 US companies and it has no group to compare with (company.js fineGroupOf, data.json indFine): his line under the headline */}
         {head && r.rule === "few" && fine && V.fine && <Note data-ui-v2="co-value-fine">{V.fine}</Note>}
+        {/* Jack's 12-23 answers, question 5: the same headline with no reason under it (CRH · MLM · VMC, and a group whose other figures
+            are missing): the line for its true reason (fixnote.jsx valueFewWhy), once; never beside the fine-group line above */}
+        {head && fewWhy && !(fine && V.fine) && <Note data-ui-v2="co-value-few-why" data-why={fewWhy.why}>{fewWhy.text}</Note>}
         {/* statements not in won (corp.json stmtCur): no PBR · PER; the reason where they would be */}
         <StmtCurNote s={s} co={co} style={head ? undefined : { marginTop: 0 }} />
         <UnitChkNote s={s} co={co} style={head ? undefined : { marginTop: 0 }} />
