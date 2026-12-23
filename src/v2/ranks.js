@@ -53,8 +53,9 @@ const EPS = 1e-9;
 //   and may reverse it). The console names every stock it drops, with its reason (data.json usSize.blank) and a count.
 //   The minimum and its line wait until the pipeline has fetched every US size it can (data.json usSize.pending 0; it fetches
 //   300 companies a run, so the first runs after a cache loss are pending): until then, and for a file without the figure for
-//   any stock of the US base (published before the pipeline carried qrev · qeq) or without fx, the list is as before, with no
-//   minimum and no line, and the console says which state it is in (usMinState).
+//   any stock of the US base (the pipeline's size step stopped or did not finish, usSize.stopped, which blanks every row; the
+//   source sent no such line; or a file from before the pipeline carried qrev · qeq) or without fx, the list is as before, with
+//   no minimum and no line, and the console says which state it is in (usMinState).
 //   Fill check (#236 review round 1, B1, 2026-12-20): pending 0 does not mean the figure is there. pending counts only companies
 //   still waiting their turn, not a company whose answer came back without the line (noRow): when Yahoo dropped TotalRevenue
 //   (12-08) every refresh blanked qrev with pending 0, and the list would have shrunk to 3 under 「분기 매출 25억원 이상」. So the
@@ -173,7 +174,9 @@ const fin = (x) => typeof x === "number" && Number.isFinite(x);
 // The state of the US minimum of card id (US_MIN) for this file and market: "on" only when every condition holds; else the
 // reason it is off. file: the data file's own fields it reads (data.json fx and usSize; rankRows, chipState and rank.jsx pass
 // load.data). -> null (not a US list with a minimum: other market, other card, switch off) or one of
-//   "noFigure"  no stock of the US base has the figure (a file published before the pipeline added qrev · qeq)
+//   "noFigure"  no stock of the US base has the figure: the data file carries none for the US companies the lists rank (the
+//               size step stopped or did not finish, usSize.stopped; the source sent no such line; or a file from before the
+//               pipeline carried it)
 //   "noFx"      no day's rate (data.json fx) to convert it with
 //   "noPending" the file does not say whether every US size is fetched (usSize.pending missing or not a count)
 //   "pending"   US companies still wait to be fetched (usSize.pending > 0: 300 a run after a cache loss)
@@ -218,7 +221,13 @@ export function usMinState(stocks, mk, id, file = null) {
     memo[k] = true;
     const off = `[v2] rank lists (us): the ${id} list keeps no minimum size (no line), as before: `;
     const pct = fill && fill.base ? ((100 * fill.n) / fill.base).toFixed(1) : "0.0";
-    if (state === "noFigure") console.warn(off + `no US stock of this file has ${m.field} (published before the pipeline added it)`);
+    // noFigure: the daily run carries qrev · qeq now, so a file without them is rarely an old one: say what the file shows (with
+    // usSize.stopped when it is there: a size step that stopped or did not finish blanks every row)
+    const stop = file && file.usSize && typeof file.usSize === "object" && file.usSize.stopped ? String(file.usSize.stopped).slice(0, 40) : "";
+    const what = { qrev: "quarterly revenue", qeq: "latest-quarter equity" }[m.field] || m.field;
+    if (state === "noFigure") console.warn(off + `no US stock of this file has ${m.field}: the data file carries no ${what} for the US companies these lists rank, `
+      + `so the ${id} minimum stays off (` + (stop ? `the pipeline's US size step did not finish: usSize.stopped ${stop})`
+        : "see data.json usSize and the gate row's fill warning)"));
     else if (state === "noFx") console.warn(off + `no day's rate (data.json fx) to convert ${m.field} with`);
     else if (state === "noPending") console.warn(off + "the file does not say whether every US size is fetched (no usSize.pending)");
     else if (state === "pending") console.info(off + `${pending} US companies still wait to be fetched (usSize.pending; the pipeline fetches 300 a run)`);

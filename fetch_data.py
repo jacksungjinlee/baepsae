@@ -15996,7 +15996,10 @@ def us_info_due(entry, today):
 # 단위는 달러 (주가 price · lo · hi 와 같은 달러 · 정수). 원으로 바꾸는 것은 앱이 비교할 때 그날 환율(data.json fx)로 한 번만 해요.
 # 빈 칸은 '크기를 모름'이에요. usSize.pending = 아직 크기를 알아볼 차례가 남은 달러 회사 수: 보관본에 항목이 없거나 (한 실행 상한 · 시간 상한 ·
 # 거절로 차례가 오지 않음), 한 번도 답을 받지 못했는데 US_SIZE_TRIES 번이 아직 안 됨. 앱은 이 값이 0 일 때만 미국 최소 크기와 그 줄을 켜요
-# (리뷰 2026-11-23). 켜지면 크기를 아는 회사 중 기준 아래와 크기를 모르는 회사가 모두 빠져요 — 한국 목록이 자본이 빈 회사를 빼는 것처럼, 그래야
+# (리뷰 2026-11-23). 목록마다 따로예요: 수익성은 자본(qeq), 성장은 분기 매출(qrev · 줄 '분기 매출 25억원 이상' · #236). pending 0 만으로는
+# 켜지지 않아요: 그 칸이 달러 재무제표 회사의 90% 이상에 있어야 그 목록이 켜져요 (src/v2/ranks.js US_MIN_FILL_PCT · #236 리뷰 1차 B1 — 야후가
+# 줄을 주지 않으면 pending 은 0 인데 칸이 비어요 · 관문 경고 '채움이 90% 아래'와 같은 90%). 켜지면 그 목록에서 크기를 아는 회사 중 기준 아래와
+# 크기를 모르는 회사가 모두 빠져요 — 한국 목록이 자본이 빈 회사를 빼는 것처럼, 그래야
 # 승인된 줄 '자본 100억원 이상'이 목록의 모든 회사에 맞아요 (리뷰 2026-11-24 · Fable S3, Jack 에게 알림). 크기를 영영 모르는 회사(달러가 아닌
 # 재무제표 · 통화 모름 · 반기 보고 · 오래된 분기 · US_SIZE_TRIES 번 이어서 받지 못함)는 pending 이 아니에요. 빠지는 회사는 모두 로그와 앱 콘솔이
 # 이름과 이유로 말해요 (usSize.blank). 후속: #181 의 달러가 아닌 회사 회사 합계가 켜지면 그 회사들도 달러 자본(qeq)을 얻을 수 있어요.
@@ -16400,7 +16403,7 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     st_n = collections.Counter(st for st, _e in res.values())
     kept = sum(1 for t, (st, _e) in res.items() if st in ("err", "empty") and (cache.get(t) or {}).get("old"))
     no_data = {key: sum(why_n[key].values()) for key, _r in US_SIZE_ROWS}
-    pending = sorted(t for t in want if us_size_pending(cache.get(t), tries))     # 0 이어야 앱이 최소 크기를 켜요
+    pending = sorted(t for t in want if us_size_pending(cache.get(t), tries))     # 0 이어야 앱이 최소 크기를 켜요 (그 칸이 90% 이상인 목록만 · ranks.js)
     gave_up = sorted(t for t in want if us_size_tries(cache.get(t)) >= tries)
     rec_out = {"v": 1, "unit": "USD", "src": "yahoo quarterly statements (TotalRevenue, else OperatingRevenue; CommonStockEquity)", "maxAge": US_SIZE_MAX_AGE_DAYS,
                "n": len(rows), "usd": len(want), "qrev": filled["qrev"], "qeq": filled["qeq"], "noData": no_data, "pending": len(pending),
@@ -16432,11 +16435,15 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     if gave_up:
         log(f"  !! 미국 회사 크기: {tries}번 이어서 받지 못한 회사 {len(gave_up):,}곳 (늘 빈 답 · 오류 · 7일에 한 번만 다시 · 빈 답 셈에서 빠짐): "
             + ", ".join(gave_up))
+    # #236 뒤 (로그 글만): 앱은 목록마다 따로 켜요 — 성장은 매출 qrev, 수익성은 자본 qeq 가 달러 재무제표 회사의 90% 이상에 있을 때만.
+    # 90% = src/v2/ranks.js US_MIN_FILL_PCT (= validate_data.US_SIZE_FILL_WARN · tests/test_us_min_fill.py 가 둘을 묶어요)
     log(f"{'  !! ' if pending else '· '}미국 회사 크기 다 받았는지 (usSize.pending): " + (
-        f"아직 차례가 남은 달러 회사 {len(pending):,}곳 → 앱의 종목 순위는 미국 최소 크기와 그 줄 없이 예전처럼 (다 받으면 켜져요)" if pending
-        else "0 → 앱의 종목 순위가 미국 최소 크기와 그 줄을 켜요 (크기를 모르는 회사와 기준 아래인 회사는 미국 수익성 목록에서 빠져요)"))
+        f"아직 차례가 남은 달러 회사 {len(pending):,}곳 → 앱의 종목 순위는 미국 최소 크기와 그 줄 없이 예전처럼 (다 받으면 켜져요 · 성장은 매출, "
+        "수익성은 자본이 달러 재무제표 회사의 90% 이상에 있을 때만)" if pending
+        else "0 → 앱의 종목 순위가 미국 최소 크기와 그 줄을 켜요: 성장은 매출(qrev), 수익성은 자본(qeq)이 달러 재무제표 회사의 90% 이상에 있는 "
+        "목록만 (아래면 그 목록은 예전처럼 · 관문 경고 '채움이 90% 아래') · 켜진 목록에서는 크기를 모르는 회사와 기준 아래인 회사가 빠져요"))
     log(f"{'  !! ' if any(no_data.values()) else '· '}미국 회사 크기가 빈 회사: 매출 {no_data['qrev']:,} · 자본 {no_data['qeq']:,} — 앱의 미국 최소 크기가 "
-        "켜지면 수익성 목록에서 빠져요 (크기를 확인할 수 없어서) · 이유와 티커는 아래 줄")
+        "켜지면 매출이 빈 회사는 성장 목록에서, 자본이 빈 회사는 수익성 목록에서 빠져요 (크기를 확인할 수 없어서) · 이유와 티커는 아래 줄")
     for key, row in US_SIZE_ROWS:
         for w, ts in sorted(why_t[key].items(), key=lambda x: -len(x[1])):
             cap_n = US_SIZE_SHOW if w in US_SIZE_PENDING_WHY else len(ts)        # 빠질 수 있는 회사는 모두 이름으로 (아직 차례가 남은 곳만 줄여요)
@@ -26030,7 +26037,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "usSize": ("미국 qrev · qeq 기록 (v19.5b 후속 · 실행의 맨 끝에서 채워 data.json 을 다시 써요): unit USD · src 출처 · maxAge 분기 말이 "
                     "usPxDate 보다 이만큼(일) 넘게 앞이면 빈 칸 · n 회사 행 (ETF · 펀드 빼고) · usd 그중 재무제표 통화가 달러 · qrev · qeq 채운 행 · "
                     "noData 칸마다 빈 칸 행 · pending 아직 크기를 알아볼 차례가 남은 달러 회사 (보관본 항목 없음 · 한 번도 답을 받지 못했는데 tries 번 "
-                    "전 · 0 일 때만 앱이 미국 최소 크기와 그 줄을 켜고, 그러면 크기를 모르는 회사도 미국 수익성 목록에서 빠져요) · why 칸마다 빈 칸 "
+                    "전 · 0 일 때만 앱이 미국 최소 크기와 그 줄을 켜요: 성장은 qrev, 수익성은 qeq 가 달러 재무제표 회사의 90% 이상에 있는 목록만 · 켜진 "
+                    "목록에서는 크기를 모르는 회사도 빠져요) · why 칸마다 빈 칸 "
                     "이유별 수 (fcur 통화가 달러가 아님 · cur 통화를 모름 · wait 아직 받지 않음 (한 실행에 perRun 곳씩) · time 시간 상한 · stop 이 "
                     "단계를 멈춰 받지 못함 · retry 받으려 했는데 받지 못함 (tries 번까지 pending) · gaveUp tries 번 이어서 받지 못함 (영영 모름 · "
                     "7일에 한 번만 다시) · noRow 야후 표에 그 줄이 없음 (반기 보고 회사 등) · fail 답은 받은 적 있는데 그 줄 값이 없음 · old 오래된 "
