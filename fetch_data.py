@@ -15682,9 +15682,9 @@ def us_index_prev_safe(spx, last_ok, hol, prev, prev_macro, data, syms):
                            "않아요 (예전 그대로 · 미국 기준일은 야후의 마지막 봉)")
 
 
-# ── 2026-12-24: 미국 d1 은 그 전 미국 거래일(P) 종가 대비 — 야후가 P 종가를 비우면 직전 발행본의 P 종가 (맞춰 본 뒤) · 아니면 그 종목은 그날 빼요 ──
+# ── 2026-12-24: 미국 d1 은 그 전 미국 거래일(P) 종가 대비 — 야후가 P 종가를 비우면 직전 발행본의 P 종가 (맞춰 본 뒤) · 아니면 예전 그대로 (크게) ──
 # 왜 (12-24 아침): 야후가 12-22 일봉의 종가를 모든 미국 종목과 ^GSPC 에서 비웠어요 (12-21 · 12-23 은 있음 · 12-22 는 보통 거래일). _yf_close 가 빈 줄을
-# 버려 us_d1 이 12-23 ÷ 12-21 을 d1 으로 냈고 (미국 799곳 중 796곳 · AAPL 0.12 — 하루 변화는 +0.26), macro.json idxHist.SP500 에서 12-22 줄이 빠져 앱의
+# 버려 us_d1 이 12-23 ÷ 12-21 을 d1 으로 냈고 (발행한 미국 801곳 중 HUBB · SHEL 빼고 799곳 · AAPL 0.12 — 하루 변화는 +0.26), macro.json idxHist.SP500 에서 12-22 줄이 빠져 앱의
 # S&P 500 하루 변화도 이틀 치였어요 (+0.40% · 하루는 +0.82%). 관문은 휴장일 표 줄의 경고뿐이었어요.
 # 규칙 (그 종목의 기준일(D) 봉이 있고 그 앞 봉이 P 보다 앞일 때만 · P = D 앞의 마지막 미국 거래일, 휴장일 표로):
 #   · 직전 발행본의 미국 기준일이 P 이고 그 종목의 가격이 P 종가 (자기 날짜 pxd · 마지막 확인 종가 pxc 없음 · 유한하고 0 보다 큼 · d1 있음) 이면
@@ -15692,28 +15692,30 @@ def us_index_prev_safe(spx, last_ok, hol, prev, prev_macro, data, syms):
 #     반올림 차이(가격 센트 · d1 소수 둘째 자리) 안으로 같고, 야후에 Q 와 D 사이의 배당 · 분할이 없어야 해요 (야후 수정 종가는 배당락 · 분할 날 그
 #     앞 종가를 모두 바꿔요 — 다르면 다른 기준이라 쓰지 않아요).
 #   · 직전 발행본이 같은 미국 기준일 D 이고 그 기록(usSrc.d1Prev)의 P 가 같으면 (같은 날 다시 돈 실행): 그 발행본의 d1 그대로 (가격이 오늘 D 종가와
-#     센트까지 같을 때만).
-#   · 그 밖에는 d1 을 낼 수 없어요. 이틀 치 변화를 하루 변화로 내지 않으려고 그 종목은 그날 빼요 — d1 이 비고 pxd 가 없는 미국 행은 관문 '미국 자기
-#     가격 날짜 (pxd)' 줄이 막고, 기준일 봉은 있는데 d1 을 낼 수 없는 종목은 예전부터 빼요 (bad_bar 와 같은 길 · 다음 날 다시 들어와요).
+#     센트까지 같을 때만 · 그 기록의 old 에 있는 종목은 그 발행본도 확인하지 못했으니 예전 그대로).
+#   · 그 밖에는 (맞춰 보기 다름 · 배당 · 분할 · 직전 발행본에 쓸 값이 없음) 확인할 수 없어요. 그 종목은 예전 그대로 야후의 그 전 봉 대비 (여러 날
+#     변화) 이고, 이름과 까닭을 로그 · usSrc.d1Prev.old · 관문 경고 줄에 적어요. 그런 종목을 그날 빼는 것은 Jack 의 결정을 기다려요 (많이 빠지면 관문의
+#     미국 종목 수 줄이 발행을 멈출 수 있어요 — 발행을 멈출 수 있는 변경).
 #   · P 를 표로 정할 수 없으면 예전 그대로 (야후의 그 전 봉 대비) · 크게 남겨요.
 # 기록 data.json usSrc.d1Prev (P 종가가 빈 종목이 있는 날만 · 보통 날의 파일은 예전과 같아요) · 관문 '미국 그 전 거래일 종가' 줄이 경고해요 (실패 없음).
 US_D1_PREV_ROUND = 0.005          # 직전 발행본의 반올림: 가격은 센트 (0.005 달러) · d1 은 소수 둘째 자리 (0.005 %포인트)
 US_D1_PREV_FLOAT = 2e-6           # 야후 종가의 부동소수 차이 (상대 · 반올림 한계에 더해요)
-US_D1_PREV_SHOW = 30              # 기록 · 로그에 적는 뺀 종목 수
-US_D1_PREV_DROP = ("chk", "none")  # 그날 빼는 갈래 (chk 맞춰 보기 다름 · none 직전 발행본에 쓸 값이 없음)
+US_D1_PREV_SHOW = 30              # 로그 줄에 이름을 적는 확인하지 못한 종목 수 (기록 usSrc.d1Prev.old 에는 모두)
+US_D1_PREV_OLD = ("chk", "none")   # 확인하지 못해 예전 d1 (야후의 그 전 봉 대비) 그대로인 갈래 (chk 맞춰 보기 다름 · none 직전 발행본에 쓸 값이 없음)
 US_D1_PREV_WHY = {"abs": "직전 발행본에 없음", "pxd": "직전 발행본에서 자기 날짜 가격", "pxc": "직전 발행본에서 마지막 확인 종가",
                   "px": "직전 발행본의 가격을 읽을 수 없음", "d1": "직전 발행본의 d1 이 없어 맞춰 볼 수 없음", "prev": "직전 발행본이 그 전 거래일을 발행하지 않음",
                   "noQ": "야후에 그 앞 거래일 종가도 없음", "diff": "맞춰 보기 다름 (직전 발행본과 야후의 기준이 다름)",
-                  "act": "그 사이 야후에 배당 · 분할", "err": "확인하다 오류"}
+                  "act": "그 사이 야후에 배당 · 분할", "err": "확인하다 오류", "old": "같은 기준일 직전 발행본도 확인하지 못함"}
 
 
 def us_d1_prev_ctx(prev, us_px_date, hol):
     """미국 d1 의 그 전 거래일 재료 (fetch_us 가 한 번 만들어 종목마다 us_d1_pick 에 줘요). (순수 함수)
     → {"D", "P" (D 앞의 마지막 미국 거래일 · 표로 정하지 못하면 None), "Q" (P 앞의 미국 거래일 · 모르면 None), "why" (P 를 정하지 못한 까닭),
-       "mode" ("prev" 직전 발행본의 미국 기준일이 P · "same" 직전 발행본이 같은 D 이고 그 usSrc.d1Prev 의 P 가 같음 · None 쓸 수 없음),
-       "code" (mode None 의 까닭 부호 · prev), "pd" 직전 발행본의 미국 기준일, "from" 그 publishedAt, "by" {티커: 직전 발행본의 미국 행}}."""
+       "mode" ("prev" 직전 발행본의 미국 기준일이 P · "same" 직전 발행본이 같은 D 이고 그 usSrc.d1Prev 의 P 가 같고 old 가 b + c 개 모두 · None 쓸 수
+       없음), "code" (mode None 의 까닭 부호 · prev), "pd" 직전 발행본의 미국 기준일, "from" 그 publishedAt, "by" {티커: 직전 발행본의 미국 행},
+       "old" (same 일 때 그 기록의 old 티커 — 그 발행본도 확인하지 못한 종목)}."""
     P = us_last_session(us_px_date - dt.timedelta(days=1), hol)
-    out = {"D": us_px_date, "P": P, "Q": None, "why": None, "mode": None, "code": "prev", "pd": None, "from": None, "by": {}}
+    out = {"D": us_px_date, "P": P, "Q": None, "why": None, "mode": None, "code": "prev", "pd": None, "from": None, "by": {}, "old": frozenset()}
     if P is None:
         out["why"] = "휴장일 표가 그 앞을 덮지 않거나 읽지 못함"
         return out
@@ -15725,7 +15727,11 @@ def us_d1_prev_ctx(prev, us_px_date, hol):
     if pd_ == P.isoformat():
         out["mode"] = "prev"
     elif pd_ == us_px_date.isoformat() and isinstance(rec, dict) and rec.get("P") == P.isoformat() and rec.get("d") == pd_:
-        out["mode"] = "same"
+        old = rec.get("old")
+        bc = [rec.get(k) for k in ("b", "c")]
+        if (isinstance(old, list) and all(isinstance(x, int) and not isinstance(x, bool) for x in bc) and len(old) == bc[0] + bc[1]
+                and all(isinstance(x, list) and x and isinstance(x[0], str) for x in old)):
+            out["mode"], out["old"] = "same", frozenset(x[0] for x in old)
     if out["mode"]:
         out["by"] = {x["t"]: x for x in prev.get("stocks") or [] if isinstance(x, dict) and x.get("cls") == "us" and isinstance(x.get("t"), str)}
     return out
@@ -15751,65 +15757,69 @@ def us_d1_prev_band(pp, pd1, r=US_D1_PREV_ROUND):
 
 def us_d1_pick(px, us_px_date, ctx, t, acts=None):
     """미국 d1 (그 전 미국 거래일 종가 대비) → (d1, 갈래, 까닭 부호). 갈래 None = 예전 그대로 (us_d1 · 마지막 봉이 기준일이 아니거나 그 앞 봉이 P ·
-    P 를 정하지 못함) · "fill" 직전 발행본의 P 종가로 계산 · "same" 같은 기준일 직전 발행본의 d1 · "chk" 맞춰 보기 다름 → 뺌 · "none" 쓸 값이 없음 → 뺌.
-    acts: 부르면 Q 와 D 사이 야후 배당 · 분할이 있는지 (bool) 를 주는 함수 (없으면 사건 없음으로). (순수 함수)"""
+    P 를 정하지 못함) · "fill" 직전 발행본의 P 종가로 계산 · "same" 같은 기준일 직전 발행본의 d1 · "chk" 맞춰 보기 다름 · "none" 쓸 값이 없음 —
+    chk · none 의 d1 은 예전 값 (us_d1: 야후의 그 전 봉 대비 · 여러 날 변화). acts: 부르면 Q 와 D 사이 야후 배당 · 분할이 있는지 (bool) 를 주는 함수
+    (없으면 사건 없음으로). (순수 함수)"""
     d1 = us_d1(px, us_px_date)
     P = (ctx or {}).get("P")
     if d1 is None or P is None or px.index[-2].date() >= P:
         return d1, None, None
     mode, ps, last = ctx.get("mode"), (ctx.get("by") or {}).get(t), float(px.iloc[-1])
     if mode is None:
-        return None, "none", ctx.get("code") or "prev"
+        return d1, "none", ctx.get("code") or "prev"
     if not isinstance(ps, dict):
-        return None, "none", "abs"
+        return d1, "none", "abs"
     if ps.get("pxd") is not None:
-        return None, "none", "pxd"
+        return d1, "none", "pxd"
     if ps.get("pxc"):
-        return None, "none", "pxc"
+        return d1, "none", "pxc"
     pp, pd1 = _fin(ps.get("price")), _fin(ps.get("d1"))
     if pp is None or pp <= 0:
-        return None, "none", "px"
+        return d1, "none", "px"
     if pd1 is None or pd1 <= -100:
-        return None, "none", "d1"
+        return d1, "none", "d1"
     if mode == "same":
+        if t in (ctx.get("old") or ()):
+            return d1, "none", "old"
         if abs(pp - round(last, 2)) > US_D1_PREV_ROUND + 1e-9:
-            return None, "chk", "diff"
+            return d1, "chk", "diff"
         return round(pd1, 2), "same", None
     Q = ctx.get("Q")
     if Q is None or px.index[-2].date() != Q:
-        return None, "chk", "noQ"
+        return d1, "chk", "noQ"
     if acts is not None and acts():
-        return None, "chk", "act"
+        return d1, "chk", "act"
     yq, imp = float(px.iloc[-2]), pp / (1 + pd1 / 100)
     if not (yq > 0 and math.isfinite(yq) and pp > US_D1_PREV_ROUND and US_D1_PREV_ROUND < 100 + pd1):
-        return None, "chk", "diff"
+        return d1, "chk", "diff"
     # 반올림만으로 생기는 차이의 끝 (곱셈 그대로): 가격 pp = p ± 0.005 → pp/p ∈ [pp/(pp+R), pp/(pp−R)] · d1 은 ±0.005 %포인트
     lo, hi = us_d1_prev_band(pp, pd1)
     if not (lo * (1 - US_D1_PREV_FLOAT) <= imp / yq <= hi * (1 + US_D1_PREV_FLOAT)):
-        return None, "chk", "diff"
+        return d1, "chk", "diff"
     return round((last / pp - 1) * 100, 2), "fill", None
 
 
 def us_d1_pick_safe(px, us_px_date, ctx, t, data):
-    """us_d1_pick + 배당 · 분할 확인 (data 에서). 그 전 봉이 P 가 아닌 종목을 보다 오류가 나면 그 종목은 그날 빼요 (chk · err) — 크게 남겨요."""
+    """us_d1_pick + 배당 · 분할 확인 (data 에서). 보다 오류가 나면 예전 d1 (us_d1) 그대로 (chk · err) — 이름을 크게 남겨요."""
     try:
         Q, D = (ctx or {}).get("Q"), (ctx or {}).get("D")
         return us_d1_pick(px, us_px_date, ctx, t, acts=(lambda: us_acts_between(data, t, Q, D)) if Q and D else None)
     except Exception:
-        return None, "chk", "err"
+        return us_d1(px, us_px_date), "chk", "err"
 
 
 def us_d1_prev_rec(ctx, gap):
     """data.json usSrc.d1Prev (P 종가가 빈 종목이 있는 날만 · 없으면 None). gap: {"fill": [티커], "same": [티커], "chk": [(티커, 부호)], "none": [...]}.
     → {v · P · d (미국 기준일) · from 직전 발행본 publishedAt · pd 그 미국 기준일 · n 야후에 P 종가가 없던 종목 · a 계산한 수 (same 포함) · b 맞춰 보기
-       다름으로 뺀 수 · c 쓸 값이 없어 뺀 수 · same (같은 기준일 실행이면 참) · drop [[티커, 갈래, 부호]] 앞 US_D1_PREV_SHOW 개}. (순수 함수)"""
+       다름으로 예전 d1 (여러 날 변화) 그대로인 수 · c 쓸 값이 없어 예전 d1 그대로인 수 · same (같은 기준일 실행이면 참) · old [[티커, 갈래, 부호]] 예전
+       d1 그대로인 종목 모두 (b + c 개 · 같은 기준일 다시 돈 실행이 이 목록의 종목은 다시 쓰지 않아요)}. (순수 함수)"""
     fill, same, chk, none = (list(gap.get(k) or []) for k in ("fill", "same", "chk", "none"))
     n = len(fill) + len(same) + len(chk) + len(none)
     if not n or not ctx or ctx.get("P") is None:
         return None
-    drop = [[t, "chk", w] for t, w in chk] + [[t, "none", w] for t, w in none]
+    old = [[t, "chk", w] for t, w in chk] + [[t, "none", w] for t, w in none]
     rec = {"v": 1, "P": ctx["P"].isoformat(), "d": ctx["D"].isoformat(), "from": ctx.get("from"), "pd": ctx.get("pd"), "n": n,
-           "a": len(fill) + len(same), "b": len(chk), "c": len(none), "drop": drop[:US_D1_PREV_SHOW]}
+           "a": len(fill) + len(same), "b": len(chk), "c": len(none), "old": old}
     if ctx.get("mode") == "same":
         rec["same"] = True
     return rec
@@ -15823,12 +15833,17 @@ def us_d1_prev_line(ctx, gap):
     rec = us_d1_prev_rec(ctx, gap)
     if rec is None:
         return None
-    by = collections.Counter(w for _t, _k, w in rec["drop"])
-    names = lambda k: ", ".join(f"{t}({w})" for t, kk, w in rec["drop"] if kk == k)
+    by = collections.Counter(w for _t, _k, w in rec["old"])
+    show = rec["old"][:US_D1_PREV_SHOW]
+    names = lambda k: ", ".join(f"{t}({w})" for t, kk, w in show if kk == k)
     how = "같은 기준일 직전 발행본의 d1 그대로" if rec.get("same") else "직전 발행본 종가로 계산"
-    return (f"  !! 미국 d1: 그 전 거래일({rec['P']}) 야후 종가 빈 칸 {rec['n']:,} → {how} {rec['a']:,} · 맞춰 보기 다름 → 오늘 뺌 {rec['b']:,}"
-            + (f" ({names('chk')})" if rec["b"] else "") + f" · 직전 발행본에 쓸 값이 없음 → 오늘 뺌 {rec['c']:,}" + (f" ({names('none')})" if rec["c"] else "")
-            + f" — 직전 발행본 {rec['from']} (미국 기준일 {rec['pd']}) · 까닭 부호 {dict(sorted(by.items()))} · usSrc.d1Prev")
+    more = len(rec["old"]) - len(show)
+    return (f"  !! 미국 d1: 그 전 거래일({rec['P']}) 야후 종가 빈 칸 {rec['n']:,} → {how} {rec['a']:,} · 확인하지 못해 예전 방식(여러 날 변화) 그대로 "
+            f"{rec['b'] + rec['c']:,}: 맞춰 보기 다름 {rec['b']:,}" + (f" ({names('chk')})" if names("chk") else "")
+            + f" · 직전 발행본에 쓸 값이 없음 {rec['c']:,}" + (f" ({names('none')})" if names("none") else "")
+            + (f" · 이름은 앞 {US_D1_PREV_SHOW} 외 {more:,} (기록에 모두)" if more > 0 else "")
+            + f" — 직전 발행본 {rec['from']} (미국 기준일 {rec['pd']}) · 까닭 " + (" · ".join(f"{w} {US_D1_PREV_WHY.get(w, w)} {k:,}" for w, k in sorted(by.items())) or "없음")
+            + " · usSrc.d1Prev")
 
 
 # ── 2026-12-24: S&P 500 지수 이력의 빈 날 → 직전 발행본이 실은 값 (macro.json idxHist.SP500 · 앱의 S&P 500 하루 변화) ─────────────────────
@@ -18973,7 +18988,7 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
     us_vol_krw = ann_vol(spx_krw.pct_change().dropna().values)
 
     out, dropped, bad_bar = [], [], []
-    # 2026-12-24: 미국 d1 은 그 전 미국 거래일(P) 종가 대비 — 야후가 P 종가를 비운 종목은 직전 발행본의 P 종가로 (맞춰 본 뒤) · 아니면 그날 빼요
+    # 2026-12-24: 미국 d1 은 그 전 미국 거래일(P) 종가 대비 — 야후가 P 종가를 비운 종목은 직전 발행본의 P 종가로 (맞춰 본 뒤) · 아니면 예전 그대로
     try:
         d1ctx = us_d1_prev_ctx(prev, us_px_date, hol)
     except Exception as e:        # 예전 그대로 (야후의 그 전 봉 대비) · 크게
@@ -18998,14 +19013,11 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
             if us_d1(px, us_px_date) is None and us_own_date(px, us_px_date) is None:
                 bad_bar.append(sym)      # 기준일 봉은 있는데 그 전 봉이 깨짐 (0·무한) — 날짜를 말할 수 없는 가격은 내보내지 않아요
                 continue
-            # 2026-12-24: 그 앞 봉이 P 보다 앞이면 (야후가 P 종가를 비움) 직전 발행본의 P 종가로 · 쓸 수 없으면 그날 빼요 (이틀 치 변화를 하루로 내지 않게)
+            # 2026-12-24: 그 앞 봉이 P 보다 앞이면 (야후가 P 종가를 비움) 직전 발행본의 P 종가로 · 확인하지 못하면 예전 d1 그대로 (이름을 크게 남겨요)
             d1v, gk, gw = us_d1_pick_safe(px, us_px_date, d1ctx, sym, data)
-            if gk in US_D1_PREV_DROP:
+            if gk in US_D1_PREV_OLD:
                 d1gap[gk].append((sym, gw))
-                extra_why[sym] = (f"그 전 미국 거래일 {d1ctx.get('P')} 종가가 야후에 없고 직전 발행본으로 확인하지 못해 오늘 뺌 "
-                                  f"({US_D1_PREV_WHY.get(gw, gw)} · usSrc.d1Prev)")
-                continue
-            if gk:
+            elif gk:
                 d1gap[gk].append(sym)
             rec = {"t": sym, "nk": sym, "ne": sym, "cls": "us", "ccy": "USD", "fxu": True, "s": "etc",
                    "etf": sym in US_ETFS,
@@ -26346,7 +26358,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "val20": "억원 (한국만 · 최근 20거래일 평균 거래대금, 10일 미만이면 빈 칸)",
          "d1": ("% (전 거래일 공식 종가 대비 · 미국은 자기 기준일, 야후 수정 종가라 배당락일엔 배당 포함 · 한국 ±30% 넘거나 직전 거래일 파일이 없으면 빈 칸 · "
                 "한국 기준일에 거래가 없던 종목도 빈 칸 (noTrade) · 한국의 빈 칸은 이유가 d1Why · 미국은 그 전 미국 거래일 종가 대비 (2026-12-24: 야후가 "
-                "그날 종가를 비우면 직전 발행본의 그날 종가로 · 확인하지 못한 종목은 그날 빠져요 · usSrc.d1Prev))"),
+                "그날 종가를 비우면 직전 발행본의 그날 종가로 · 확인하지 못한 종목은 예전처럼 야후의 그 전 봉 대비 (여러 날 변화) · usSrc.d1Prev.old))"),
          "noTrade": ("true = 한국 · 기준일(pxDate) 목록 파일의 행이 거래량 0 · 시가 0 · 거래대금 0 (거래정지이거나 코넥스의 거래 없는 날 · 목록 파일에 "
                      "거래정지 표시는 없어요) · d1 은 빈 칸이고 d1Why noTrade · 거래가 있던 종목에는 칸이 없어요"),
          "d1Why": ("한국 · d1 이 빈 까닭 (d1 이 있으면 칸 없음): noTrade 기준일에 거래가 없음 · range 전 거래일 대비 ±30% 밖 (신규 상장 · 분할 · 재개) · "
@@ -26621,8 +26633,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                    "줄이 경고해요) · d1Prev (2026-12-24 · 있을 때만 · 없으면 모든 미국 d1 이 야후의 그 전 거래일 봉 대비) 야후가 그 전 미국 거래일(P · 휴장일 "
                    "표) 종가를 비운 종목의 d1 {v · P · d 미국 기준일 · from 직전 발행본 publishedAt · pd 그 미국 기준일 · n P 종가가 빈 종목 · a 직전 발행본의 P "
                    "종가로 계산한 수 (맞춰 봄: 그 가격 ÷ (1 + 그 d1) = 오늘 야후의 P 앞 거래일 종가, 반올림 차이 안 · 그 사이 배당 · 분할 없음 · same 참이면 같은 "
-                   "미국 기준일 실행이라 직전 발행본의 d1 그대로) · b 맞춰 보기 다름으로 그날 뺀 수 · c 직전 발행본에 쓸 값이 없어 그날 뺀 수 · drop [[티커, "
-                   "chk|none, 까닭 부호 abs · pxd · pxc · px · d1 · prev · noQ · diff · act · err]] 앞 30} (fetch_data.us_d1_pick · 관문 '미국 그 전 거래일 "
+                   "미국 기준일 실행이라 직전 발행본의 d1 그대로) · b 맞춰 보기 다름으로 예전 d1 (야후의 그 전 봉 대비 · 여러 날 변화) 그대로인 수 · c 직전 발행본에 쓸 값이 없어 예전 d1 "
+                   "그대로인 수 · old [[티커, chk|none, 까닭 부호 abs · pxd · pxc · px · d1 · prev · old · noQ · diff · act · err]] 모두} (fetch_data.us_d1_pick · 관문 '미국 그 전 거래일 "
                    "종가' 줄이 경고해요) · idxGap (2026-12-24 · 있을 때만) S&P 500 지수 이력에서 직전 발행본이 실은 미국 거래일을 야후가 비워 그 값으로 다시 "
                    "넣은 기록 {v · rows [[날짜, 종가]] · left [[날짜, 까닭]] 넣지 못한 빈 날 · from 직전 발행본 publishedAt} (fetch_data.us_index_gap · "
                    "macro.json idxHist.SP500 에만 · 같은 관문 줄)"),

@@ -2774,10 +2774,11 @@ old gate has no such row).
 
 ## When Yahoo blanks the previous US trading day (그 전 거래일 종가 빈 칸, since 2026-12-24)
 
-**What happened.** On the morning of 2026-12-24 KST, Yahoo's daily series had no close for 12-22 (a normal US trading day) in every US
-stock and in ^GSPC; 12-21 and 12-23 were there. `_yf_close` drops a blank row, so `us_d1` divided 12-23 by 12-21 and published a two-day
-move as each US stock's one-day change (796 of 799 stocks; AAPL 0.12 against a one-day +0.26). `macro.json` `idxHist.SP500` lost its
-12-22 row, so the app's S&P 500 tile (its last two rows) showed +0.40% against a one-day +0.82%. No gate row noticed.
+**What happened.** On the morning of 2026-12-24 KST, Yahoo's daily series had no close for 12-22 (a normal US trading day) in 799 of
+the 801 published US stocks (all but HUBB and SHEL) and in ^GSPC; 12-21 and 12-23 were there. `_yf_close` drops a blank row, so `us_d1`
+divided 12-23 by 12-21 and published a two-day move as each of those stocks' one-day change (AAPL 0.12 against a one-day +0.26, NVDA
+−0.45 against +4.36). `macro.json` `idxHist.SP500` lost its 12-22 row, so the app's S&P 500 tile (its last two rows) showed +0.40% against
+a one-day +0.82%. No gate row noticed.
 
 **What the run does now** (`fetch_data.us_d1_pick`, in `fetch_us`'s stock loop). D = `usPxDate`; P = the US trading day before D and
 Q = the one before P, both from `data/market_holidays.csv` (`us_last_session`). For a stock whose last bar is D:
@@ -2788,18 +2789,20 @@ Q = the one before P, both from `data/market_holidays.csv` (`us_last_session`). 
   what the rounding alone allows (price to the cent, d1 to 0.01 point: `us_d1_prev_band`, plus 2e-6 for float noise), with no dividend or
   split in Yahoo's columns after Q up to D. Yahoo's adjusted closes rescale every earlier close on an ex-dividend or split day, so a
   different basis fails the check instead of slipping through;
-- a re-run on the same US day: when the previous publish already has D and its `usSrc.d1Prev` names the same P, the stock keeps that
-  publish's d1 (only when its price equals today's D close to the cent);
+- a re-run on the same US day: when the previous publish already has D and its `usSrc.d1Prev` names the same P and lists all its
+  unconfirmed stocks (`old` has b + c entries), the stock keeps that publish's d1 (only when its price equals today's D close to the cent).
+  A stock in that `old` list stays unconfirmed (code `old`);
 - anything else (no usable previous publish, the stock not in it, a mismatch, a dividend or split, Yahoo also blank on Q, an error): the
-  stock is left out for the day, the way a broken bar has always been (`bad_bar`). It is not published with a blank d1: a US row with no d1
-  and no `pxd` fails the gate's 「미국 자기 가격 날짜 (pxd)」 row. A held stock left out shows the existing 「오늘 데이터에 없는 종목 …」
-  line in 2.0 and comes back the next day, when P is a day Yahoo has;
+  stock keeps today's behaviour, d1 = its last bar ÷ the bar before it (a move over several days), and it is named in the log line, in
+  `usSrc.d1Prev.old` and in the gate's warning row. Its row is exactly what `main`'s code made before, so no other gate row sees anything
+  new. Leaving such stocks out for the day (branch `claude/us-d1-gap-leftout`) waits for Jack: in the mass case it can hold a publish;
 - P cannot be set (the table does not cover the day or could not be read): as before (the bar before D), with a loud log line.
-Log, only on such a day: `!! 미국 d1: 그 전 거래일(P) 야후 종가 빈 칸 n → 직전 발행본 종가로 계산 a · 맞춰 보기 다름 → 오늘 뺌 b (…) ·
-직전 발행본에 쓸 값이 없음 → 오늘 뺌 c (…) — 직전 발행본 … · 까닭 부호 {…} · usSrc.d1Prev`. Record: `data.json` `usSrc.d1Prev` =
-`{v, P, d, from, pd, n, a, b, c, drop: [[ticker, chk|none, code]] (first 30), same (re-run only)}`. Codes: `abs` not in the previous
-publish, `pxd`/`pxc` its price there was not a P close, `px`/`d1` unreadable there, `prev` that publish is not on P, `noQ` Yahoo has no Q
-close either, `diff` the cross-check failed, `act` a dividend or split, `err` an error.
+Log, only on such a day: `!! 미국 d1: 그 전 거래일(P) 야후 종가 빈 칸 n → 직전 발행본 종가로 계산 a · 확인하지 못해 예전 방식(여러 날 변화)
+그대로 b+c: 맞춰 보기 다름 b (…) · 직전 발행본에 쓸 값이 없음 c (…) — 직전 발행본 … · 까닭 … · usSrc.d1Prev` (names: the first 30; all of
+them in the record). Record: `data.json` `usSrc.d1Prev` = `{v, P, d, from, pd, n, a, b, c, old: [[ticker, chk|none, code]] (all b + c),
+same (re-run only)}`. Codes: `abs` not in the previous publish, `pxd`/`pxc` its price there was not a P close, `px`/`d1` unreadable there,
+`prev` that publish is not on P, `old` a same-day publish that could not confirm it either, `noQ` Yahoo has no Q close either, `diff` the
+cross-check failed, `act` a dividend or split, `err` an error.
 
 **The S&P 500 history** (`fetch_data.us_index_gap`, right after the 12-17 rule): a row the previous publish's `idxHist.SP500` carries for a
 US trading day (by the table) that Yahoo's ^GSPC now lacks, between Yahoo's first and last bars, goes back in with the previous publish's
@@ -2811,19 +2814,19 @@ previous publish shows the day was a trading day with a real close. Only the his
 series as before. Record: `usSrc.idxGap` = `{v, rows: [[day, close]], left: [[day, why]], from}`.
 
 **Gate row 「미국 그 전 거래일 종가 (usSrc.d1Prev · idxGap · 경고만)」** (`check_us_d1_prev`, warning only, never fails, also when its own
-check crashes): PASS 「없음 (…)」 on a normal day; WARN with P, the counts, the names left out, the previous publish and the rows put back
-on such a day, plus 「그런데 …」 when the record's day is not `usPxDate`, a left-out ticker is in the published list, or a row put back is
-not in `idxHist.SP500` with that value, or 「모양이 잘못됨」 for a malformed record.
+check crashes): PASS 「없음 (…)」 on a normal day; on such a day WARN with P, the counts, 「그 전 거래일 종가를 확인하지 못해 예전 방식(여러 날
+변화) 그대로: n — names」 (all names in the run summary), the previous publish and the rows put back, plus 「그런데 …」 when the record's day
+is not `usPxDate` or a row put back is not in `idxHist.SP500` with that value, or 「모양이 잘못됨」 for a malformed record.
 
 **Limits.** The fill needs the previous publish to be on P. When the blank shows up only after a publish already moved to D with the old
-two-day numbers (as on 12-24), the next run cannot repair D: the stocks Yahoo blanks are left out, and if that is many, the gate's US count
-rows hold the publish (「미국 종목 수」 under 500, 「미국 종목 수 변화」 over 15%, 「미국 필수 종목 d1」) instead of publishing two-day moves
-silently. The next US day (P = a day Yahoo has) publishes normally. The 12-22 row can come back to `idxHist.SP500` only from a publish
-that still has it.
+two-day numbers (as on 12-24), the next run cannot repair D: every blanked stock keeps the old multi-day d1 (code `prev`), the files are
+what `main`'s code made, and the warning row names them. The next US day (P = a day Yahoo has) publishes normally. The 12-22 row can come
+back to `idxHist.SP500` only from a publish that still has it.
 
-**What to do.** A fill day: nothing; check the next morning's publish has no `usSrc.d1Prev`. A held publish from many left-out stocks:
-check whether Yahoo has the P close again (re-run once it does), and never loosen the count rows or the cross-check. Rolling back: a
-revert PR (the old code ignores `usSrc.d1Prev` and `usSrc.idxGap`; the old gate has no such row).
+**What to do.** A fill day: nothing; check the next morning's publish has no `usSrc.d1Prev`. A warning naming stocks kept on the old
+multi-day d1: their one-day change on the site is a move over several days until the next US day; check whether Yahoo has the P close
+again and re-run once it does (within the DART rule). Never loosen the cross-check. Rolling back: a revert PR (the old code ignores
+`usSrc.d1Prev` and `usSrc.idxGap`; the old gate has no such row).
 
 ## US stocks added by hand (EXTRA_US)
 
