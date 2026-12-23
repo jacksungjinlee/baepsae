@@ -90,6 +90,7 @@ import requests
 from validate_data import DIV_RANK_MISS_FAIL, DYT_COVER_BANDS, floor_1, rank_miss_reason, US_FCUR_KEEP_ZERO_DY
 # 2026-11-23 (Jack 2026-11-13 "Next"): 달러 아닌 재무제표 회사의 회사 합계 숫자를 종목 칸에 싣을지 — 스위치는 관문 파일에 하나 (지금 꺼짐)
 from validate_data import US_FCUR_TOT_ON, US_FCUR_TOT_FIELDS
+from validate_data import US_SIZE_FILL_WARN   # 미국 최소 크기 로그 · UNITS 글의 90% (#284 리뷰 1차 m2)
 # 2026-11-28 (#181 켜기 리뷰 2차 S1): 회사 합계 단계는 반올림한 값을 관문(us_fcur_tot_ok)과 같은 범위로 봐요 — 범위 끝의 회사는 빈 칸(range)이지
 # 발행을 막지 않아요
 from validate_data import US_FCUR_TOT_PER_MAX, US_FCUR_TOT_PBR_RANGE, US_FCUR_TOT_DY_MAX
@@ -5438,9 +5439,14 @@ NIO_REDO_TAG = "nio1"
 # 몫 · 지난해 말 비지배지분)를 써요. 없으면 잴 수 없어 Jack 의 E1 줄 대신 PER·EPS·ROE 를 비워요. 2026-12-16 목록 기준 5곳 · 5회 이하 (한 번만 ·
 # 실행당 DART_REDO_PER_RUN 안 · 새 해석은 nioEv 칸을 늘 써서 다시 걸리지 않아요).
 NIO_HAND_REDO_TAG = "nio2"
-RP_MARK_TAGS = (CAP_REDO_TAG, UNIT_REDO_TAG)   # 항목에 rp 로 남기는 표시 (own1 은 nciBs 칸 · nio1 · nio2 는 nioEv 칸이 그 표시예요)
+# (2026-12-17 · Jack 12-16 저녁 답 4 · 12-17 낮 답 3) 더 넓은 지배주주 순이익 검사 (nio_check_wide · 소수주주가 없는 보고서): 캐시 값으로 올해
+# 사업보고서에 소수주주(비지배지분)가 보이지 않는데 (nio_now_nomin) 어느 해든 지배주주 순이익 ≠ 당기순이익인 사업보고서(연결 · 별도 모두)가 증거(nioEv ·
+# x 칸까지) 없이 저장됐으면 한 번 다시 받아요 (needs_nio_wide). 2026-12-17 발행본 기준 약 85곳 · 85회 이하 (한 번만 · 실행당 DART_REDO_PER_RUN 안 ·
+# 새 해석은 nioEv 칸을 늘 써서 다시 걸리지 않아요).
+NIO_WIDE_TAG = "nio3"
+RP_MARK_TAGS = (CAP_REDO_TAG, UNIT_REDO_TAG)   # 항목에 rp 로 남기는 표시 (own1 은 nciBs 칸 · nio1 · nio2 · nio3 은 nioEv 칸이 그 표시예요)
 REDO_LABEL = {CAP_REDO_TAG: "자본금", OWN_REDO_TAG: "지배주주 줄", UNIT_REDO_TAG: "공시 단위", NIO_REDO_TAG: "지배주주 순이익 검사",
-              NIO_HAND_REDO_TAG: "지배주주 순이익 손 목록"}
+              NIO_HAND_REDO_TAG: "지배주주 순이익 손 목록", NIO_WIDE_TAG: "지배주주 순이익 넓은 검사"}
 DART_RETRY_DAYS = 7
 REPRT_KO = {"11011": "연간", "11013": "1Q", "11012": "2Q", "11014": "3Q"}
 Q_NEWEST_FIRST = ("11014", "11012", "11013")
@@ -6269,10 +6275,13 @@ def nio_minority(fin, why0=None):
          단, 재무상태표 · 손익계산서에 비지배지분 줄이 아예 없고 (nioEv x 0) 지난해 말 · 올해 말 모두 자본총계 = 지배기업 소유주지분이면
          소수주주가 없어요 (새론오토모티브).
       3. 합계 검사가 어긋난 해(why0 에 sum)면 비지배지분 순이익 줄이 지배주주 줄과 따로라 그 줄도 올해 회사 전체 순이익의 2% 미만.
+    (2026-12-17 · Jack 12-17 낮 답 3) 2 에서 포괄손익 줄이 없어도, 더 넓은 검사가 잡은 올해(why0 에 NIO_WIDE_WHY)이고 3년 증거의 비지배지분
+    순이익 줄이 올해 0 이면 작아요 (pl0 True 를 남겨요 — 삼익제약 · 티케이지애강: 1.7–4.5% 틀림에 셋을 비우지 않게 · 리뷰 #274 B1: 그 검사가
+    잡지 않은 해는 예전처럼).
     모두 NIO_CHK_NCI_MAX(2%) 미만이어야 작아요. 잴 값이 없으면 작다고 보지 않아요. 실제로는 소수주주가 거의 없는 회사만 작아요 (비지배지분은
     보통 한 해 그 몫 순이익의 몇 배라서 — 리뷰 S3).
     (순수 함수) → {"ok": bool, "nci": 억원|None, "base": 억원|None, "pct": %|None, "why": "small" | "big" | "ci" | "pl" | "noNci" |
-    "noNi" | "noEq" | "noCi"} (nci · base · pct 는 1 에서 비율이 큰 쪽의 값)"""
+    "noNi" | "noEq" | "noCi", "pl0": True (위 12-17 규칙으로 작을 때만)} (nci · base · pct 는 1 에서 비율이 큰 쪽의 값)"""
     def nci_of(src):
         eq, eqo = _fin(src.get("eq")), _fin(src.get("eqo"))
         c = [abs(v) for v in (_fin(src.get("nciBs")), abs(eq - eqo) if eq is not None and eqo is not None else None) if v is not None]
@@ -6304,16 +6313,163 @@ def nio_minority(fin, why0=None):
     if nci >= base * NIO_CHK_NCI_MAX:
         return {**out, "why": "big"}
     ci = _fin(ev["c"][0]) if isinstance(ev.get("c"), list) and ev["c"] else None
+    pl0 = False
     if ci is not None:
         if abs(ci) >= abs(ni0) * NIO_CHK_NCI_MAX:
             return {**out, "why": "ci"}
     elif not (ev.get("x") == 0 and start == 0 and nci_y == 0):
-        return {**out, "why": "noCi"}
+        # (2026-12-17 · Jack 12-17 낮 답 3) 같은 사업보고서의 비지배지분 순이익 줄이 올해 0 이면 (3년 증거 nioEv m · 0.1억 단위로 0.0) 소수주주
+        # 몫은 0 이에요 — 포괄손익 줄이 없어도 작아요 (E1 · "Blanking three numbers over a 2–5% gap hides more than it fixes"). 1 (재무상태표)은
+        # 그대로 봐요. 증거가 없는 예전 캐시 항목(캐시의 nciPl 만)은 예전처럼 잴 수 없어요.
+        # (리뷰 #274 B1) Jack 의 답은 "In the wider check" — 더 넓은 검사가 잡은 올해(why0 에 NIO_WIDE_WHY)만이에요. #262 의 합계 · 주당이익 부호나
+        # 손 목록으로만 잡은 올해는 예전처럼 잴 수 없어 비워요 (주당이익 부호로만 걸리고 지배주주 = 회사 전체인 회사에 E1 이 그 의심받는 값으로
+        # 계산되지 않게).
+        m3 = ev.get("m") if isinstance(ev.get("m"), list) else None
+        by_wide = bool(why0) and NIO_WIDE_WHY in str(why0).split("+")
+        pl0 = by_wide and bool(m3) and _fin(m3[0]) is not None and _fin(m3[0]) == 0
+        if not pl0:
+            return {**out, "why": "noCi"}
     if why0 and "sum" in why0.split("+"):
         m = _fin(ev["m"][0]) if isinstance(ev.get("m"), list) and ev["m"] else _fin(fin.get("nciPl"))
         if m is not None and abs(m) >= abs(ni0) * NIO_CHK_NCI_MAX:
             return {**out, "why": "pl"}
-    return {**out, "ok": True, "why": "small"}
+    return {**out, "ok": True, "why": "small", **({"pl0": True} if pl0 else {})}
+
+
+# (2026-12-17 · Jack 12-16 저녁 답 4 "also run the sum check when a filing has no minority line, and on separate-statement filers" · 12-17
+# 낮 답 3) 더 넓은 지배주주 순이익 검사. 2026-12-16 점검(32개 회사-해)에서 #262 의 합계 검사(nio_check)는 비지배지분 순이익 줄이 있을 때만 돌아서,
+# 소수주주가 아예 없는 사업보고서의 틀린 지배주주 순이익(총포괄이익을 지배주주 줄에 적음 · 자릿수 실수 · 계속영업 몫만)을 보지 못했어요. 소수주주가
+# 없으면 지배주주 순이익 = 당기순이익이어야 해요 (합계 검사의 비지배지분 몫 = 0). 해마다 같은 사업보고서(3년 증거 nioEv · x 칸까지)가 그해
+# 소수주주를 하나도 보이지 않을 때만 (nio_nomin):
+#   손익계산서 · 포괄손익계산서의 비지배지분 줄이 그해 빈 칸이거나 0 (줄 하나로 읽히면 nioEv m · c 의 그해 값 · 여럿이라 못 읽으면 비지배지분 줄이
+#   손익 쪽에 아예 없을 때만 (x 0 · 또는 x 1 이고 그 한 줄이 재무상태표 줄) · 올해는 캐시의 nciPl 이 빈 칸이거나 0 이어도),
+#   재무상태표의 비지배지분이 그해 말에 0 이거나 없음 (올해: nciBs · 자본총계 − 지배기업 소유주지분 · 지난해 말 nioEv b · 2년 전: 그해 말 자료가
+#   없어 손익 쪽 비지배지분 줄(nioEv m)을 읽으면 그것만, 못 읽으면 이 보고서의 재무상태표(올해 말 · 지난해 말)에도 소수주주가 없을 때만 — 리뷰
+#   #274 S3) · 올해는 지난해 말(nioEv b)도.
+# 그런 해의 |지배주주 순이익 − 당기순이익| 이 NIO_W1_TOL (0.1 억원 · 0.1 단위로 반올림한 두 값이 0 인데도 어긋나 보일 수 있는 폭)보다 크면 그 해가
+# 걸려요 (까닭 NIO_WIDE_WHY · 지배주주 줄이 신종자본증권 분배를 뺀 값이면 (nio + 그해 분배 = 당기순이익) 맞는 것으로 봐요 · 어디 몫인지 모르는
+# 신종자본증권이 있으면 안 봐요). 별도 재무제표(OFS)도 똑같이 봐요 (걸리면 #262 처럼 비우지 않고 noBlank). 증거 없이는 판정하지 않아요 (캐시 값만
+# 으로는 지난해 말 비지배지분을 몰라 해 중간에 나간 소수주주를 놓쳐요 — 2026-12-17 시험: SFA반도체 036540) — 대신 그런 사업보고서를 한 번 다시
+# 받아요 (needs_nio_wide · NIO_WIDE_TAG). 걸린 해는 #262 와 같은 길이에요 (nio_guard: 올해면 E1 · 비움, 지난 해면 그 해만 · E2).
+# 한 실행에서 이 검사로만 잡은 해(#262 의 합계 · 주당이익 부호도 손 목록도 아닌 해)가 있는 새 회사는 NIO_WIDE_MAX 곳까지 — 넘으면 그런 해는 하나도
+# 비우지 않아요 (#262 규칙 · 손 목록으로 잡은 해는 그대로 비워요 · 크게 남기고 관문 경고 · 다음 실행에서도 새로 걸린 것으로 세요 wide.held).
+# #262 의 한도(NIO_CHK_MAX)와 비우기는 예전과 똑같아요 (이 검사로만 잡은 해를 빼고 세요).
+NIO_W1_TOL = 0.1        # 억원 — 0.1 억원으로 반올림한 두 값(지배주주 · 당기순이익)의 차이가 실제로는 0 이어도 보일 수 있는 폭
+NIO_WIDE_WHY = "nomin"  # nio_guard 의 까닭 (#262 의 sum · eps · 손 목록의 hand 와 나란히)
+NIO_WIDE_MAX = 25       # 회사 — 한 실행에서 이 검사로만 새로 걸린 회사가 이보다 많으면 그 검사로만 잡은 해는 비우지 않아요 (2026-12-17 시험: 첫 실행 7곳)
+
+
+def _nio_rule262(why):
+    """nio_guard 의 까닭이 #262 규칙(합계 sum · 주당이익 부호 eps)을 담는지 ("sum+nomin" 처럼 이어 붙인 것도). (순수 함수)"""
+    return any(p in ("sum", "eps") for p in str(why).split("+"))
+
+
+def _nio_zero(v):
+    v = _fin(v)
+    return v is None or abs(v) < NIO_CHK_ZERO
+
+
+def nio_now_nomin(fin):
+    """캐시 값으로 올해 사업보고서에 소수주주(비지배지분)가 보이지 않는지 — 재무상태표 비지배지분(nciBs) · 비지배지분 순이익(nciPl)이 없거나 0 이고
+    자본총계 = 지배기업 소유주지분 (± NIO_W1_TOL · 둘 중 하나가 없으면 넘어가요). 다시 받기 대상(needs_nio_wide)을 고르는 데만 써요. (순수 함수)"""
+    eq, eqo = _fin(fin.get("eq")), _fin(fin.get("eqo"))
+    return (_nio_zero(fin.get("nciBs")) and _nio_zero(fin.get("nciPl"))
+            and (eq is None or eqo is None or abs(eq - eqo) <= NIO_W1_TOL + 1e-9))
+
+
+def _nio_w1_gap(o, t, d):
+    """지배주주 순이익 o 와 당기순이익 t 가 소수주주 없이 맞지 않는지 (> NIO_W1_TOL) — d 는 그해 주주 몫 신종자본증권 분배 (지배주주 줄이 그것을
+    뺀 값이어도 맞는 것으로 봐요)."""
+    gaps = [abs(o - t)] + ([abs(o + abs(d) - t)] if d else [])
+    return min(gaps) > NIO_W1_TOL + 1e-9
+
+
+def nio_wide_suspect(fin):
+    """캐시 값으로 더 넓은 검사가 볼 만한 사업보고서인지 — 올해 소수주주가 보이지 않는데 (nio_now_nomin) 어느 해든 지배주주 순이익 ≠ 당기순이익
+    (> NIO_W1_TOL · 신종자본증권 분배를 뺀 값이면 맞아요). (순수 함수)"""
+    n3, ni = fin.get("nio3"), fin.get("ni")
+    if not isinstance(n3, list) or not isinstance(ni, list) or not nio_now_nomin(fin):
+        return False
+    h = fin.get("hyb") if isinstance(fin.get("hyb"), dict) else None
+    d3 = (h or {}).get("dist3") if isinstance((h or {}).get("dist3"), list) else None
+    for i, (o, t) in enumerate(zip(n3[:3], ni[:3])):
+        o, t = _fin(o), _fin(t)
+        d = _fin(d3[i]) if d3 and i < len(d3) else None
+        if o is not None and t is not None and _nio_w1_gap(o, t, d):
+            return True
+    return False
+
+
+def needs_nio_wide(d):
+    """사업보고서 항목(연결 · 별도)이 3년 증거(nioEv · 소수주주 줄 수 x 칸까지) 없이 저장됐고 캐시 값으로 더 넓은 검사가 볼 만한지 (NIO_WIDE_TAG).
+    새 해석은 nioEv 칸을 늘 써서 다시 걸리지 않아요. (순수 함수)"""
+    fin = d.get("_fin") if isinstance(d, dict) else None
+    if not isinstance(fin, dict) or "_inc" not in d:
+        return False
+    ev = fin.get(NIO_EV_KEY)
+    return not (isinstance(ev, dict) and "x" in ev) and nio_wide_suspect(fin)
+
+
+def nio_wide_backlog(entries, years, today):
+    """더 넓은 검사로 다시 받을 사업보고서 항목 수 (그 해들의 연결 · 별도 · 실행에서는 쓰는 항목만 받아요). (순수 함수)"""
+    tails = tuple(f"|{y}|11011|{fs}" for y in years for fs in ("CFS", "OFS"))
+    return sum(1 for k, e in entries.items() if k.endswith(tails) and redo_due(e, (NIO_WIDE_TAG, needs_nio_wide), today))
+
+
+def nio_wide_targets(entries, years, today):
+    """더 넓은 검사로 다시 받을 사업보고서의 (기업코드, 해) — dart_financials 가 그 회사 · 그 해에만 NIO_WIDE_TAG 를 붙여요. (순수 함수)"""
+    tails = tuple(f"|{y}|11011|{fs}" for y in years for fs in ("CFS", "OFS"))
+    return frozenset((k.split("|")[0], int(k.split("|")[1])) for k, e in entries.items()
+                     if k.endswith(tails) and redo_due(e, (NIO_WIDE_TAG, needs_nio_wide), today))
+
+
+def nio_nomin(fin):
+    """해마다 [fy, fy−1, fy−2] 같은 사업보고서가 그해 소수주주(비지배지분)를 하나도 보이지 않는지 (위 설명) — 3년 증거(nioEv · x 칸까지)가 없으면
+    모두 False (판정하지 않아요). (순수 함수)"""
+    ev = fin.get(NIO_EV_KEY) if isinstance(fin.get(NIO_EV_KEY), dict) else None
+    if ev is None or not isinstance(ev.get("x"), int) or isinstance(ev.get("x"), bool):
+        return [False, False, False]
+    m, c, x, b = ev.get("m"), ev.get("c"), ev["x"], ev.get("b")
+    nbs = fin.get("nciBs")
+    at = lambda a, i: a[i] if isinstance(a, list) and i < len(a) else None     # noqa: E731
+    no_is = x == 0 or (x == 1 and nbs is not None)      # 손익 쪽 비지배지분 줄이 없어요 (세는 한 줄이 재무상태표 줄)
+    eq, eqo = _fin(fin.get("eq")), _fin(fin.get("eqo"))
+    bs0 = _nio_zero(nbs) and (eq is None or eqo is None or abs(eq - eqo) <= NIO_W1_TOL + 1e-9) and _nio_zero(b)
+    out = []
+    for i in range(3):
+        if isinstance(m, list):
+            pl = _nio_zero(at(m, i))
+        else:
+            pl = no_is or (i == 0 and _nio_zero(fin.get("nciPl")))
+        ci = not isinstance(c, list) or _nio_zero(at(c, i))
+        # 2년 전 해 말의 재무상태표는 이 사업보고서에 없어요: 손익 쪽 비지배지분 줄을 읽으면 (m) 그 해 값으로 봐요. 읽지 못하면 (줄이 없음 · 못 읽는
+        # 줄) 손익 쪽은 해마다 같은 '줄 없음'이라, 이 보고서가 보이는 재무상태표 (올해 말 · 지난해 말 · 자본총계 = 지배기업 소유주지분)에도 소수주주가
+        # 없을 때만 그 해를 봐요 (리뷰 #274 S3: 재무상태표에 비지배지분 50억이 있는데 2년 전을 소수주주가 없는 해로 잡지 않게)
+        bs = bs0 if i == 0 else _nio_zero(b) if i == 1 else True if isinstance(m, list) else bs0
+        out.append(bool(pl and ci and bs))
+    return out
+
+
+def nio_check_wide(fin):
+    """더 넓은 지배주주 순이익 검사 (위 설명): 소수주주를 보이지 않는 해의 지배주주 순이익 = 당기순이익 (± NIO_W1_TOL).
+    → {"bad": {i: NIO_WIDE_WHY}, "seen": [본 해], "skip": [어디 몫인지 모르는 신종자본증권이 있어 안 본 해]} — i 는 0 = fy. (순수 함수)"""
+    n3 = fin.get("nio3") if isinstance(fin.get("nio3"), list) else []
+    ni = fin.get("ni") if isinstance(fin.get("ni"), list) else []
+    h = fin.get("hyb") if isinstance(fin.get("hyb"), dict) else None
+    d3 = (h or {}).get("dist3") if isinstance((h or {}).get("dist3"), list) else None
+    at = lambda a, i: _fin(a[i]) if isinstance(a, list) and i < len(a) else None     # noqa: E731
+    out = {"bad": {}, "seen": [], "skip": []}
+    for i, nomin in enumerate(nio_nomin(fin)):
+        o, t = at(n3, i), at(ni, i)
+        if not nomin or o is None or t is None:
+            continue
+        if h is not None and not h.get("ok", True):
+            out["skip"].append(i)
+            continue
+        out["seen"].append(i)
+        if _nio_w1_gap(o, t, at(d3, i) if h is not None else None):
+            out["bad"][i] = NIO_WIDE_WHY
+    return out
 
 
 def capital_backlog(entries, years, today):
@@ -7203,13 +7359,17 @@ def dart_financials(client, corp_code, year):
     자본금 없이 저장된 예전 항목은 한 번 다시 받아요 (needs_capital · CAP_REDO_TAG).
     v19.1f: _fin.fs = 쓴 재무제표 (CFS 연결 · OFS 별도) — 분기 TTM 은 같은 종류만 써요 (dart_quarter), EPS 기준(fill_multiples).
     (2026-12-16) 손 목록(data/nio_known_wrong.csv)에 이 회사 · 이 해의 줄이 있으면 (client.nio_hand_ev 의 (기업코드, 해) · enrich_with_dart 가
-    채워요) 증거(nioEv) 없이 저장된 연결 항목을 한 번 다시 받아요 (needs_nio_ev_any · NIO_HAND_REDO_TAG)."""
+    채워요) 증거(nioEv) 없이 저장된 연결 항목을 한 번 다시 받아요 (needs_nio_ev_any · NIO_HAND_REDO_TAG).
+    (2026-12-17) 더 넓은 지배주주 순이익 검사(nio_check_wide)가 볼 만한 사업보고서(연결 · 별도)도 증거 없이 저장됐으면 한 번 (needs_nio_wide ·
+    NIO_WIDE_TAG · client.nio_wide_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요)."""
     ev = (corp_code, year) in (getattr(client, "nio_hand_ev", None) or ())
+    wide = (corp_code, year) in (getattr(client, "nio_wide_ev", None) or ())
     for fs in ("CFS", "OFS"):
         d = client.report("fnlttSinglAcntAll.json", corp_code, year, "11011", fs, parse_dart_list, {"fs_div": fs},
                           redo=[(CAP_REDO_TAG, needs_capital), (OWN_REDO_TAG, needs_owners if fs == "CFS" else _never),
                                 (NIO_REDO_TAG, needs_nio_ev if fs == "CFS" else _never)]     # (2026-12-15) 지배주주 순이익 검사의 증거
-                          + ([(NIO_HAND_REDO_TAG, needs_nio_ev_any if fs == "CFS" else _never)] if ev else []))
+                          + ([(NIO_HAND_REDO_TAG, needs_nio_ev_any if fs == "CFS" else _never)] if ev else [])
+                          + ([(NIO_WIDE_TAG, needs_nio_wide)] if wide else []))     # (2026-12-17) 더 넓은 검사의 증거 (연결 · 별도 모두)
         if d and any(k not in ("_cap", "_inc") for k in d):
             if isinstance(d.get("_fin"), dict):
                 d["_fin"]["fs"] = fs
@@ -7483,6 +7643,12 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     if nio0:
         log(f"· DART 지배주주 순이익 검사용 다시 읽기 대상 (2026-12-15 · 캐시 값으로 의심스러운 연결 사업보고서): {nio0:,}건 — 이번 실행에서 "
             f"쓰는 것만, 다른 다시 읽기와 합쳐 최대 {DART_REDO_PER_RUN:,}건 (한 번만 · 새 해석은 nioEv 칸을 늘 써요)")
+    wide0 = nio_wide_backlog(client.entries, (year, year - 1), today) if client.mode != "full" else 0
+    if wide0:     # dart_financials 가 읽어요 — 다시 받을 (기업코드, 해) (캐시에서 미리 골라요 · 손 목록의 nio_hand_ev 처럼)
+        client.nio_wide_ev = nio_wide_targets(client.entries, (year, year - 1), today)
+        log(f"· DART 더 넓은 지배주주 순이익 검사용 다시 읽기 대상 (2026-12-17 · 캐시 값으로 올해 소수주주가 보이지 않는데 지배주주 순이익 ≠ "
+            f"당기순이익인 사업보고서 · 연결 · 별도): {wide0:,}건 — 이번 실행에서 쓰는 것만, 다른 다시 읽기와 합쳐 최대 {DART_REDO_PER_RUN:,}건 "
+            f"(한 번만 · 새 해석은 nioEv 칸을 늘 써요)")
     targets = [s for s in kr_stocks if s["t"] in cmap]
     if client.started_empty or client.mode == "full":
         has_ksic = any(k.endswith(CARRY_SUFFIXES) for k in client.entries)   # 옮겨 왔거나 지난 실행이 받은 업종 코드
@@ -7671,6 +7837,18 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
             f"(새로 읽음 {client.redone_tags[NIO_REDO_TAG]:,}) · 남은 {left:,}건"
             + (f" — 실행당 한도({DART_REDO_PER_RUN:,})에 닿았어요. 다음 실행에서 이어서 받아요" if capped
                else " (이번 실행에서 쓰지 않은 항목 · 찾은 보고서가 없다는 답이라 며칠 뒤 다시 해 볼 항목 · 연결 문제로 다음 실행에서 이어서 받을 항목)"
+               if left else ""))
+    if wide0:
+        left = nio_wide_backlog(client.entries, (year, year - 1), today)
+        capped = client.redo_left <= 0
+        # (2026-12-17) 받지 못한 항목은 증거가 없어 더 넓은 검사가 보지 못해요 — 한도에 닿으면 크게 (쓰지 않는 항목은 늘 남아요 · 쓰는 항목의
+        # 실패는 DART 요약 줄의 '!!' 가 세요). 실제로 보지 못한 회사는 nio_guard 의 '!!' 줄 '볼 만한데 3년 증거(nioEv)가 없어 보지 못한 곳'.
+        # (리뷰 #274 N3) 남은 수는 캐시 전체의 수예요 (이번 실행이 쓰지 않는 지난해 항목 · 오늘 종목이 아닌 회사도) — 0 이 되지 않아요. 그렇게 적어요
+        log(f"{'  !! ' if capped else '· '}DART 더 넓은 지배주주 순이익 검사용 다시 읽기: 대상 {wide0:,}건 중 이번에 받은 "
+            f"{client.redo_tags[NIO_WIDE_TAG]:,}건 (새로 읽음 {client.redone_tags[NIO_WIDE_TAG]:,}) · 캐시에 남은 {left:,}건"
+            + (f" — 실행당 한도({DART_REDO_PER_RUN:,})에 닿았어요. 다음 실행에서 이어서 받아요" if capped
+               else " (이번 실행이 쓰지 않는 항목도 세요: 지난해 사업보고서 · 오늘 종목이 아닌 회사 · 연결 문제로 다음 실행에서 이어서 받을 항목 — "
+               "이번 실행이 쓰는데 증거가 없는 곳은 아래 '증거(nioEv)가 없어 보지 못한 곳' 줄이 세요)"
                if left else ""))
     if hand_want and client.mode != "full":
         # (2026-12-16) 손 목록 회사의 사업보고서 다시 읽기 (증거 nioEv) — 늘 한 줄 (받은 것이 없어도: 이미 증거가 있거나 · 부르지 않는 실행)
@@ -11452,12 +11630,18 @@ def nio_hand_report(mark, chk, fin_map):
 
 def nio_known(prev):
     """지난 발행본의 지배주주 순이익 검사 기록(data.json nioChk) → 그때 이미 걸린 해 {종목: {해}} · 기록이 없으면 None (모두 새로 걸린 것으로 세요).
-    지난 실행이 한도에 걸렸으면 (capped) 비운 해(bad = corp.json nioChk)만 · 아니면 걸린 해 모두(hy — 비운 해 · 필수 종목이라 남긴 해 ·
-    별도 재무제표라 비우지 못한 해). (순수 함수)"""
+    지난 실행이 한도에 걸렸으면 (capped) 비운 해(bad = corp.json nioChk)만 · 아니면 걸린 해 모두(hy — 비운 해 · 필수 종목이라 남긴 해 · 별도
+    재무제표라 비우지 못한 해). (2026-12-17) 더 넓은 검사의 한도에 걸려 비우지 않은 해(wide.held)는 빼요 — 다음 실행에서도 새로 걸린 것으로 세어
+    한도에 걸린 채로 남아요 (#262 의 한도처럼 · 검사 쪽 문제가 하루 만에 화면으로 나가지 않게). (순수 함수)"""
     if not isinstance(prev, dict) or prev.get("v") != 1 or prev.get("err") or not isinstance(prev.get("bad"), dict):
         return None
     src = prev["bad"] if prev.get("capped") or not isinstance(prev.get("hy"), dict) else prev["hy"]
-    return {t: {y for y in ys if isinstance(y, int)} for t, ys in src.items() if isinstance(t, str) and isinstance(ys, list)}
+    out = {t: {y for y in ys if isinstance(y, int)} for t, ys in src.items() if isinstance(t, str) and isinstance(ys, list)}
+    held = prev["wide"].get("held") if isinstance(prev.get("wide"), dict) else None
+    for t, ys in (held.items() if isinstance(held, dict) else ()):
+        if t in out and isinstance(ys, list):
+            out[t] -= {y for y in ys if isinstance(y, int)}
+    return out
 
 
 def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=None):
@@ -11470,11 +11654,17 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
     (2026-12-16 · Jack 12-16 저녁 답 A1) 손 목록: nio_hand_mark 가 fin nioHand {i: 줄} 로 표시한 해는 검사가 잡지 않았어도 '걸린 해'예요 (까닭
     "hand" · 같은 길로 비워요: 올해면 소수주주 몫으로 E1 · 비움, 지난 해면 그 해만). 검사가 스스로 잡은 해는 줄에 st "self" 를 적어요 (목록에
     그대로 둬요 · nio_hand_report 가 '·' 줄로 알려요). 사람이 DART 와 맞춰 본 줄이라 한도(NIO_CHK_MAX)에 세지 않고, 한도에 걸린 실행에서도 비워요.
+    (2026-12-17 · Jack 12-16 저녁 답 4) 더 넓은 검사(nio_check_wide)가 잡은 해도 '걸린 해'예요 (까닭 NIO_WIDE_WHY · #262 규칙도 잡았으면
+    "sum+nomin" 처럼 · 같은 길로 비워요). 이 검사로만 잡은 해는 #262 의 한도에 세지 않고 NIO_WIDE_MAX 에 세요 (넘으면 그 해들만 비우지 않아요 —
+    기록 wide.capped · wide.held · 관문 경고 · #262 의 한도와 비우기는 예전과 같아요). 기록 wide = 이 검사의 수 (본 해 · 잡은 해 · #262 규칙은 못 잡은
+    해 · 별도 재무제표 · 올해 · 증거가 없어 못 본 곳 · 소수주주 순이익 줄이 0 이라 E1 인 곳).
     (fin_map 을 바꿔요 + 로그)"""
     must = set(DIV_RANK_MUST if must is None else must)
     blank = NIO_CHK_BLANK if blank is None else blank
     known = nio_known(prev)
     cnt = collections.Counter()
+    wcnt = collections.Counter()              # (2026-12-17) 더 넓은 검사의 수
+    wide_noev = []
     hits, nofy = {}, []
     for s in kr_stocks:
         t = s.get("t")
@@ -11486,6 +11676,19 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
             nofy.append(f"{t} {s.get('nk', '')}".strip())     # 어느 해인지 몰라 비운 해를 corp.json 에 적을 수 없어요 — 보지 않아요
             continue
         r = nio_check(fin, per_share_count(s, pref_shares))
+        w = nio_check_wide(fin)               # (2026-12-17) 더 넓은 검사 — #262 규칙과 겹치면 까닭을 '+' 로 이어요
+        wcnt["seen"] += len(w["seen"])
+        wcnt["skip"] += len(w["skip"])
+        ev_x = fin[NIO_EV_KEY].get("x") if isinstance(fin.get(NIO_EV_KEY), dict) else None     # (리뷰 #274 N1) dict 가 아닌 nioEv 에도 멈추지 않게
+        if not w["seen"] and nio_wide_suspect(fin) and (not isinstance(ev_x, int) or isinstance(ev_x, bool)):
+            wide_noev.append(f"{t} {s.get('nk', '')}".strip())     # 볼 만한데 증거(nioEv · x)가 없어 못 봤어요 (다시 받기 전 · 실패)
+        for i, why in w["bad"].items():
+            wcnt["hit"] += 1
+            wcnt["hitOfs" if fin.get("fs") == "OFS" else "hitCfs"] += 1
+            wcnt["hit0" if i == 0 else "hitOld"] += 1
+            if i not in r["bad"]:
+                wcnt["only"] += 1             # #262 규칙(합계 · 주당이익 부호)은 못 잡은 해
+            r["bad"][i] = why if i not in r["bad"] else f"{r['bad'][i]}+{why}"
         hd = fin.get(NIO_HAND_KEY) if isinstance(fin.get(NIO_HAND_KEY), dict) else {}
         for i, row in hd.items():            # (2026-12-16) 손 목록의 해: 검사가 이미 잡았으면 self · 아니면 까닭 hand 로 더해요
             row["st"] = "self" if i in r["bad"] else "hand"
@@ -11504,20 +11707,32 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
             keep = 0 in idx and t in must and not ofs   # 필수 종목의 올해는 비우지 않아요 (EPS 기준이 바뀌면 발행이 멈춰요 — 관문 경고)
             do = [] if ofs else [i for i in idx if not (keep and i == 0)]
             new = known is None or not {fy - i for i in idx} <= known.get(t, set())
+            # (2026-12-17) 더 넓은 검사로만 잡은 해 (#262 규칙도 손 목록도 아닌 해) — 한도와 비우기에서 #262 를 그대로 두려고 따로 세요
+            wonly = [i for i in idx if NIO_WIDE_WHY in r["bad"][i].split("+") and not _nio_rule262(r["bad"][i]) and i not in hd]
+            ys_old = {fy - i for i in idx if i not in wonly}
             hits[t] = {"fin": fin, "do": do, "ys": sorted(fy - i for i in do), "keep": keep, "ofs": ofs,
                        "all": sorted(fy - i for i in idx), "new": new, "name": name, "fy": fy,
                        "hand": [i for i in do if i in hd],    # (2026-12-16) 손 목록의 해 (검사도 잡았든 아니든 · 한도와 상관없이 비워요)
+                       "wonly": [i for i in do if i in wonly],
+                       # #262 의 한도가 보는 '새로 걸림' (더 넓은 검사로만 잡은 해를 빼고 · 예전과 같아요) · 더 넓은 검사의 한도가 보는 것
+                       "new262": known is None or not ys_old <= known.get(t, set()),
+                       "newWide": bool(wonly) and (known is None or not {fy - i for i in wonly} <= known.get(t, set())),
                        "why": dict(r["bad"]),
                        # (2026-12-16 · Jack E1) 올해를 비울 회사의 소수주주 몫 — 다 본 뒤에 비워요 (리뷰 N1: 비우기 전에 재요)
                        "mm": nio_minority(fin, r["bad"].get(0)) if 0 in do else None}
     new_hits = sorted(t for t, h in hits.items() if h["new"])
     # (2026-12-16) 한도는 검사가 잡은 해가 있는 회사만 세요 — 손 목록으로만 걸린 회사는 사람이 DART 와 맞춰 본 줄이라 검사 쪽 문제의 신호가 아니에요
-    n_cap = sum(1 for t in new_hits if any(hits[t]["why"][i] != NIO_HAND_WHY for i in hits[t]["why"]))
+    # (2026-12-17) #262 의 한도는 #262 규칙(합계 · 주당이익 부호)으로 잡은 해가 있는 회사만 (예전과 같아요) · 더 넓은 검사로만 걸린 회사는 NIO_WIDE_MAX
+    n_cap = sum(1 for t, h in hits.items() if h["new262"] and any(_nio_rule262(w) for w in h["why"].values()))
+    n_wide = sum(1 for h in hits.values() if h["newWide"])
     capped = n_cap > NIO_CHK_MAX
+    wide_capped = n_wide > NIO_WIDE_MAX
     bad_out, mins = {}, {}
     if blank:
         for t, h in sorted(hits.items()):
-            fin, idx = h["fin"], (h["hand"] if capped else h["do"])     # 한도에 걸린 실행: 손 목록의 해만 비워요
+            # 한도에 걸린 실행: 손 목록의 해만 비워요 · 더 넓은 검사의 한도에만 걸리면 그 검사로만 잡은 해만 남겨요 (#262 는 그대로)
+            fin = h["fin"]
+            idx = h["hand"] if capped else [i for i in h["do"] if i not in h["wonly"]] if wide_capped else h["do"]
             if not idx:
                 continue
             for i in idx:
@@ -11545,7 +11760,14 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
            "bad": dict(sorted(bad_out.items())), "kept": kept, "noBlank": no_blank, "nofy": len(nofy),
            "capped": capped, "max": NIO_CHK_MAX,
            "min": {t: mm["pct"] for t, mm in sorted(mins.items())}, "na": sorted(t for t, mm in mins.items() if not mm["ok"]),
-           "nciMax": NIO_CHK_NCI_MAX}
+           "nciMax": NIO_CHK_NCI_MAX,
+           # (2026-12-17) 더 넓은 검사: 본 해 · 잡은 해 (연결 · 별도 · 올해 · 지난 해) · #262 규칙은 못 잡은 해 · 이 검사로만 새로 걸린 회사 · 한도 ·
+           # 증거가 없어 못 본 곳 · 소수주주 순이익 줄이 0 이라 E1 인 곳 (pl0)
+           "wide": {"v": 1, "seen": wcnt["seen"], "hit": wcnt["hit"], "cfs": wcnt["hitCfs"], "ofs": wcnt["hitOfs"], "fy": wcnt["hit0"],
+                    "old": wcnt["hitOld"], "only": wcnt["only"], "new": n_wide, "max": NIO_WIDE_MAX, "capped": wide_capped,
+                    "noEv": len(wide_noev), "pl0": sorted(t for t, mm in mins.items() if mm.get("pl0")),
+                    # 한도에 걸려 비우지 않은 해 (다음 실행의 nio_known 이 '이미 걸림'으로 세지 않게 — #262 의 한도처럼 걸린 채로 남아요)
+                    "held": {t: sorted(h["fy"] - i for i in h["wonly"]) for t, h in sorted(hits.items()) if wide_capped and h["wonly"] and blank}}}
     log(f"{'  !! ' if hits else '· '}지배주주 순이익 검사: {cnt['co']:,}곳 중 어긋남 {len(hits)}"
         + (f" ({', '.join(hits[t]['name'] for t in sorted(hits))})" if hits else "")
         + (f" — 새로 걸린 곳 {len(new_hits)} · 지난 발행본에도 걸린 곳 {len(hits) - len(new_hits)}" if known is not None and hits
@@ -11554,6 +11776,20 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
         f"주당이익 부호 {cnt['eps']:,} · 증거가 없어 못 본 해 {cnt['none']:,}")
     if nofy:
         log(f"  !! 지배주주 순이익 검사: 사업연도(fy)를 몰라 보지 않은 곳 {len(nofy)} ({', '.join(nofy[:20])}{'…' if len(nofy) > 20 else ''})")
+    # (2026-12-17) 더 넓은 검사 — 늘 한 줄 (잡은 해가 있으면 크게) · 길마다 센 수
+    pl0 = sorted(t for t, mm in mins.items() if mm.get("pl0"))
+    log(f"{'  !! ' if wcnt['hit'] else '· '}더 넓은 지배주주 순이익 검사 (소수주주를 보이지 않는 해의 지배주주 순이익 = 당기순이익 · 연결 · 별도): "
+        f"본 해 {wcnt['seen']:,} · 잡은 해 {wcnt['hit']} (연결 {wcnt['hitCfs']} · 별도 {wcnt['hitOfs']} · 올해 {wcnt['hit0']} · 지난 해 "
+        f"{wcnt['hitOld']}) · 그중 #262 규칙(합계 · 주당이익 부호)은 못 잡은 해 {wcnt['only']} · 이 검사로만 새로 걸린 회사 {n_wide} "
+        f"(한도 {NIO_WIDE_MAX}) · 어디 몫인지 모르는 신종자본증권이 있어 안 본 해 {wcnt['skip']} · 소수주주 순이익 줄이 0 이라 회사 전체 순이익으로 "
+        f"(12-17 규칙) {len(pl0)}" + (f" ({', '.join(pl0)})" if pl0 else ""))
+    if wide_noev:
+        log(f"  !! 더 넓은 지배주주 순이익 검사: 볼 만한데 3년 증거(nioEv)가 없어 보지 못한 곳 {len(wide_noev)} (다시 받기 전이거나 다시 받지 못했어요 · "
+            f"다음 실행에서 이어서 받아요): {', '.join(wide_noev[:20])}{'…' if len(wide_noev) > 20 else ''}")
+    if wide_capped:
+        log(f"  !! 더 넓은 지배주주 순이익 검사: 이 검사로만 새로 걸린 곳이 {n_wide}곳으로 한도({NIO_WIDE_MAX})를 넘었어요 — 검사 쪽 문제일 수 있어 "
+            "이 검사로만 잡은 해는 하나도 비우지 않았어요 (틀린 값이 그대로 나갈 수 있어요 · 관문 경고 · #262 규칙과 손 목록으로 잡은 해는 그대로 "
+            "비웠어요): " + ", ".join(f"{t} {' · '.join(str(y) for y in ys)}" for t, ys in rec["wide"]["held"].items()))
     if capped:
         log(f"  !! 지배주주 순이익 검사: 새로 걸린 곳이 {n_cap}곳으로 한도({NIO_CHK_MAX})를 넘었어요 — 검사 쪽 문제일 수 있어 하나도 "
             "비우지 않았어요 (틀린 값이 그대로 나갈 수 있어요 · 관문 경고)"
@@ -11575,7 +11811,8 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
             f"· 포괄손익의 비지배지분 몫 ÷ 회사 전체 순이익, 모두 {NIO_CHK_NCI_MAX:.0%} 미만이면 회사 전체 순이익으로): 회사 전체 순이익으로 계산 {len(mins) - len(na)} · PER·EPS·ROE 비움 {len(na)} — "
             + ", ".join(f"{t} " + (f"{mm['pct']:g}%" if mm["pct"] is not None else "–")
                         + f" (비지배지분 {'–' if mm['nci'] is None else format(mm['nci'], 'g') + '억'} ÷ "
-                        + f"{'–' if mm['base'] is None else format(mm['base'], 'g') + '억'} · {why_ko.get(mm['why'], mm['why'])})"
+                        + f"{'–' if mm['base'] is None else format(mm['base'], 'g') + '억'} · {why_ko.get(mm['why'], mm['why'])}"
+                        + (" · 소수주주 순이익 줄이 0 (12-17)" if mm.get("pl0") else "") + ")"
                         for t, mm in sorted(mins.items())))
     if no_blank:
         log(f"  !! 별도 재무제표 회사라 지배주주 순이익을 비우지 못한 곳 {len(no_blank)} (지배주주 순이익이 회사 전체 순이익 그대로라 비워도 "
@@ -15316,14 +15553,17 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
     재무제표 통화가 달러가 아니면(us_fin_currency) rec["fcur"] 에 그 코드를 쓰고 PER · PBR · 배당수익률(US_FCUR_BLANK)을 비워요
     (배당수익률 0% 는 US_FCUR_KEEP_ZERO_DY 이고 us_no_dividend_12m(info, today) 일 때만 남겨요 · today 없으면 비워요). 0.00 으로 반올림되는
     PBR 과 매출이 없는 회사의 영업이익률 0 은 빈 칸이에요 (us_info_cuts, #114 리뷰). 그 PBR 은 rec["pbrZero"] = True 로 표시해요 (Jack,
-    2026-11-13: 앱이 '자료상 PBR이 0에 가깝게 나와서 …' 줄을 붙여요 · fcur 회사는 통화 줄이 이미 말해서 표시하지 않아요)."""
+    2026-11-13: 앱이 '자료상 PBR이 0에 가깝게 나와서 …' 줄을 붙여요 · fcur 회사는 통화 줄이 이미 말해서 표시하지 않아요).
+    2026-12-17 (Jack 의 12-17 답, 질문 6): ROE · 영업이익률 · 차입금 비율(US_YNO_FIELDS) 중 야후가 값을 아예 보내지 않은 칸(칸이 없음 · null ·
+    숫자가 아님)을 rec["yNo"] = [칸, …] (그 순서) 에 적어요. 값을 받았지만 범위 밖이라 버린 칸 · us_info_cuts 가 비운 칸(매출이 없는 영업이익률 0)
+    은 적지 않아요 — 앱의 '{names} 자료를 받지 못해 비워 두었어요.' 줄은 받지 못한 칸에만 맞아요. 부를 때마다 지난 표시를 지워요."""
     nm = info.get("shortName") or info.get("longName")
     if rec.get("t") in US_ADDED_LONG_NAME and info.get("longName"):
         nm = " ".join(str(info["longName"]).split())   # 2026-11-14: 더한 28곳은 긴 이름 (짧은 이름은 31자에서 잘려요: 'SAP  SE' · 'Anheuser-Busch Inbev SA Sponsor')
     if not nm:
         return False
     fc = us_fin_currency(info)
-    for k in ("fcur", "pbrZero", "roe", "opm", "g3", "debt", "ed", "xd", "fcurTot", "fcurNi") + US_FCUR_BLANK:   # 같은 rec 에 두 번 붙여도 예전 값이 남지 않게
+    for k in ("fcur", "pbrZero", "roe", "opm", "g3", "debt", "ed", "xd", "fcurTot", "fcurNi", "yNo") + US_FCUR_BLANK:   # 같은 rec 에 두 번 붙여도 예전 값이 남지 않게
         rec.pop(k, None)
     ed, xd, _ = us_event_dates(info)          # v19.6b: 다음 실적 발표일(확정) · 배당락일 — 미국 현지 날짜, 모르면 칸 없음
     if ed:
@@ -15344,6 +15584,7 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
     spec = (("per", "trailingPE", 0, 500, False), ("pbr", "priceToBook", 0, 100, False),
             ("roe", "returnOnEquity", -5, 5, True), ("opm", "operatingMargins", -5, 5, True),
             ("g3", "revenueGrowth", -5, 20, True), ("debt", "debtToEquity", 0, 2000, False))
+    yno = []                                        # 2026-12-17 (Jack 12-17, 질문 6): 야후가 값을 보내지 않은 칸 (yNo)
     for key, src, lo, hi, scale in spec:
         if key in US_FCUR_BLANK and rec.get("fcur"):
             continue                                # 재무제표 통화가 달러가 아님: 달러 주가 ÷ 그 통화 금액일 수 있어 비워요
@@ -15351,12 +15592,16 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
             continue                                # 0.00 으로 반올림되는 PBR · 매출이 없는데 영업이익률 0
         v = _fin(info.get(src))
         if v is None:
+            if key in US_YNO_FIELDS:
+                yno.append(key)
             continue
         if key in ("per", "pbr"):
             v *= k
         if not (lo < v < hi):
             continue
         rec[key] = round(v * 100 if scale else v, 2 if key == "pbr" else 1)
+    if yno and rec.get("etf") is not True and not rec.get("fund") and info.get("quoteType") not in ("ETF", "MUTUALFUND"):
+        rec["yNo"] = [k for k in US_YNO_FIELDS if k in yno]       # 회사 주식만 (ETF · 펀드에는 이 칸들이 원래 없어요)
     # yfinance 1.x 의 dividendYield 는 이미 % 예요 (0.41 = 0.41%). 예전처럼 1 미만에 100을 곱하면
     # 애플 0.31% 가 31% 가 돼요 (2026-10 발행본에서 확인). 30% 넘는 값은 믿지 않아요.
     dyv = _fin(info.get("dividendYield"))
@@ -15625,6 +15870,22 @@ def us_info_fresh_vs_copy(fresh, copy, price_now, f):
     return ("diff", out) if out else ("ok", [])
 
 
+# 2026-12-17 (Jack 의 12-17 답, 질문 6): 야후가 값을 보내지 않으면 data.json yNo 에 적는 칸 (apply_us_info) · 이 순서로 적어요.
+# 앱은 미국 실적 탭에 있는 ROE · 영업이익률만 말해요 (차입금 비율은 그 탭에 없어요).
+US_YNO_FIELDS = ("roe", "opm", "debt")
+
+
+def us_yno_line(rows):
+    """yNo(apply_us_info)가 붙은 미국 종목을 칸마다 세어 한 줄로 (0이어도 찍어요). (순수 함수)
+    예: '· 야후가 값을 보내지 않은 칸 (data.json yNo): ROE 51 · 영업이익률 1 · 차입금 비율 92 — 앱의 미국 실적 탭이 ROE · 영업이익률에 …'"""
+    n = collections.Counter(k for r in rows if isinstance(r.get("yNo"), list) and r.get("etf") is not True and not r.get("fund")
+                            for k in r["yNo"])
+    name = {"roe": "ROE", "opm": "영업이익률", "debt": "차입금 비율"}
+    return ("· 야후가 값을 보내지 않은 칸 (data.json yNo): " + " · ".join(f"{name[k]} {n[k]:,}" for k in US_YNO_FIELDS)
+            + " — 앱의 미국 실적 탭이 ROE · 영업이익률에 '… 자료를 받지 못해 비워 두었어요.' 줄을 붙여요 (재무제표 통화가 달러가 아닌 회사 · "
+              "자본이 0 보다 작은 회사의 ROE 는 빼요)")
+
+
 def us_info_cuts(info, k=1.0):
     """야후 값이 있어도 빈 칸으로 둘 칸 (#114 리뷰). (순수 함수)
     · pbr: 오늘 가격에 맞춘 PBR 이 0 보다 크고 US_PBR_MIN 보다 작음 — 0.00 으로 반올림돼 진짜일 수 없어요 (BRK-B 0.0011 → 'PBR 0.0' · 가치 100점)
@@ -15736,8 +15997,11 @@ def us_info_due(entry, today):
 # 단위는 달러 (주가 price · lo · hi 와 같은 달러 · 정수). 원으로 바꾸는 것은 앱이 비교할 때 그날 환율(data.json fx)로 한 번만 해요.
 # 빈 칸은 '크기를 모름'이에요. usSize.pending = 아직 크기를 알아볼 차례가 남은 달러 회사 수: 보관본에 항목이 없거나 (한 실행 상한 · 시간 상한 ·
 # 거절로 차례가 오지 않음), 한 번도 답을 받지 못했는데 US_SIZE_TRIES 번이 아직 안 됨. 앱은 이 값이 0 일 때만 미국 최소 크기와 그 줄을 켜요
-# (리뷰 2026-11-23). 켜지면 크기를 아는 회사 중 기준 아래와 크기를 모르는 회사가 모두 빠져요 — 한국 목록이 자본이 빈 회사를 빼는 것처럼, 그래야
-# 승인된 줄 '자본 100억원 이상'이 목록의 모든 회사에 맞아요 (리뷰 2026-11-24 · Fable S3, Jack 에게 알림). 크기를 영영 모르는 회사(달러가 아닌
+# (리뷰 2026-11-23). 목록마다 따로예요: 수익성은 자본(qeq), 성장은 분기 매출(qrev · 줄 '분기 매출 25억원 이상' · #236). pending 0 만으로는
+# 켜지지 않아요: 그 칸이 달러 재무제표 회사의 90% 이상에 있어야 그 목록이 켜져요 (src/v2/ranks.js US_MIN_FILL_PCT · #236 리뷰 1차 B1 — 야후가
+# 줄을 주지 않으면 pending 은 0 인데 칸이 비어요 · 관문 경고 '채움이 90% 아래'와 같은 90%). 켜지면 그 목록에서 크기를 아는 회사 중 기준 아래와
+# 크기를 모르는 회사가 모두 빠져요 — 한국 목록이 자본이 빈 회사를 빼는 것처럼, 그래야
+# 승인된 줄(수익성 '자본 100억원 이상' · 성장 '분기 매출 25억원 이상')이 목록의 모든 회사에 맞아요 (리뷰 2026-11-24 · Fable S3, Jack 에게 알림). 크기를 영영 모르는 회사(달러가 아닌
 # 재무제표 · 통화 모름 · 반기 보고 · 오래된 분기 · US_SIZE_TRIES 번 이어서 받지 못함)는 pending 이 아니에요. 빠지는 회사는 모두 로그와 앱 콘솔이
 # 이름과 이유로 말해요 (usSize.blank). 후속: #181 의 달러가 아닌 회사 회사 합계가 켜지면 그 회사들도 달러 자본(qeq)을 얻을 수 있어요.
 # 출처: 상세 정보(get_info)를 받는 그 야후의 분기 재무제표 — 회사마다 요청 한 번에 두 줄만 (yfinance 의 분기 재무제표 시계열 함수 ·
@@ -16140,7 +16404,7 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     st_n = collections.Counter(st for st, _e in res.values())
     kept = sum(1 for t, (st, _e) in res.items() if st in ("err", "empty") and (cache.get(t) or {}).get("old"))
     no_data = {key: sum(why_n[key].values()) for key, _r in US_SIZE_ROWS}
-    pending = sorted(t for t in want if us_size_pending(cache.get(t), tries))     # 0 이어야 앱이 최소 크기를 켜요
+    pending = sorted(t for t in want if us_size_pending(cache.get(t), tries))     # 0 이어야 앱이 최소 크기를 켜요 (그 칸이 90% 이상인 목록만 · ranks.js)
     gave_up = sorted(t for t in want if us_size_tries(cache.get(t)) >= tries)
     rec_out = {"v": 1, "unit": "USD", "src": "yahoo quarterly statements (TotalRevenue, else OperatingRevenue; CommonStockEquity)", "maxAge": US_SIZE_MAX_AGE_DAYS,
                "n": len(rows), "usd": len(want), "qrev": filled["qrev"], "qeq": filled["qeq"], "noData": no_data, "pending": len(pending),
@@ -16172,11 +16436,15 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     if gave_up:
         log(f"  !! 미국 회사 크기: {tries}번 이어서 받지 못한 회사 {len(gave_up):,}곳 (늘 빈 답 · 오류 · 7일에 한 번만 다시 · 빈 답 셈에서 빠짐): "
             + ", ".join(gave_up))
+    # #236 뒤 (로그 글만): 앱은 목록마다 따로 켜요 — 성장은 매출 qrev, 수익성은 자본 qeq 가 달러 재무제표 회사의 90% 이상에 있을 때만.
+    # 90% = US_SIZE_FILL_WARN (validate_data · = src/v2/ranks.js US_MIN_FILL_PCT · tests/test_us_min_fill.py 가 둘을 묶어요) — 글에 그 값을 그대로 써요
     log(f"{'  !! ' if pending else '· '}미국 회사 크기 다 받았는지 (usSize.pending): " + (
-        f"아직 차례가 남은 달러 회사 {len(pending):,}곳 → 앱의 종목 순위는 미국 최소 크기와 그 줄 없이 예전처럼 (다 받으면 켜져요)" if pending
-        else "0 → 앱의 종목 순위가 미국 최소 크기와 그 줄을 켜요 (크기를 모르는 회사와 기준 아래인 회사는 미국 수익성 목록에서 빠져요)"))
+        f"아직 차례가 남은 달러 회사 {len(pending):,}곳 → 앱의 종목 순위는 미국 최소 크기와 그 줄 없이 예전처럼 (다 받으면 켜져요 · 성장은 매출, "
+        f"수익성은 자본이 달러 재무제표 회사의 {US_SIZE_FILL_WARN:g}% 이상에 있을 때만)" if pending
+        else f"0 → 앱의 종목 순위가 미국 최소 크기와 그 줄을 켜요: 성장은 매출(qrev), 수익성은 자본(qeq)이 달러 재무제표 회사의 {US_SIZE_FILL_WARN:g}% 이상에 있는 "
+        f"목록만 (아래면 그 목록은 예전처럼 · 관문 경고 '채움이 {US_SIZE_FILL_WARN:g}% 아래') · 켜진 목록에서는 크기를 모르는 회사와 기준 아래인 회사가 빠져요"))
     log(f"{'  !! ' if any(no_data.values()) else '· '}미국 회사 크기가 빈 회사: 매출 {no_data['qrev']:,} · 자본 {no_data['qeq']:,} — 앱의 미국 최소 크기가 "
-        "켜지면 수익성 목록에서 빠져요 (크기를 확인할 수 없어서) · 이유와 티커는 아래 줄")
+        "켜지면 매출이 빈 회사는 성장 목록에서, 자본이 빈 회사는 수익성 목록에서 빠져요 (크기를 확인할 수 없어서) · 이유와 티커는 아래 줄")
     for key, row in US_SIZE_ROWS:
         for w, ts in sorted(why_t[key].items(), key=lambda x: -len(x[1])):
             cap_n = US_SIZE_SHOW if w in US_SIZE_PENDING_WHY else len(ts)        # 빠질 수 있는 회사는 모두 이름으로 (아직 차례가 남은 곳만 줄여요)
@@ -18451,6 +18719,7 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
         elif a > 0:
             reused += 1
     save_us_info(cache)
+    log(us_yno_line(out))                            # 2026-12-17 (Jack 12-17, 질문 6): 야후가 값을 보내지 않은 칸 (yNo)
     # 2026-11-23 (감사 · #176): 분할 뒤 보관본 맞춤 — 한 줄 (보통 날 '곱함 0 · 다시 물음 0') · 숫자가 배율만큼 틀릴 수 있는 길은 data.json usSrc.split 에도
     # 적어요 (관문 '미국 분할 뒤 상세 숫자' 줄이 이름을 적어요 — 리뷰 S2)
     sp_shown = set(rec_by) - set(missing)
@@ -25586,7 +25855,11 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "하나도 비우지 않음 · min {코드: 올해를 비운 회사의 소수주주 몫 %} · na 그중 PER·EPS·ROE 를 비운 회사 · nciMax 그 기준 비율 · "
                     "hand (2026-12-16) 손으로 확인한 틀린 지배주주 순이익 목록(data/nio_known_wrong.csv)의 결과 {v · rows 줄 수 · e1 올해를 비우고 회사 전체 "
                     "순이익으로 · na 올해를 비우고 PER·EPS·ROE 도 비움 · e2 지난 해를 비움 · self 그중 검사가 스스로 잡은 줄 · ofs 별도 재무제표라 비우지 "
-                    "않은 줄 · left 비우지 못한 줄 · stale 오늘 데이터와 맞지 않아 쓰지 않은 줄 · err 읽지 못한 줄 — 모두 '코드 해' 목록}} · "
+                    "않은 줄 · left 비우지 못한 줄 · stale 오늘 데이터와 맞지 않아 쓰지 않은 줄 · err 읽지 못한 줄 — 모두 '코드 해' 목록} · "
+                    "wide (2026-12-17) 더 넓은 검사(소수주주를 보이지 않는 해의 지배주주 순이익 = 당기순이익 · 연결 · 별도) {v · seen 본 해 · hit 잡은 해 · "
+                    "cfs · ofs 연결 · 별도 · fy · old 올해 · 지난 해 · only #262 규칙(합계 · 주당이익 부호)은 못 잡은 해 · new 이 검사로만 새로 걸린 회사 · "
+                    "max 그 한도 · capped 한도를 넘어 이 검사로만 잡은 해를 비우지 않음 · held 그렇게 비우지 않은 해 {종목: [해]} · noEv 볼 만한데 3년 증거가 "
+                    "없어 못 본 회사 · pl0 소수주주 순이익 줄이 0 이라 회사 전체 순이익으로 계산한 회사}} · "
                     "corp.json: 그 회사의 비운 해 목록 (그 해의 nio3 가 빈 칸 · 올해를 비웠으면 소수주주 몫이 작을 때(nioMin.ok) EPS 는 회사 전체 순이익 "
                     "epsIn.b t · how chk, ROE 는 전체 ÷ 전체 · 아니면 EPS · PER · ROE 빈 칸) · 같은 사업보고서의 비지배지분 순이익 · 기본주당이익과 맞지 "
                     "않은 해예요"),
@@ -25594,7 +25867,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "nci 재무상태표 비지배지분 억원 (사업보고서(지난해 말 · 올해 말) · 최신 분기의 비지배지분 줄 · 자본총계 − 지배기업 소유주지분 중 큰 값) · "
                     "base 억원 (올해 회사 전체 순이익 · 최근 4개 분기 회사 전체 순이익 · 자본총계 중 작은 값) · pct nci ÷ base % · why small · big · "
                     "ci (포괄손익 중 비지배지분 몫이 올해 회사 전체 순이익의 2% 이상) · pl (합계가 어긋난 해의 비지배지분 순이익 줄이 큼) · noNci · noNi · "
-                    "noEq (자본총계 0) · noCi (포괄손익 중 비지배지분 몫 줄이 없고 소수주주가 없다고도 할 수 없음)} — ok false 면 EPS · PER · ROE 가 빈 칸이에요"),
+                    "noEq (자본총계 0) · noCi (포괄손익 중 비지배지분 몫 줄이 없고 소수주주가 없다고도 할 수 없음) · pl0 (2026-12-17 · Jack 12-17 낮 답 3) "
+                    "포괄손익 줄이 없지만 더 넓은 검사가 잡은 올해이고 3년 증거의 비지배지분 순이익 줄이 올해 0 이라 작음} — ok false 면 EPS · PER · ROE 가 빈 칸이에요"),
          "unitChkCover": ("공시 단위 확인이 본 한국 회사 수: companies · checked 모든 재무제표에서 자산 = 부채 + 자본 · unchecked 자산총계 없이 "
                           "저장된 재무제표가 있음 · noScale 분기 보고서가 없음 · eps · cap · anchor 기준값으로 봄 · flows 지난해 칸으로 봄 · notWon 원화가 "
                           "아닌 재무제표라 기준값을 보지 않음 · parLow 액면가가 100원 미만이라 자본금 ÷ 액면가를 보지 않음 · hit 걸린 곳 "
@@ -25716,6 +25990,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "fcur": "미국 종목의 재무제표 통화 (ISO 코드, 달러가 아닐 때만 · 야후 financialCurrency). 이 종목은 per · pbr · vz 가 빈 칸이고, dy 는 "
                  "지난 12개월 배당이 없다고 야후가 분명히 말할 때만 0 이에요 (스위치 US_FCUR_TOT_ON 이 켜진 날은 fcurTot 의 칸만 회사 합계 숫자)",
          "pbrZero": "true = 미국 종목의 PBR 이 0.00 으로 반올림돼(0.005 미만) 빈 칸 (vz 도 없음 · 재무제표 통화 문제가 아니에요)",
+         "yNo": "미국 종목의 ROE · 영업이익률 · 차입금 비율 중 야후가 값을 아예 보내지 않은 칸 [roe · opm · debt, 그 순서] (2026-12-17 · 범위 밖이라 버린 값 · 매출이 없는 영업이익률 0 은 넣지 않아요 · 회사 주식만 · 앱의 미국 실적 탭이 ROE · 영업이익률에 줄을 붙여요)",
          "usFcurTot": ("2026-11-23 · 달러 아닌 재무제표 미국 회사(fcur)의 PER · PBR · 배당수익률을 회사 합계로 계산한 기록 (Jack 2026-11-13): "
                        "v · on = 종목 칸에 실었는지 (스위치 validate_data.US_FCUR_TOT_ON · 꺼져 있으면 종목의 per · pbr · dy 는 #114 그대로 빈 칸) · "
                        "d = 미국 기준일 (usPxDate 와 같아야 해요 · 2026-11-28) · "
@@ -25763,7 +26038,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "usSize": ("미국 qrev · qeq 기록 (v19.5b 후속 · 실행의 맨 끝에서 채워 data.json 을 다시 써요): unit USD · src 출처 · maxAge 분기 말이 "
                     "usPxDate 보다 이만큼(일) 넘게 앞이면 빈 칸 · n 회사 행 (ETF · 펀드 빼고) · usd 그중 재무제표 통화가 달러 · qrev · qeq 채운 행 · "
                     "noData 칸마다 빈 칸 행 · pending 아직 크기를 알아볼 차례가 남은 달러 회사 (보관본 항목 없음 · 한 번도 답을 받지 못했는데 tries 번 "
-                    "전 · 0 일 때만 앱이 미국 최소 크기와 그 줄을 켜고, 그러면 크기를 모르는 회사도 미국 수익성 목록에서 빠져요) · why 칸마다 빈 칸 "
+                    f"전 · 0 일 때만 앱이 미국 최소 크기와 그 줄을 켜요: 성장은 qrev, 수익성은 qeq 가 달러 재무제표 회사의 {US_SIZE_FILL_WARN:g}% 이상에 있는 목록만 · 켜진 "
+                    "목록에서는 크기를 모르는 회사도 빠져요) · why 칸마다 빈 칸 "
                     "이유별 수 (fcur 통화가 달러가 아님 · cur 통화를 모름 · wait 아직 받지 않음 (한 실행에 perRun 곳씩) · time 시간 상한 · stop 이 "
                     "단계를 멈춰 받지 못함 · retry 받으려 했는데 받지 못함 (tries 번까지 pending) · gaveUp tries 번 이어서 받지 못함 (영영 모름 · "
                     "7일에 한 번만 다시) · noRow 야후 표에 그 줄이 없음 (반기 보고 회사 등) · fail 답은 받은 적 있는데 그 줄 값이 없음 · old 오래된 "

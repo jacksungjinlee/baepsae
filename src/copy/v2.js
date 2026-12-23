@@ -182,7 +182,7 @@ export const C = {
       g3Us: "분기 매출 증가율 높은 순 (전년 동기 대비)",
     },
     // 최소 크기: 그 {basis} 끝에 ' · ' 로 붙여요 (Jack, 2026-11-12). 미국 수익성도 profit 그대로 (자본 100억원 이상: 그날 환율로 바꾼 qeq ·
-    // ranks.US_MIN_EQ_EOK — 같은 말이 맞아요). 미국 성장의 줄은 p.floorGrowthUs (Jack 승인 대기 · 그동안 ranks.US_MIN_GROWTH_ON 은 꺼져 있어요)
+    // ranks.US_MIN_EQ_EOK — 같은 말이 맞아요). 미국 성장의 줄은 p.floorGrowthUs (Jack 승인 · ranks.US_MIN_GROWTH_ON 켜짐)
     floor: {
       growth: "매출 100억원 이상",                                   // 성장률의 바탕이 되는 앞 해 매출 (ranks.MIN_EOK)
       profit: "자본 100억원 이상",                                   // ROE 를 계산한 자본 (ranks.MIN_EOK)
@@ -199,10 +199,11 @@ export const C = {
     noTrade: "거래 없음",                                            // chat (Jack, 2026-11-15) — 기준일에 거래가 없던 종목 (data.json noTrade)
     halt: "거래정지",                                                // chat (Jack, 2026-11-15) — 거래정지 종목 (아직 쓰지 않아요: 표시가 있는 출처가 없어요)
     d1Missing: "등락률 없음",                                         // chat (Jack, 2026-11-15) — 다른 이유로 빈 오늘 등락률 (d1Why)
-    // v19.5b 리뷰 3차 제안 (Jack 승인 대기) — docs/tasks/v18.3-new-strings-pending.md § v19.5b. null 인 동안은 승인된 basis.g3Us 그대로
+    // v19.5b 리뷰 3차 제안 (basisG3Us: Jack 승인 대기 — docs/tasks/v18.3-new-strings-pending.md § v19.5b. null 인 동안은 승인된 basis.g3Us 그대로).
+    // floorGrowthUs 는 Jack 이 2026-12-13 에 그대로 승인했어요 (docs/tasks/v18.3-approved-in-chat.md).
     p: {
       basisG3Us: null,   // 제안: "전년 동기 대비 분기 매출 증가율 높은 순" — 미국 성장 줄의 {basis} (지금 문구는 괄호가 겹쳐요: "…순서(… (전년 동기 대비))예요.")
-      floorGrowthUs: null,   // 제안: "분기 매출 25억원 이상" — 미국 성장 목록의 최소 크기 (최근 분기 매출 qrev × 그날 환율 ≥ 25억원 · ranks.US_MIN_REV_EOK)
+      floorGrowthUs: "분기 매출 25억원 이상",   // chat (Jack, 2026-12-13: 그대로) — 미국 성장 목록의 최소 크기 (최근 분기 매출 qrev × 그날 환율 ≥ 25억원 · ranks.US_MIN_REV_EOK)
     },
   },
 
@@ -519,6 +520,9 @@ export const C = {
       opm: "영업이익률",      // chat (2026-11-05: PR #36 「새 문구」 그대로) — 미국 실적 칸 · 실적 자세히
       nim: "순이익률",      // chat (2026-11-05: PR #36 「새 문구」 그대로) — 실적 자세히
       usLater: "연도별 실적은 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요.",  // chat (2026-11-05: Jack 의 문구). 제안이던 "연도별 실적은 미국 공시(SEC) 자료를 붙인 뒤에 보여 드려요." 대신
+      // 질문 6 (Jack, 2026-12-17): 미국 실적 탭, 야후가 값을 보내지 않아(data.json yNo) 빈 ROE · 영업이익률. {names} = 'ROE' · opm 을 '·' 로
+      // 이은 것 (그 순서, company.js usYahooNoOf). 범위 밖이라 버린 값 · 매출이 없는 0% · 자본이 0 보다 작은 ROE · 재무제표 통화가 달러가 아닌 회사는 아님
+      usNo: "{names} 자료를 받지 못해 비워 두었어요.",   // chat (Jack, 2026-12-17, question 6)
       more: "실적 자세히",     // chat (2026-11-05: PR #36 「새 문구」 그대로) — 실적 탭 아래 링크
       moreTitle: "실적 자세히 · {name}", // chat (2026-11-05: PR #36 「새 문구」 그대로)
       marginNote: "이익률은 그해 매출 대비 이익이에요.", // chat (2026-11-05: PR #36 「새 문구」 그대로)
@@ -1300,6 +1304,13 @@ export const C = {
     sdiv: "{date} 전에 갖고 있던 주식은 주식배당으로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요.",   // chat (Jack, 2026-12-15, answer 20: "Count whole shares only … Lines: …", design chat, relayed by Jack) — 12c: a 주식배당 the records held shares before (src/v2/lots.js sdivsFor; {date} = the 배당락 day, {x} = the filing's 1주당 배당주식수 as filed, no trailing zeros: src/v2/splitline.js sdivLine); the count adds floor(shares × x) whole shares (src/v2/sdiv.js)
     sdivPrice: "주식배당 전 날짜의 거래는 거래한 가격을 직접 적어 주세요.",   // chat (Jack, 2026-12-16, answer F2: "Yes. Line: …", design chat, relayed by Jack) — 12c: a 샀어요 · 팔았어요 dated before a 주식배당 of that stock (stored, or data.json's), price left blank: refused (today's close is on another share basis, records.js closeIsDefault) and this line asks for the price, in place of plan.badInput (records.jsx · plan.jsx RecordSheet; records.js sdivSince)
     bonusPart: "{date} 전에 갖고 있던 주식은 무상증자로 1주당 {x}주를 더 받았어요. 1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요.",   // chat (Jack, 2026-12-16 evening, answer 1: "Every 무상증자 counts whole new shares … Where a part of a share was dropped: …", design chat, relayed by Jack) — a 무상증자 the records held shares before, where a part below one share of the new shares was left out (src/v2/lots.js bonusFor part; {date} = the 권리락 day, {x} = r − 1, no trailing zeros: src/v2/splitline.js bonusWholeLine); where nothing was left out, rec.bonus stays
+    // 기록 시트: 주식배당 · 무상증자 줄이 둘 이상이면 짧게 (src/v2/reccompact.js · records.jsx). 그 꼴이 맞을 때만, 아니면 위의 줄 그대로
+    compactBoth: "주식배당과 무상증자로 {k}주가 늘었어요.",   // chat (Jack, 2026-12-17, his answers to the 12-17 midday update, "For the design chat: the lines", item 1: "when a holding has two or more 주식배당 or 무상증자 lines, show them compactly", relayed by Jack) — the line on top when both kinds apply; {k} = the whole shares added in total (the rows' +n added up)
+    compactSdiv: "주식배당으로 {k}주가 늘었어요.",   // chat (Jack, 2026-12-17, his answers to the 12-17 midday update, "For the design chat: the lines", item 1: "when a holding has two or more 주식배당 or 무상증자 lines, show them compactly", relayed by Jack) — the line on top when only 주식배당 apply
+    compactBonus: "무상증자로 {k}주가 늘었어요.",   // chat (Jack, 2026-12-17, his answers to the 12-17 midday update, "For the design chat: the lines", item 1: "when a holding has two or more 주식배당 or 무상증자 lines, show them compactly", relayed by Jack) — the line on top when only 무상증자 apply
+    compactRowSdiv: "{date} · 주식배당 · 1주당 {x}주 · +{n}주",   // chat (Jack, 2026-12-17, his answers to the 12-17 midday update, "For the design chat: the lines", item 1: "when a holding has two or more 주식배당 or 무상증자 lines, show them compactly", relayed by Jack) — one short row per 주식배당 ({date} = the 배당락 day, written as rec.sdiv's; {x} = the filing's ratio, no trailing zeros, as rec.sdiv's; {n} = the whole new shares it added)
+    compactRowBonus: "{date} · 무상증자 · 1주당 {x}주 · +{n}주",   // chat (Jack, 2026-12-17, his answers to the 12-17 midday update, "For the design chat: the lines", item 1: "when a holding has two or more 주식배당 or 무상증자 lines, show them compactly", relayed by Jack) — "무상증자 the same way" ({date} = the 권리락 day; {x} = r − 1, as rec.bonusPart's)
+    compactCash: "1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요.",   // chat (Jack, 2026-12-17, his answers to the 12-17 midday update, "For the design chat: the lines", item 1: "when a holding has two or more 주식배당 or 무상증자 lines, show them compactly", relayed by Jack) — once under the rows, only if a part of a share was dropped for these records
     del: "지우기",                                                 // 85 — 기록 목록의 지우기 버튼
     delAria: "{date} {kind} 지우기",                                // 그 버튼의 이름(읽기 도우미): 날짜 · 기록 종류(csv.kinds) · 85 — 새 낱말 없음
     // v19.6a — Jack 이 2026-11-13 에 승인한 줄 (docs/tasks/v18.3-approved-in-chat.md)

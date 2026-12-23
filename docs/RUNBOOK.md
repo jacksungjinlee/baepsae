@@ -476,15 +476,17 @@ What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after i
   doesn't drown in a line that would otherwise be yellow every day. data.json `nioChk.hand` keeps the names. The gate row 「지배주주
   순이익 검사 (nioChk · 경고만)」 adds the counts and warns about skipped, unreadable or not-blanked rows. It never fails.
 
-Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Keep rows
-the check also catches by itself: Jack's plan is that once the wider check lands, it replaces the list, and only the rows it still
-misses stay (that swap is a PR of its own). A row the log names as no longer matching does nothing any more; read the filing again,
-then correct or remove the row. Removing a row that still matches puts a known-wrong figure back on screen, so it needs a reason in the
-PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the published corp.json (the `data` branch, which CI
-reads) still has that year's figure, it equals `shown`. When the data has moved away from a row, the test skips and names the row instead of
-failing, so unrelated PRs' CI isn't blocked (#260's lesson); the run log's `!!` line and the gate warning are what flag the drift, every
-day. After the first publish every listed year is blank in corp.json, so the test then only acts on a stale row. It does not pin the
-rows, so adding or removing one needs no test edit.
+Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Jack's plan
+was that once the wider check landed (#274), it replaces the list and only the rows it still misses stay: after the first live publish
+with the wider check (12-18) showed all 18 rows it catches as `self`, with the same years and lines, #278 took them off. 4 rows stay
+(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). A row the log names as no longer matching does
+nothing any more; read the filing again, then correct or remove the row. Removing a row that still matches puts a known-wrong figure
+back on screen, so it needs a reason in the PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the
+published corp.json (the `data` branch, which CI reads) still has that year's figure, it equals `shown`. When the data has moved away
+from a row, the test skips and names the row instead of failing, so unrelated PRs' CI isn't blocked (#260's lesson); the run log's
+`!!` line and the gate warning are what flag the drift, every day. After the first publish every listed year is blank in corp.json, so
+the test then only acts on a stale row. It does not pin the rows, so adding one needs no test edit. `tests/test_nio_wide.py` checks
+that the 4 rows above stay listed and that the 18 removed ones are blanked by the checks alone, the same way.
 
 ## Unit-check gate rows (공시 단위 확인)
 
@@ -3401,10 +3403,13 @@ cached yet, or no successful answer yet with fewer than 3 tries. A refused or fa
 | `future` | The quarter end is after the US price date (a broken value). |
 
 **The app** (`src/v2/ranks.js` `usMinState`, `usMinOf`, `critOut`, `noteCrit`; `rank.jsx` `critBasis`):
-- **On only when the fill is complete** (`usSize.pending` 0). While companies are pending, or for a file without the figures, `fx`
-  or a valid `pending`, the US lists are exactly as today with no minimum and no line. The console names the state:
+- **On only when the fill is complete** (`usSize.pending` 0) **and the list's figure is on at least 90% of dollar-statement
+  companies** (`US_MIN_FILL_PCT` = `validate_data.US_SIZE_FILL_WARN`, #236: 성장 uses `qrev`, 수익성 `qeq`; below it the state is
+  `lowFill`). While companies are pending, below that fill, or for a file without the figures, `fx` or a valid `pending`, the US
+  lists are exactly as today with no minimum and no line. The console names the state:
   - `pending`: "keeps no minimum size (no line), as before: N US companies still wait to be fetched";
   - `on`: "applies the US minimum …";
+  - `lowFill`: off, with the list's fill and the 90% it needs;
   - `noFigure`, `noFx` or `noPending`: off, with the reason.
 - **기준별 · 수익성 under 미국, when on** (review 2026-11-24, Fable S3; decided in the build session, Jack told and can reverse it):
   - A company leaves when its equity is known and under 100억원 (`qeq × fx ÷ 10⁸ < 100`, `US_MIN_EQ_EOK`; negative included,
@@ -3415,13 +3420,25 @@ cached yet, or no successful answer yet with fewer than 3 tries. A refused or fa
     never checked: Ascendis sat around #13 with negative common equity until 2025-12-31.
   - The browser console names every company dropped, with its reason (from `usSize.blank`) and a count, no cap.
   - Switch: `US_MIN_PROFIT_ON` (on).
-- **기준별 · 성장 under 미국** would apply the same rule with `qrev × fx ÷ 10⁸ < 25` (`US_MIN_REV_EOK`), but its switch
-  `US_MIN_GROWTH_ON` is **off**. The Korean words "매출 100억원 이상" are not true of it, and its own line ("분기 매출 25억원
-  이상", `rank.p.floorGrowthUs`) waits for Jack. To switch it on after his yes:
-  - fill `rank.p.floorGrowthUs` in `src/copy/v2.js` and move the row to the approved file;
-  - set `US_MIN_GROWTH_ON = true`;
-  - update the two "off" checks in `tests/test_us_min_ranks.py`;
-  - rebuild.
+- **기준별 · 성장 under 미국, when on** (switch `US_MIN_GROWTH_ON`, on since Jack's yes of 2026-12-13 to its own line "분기 매출
+  25억원 이상", `rank.p.floorGrowthUs`, word for word; the Korean words "매출 100억원 이상" are not true of it):
+  - A company leaves when its latest quarter's revenue is known and under 25억원 (`qrev × fx ÷ 10⁸ < 25`, `US_MIN_REV_EOK`,
+    reason `smallRevenue`) or unknown (`noRevenue`: no dollar revenue figure, e.g. another currency, half-yearly, an older quarter).
+  - The line then ends "… · 분기 매출 25억원 이상)예요." and the console names every company dropped, with its reason.
+  - It depends on `qrev` being filled: **check the gate row "미국 회사 크기 (qrev · qeq · 경고만)" before switching it on or after a
+    Yahoo change.** If Yahoo stops returning quarterly revenue, every refreshed company becomes `noRevenue` (on the 12-11 publish
+    only 4 of 768 had `qrev`, which would have left 3 companies).
+  - `usSize.pending` 0 does not cover that: `pending` counts only companies still waiting their turn, not a refill where the answer
+    came back without the line (`noRow`; pending was 0 on every publish of the 12-08 collapse and on the half-refilled 12-15 one).
+  - Fill check (#236 review round 1): each US minimum (성장 `qrev`, 수익성 `qeq`) applies only when its figure is on at least 90%
+    of the US companies with dollar statements in the file (`ranks.US_MIN_FILL_PCT`, `ranks.usMinFill`, the gate row's own base);
+    below that the list and its line stay as before and the browser console warns with the counts ("only n of N US companies with
+    dollar statements have qrev").
+  - **The warning to act on is "채움이 90% 아래" on that gate row** (with `usSize.lost` at 10 or more when a source drops a line): the
+    app has then fallen back to the list without the minimum. Find why the figure went missing (RUNBOOK, Yahoo dropped
+    `TotalRevenue`); the minimum comes back by itself once the fill is at 90% again.
+  - To switch it off: `US_MIN_GROWTH_ON = false` in `src/v2/ranks.js`, the matching checks in `tests/test_us_min_ranks.py`, rebuild.
+    The line goes with it (rank.jsx names a minimum only when `usMinOf` applies one).
 - **Effect on 2026-11-20's data**, with the figures added by running the step three times (simulation on 2026-11-24):
   - After runs 1 and 2 (`pending` 428, then 128) the lists are as today.
   - After run 3 (`pending` 0), 수익성 under 미국 goes from 707 to 664 companies.
@@ -3482,8 +3499,10 @@ time-series API stopped returning `TotalRevenue`. Quarterly, annual and trailing
   - Older `noRow` entries (half-yearly reporters) keep the 7-day rule.
   - With 300 per run, the first three publishing runs after the merge refill about 300, 300 and 125. Some days have two
     publishing runs (12-09 and 12-11 did), so `qrev` should be complete within two or three days of the merge.
-- **Rolling back:** a revert PR. `qrev` then empties again as entries refresh. The app is unaffected while the US 성장 minimum
-  is off.
+- **Rolling back:** a revert PR. `qrev` then empties again as entries refresh. The US 성장 minimum is on since #236: while
+  `qrev` still covers 90% of the dollar filers, a company whose `qrev` empties leaves that list; below 90% the app keeps the list
+  as before (fill check). Switch the minimum off first (`US_MIN_GROWTH_ON = false`, see the US minimum sizes above), or revert
+  #236 with it.
 
 **Rolling back #185**: a revert PR. The app then ignores `qrev` · `qeq` (the lists are as before), the reverted pipeline stops
 writing them, and the cache file is left unused in `.dart-cache`. No data run needed.
@@ -5370,7 +5389,9 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     the listing (`near`: multiplied rows would overstate, e.g. 아이윈 2021-12-29 with a 무상증자 the same day); a 우선주 (no listed
     preferred paid one since 2016; 종류주식 ratios are ignored); CJ 2018 (paid in 신형우선주, no 보통주 ratio). **Past events = seed**
     `data/kr_sdiv_seed.csv` (280 events in 93 stocks, 2016-06 to 2026-03; made once on 12-14 from the 12a evidence, every filing read
-    from DART, prices and shares from Daum): each line carries the receipt's inputs and re-runs the same check when loaded (src
+    from DART, prices and shares from Daum; since 2026-12-23, 281: NHN KCP 060250 2021-12-29 ×1.12, filing 20211220900417, which 12a's
+    candidate search had dropped as 'already on a list' because its 2021-11-25 무상증자 listed new shares on 2021-12-20, within
+    `KR_HOLD_NEAR_DAYS` (10) of the 배당락; the line was built the same way, with the same functions): each line carries the receipt's inputs and re-runs the same check when loaded (src
     `seed`); one bad line refuses the whole file loudly and the run publishes no new seed row that day (published rows stay). The 18
     events the checks refuse stay without a row (Jack's 12a "no"; listed in the 12c PR): 15 at the old count with no line, and three
     on the hold list through `data/kr_hold_seed.csv` (영풍 2024 and 앤디포스 2018 since #232; 아이윈 2021, whose 무상증자 went ex
@@ -5414,7 +5435,8 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     the splitBlank line (`kr_sdiv_explained_line`, the gate's own count), and the gate prints the same line and adds
     `주식배당으로 설명된 비율 변경 n건 (…)` to the '주식 분할 목록 (splits)' row's value: n rows whose ratio a matching receipt explains,
     k of them not simple fractions (loosening 1), m new today (loosening 2). Expected: 0 before the first publish with rows, 280 · 177 ·
-    280 on it, 280 · 177 · 0 after (more when new 주식배당 publish). A line `!! 주식배당으로 설명된 비율 변경: 세지 못했어요 (…)` means
+    280 on it, 280 · 177 · 0 after (more when new 주식배당 publish); 281 · 178 · 1 on the first publish with NHN KCP's 2021 line
+    (2026-12-24, 06:40 run), 281 · 178 · 0 after. A line `!! 주식배당으로 설명된 비율 변경: 세지 못했어요 (…)` means
     the count stopped, with the reason: in the pipeline log, the gate counts again; in the gate report (and the splits row's value), no
     `sdiv` receipt's exact ratio is accepted that run, so a non-simple 주식배당 row fails the splits row (fail-safe).
     **The 주식배당 calendar (#263 review S1: the date must match for every row, not only in the holiday table's years):**

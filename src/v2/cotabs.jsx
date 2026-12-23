@@ -45,7 +45,7 @@ import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOw
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
   divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf, payoutNioOf,
-  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine } from "./company.js";
+  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
@@ -233,15 +233,23 @@ export function EarnTab({ load, s, onMore }) {
     // The verdict (매출이 늘고 있어요 …) reads one quarter against a year before: it shows only with that labelled number.
     const head = r.rule === "na" || !growth ? null : C.co.tiles.earnUs[r.rule];
     const md = priceMd(load, s);
+    // question 6 (Jack, 2026-12-17): ROE · 영업이익률 left blank because Yahoo sent no value (company.js usYahooNoOf, data.json yNo)
+    const noY = usYahooNoOf(s);
+    const noYText = noY.length && E.usNo && E.opm ? fill(E.usNo, { names: noY.map((k) => (k === "roe" ? "ROE" : E.opm)).join("·") }) : null;
+    const stat = (num(s.opm) != null && !!E.opm) || num(s.roe) != null;
     return (
       <div data-ui-v2="co-earn" data-cls="us" data-rule={r.rule}>
         <Card>
           {head && <H>{head}</H>}
           {growth && <p data-ui-v2="co-us-g3" data-g={r.g} style={tx(SIZE.body, WEIGHT.bold, COLOR.ink, { marginTop: SPACE(2) })}>{growth}</p>}
-          <Stats>
-            {num(s.opm) != null && E.opm && <Stat label={E.opm} value={pctText(s.opm)} />}
-            {num(s.roe) != null && <Stat label="ROE" value={pctText(s.roe)} />}
-          </Stats>
+          {(!noYText || stat) && (
+            <Stats>
+              {num(s.opm) != null && E.opm && <Stat label={E.opm} value={pctText(s.opm)} />}
+              {num(s.roe) != null && <Stat label="ROE" value={pctText(s.roe)} />}
+            </Stats>
+          )}
+          {/* with no figure left above it, the line takes the figures' place (no empty row, as before only when it shows) */}
+          {noYText && <Note data-ui-v2="co-earn-us-yno" style={stat || head || growth ? undefined : { marginTop: 0 }}>{noYText}</Note>}
           <Src>{C.why.srcPriceUs && md ? fill(C.why.srcPriceUs, { md }) : null}</Src>
           {E.usLater && <Note>{E.usLater}</Note>}
         </Card>

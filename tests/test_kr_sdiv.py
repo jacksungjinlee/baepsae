@@ -12,8 +12,8 @@ only, and keep it off until it's built."). 켜는 PR (claude/kr-sdiv-switch-on �
 여기서 보는 것:
 1. 공시 원문 읽기 (parse_kr_sdiv_doc): 진짜 원문 7개 (tests/fixtures/kr_sdiv · cp949 · utf-8 · 정정본) — x · D · N · B (자기주식을 뺀 대상) · 배당기준일 ·
    CJ 2018 (보통주 '-' · 신형우선주로 줌) nox · 기가레인 2017 (x 0.03 이 D 와 맞지 않음) tie.
-2. 영수증의 확인: 파이프라인 kr_sdiv_rc_pass 와 관문 kr_sdiv_receipt_ok 가 많은 영수증에서 같은 답 · 확인마다 거절 · 시드 280줄이 모두 지나요.
-3. 시드 data/kr_sdiv_seed.csv: 280줄 · 93종목 · 줄 하나라도 틀리면 파일 전체를 받지 않아요 · 다른 시드 · 고정 표의 사건과 배당락 ~ 상장 사이에 겹치지 않아요 ·
+2. 영수증의 확인: 파이프라인 kr_sdiv_rc_pass 와 관문 kr_sdiv_receipt_ok 가 많은 영수증에서 같은 답 · 확인마다 거절 · 시드 281줄이 모두 지나요.
+3. 시드 data/kr_sdiv_seed.csv: 281줄 · 93종목 · 줄 하나라도 틀리면 파일 전체를 받지 않아요 · 다른 시드 · 고정 표의 사건과 배당락 ~ 상장 사이에 겹치지 않아요 ·
    남겨 둔 18건은 없어요.
 4. 매일 실행: 시드의 줄 · 영수증 · 다음 실행에 그대로 (영수증 칸이 지워지지 않게) · 스위치 · 같은 날 · 사이의 다른 줄 · 다시 보기 거절 · 보유 종목 빼기 목록의
    주식배당 줄 셋이 빠짐 · 목록 파일의 배당락 후보 → DART (014 는 앞 판) → 적어 둔 결정 → 다음 일별 시세의 상장일 → 줄 · 한도 · 시간 · 보관본.
@@ -154,9 +154,9 @@ def both(rc):
 
 
 def test_every_seed_receipt_passes_both_checks():
-    assert len(SEED) == 280 and len({e["t"] for e in SEED}) == 93
+    assert len(SEED) == 281 and len({e["t"] for e in SEED}) == 93
     assert all(both(e["rec"]) for e in SEED)
-    assert sum(1 for e in SEED if not V.simple_ratio(e["rec"][2])) == 177           # 깨끗한 분수가 아닌 배율 (Q2 가 없으면 실패 줄이 거절해요)
+    assert sum(1 for e in SEED if not V.simple_ratio(e["rec"][2])) == 178           # 깨끗한 분수가 아닌 배율 (Q2 가 없으면 실패 줄이 거절해요)
 
 
 @pytest.mark.parametrize("change, ok", [
@@ -229,7 +229,7 @@ def test_seed_refuses_the_whole_file_on_one_bad_line(tmp_path):
         p = tmp_path / "s.csv"
         p.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return str(p)
-    assert len(F.load_kr_sdiv_seed(write(src))) == 280
+    assert len(F.load_kr_sdiv_seed(write(src))) == 281
     bad = [",".join(first[:4] + ["0.06"] + first[5:])]                                # x 가 D 와 맞지 않아요
     for lines in (src[:head + 1] + bad + src[head + 2:], src + [src[head + 1]],          # 틀린 줄 · 같은 사건 두 번
                   src[:head] + ["code,date"] + src[head + 1:], src + [",".join(["000235"] + first[1:])],   # 머리줄 · 우선주
@@ -255,6 +255,31 @@ def test_seed_leaves_out_the_events_it_cannot_confirm_and_any_other_row_in_the_w
     for e in SEED:
         hit = [x for x in other.get(e["t"], []) if e["d"] <= x <= e["rec"][6]["dl"]]
         assert not hit, (e["t"], e["d"], hit)
+
+
+NHN, NHN_D = "060250", "2021-12-29"
+NHN_LINE = "060250,2021-12-29,2021-12-31,2022-04-22,0.12,4144196,36016415,34534967,20211220900417,36750,33000,36016415,40160611"
+
+
+def test_nhn_kcp_2021_stock_dividend_is_in_the_seed_from_its_own_filing():
+    """2026-12-23: NHN KCP 060250 의 2021-12-29 주식배당 (1주당 0.12주) 이 12c 의 시드에 빠져 있었어요 — 12a 의 후보 찾기가 같은 종목의 다른 사건 (2021-11-25
+    무상증자 ×1.5 · 새 주식 상장 2021-12-20) 에서 10일 (KR_HOLD_NEAR_DAYS) 안의 날을 '이미 목록에 있음' 으로 뺐어요. 줄은 다른 시드 줄과 같은 길로 만들었어요:
+    공시 주식배당결정 20211220900417 (DART · 정정 없음 · 2021-10-30 ~ 2022-01-28 의 거래소 수시공시 목록에 이것 하나) — 1주당 0.12 · 배당주식총수 4,144,196 ·
+    발행주식총수 36,016,415 (무상증자 뒤 24,502,769 + 11,513,646) · 자기주식 1,481,448 을 뺀 34,534,967 주 대상 · 배당기준일 2021-12-31 · 다음(Daum) 일별 시세:
+    2021-12-28 종가 36,750 → 2021-12-29 기준가 33,000 · 2022-04-22 에 상장주식수 36,016,415 → 40,160,611 (+4,144,196). 무상증자의 두 날 (2021-11-25 ·
+    2021-12-20) 은 이 주식배당의 배당락 ~ 상장 (2021-12-29 ~ 2022-04-22) 밖이라 곱해지지 않아요. 2.0: 2021-11-25 ~ 12-28 에 산 100주는 112주, 그 뒤에 산 것은 그대로."""
+    with open(F.KR_SDIV_SEED_PATH, encoding="utf-8") as f:
+        assert [ln.rstrip("\n") for ln in f].count(NHN_LINE) == 1
+    e = SEED_BY[(NHN, NHN_D)]
+    assert e["rec"] == [NHN, NHN_D, 1.12, "sdiv", "20211220900417", "seed",
+                        {"rule": "sdiv", "dx": NHN_D, "dr": "2021-12-31", "dl": "2022-04-22", "x": 0.12, "D": 4144196.0, "N": 36016415.0,
+                         "B": 34534967.0, "m": 1.11506409, "tau": 0.041133, "px": 1.113636, "shr": 1.115064, "dD": 1.0}]
+    assert both(e["rec"]) and V.kr_sdiv_day_ok(D_(NHN_D), D_("2021-12-31"))
+    assert e["B"] == e["N"] - 1481448 and abs(e["x"] * e["B"] - e["D"]) <= F.KR_SDIV_RC_TIE and e["N"] == 24502769 + 11513646
+    assert e["sa"] - e["sb"] == e["D"]
+    for d in ("2021-11-25", "2021-12-20"):                                                    # 무상증자 (bonus.held 'tau' · 보유 종목 빼기 bheld) 의 두 날
+        assert not (NHN_D <= d <= e["dl"])
+    assert sorted(k[1] for k in SEED_BY if k[0] == NHN) == ["2016-12-28", "2017-12-27", "2018-12-27", "2020-12-29", NHN_D]
 
 
 # ── 4. 매일 실행 ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -804,7 +829,7 @@ def test_step_takes_sdiv_candidates_out_before_the_split_stage(monkeypatch):
     monkeypatch.setattr(F, "load_kr_hold_odd", lambda **k: [])
     cands = [{"k": "sdiv", "t": SD_T, "d": SD_D, "close": 10500.0, "base": 10000.0}, {"k": "bonus", "t": "000001", "d": "2026-12-01"}]
     F.kr_splits_step({"splits": []}, None, kr_rows(SD_T), None, TODAY, cands, px_date=None, bonus=True)
-    assert seen["cands"] == [cands[1]] and seen["sdiv"]["trig"] == [TRIG] and len(seen["sdiv"]["seed"]) == 280 and seen["sdiv"]["seedErr"] is None
+    assert seen["cands"] == [cands[1]] and seen["sdiv"]["trig"] == [TRIG] and len(seen["sdiv"]["seed"]) == 281 and seen["sdiv"]["seedErr"] is None
     F.kr_splits_step({"splits": []}, None, kr_rows(SD_T), None, TODAY, cands, px_date=None, bonus=False)
     assert seen["cands"] == [] and seen["sdiv"] is None
     src = open(os.path.join(ROOT, "fetch_data.py"), encoding="utf-8").read()
@@ -1044,17 +1069,17 @@ def test_rec_sdiv_is_in_the_approved_record():
 
 @need_node
 def test_every_seed_event_shows_its_filings_x_exactly():
-    """시드 280건 모두: 기록 시트의 줄이 그 공시의 1주당 배당주식수를 시드 파일에 적힌 그대로 보여요 (Jack 답 20 의 줄이 글자 그대로 맞게 · 반올림 없이)."""
+    """시드 281건 모두: 기록 시트의 줄이 그 공시의 1주당 배당주식수를 시드 파일에 적힌 그대로 보여요 (Jack 답 20 의 줄이 글자 그대로 맞게 · 반올림 없이)."""
     with open(F.KR_SDIV_SEED_PATH, encoding="utf-8") as f:
         lines = [ln.rstrip("\n").split(",") for ln in f if ln.strip() and not ln.startswith("#")]
     head, body = lines[0], lines[1:]
     filed = {(ln[head.index("code")], ln[head.index("date")]): ln[head.index("x")] for ln in body}
-    assert len(filed) == len(SEED) == 280
+    assert len(filed) == len(SEED) == 281
     data = {"splitsKr": {"rows": [e["rec"] for e in SEED]}}
     got = node(LINE_OF + """
       out = data.splitsKr.rows.map((x) => [x[0], x[1], lineOf(x[0], x[1], x[2], '2026-12-14')]);
     """, data)
-    assert len(got) == 280
+    assert len(got) == 281
     for t, d, line in got:
         x = filed[(t, d)]
         assert "." in x and not x.endswith("0") and line is not None and f" 전에 갖고 있던 주식은 주식배당으로 1주당 {x}주를 더 받았어요. " in line, (t, d, x, line)
@@ -1098,13 +1123,13 @@ def test_off_rows_published_while_on_stay_counted_after_the_switches_go_off(monk
 
 @need_node
 def test_every_seed_row_published_reads_as_whole_shares():
-    """시드 280건을 파이프라인으로 실어 (스위치를 켠 길) 앱에 주면: 93종목마다 2016-01-04 에 산 100주가 사건마다 floor(가진 주식 × 공시의 x) 만큼 늘어요 (온주만 ·
+    """시드 281건을 파이프라인으로 실어 (스위치를 켠 길) 앱에 주면: 93종목마다 2016-01-04 에 산 100주가 사건마다 floor(가진 주식 × 공시의 x) 만큼 늘어요 (온주만 ·
     분할로 읽는 줄 없음) — 여기의 정확한 분수 계산과 같아요. 줄마다 영수증의 x 그대로."""
     from fractions import Fraction
     rows, info = run(bundle(SEED))
     data = {"splits": rows, "splitsKr": {k: v for k, v in info.items() if not k.startswith("_")}}
     rc = {(x[0], x[1]): x for x in data["splitsKr"]["rows"] if x[3] == "sdiv"}
-    assert len(rows) == len(rc) == 280
+    assert len(rows) == len(rc) == 281
     want = {}
     for t, d, r in sorted(rows, key=lambda x: (x[0], x[1])):
         x = Fraction(str(rc[(t, d)][6]["x"]))
@@ -1119,7 +1144,7 @@ def test_every_seed_row_published_reads_as_whole_shares():
       const st = L.withDataSdivs(L.withDataSplits({ v: 2, decks: codes.map(deckOf) }, sd.splits, '2026-12-14'), sd.sdivs, '2026-12-14');
       out = { nsd: sd.sdivs.length, nsp: sd.splits.length, q: Object.fromEntries(st.decks.map((d) => [d.holdings[0].t, H.heldQty(d).get(d.holdings[0].t)])) };
     """, data)
-    assert got["nsd"] == 280 and got["nsp"] == 0 and len(got["q"]) == len(want) == 93
+    assert got["nsd"] == 281 and got["nsp"] == 0 and len(got["q"]) == len(want) == 93
     assert {t: Fraction(v) for t, v in got["q"].items()} == want
     assert all(float(v).is_integer() for v in got["q"].values())
     assert got["q"][CEL] == 128
@@ -1149,6 +1174,26 @@ def test_pipeline_rows_to_the_app_share_count():
     assert got["before"] == 105 and got["on"] == 100 and got["wonBefore"] == 19150000
     assert abs(got["avgBefore"] - 19150000 / 105) < 1e-6
     assert got["ild"] == 7 and got["ild20"] == 21                                             # 7 × 0.05 = 0.35 → 0 · 20 × 0.05 = 1
+
+
+@need_node
+def test_nhn_kcp_2021_stock_dividend_publishes_and_counts_whole_shares():
+    """NHN KCP 060250 의 다섯 주식배당 (시드) → 줄 다섯 (×1.07 · ×1.1 · ×1.05 · ×1.07 · ×1.12) · 사람에게 미룬 것 없음 → 2.0: 2021-12-01 에 산 100주 → 112주 ·
+    2021-12-28 의 100주 → 112 · 배당락 날 2021-12-29 · 그 뒤에 산 100주 → 100 · 7주 → 7 (0.84주는 현금 · 온주만)."""
+    seed = [e for e in SEED if e["t"] == NHN]
+    rows, info = run(bundle(seed))
+    assert sorted(rows) == [[NHN, "2016-12-28", 1.07], [NHN, "2017-12-27", 1.1], [NHN, "2018-12-27", 1.05], [NHN, "2020-12-29", 1.07], [NHN, NHN_D, 1.12]]
+    assert info["sdiv"]["held"] == [] and {(x[0], x[1]): x for x in info["rows"]}[(NHN, NHN_D)] == SEED_BY[(NHN, NHN_D)]["rec"]
+    data = {"splits": rows, "splitsKr": {k: v for k, v in info.items() if not k.startswith("_")}}
+    got = node("""
+      const sd = L.dataSdivs(data);
+      const deckOf = (date, n) => ({ id: 'd' + date + n, name: 'p', createdAt: '2016-01-04', holdings: [{ t: '060250', nk: 'NHN KCP', target: 1 }],
+        purchases: [{ id: 'p' + date.replace(/-/g, '') + n, t: '060250', date, qty: n, price: 36750, ccy: 'KRW' }], sales: [] });
+      const q = (date, n) => H.heldQty(L.withDataSdivs(L.withDataSplits({ v: 2, decks: [deckOf(date, n)] }, sd.splits, '2026-12-23'), sd.sdivs, '2026-12-23').decks[0]).get('060250');
+      out = { nsd: sd.sdivs.length, nsp: sd.splits.length, dec1: q('2021-12-01', 100), dec28: q('2021-12-28', 100), dec29: q('2021-12-29', 100),
+              may: q('2022-05-02', 100), seven: q('2021-12-01', 7) };
+    """, data)
+    assert got == {"nsd": 5, "nsp": 0, "dec1": 112, "dec28": 112, "dec29": 100, "may": 100, "seven": 7}
 
 
 # ── 7. Jack 2026-12-16 답 F1: 공시와 날짜 · 배율이 모두 맞아야 · 실행마다 그 수 ─────────────────────────────────────────────────────
@@ -1185,9 +1230,9 @@ D_ = dt.date.fromisoformat
 
 
 def test_f1_every_seed_row_is_the_exact_exdate_of_its_filing_on_the_krx_calendar():
-    """시드 280줄 (2016 ~ 2026) 모두: 줄의 날짜 = 배당기준일 (휴장이면 그 앞 마지막 거래일) 의 앞 거래일 — 한국거래소의 실제 거래일로 (위 표 · 2026 은 휴장일 표).
-    관문의 규칙 (kr_sdiv_day_ok) 도 그 거래일을 다 알 때 280줄 모두 받고, 한 거래일 앞이나 뒤의 날은 모두 거절해요. 관문의 달력 (data/krx_closed_past.csv +
-    휴장일 표 · kr_sdiv_cal) 은 2016 ~ 2026 이 위 표와 같고 2016-01-01 ~ 휴장일 표의 마지막 날을 덮어요 — 그 달력으로도 280줄 모두 받고 앞 · 뒤 거래일은 거절해요."""
+    """시드 281줄 (2016 ~ 2026) 모두: 줄의 날짜 = 배당기준일 (휴장이면 그 앞 마지막 거래일) 의 앞 거래일 — 한국거래소의 실제 거래일로 (위 표 · 2026 은 휴장일 표).
+    관문의 규칙 (kr_sdiv_day_ok) 도 그 거래일을 다 알 때 281줄 모두 받고, 한 거래일 앞이나 뒤의 날은 모두 거절해요. 관문의 달력 (data/krx_closed_past.csv +
+    휴장일 표 · kr_sdiv_cal) 은 2016 ~ 2026 이 위 표와 같고 2016-01-01 ~ 휴장일 표의 마지막 날을 덮어요 — 그 달력으로도 281줄 모두 받고 앞 · 뒤 거래일은 거절해요."""
     closed = krx_closed()
     assert len(closed) == 157 + 17 and all(len(v.split()) >= 13 for v in KRX_CLOSED.values())
     gate_cal = V.kr_sdiv_cal()
@@ -1217,7 +1262,7 @@ def test_f1_every_seed_row_is_the_exact_exdate_of_its_filing_on_the_krx_calendar
             bad.append((e["t"], e["d"], "off by one"))
         if V.kr_sdiv_day_ok(step(dx, -1), dr) or V.kr_sdiv_day_ok(step(dx, 1), dr) or V.kr_sdiv_day_check(dx, dr) is not True:
             bad.append((e["t"], e["d"], "gate calendar"))
-    assert len(SEED) == 280 and not bad, bad[:10]
+    assert len(SEED) == 281 and not bad, bad[:10]
 
 
 @pytest.mark.parametrize("dx, dr, ok", [
@@ -1244,7 +1289,7 @@ def test_f1_the_exdate_rule_on_the_holiday_table(dx, dr, ok):
 
 def test_f1_a_date_the_calendar_cannot_tell_is_refused_by_the_gate(monkeypatch, capsys):
     """#263 리뷰 S1: 달력 (2016-01-01 ~ 휴장일 표의 마지막 날) 이 말할 수 없는 날 (달력 앞 · 뒤를 알아야 함 · 달력을 읽지 못함) 은 None — 관문은 받지 않아요
-    (예전: 표 밖은 주말 규칙만으로 2주 가까이 어긋난 날도 받았어요). 달력을 읽지 못하면 시드 280줄도 받지 않고, 관문은 그 까닭을 크게 남기고, 파이프라인은 시드를
+    (예전: 표 밖은 주말 규칙만으로 2주 가까이 어긋난 날도 받았어요). 달력을 읽지 못하면 시드 281줄도 받지 않고, 관문은 그 까닭을 크게 남기고, 파이프라인은 시드를
     싣지 않아요 (수와 까닭을 크게)."""
     for dx, dr in (("2027-12-30", "2028-01-03"), ("2028-03-08", "2028-03-20"), ("2015-12-28", "2015-12-30")):
         assert V.kr_sdiv_day_check(D_(dx), D_(dr)) is None and V.kr_sdiv_day_ok(D_(dx), D_(dr)) is False, (dx, dr)
@@ -1264,7 +1309,7 @@ def test_f1_a_date_the_calendar_cannot_tell_is_refused_by_the_gate(monkeypatch, 
         assert V.kr_sdiv_day_ok(D_("2026-03-26"), D_("2026-03-27")) is False
     assert "표가 깨졌어요" not in V.kr_sdiv_cal_err() and "이어지지 않아요" in V.kr_sdiv_cal_err()
     assert not any(both(e["rec"]) for e in SEED)                                            # 시드도 받지 않아요 (파이프라인 · 관문 같은 답)
-    with pytest.raises(RuntimeError, match="주식배당 날짜 달력을 읽지 못해 시드 280줄을 싣지 않아요"):
+    with pytest.raises(RuntimeError, match="주식배당 날짜 달력을 읽지 못해 시드 281줄을 싣지 않아요"):
         F.load_kr_sdiv_seed()
     t = kr_code()
     capsys.readouterr()
@@ -1275,7 +1320,7 @@ def test_f1_a_date_the_calendar_cannot_tell_is_refused_by_the_gate(monkeypatch, 
     monkeypatch.setattr(V, "load_krx_past", real)                                          # 다시 읽으면 달력대로
     monkeypatch.setattr(V, "_KR_SDIV_CAL", {})
     assert V.kr_sdiv_cal_err() is None and V.kr_sdiv_day_ok(D_("2026-03-26"), D_("2026-03-27")) is True
-    assert all(both(e["rec"]) for e in SEED) and len(F.load_kr_sdiv_seed()) == 280
+    assert all(both(e["rec"]) for e in SEED) and len(F.load_kr_sdiv_seed()) == 281
 
 
 def test_f1_the_pipeline_holds_a_decision_the_calendar_cannot_tell_and_retries_a_date_refusal(_quiet, monkeypatch):
@@ -1392,14 +1437,14 @@ def test_f1_the_gate_logs_the_count_every_run(capsys):
 
 
 def test_f1_the_pipeline_logs_the_same_count_every_run(monkeypatch):
-    """파이프라인 (main 이 쓰기 앞에 한 번 · kr_sdiv_explained_line): 시드 280줄을 처음 싣는 날 280건 (깨끗한 분수가 아닌 배율 177 · 오늘 새 줄 280) · 다음 날 280 · 177 · 0
+    """파이프라인 (main 이 쓰기 앞에 한 번 · kr_sdiv_explained_line): 시드 281줄을 처음 싣는 날 281건 (깨끗한 분수가 아닌 배율 178 · 오늘 새 줄 281) · 다음 날 281 · 178 · 0
     · 주식배당이 없으면 0건 · 세다 멈추면 크게."""
     rows, info = run(bundle(SEED))
     line = F.kr_sdiv_explained_line({"splits": rows, "splitsKr": info}, None)
-    assert line == LOG_HEAD + "280건 — 깨끗한 분수가 아닌 배율 177건 · 오늘 처음 싣는 줄 280건 (공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)", line
+    assert line == LOG_HEAD + "281건 — 깨끗한 분수가 아닌 배율 178건 · 오늘 처음 싣는 줄 281건 (공시와 날짜 · 배율이 모두 맞는 주식배당 영수증 · Jack 2026-12-16 F1)", line
     prev = next_prev(rows, info)
     rows2, info2 = run(bundle(SEED), prev=prev)
-    assert F.kr_sdiv_explained_line({"splits": rows2, "splitsKr": info2}, prev).startswith(LOG_HEAD + "280건 — 깨끗한 분수가 아닌 배율 177건 · 오늘 처음 싣는 줄 0건 ")
+    assert F.kr_sdiv_explained_line({"splits": rows2, "splitsKr": info2}, prev).startswith(LOG_HEAD + "281건 — 깨끗한 분수가 아닌 배율 178건 · 오늘 처음 싣는 줄 0건 ")
     assert F.kr_sdiv_explained_line({"splits": [], "splitsKr": {"rows": [], "new": []}}).startswith(LOG_HEAD + "0건 — 깨끗한 분수가 아닌 배율 0건 · 오늘 처음 싣는 줄 0건 ")
     assert F.kr_sdiv_explained_line(None).startswith(LOG_HEAD + "0건 ")
     hurt = copy.deepcopy(info)
@@ -1407,7 +1452,7 @@ def test_f1_the_pipeline_logs_the_same_count_every_run(monkeypatch):
         if x[3] == "sdiv" and (x[0], x[1]) == (CEL, CEL_D):
             x[6]["dr"] = "2024-12-31"                                                        # 기준일 12-31 (휴장) 의 배당락은 12-27 — 달력으로도 맞아요
             x[6]["dx"] = "2024-12-26"                                                        # 영수증의 배당락이 줄과 달라요 → 그 줄은 빠져요
-    assert F.kr_sdiv_explained_line({"splits": rows, "splitsKr": hurt}, None).startswith(LOG_HEAD + "279건 ")
+    assert F.kr_sdiv_explained_line({"splits": rows, "splitsKr": hurt}, None).startswith(LOG_HEAD + "280건 ")
     monkeypatch.setattr(F, "_gate_kr_sdiv_exact", lambda *a: 1 / 0)
     bad = F.kr_sdiv_explained_line({"splits": rows, "splitsKr": info}, None)
     assert bad.startswith("  !! 주식배당으로 설명된 비율 변경: 세지 못했어요 (ZeroDivisionError") and "관문의 '주식 분할 목록 (splits)' 줄이 다시 세요" in bad

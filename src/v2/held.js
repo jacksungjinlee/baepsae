@@ -6,12 +6,12 @@
 // every dated record; a dated one (금액으로 넣기: the close it was valued at) counts from its date. On the same date
 // purchases come before sales. Quantities are compared in whole units of 1/10,000 share (Korea is whole shares anyway),
 // never as floating sums, so a valid full sale of 0.1 + 0.2 shares is never refused. After a split whose ratio does not give
-// whole units, every screen, the ledger (lots.js) and the store's check count them one way (count() below, Track 2 audit 1.1).
+// whole units, every screen, the ledger (lots.js) and the store's check count them one way (count() below: sdiv.js countUnits, Track 2 audit 1.1).
 // The daily check (rules.js heldQty), the portfolio values (pf.js, track.js) and the store's own check that no sale takes
 // a holding below 0 (store.js) all read this module; the account server (v19.4) is meant to reuse it.
 
 import { sdivList, sdivAdds, isSdivSplit, SAME_DAYS as SDIV_SAME_DAYS, VIEW_SPLITS, VIEW_SDIVS, bonusSplits, wholeList, setBonusKeep, BONUS_ALL,
-  BONUS_KEEP } from "./sdiv.js";
+  BONUS_KEEP, countUnits } from "./sdiv.js";
 
 export const UNIT = 10000;                                     // 1 unit = 1/10,000 share
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
@@ -287,63 +287,9 @@ export const splitDateOf = (r, recs) => (r && typeof r.date === "string" && r.da
 const scaled = (u, f) => (u == null ? null : f === 1 ? u : (okU(Math.round(u * f)) ? u * f : null));
 
 // ---------------- counting a split's odd units (Track 2 audit 1.1) ----------------
-// A record dated before a split is read x f. When that gives whole units (no split, a 4:1, a 1:10 of whole shares), the
-// record counts exactly that. When it does not (DD's 1:3, UL's 8:9, HON's 1:2 on a 0.0001-share sale, a 금액으로 넣기 row:
-// one old DD share is 3,333.33… units), the units have to be rounded, and two counts are possible:
-//   each     every record rounded on its own (the only count before 2026-11-24, what main showed): 1 + 1 old DD shares are
-//            3,333 + 3,333, so a sale of the 2 old shares (6,667) went below 0 and was refused;
-//   running  the running total of the exact units, rounded after each record (a record counts for the change it makes):
-//            3,333 + 3,334, and that sale leaves exactly 0.
-// The two are the same whenever every record gives whole units, so records without such a split count exactly as before.
-// One count is used for all of a stock's records (every screen, the ledger and the store's check, so the share count,
-// 평균 단가 and gains always agree), position by position (review round 1): a position closes at a sale that takes either
-// count to exactly 0 while that count never went below 0 in it (the count that closed it is used for it; each-record when
-// both do). Everything held was sold, so the next record starts a new position from 0 (no 0.0001주 carried into a later
-// purchase). The open position uses each-record while it stays at or above 0 (what main showed), else the running count.
-// When that reading goes below 0, the running count over the whole history (no restart) is used if it stays at or above 0
-// (#184 round 2: 4 old DD shares sold as 3.9998 and 0.0002, exactly 0, where each-record closes early and leaves 2/3 of a
-// unit for the second sale), else main's own count (each-record over the whole history), so records saved and checked by
-// main read back exactly as main read them. The store refuses only records that go below 0 by all three.
-// Korean stocks (every record in won, review #186 round 2): the open position uses the running count while it stays at or above 0, so
-// the share count shown is the exact holding rounded once (three lots of 1 share through a 1:3 주식병합 are 1주, not 0.9999주) and is a
-// quantity 팔았어요 and the store accept (a Korean sale is whole shares unless a split left a part: fracHeld counts the exact units too).
-// main had no Korean split, so every Korean record there gives whole units and both counts are the same.
-function count(list) {
-  const kr = list.length > 0 && list.every((e) => e.r && e.r.ccy === "KRW");
-  const main = list.map((e) => Math.round(e.x) || 0);        // || 0: never -0
-  let m = 0, mainOk = true;
-  for (const k of main) { m += k; if (m < 0) mainOk = false; }
-  const out = new Array(list.length);
-  let start = 0, x = 0, run = 0, each = 0, runOk = true, eachOk = true;
-  const ru = [], eu = [];
-  const take = (end, useEach) => { for (let i = start; i < end; i++) out[i] = useEach ? eu[i - start] : ru[i - start]; };
-  for (let i = 0; i < list.length; i++) {
-    x += list[i].x;
-    const n = Math.round(x) || 0;
-    ru.push(n - run);
-    run = n;
-    if (run < 0) runOk = false;
-    eu.push(main[i]);
-    each += main[i];
-    if (each < 0) eachOk = false;
-    if (list[i].kind === 2 && ((eachOk && each === 0) || (runOk && run === 0))) {
-      take(i + 1, eachOk && each === 0);                       // a position closed: everything held was sold
-      start = i + 1;
-      x = 0; run = 0; each = 0; runOk = true; eachOk = true; ru.length = 0; eu.length = 0;
-    }
-  }
-  let ok = true;
-  if (start < list.length) { take(list.length, kr ? eachOk && !runOk : eachOk); if (!eachOk && !runOk) ok = false; }
-  let use = out;
-  if (!ok) {
-    // the running count over the whole history, then main's
-    const whole = [];
-    let wx = 0, wr = 0, wholeOk = true;
-    for (const e of list) { wx += e.x; const n = Math.round(wx) || 0; whole.push(n - wr); wr = n; if (wr < 0) wholeOk = false; }
-    use = wholeOk ? whole : mainOk ? main : out;
-  }
-  list.forEach((e, i) => { e.u = use[i]; });
-}
+// The rounding itself is sdiv.js countUnits (moved there unchanged in #282, so that a 주식배당's or 무상증자's S finds the positions it sold out);
+// its comment says how a split's odd units count.
+const count = countUnits;
 
 // The events of one record set ({ imported, purchases, sales }: a portfolio or one history entry), oldest first:
 // undated imported rows first, then by date; on one date imported, then purchases, then sales.
