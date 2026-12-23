@@ -6,8 +6,8 @@
 없음 · 더한 시험만):
 - 12-24 의 모양: 야후가 P 를 비움 · 직전 발행본이 P 를 발행 → 모든 종목 d1 = D ÷ 직전 발행본의 P 종가 − 1 (하루 변화) · usSrc.d1Prev · 지수 이력이
   P 줄을 지켜요 (앱의 S&P 500 하루 변화도 하루 치)
-- 맞춰 보기 다름 (가격 · 배당락 · 분할) · 직전 발행본이 없거나 다른 날 · 그 종목이 없음 → 그 종목은 예전 그대로 (야후의 그 전 봉 대비 · 여러 날
-  변화 · 행이 예전 코드와 칸 하나까지 같아요) · 이름과 까닭을 usSrc.d1Prev.old · 로그 · 관문 경고에 (그날 빼는 것은 Jack 의 결정을 기다려요)
+- 맞춰 보기 다름 (가격 · 배당락 · 분할) · 직전 발행본이 없거나 다른 날 · 그 종목이 없음 → 그 종목은 그날 빠져요 (이틀 치 변화를 내지 않아요 ·
+  이름과 까닭은 usSrc.d1Prev.drop · 로그 · 관문 경고에 · claude/us-d1-gap-leftout, Jack 의 결정)
 - 같은 기준일 다시 돈 실행 · 휴장일 사이 (추수감사절) · 표가 덮지 않는 날 · 보통 날 (파일이 칸 하나까지 같아요)
 - 관문 줄은 경고만 (실패 없음 · 보통 날 통과)
 """
@@ -183,10 +183,10 @@ def test_the_12_24_shape_gives_every_stock_its_one_day_change_from_the_previous_
         assert got[t]["d1"] == want, t                                             # D ÷ 직전 발행본의 P 종가 − 1
         assert abs(got[t]["d1"] - one_day(series, t)) <= 0.011, t                  # = 진짜 하루 변화 (반올림 안)
     rec = meta["usSrc"]["d1Prev"]
-    assert rec == {"v": 1, "P": "2026-12-22", "d": "2026-12-23", "from": PUB, "pd": "2026-12-22", "n": 20, "a": 20, "b": 0, "c": 0, "old": []}
+    assert rec == {"v": 1, "P": "2026-12-22", "d": "2026-12-23", "from": PUB, "pd": "2026-12-22", "n": 20, "a": 20, "b": 0, "c": 0, "drop": []}
     ln = line_of(lines)
-    assert ln == ("  !! 미국 d1: 그 전 거래일(2026-12-22) 야후 종가 빈 칸 20 → 직전 발행본 종가로 계산 20 · 확인하지 못해 예전 방식(여러 날 변화) "
-                  f"그대로 0: 맞춰 보기 다름 0 · 직전 발행본에 쓸 값이 없음 0 — 직전 발행본 {PUB} (미국 기준일 2026-12-22) · 까닭 없음 · usSrc.d1Prev"), lines
+    assert ln == ("  !! 미국 d1: 그 전 거래일(2026-12-22) 야후 종가 빈 칸 20 → 직전 발행본 종가로 계산 20 · 확인하지 못해 오늘 뺌 0: 맞춰 보기 "
+                  f"다름 0 · 직전 발행본에 쓸 값이 없음 0 — 직전 발행본 {PUB} (미국 기준일 2026-12-22) · 까닭 없음 · usSrc.d1Prev"), lines
     # 지수 이력: 직전 발행본의 P 줄을 지켜요 → 앱의 S&P 500 하루 변화 (마지막 두 줄) 가 하루 치
     ih = F.idx_hist(meta["_index"])
     p_row = pmacro["idxHist"]["SP500"]["rows"][-1]
@@ -220,8 +220,8 @@ def test_only_the_stocks_yahoo_blanked_are_touched(tmp_path, monkeypatch):
     assert "idxGap" not in meta["usSrc"]                                           # ^GSPC 는 P 가 있어요
 
 
-# ── 맞춰 보기 다름 → 예전 그대로 (이름을 크게) ───────────────────────
-def test_a_cross_check_mismatch_keeps_the_old_d1_and_names_the_stock(tmp_path, monkeypatch):
+# ── 맞춰 보기 다름 → 그날 빠져요 ─────────────────────────────
+def test_a_cross_check_mismatch_leaves_the_stock_out_for_the_day(tmp_path, monkeypatch):
     syms, series = world()
     prev, pmacro = prev_pair(series, syms)
     pb = {s["t"]: s for s in prev["stocks"]}
@@ -229,14 +229,12 @@ def test_a_cross_check_mismatch_keeps_the_old_d1_and_names_the_stock(tmp_path, m
     pb["S05"]["d1"] = round(pb["S05"]["d1"] + 0.3, 2)                             # 직전 발행본이 다른 날과 견줌
     out, meta, lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms))
     got = by_t(out)
-    assert sorted(got) == sorted(syms)                                             # 아무것도 빠지지 않아요
-    kept_old(got, old_rows(tmp_path, monkeypatch, series, syms, prev, blank=all_blank(syms)), ["S03", "S05"])
-    assert got["S03"]["d1"] == old_d1(series, "S03", Q) and got["S05"]["d1"] == old_d1(series, "S05", Q)   # 12-23 ÷ 12-21 (예전 그대로)
+    assert sorted(got) == sorted(set(syms) - {"S03", "S05"})                      # 그날 빠져요 (이틀 치 변화를 하루로 내지 않아요)
     rec = meta["usSrc"]["d1Prev"]
     assert {k: rec[k] for k in ("n", "a", "b", "c")} == {"n": 20, "a": 18, "b": 2, "c": 0}
-    assert rec["old"] == [["S03", "chk", "diff"], ["S05", "chk", "diff"]]
+    assert rec["drop"] == [["S03", "chk", "diff"], ["S05", "chk", "diff"]]
     ln = line_of(lines)
-    assert "확인하지 못해 예전 방식(여러 날 변화) 그대로 2: 맞춰 보기 다름 2 (S03(diff), S05(diff)) · 직전 발행본에 쓸 값이 없음 0 —" in ln, ln
+    assert "확인하지 못해 오늘 뺌 2: 맞춰 보기 다름 2 (S03(diff), S05(diff)) · 직전 발행본에 쓸 값이 없음 0 —" in ln, ln
     assert "까닭 diff 맞춰 보기 다름 (직전 발행본과 야후의 기준이 다름) 2 · usSrc.d1Prev" in ln, ln
 
 
@@ -252,8 +250,8 @@ def test_an_ex_dividend_day_on_d_is_caught_by_the_action_column_or_the_price(tmp
     out, meta, _lines = run_us(tmp_path, monkeypatch, adj, syms, prev, pmacro, HOL, blank=all_blank(syms),
                                divs={"S04": {D: 0.5}})                            # S04 만 배당 칸에 그날 배당이 있어요
     got = by_t(out)
-    kept_old(got, old_rows(tmp_path, monkeypatch, adj, syms, prev, blank=all_blank(syms), divs={"S04": {D: 0.5}}), ["S04", "S06"])
-    assert meta["usSrc"]["d1Prev"]["old"] == [["S04", "chk", "act"], ["S06", "chk", "diff"]] and len(got) == 20
+    assert "S04" not in got and "S06" not in got and len(got) == 18
+    assert meta["usSrc"]["d1Prev"]["drop"] == [["S04", "chk", "act"], ["S06", "chk", "diff"]]
 
 
 def test_the_event_window_runs_from_q_to_the_end_of_the_download_and_a_blank_cell_is_no_event():
@@ -268,21 +266,18 @@ def test_the_event_window_runs_from_q_to_the_end_of_the_download_and_a_blank_cel
     assert F.us_acts_between(data, "S01", Q, None) and F.us_acts_between(data, "S01", Q, D)
 
 
-def test_yahoo_blank_on_the_day_before_too_keeps_the_old_d1(tmp_path, monkeypatch):
+def test_yahoo_blank_on_the_day_before_too_leaves_that_stock_out(tmp_path, monkeypatch):
     syms, series = world()
     prev, pmacro = prev_pair(series, syms)
     blank = all_blank(syms)
     blank["S01"] = [Q, P]                                                         # 그 앞 거래일 종가도 없어 맞춰 볼 수 없어요
     out, meta, _lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=blank)
-    got = by_t(out)
-    kept_old(got, old_rows(tmp_path, monkeypatch, series, syms, prev, blank=blank), ["S01"])
-    assert got["S01"]["d1"] == old_d1(series, "S01", dt.date(2026, 12, 18))       # 12-23 ÷ 12-18 (사흘 치 · 예전 그대로)
-    assert meta["usSrc"]["d1Prev"]["old"] == [["S01", "chk", "noQ"]]
+    assert "S01" not in by_t(out) and len(out) == 19 and meta["usSrc"]["d1Prev"]["drop"] == [["S01", "chk", "noQ"]]
 
 
-# ── 직전 발행본이 없거나 다른 날 · 그 종목이 없음 → 예전 그대로 (이름을 크게) ─────────
+# ── 직전 발행본이 없거나 다른 날 · 그 종목이 없음 → 그날 빠져요 ─────────────
 @pytest.mark.parametrize("which", ["none", "older", "newer_no_record"])
-def test_no_usable_previous_publish_keeps_the_old_d1_of_the_blanked_stocks(tmp_path, monkeypatch, which):
+def test_no_usable_previous_publish_leaves_the_blanked_stocks_out(tmp_path, monkeypatch, which):
     syms, series = world()
     if which == "none":
         prev, pmacro = None, None
@@ -293,16 +288,15 @@ def test_no_usable_previous_publish_keeps_the_old_d1_of_the_blanked_stocks(tmp_p
     blank = {t: [P] for t in ("S02", "S09", "S11")}
     out, meta, lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=blank)
     got = by_t(out)
-    assert sorted(got) == sorted(syms)
-    kept_old(got, old_rows(tmp_path, monkeypatch, series, syms, prev, blank=blank), syms)   # 모든 행이 예전 코드와 같아요
-    assert all(got[t]["d1"] == (old_d1(series, t, Q) if t in blank else one_day(series, t)) for t in got)
+    assert sorted(got) == sorted(set(syms) - set(blank))
+    kept_old(got, old_rows(tmp_path, monkeypatch, series, syms, prev, blank=blank), sorted(got))   # 나머지는 예전 그대로
     rec = meta["usSrc"]["d1Prev"]
     assert {k: rec[k] for k in ("n", "a", "b", "c")} == {"n": 3, "a": 0, "b": 0, "c": 3}
-    assert rec["old"] == [["S02", "none", "prev"], ["S09", "none", "prev"], ["S11", "none", "prev"]]
-    assert "그대로 3: 맞춰 보기 다름 0 · 직전 발행본에 쓸 값이 없음 3 (S02(prev), S09(prev), S11(prev)) —" in line_of(lines)
+    assert rec["drop"] == [["S02", "none", "prev"], ["S09", "none", "prev"], ["S11", "none", "prev"]]
+    assert "오늘 뺌 3: 맞춰 보기 다름 0 · 직전 발행본에 쓸 값이 없음 3 (S02(prev), S09(prev), S11(prev)) —" in line_of(lines)
 
 
-def test_a_stock_the_previous_publish_cannot_vouch_for_keeps_the_old_d1(tmp_path, monkeypatch):
+def test_a_stock_the_previous_publish_cannot_vouch_for_is_left_out(tmp_path, monkeypatch):
     syms, series = world()
     prev, pmacro = prev_pair(series, syms)
     prev["stocks"] = [s for s in prev["stocks"] if s["t"] != "S04"]               # 새로 들어온 종목 (12-24 의 LNG)
@@ -312,9 +306,9 @@ def test_a_stock_the_previous_publish_cannot_vouch_for_keeps_the_old_d1(tmp_path
     pb["S08"].pop("d1")                                                            # d1 이 없어 맞춰 볼 수 없음
     pb["S10"]["price"] = 0
     out, meta, _lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms))
-    kept_old(by_t(out), old_rows(tmp_path, monkeypatch, series, syms, prev, blank=all_blank(syms)), ["S04", "S06", "S07", "S08", "S10"])
-    assert meta["usSrc"]["d1Prev"]["old"] == [["S04", "none", "abs"], ["S06", "none", "pxd"], ["S07", "none", "pxc"],
-                                              ["S08", "none", "d1"], ["S10", "none", "px"]]
+    assert not ({"S04", "S06", "S07", "S08", "S10"} & set(by_t(out))) and len(out) == 15
+    assert meta["usSrc"]["d1Prev"]["drop"] == [["S04", "none", "abs"], ["S06", "none", "pxd"], ["S07", "none", "pxc"],
+                                               ["S08", "none", "d1"], ["S10", "none", "px"]]
     assert meta["usSrc"]["d1Prev"]["a"] == 15
 
 
@@ -333,25 +327,25 @@ def test_a_rerun_on_the_same_us_day_keeps_the_d1_the_first_run_published(tmp_pat
     assert rec["same"] is True and {k: rec[k] for k in ("n", "a", "b", "c")} == {"n": 20, "a": 20, "b": 0, "c": 0}
     assert "같은 기준일 직전 발행본의 d1 그대로 20" in line_of(lines2)
     assert "2026-12-22" in [r[0] for r in F.idx_hist(meta2["_index"])["rows"]]    # 지수 이력의 P 줄도 이어져요
-    # 그 기록이 다른 P 를 말하거나 old 목록이 b + c 개가 아니면 쓰지 않아요 (그 종목들은 예전 그대로)
+    # 그 기록이 다른 P 를 말하거나 drop 목록이 b + c 개가 아니면 쓰지 않아요 (그 종목들은 그날 빠져요)
     blank3 = {t: [P] for t in ("S01", "S02")}
-    for bad in ({"P": "2026-12-18"}, {"b": 1}, {"old": None}):
+    for bad in ({"P": "2026-12-18"}, {"b": 1}, {"drop": None}):
         prev3 = copy.deepcopy(prev2)
         prev3["usSrc"]["d1Prev"].update(bad)
         out3, meta3, _l3 = run_us(tmp_path, monkeypatch, series, syms, prev3, pmacro2, HOL, blank=blank3, tag="c")
-        assert sorted(by_t(out3)) == sorted(syms) and all(by_t(out3)[t]["d1"] == old_d1(series, t, Q) for t in blank3), bad
-        assert meta3["usSrc"]["d1Prev"]["old"] == [["S01", "none", "prev"], ["S02", "none", "prev"]] and "same" not in meta3["usSrc"]["d1Prev"]
+        assert sorted(by_t(out3)) == sorted(set(syms) - set(blank3)), bad
+        assert meta3["usSrc"]["d1Prev"]["drop"] == [["S01", "none", "prev"], ["S02", "none", "prev"]] and "same" not in meta3["usSrc"]["d1Prev"]
 
 
-def test_a_rerun_does_not_pass_off_a_kept_old_d1_as_checked(tmp_path, monkeypatch):
-    """첫 실행이 확인하지 못해 예전 d1 (여러 날 변화) 로 둔 종목은, 같은 기준일 다시 돈 실행이 '직전 발행본의 d1 그대로' 로 세지 않아요 (old)."""
+def test_a_rerun_leaves_out_again_what_the_first_run_left_out(tmp_path, monkeypatch):
+    """첫 실행이 확인하지 못해 뺀 종목은 직전 발행본에 없어요 — 같은 기준일 다시 돈 실행도 그날 빼요 (abs)."""
     syms, series = world()
     prev, pmacro = prev_pair(series, syms)
     pb = {s["t"]: s for s in prev["stocks"]}
     pb["S03"]["price"] = round(pb["S03"]["price"] * 1.01, 2)
     prev["stocks"] = [s for s in prev["stocks"] if s["t"] != "S04"]
     out1, meta1, _l1 = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms), tag="a")
-    assert meta1["usSrc"]["d1Prev"]["old"] == [["S03", "chk", "diff"], ["S04", "none", "abs"]]
+    assert meta1["usSrc"]["d1Prev"]["drop"] == [["S03", "chk", "diff"], ["S04", "none", "abs"]]
     pub2 = "2026-12-24T06:40:58+09:00"
     prev2 = {"pxDate": D.isoformat(), "usPxDate": D.isoformat(), "publishedAt": pub2, "stocks": copy.deepcopy(out1),
              "usSrc": copy.deepcopy(meta1["usSrc"])}
@@ -360,33 +354,34 @@ def test_a_rerun_does_not_pass_off_a_kept_old_d1_as_checked(tmp_path, monkeypatc
     assert [(r["t"], r["d1"]) for r in out2] == [(r["t"], r["d1"]) for r in out1]
     rec = meta2["usSrc"]["d1Prev"]
     assert rec["same"] is True and {k: rec[k] for k in ("n", "a", "b", "c")} == {"n": 20, "a": 18, "b": 0, "c": 2}
-    assert rec["old"] == [["S03", "none", "old"], ["S04", "none", "old"]]
-    assert "(S03(old), S04(old))" in line_of(lines2)
+    assert rec["drop"] == [["S03", "none", "abs"], ["S04", "none", "abs"]] and len(out2) == 18
+    assert "(S03(abs), S04(abs))" in line_of(lines2)
 
 
-def test_the_live_12_24_shape_publishes_exactly_what_main_would(tmp_path, monkeypatch):
-    """12-24 오늘의 모양: 직전 발행본이 이미 기준일 D (예전 코드 · 기록 없음) 인데 야후가 P 를 비움 — 확인할 수 없어 모든 종목이 예전 그대로예요.
-    빠지는 종목이 없어 관문의 미국 종목 수 줄이 볼 것이 달라지지 않아요 (발행을 멈추지 않아요)."""
+def test_the_live_12_24_shape_leaves_every_blanked_stock_out(tmp_path, monkeypatch):
+    """12-24 오늘의 모양: 직전 발행본이 이미 기준일 D (예전 코드 · 기록 없음) 인데 야후가 P 를 비움 — 확인할 수 없어 모든 종목이 빠져요.
+    이 갈래에서는 관문의 미국 종목 수 줄이 발행을 멈춰요 (Jack 의 결정)."""
     syms, series = world()
     prev, _pm = prev_pair(series, syms, upto=D, before=P)
     pmacro = {"publishedAt": PUB, "idxHist": {"SP500": F.idx_hist(F.cut_at(series["_spx"], D).drop(pd.Timestamp(P)))}}   # 그 발행본도 P 줄이 없어요
     out, meta, lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms), tag="a")
     old = run_us(tmp_path, monkeypatch, series, syms, prev, None, None, blank=all_blank(syms), tag="b")
-    assert out == old[0]                                                           # 행이 칸 하나까지 예전 코드와 같아요
-    assert meta["usSrc"]["d1Prev"]["c"] == 20 and all(x[1:] == ["none", "prev"] for x in meta["usSrc"]["d1Prev"]["old"])
+    assert out == [] and len(old[0]) == 20                                         # 예전 코드는 20곳을 여러 날 변화로 실었어요
+    assert meta["usSrc"]["d1Prev"]["c"] == 20 and all(x[1:] == ["none", "prev"] for x in meta["usSrc"]["d1Prev"]["drop"])
     assert "idxGap" not in meta["usSrc"] and meta["_index"].equals(old[1]["_index"])   # 그 발행본에도 없는 날은 만들지 않아요
     assert "직전 발행본에 쓸 값이 없음 20 (S00(prev), S01(prev)" in line_of(lines)
 
 
 def test_a_rerun_chain_through_the_carry_step_keeps_the_unconfirmed_mark(tmp_path, monkeypatch):
-    """리뷰 S1 (#292): 1회 S03 확인하지 못함 (old) → 2회 (같은 기준일) 야후가 S03 의 기준일 봉도 비워 마지막 확인 종가 단계가 1회의 행을 그대로
-    실음 (usSrc.own.same) → 그래도 old 에 남아요 → 3회 (기준일 봉이 돌아옴 · P 는 아직 빈 칸) 도 S03 을 확인한 것으로 세지 않아요."""
+    """리뷰 S1 (#292) · 뺀 종목 쪽: 1회 S03 확인하지 못해 뺌 → 2회 (같은 기준일) 야후가 S03 의 기준일 봉도 비움: 1회가 뺐으니 마지막 확인 종가
+    단계가 실을 행이 없어요 (usSrc.own.same 에 없음) — 지난 발행본에 없고 기준일 종가도 없는 새 종목처럼 기다려요 (usSrc.newWait) → 3회 (기준일 봉이
+    돌아옴 · P 는 아직 빈 칸) 직전 발행본에 없어 확인하지 못해 다시 빼요 (abs). 어느 실행도 S03 의 여러 날 변화를 하루 변화로 내지 않아요."""
     syms, series = world()
     prev, pmacro = prev_pair(series, syms)
     pb = {s["t"]: s for s in prev["stocks"]}
     pb["S03"]["price"] = round(pb["S03"]["price"] * 1.01, 2)
     out1, meta1, _l1 = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms), tag="a")
-    assert meta1["usSrc"]["d1Prev"]["old"] == [["S03", "chk", "diff"]] and by_t(out1)["S03"]["d1"] == old_d1(series, "S03", Q)
+    assert meta1["usSrc"]["d1Prev"]["drop"] == [["S03", "chk", "diff"]] and "S03" not in by_t(out1)
 
     def again(out, meta, pub):
         return ({"pxDate": D.isoformat(), "usPxDate": D.isoformat(), "publishedAt": pub, "stocks": copy.deepcopy(out),
@@ -394,16 +389,15 @@ def test_a_rerun_chain_through_the_carry_step_keeps_the_unconfirmed_mark(tmp_pat
     prev2, pmacro2 = again(out1, meta1, "2026-12-24T09:00:00+09:00")
     blank2 = all_blank(syms)
     blank2["S03"] = [P, D]
-    out2, meta2, lines2 = run_us(tmp_path, monkeypatch, series, syms, prev2, pmacro2, HOL, blank=blank2, tag="b")
-    assert "S03" in meta2["usSrc"]["own"]["same"] and by_t(out2)["S03"]["d1"] == by_t(out1)["S03"]["d1"]   # 1회의 행 그대로
+    out2, meta2, _l2 = run_us(tmp_path, monkeypatch, series, syms, prev2, pmacro2, HOL, blank=blank2, tag="b")
+    assert "S03" not in (meta2["usSrc"]["own"].get("same") or []) and "S03" not in by_t(out2)
+    assert any("S03 — 오늘은 넣지 않아요" in x for x in _l2)
     rec2 = meta2["usSrc"]["d1Prev"]
-    assert rec2["old"] == [["S03", "none", "old"]] and {k: rec2[k] for k in ("n", "a", "b", "c")} == {"n": 20, "a": 19, "b": 0, "c": 1}
-    assert "직전 발행본에 쓸 값이 없음 1 (S03(old))" in line_of(lines2)
+    assert rec2["drop"] == [] and {k: rec2[k] for k in ("n", "a", "b", "c")} == {"n": 19, "a": 19, "b": 0, "c": 0}
     prev3, pmacro3 = again(out2, meta2, "2026-12-24T11:00:00+09:00")
     out3, meta3, _l3 = run_us(tmp_path, monkeypatch, series, syms, prev3, pmacro3, HOL, blank=all_blank(syms), tag="c")
     rec3 = meta3["usSrc"]["d1Prev"]
-    assert by_t(out3)["S03"]["d1"] == old_d1(series, "S03", Q)                     # 예전 그대로 (여러 날 변화)
-    assert rec3["same"] is True and rec3["old"] == [["S03", "none", "old"]] and rec3["a"] == 19   # 확인한 것으로 세지 않아요
+    assert "S03" not in by_t(out3) and rec3["same"] is True and rec3["drop"] == [["S03", "none", "abs"]] and rec3["a"] == 19
 
 
 def pxc_world(pxds, n_syms=12):
@@ -523,7 +517,7 @@ def test_a_stock_with_its_own_date_is_not_touched(tmp_path, monkeypatch):
     blank["S12"] = [P, D]                                                         # 기준일 봉도 없음 → 예전처럼 자기 날짜 · 마지막 확인 종가 길
     out, meta, _lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=blank)
     rec = meta["usSrc"]["d1Prev"]
-    assert rec["n"] == 19 and "S12" not in [x[0] for x in rec["old"]]
+    assert rec["n"] == 19 and "S12" not in [x[0] for x in rec["drop"]]
     s12 = by_t(out).get("S12")
     assert s12 is None or s12.get("d1") is None
 
@@ -578,15 +572,15 @@ def test_the_context_knows_the_previous_sessions_from_the_table():
     assert F.us_d1_prev_ctx(None, dt.date(2026, 12, 28), HOL)["P"] == dt.date(2026, 12, 24)    # 성탄절 (금) 을 건너요
     assert F.us_d1_prev_ctx(None, dt.date(2026, 11, 27), HOL)["Q"] == dt.date(2026, 11, 24)
     assert ctx_for({"usPxDate": "2026-12-23"})["mode"] is None                                  # 같은 날인데 기록 없음
-    rec = {"P": "2026-12-22", "d": "2026-12-23", "b": 1, "c": 1, "old": [["A", "chk", "diff"], ["B", "none", "abs"]]}
+    rec = {"P": "2026-12-22", "d": "2026-12-23", "b": 1, "c": 1, "drop": [["A", "chk", "diff"], ["B", "none", "abs"]]}
     c = ctx_for({"usPxDate": "2026-12-23", "usSrc": {"d1Prev": rec}})
     assert c["mode"] == "same" and c["old"] == {"A", "B"}
-    for bad in ({"old": [["A", "chk", "diff"]]}, {"old": None}, {"b": None}, {"P": "2026-12-21"}):
+    for bad in ({"drop": [["A", "chk", "diff"]]}, {"drop": None}, {"b": None}, {"P": "2026-12-21"}):
         assert ctx_for({"usPxDate": "2026-12-23", "usSrc": {"d1Prev": {**rec, **bad}}})["mode"] is None, bad
     assert ctx_for(None, hol=NO_TABLE)["P"] is None and ctx_for(None, hol=None)["P"] is None
 
 
-def test_errors_in_the_gap_path_keep_the_old_d1_of_that_stock(monkeypatch):
+def test_errors_in_the_gap_path_mark_only_that_stock(monkeypatch):
     idx = pd.DatetimeIndex([pd.Timestamp(Q), pd.Timestamp(D)])
     prev = {"usPxDate": P.isoformat(), "stocks": [{"t": "X", "cls": "us", "price": 10.0, "d1": 1.0}]}
 
@@ -686,33 +680,35 @@ def test_the_gate_row_passes_on_an_ordinary_day_and_only_warns_otherwise():
     assert b[V.US_D1_PREV_ROW][1] == "없음 (야후에 그 전 거래일 종가가 있어요)" and b[V.US_D1_PREV_ROW][3] == "PASS"
     rows = cur["macro"]["idxHist"]["SP500"]["rows"]
     cur["data"]["usSrc"]["d1Prev"] = {"v": 1, "P": "2026-10-29", "d": "2026-10-30", "from": "2026-10-30T06:40:00+09:00", "pd": "2026-10-29",
-                                      "n": 600, "a": 598, "b": 1, "c": 1, "old": [["ZZZA", "chk", "diff"], ["ZZZB", "none", "abs"]]}
+                                      "n": 600, "a": 598, "b": 1, "c": 1, "drop": [["ZZZA", "chk", "diff"], ["ZZZB", "none", "abs"]]}
     cur["data"]["usSrc"]["idxGap"] = {"v": 1, "rows": [rows[-2]], "left": [], "from": "2026-10-30T06:40:00+09:00"}
     rep = rows_of(cur)
     r = {x[0]: x for x in rep.rows}
     assert r[V.US_D1_PREV_ROW][3] == "WARN"
     assert r[V.US_D1_PREV_ROW][1] == (
-        "그 전 거래일 2026-10-29 야후 종가 빈 칸 600 → 직전 발행본 종가로 계산 598 · 그 전 거래일 종가를 확인하지 못해 예전 방식(여러 날 변화) "
-        "그대로: 2 — ZZZA (chk · diff), ZZZB (none · abs) (맞춰 보기 다름 1 · 쓸 값이 없음 1) · 직전 발행본 2026-10-30T06:40:00+09:00 (미국 "
+        "그 전 거래일 2026-10-29 야후 종가 빈 칸 600 → 직전 발행본 종가로 계산 598 · 그 전 거래일 종가를 확인하지 못해 그날 뺌: 2 — ZZZA (chk · "
+        "diff), ZZZB (none · abs) (맞춰 보기 다름 1 · 쓸 값이 없음 1) · 직전 발행본 2026-10-30T06:40:00+09:00 (미국 "
         "기준일 2026-10-29) · S&P 500 지수 이력의 빈 날에 "
         f"직전 발행본 값을 다시 넣음 1 ({rows[-2][0]} {rows[-2][1]:,.2f}) · 직전 발행본 2026-10-30T06:40:00+09:00")
     assert {k: v for k, v in r.items() if k != V.US_D1_PREV_ROW} == {k: v for k, v in b.items() if k != V.US_D1_PREV_ROW}   # 다른 줄은 그대로
     assert [x[0] for x in rep.failed] == [x[0] for x in base.failed]
-    assert rep.details[-1] == ("그 전 미국 거래일 종가를 확인하지 못해 예전 방식(여러 날 변화) 그대로인 미국 종목 (usSrc.d1Prev.old)",
+    assert rep.details[-1] == ("그 전 미국 거래일 종가를 확인하지 못해 그날 뺀 미국 종목 (usSrc.d1Prev.drop)",
                                ["ZZZA (chk · diff)", "ZZZB (none · abs)"])
 
 
 @pytest.mark.parametrize("src, has", [
     ({"d1Prev": "x"}, "usSrc.d1Prev 모양이 잘못됨"),
-    ({"d1Prev": {"P": "2026-10-29", "d": "2026-10-30", "n": 3, "a": 1, "b": 1, "c": 0, "old": [["A", "chk", "diff"]]}}, "usSrc.d1Prev 모양이 잘못됨"),
-    ({"d1Prev": {"P": "2026-10-30", "d": "2026-10-30", "n": 0, "a": 0, "b": 0, "c": 0, "old": []}}, "usSrc.d1Prev 모양이 잘못됨"),
-    ({"d1Prev": {"P": "2026-10-29", "d": "2026-10-30", "n": 2, "a": 0, "b": 1, "c": 1, "old": [["AAPL", "chk", "diff"]]}},
-     "usSrc.d1Prev 모양이 잘못됨"),                                          # old 가 b + c 개가 아님
-    ({"d1Prev": {"P": "2026-10-29", "d": "2026-10-30", "n": 1, "a": 0, "b": 1, "c": 0, "old": [["AAPL", "drop", "diff"]]}},
+    ({"d1Prev": {"P": "2026-10-29", "d": "2026-10-30", "n": 3, "a": 1, "b": 1, "c": 0, "drop": [["A", "chk", "diff"]]}}, "usSrc.d1Prev 모양이 잘못됨"),
+    ({"d1Prev": {"P": "2026-10-30", "d": "2026-10-30", "n": 0, "a": 0, "b": 0, "c": 0, "drop": []}}, "usSrc.d1Prev 모양이 잘못됨"),
+    ({"d1Prev": {"P": "2026-10-29", "d": "2026-10-30", "n": 2, "a": 0, "b": 1, "c": 1, "drop": [["ZZZ", "chk", "diff"]]}},
+     "usSrc.d1Prev 모양이 잘못됨"),                                          # drop 이 b + c 개가 아님
+    ({"d1Prev": {"P": "2026-10-29", "d": "2026-10-30", "n": 1, "a": 0, "b": 1, "c": 0, "drop": [["ZZZ", "old", "diff"]]}},
      "usSrc.d1Prev 모양이 잘못됨"),
-    ({"d1Prev": {"P": "2026-10-29", "d": "2026-10-30", "n": 1, "a": 0, "b": 1, "c": 0, "old": [["AAPL", "chk", "diff"]]}},
-     "그대로: 1 — AAPL (chk · diff) (맞춰 보기 다름 1 · 쓸 값이 없음 0)"),
-    ({"d1Prev": {"P": "2026-10-28", "d": "2026-10-29", "n": 1, "a": 1, "b": 0, "c": 0, "old": []}}, "그런데 기록의 미국 기준일 2026-10-29 이"),
+    ({"d1Prev": {"P": "2026-10-29", "d": "2026-10-30", "n": 1, "a": 0, "b": 1, "c": 0, "drop": [["ZZZ", "chk", "diff"]]}},
+     "그날 뺌: 1 — ZZZ (chk · diff) (맞춰 보기 다름 1 · 쓸 값이 없음 0)"),
+    ({"d1Prev": {"P": "2026-10-29", "d": "2026-10-30", "n": 1, "a": 0, "b": 1, "c": 0, "drop": [["AAPL", "chk", "diff"]]}},
+     "그런데 뺀 종목이 발행 목록에 있음: AAPL"),
+    ({"d1Prev": {"P": "2026-10-28", "d": "2026-10-29", "n": 1, "a": 1, "b": 0, "c": 0, "drop": []}}, "그런데 기록의 미국 기준일 2026-10-29 이"),
     ({"idxGap": {"rows": "x", "left": []}}, "usSrc.idxGap 모양이 잘못됨"),
     ({"idxGap": {"rows": [["2026-10-29", 5390.0]], "left": []}}, "그런데 macro.json idxHist.SP500 에 그 줄이 그 값으로 없음: 2026-10-29"),
 ])
@@ -772,7 +768,7 @@ def test_a_crash_in_the_record_step_does_not_stop_the_run_and_says_so(tmp_path, 
 
 def test_a_crash_in_the_carry_step_marks_the_record_so_a_rerun_confirms_nothing(tmp_path, monkeypatch):
     """리뷰 2차 N2 (#292): 맞춰 보기 (us_d1_prev_carry) 가 멈추면 기록 대신 {v · d · err} — 줄은 그대로 남고 (이름은 로그에), 관문이 '확인하지 못함'
-    으로 경고하고, 같은 기준일 다시 돈 실행은 그 기록을 쓰지 않아 P 가 빈 종목을 모두 확인하지 못한 것으로 둬요 (예전 d1 · prev)."""
+    으로 경고하고, 같은 기준일 다시 돈 실행은 그 기록을 쓰지 않아 P 가 빈 종목을 모두 확인하지 못한 것으로 둬요 (그날 뺌 · prev)."""
     syms, series = world()
     prev, pmacro = prev_pair(series, syms)
 
@@ -792,9 +788,8 @@ def test_a_crash_in_the_carry_step_marks_the_record_so_a_rerun_confirms_nothing(
     out2, meta2, _l2 = run_us(tmp_path, monkeypatch, series, syms, prev2, {"publishedAt": pub, "idxHist": {"SP500": F.idx_hist(meta["_index"])}},
                               HOL, blank=all_blank(syms), tag="c")
     rec = meta2["usSrc"]["d1Prev"]
-    assert (rec["a"], rec["c"], {w for _t, _k, w in rec["old"]}) == (0, 20, {"prev"}) and "same" not in rec
-    for t in syms:
-        assert by_t(out2)[t]["d1"] == old_d1(series, t, Q)
+    assert (rec["a"], rec["c"], {w for _t, _k, w in rec["drop"]}) == (0, 20, {"prev"}) and "same" not in rec
+    assert not set(syms) & set(by_t(out2))
 
 
 def test_a_stock_whose_row_fails_after_its_d1_is_not_counted_in_the_record(tmp_path, monkeypatch):
@@ -813,7 +808,7 @@ def test_a_stock_whose_row_fails_after_its_d1_is_not_counted_in_the_record(tmp_p
     monkeypatch.setattr(F, "perf_stats", perf)
     out, meta, lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms))
     rec = meta["usSrc"]["d1Prev"]
-    assert (rec["n"], rec["a"], rec["old"]) == (19, 19, [])
+    assert (rec["n"], rec["a"], rec["drop"]) == (19, 19, [])
     r = by_t(out)["S04"]
     assert r.get("pxc") is True and r.get("d1") is None and r["pxd"] == P.isoformat() and "S04" in meta["usSrc"]["own"]["codes"]
 
@@ -854,5 +849,5 @@ def test_the_fields_are_documented_for_data_json():
     assert "idxGap (2026-12-24 · 있을 때만)" in F.UNITS["usSrc"] and "us_index_gap" in F.UNITS["usSrc"]
     assert "미국은 그 전 미국 거래일 종가 대비" in F.UNITS["d1"]
     assert set(F.US_D1_PREV_WHY) >= {"abs", "pxd", "pxc", "px", "d1", "prev", "old", "noQ", "diff", "act", "err"}
-    assert "old [[티커, chk|none" in F.UNITS["usSrc"] and "예전 d1 (야후의 그 전 봉 대비 · 여러 날 변화) 그대로인 수" in F.UNITS["usSrc"]
-    assert "확인하지 못한 종목은 예전처럼 야후의 그 전 봉 대비 (여러 날 변화)" in F.UNITS["d1"]
+    assert "drop [[티커, chk|none" in F.UNITS["usSrc"] and "b 맞춰 보기 다름으로 그날 뺀 수" in F.UNITS["usSrc"]
+    assert "확인하지 못한 종목은 그날 빠져요 · usSrc.d1Prev.drop" in F.UNITS["d1"]
