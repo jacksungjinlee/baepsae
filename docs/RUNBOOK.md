@@ -2282,7 +2282,10 @@ Right after the hide and the split checks (`fetch_data.kr_per_year_step`, after 
   stock), uneven periods or a length that doesn't divide 12 (`len`), a 사업보고서 past its deadline (period end + 90 days) missing
   (`gap`), dividends that don't map one per period (`map`), a count other than 12 ÷ period length (`count`: also the weeks before the
   next period's decision is filed), the first period's length unknown (`first`), 배당금총액 ÷ 1주당 배당금 outside 0.9–1.1 × today's
-  listed shares (`tot`: 0.9 so a 2:1 split the share-event lists missed can't pass; 12-23's eleven sit at 0.959–1.075), a decision with
+  listed shares (`tot`, named in the warning row: 0.9 so a 2:1 split the share-event lists missed can't pass; 12-23's eleven sit at
+  0.959–1.075; the upper edge stays 1.1 for 신한알파리츠's 1.074, whose total includes its 종류주식. What is left: a missed 무상증자 of
+  about 10% or less (0.909) still passes this check, so it relies on the share-event lists (`splitsKr`), the first guard, alone. Both
+  would have to miss it, and the yield would then be about 10% too high), a decision with
   no 배당금총액 or no listed share count today so that check can't be made (`totna`, named in the warning row), a per-share figure,
   total or record date that is not a finite number (`read`), no price (`price`), over 30% (`max`), no corp code (`corp`).
 - **It comes and goes with the calendar (#293 review S2, no code change):** a stock whose next decision is not filed yet has one

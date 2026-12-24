@@ -248,6 +248,7 @@ def test_a_missing_total_or_share_count_is_a_doubt_not_a_pass():
         kind, out = rule(shr=shr)
         assert kind == "no" and out[0] == "totna", shr
     assert "totna" in F.KR_PER_YR_NO and "totna" in V.PER_YR_FAIL                            # 관문 경고 줄이 이름을 대요
+    assert "tot" in F.KR_PER_YR_NO and "tot" in V.PER_YR_FAIL                                # 놓친 분할일 수 있는 tot 도 (#293 2차 리뷰 N1)
 
 
 def test_no_price_or_over_thirty_percent_shows_nothing():
