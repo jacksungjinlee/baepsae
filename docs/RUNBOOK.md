@@ -3877,14 +3877,22 @@ either (7 REITs, worst 350520: EPS 227 → −46).
 - Once a KST day, the first run that calls DART pages through DART's list of periodic reports (`list.json`, `pblntf_ty=A`,
   `last_reprt_at=Y`, 10-day chunks) from 3 days before the last day it finished (`DART_CORR_OVERLAP`). With no saved state, or one
   older than 50 days, it starts 50 days back (`DART_CORR_BACK`), never more. The state lives in the DART cache's meta
-  (`corrScan`: `to`, `day`, `pend`), so it is lost only with the cache.
+  (`corrScan`: `to`, `day`, `pend`), so it is lost only with the cache. A saved end later than today counts as missing (50 days
+  back, loud). A 10-day chunk with more than 45 pages (`DART_CORR_PAGES`; the busiest seen is about 32) is read one day at a
+  time; a single day over 45 pages stops the scan loudly and the next run starts from that day.
 - Each listed report of a stock in our list maps to a cache key: 사업 → (year, 11011), 반기 → (year, 11012), 분기 → (year, 11013)
   for a period ending January–June, (year, 11014) for July–December (right for December and March year-ends; June and September
-  year-ends are the other way round, see below). [첨부정정] and [첨부추가] are skipped (attachments only).
+  year-ends are the other way round, see below). [첨부정정] and [첨부추가] are skipped (attachments only). An original (not
+  [기재정정]) 분기보고서 is never marked: a saved quarterly key never gets a second original, and for June and September
+  year-ends the month rule would put their 1Q original on their 3Q key (review of #295, S1). Second originals that do land on a
+  saved key are the REIT 반기 and 사업보고서, and those are marked. A quarterly key whose saved or re-read report was filed in or
+  before the month the listed report's period ends holds another quarter (`dart_corr_other_q`; a report is always filed after
+  its period ends), so it is dropped without an alarm and logged as `다른 분기의 키라 … 뺀 N` (950210 in dry run 1).
 - A key is marked for a re-read when its saved entry (000) is older than the filing: the entry's receipt number (`rc`, stored on
-  every 000 entry from now on) is lower than the filing's, or, for entries saved before this change, the entry was saved before the
-  filing (a correction filed the same day counts; an original filed the same day doesn't). This covers corrections and the REIT
-  second half-year report.
+  every 000 entry from now on) is lower than the filing's, or, for entries saved before this change, by the saved date: a
+  correction counts if the entry was saved before it or up to 3 days after it (`DART_CORR_MARGIN`, because DART's statement API
+  can lag a correction; such a key is re-read once and then has `rc`); an original counts only if filed after the save. This
+  covers corrections and the REIT second half-year report.
 - A marked key is re-read only when the run really uses it (the `fy` statements and dividend table, the `bq` quarter and the same
   quarter a year earlier), at most once a day, up to 60 a run (`DART_CORR_PER_RUN`; the rest carry to the next run). A reply
   that isn't 000 keeps the saved entry. If DART still serves an older receipt number than the list (DART's statement API can lag a
@@ -3898,19 +3906,27 @@ either (7 REITs, worst 350520: EPS 227 → −46).
 
 **Budget.** List: 1–3 calls on a normal day, about 20–60 around a filing deadline (a deadline day has about 19 pages), at most 80
 a run (`DART_CORR_SCAN_MAX`); about 40 on the first run (50 days with no state). Re-reads: a few a day; the first catch-up after
-the merge is about 105 keys (23 corrected 2025 사업보고서 × statements and dividend table, about 52 corrected 2026.3Q reports, 7
-REITs), so two daily runs at 60 a run.
+the merge is about 105–150 keys (23 corrected 2025 사업보고서 × statements and dividend table, about 52–63 corrected 2026.3Q
+reports, 7 REITs, plus a few dozen saved within 3 days after a correction), so two or three daily runs at 60 a run. A run whose
+list scan cannot connect to DART re-reads nothing (`!! … 목록이 DART 에 연결하지 못해 이번 실행은 다시 읽지 않아요`).
 
 **Log lines** (DART step): `DART 정정 공시 목록 (정기보고서 · list.json pblntf_ty A · 최종본): 2026-11-05 부터 읽은 끝 … · 호출 N회 ·
-우리 종목의 정기보고서 R건 (정정 C · 정정이 아닌 보고서 O · 첨부만 바꾼 것 S건 뺌) → … 다시 읽을 항목 새로 K건` (`!!` when it
-could not finish or started from the 50-day floor); `DART 정정 공시 다시 읽기 대상: P건 …`; and at the end `DART 정정 공시 다시
-읽기: 새 보고서로 읽음 A[: names when 20 or fewer] · DART 가 아직 예전 보고서를 줌 B · 연결 문제 · 000 아님 · 읽지 못함 C (저장된 값
-그대로) · 한도(60)로 다음 실행에 D · 남은 대상 E건` (`!!` when B, C or D is above 0).
+우리 종목의 정기보고서 R건 (정정 C · 정정이 아닌 보고서 O · 첨부만 바꾼 것 S건 뺌 · 정정이 아닌 분기보고서 Q건 뺌[ · 다른 앞 표시 ·
+읽지 못한 줄]) → … 다시 읽을 항목 새로 K건` (`!!` when it could not finish or started from the 50-day floor); `DART 정정 공시 다시
+읽기 대상: P건 …`; at the end of the DART step `DART 정정 공시 다시 읽기: 새 보고서로 읽음 A[: names when 20 or fewer] · DART 가 아직
+예전 보고서를 줌 B · 연결 문제 · 000 아님 · 읽지 못함 C (저장된 값 그대로) · 한도(60)로 다음 실행에 D · 남은 대상 E건` (`!!` when B, C or
+D is above 0); and, only if the dividend checks (DivWhy, share counts) re-read something after that, the same line again with
+`(배당 이유 확인까지 합쳐)` and the totals.
 
-**Known limits.** June- and September-year-end companies (a handful) number their quarters the other way round: a correction to
-their 1Q can mark the 3Q key. If the site uses that key, it is re-read once a day and dropped loudly after 5 days as "DART still
-serves an older report" (a false alarm for that one company); if not, nothing is called. Restated prior-year figures inside a newer
-report are still not used (the TTM subtracts the prior-year quarter as first reported).
+**Known limits.** June- and September-year-end companies (a handful: 169330, 334970, 005390, 900120, 900290, 950210 with June; 003610, 008870, 017250,
+042520, 084440 with September) number their quarters the other way round. Their original 분기보고서 are never marked (above). A
+[기재정정]분기보고서 from one of them can still mark their other quarter's key: if the site uses that key, it costs one re-read,
+then the reply shows a report filed before that quarter ended and the key is dropped quietly (above); if not, nothing is called.
+Dry run 1 found this for 950210 (a June year-end 1Q correction) and the original-report case for 900120 and 900290, which the
+rule above now skips. Restated prior-year figures inside a
+newer report are still not used: re-reading only a corrected 사업보고서 leaves the TTM mixing the corrected year with the
+prior-year quarter as first reported (after the first run: 412540, 040350, 223310). Follow-up: use the current report's restated
+prior-year comparatives.
 
 **Rolling back**: a revert PR. Entries keep their `rc` (unused) and the cache keeps `corrScan` (unused); nothing else to undo.
 
