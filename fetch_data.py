@@ -5450,9 +5450,15 @@ NIO_HAND_REDO_TAG = "nio2"
 # x 칸까지) 없이 저장됐으면 한 번 다시 받아요 (needs_nio_wide). 2026-12-17 발행본 기준 약 85곳 · 85회 이하 (한 번만 · 실행당 DART_REDO_PER_RUN 안 ·
 # 새 해석은 nioEv 칸을 늘 써서 다시 걸리지 않아요).
 NIO_WIDE_TAG = "nio3"
-RP_MARK_TAGS = (CAP_REDO_TAG, UNIT_REDO_TAG)   # 항목에 rp 로 남기는 표시 (own1 은 nciBs 칸 · nio1 · nio2 · nio3 은 nioEv 칸이 그 표시예요)
+# (2026-12-24) 부채총계 · 자본총계를 표준 계정 코드 줄로 먼저 읽어요 (bs_total). 그 전 해석은 이름이 정확히 '부채총계' · '자본총계'인 줄만 읽어서, 이름이
+# 다른 회사의 부채비율(debt)이 비었어요. 캐시는 '해석된 값'이라 캐시를 비우지 않고(전체 DART 실행이 아니에요), 그 전 해석으로 부채총계나 자본총계 없이
+# 저장된 사업보고서 항목(연결 · 별도 · needs_bs_totals)만 한 번 다시 받아요 — 캐시에서 미리 고른 (기업코드, 해)에만 붙여요 (bs_totals_targets ·
+# client.bs_redo_ev · nio_wide_ev 처럼). 2026-12-23 발행본 기준 쓰는 항목 약 70건 이하 · 실행당 DART_REDO_PER_RUN 안 · 새 해석은 _inc 의 bs 칸을 늘 써서
+# 다시 걸리지 않아요.
+BS_REDO_TAG = "bal1"
+RP_MARK_TAGS = (CAP_REDO_TAG, UNIT_REDO_TAG)   # 항목에 rp 로 남기는 표시 (own1 은 nciBs 칸 · nio1 · nio2 · nio3 은 nioEv 칸 · bal1 은 _inc 의 bs 칸이 그 표시예요)
 REDO_LABEL = {CAP_REDO_TAG: "자본금", OWN_REDO_TAG: "지배주주 줄", UNIT_REDO_TAG: "공시 단위", NIO_REDO_TAG: "지배주주 순이익 검사",
-              NIO_HAND_REDO_TAG: "지배주주 순이익 손 목록", NIO_WIDE_TAG: "지배주주 순이익 넓은 검사"}
+              NIO_HAND_REDO_TAG: "지배주주 순이익 손 목록", NIO_WIDE_TAG: "지배주주 순이익 넓은 검사", BS_REDO_TAG: "부채총계 · 자본총계"}
 DART_RETRY_DAYS = 7
 REPRT_KO = {"11011": "연간", "11013": "1Q", "11012": "2Q", "11014": "3Q"}
 Q_NEWEST_FIRST = ("11014", "11012", "11013")
@@ -6429,6 +6435,28 @@ def nio_wide_targets(entries, years, today):
                      if k.endswith(tails) and redo_due(e, (NIO_WIDE_TAG, needs_nio_wide), today))
 
 
+def needs_bs_totals(d):
+    """사업보고서 항목이 2026-12-24 전 해석(_inc 에 bs 칸이 없음)으로 부채총계(li)나 자본총계(eq) 없이 저장됐는지 (BS_REDO_TAG). _fin 이 있는 항목만
+    (재무제표 값이 하나도 없던 항목을 다시 읽어 연결 · 별도 중 쓰는 재무제표가 바뀌지 않게). 새 해석은 bs 칸을 늘 써서 다시 걸리지 않아요. (순수 함수)"""
+    fin = d.get("_fin") if isinstance(d, dict) else None
+    inc = d.get("_inc") if isinstance(d, dict) else None
+    return (isinstance(fin, dict) and isinstance(inc, dict) and "bs" not in inc
+            and (fin.get("li") is None or fin.get("eq") is None))
+
+
+def bs_totals_backlog(entries, years, today):
+    """부채총계 · 자본총계 없이 저장돼 다시 받을 사업보고서 항목 수 (그 해들의 연결 · 별도 · 실행에서는 쓰는 항목만 받아요). (순수 함수)"""
+    tails = tuple(f"|{y}|11011|{fs}" for y in years for fs in ("CFS", "OFS"))
+    return sum(1 for k, e in entries.items() if k.endswith(tails) and redo_due(e, (BS_REDO_TAG, needs_bs_totals), today))
+
+
+def bs_totals_targets(entries, years, today):
+    """다시 받을 사업보고서의 (기업코드, 해) — dart_financials 가 그 회사 · 그 해에만 BS_REDO_TAG 를 붙여요 (nio_wide_targets 처럼). (순수 함수)"""
+    tails = tuple(f"|{y}|11011|{fs}" for y in years for fs in ("CFS", "OFS"))
+    return frozenset((k.split("|")[0], int(k.split("|")[1])) for k, e in entries.items()
+                     if k.endswith(tails) and redo_due(e, (BS_REDO_TAG, needs_bs_totals), today))
+
+
 def nio_nomin(fin):
     """해마다 [fy, fy−1, fy−2] 같은 사업보고서가 그해 소수주주(비지배지분)를 하나도 보이지 않는지 (위 설명) — 3년 증거(nioEv · x 칸까지)가 없으면
     모두 False (판정하지 않아요). (순수 함수)"""
@@ -6949,16 +6977,68 @@ def balance_totals(rows, col="thstrm_amount"):
     return out
 
 
+# (2026-12-24) 사업보고서의 부채총계(li) · 자본총계(eq). 그 전에는 이름이 정확히 '부채총계' · '자본총계'인 첫 줄만 읽어서 (자본총계는 어느 표든)
+# 2026-12-23 발행본의 종목 순위 바탕 회사 중 부채비율(debt)이 빈 회사가 많았어요. 2025년 연결 사업보고서의 이름: 부채 '부채 합계'(삼성SDI) ·
+# '총부채'(포스코인터내셔널 · 신세계) · '합계'(에코앤드림) · '부채'(현대지에프홀딩스 · 아가방컴퍼니 · 시노펙스) · 자본 '기말자본'(엘앤에프) ·
+# '기말 자본'(세진중공업) · '자본'(현대지에프홀딩스 · 아가방컴퍼니 · 시노펙스). 줄마다 표준 계정 코드는 그대로 ifrs-full_Liabilities · ifrs-full_Equity 예요.
+# 뜻은 그대로예요: 그해 말 재무상태표의 부채 합계와 자본 합계 (자본변동표의 '자본총계' 줄은 자본 구성 요소별 값이라 쓰지 않아요).
+BS_TOTAL_IDS = {"li": "ifrs-full_Liabilities", "eq": "ifrs-full_Equity"}
+BS_TOTAL_NAMES = {"li": ("부채총계", "부채합계"), "eq": ("자본총계", "자본합계")}
+BS_TOTAL_NOT = {"li": "자본", "eq": "부채"}    # 코드 줄이라도 이름에 이 말이 들면 쓰지 않아요 (코드를 잘못 단 '부채와자본총계' 같은 줄)
+BS_TOTAL_OLD = {"li": "부채총계", "eq": "자본총계"}   # 2026-12-24 전 규칙: 이름이 정확히 이것인 첫 줄 (어느 표든 · 빈 칸은 넘어가요) — 값이 다르면 로그
+
+
+def bs_total(rows, key, col="thstrm_amount"):
+    """재무상태표의 부채총계(key "li") · 자본총계("eq") → (원 · 응답 그대로, 찾은 방법) — 방법은 "id" (표준 코드 줄) 또는 찾은 이름
+    (BS_TOTAL_NAMES 의 하나) · 못 찾으면 (None, None). (순수 함수)
+    1. 재무상태표(sj_div BS · 빈 칸) 줄 중 표준 계정 코드가 BS_TOTAL_IDS 인 줄 — 이름이 '부채 합계' · '총부채' · '합계' · '기말자본' 이어도.
+       이름에 BS_TOTAL_NOT 이 든 줄은 빼요.
+    2. 그런 줄에 값이 없으면 재무상태표 줄 중 이름(띄어쓰기 뺀)이 BS_TOTAL_NAMES 인 줄. '부채및자본총계' · '자본과부채총계' 는 이름이 달라
+       걸리지 않아요.
+    어느 단계든 응답 순서로 값이 있는 첫 줄 (예전 규칙처럼 빈 칸 줄은 넘어가요)."""
+    bs = [r for r in rows or [] if (r.get("sj_div") or "").strip() in ("BS", "")]
+    aid, names, bad = BS_TOTAL_IDS[key], BS_TOTAL_NAMES[key], BS_TOTAL_NOT[key]
+    for r in bs:
+        if (r.get("account_id") or "").strip() == aid and bad not in (r.get("account_nm") or ""):
+            v = _num(r.get(col))
+            if v is not None:
+                return v, "id"
+    for r in bs:
+        nm = (r.get("account_nm") or "").replace(" ", "")
+        if nm in names:
+            v = _num(r.get(col))
+            if v is not None:
+                return v, nm
+    return None, None
+
+
+def bs_total_old(rows, key, col="thstrm_amount"):
+    """2026-12-24 전 규칙이 읽던 값: 이름(띄어쓰기 뺀)이 정확히 BS_TOTAL_OLD 인 첫 줄 (어느 표든 · 값이 있는 줄) → 원 또는 None. 로그로만 견줘요.
+    (순수 함수)"""
+    nm = BS_TOTAL_OLD[key]
+    for r in rows or []:
+        if (r.get("account_nm") or "").replace(" ", "") == nm:
+            v = _num(r.get(col))
+            if v is not None:
+                return v
+    return None
+
+
 def parse_dart_list(rows):
     """fnlttSinglAcntAll 응답의 계정 목록에서 3개년 주요 항목을 뽑습니다. (순수 함수 — 테스트 가능)
     v19.1e: 배당 분할 확인용 자본금은 손익 줄과 상관없이 _cap 에 담아요 (parse_capital).
     v19.1f: 매출·영업이익·순이익·지배주주 순이익은 표준 계정 코드 먼저, 없으면 이름 (income_line). 손익 줄을 못 읽어도 재무상태표
     값(자본 · 부채 · 현금 …)은 버리지 않아요 (2026-11-08 전엔 _fin 을 통째로 버렸어요: 카카오뱅크). 지배기업 소유주지분(eqo)도
     표준 코드로. _inc = {"src": 줄마다 찾은 방법, "old": v19.1f 전 이름 규칙과 올해 값이 다른 줄} — enrich_with_dart 가 로그로 세고 지워요.
-    이자는 '이자비용'(ie)과 현금흐름표 이자 지급액(iec)."""
+    이자는 '이자비용'(ie)과 현금흐름표 이자 지급액(iec).
+    (2026-12-24) 부채총계(li) · 자본총계(eq)는 재무상태표의 표준 코드 줄 먼저, 없으면 이름 (bs_total) — _inc 의 bs = {"li": 방법, "eq": 방법,
+    "old": 예전 이름 규칙과 값이 다른 것} (방법은 "id" · 찾은 이름 · 못 찾으면 None). 늘 써요 (캐시의 다시 받기 표시 · needs_bs_totals)."""
     def tri(row):
         return [_num(row.get("thstrm_amount")), _num(row.get("frmtrm_amount")), _num(row.get("bfefrmtrm_amount"))]
-    eq = li = cash = ocf = ca = cl = cs = ie = None
+    cash = ocf = ca = cl = cs = ie = None
+    li, li_how = bs_total(rows, "li")
+    eq, eq_how = bs_total(rows, "eq")
+    bs_old = [k for k, v in (("li", li), ("eq", eq)) if (o := bs_total_old(rows, k)) is not None and o != v]
     cs3 = ss3 = None
     bor, has_bor = 0.0, False
     dep, has_dep = 0.0, False
@@ -6966,9 +7046,7 @@ def parse_dart_list(rows):
     for row in rows:
         nm = (row.get("account_nm") or "").replace(" ", "")
         sj = (row.get("sj_div") or "").strip()
-        if nm == "자본총계" and eq is None:
-            eq = _num(row.get("thstrm_amount"))
-        elif nm in BORROW and sj in ("BS", ""):
+        if nm in BORROW and sj in ("BS", ""):
             v = _num(row.get("thstrm_amount"))
             if v and v > 0:
                 bor += v
@@ -6993,8 +7071,6 @@ def parse_dart_list(rows):
             if v and v > 0:
                 dep += v
                 has_dep = True
-        elif nm == "부채총계" and li is None:
-            li = _num(row.get("thstrm_amount"))
     got, src, old_diff = {}, {}, []
     for key in ("rev", "op", "ni"):
         v, how = income_line(rows, key, tri)
@@ -7087,7 +7163,9 @@ def parse_dart_list(rows):
     iec_drop = interest_paid_dropped(rows)        # v19.1f: 코드 줄 옆에서 더하지 않은 코드 없는 이자 지급 줄 수 (로그만)
     iec_fcp = int(any((r.get("account_id") or "").strip().startswith("ifrs-full_FinanceCostsPaid") for r in interest_paid_rows(rows)))
     out["_inc"] = {"src": src, **({"old": old_diff} if old_diff else {}), **({"iecDrop": iec_drop} if iec_drop else {}),
-                   **({"iecFcp": 1} if iec_fcp else {})}      # v19.1f (리뷰): 이자 지급을 FinanceCostsPaid 코드 줄로 읽음 (로그만)
+                   **({"iecFcp": 1} if iec_fcp else {}),      # v19.1f (리뷰): 이자 지급을 FinanceCostsPaid 코드 줄로 읽음 (로그만)
+                   # (2026-12-24) 부채총계 · 자본총계를 찾은 방법 (로그 · 늘 있어요: 다시 받기 표시) · 예전 이름 규칙과 값이 다른 것
+                   "bs": {"li": li_how, "eq": eq_how, **({"old": bs_old} if bs_old else {})}}
     return out
 
 
@@ -7367,15 +7445,19 @@ def dart_financials(client, corp_code, year):
     (2026-12-16) 손 목록(data/nio_known_wrong.csv)에 이 회사 · 이 해의 줄이 있으면 (client.nio_hand_ev 의 (기업코드, 해) · enrich_with_dart 가
     채워요) 증거(nioEv) 없이 저장된 연결 항목을 한 번 다시 받아요 (needs_nio_ev_any · NIO_HAND_REDO_TAG).
     (2026-12-17) 더 넓은 지배주주 순이익 검사(nio_check_wide)가 볼 만한 사업보고서(연결 · 별도)도 증거 없이 저장됐으면 한 번 (needs_nio_wide ·
-    NIO_WIDE_TAG · client.nio_wide_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요)."""
+    NIO_WIDE_TAG · client.nio_wide_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요).
+    (2026-12-24) 부채총계 · 자본총계 없이 그 전 해석으로 저장된 사업보고서(연결 · 별도)도 한 번 (needs_bs_totals · BS_REDO_TAG ·
+    client.bs_redo_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요)."""
     ev = (corp_code, year) in (getattr(client, "nio_hand_ev", None) or ())
     wide = (corp_code, year) in (getattr(client, "nio_wide_ev", None) or ())
+    bal = (corp_code, year) in (getattr(client, "bs_redo_ev", None) or ())
     for fs in ("CFS", "OFS"):
         d = client.report("fnlttSinglAcntAll.json", corp_code, year, "11011", fs, parse_dart_list, {"fs_div": fs},
                           redo=[(CAP_REDO_TAG, needs_capital), (OWN_REDO_TAG, needs_owners if fs == "CFS" else _never),
                                 (NIO_REDO_TAG, needs_nio_ev if fs == "CFS" else _never)]     # (2026-12-15) 지배주주 순이익 검사의 증거
                           + ([(NIO_HAND_REDO_TAG, needs_nio_ev_any if fs == "CFS" else _never)] if ev else [])
-                          + ([(NIO_WIDE_TAG, needs_nio_wide)] if wide else []))     # (2026-12-17) 더 넓은 검사의 증거 (연결 · 별도 모두)
+                          + ([(NIO_WIDE_TAG, needs_nio_wide)] if wide else [])     # (2026-12-17) 더 넓은 검사의 증거 (연결 · 별도 모두)
+                          + ([(BS_REDO_TAG, needs_bs_totals)] if bal else []))     # (2026-12-24) 부채총계 · 자본총계 (연결 · 별도 모두)
         if d and any(k not in ("_cap", "_inc") for k in d):
             if isinstance(d.get("_fin"), dict):
                 d["_fin"]["fs"] = fs
@@ -7613,6 +7695,50 @@ def income_log(inc_by):
     return none_at_all
 
 
+BS_TOTAL_KO = {"li": "부채총계", "eq": "자본총계"}
+
+
+def bs_totals_count(bs_by):
+    """(2026-12-24) 사업보고서의 부채총계 · 자본총계를 어떻게 읽었는지 회사마다 셈 → Counter {"li:id" · "li:부채총계" · "li:부채합계" · "li:none" ·
+    "li:old" · "li:oldNone" · "eq:…"}, 새 해석으로 못 찾은 곳 {key: ["코드 이름"]}, 예전 이름 규칙과 값이 다른 곳 {key: ["코드 이름"]}.
+    bs_by = {코드: (이름, _inc 의 bs (그 전 해석이면 None), _fin 에 li 가 있음, eq 가 있음)}. 그 전 해석(캐시)의 값은 이름이 '부채총계' · '자본총계'인
+    줄에서 읽은 것이에요 (old · 없으면 oldNone — 다시 받기 대상). (순수 함수)"""
+    cnt, none, old = collections.Counter(), {"li": [], "eq": []}, {"li": [], "eq": []}
+    for t, (nk, bs, has_li, has_eq) in sorted(bs_by.items()):
+        who = f"{t} {nk}".strip()
+        for k, has in (("li", has_li), ("eq", has_eq)):
+            if not isinstance(bs, dict):
+                cnt[f"{k}:{'old' if has else 'oldNone'}"] += 1
+                continue
+            how = bs.get(k)
+            cnt[f"{k}:{how if how else 'none'}"] += 1
+            if not how:
+                none[k].append(who)
+            if k in (bs.get("old") or []):
+                old[k].append(who)
+    return cnt, none, old
+
+
+def bs_totals_log(bs_by):
+    """(2026-12-24) 부채총계 · 자본총계를 읽은 방법을 회사 수로 남겨요 (사업보고서 · 캐시에서 온 것까지). 예전 이름 규칙과 값이 다르면 크게."""
+    cnt, none, old = bs_totals_count(bs_by)
+
+    def part(k):
+        return (f"{BS_TOTAL_KO[k]} — 표준 코드 {cnt[k + ':id']:,} · " + " · ".join(f"이름 '{n}' {cnt[k + ':' + n]:,}" for n in BS_TOTAL_NAMES[k])
+                + f" · 없음 {cnt[k + ':none']:,} · 캐시의 예전 해석(이름 '{BS_TOTAL_OLD[k]}'만) {cnt[k + ':old']:,}"
+                + f" · 예전 해석에 없음(다시 받기 대상) {cnt[k + ':oldNone']:,}")
+    log(f"· 부채총계 · 자본총계 줄 (사업보고서 {len(bs_by):,}곳 · 2026-12-24 부터 재무상태표의 표준 코드 줄 먼저, 없으면 이름): {part('li')} · {part('eq')}")
+    n_none = {k: len(v) for k, v in none.items()}
+    log(f"· 새 해석으로도 부채총계 · 자본총계를 찾지 못한 사업보고서: 부채총계 {n_none['li']:,}곳 · 자본총계 {n_none['eq']:,}곳"
+        + "".join(f" · {BS_TOTAL_KO[k]} ({', '.join(v[:15])}{'…' if len(v) > 15 else ''})" for k, v in none.items() if v)
+        + (" — 그 회사의 부채비율은 빈 칸이에요 (줄이 없거나 올해 값이 빈 칸)" if any(n_none.values()) else ""))
+    n_old = sum(len(v) for v in old.values())
+    log(f"{'  !! ' if n_old else '· '}예전 이름 규칙(이름이 정확히 같은 첫 줄 · 어느 표든)과 값이 다른 부채총계 · 자본총계: {n_old:,}"
+        + "".join(f" · {BS_TOTAL_KO[k]} {len(v):,}곳 ({', '.join(v[:12])}{'…' if len(v) > 12 else ''})" for k, v in old.items() if v)
+        + (" — 재무상태표의 줄을 썼어요. 시험 실행에서 값을 확인해요" if n_old else ""))
+    return cnt
+
+
 def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     """사업보고서·배당·분기보고서(TTM)를 붙입니다. 기업마다 분기를 따로 확인해요 (3Q → 2Q → 1Q).
     v19.1g: pref_shares (kr_pref_shares) 로 상장 우선주 수를 알아요 — 배당 받은 종류가 더 많은 회사만 주식의 총수 현황을 받아요.
@@ -7624,6 +7750,7 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     hand_ev = {(r["t"], r["y"]) for r in nio_hand}
     stk_n = collections.Counter()
     inc_by = {}                            # v19.1f: {코드: (이름, 손익 줄 _inc, 재무제표 값 있음)} — 로그용
+    bs_by = {}                             # (2026-12-24) {코드: (이름, _inc 의 bs, 부채총계 있음, 자본총계 있음)} — 로그용 (bs_totals_log)
     today = client.today
     old = [k for k in client.entries if k.endswith("|DIV")]
     for k in old:                       # v17.5.1: 옛 해석('-' = 모름)으로 저장된 배당 항목은 버려요 (DIV2 로 다시 받아요)
@@ -7655,6 +7782,12 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
         log(f"· DART 더 넓은 지배주주 순이익 검사용 다시 읽기 대상 (2026-12-17 · 캐시 값으로 올해 소수주주가 보이지 않는데 지배주주 순이익 ≠ "
             f"당기순이익인 사업보고서 · 연결 · 별도): {wide0:,}건 — 이번 실행에서 쓰는 것만, 다른 다시 읽기와 합쳐 최대 {DART_REDO_PER_RUN:,}건 "
             f"(한 번만 · 새 해석은 nioEv 칸을 늘 써요)")
+    bal0 = bs_totals_backlog(client.entries, (year, year - 1), today) if client.mode != "full" else 0
+    if bal0:      # (2026-12-24) dart_financials 가 읽어요 — 다시 받을 (기업코드, 해) (캐시에서 미리 골라요 · nio_wide_ev 처럼)
+        client.bs_redo_ev = bs_totals_targets(client.entries, (year, year - 1), today)
+        log(f"· DART 부채총계 · 자본총계 다시 읽기 대상 (2026-12-24 · 그 전 해석으로 부채총계나 자본총계 없이 저장된 사업보고서 · 연결 · 별도): "
+            f"{bal0:,}건 — 이번 실행에서 쓰는 것만, 다른 다시 읽기와 합쳐 최대 {DART_REDO_PER_RUN:,}건 (한 번만 · 새 해석은 bs 칸을 늘 써요 · "
+            f"캐시를 비우지 않아요)")
     targets = [s for s in kr_stocks if s["t"] in cmap]
     if client.started_empty or client.mode == "full":
         has_ksic = any(k.endswith(CARRY_SUFFIXES) for k in client.entries)   # 옮겨 왔거나 지난 실행이 받은 업종 코드
@@ -7776,6 +7909,10 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
         if inc is not None:
             with client.lock:
                 inc_by[s["t"]] = (s.get("nk") or "", inc, "_fin" in f)   # v19.1f: 손익 줄을 찾은 방법 (로그만 · 파일에 나가지 않아요)
+        fin_d = f.get("_fin") if f else None
+        if isinstance(fin_d, dict):
+            with client.lock:                  # (2026-12-24) 부채총계 · 자본총계를 찾은 방법 (로그만)
+                bs_by[s["t"]] = (s.get("nk") or "", (inc or {}).get("bs"), fin_d.get("li") is not None, fin_d.get("eq") is not None)
         if f or any(div.get(k) is not None for k in ("dps", "dps3", "dy")):   # 분할 확인용 값(bas)만으로는 fy 를 달지 않아요
             s["fy"] = yr          # v17.5.1: op·debt·roe·dps·dps3 가 나온 사업보고서의 연도 (bq 는 TTM 분기만 뜻해요)
         if f:
@@ -7827,6 +7964,7 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     if late_on:                           # 2026-11-24 (#180): 마감 뒤 매일 다시 묻기 — 다시 물음 · 새로 냄 · 아직 없음 · 남김
         dart_late_end(client, dart_late_want(qy, order, newer, top_codes, fs_of))
     income_log(inc_by)
+    bs_totals_log(bs_by)
     if stk_n:
         log(f"{'  !! ' if stk_n['none'] else '· '}상장되지 않은 우선주가 배당을 받은 회사: {sum(stk_n.values()):,}곳 — 주식의 총수 현황 "
             f"받음 {stk_n['got']:,} · 못 받음(보통주 줄을 못 찾음 · 보고서 없음) {stk_n['none']:,}")
@@ -7856,6 +7994,17 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
                else " (이번 실행이 쓰지 않는 항목도 세요: 지난해 사업보고서 · 오늘 종목이 아닌 회사 · 연결 문제로 다음 실행에서 이어서 받을 항목 — "
                "이번 실행이 쓰는데 증거가 없는 곳은 아래 '증거(nioEv)가 없어 보지 못한 곳' 줄이 세요)"
                if left else ""))
+    if bal0:
+        left = bs_totals_backlog(client.entries, (year, year - 1), today)
+        capped = client.redo_left <= 0
+        # (2026-12-24) 남은 수는 캐시 전체의 수예요 (이번 실행이 쓰지 않는 지난해 항목 · 오늘 종목이 아닌 회사도). 이번 실행이 쓰는데 아직 그 전 해석인 곳은
+        # 위 '부채총계 · 자본총계 줄' 의 '예전 해석에 없음' 이 세요. 다른 표시(자본금 · 지배주주 …)로 먼저 다시 받은 항목도 새 해석이라 대상에서 빠지지만
+        # '이번에 받은' 에는 세지 않아요 (client.redo_tags 는 먼저 걸린 표시 하나로 세요)
+        log(f"{'  !! ' if capped else '· '}DART 부채총계 · 자본총계 다시 읽기: 대상 {bal0:,}건 중 이번에 받은 {client.redo_tags[BS_REDO_TAG]:,}건 "
+            f"(새로 읽음 {client.redone_tags[BS_REDO_TAG]:,}) · 캐시에 남은 {left:,}건"
+            + (f" — 실행당 한도({DART_REDO_PER_RUN:,})에 닿았어요. 다음 실행에서 이어서 받아요" if capped
+               else " (이번 실행이 쓰지 않는 항목도 세요: 지난해 사업보고서 · 오늘 종목이 아닌 회사 · 연결 문제로 다음 실행에서 "
+               "이어서 받을 항목)" if left else ""))
     if hand_want and client.mode != "full":
         # (2026-12-16) 손 목록 회사의 사업보고서 다시 읽기 (증거 nioEv) — 늘 한 줄 (받은 것이 없어도: 이미 증거가 있거나 · 부르지 않는 실행)
         log(f"· DART 지배주주 순이익 손 목록 회사의 사업보고서 다시 읽기 (증거 nioEv · {NIO_HAND_REDO_TAG}): {year}년 줄이 있는 목록 회사 {len(hand_want)}곳 · "
