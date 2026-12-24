@@ -15689,10 +15689,13 @@ def us_index_prev_safe(spx, last_ok, hol, prev, prev_macro, data, syms):
 # 규칙 (그 종목의 기준일(D) 봉이 있고 그 앞 봉이 P 보다 앞일 때만 · P = D 앞의 마지막 미국 거래일, 휴장일 표로):
 #   · 직전 발행본의 미국 기준일이 P 이고 그 종목의 가격이 P 종가 (자기 날짜 pxd · 마지막 확인 종가 pxc 없음 · 유한하고 0 보다 큼 · d1 있음) 이면
 #     d1 = D 종가 ÷ 그 가격 − 1. 먼저 맞춰 봐요: 직전 발행본의 가격 ÷ (1 + 그 d1) = 그 발행본이 견준 P 앞 거래일(Q) 종가 → 오늘 야후의 Q 종가와
-#     반올림 차이(가격 센트 · d1 소수 둘째 자리) 안으로 같고, 야후에 Q 와 D 사이의 배당 · 분할이 없어야 해요 (야후 수정 종가는 배당락 · 분할 날 그
-#     앞 종가를 모두 바꿔요 — 다르면 다른 기준이라 쓰지 않아요).
+#     반올림 차이(가격 센트 · d1 소수 둘째 자리) 안으로 같고, 야후에 Q 뒤 (다운로드 끝까지) 배당 · 분할이 없어야 해요 (야후 수정 종가는 배당락 · 분할
+#     날 그 앞 종가를 모두 바꿔요 — 다르면 다른 기준이라 쓰지 않아요). 리뷰 S2 (#292): 야후가 P 봉을 비우면 P 의 배당 · 분할 칸도 비어요 (12-22 는
+#     801 중 799 가 NaN) — P 날의 사건은 가격 맞춰 보기가 지켜요: 직전 발행본 전에 반영된 사건이면 두 기준이 같아 d1 이 맞고, 그 뒤 반영되면 반올림
+#     차이 밖이라 확인하지 못함 (안이면 오차가 그 차이 안). 빈 칸을 거절 까닭으로 삼지 않아요 (그러면 799 모두 예전 그대로).
 #   · 직전 발행본이 같은 미국 기준일 D 이고 그 기록(usSrc.d1Prev)의 P 가 같으면 (같은 날 다시 돈 실행): 그 발행본의 d1 그대로 (가격이 오늘 D 종가와
-#     센트까지 같을 때만 · 그 기록의 old 에 있는 종목은 그 발행본도 확인하지 못했으니 예전 그대로).
+#     센트까지 같을 때만 · 그 기록의 old 에 있는 종목은 그 발행본도 확인하지 못했으니 예전 그대로). 리뷰 S1 (#292): 오늘도 기준일 봉이 없어 마지막 확인
+#     종가 단계가 그 발행본의 행을 그대로 실은 종목 (usSrc.own.same) 도 old 이면 old 로 다시 적어요 (us_d1_prev_carry) — 다음 실행이 확인한 것으로 세지 않게.
 #   · 그 밖에는 (맞춰 보기 다름 · 배당 · 분할 · 직전 발행본에 쓸 값이 없음) 확인할 수 없어요. 그 종목은 예전 그대로 야후의 그 전 봉 대비 (여러 날
 #     변화) 이고, 이름과 까닭을 로그 · usSrc.d1Prev.old · 관문 경고 줄에 적어요. 그런 종목을 그날 빼는 것은 Jack 의 결정을 기다려요 (많이 빠지면 관문의
 #     미국 종목 수 줄이 발행을 멈출 수 있어요 — 발행을 멈출 수 있는 변경).
@@ -15705,7 +15708,7 @@ US_D1_PREV_OLD = ("chk", "none")   # 확인하지 못해 예전 d1 (야후의 �
 US_D1_PREV_WHY = {"abs": "직전 발행본에 없음", "pxd": "직전 발행본에서 자기 날짜 가격", "pxc": "직전 발행본에서 마지막 확인 종가",
                   "px": "직전 발행본의 가격을 읽을 수 없음", "d1": "직전 발행본의 d1 이 없어 맞춰 볼 수 없음", "prev": "직전 발행본이 그 전 거래일을 발행하지 않음",
                   "noQ": "야후에 그 앞 거래일 종가도 없음", "diff": "맞춰 보기 다름 (직전 발행본과 야후의 기준이 다름)",
-                  "act": "그 사이 야후에 배당 · 분할", "err": "확인하다 오류", "old": "같은 기준일 직전 발행본도 확인하지 못함"}
+                  "act": "그 앞 거래일 뒤 야후에 배당 · 분할", "err": "확인하다 오류", "old": "같은 기준일 직전 발행본도 확인하지 못함"}
 
 
 def us_d1_prev_ctx(prev, us_px_date, hol):
@@ -15738,11 +15741,12 @@ def us_d1_prev_ctx(prev, us_px_date, hol):
 
 
 def us_acts_between(data, t, lo, hi):
-    """야후 다운로드(data)에 티커 t 의 배당(Dividends) · 분할(Stock Splits) 사건이 lo 뒤 · hi 까지 있는지 (0 · 빈 값은 사건이 아님). (순수 함수)"""
+    """야후 다운로드(data)에 티커 t 의 배당(Dividends) · 분할(Stock Splits) 사건이 lo 뒤 · hi 까지 (hi None = 다운로드 끝까지) 있는지 (0 · 빈 값은
+    사건이 아님 — 야후가 그날 봉을 비우면 그날 사건 칸도 비어요: 그날은 가격 맞춰 보기가 지켜요). (순수 함수)"""
     for col in (_div_col(data, t), _split_col(data, t)):
         if col is None:
             continue
-        s = col[(col.index > pd.Timestamp(lo)) & (col.index <= pd.Timestamp(hi))]
+        s = col[(col.index > pd.Timestamp(lo)) & ((col.index <= pd.Timestamp(hi)) if hi is not None else True)]
         if any(_fin(v) not in (None, 0.0) for v in s):
             return True
     return False
@@ -15758,7 +15762,7 @@ def us_d1_prev_band(pp, pd1, r=US_D1_PREV_ROUND):
 def us_d1_pick(px, us_px_date, ctx, t, acts=None):
     """미국 d1 (그 전 미국 거래일 종가 대비) → (d1, 갈래, 까닭 부호). 갈래 None = 예전 그대로 (us_d1 · 마지막 봉이 기준일이 아니거나 그 앞 봉이 P ·
     P 를 정하지 못함) · "fill" 직전 발행본의 P 종가로 계산 · "same" 같은 기준일 직전 발행본의 d1 · "chk" 맞춰 보기 다름 · "none" 쓸 값이 없음 —
-    chk · none 의 d1 은 예전 값 (us_d1: 야후의 그 전 봉 대비 · 여러 날 변화). acts: 부르면 Q 와 D 사이 야후 배당 · 분할이 있는지 (bool) 를 주는 함수
+    chk · none 의 d1 은 예전 값 (us_d1: 야후의 그 전 봉 대비 · 여러 날 변화). acts: 부르면 Q 뒤 (다운로드 끝까지) 야후 배당 · 분할이 있는지 (bool) 를 주는 함수
     (없으면 사건 없음으로). (순수 함수)"""
     d1 = us_d1(px, us_px_date)
     P = (ctx or {}).get("P")
@@ -15803,7 +15807,7 @@ def us_d1_pick_safe(px, us_px_date, ctx, t, data):
     """us_d1_pick + 배당 · 분할 확인 (data 에서). 보다 오류가 나면 예전 d1 (us_d1) 그대로 (chk · err) — 이름을 크게 남겨요."""
     try:
         Q, D = (ctx or {}).get("Q"), (ctx or {}).get("D")
-        return us_d1_pick(px, us_px_date, ctx, t, acts=(lambda: us_acts_between(data, t, Q, D)) if Q and D else None)
+        return us_d1_pick(px, us_px_date, ctx, t, acts=(lambda: us_acts_between(data, t, Q, None)) if Q and D else None)
     except Exception:
         return us_d1(px, us_px_date), "chk", "err"
 
@@ -15846,12 +15850,50 @@ def us_d1_prev_line(ctx, gap):
             + " · usSrc.d1Prev")
 
 
+def us_d1_prev_carry(ctx, gap, own):
+    """리뷰 S1 (#292): 같은 기준일 다시 돈 실행에서 마지막 확인 종가 단계가 지난 발행본의 행 (가격 · d1) 을 그대로 실은 종목 (usSrc.own.same) 중
+    그 발행본도 확인하지 못한 종목 (ctx old = 그 usSrc.d1Prev.old) 은 이번에도 확인하지 못한 것으로 gap 의 none 에 old 로 더해요 — 다음 실행이 그
+    여러 날 변화를 확인한 하루 변화로 세지 않게. gap 을 바꿔요 → 더한 티커 수."""
+    old = (ctx or {}).get("old") or ()
+    have = set(gap.get("fill") or []) | set(gap.get("same") or []) | {t for t, _w in gap.get("chk") or []} | {t for t, _w in gap.get("none") or []}
+    n = 0
+    for t in (own or {}).get("same") or []:
+        if t in old and t not in have:
+            gap.setdefault("none", []).append((t, "old"))
+            n += 1
+    return n
+
+
+def us_d1_prev_done_safe(ctx, gap, own):
+    """fetch_us 의 마지막 확인 종가 단계 뒤: us_d1_prev_carry → usSrc.d1Prev 기록 (없으면 None) · 로그 줄. 종목의 d1 은 이미 정해졌어요 — 여기서
+    오류가 나도 실행은 이어가요 (리뷰 N6): 크게 남기고, 기록을 만들지 못하면 {v, err} 를 실어 관문 줄이 '모양이 잘못됨' 으로 경고해요."""
+    try:
+        us_d1_prev_carry(ctx, gap, own)
+    except Exception as e:
+        log(f"  !! 미국 d1: 같은 기준일 실행의 마지막 확인 종가 종목을 맞춰 보다 오류 ({type(e).__name__}: {str(e)[:120]}) — 그 종목들은 기록에 없어요")
+    try:
+        rec = us_d1_prev_rec(ctx, gap)
+    except Exception as e:
+        log(f"  !! 미국 d1: usSrc.d1Prev 기록을 만들다 오류 ({type(e).__name__}: {str(e)[:120]}) — 기록 대신 오류를 실어요 (관문 경고)")
+        return {"v": 1, "err": f"{type(e).__name__}: {str(e)[:120]}"}
+    try:
+        line = us_d1_prev_line(ctx, gap)
+    except Exception as e:
+        line = f"  !! 미국 d1: 그 전 거래일 단계의 로그 줄을 만들다 오류 ({type(e).__name__}: {str(e)[:120]}) — 기록은 usSrc.d1Prev"
+    if line:
+        log(line)
+    return rec
+
+
 # ── 2026-12-24: S&P 500 지수 이력의 빈 날 → 직전 발행본이 실은 값 (macro.json idxHist.SP500 · 앱의 S&P 500 하루 변화) ─────────────────────
 # 야후 ^GSPC (us_index_prev 뒤) 의 마지막 봉 앞에서, 직전 발행본의 idxHist.SP500 에 있는데 야후에는 없는 미국 거래일(휴장일 표)의 줄을 직전 발행본의
 # 값으로 다시 넣어요 (그날 · 그 값만). 조건: 두 파일의 publishedAt 이 같음 · 그날 앞의 직전 발행본 5줄이 모두 야후에도 있고 1센트 안으로 같음 (12-17
 # 규칙의 ②와 같아요) · 그날 뒤 직전 발행본 줄 중 야후에도 있는 줄도 모두 같음 · 빈 날이 US_IDX_GAP_MAX 일 이하. 직전 발행본에 없던 날은 만들지 않아요.
 # 12-17 규칙의 ③ (그날 봉이 있는 종목 98%) 은 보지 않아요: 야후가 그날을 모든 종목에서 비운 날이라 맞을 수 없고, 그날이 거래일인 것은 휴장일 표와
-# 그날 야후 값으로 발행한 직전 발행본이 보여 줘요. 이 시계열은 지수 이력 (meta _index) 에만 써요 — beta · 변동성 · c1w 는 종목 시계열처럼 야후 그대로.
+# 그날 야후 값으로 발행한 직전 발행본이 보여 줘요. 이 시계열을 쓰는 곳: 지수 이력 (meta _index → macro.json idxHist.SP500 · 앱의 S&P 500 하루 변화 ·
+# 관문의 미국 거래일 달력) 과 마지막 확인 종가의 나이 달력 (us_own_close_step · us_own_close_final — 리뷰 B1: 관문과 한 달력). 미국 기준일 · beta ·
+# 변동성 · c1w (usWkFrom) 는 종목 시계열처럼 야후 그대로 (리뷰 S3: 다시 넣은 날이 이번 주 앞 마지막 거래일이면 관문 c1w 줄이 경고를 더할 수 있어요 ·
+# 경고만 · 그날 종가는 종목 시계열에도 없어요).
 US_IDX_GAP_MAX = 5                 # 한 실행에 다시 넣는 빈 날 수의 상한 (넘으면 하나도 넣지 않아요 — 야후 시계열이 크게 깨진 날)
 
 
@@ -15917,7 +15959,7 @@ def us_index_gap(spx, last_ok, hol, prev, prev_macro):
     line = (f"  !! 야후 S&P 500 일봉에 직전 발행본이 실은 미국 거래일 {len(cand)}일이 비어 있어요 → 직전 발행본의 값으로 다시 넣음 {len(add)}"
             + (" (" + ", ".join(f"{d} {v:,.2f}" for d, v in add) + ")" if add else "")
             + (f" · 넣지 못함 {len(left)} (" + "; ".join(f"{d}: {w}" for d, w in left[:3]) + ")" if left else "")
-            + f" — 지수 이력(idxHist.SP500)에만 · 직전 발행본 {pub} · usSrc.idxGap")
+            + f" — 지수 이력(idxHist.SP500) · 마지막 확인 종가의 나이 달력에 (미국 기준일 · beta · 변동성 · c1w 는 야후 그대로) · 직전 발행본 {pub} · usSrc.idxGap")
     return out, rec, line
 
 
@@ -18961,8 +19003,8 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
     spx, idx_rec, idx_line = us_index_prev_safe(spx, last_ok, hol, prev, prev_macro, data, syms)
     if idx_line:
         log(idx_line)
-    # 2026-12-24: 지수 이력 (macro.json idxHist.SP500) 의 빈 날 — 직전 발행본이 실은 미국 거래일을 야후가 비우면 그 값으로 (지수 이력에만 · 아래 beta ·
-    # 변동성 · c1w 는 종목 시계열처럼 야후 그대로)
+    # 2026-12-24: 지수 이력 (macro.json idxHist.SP500) 의 빈 날 — 직전 발행본이 실은 미국 거래일을 야후가 비우면 그 값으로 (지수 이력 · 마지막 확인
+    # 종가의 나이 달력에 · 아래 미국 기준일 · beta · 변동성 · c1w 는 종목 시계열처럼 야후 그대로)
     spx_hist, gap_rec, gap_line = us_index_gap_safe(spx, last_ok, hol, prev, prev_macro)
     if gap_line:
         log(gap_line)
@@ -19038,10 +19080,6 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
             nocl[sym] = "err"
     for sym in bad_bar:
         extra_why[sym] = f"미국 기준일 {us_px_date} 봉 앞의 봉이 깨짐 (0 · 무한)"
-    d1_prev_rec = us_d1_prev_rec(d1ctx, d1gap)        # 2026-12-24: data.json usSrc.d1Prev (P 종가가 빈 종목이 있는 날만)
-    d1_prev_line = us_d1_prev_line(d1ctx, d1gap)
-    if d1_prev_line:
-        log(d1_prev_line)
     if dropped:
         log(f"  !! 시세를 받지 못해 빠진 미국 종목 {len(dropped)}개: {', '.join(dropped[:8])}{'…' if len(dropped) > 8 else ''}")
     if bad_bar:
@@ -19074,8 +19112,10 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
         log(f"  !! 야후 종가가 없는 미국 종목의 분할 칸을 한꺼번에 읽지 못했어요 ({type(e).__name__}) — 종목마다 다시 읽음 · 그래도 읽지 못한 "
             f"{len(sp_unread):,}종목은 마지막 확인 종가로 싣지 않아요 (예전 그대로 · usSrc.own.split unread)" + (f": {', '.join(sorted(sp_unread)[:30])}" if sp_unread else ""))
     ybar0 = {r["t"]: dict(r) for r in out if r.get("t") in nocl and r.get("pxd") is not None and r.get("d1") is None}
-    us_own = us_own_close_step(prev, nocl, out, us_px_date, list(spx.index), etfs=US_ETFS, split_dates=us_carry_splits(nsp, prev),
+    # 2026-12-24 (리뷰 B1): 나이 달력은 지수 이력과 같은 시계열 (spx_hist · 다시 넣은 날 포함) — us_own_close_final 과 관문이 그 달력으로 봐요
+    us_own = us_own_close_step(prev, nocl, out, us_px_date, list(spx_hist.index), etfs=US_ETFS, split_dates=us_carry_splits(nsp, prev),
                                split_unread=frozenset(sp_unread))
+    d1_prev_rec = us_d1_prev_done_safe(d1ctx, d1gap, us_own)   # 2026-12-24: data.json usSrc.d1Prev (P 종가가 빈 종목이 있는 날만 · 리뷰 S1: 이 단계 뒤)
     us_own_yahoo = {t: ybar0[t] for t in us_own.get("codes") or [] if t in ybar0}   # 발행할 splits 로 다시 볼 때 예전 길로 되돌릴 야후의 자기 날짜 봉
     for a in us_own.get("aged") or []:      # EXTRA_US · 주식 종류 티커 줄이 빠진 까닭을 적어요
         extra_why[a["t"]] = f"마지막 확인 종가({a.get('pxd')}) 뒤 미국 거래일 {US_OWN_CLOSE_MAX_DAYS}일이 지나 잠시 뺌 (usSrc.own.aged)"
@@ -26632,12 +26672,13 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                    "[그날 봉이 있는 미국 티커, 요청한 티커] · chk 직전 발행본과 야후에서 같은 앞 거래일 수} (fetch_data.us_index_prev · 관문 'S&P 500 종가 출처' "
                    "줄이 경고해요) · d1Prev (2026-12-24 · 있을 때만 · 없으면 모든 미국 d1 이 야후의 그 전 거래일 봉 대비) 야후가 그 전 미국 거래일(P · 휴장일 "
                    "표) 종가를 비운 종목의 d1 {v · P · d 미국 기준일 · from 직전 발행본 publishedAt · pd 그 미국 기준일 · n P 종가가 빈 종목 · a 직전 발행본의 P "
-                   "종가로 계산한 수 (맞춰 봄: 그 가격 ÷ (1 + 그 d1) = 오늘 야후의 P 앞 거래일 종가, 반올림 차이 안 · 그 사이 배당 · 분할 없음 · same 참이면 같은 "
+                   "종가로 계산한 수 (맞춰 봄: 그 가격 ÷ (1 + 그 d1) = 오늘 야후의 P 앞 거래일 종가, 반올림 차이 안 · 그 뒤 배당 · 분할 없음 · same 참이면 같은 "
                    "미국 기준일 실행이라 직전 발행본의 d1 그대로) · b 맞춰 보기 다름으로 예전 d1 (야후의 그 전 봉 대비 · 여러 날 변화) 그대로인 수 · c 직전 발행본에 쓸 값이 없어 예전 d1 "
-                   "그대로인 수 · old [[티커, chk|none, 까닭 부호 abs · pxd · pxc · px · d1 · prev · old · noQ · diff · act · err]] 모두} (fetch_data.us_d1_pick · 관문 '미국 그 전 거래일 "
+                   "그대로인 수 · old [[티커, chk|none, 까닭 부호 abs · pxd · pxc · px · d1 · prev · old · noQ · diff · act · err]] 모두 (같은 기준일 실행에서 마지막 확인 종가 "
+                   "단계가 실은 종목 (usSrc.own.same) 중 직전 발행본도 확인하지 못한 종목도 old) · 기록을 만들다 오류면 {v · err} 만} (fetch_data.us_d1_pick · 관문 '미국 그 전 거래일 "
                    "종가' 줄이 경고해요) · idxGap (2026-12-24 · 있을 때만) S&P 500 지수 이력에서 직전 발행본이 실은 미국 거래일을 야후가 비워 그 값으로 다시 "
                    "넣은 기록 {v · rows [[날짜, 종가]] · left [[날짜, 까닭]] 넣지 못한 빈 날 · from 직전 발행본 publishedAt} (fetch_data.us_index_gap · "
-                   "macro.json idxHist.SP500 에만 · 같은 관문 줄)"),
+                   "macro.json idxHist.SP500 · 마지막 확인 종가의 나이 달력에 (usSrc.own · 관문과 한 달력) · 미국 기준일 · beta · 변동성 · c1w 는 야후 그대로 · 같은 관문 줄)"),
          "pxc": ("미국 · true = 미국 기준일 종가가 야후에 없어 지난 발행본의 마지막 확인 종가로 실은 종목 (2026-11-20 · usSrc.own.codes · pxd = 그 "
                  "종가의 날짜 · d1 빈 칸 · 앱은 '오늘 종가를 확인하지 못해서 {date} 종가를 보여 드려요.' — pxc 없는 pxd 는 예전처럼 야후의 마지막 봉 날짜)"),
          "usListSym": ("미국 목록 출처의 티커를 야후 모양으로 바꾼 기록 (2026-11-15): mapped = [출처, 출처 티커, 야후 티커] (S&P 500 목록의 BRKB → "

@@ -3087,6 +3087,26 @@ US_D1_PREV_ROW = "미국 그 전 거래일 종가 (usSrc.d1Prev · idxGap · 경
 US_D1_PREV_KINDS = ("chk", "none")
 
 
+def us_prev_session_unknown(usd):
+    """관문 '미국 그 전 거래일 종가' 줄 (리뷰 N2): 휴장일 표(load_holidays)로 미국 기준일 usd 앞의 미국 거래일을 정할 수 없으면 그 까닭 (fetch_data
+    us_last_session 과 같은 규칙: 표가 덮는 날 안에서 주말 · 미국 휴장일을 건너요), 정할 수 있으면 None."""
+    try:
+        d = dt.date.fromisoformat(str(usd))
+    except Exception:
+        return f"미국 기준일 {usd} 를 읽을 수 없음"
+    try:
+        hol, end = load_holidays()
+    except Exception as e:
+        return f"휴장일 표를 읽지 못함 ({type(e).__name__})"
+    start, us = hol.get("start"), hol.get("US") or set()
+    x = d - dt.timedelta(days=1)
+    while isinstance(start, dt.date) and isinstance(end, dt.date) and start <= x <= end:
+        if x.weekday() < 5 and x not in us:
+            return None
+        x -= dt.timedelta(days=1)
+    return f"휴장일 표가 {usd} 앞을 덮지 않음"
+
+
 def check_us_d1_prev(rep, data, macro):
     """2026-12-24 (12-24 아침 야후가 12-22 종가를 모든 미국 종목과 ^GSPC 에서 비움): 파이프라인(fetch_data.us_d1_pick)이 미국 d1 을 그 전 미국
     거래일(P) 종가 대비로 내요 — 야후가 P 종가를 비운 종목은 직전 발행본의 P 종가로 (맞춰 본 뒤), 확인하지 못한 종목은 예전 방식 그대로 (야후의 그
@@ -3100,7 +3120,12 @@ def check_us_d1_prev(rep, data, macro):
     rec = src.get("d1Prev") if isinstance(src, dict) else None
     gap = src.get("idxGap") if isinstance(src, dict) else None
     if not isinstance(src, dict) or ("d1Prev" not in src and "idxGap" not in src):
-        rep.add(US_D1_PREV_ROW, True, "없음 (야후에 그 전 거래일 종가가 있어요)", rule)
+        why = us_prev_session_unknown(data.get("usPxDate") if isinstance(data, dict) else None)
+        if why:      # 리뷰 N2 (#292): 표로 그 전 거래일을 정하지 못한 날 — 파이프라인은 예전처럼 야후의 그 전 봉 대비라 '있어요' 라고 할 수 없어요
+            rep.add(US_D1_PREV_ROW, True, f"확인하지 못함 — {why} · 이 실행의 미국 d1 은 예전처럼 야후의 그 전 봉 대비예요 (야후가 그 전 거래일 "
+                    "종가를 비웠다면 여러 날 변화 · 실행 로그의 '미국 d1:' 줄)", rule, warn=True)
+        else:
+            rep.add(US_D1_PREV_ROW, True, "없음 (야후에 그 전 거래일 종가가 있어요)", rule)
         return
     parts, names = [], []
     if "d1Prev" in src:

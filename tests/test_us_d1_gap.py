@@ -256,6 +256,18 @@ def test_an_ex_dividend_day_on_d_is_caught_by_the_action_column_or_the_price(tmp
     assert meta["usSrc"]["d1Prev"]["old"] == [["S04", "chk", "act"], ["S06", "chk", "diff"]] and len(got) == 20
 
 
+def test_the_event_window_runs_from_q_to_the_end_of_the_download_and_a_blank_cell_is_no_event():
+    """리뷰 N4 · S2 (#292): 기준일 뒤 날짜의 사건도 봐요 (야후가 그 앞 종가에 벌써 반영했을 수 있어요 · fetch_us 는 hi=None) · 야후가 비운 P 의
+    배당 · 분할 칸 (NaN) 은 사건이 아니에요 — 그날은 가격 맞춰 보기가 지켜요 (12-22: 801 중 799 가 NaN · 빈 칸을 거절하면 799 모두 예전 그대로)."""
+    syms, series = world(n_syms=2)
+    after = D + dt.timedelta(days=1)
+    data = frame(series, syms, blank={"S01": [P]}, divs={"S00": {after: 0.5}, "S01": {Q: 0.3}})
+    assert F.us_acts_between(data, "S00", Q, None) and not F.us_acts_between(data, "S00", Q, D)
+    assert not F.us_acts_between(data, "S01", Q, None)                            # Q 날 사건은 Q 뒤가 아니에요 · P 칸은 NaN
+    data = frame(series, syms, divs={"S01": {P: 0.3}})
+    assert F.us_acts_between(data, "S01", Q, None) and F.us_acts_between(data, "S01", Q, D)
+
+
 def test_yahoo_blank_on_the_day_before_too_keeps_the_old_d1(tmp_path, monkeypatch):
     syms, series = world()
     prev, pmacro = prev_pair(series, syms)
@@ -364,6 +376,59 @@ def test_the_live_12_24_shape_publishes_exactly_what_main_would(tmp_path, monkey
     assert meta["usSrc"]["d1Prev"]["c"] == 20 and all(x[1:] == ["none", "prev"] for x in meta["usSrc"]["d1Prev"]["old"])
     assert "idxGap" not in meta["usSrc"] and meta["_index"].equals(old[1]["_index"])   # 그 발행본에도 없는 날은 만들지 않아요
     assert "직전 발행본에 쓸 값이 없음 20 (S00(prev), S01(prev)" in line_of(lines)
+
+
+def test_a_rerun_chain_through_the_carry_step_keeps_the_unconfirmed_mark(tmp_path, monkeypatch):
+    """리뷰 S1 (#292): 1회 S03 확인하지 못함 (old) → 2회 (같은 기준일) 야후가 S03 의 기준일 봉도 비워 마지막 확인 종가 단계가 1회의 행을 그대로
+    실음 (usSrc.own.same) → 그래도 old 에 남아요 → 3회 (기준일 봉이 돌아옴 · P 는 아직 빈 칸) 도 S03 을 확인한 것으로 세지 않아요."""
+    syms, series = world()
+    prev, pmacro = prev_pair(series, syms)
+    pb = {s["t"]: s for s in prev["stocks"]}
+    pb["S03"]["price"] = round(pb["S03"]["price"] * 1.01, 2)
+    out1, meta1, _l1 = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms), tag="a")
+    assert meta1["usSrc"]["d1Prev"]["old"] == [["S03", "chk", "diff"]] and by_t(out1)["S03"]["d1"] == old_d1(series, "S03", Q)
+
+    def again(out, meta, pub):
+        return ({"pxDate": D.isoformat(), "usPxDate": D.isoformat(), "publishedAt": pub, "stocks": copy.deepcopy(out),
+                 "usSrc": copy.deepcopy(meta["usSrc"])}, {"publishedAt": pub, "idxHist": {"SP500": F.idx_hist(meta["_index"])}})
+    prev2, pmacro2 = again(out1, meta1, "2026-12-24T09:00:00+09:00")
+    blank2 = all_blank(syms)
+    blank2["S03"] = [P, D]
+    out2, meta2, lines2 = run_us(tmp_path, monkeypatch, series, syms, prev2, pmacro2, HOL, blank=blank2, tag="b")
+    assert "S03" in meta2["usSrc"]["own"]["same"] and by_t(out2)["S03"]["d1"] == by_t(out1)["S03"]["d1"]   # 1회의 행 그대로
+    rec2 = meta2["usSrc"]["d1Prev"]
+    assert rec2["old"] == [["S03", "none", "old"]] and {k: rec2[k] for k in ("n", "a", "b", "c")} == {"n": 20, "a": 19, "b": 0, "c": 1}
+    assert "직전 발행본에 쓸 값이 없음 1 (S03(old))" in line_of(lines2)
+    prev3, pmacro3 = again(out2, meta2, "2026-12-24T11:00:00+09:00")
+    out3, meta3, _l3 = run_us(tmp_path, monkeypatch, series, syms, prev3, pmacro3, HOL, blank=all_blank(syms), tag="c")
+    rec3 = meta3["usSrc"]["d1Prev"]
+    assert by_t(out3)["S03"]["d1"] == old_d1(series, "S03", Q)                     # 예전 그대로 (여러 날 변화)
+    assert rec3["same"] is True and rec3["old"] == [["S03", "none", "old"]] and rec3["a"] == 19   # 확인한 것으로 세지 않아요
+
+
+def test_the_age_of_a_last_confirmed_close_uses_one_calendar_with_the_restored_day(tmp_path, monkeypatch):
+    """리뷰 B1 (#292): 지수 이력에 다시 넣은 날 (12-22) 은 마지막 확인 종가의 나이 달력에도 들어가요 — 단계 · us_own_close_final · 관문이 한
+    달력이라, 12-15 종가의 종목 (그 뒤 거래일 6일: 16 17 18 21 22 23) 은 단계에서 잠시 빼고 (usSrc.own.aged · 앱의 줄) 마지막 점검이 따로 빼지 않아요."""
+    syms, series = world(n_syms=12)
+    prev, pmacro = prev_pair(series, syms)
+    pxd, X = dt.date(2026, 12, 15), "S05"
+    pb = {s["t"]: s for s in prev["stocks"]}
+    pb[X] = {"t": X, "cls": "us", "price": round(close(series, X, pxd), 2), "pxd": pxd.isoformat(), "pxc": True}
+    prev["stocks"] = [pb[s["t"]] for s in prev["stocks"]]
+    prev["usSrc"] = {"v": 1, "own": {"v": 1, "codes": [X], "n": 1, "same": [], "from": {X: "bar"}, "newer": [], "split": [], "aged": []}}
+    blank = all_blank(syms)
+    blank[X] = [dt.date(2026, 12, d) for d in (16, 17, 18, 21, 22, 23)]            # 그 종목은 12-15 뒤 봉이 없어요
+    out, meta, _lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=blank)
+    days = [pd.Timestamp(t).date().isoformat() for t in meta["_index"].index]
+    assert "2026-12-22" in days and meta["usSrc"]["idxGap"]["rows"][0][0] == "2026-12-22"
+    own = meta["usSrc"]["own"]
+    assert X not in by_t(out) and [a["t"] for a in own.get("aged") or []] == [X]     # 단계에서 잠시 뺌 (앱이 그 줄을 보여 줘요)
+    assert V.kr_own_age(pxd.isoformat(), D.isoformat(), days) == 6 > V.US_OWN_CLOSE_MAX_DAYS == F.US_OWN_CLOSE_MAX_DAYS
+    lines = []
+    monkeypatch.setattr(F, "log", lines.append)
+    final = F.us_own_close_final(list(out), meta, prev, days)
+    assert [r["t"] for r in final] == [r["t"] for r in out]                        # 마지막 점검이 따로 빼는 종목이 없어요
+    assert own["bad"] == {"n": 0, "rows": []} and lines == ["· 마지막 확인 종가 점검 (미국 · 관문과 같은 함수): 0종목 빼고 발행"], lines
 
 
 # ── 휴장일 사이 · 표가 덮지 않는 날 · 보통 날 ───────────────────────
@@ -614,6 +679,49 @@ def test_the_gate_row_names_what_is_odd_and_still_only_warns(src, has):
     V.check_us_d1_prev(rep, data, macro)
     assert len(rep.rows) == 1 and rep.rows[0][0] == V.US_D1_PREV_ROW and rep.rows[0][3] == "WARN" and has in rep.rows[0][1], rep.rows
     assert not rep.failed
+
+
+@pytest.mark.parametrize("usd, load_fails, has", [
+    ("2026-10-30", True, "확인하지 못함 — 휴장일 표를 읽지 못함 (RuntimeError) · 이 실행의 미국 d1 은 예전처럼 야후의 그 전 봉 대비예요"),
+    ("2026-01-02", False, "확인하지 못함 — 휴장일 표가 2026-01-02 앞을 덮지 않음"),
+    ("x", False, "확인하지 못함 — 미국 기준일 x 를 읽을 수 없음"),
+])
+def test_the_gate_row_does_not_claim_yahoo_had_the_close_when_the_table_cannot_say(monkeypatch, usd, load_fails, has):
+    """리뷰 N2 (#292): 휴장일 표로 그 전 거래일을 정하지 못한 날은 '야후에 그 전 거래일 종가가 있어요' 라고 하지 않아요 (경고 · 실패 없음)."""
+    if load_fails:
+        def boom():
+            raise RuntimeError("x")
+        monkeypatch.setattr(V, "load_holidays", boom)
+    rep = V.Report()
+    V.check_us_d1_prev(rep, {"usPxDate": usd, "usSrc": {"v": 1, "own": OWN}}, {})
+    assert rep.rows[0][3] == "WARN" and rep.rows[0][1].startswith(has) and not rep.failed, rep.rows
+    rep = V.Report()
+    V.check_us_d1_prev(rep, {"usPxDate": "2026-12-28", "usSrc": {"v": 1, "own": OWN}}, {})   # 성탄절 뒤 월요일: 표로 12-24
+    assert rep.rows[0][1:4:2] == ("없음 (야후에 그 전 거래일 종가가 있어요)", "PASS") or load_fails
+
+
+def test_a_crash_in_the_record_step_does_not_stop_the_run_and_says_so(tmp_path, monkeypatch):
+    """리뷰 N6 (#292): 기록 · 로그 줄을 만들다 오류가 나도 미국 단계는 이어가요 (d1 은 이미 정해졌어요) — 크게 남기고, 기록 자리에 오류를 실어 관문
+    줄이 경고해요."""
+    syms, series = world()
+    prev, pmacro = prev_pair(series, syms)
+
+    def boom(*a, **k):
+        raise ValueError("x")
+    good = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms), tag="a")
+    monkeypatch.setattr(F, "us_d1_prev_rec", boom)
+    monkeypatch.setattr(F, "us_d1_prev_line", boom)
+    out, meta, lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms), tag="b")
+    assert out == good[0] and meta["usSrc"]["d1Prev"] == {"v": 1, "err": "ValueError: x"}
+    assert any(x.startswith("  !! 미국 d1: usSrc.d1Prev 기록을 만들다 오류 (ValueError: x)") for x in lines), lines
+    rep = V.Report()
+    V.check_us_d1_prev(rep, {"usPxDate": D.isoformat(), "usSrc": meta["usSrc"], "stocks": out}, {})
+    assert rep.rows[0][3] == "WARN" and "usSrc.d1Prev 모양이 잘못됨" in rep.rows[0][1] and not rep.failed
+    monkeypatch.undo()                                                              # 맞춰 보기에서 멈춰도 기록 · 줄은 남아요
+    monkeypatch.setattr(F, "us_d1_prev_carry", boom)
+    out, meta, lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=all_blank(syms), tag="c")
+    assert out == good[0] and meta["usSrc"]["d1Prev"] == good[1]["usSrc"]["d1Prev"] and line_of(lines) == line_of(good[2])
+    assert any(x.startswith("  !! 미국 d1: 같은 기준일 실행의 마지막 확인 종가 종목을 맞춰 보다 오류 (ValueError: x)") for x in lines)
 
 
 def test_the_gate_row_cannot_stop_the_gate(monkeypatch):
