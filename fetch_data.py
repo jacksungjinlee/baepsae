@@ -5520,6 +5520,31 @@ DART_LATE_INUSE_PER_RUN = 2500    # '현재' 분기가 늘어난 창 안일 때 
 #                                   회사를 실행마다 모두 한 번씩). 시험 실행(DRY_RUN)은 더하지 않아요 (리뷰 3차 S1)
 DART_LATE_DAY_STOP = 10000        # 그날(한국 날짜) 이 보관본의 DART 호출이 이만큼을 넘었으면 늘어난 창은 쉬어요 (하루 한도 약 20,000 · 발행 몫을 남겨요)
 DART_LATE_TAGS = ("CFS", "OFS")
+# (2026-12-24) 정정 공시 · 같은 키의 새 보고서 다시 읽기 (dart_corr_start · DartClient.report · dart_corr_end). 찾은 정기보고서(000)는 90일 뒤에야
+# 다시 확인해서, 그 사이에 낸 [기재정정] 보고서를 읽지 않았어요 (12-24 확인: 412540 제일엠앤에스 PER 9.8 · 정정본은 적자 · 자본 −789.7억 등 6곳).
+# 6개월 회계기간 리츠는 한 해에 반기보고서를 두 번 같은 키(그해 · 11012)로 내서 둘째 보고서도 읽지 않았어요 (350520 EPS 227 → −46 등 7곳).
+#   - 그날(한국 날짜) DART 를 부르는 첫 실행이 모든 회사의 정기보고서 목록(list.json · pblntf_ty A · 최종본만)을 지난번 읽은 끝의 DART_CORR_OVERLAP 일
+#     앞부터 읽어요 (kr_per_scan 처럼). 상태(보관본 meta.corrScan)가 없거나 오래됐으면 DART_CORR_BACK 일 앞부터만 (더 길지 않게).
+#   - 우리 종목의 보고서마다 (해, 보고서) 키로 옮겨 (dart_corr_key · [첨부정정] · [첨부추가]는 빼요) 그 키의 저장된 항목(000)보다 나중에 낸 것이면
+#     (dart_corr_due: 항목의 접수번호 rc 가 있으면 그것과 · 없으면 저장한 날 at 과) 다시 읽을 항목으로 남겨요 (meta.corrScan.pend).
+#   - 이번 실행이 그 항목을 정말 쓸 때만 (report() 가 부를 때) 한 번 다시 읽어요 — 쓰지 않는 키는 부르지 않아요. 답이 000 이 아니면 저장된 항목 그대로.
+#     DART 가 아직 예전 보고서를 주면 (응답의 rc 가 목록의 접수번호보다 앞) 다음 날 다시 · DART_CORR_PEND_DAYS 일이 지나면 크게 남기고 그만해요.
+#   - 실행당 목록 DART_CORR_SCAN_MAX 회 · 다시 읽기 DART_CORR_PER_RUN 건 (남은 것은 다음 실행) · 그날 호출이 DART_LATE_DAY_STOP 을 넘었으면 쉬어요.
+#     캐시 버전을 올리지 않고 항목을 지우지 않아요 · dart=full · 빈 캐시 · DART 를 부르지 않는 실행 · DART 가 멈춘 실행은 하지 않아요 (전체 DART 실행이
+#     아니에요). 로그만 (화면 글 · 관문 줄 없음).
+#   - 이제부터 찾은 보고서(000)를 받을 때마다 응답 줄의 접수번호(rcept_no · 가장 나중 것)를 항목에 rc 로 남겨요 (해석한 값 d 는 그대로).
+DART_CORR_ON = True
+DART_CORR_BACK = 50        # 상태가 없을 때 이 날수 앞부터 (2026-11-08~10 캐시를 다시 받은 날을 덮어요 · 그보다 오래 읽지 않아요)
+DART_CORR_OVERLAP = 3      # 지난번 읽은 끝 앞 이 날수부터 다시 (늦게 목록에 오른 보고서 · KR_PER_OVERLAP 과 같아요)
+DART_CORR_DAYS = 10        # 목록 한 토막의 날수 (토막을 다 읽어야 읽은 끝을 옮겨요)
+DART_CORR_PAGES = 45       # 한 토막의 쪽 수 상한 (100건짜리 · 마감 날 하루 약 19쪽) — 넘으면 크게 남기고 멈춰요 (다음 실행에 그 토막부터)
+DART_CORR_SCAN_MAX = 80    # 실행당 목록 호출 상한 (보통 날 1 ~ 3회 · 마감 무렵 약 20 ~ 60회 · 상태가 없을 때 약 40회)
+DART_CORR_PER_RUN = 60     # 실행당 다시 읽기 상한 (남은 것은 다음 실행이 이어서)
+DART_CORR_PEND_DAYS = 5    # 처음 목록에서 본 날부터 이 날수 안에 다시 읽지 못하면 (DART 가 예전 보고서를 줌 · 실패 · 한도) 크게 남기고 그만해요
+DART_CORR_SHOW = 20        # 로그에 이름을 적는 수 (이보다 많으면 수만)
+DART_CORR_TAGS = {"11011": ("CFS", "OFS", "DIV2", "STK"), "11012": ("CFS", "OFS"), "11013": ("CFS", "OFS"), "11014": ("CFS", "OFS")}
+_CORR_NM = re.compile(r"^\s*(\[[^\]]*\])?\s*(사업|반기|분기)보고서\s*\((\d{4})\.(\d{2})\)")
+_CORR_RC = re.compile(r"^\d{14}$")
 
 
 def report_deadline_rolled(year, reprt, closed=None, end=None):
@@ -5640,6 +5665,13 @@ class DartClient:
         # 2026-11-24 (#180 리뷰 3차 S1): 한국 날짜 하루의 DART 호출 수 — 보관본 meta.dartDay {"d": KST 날짜, "n": 그날 이 보관본의 실행들이 부른 수}.
         # save() 가 지난 저장 뒤 부른 수를 그때의 한국 날짜에 더해요. 늘어난 창만 이 수를 봐요 (DART_LATE_DAY_STOP) — 예전 규칙의 조회는 막지 않아요
         self.day_counted = 0         # 이 실행에서 dartDay 에 이미 더한 호출 수
+        # (2026-12-24) 정정 공시 · 같은 키의 새 보고서 다시 읽기 (dart_corr_start 가 켜요 · 그 전에는 쓰지 않아요)
+        self.corr_st = None          # 이번 실행의 상태 {"v", "to", "day", "pend"} — save() 가 meta.corrScan 으로 (None 이면 불러온 그대로)
+        self.corr_left = 0           # 이 실행에 남은 다시 읽기 수 (report() 가 부를 때 줄여요 · 실패한 답도)
+        self.corr_n = collections.Counter()   # ok 새 보고서로 읽음 · old DART 가 아직 예전 보고서 · fail 연결 문제 · 000 아님 · 읽지 못함
+        self.corr_done = []          # 새 보고서로 읽은 항목 [(코드, 이름, 키)] — 로그용
+        self.corr_old = []           # 아직 예전 보고서인 항목 [(코드, 이름, 키, 응답 rc, 목록 rc)] — 로그용
+        self.corr_carry = set()      # 이번 실행이 쓰는데 한도에 밀려 읽지 못한 키
         wall0 = today_kst()          # 지금의 한국 날짜 = 실행을 시작한 날(today) + 그 뒤 지난 날 수 (자정을 넘긴 실행 · 지난 날짜로 도는 시험도 맞게)
         self.now_day = (lambda: self.today + (today_kst() - wall0))
         self.entries, self.meta = {}, {}
@@ -5708,6 +5740,8 @@ class DartClient:
             with self.lock:
                 self.meta["savedAt"] = dt.datetime.now(KST).isoformat(timespec="seconds")
                 self.meta["dartDay"] = self.day_calls(advance=True)
+                if self.corr_st is not None:      # (2026-12-24) 정정 공시 상태 — report() 가 lock 안에서 고쳐요, 그래서 lock 안에서 복사해요
+                    self.meta["corrScan"] = copy.deepcopy(self.corr_st)
                 js = {"v": DART_CACHE_VERSION, "meta": dict(self.meta), "entries": dict(self.entries)}
             tmp = self.path + ".tmp"
             with gzip.open(tmp, "wt", encoding="utf-8") as f:
@@ -5835,7 +5869,22 @@ class DartClient:
             if rd:
                 self.redo_left -= 1
                 self.redo_tags[rd_tag] += 1
-        due = dart_entry_due(None if self.mode == "full" else e, year, reprt, self.today, revalidate=reval or rd)
+            # (2026-12-24) 정정 공시 · 같은 키의 새 보고서: 목록(dart_corr_start)이 고른 항목을 이번 실행이 정말 쓸 때만 한 번 (하루 한 번 · 실행당
+            # DART_CORR_PER_RUN 건). 90일 재확인 · 다른 다시 받기가 이미 다시 읽으면 그것으로 (아래 000 답에서 맞춰 봐요)
+            cr = False
+            it = self.corr_pend_item(key)
+            if it is not None and e and e["st"] == "000" and self.mode != "full" and not self.down and not self.fatal \
+                    and not self.no_call:
+                it["u"] = self.today.isoformat()        # 이번 실행이 쓰는 항목 (기한이 지나면 크게 남겨요)
+                if not reval and not rd and it.get("lt") != self.today.isoformat() and dart_corr_due(e, it):
+                    if self.corr_left > 0:
+                        self.corr_left -= 1
+                        it["lt"] = self.today.isoformat()
+                        it["tries"] = int(it.get("tries") or 0) + 1
+                        cr = True
+                    else:
+                        self.corr_carry.add(key)
+        due = dart_entry_due(None if self.mode == "full" else e, year, reprt, self.today, revalidate=reval or rd or cr)
         # 2026-11-24 (#180): 늘어난 창 — 계획(late_keys)에 든 '아직 없음' 항목만, DART 가 멈추지 않았을 때, 이 실행에서 처음이고 남은 횟수가
         # 있을 때 (dart_late_due · 부를 때 세요: 실패한 답도 한도를 써요)
         late = False
@@ -5855,11 +5904,18 @@ class DartClient:
             with self.lock:
                 self.late_n["fail"] += 1          # 연결 문제 · 점검 중(800) 같은 답 (저장하지 않아요)
         if j is None:          # 네트워크 문제·한도 초과: 예전에 찾은 값이 있으면 그대로 (집계에 남아요)
-            if rd:
+            if rd or cr:
                 with self.lock:
-                    self.redo_failed += 1
+                    if rd:
+                        self.redo_failed += 1
+                    if cr:
+                        self.corr_n["fail"] += 1      # (2026-12-24) 저장된 항목 그대로 · 다음 날 다시
             return copy.deepcopy(e["d"]) if e and e["st"] == "000" else None
         st = str(j.get("status"))
+        if cr and st != "000":            # (2026-12-24) 정정 공시 다시 읽기도 찾은 값을 지우지 않아요 (다음 날 다시 · 기한까지)
+            with self.lock:
+                self.corr_n["fail"] += 1
+            return copy.deepcopy(e["d"])
         if rd and st != "000":            # 다시 받기는 찾은 값을 지우지 않아요. 며칠 뒤(DART_RETRY_DAYS) 다시 해 봐요
             with self.lock:
                 self.redo_kept += 1
@@ -5873,6 +5929,8 @@ class DartClient:
                     self.parse_errors[type(ex).__name__] += 1
                     if late:
                         self.late_n["fail"] += 1      # 000 이지만 읽지 못한 답은 '새로 냄'이 아니에요
+                    if cr:
+                        self.corr_n["fail"] += 1      # (2026-12-24) 저장된 항목 그대로
                     if rd:
                         self.redo_failed += 1
                         self.entries[key] = {**e, "rpTry": self.today.isoformat()}
@@ -5895,10 +5953,38 @@ class DartClient:
                 mark = next((t for t, _ in redos if t in RP_MARK_TAGS), None)
                 if mark:
                     self.entries[key]["rp"] = mark     # 새 해석으로 읽었어요 (own1 은 표시 없이 nciBs 칸으로 알아봐요)
+            if st == "000":
+                rc = dart_rcept(j.get("list"))
+                if rc:
+                    self.entries[key]["rc"] = rc       # (2026-12-24) 이 답의 접수번호 (정정 공시를 고를 때 저장한 날 대신 써요)
+                self.corr_after_read(key, rc)
             if rd:
                 self.redone += 1
                 self.redone_tags[rd_tag] += 1
         return copy.deepcopy(d)
+
+    def corr_pend_item(self, key):
+        """(2026-12-24) 정정 공시로 다시 읽을 항목 (상태의 pend · self.lock 안에서 불러요) 또는 None."""
+        st = self.corr_st
+        return st["pend"].get(key) if st is not None else None
+
+    def corr_after_read(self, key, rc):
+        """(2026-12-24) 찾은 보고서(000)를 새로 받은 뒤 (이 실행이 다시 읽기로 · 90일 재확인으로 · 다른 다시 받기로 받았어도): 다시 읽을 항목이면 응답의
+        접수번호 rc 가 목록의 것과 같거나 나중이면 끝 (목록에서 빼요) · 앞이면 DART 가 아직 예전 보고서를 줘요 (다음 날 다시 · 기한까지). rc 를 모르면
+        (줄에 접수번호가 없음) 받은 것으로 끝내요. self.lock 안에서 불러요."""
+        it = self.corr_pend_item(key)
+        if it is None:
+            return
+        name = (it.get("t") or "", it.get("n") or "", key)
+        if rc is None or rc >= it["rc"]:
+            del self.corr_st["pend"][key]
+            self.corr_n["ok"] += 1
+            self.corr_done.append(name)
+            self.corr_carry.discard(key)
+        else:
+            it["lt"] = self.today.isoformat()        # 다시 받기가 아닌 길로 받았어도 오늘은 끝
+            self.corr_n["old"] += 1
+            self.corr_old.append(name + (rc, it["rc"]))
 
     def company(self, corp, ttl_days=None):
         """DART 기업개황(company.json)의 업종 코드(KSIC). 업종은 거의 안 바뀌어서 180일(+기업마다 0~59일) 보관해요.
@@ -7686,6 +7772,276 @@ def dart_late_end(client, want):
         + f" · 다음 실행으로 남김 {left}건" + (f" ({why})" if loud else ""))
 
 
+# ────────────────────────────────────────────────────────────
+# 정정 공시 · 같은 키의 새 보고서 다시 읽기 (2026-12-24 · 설명은 DART_CORR_ON 위)
+# ────────────────────────────────────────────────────────────
+def dart_rcept(rows):
+    """DART 응답 줄들의 접수번호(rcept_no) 중 가장 나중 것 (14자리 숫자만), 없으면 None. (순수 함수)"""
+    rcs = [str(r.get("rcept_no") or "").strip() for r in rows or [] if isinstance(r, dict)]
+    rcs = [x for x in rcs if _CORR_RC.match(x)]
+    return max(rcs) if rcs else None
+
+
+def dart_corr_key(report_nm):
+    """정기보고서 이름 → (해, 보고서 코드, 정정인지) 또는 None. (순수 함수)
+    해 = 보고서 이름의 기간 끝 '(YYYY.MM)' 의 해 (DART 의 사업연도 · 12월 결산 '사업보고서 (2025.12)' → 2025 · 리츠 '반기보고서 (2026.09)' → 2026).
+    사업 → 11011 · 반기 → 11012 · 분기 → 기간 끝이 1 ~ 6월이면 1분기(11013), 7 ~ 12월이면 3분기(11014) — 12월 결산(3월 · 9월)과 3월 결산(6월 ·
+    12월)에 맞아요. 6월 · 9월 결산 회사는 반대라서 다른 분기 키를 고를 수 있어요 (그 키를 이번 실행이 쓰면 한 번 더 읽고 '예전 보고서'로 기한 뒤 크게
+    남아요 · 쓰지 않으면 부르지 않아요). 앞 표시가 없거나 [기재정정] 만 — [첨부정정] · [첨부추가] (첨부 서류만 바뀌어요) 와 다른 표시는 None."""
+    m = _CORR_NM.match(str(report_nm or ""))
+    if not m:
+        return None
+    tag = (m.group(1) or "").replace(" ", "")
+    if tag not in ("", "[기재정정]"):
+        return None
+    y, mo = int(m.group(3)), int(m.group(4))
+    if not 1 <= mo <= 12:
+        return None
+    reprt = {"사업": "11011", "반기": "11012"}.get(m.group(2)) or ("11013" if mo <= 6 else "11014")
+    return y, reprt, tag == "[기재정정]"
+
+
+def dart_corr_due(e, it):
+    """저장된 항목 e 를 목록의 보고서 it {"rc": 접수번호, "d": 접수일 YYYY-MM-DD, "c": 정정인지} 때문에 다시 읽어야 하는지. (순수 함수)
+    찾은 보고서(000)만. 항목에 접수번호(rc)가 있으면 그것이 목록의 것보다 앞일 때. 없으면 (2026-12-24 전에 저장한 항목) 저장한 날(at)로: 정정은 at 과
+    같은 날이나 나중에 냈으면 (같은 날 저장한 항목은 정정 전 것일 수 있어요 · 한 번 읽으면 rc 가 생겨요), 정정이 아닌 보고서는 at 보다 나중에 냈을 때만
+    (처음 낸 보고서를 낸 날 저장한 항목은 바로 그 보고서예요 · 리츠의 둘째 반기보고서는 나중이에요)."""
+    if not e or e.get("st") != "000" or not isinstance(it, dict):
+        return False
+    rc = e.get("rc")
+    if isinstance(rc, str) and _CORR_RC.match(rc):
+        return rc < it["rc"]
+    at = e.get("at") or ""
+    return it["d"] >= at if it.get("c") else it["d"] > at
+
+
+def dart_corr_state(meta):
+    """보관본 meta.corrScan → 상태 {"v": 1, "to": 읽은 끝 · "day": 다 읽은 한국 날짜 · "pend": {캐시 키: 항목}} 와 버린 칸 수. 모양이 틀린 칸은
+    버려요 (처음부터가 아니라 그 칸만). (순수 함수)"""
+    st = {"v": 1, "to": None, "day": None, "pend": {}}
+    r = (meta or {}).get("corrScan")
+    if r is None:
+        return st, 0
+    if not isinstance(r, dict):
+        return st, 1
+    bad = 0
+    for k in ("to", "day"):
+        if r.get(k) is not None:
+            if _kr_day(r.get(k)):
+                st[k] = r[k]
+            else:
+                bad += 1
+    pend = r.get("pend") if isinstance(r.get("pend"), dict) else {}
+    for k, it in pend.items():
+        ok = (isinstance(k, str) and len(k.split("|")) == 4 and isinstance(it, dict) and _CORR_RC.match(str(it.get("rc") or ""))
+              and _kr_day(it.get("d")) and _kr_day(it.get("f")))
+        if ok:
+            st["pend"][k] = dict(it)
+        else:
+            bad += 1
+    return st, bad
+
+
+def dart_corr_scan(client, today, to, cap):
+    """모든 회사의 정기보고서 목록 (list.json · pblntf_ty A · 최종본만 last_reprt_at Y) 을 읽은 끝 to 의 DART_CORR_OVERLAP 일 앞부터 (없거나
+    DART_CORR_BACK 일보다 오래면 DART_CORR_BACK 일 앞부터) 오늘까지 DART_CORR_DAYS 일 토막으로 → (쓴 호출, 줄, 새 읽은 끝, 시작한 날, 다 읽었는지,
+    멈춘 까닭). 한 토막을 다 읽어야 읽은 끝을 옮겨요 (그 토막의 끝 · 오늘이면 어제). 호출은 min(cap, DART_CORR_SCAN_MAX) 까지. 연결 실패 · 000 ·
+    013 이 아닌 답 · 쪽 상한 · 한도면 그 토막에서 멈춰요 (다음 실행이 그 토막부터). (DART · kr_per_scan 과 같은 꼴)"""
+    floor = today - dt.timedelta(days=DART_CORR_BACK)
+    a = floor if not to or dt.date.fromisoformat(to) < floor else max(floor, dt.date.fromisoformat(to) + dt.timedelta(days=1 - DART_CORR_OVERLAP))
+    start = a
+    limit = max(0, min(int(cap), DART_CORR_SCAN_MAX))
+    n0 = sum(client.status.values())
+    used = lambda: sum(client.status.values()) - n0          # noqa: E731
+    rows, note = [], None
+    while a <= today and note is None:
+        b = min(a + dt.timedelta(days=DART_CORR_DAYS - 1), today)
+        got = []
+        for page in range(1, DART_CORR_PAGES + 1):
+            if used() + 1 > limit:
+                note = f"이 실행의 한도 {limit}회"
+                break
+            j = client.get("list.json", {"bgn_de": a.strftime("%Y%m%d"), "end_de": b.strftime("%Y%m%d"), "pblntf_ty": "A",
+                                         "last_reprt_at": "Y", "page_no": str(page), "page_count": "100"})
+            s_ = str(j.get("status")) if j else None
+            if s_ == "013":
+                break
+            if s_ != "000" or not isinstance(j.get("list"), list):
+                note = f"정기보고서 목록 {a} ~ {b} {'조회 실패' if j is None else '상태 ' + str(s_)}"
+                break
+            got += j["list"]
+            total = _fin(j.get("total_count"))
+            if total is None:
+                note = f"정기보고서 목록의 전체 건수 {j.get('total_count')!r} 를 읽지 못함"
+                break
+            if page * 100 >= total:
+                break
+            if page == DART_CORR_PAGES:
+                note = f"정기보고서 목록 {a} ~ {b} 이 {DART_CORR_PAGES}쪽을 넘어요"
+        if note:
+            break
+        rows += got
+        to = min(b, today - dt.timedelta(days=1)).isoformat()
+        a = b + dt.timedelta(days=1)
+    return used(), rows, to, start, note is None and a > today, note
+
+
+def dart_corr_pick(rows, corp_of, entries, today, pend=None):
+    """목록 줄 → 다시 읽을 항목을 pend {캐시 키: 항목} 에 더해요 (같은 키에 더 나중 보고서가 오면 바꿔요) → 집계 Counter. (순수 함수)
+    corp_of: {종목 코드: 기업코드} (오늘 DART 로 읽는 우리 종목만). 키마다 DART_CORR_TAGS 의 저장된 항목(000) 중 dart_corr_due 인 것만 — 없거나 아직
+    없음(013)인 항목은 예전 규칙이 읽어요. 항목: rc 목록의 접수번호 · d 접수일 · c 정정인지 · nm 보고서 이름 · t 종목 코드 · n 회사 이름 · f 처음 본 날."""
+    pend = {} if pend is None else pend
+    n = collections.Counter()
+    for it in rows or ():
+        if not isinstance(it, dict):
+            continue
+        t = str(it.get("stock_code") or "").strip()
+        corp = corp_of.get(t)
+        if not corp:
+            continue
+        nm = str(it.get("report_nm") or "")
+        rc = str(it.get("rcept_no") or "").strip()
+        dd = str(it.get("rcept_dt") or "").strip() or rc[:8]
+        if not _CORR_NM.match(nm) or not _CORR_RC.match(rc) or not re.match(r"^\d{8}$", dd):
+            continue
+        n["rows"] += 1
+        k = dart_corr_key(nm)
+        if k is None:
+            n["attach"] += 1                  # [첨부정정] · [첨부추가] 등 — 재무제표는 그대로예요
+            continue
+        y, reprt, corr = k
+        n["corr" if corr else "orig"] += 1
+        # 접수일: 접수번호의 날(앞 8자리)과 목록의 접수일(rcept_dt · 근무시간 뒤에 내면 다음 영업일)이 다를 수 있어요 (412540 3분기 원본 11-13 · 11-16).
+        # 정정은 늦은 날 (같은 날이나 나중에 저장한 항목도 다시 · 조심하는 쪽), 정정이 아닌 보고서는 이른 날 (그 사이에 저장한 원본을 다시 읽지 않게)
+        dd = (max if corr else min)(dd, rc[:8])
+        new = {"rc": rc, "d": f"{dd[:4]}-{dd[4:6]}-{dd[6:]}", "c": corr, "nm": nm[:60], "t": t, "n": str(it.get("corp_name") or "")[:40],
+               "f": today.isoformat()}
+        for tag in DART_CORR_TAGS[reprt]:
+            key = f"{corp}|{y}|{reprt}|{tag}"
+            if not dart_corr_due(entries.get(key), new):
+                continue
+            old = pend.get(key)
+            if old is not None and old["rc"] >= rc:
+                continue
+            pend[key] = dict(new)
+            n["keys_new" if old is None else "keys_newer"] += 1
+    return n
+
+
+def dart_corr_expire(pend, entries, today):
+    """다시 읽을 항목 중 이제 필요 없는 것 (항목이 없어졌거나 · 이미 그 보고서이거나 그 뒤 것) 과 기한(처음 본 날 + DART_CORR_PEND_DAYS)이 지난 것을
+    pend 에서 빼요 → (필요 없음 수, 기한이 지났는데 이번 실행들이 쓰던 항목 [(코드, 이름, 키, 항목)], 기한이 지났고 쓰지 않던 항목 수). (순수 함수)"""
+    cur, loud, quiet = 0, [], 0
+    for k in list(pend):
+        it = pend[k]
+        if not dart_corr_due(entries.get(k), it):
+            del pend[k]
+            cur += 1
+        elif (today - dt.date.fromisoformat(it["f"])).days >= DART_CORR_PEND_DAYS:
+            del pend[k]
+            if it.get("u"):
+                loud.append((it.get("t") or "", it.get("n") or "", k, it))
+            else:
+                quiet += 1
+    return cur, loud, quiet
+
+
+def _corr_names(items):
+    """[(코드, 이름, 키, …)] → 로그용 '코드 이름 (해 보고서 재무제표)' — DART_CORR_SHOW 개까지, 넘으면 수만. (순수 함수)"""
+    items = sorted(items, key=lambda x: (x[0], x[2]))
+    if not items or len(items) > DART_CORR_SHOW:
+        return ""
+    out = []
+    for x in items:
+        p = x[2].split("|")
+        out.append(f"{x[0]} {x[1]}".strip() + f" ({p[1]}.{REPRT_KO.get(p[2], p[2])} {p[3]})")
+    return ": " + ", ".join(out)
+
+
+def dart_corr_start(client, targets, cmap):
+    """enrich_with_dart 앞 (분기 판단 전): 정정 공시 · 같은 키의 새 보고서 다시 읽기를 켜요 → 켰는지. 그날 처음 DART 를 부르는 실행이면 목록을 읽어
+    다시 읽을 항목을 더하고 (dart_corr_scan · dart_corr_pick), 필요 없거나 기한이 지난 항목을 빼요 (dart_corr_expire · 기한이 지났는데 쓰던 항목은 크게).
+    report() 는 이번 실행이 쓰는 항목만 실행당 DART_CORR_PER_RUN 건까지 다시 읽어요. dart=full · 빈 캐시 (어차피 모두 새로 읽어요) · DART 를 부르지
+    않는 실행 · DART 가 멈춘 실행 · 시험용 가짜 클라이언트 · 그날 호출이 DART_LATE_DAY_STOP 을 넘은 실행은 켜지 않아요 (상태는 불러온 그대로 남아요).
+    무엇이 멈춰도 실행은 이어가요 (크게 남기고 끄요)."""
+    if not DART_CORR_ON or not isinstance(client, DartClient) or client.mode == "full" or client.started_empty:
+        return False
+    st0, bad = dart_corr_state(client.meta)
+    if client.no_call or client.down or client.fatal:
+        if st0["pend"]:
+            log(f"  !! DART 정정 공시 다시 읽기: 이번 실행은 DART 를 부르지 않거나 멈췄어요 — 다시 읽을 {len(st0['pend']):,}건은 다음 실행이 이어서")
+        return False
+    day = client.day_calls()
+    if day["n"] > DART_LATE_DAY_STOP:
+        log(f"  !! DART 정정 공시 다시 읽기를 이번 실행에서 쉬어요: 오늘(KST {day['d']}) 이 보관본의 DART 호출이 벌써 {day['n']:,}회 "
+            f"(기준 {DART_LATE_DAY_STOP:,}) — 목록 · 다시 읽을 {len(st0['pend']):,}건은 다음 실행이 이어서")
+        return False
+    today = client.today
+    try:
+        if bad:
+            log(f"  !! DART 정정 공시 다시 읽기: 보관본의 상태(meta.corrScan)에서 모양이 틀린 칸 {bad}개를 버렸어요")
+        st = st0
+        corp_of = {s["t"]: cmap[s["t"]] for s in targets if s.get("t") in cmap}
+        scan = None
+        if st["day"] != today.isoformat():
+            stale = st["to"] is not None and dt.date.fromisoformat(st["to"]) < today - dt.timedelta(days=DART_CORR_BACK)
+            calls, rows, to, a, done, note = dart_corr_scan(client, today, st["to"], DART_CORR_SCAN_MAX)
+            with client.lock:
+                n = dart_corr_pick(rows, corp_of, client.entries, today, st["pend"])
+            st["to"] = to
+            if done:
+                st["day"] = today.isoformat()
+            scan = (calls, a, to, done, note, n, stale)
+        with client.lock:
+            cur, loud, quiet = dart_corr_expire(st["pend"], client.entries, today)
+            client.corr_st, client.corr_left = st, DART_CORR_PER_RUN
+    except Exception as e:
+        client.corr_st = None
+        log(f"  !! DART 정정 공시 다시 읽기를 준비하지 못했어요 ({type(e).__name__}: {str(e)[:160]}) — 이번 실행은 하지 않아요 (상태는 그대로 · "
+            "다음 실행이 다시 해요)")
+        return False
+    if scan:
+        calls, a, to, done, note, n, stale = scan
+        log(f"{'  !! ' if note or stale else '· '}DART 정정 공시 목록 (정기보고서 · list.json pblntf_ty A · 최종본): {a} 부터 "
+            + (f"읽은 끝 {to}" if to else "읽은 끝 없음") + f" · 호출 {calls}회"
+            + ("" if done else f" · 다 읽지 못했어요 ({note}) — 다음 실행이 이어서")
+            + (f" · 지난번 읽은 끝이 {DART_CORR_BACK}일보다 오래돼 {DART_CORR_BACK}일 앞부터만 (그 앞의 정정은 90일 재확인이 읽어요)" if stale else "")
+            + f" · 우리 종목의 정기보고서 {n['rows']:,}건 (정정 {n['corr']:,} · 정정이 아닌 보고서 {n['orig']:,} · 첨부만 바꾼 것 {n['attach']:,}건 뺌)"
+            + f" → 저장한 것보다 나중에 낸 보고서라 다시 읽을 항목 새로 {n['keys_new']:,}건"
+            + (f" · 더 나중 보고서로 바꾼 {n['keys_newer']:,}건" if n["keys_newer"] else ""))
+    else:
+        log(f"· DART 정정 공시 목록: 오늘(KST {today}) 이미 읽었어요 — 다시 읽을 항목만 이어서")
+    pend_n = len(st["pend"])
+    log(f"{'  !! ' if loud else '· '}DART 정정 공시 다시 읽기 대상: {pend_n:,}건 (이번 실행이 쓰는 항목만 · 실행당 최대 {DART_CORR_PER_RUN}건 · 하루 한 번)"
+        + (f" · 이미 새 보고서라 뺀 {cur:,}건" if cur else "")
+        + (f" · 쓰지 않는 보고서라 {DART_CORR_PEND_DAYS}일 뒤 뺀 {quiet:,}건" if quiet else ""))
+    if loud:
+        log(f"  !! DART 정정 공시 다시 읽기: {DART_CORR_PEND_DAYS}일 안에 새 보고서로 읽지 못해 그만해요 {len(loud):,}건 (DART 가 아직 예전 보고서를 줘요 · "
+            f"실패 · 한도 — 90일 재확인이 다시 읽어요){_corr_names(loud)}"
+            + "".join(f" · {x[0]} 목록 {x[3]['rc']} ({x[3].get('nm', '')})" for x in sorted(loud, key=lambda x: (x[0], x[2]))[:DART_CORR_SHOW]))
+    return True
+
+
+def dart_corr_end(client):
+    """enrich_with_dart 끝: 정정 공시 다시 읽기 결과 로그 — 새 보고서로 읽음 · 아직 예전 보고서 · 실패 · 한도로 다음 실행에 · 남은 항목."""
+    if client.corr_st is None:
+        return
+    n = client.corr_n
+    with client.lock:
+        pend = dict(client.corr_st["pend"])
+        carry = sorted(k for k in client.corr_carry if k in pend)
+    used = sorted(k for k, it in pend.items() if it.get("u") == client.today.isoformat())
+    loud = bool(n["old"] or n["fail"] or carry)
+    log(f"{'  !! ' if loud else '· '}DART 정정 공시 다시 읽기: 새 보고서로 읽음 {n['ok']:,}{_corr_names(client.corr_done)}"
+        + f" · DART 가 아직 예전 보고서를 줌 {n['old']:,}"
+        + ("".join(f" · {x[0]} {x[1]} {x[2].split('|')[1]}.{REPRT_KO.get(x[2].split('|')[2], '?')} {x[2].split('|')[3]} 응답 {x[3]} < 목록 {x[4]}"
+                   for x in sorted(client.corr_old)[:DART_CORR_SHOW]))
+        + f" · 연결 문제 · 000 아님 · 읽지 못함 {n['fail']:,} (저장된 값 그대로)"
+        + f" · 한도({DART_CORR_PER_RUN})로 다음 실행에 {len(carry):,}"
+        + f" · 남은 대상 {len(pend):,}건 (이번 실행이 쓴 {len(used):,} · 쓰지 않은 것은 {DART_CORR_PEND_DAYS}일 뒤 빠져요)"
+        + (" — 예전 보고서 · 실패 · 한도는 다음 날 다시 해요" if loud else ""))
+
+
 def dart_full_estimate(n_companies, ksic=True, divwhy=0):
     """v19.1b: 처음부터 받는 전체 DART 실행의 호출 수 어림 → (합계, 설명). (순수 함수)
     재무·배당·분기 기업당 4.8회(지난 전체 실행의 평균) + 업종 코드 기업당 1회(캐시가 비었을 때) + 기업코드 목록 1회 + 공시 최대 1,430회.
@@ -7869,6 +8225,8 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     qy = year + 1
     cands = [r for r in Q_NEWEST_FIRST if report_period_end(qy, r) < today]
     late_on = dart_late_start(client, targets, cmap)   # 2026-11-24 (#180): 마감 뒤 매일 다시 묻기 (가장 오래전에 물은 것부터 · 실행당 한도)
+    # (2026-12-24) 정정 공시 · 같은 키의 새 보고서 다시 읽기 — 분기 판단(상위 100곳의 분기 조회) 전에 켜요 (report() 가 쓰는 항목만 다시 읽어요)
+    corr_on = dart_corr_start(client, targets, cmap)
 
     # 1) '현재 분기': 시가총액 상위 100곳 중 70% 이상이 낸 가장 최신 분기
     top = sorted(targets, key=lambda s: -(_fin(s.get("cap")) or 0))[:100]
@@ -8028,6 +8386,8 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     log(f"· DART: {client.summary()}")
     if late_on:                           # 2026-11-24 (#180): 마감 뒤 매일 다시 묻기 — 다시 물음 · 새로 냄 · 아직 없음 · 남김
         dart_late_end(client, dart_late_want(qy, order, newer, top_codes, fs_of))
+    if corr_on:                           # (2026-12-24) 정정 공시 다시 읽기 — 새 보고서로 읽음 · 아직 예전 보고서 · 실패 · 한도 · 남은 대상
+        dart_corr_end(client)
     income_log(inc_by)
     bs_totals_log(bs_by)
     if stk_n:
