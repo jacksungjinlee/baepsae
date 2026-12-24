@@ -2792,6 +2792,25 @@ def us_days_of(macro):
     return ds or None
 
 
+def us_idx_gap_days(data):
+    """data.json usSrc.idxGap.rows 의 날짜들 (파이프라인이 S&P 500 지수 이력의 빈 날에 직전 발행본의 값을 다시 넣은 날 · fetch_data.us_index_gap ·
+    2026-12-24) → set. 기록이 없거나 모양이 다르면 빈 set. (순수 함수)"""
+    src = data.get("usSrc") if isinstance(data, dict) else None
+    gap = src.get("idxGap") if isinstance(src, dict) else None
+    rows = gap.get("rows") if isinstance(gap, dict) else None
+    return {str(r[0]) for r in rows if isinstance(r, (list, tuple)) and r and is_day(r[0])} if isinstance(rows, list) else set()
+
+
+def us_age_days(data, macro):
+    """마지막 확인 종가의 나이를 세는 미국 거래일 (2026-12-24 · #292 리뷰 2차): macro.json idxHist.SP500 날짜에서 다시 넣은 날
+    (usSrc.idxGap.rows) 을 뺀 것 — 야후 그대로의 달력이라 main 과 같은 나이예요. 다시 넣은 날을 거래일로 세면 마지막 확인 종가가 한 발행 먼저
+    빠지고, 그러면 '미국 종목 수' · '미국 종목 수 변화' · '미국 필수 종목 d1' 이 한 발행 먼저 멈출 수 있어요 (발행을 멈추는 검사를 더 엄하게 —
+    Jack 의 결정 · claude/us-d1-gap-ages). 파이프라인 (fetch_data.us_age_days_of) 이 같은 규칙으로 세요. 없으면 None. (순수 함수)"""
+    ds = us_days_of(macro)
+    gap = us_idx_gap_days(data) if ds else set()
+    return [d for d in ds if d not in gap] if gap else ds
+
+
 def us_own_close_bad(data, pdata=None, days=None, max_days=US_OWN_CLOSE_MAX_DAYS):
     """마지막 확인 종가로 실린 미국 종목(pxc · usSrc.own.codes)과 같은 날 다시 쓴 종가(usSrc.own.same) 중 맞지 않는 것 → [(티커, 까닭)]
     (까닭은 US_OWN_WHY 의 키 · 한 종목에 여럿일 수 있어요). 파이프라인이 파일을 쓰기 전에 같은 함수로 거르고 (그 행은 빼고 크게 남겨요), 관문이
@@ -2937,7 +2956,7 @@ def check_us_own_close(rep, data, macro, pdata):
         else:
             rep.skip(name, "기록 없음 (data.json usSrc 가 없는 발행본 · 이 칸 전)")
         return
-    bad = us_own_close_bad(data, pdata, us_days_of(macro))
+    bad = us_own_close_bad(data, pdata, us_age_days(data, macro))
     hard = [(t, w) for t, w in bad if w in US_OWN_FAIL_WHY]
     soft = [(t, w) for t, w in bad if w not in US_OWN_FAIL_WHY]
 
@@ -3128,7 +3147,11 @@ def check_us_d1_prev(rep, data, macro):
             rep.add(US_D1_PREV_ROW, True, "없음 (야후에 그 전 거래일 종가가 있어요)", rule)
         return
     parts, names = [], []
-    if "d1Prev" in src:
+    if isinstance(rec, dict) and isinstance(rec.get("err"), str):
+        # 리뷰 2차 N2 · N5 (#292): 파이프라인이 그 전 거래일 재료 · 맞춰 보기 · 기록을 만들다 멈춘 날 (fetch_data.us_d1_prev_done_safe) — 확인했다고 하지 않아요
+        parts.append(f"확인하지 못함 — 파이프라인이 그 전 거래일 단계에서 멈춤 ({rec['err'][:120]}) · 이 실행의 미국 d1 중 확인하지 못한 것은 예전처럼 "
+                     "야후의 그 전 봉 대비예요 (실행 로그의 '미국 d1:' 줄 · 같은 기준일 다시 돈 실행은 이 기록을 쓰지 않아요)")
+    elif "d1Prev" in src:
         cnt = [rec.get(k) for k in ("n", "a", "b", "c")] if isinstance(rec, dict) else []
         old = rec.get("old") if isinstance(rec, dict) else None
         ok = (isinstance(rec, dict) and is_day(rec.get("P")) and is_day(rec.get("d")) and rec["P"] < rec["d"]
@@ -3701,7 +3724,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     own_ok = kr_own_codes(data, pdata, kr_days_of(macro))
     # 2026-11-20 (Jack): 마지막 확인 종가(pxc · pxd)로 맞게 실린 미국 종목 (기록 · 나이 · 지난 발행본의 가격과 날짜까지 맞는 것만) — 오늘(usPxDate)
     # 가격을 보는 줄(미국 d1 채움의 빠진 수 · 미국 필수 종목 d1 · 미국 가격이 바뀌었는지)에서 빠져요
-    us_own = us_own_codes(data, pdata, us_days_of(macro))
+    us_own = us_own_codes(data, pdata, us_age_days(data, macro))
     use_alt, alt_how = (False, None) if alt is None else px_alt_confirms(data, alt, px, final, mode, today=today, now=now, special=special, own=own_ok)
     # 2026-11-20 (Jack: "a timeout skips the Daum spot-check with a loud warning; the deploy continues on the other checks"): 배포의 관문(live ·
     # 한도를 받았을 때만)의 확인이 시간 한도에 걸려 받은 종목 수가 모자라면, 시간 한도(와 네트워크 오류)로 설명되는 몫만 건너뛰고 경고해요 —

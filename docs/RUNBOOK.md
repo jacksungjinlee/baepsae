@@ -2797,7 +2797,10 @@ Q = the one before P, both from `data/market_holidays.csv` (`us_last_session`). 
   unconfirmed stocks (`old` has b + c entries), the stock keeps that publish's d1 (only when its price equals today's D close to the cent).
   A stock in that `old` list stays unconfirmed (code `old`). So does one that today's Yahoo has no D close for either, whose row the
   last-confirmed-close step carries from that publish (`usSrc.own.same`): it is listed again with code `old` (`us_d1_prev_carry`, after
-  that step), so a later re-run can't count its multi-day number as checked;
+  that step), so a later re-run can't count its multi-day number as checked. The one exception is a crash path: after a run that wrote
+  `{v, d, err}`, the next same-day run can't re-mark stocks it carries through `usSrc.own.same`, so a third same-day run could count
+  such a stock's multi-day number as checked (only if all three runs fall on one US day and the middle one crashed). A stock counts in
+  the record only once its row is finished (`out`), so a row that fails later is never counted as checked;
 - anything else (no usable previous publish, the stock not in it, a mismatch, a dividend or split, Yahoo also blank on Q, an error): the
   stock keeps today's behaviour, d1 = its last bar ÷ the bar before it (a move over several days), and it is named in the log line, in
   `usSrc.d1Prev.old` and in the gate's warning row. Its row is exactly what `main`'s code made before, so no other gate row sees anything
@@ -2819,12 +2822,16 @@ previous publish never had is never made up. The 12-17 rule's 98% bar count is n
 previous publish shows the day was a trading day with a real close. Record: `usSrc.idxGap` = `{v, rows: [[day, close]], left: [[day,
 why]], from}`.
 
-What uses the restored series (`spx_hist`): `macro.json` `idxHist.SP500` (the app's S&P 500 tile, and the gate's US trading-day calendar,
-`us_days_of`), and the age calendar of last confirmed closes: `us_own_close_step` (the carry step, `usSrc.own.aged`) and
-`us_own_close_final` (the final check). So the carry step, the final check and the gate's 「미국 마지막 확인 종가」 row count a `pxc`
-stock's age on one calendar: a stock whose age crosses the 5-day limit only through a restored day is set aside by the carry step, with
-the app's 「잠시 빼 두었어요」 line, not dropped silently by the final check. What stays on Yahoo's own series: `usPxDate`, beta, `usVol`
-and c1w/`usWkFrom`. If the restored day is the last US session before the current week, the gate's c1w row (경고만) adds 「usWkFrom … ≠
+What uses the restored series (`spx_hist`): only `macro.json` `idxHist.SP500` (the app's S&P 500 tile, and the dates the gate's
+「휴장일 표」 and c1w rows compare with). The age of a last confirmed close is counted on that calendar **minus the restored days**
+(`usSrc.idxGap.rows`), which is exactly Yahoo's calendar and so exactly `main`'s ages: `fetch_data.us_age_days_of` for the carry step
+(`us_own_close_step`, `usSrc.own.aged`) and the final check (`us_own_close_final`), `validate_data.us_age_days` for the gate (the
+「미국 마지막 확인 종가」 row and the `pxc` stocks the must-have and d1-fill rows set aside). All three use one rule, so the final check
+never drops a stock the carry step kept (`own.bad` stays 0). Counting the restored day as a session would be more accurate (the stock
+really is one session older), but it would set such a stock aside one publish sooner than `main`, and with it the US count rows
+(「미국 종목 수」, 「미국 종목 수 변화」: they count `pxc` rows from `bar`) and 「미국 필수 종목 d1」 could stop a publish that `main` lets
+through. That makes a publish-stopping check bite sooner, so it waits for Jack (branch `claude/us-d1-gap-ages`, unmerged). What stays
+on Yahoo's own series as well: `usPxDate`, beta, `usVol` and c1w/`usWkFrom`. If the restored day is the last US session before the current week, the gate's c1w row (경고만) adds 「usWkFrom … ≠
 지수 일봉(idxHist SP500)으로 본 …」: no stock has a close on that day either, so `usWkFrom` stays on the session before it, which is the
 closest real close there is. That row is warning-only and can't fail the publish. Moving `usWkFrom` to the restored day instead would
 blank c1w for every blanked stock, so it was left on Yahoo's series on purpose. On 12-24 the restored day (12-22) is inside the week, so
@@ -2834,15 +2841,19 @@ that warning does not appear.
 check crashes): PASS 「없음 (…)」 on a normal day; WARN 「확인하지 못함 — …」 when the holiday table can't name the US trading day before
 `usPxDate` (unreadable, or not covering it), because the run then could not check for a blank; on such a day WARN with P, the counts, 「그 전 거래일 종가를 확인하지 못해 예전 방식(여러 날
 변화) 그대로: n — names」 (all names in the run summary), the previous publish and the rows put back, plus 「그런데 …」 when the record's day
-is not `usPxDate` or a row put back is not in `idxHist.SP500` with that value, or 「모양이 잘못됨」 for a malformed record (also `{v, err}`,
-which the run writes, with a loud log line, if building the record crashed; the stocks' d1 are already set by then and the run goes on).
+is not `usPxDate` or a row put back is not in `idxHist.SP500` with that value, or 「모양이 잘못됨」 for a malformed record. When the run
+crashed while building the day-before context (`us_d1_prev_ctx`), re-marking carried stocks (`us_d1_prev_carry`) or the record itself, it
+logs loudly and writes `{v, d, err}` instead of the record (`pub_err` text); the row then WARNs 「확인하지 못함 — 파이프라인이 그 전 거래일
+단계에서 멈춤 (…)」, never the PASS text. The stocks' d1 are already set by then (a crash in the context leaves every one on `main`'s
+behaviour) and the run goes on. A same-day re-run doesn't use such a record: every stock Yahoo blanked P for gets the old number (code
+`prev`) and is named.
 
 **Limits.** The fill needs the previous publish to be on P. When the blank shows up only after a publish already moved to D with the old
 two-day numbers (as on 12-24), the next run cannot repair D: every blanked stock keeps the old multi-day d1 (code `prev`), the files are
 what `main`'s code made, and the warning row names them. The next US day (P = a day Yahoo has) publishes normally. The 12-22 row can come
 back to `idxHist.SP500` only from a publish that still has it. The live publish of 12-24 (9a32648b) has no 12-22 row, so unless Yahoo
 refills that day, `idxHist.SP500` keeps the hole: the 「휴장일 표」 row warns 「US 2026-12-22 봉 없음·표에 없음」 for about 90 days
-(`HOL_CHECK_DAYS`), and the gate's pxc-age calendar counts one day fewer across 12-22 (the pipeline's too, as both read that history).
+(`HOL_CHECK_DAYS`). Ages of last confirmed closes don't count 12-22 either way (no restored row there, and a restored day is not counted).
 - A same-day re-run after a clean first run (no `usSrc.d1Prev`): a stock Yahoo has blanked since gets the old multi-day d1 (code `prev`),
   replacing the first run's one-day d1, exactly as `main` would, and is named.
 - A restored S&P 500 row is put back on every run while Yahoo keeps the hole, so the warning row repeats daily while that day is in the
