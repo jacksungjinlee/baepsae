@@ -300,3 +300,146 @@ def test_the_log_counts_each_source(monkeypatch):
     lines.clear()
     F.bs_totals_log({"006400": ("삼성SDI", new["_inc"]["bs"], True, True)})
     assert lines[2].startswith("· 예전 이름 규칙") and lines[2].endswith(": 0")
+
+
+# ── 6. (#294 리뷰 S2) 두 번째 눈: 자산 = 부채 + 자본 (로그만) ─────────────────────────
+@pytest.mark.parametrize("t", [x[0] for x in REAL])
+def test_every_real_statement_balances(t):
+    out = F.parse_dart_list(rows(t))
+    assert out["_inc"]["bsSum"] == {"st": "ok"}
+    a = F._num(row_of(rows(t), "ifrs-full_Assets")["thstrm_amount"])
+    assert abs(a - out["_fin"]["li"] * 1e8 - out["_fin"]["eq"] * 1e8) < 2e7       # 억원으로 반올림한 값으로도 맞아요
+
+
+def test_blank_totals_skip_the_check():
+    assert F.parse_dart_list(rows("217190"))["_inc"]["bsSum"]["st"] == "na"          # 제너셈: 셋 다 빈 칸
+    rs = [r for r in rows("006400") if r["account_id"] != "ifrs-full_Assets"]
+    assert F.parse_dart_list(rs)["_inc"]["bsSum"]["st"] == "na"                       # 자산총계 줄이 없으면 건너뛰어요 (지어내지 않음)
+    rs = [r for r in rows("006400") if r["account_id"] != "ifrs-full_Liabilities"]
+    assert F.parse_dart_list(rs)["_inc"]["bsSum"]["st"] == "na"
+
+
+def test_assets_are_read_code_first_then_by_name():
+    rs = rows("006400")
+    a = row_of(rs, "ifrs-full_Assets")
+    assert a["account_nm"] == "자산 합계"
+    assert F.bs_total(rs, "as") == (42255338580919.0, "id")
+    a["account_id"] = NO_ID                                                       # 코드가 없어도 이름 '자산 합계' → '자산합계'
+    assert F.bs_total(rs, "as") == (42255338580919.0, "자산합계")
+    assert F.parse_dart_list(rs)["_inc"]["bsSum"]["st"] == "ok"
+
+
+def test_equity_read_from_the_owners_row_is_caught_but_not_changed():
+    """코드를 지배기업 소유주지분 줄에 잘못 달면 자본총계가 그 값이 돼요: 차이 = 비지배지분. 크게 알리지만 실리는 값은 읽은 그대로예요 (로그만)."""
+    rs = rows("006400")
+    tot, own = row_of(rs, "ifrs-full_Equity"), row_of(rs, "ifrs-full_EquityAttributableToOwnersOfParent")
+    tot["account_id"], own["account_id"] = NO_ID, "ifrs-full_Equity"
+    tot["account_nm"] = "자본 총액"                                                # 이름으로도 걸리지 않게
+    out = F.parse_dart_list(rs)
+    a, li, eo, e = (F._num(row_of(rows("006400"), k)["thstrm_amount"])
+                    for k in ("ifrs-full_Assets", "ifrs-full_Liabilities", "ifrs-full_EquityAttributableToOwnersOfParent", "ifrs-full_Equity"))
+    assert out["_fin"]["eq"] == eok(eo) and out["debt"] == round(li / eo * 100, 0)    # 값은 그대로 (관문 · 발행은 바뀌지 않아요)
+    bs = out["_inc"]["bsSum"]
+    assert bs["st"] == "miss" and bs["gap"] == int(e - eo) and bs["gap"] > 0
+    assert bs["gapP"] == round((a - li - eo) / a * 100, 3)
+
+
+def test_liabilities_read_from_a_subtotal_is_caught():
+    rs = rows("004170")                                                          # 신세계: 코드 줄 '총부채'
+    tot, cur = row_of(rs, "ifrs-full_Liabilities"), row_of(rs, "ifrs-full_CurrentLiabilities")
+    tot["account_id"], cur["account_id"] = NO_ID, "ifrs-full_Liabilities"         # 유동부채(소계)에 코드가 잘못 달림
+    rs.remove(cur)
+    rs.insert(0, cur)
+    out = F.parse_dart_list(rs)
+    assert out["_inc"]["bsSum"]["st"] == "miss" and out["_inc"]["bsSum"]["gap"] > 0
+
+
+def test_the_tolerance_is_one_unit_of_a_million_won_filer():
+    assert F.BS_SUM_TOL == 1_000_000
+    assert F.bs_sum_check(10_000_000_000, 4_000_000_000, 6_000_000_000) == ("ok", 0)
+    assert F.bs_sum_check(10_000_000_000, 4_000_000_000, 5_999_999_000) == ("ok", 1_000)            # 천원 단위 회사의 반올림 (038110)
+    assert F.bs_sum_check(10_000_000_000, 4_000_000_000, 5_999_000_000) == ("ok", 1_000_000)        # 백만원 단위의 한 단위
+    assert F.bs_sum_check(10_000_000_000, 4_000_000_000, 5_998_999_999) == ("miss", 1_000_001)
+    assert F.bs_sum_check(10_000_000_000, 4_000_000_000, 6_001_000_001) == ("miss", -1_000_001)
+    assert F.bs_sum_check(None, 1.0, 1.0) == ("na", None) and F.bs_sum_check(1.0, None, 1.0)[0] == "na"
+    assert F.bs_sum_check(1.0, 1.0, None)[0] == "na"
+
+
+def test_the_log_counts_and_names_each_statement_that_misses(monkeypatch):
+    lines = []
+    monkeypatch.setattr(F, "log", lambda *a: lines.append(" ".join(str(x) for x in a)))
+    ok = F.parse_dart_list(rows("006400"))["_inc"]
+    rs = rows("006400")
+    tot, own = row_of(rs, "ifrs-full_Equity"), row_of(rs, "ifrs-full_EquityAttributableToOwnersOfParent")
+    tot["account_id"], tot["account_nm"], own["account_id"] = NO_ID, "자본 총액", "ifrs-full_Equity"
+    bad = F.parse_dart_list(rs)["_inc"]
+    na = F.parse_dart_list(rows("217190"))["_inc"]
+    cnt = F.bs_totals_log({"006400": ("삼성SDI", ok["bs"], True, True, 2025, ok["bsSum"]), "A00001": ("가", bad["bs"], True, True, 2025, bad["bsSum"]),
+                           "217190": ("제너셈", na["bs"], False, False, 2025, na["bsSum"]), "A00002": ("나", None, True, True, 2024, None),
+                           "A00003": ("다", {"li": "id", "eq": "id"}, True, True)})        # bsSum 없는 해석 · 해 없는 4칸
+    assert (cnt["sum:ok"], cnt["sum:miss"], cnt["sum:na"], cnt["sum:old"]) == (1, 1, 1, 2)
+    assert "자산 = 부채 + 자본 (±100만원) — 맞음 1 · 어긋남 1 · 셋 중 빈 칸이 있어 건너뜀 1 · 확인하지 않은 해석(캐시) 2" in lines[0]
+    loud = [x for x in lines if x.startswith("  !! 자산총계 ≠ 부채총계 + 자본총계")]
+    assert len(loud) == 1 and "사업보고서 1곳: A00001 가 2025년 (자산 − 부채 − 자본 +" in loud[0] and "원 · 자산의 +" in loud[0]
+    assert "006400" not in loud[0] and "217190" not in loud[0]
+    lines.clear()
+    F.bs_totals_log({"006400": ("삼성SDI", ok["bs"], True, True, 2025, ok["bsSum"])})
+    assert not any("!! 자산총계" in x for x in lines)                              # 다 맞으면 큰 줄 없음
+
+
+def test_the_run_passes_the_report_year_to_the_log():
+    src = open(os.path.join(ROOT, "fetch_data.py"), encoding="utf-8").read()
+    assert 'fin_d.get("li") is not None, fin_d.get("eq") is not None, yr,\n                                 (inc or {}).get("bsSum"))' in src
+
+
+# ── 7. (#294 리뷰 S3) 자본잠식 검사의 자본은 자본금과 같은 분기로 ─────────────────────────
+with open(os.path.join(ROOT, "tests", "fixtures", "dart_q_equity_samples.json"), encoding="utf-8") as _f:
+    QST = json.load(_f)["statements"]
+
+
+def lnf_q3():
+    """엘앤에프 2026 3분기 (실제 응답의 재무상태표 합계 줄): 자본 줄 이름이 '기말자본' → 분기 해석의 eq 는 빈 칸, bal 은 표준 코드로 있어요."""
+    return F.parse_dart_quarter(copy.deepcopy(QST["066970|2026|11014|CFS"]["rows"]))
+
+
+def test_bal_triple_order_is_assets_liabilities_equity():
+    assert [aid for aid, _ in F._BAL_LINES] == ["ifrs-full_Assets", "ifrs-full_Liabilities", "ifrs-full_Equity"] and F._BAL_EQ == 2
+
+
+def test_the_quarter_equity_of_a_renamed_row_is_used_for_capital_impairment():
+    q = lnf_q3()
+    assert q["eq"] is None and q["cs"] == 203.4 and q["bal"][2] == 747692094260.0
+    fy = F.parse_dart_list(rows("066970"))["_fin"]
+    assert fy["eq"] == 6768.2
+    b = {k: q[k] for k in ("cs", "bal", "eqo", "ca", "cl") if q.get(k) is not None}
+    assert F.imp_equity(b, fy) == (7476.9, "qbal")                                 # 2025 말 6,768.2억 대신 2026-09-30 의 7,476.9억
+    assert F.imp_equity(dict(b, eq=7000.0), fy) == (7000.0, "q")                    # 분기 이름 줄이 있으면 예전 그대로
+    assert F.imp_equity({"cs": 203.4}, fy) == (6768.2, "fy")                        # 분기 bal 이 없으면 사업보고서 (예전 그대로)
+    assert F.imp_equity(dict(b, bal=[1.0, 1.0, float("nan")]), fy) == (6768.2, "fy")   # 유한한 값만
+    assert F.imp_equity(dict(b, bal=[1.0, 1.0, None]), fy) == (6768.2, "fy")
+    assert F.imp_equity(dict(b, bal=[1.0, 1.0]), fy) == (6768.2, "fy")             # 세 칸이 아니면 쓰지 않아요
+    assert F.imp_equity({}, {}) == (None, None) and F.imp_equity(None, None) == (None, None)
+
+
+def corp_of(fin, monkeypatch=None, t="000100", nk="가"):
+    base = {"cls": "kr", "price": 1000.0, "cap": 1.0, "shr": 1_000_000, "t": t, "nk": nk, "s": "chem", "ind": "chem"}
+    return F.build_corp([base], {t: fin}, "2026-12-24")["companies"][0]
+
+
+def test_capital_impairment_compares_the_same_quarter(monkeypatch):
+    lines = []
+    monkeypatch.setattr(F, "log", lambda *a: lines.append(" ".join(str(x) for x in a)))
+    q = lnf_q3()
+    lnf = {"ni": [1.0, 1.0, 1.0], "cs": 201.2, "eq": 6768.2, "bs2": {k: q[k] for k in ("cs", "bal", "ca", "cl") if q.get(k) is not None}}
+    c = corp_of(lnf, t="066970", nk="엘앤에프")
+    assert "imp" in c["flRan"] and "imp" not in (c.get("fl") or {})               # 엘앤에프: 자본잠식 아님 (7,476.9억 > 203.4억)
+    line = next(x for x in lines if x.startswith("· 자본잠식 검사의 자본총계"))
+    assert "그 분기의 표준 코드 줄(bs2.bal · 이름이 달라서) 1곳 (066970 엘앤에프)" in line and "사업보고서 0곳" in line
+    # 분기 자본이 자본금 아래로 내려갔는데 그 줄 이름만 다르면: 사업보고서의 좋은 값이 아니라 그 분기 값으로 경고해요
+    sink = {"ni": [1.0, 1.0, 1.0], "cs": 100.0, "eq": 500.0, "bs2": {"cs": 100.0, "bal": [900e8, 850e8, 50e8]}}
+    c = corp_of(sink)
+    assert c["fl"]["imp"] == 1 and "imp" in c["flRan"]
+    c = corp_of(dict(sink, bs2={"cs": 100.0}))                                     # 분기 bal 이 없으면 사업보고서 (예전 그대로)
+    assert "imp" in c["flRan"] and "imp" not in (c.get("fl") or {})
+    c = corp_of(dict(sink, bs2={"cs": 100.0, "eq": 80.0, "bal": [900e8, 850e8, 50e8]}))   # 분기 이름 줄이 있으면 그 값 (예전 그대로)
+    assert c["fl"]["imp"] == 1

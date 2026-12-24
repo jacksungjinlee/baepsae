@@ -6962,6 +6962,29 @@ def interest_paid(rows, value):
 _BAL_LINES = (("ifrs-full_Assets", "자산총계"), ("ifrs-full_Liabilities", "부채총계"), ("ifrs-full_Equity", "자본총계"))
 
 
+_BAL_EQ = next(i for i, (aid, _) in enumerate(_BAL_LINES) if aid == "ifrs-full_Equity")   # bal 의 자본총계 자리 (2)
+
+
+def imp_equity(b, fin):
+    """(#294 리뷰 S3) 자본잠식 검사(flRan imp)의 자본총계 (억원) → (값, 어디서). 자본금(cs)이 최신 분기 것이라 자본도 같은 분기로:
+    1. 최신 분기 bs2 의 eq (이름이 '자본총계' 인 줄 · 예전 그대로) → "q"
+    2. 그 값이 없으면 같은 분기의 bs2.bal (balance_totals: 표준 코드 줄 먼저 · 원 · [자산, 부채, 자본]) 의 자본총계, 유한한 값일 때만 → "qbal"
+       (엘앤에프 2026 3분기: 줄 이름 '기말자본'. 2026-11-13 뒤에 해석한 분기 항목은 캐시에 bal 이 있어요 · DART 호출 없음)
+    3. 없으면 사업보고서의 eq (예전 그대로) → "fy" · 다 없으면 (None, None). (순수 함수)"""
+    b = b if isinstance(b, dict) else {}
+    if b.get("eq") is not None:
+        return b["eq"], "q"
+    bal = b.get("bal")
+    if isinstance(bal, (list, tuple)) and len(bal) == len(_BAL_LINES):
+        e = _fin(bal[_BAL_EQ])
+        if e is not None:
+            return round(e / 1e8, 1), "qbal"
+    eq = (fin or {}).get("eq")
+    if eq is not None:
+        return eq, "fy"
+    return None, None
+
+
 def balance_totals(rows, col="thstrm_amount"):
     """(2026-11-13) 재무상태표의 [자산총계, 부채총계, 자본총계] (원 · 응답 그대로) — 셋 중 하나라도 없으면 None. 표준 코드 줄 먼저, 없으면
     이름 (띄어쓰기 빼고). 공시 단위 확인(unit_check)의 '자산 = 부채 + 자본' 에만 써요. (순수 함수)"""
@@ -6982,10 +7005,17 @@ def balance_totals(rows, col="thstrm_amount"):
 # '총부채'(포스코인터내셔널 · 신세계) · '합계'(에코앤드림) · '부채'(현대지에프홀딩스 · 아가방컴퍼니 · 시노펙스) · 자본 '기말자본'(엘앤에프) ·
 # '기말 자본'(세진중공업) · '자본'(현대지에프홀딩스 · 아가방컴퍼니 · 시노펙스). 줄마다 표준 계정 코드는 그대로 ifrs-full_Liabilities · ifrs-full_Equity 예요.
 # 뜻은 그대로예요: 그해 말 재무상태표의 부채 합계와 자본 합계 (자본변동표의 '자본총계' 줄은 자본 구성 요소별 값이라 쓰지 않아요).
-BS_TOTAL_IDS = {"li": "ifrs-full_Liabilities", "eq": "ifrs-full_Equity"}
-BS_TOTAL_NAMES = {"li": ("부채총계", "부채합계"), "eq": ("자본총계", "자본합계")}
-BS_TOTAL_NOT = {"li": "자본", "eq": "부채"}    # 코드 줄이라도 이름에 이 말이 들면 쓰지 않아요 (코드를 잘못 단 '부채와자본총계' 같은 줄)
+BS_TOTAL_IDS = {"li": "ifrs-full_Liabilities", "eq": "ifrs-full_Equity", "as": "ifrs-full_Assets"}
+BS_TOTAL_NAMES = {"li": ("부채총계", "부채합계"), "eq": ("자본총계", "자본합계"), "as": ("자산총계", "자산합계")}
+BS_TOTAL_NOT = {"li": "자본", "eq": "부채", "as": "부채"}    # 코드 줄이라도 이름에 이 말이 들면 쓰지 않아요 (코드를 잘못 단 '부채와자본총계' 같은 줄)
 BS_TOTAL_OLD = {"li": "부채총계", "eq": "자본총계"}   # 2026-12-24 전 규칙: 이름이 정확히 이것인 첫 줄 (어느 표든 · 빈 칸은 넘어가요) — 값이 다르면 로그
+# (2026-12-24 · #294 리뷰 S2) 두 번째 눈: 읽은 부채총계 · 자본총계가 같은 재무상태표의 자산총계(as · 같은 규칙으로 읽어요)와 '자산 = 부채 + 자본' 으로
+# 맞는지 (bs_sum_check · 로그만 — 실리는 값 · 관문은 그대로). 이름이 다른 줄에 코드가 잘못 달려(소계 · 지배기업 소유주지분 …) 틀린 값을 읽으면 여기서 드러나요.
+# 허용 차이 100만원: DART 는 원으로 주지만 회사는 원 · 천원 · 백만원 단위로 적어요. 세 값이 모두 그 단위의 정수배이고 저마다 반올림이 반 단위 안이라,
+# 자산 − 부채 − 자본은 그 단위의 정수배이면서 1.5 단위보다 작아요 → 많아야 한 단위 (백만원 단위 회사 100만원). 2026-12-24 에 받은 진짜 사업보고서 25건 ·
+# tests/fixtures 의 진짜 재무제표: 차이 0 (천원 단위 038110 만 1,000원). 자산의 몇 % 같은 비율 허용은 넣지 않아요: 자본을 지배기업 소유주지분으로
+# 잘못 읽으면 차이는 비지배지분인데, 같은 표본에서 비지배지분이 있는 40곳 중 12곳은 그것이 자산의 0.1% 아래예요 (0.0001% 까지) — 비율 허용이면 놓쳐요.
+BS_SUM_TOL = 1_000_000
 
 
 def bs_total(rows, key, col="thstrm_amount"):
@@ -7012,6 +7042,15 @@ def bs_total(rows, key, col="thstrm_amount"):
     return None, None
 
 
+def bs_sum_check(a, li, eq):
+    """(#294 리뷰 S2) 자산총계 a · 부채총계 li · 자본총계 eq (원 · 응답 그대로) → ("ok" · "miss" · "na", 자산 − 부채 − 자본 (원) 또는 None).
+    셋 중 하나라도 없으면 "na" (건너뜀 · 로그가 세요). |차이| ≤ BS_SUM_TOL 이면 "ok". 로그만 — 값은 바꾸지 않아요. (순수 함수)"""
+    if a is None or li is None or eq is None:
+        return "na", None
+    gap = a - li - eq
+    return ("ok" if abs(gap) <= BS_SUM_TOL else "miss"), gap
+
+
 def bs_total_old(rows, key, col="thstrm_amount"):
     """2026-12-24 전 규칙이 읽던 값: 이름(띄어쓰기 뺀)이 정확히 BS_TOTAL_OLD 인 첫 줄 (어느 표든 · 값이 있는 줄) → 원 또는 None. 로그로만 견줘요.
     (순수 함수)"""
@@ -7032,13 +7071,17 @@ def parse_dart_list(rows):
     표준 코드로. _inc = {"src": 줄마다 찾은 방법, "old": v19.1f 전 이름 규칙과 올해 값이 다른 줄} — enrich_with_dart 가 로그로 세고 지워요.
     이자는 '이자비용'(ie)과 현금흐름표 이자 지급액(iec).
     (2026-12-24) 부채총계(li) · 자본총계(eq)는 재무상태표의 표준 코드 줄 먼저, 없으면 이름 (bs_total) — _inc 의 bs = {"li": 방법, "eq": 방법,
-    "old": 예전 이름 규칙과 값이 다른 것} (방법은 "id" · 찾은 이름 · 못 찾으면 None). 늘 써요 (캐시의 다시 받기 표시 · needs_bs_totals)."""
+    "old": 예전 이름 규칙과 값이 다른 것} (방법은 "id" · 찾은 이름 · 못 찾으면 None). 늘 써요 (캐시의 다시 받기 표시 · needs_bs_totals).
+    (#294 리뷰 S2) _inc 의 bsSum = {"st": 자산총계와 '자산 = 부채 + 자본' 이 맞는지 (bs_sum_check: ok · miss · na), miss 면 "gap" (원) · "gapP"
+    (자산의 %)}. 로그만."""
     def tri(row):
         return [_num(row.get("thstrm_amount")), _num(row.get("frmtrm_amount")), _num(row.get("bfefrmtrm_amount"))]
     cash = ocf = ca = cl = cs = ie = None
     li, li_how = bs_total(rows, "li")
     eq, eq_how = bs_total(rows, "eq")
     bs_old = [k for k, v in (("li", li), ("eq", eq)) if (o := bs_total_old(rows, k)) is not None and o != v]
+    as_v, _ = bs_total(rows, "as")
+    bs_sum, bs_gap = bs_sum_check(as_v, li, eq)       # (#294 리뷰 S2) 자산 = 부채 + 자본 (로그만)
     cs3 = ss3 = None
     bor, has_bor = 0.0, False
     dep, has_dep = 0.0, False
@@ -7165,7 +7208,10 @@ def parse_dart_list(rows):
     out["_inc"] = {"src": src, **({"old": old_diff} if old_diff else {}), **({"iecDrop": iec_drop} if iec_drop else {}),
                    **({"iecFcp": 1} if iec_fcp else {}),      # v19.1f (리뷰): 이자 지급을 FinanceCostsPaid 코드 줄로 읽음 (로그만)
                    # (2026-12-24) 부채총계 · 자본총계를 찾은 방법 (로그 · 늘 있어요: 다시 받기 표시) · 예전 이름 규칙과 값이 다른 것
-                   "bs": {"li": li_how, "eq": eq_how, **({"old": bs_old} if bs_old else {})}}
+                   "bs": {"li": li_how, "eq": eq_how, **({"old": bs_old} if bs_old else {})},
+                   # (#294 리뷰 S2) 자산 = 부채 + 자본 (로그만): st ok · miss · na · miss 면 gap (원) · gapP (자산의 %)
+                   "bsSum": {"st": bs_sum, **({"gap": int(round(bs_gap)), "gapP": round(bs_gap / as_v * 100, 3)}
+                                              if bs_sum == "miss" and as_v else {})}}
     return out
 
 
@@ -7699,12 +7745,15 @@ BS_TOTAL_KO = {"li": "부채총계", "eq": "자본총계"}
 
 
 def bs_totals_count(bs_by):
-    """(2026-12-24) 사업보고서의 부채총계 · 자본총계를 어떻게 읽었는지 회사마다 셈 → Counter {"li:id" · "li:부채총계" · "li:부채합계" · "li:none" ·
-    "li:old" · "li:oldNone" · "eq:…"}, 새 해석으로 못 찾은 곳 {key: ["코드 이름"]}, 예전 이름 규칙과 값이 다른 곳 {key: ["코드 이름"]}.
-    bs_by = {코드: (이름, _inc 의 bs (그 전 해석이면 None), _fin 에 li 가 있음, eq 가 있음)}. 그 전 해석(캐시)의 값은 이름이 '부채총계' · '자본총계'인
-    줄에서 읽은 것이에요 (old · 없으면 oldNone — 다시 받기 대상). (순수 함수)"""
-    cnt, none, old = collections.Counter(), {"li": [], "eq": []}, {"li": [], "eq": []}
-    for t, (nk, bs, has_li, has_eq) in sorted(bs_by.items()):
+    """(2026-12-24) 사업보고서의 부채총계 · 자본총계를 어떻게 읽었는지 회사마다 셈 → (Counter {"li:id" · "li:부채총계" · "li:부채합계" · "li:none" ·
+    "li:old" · "li:oldNone" · "eq:…" · "sum:ok" · "sum:miss" · "sum:na" · "sum:old"}, 새 해석으로 못 찾은 곳 {key: ["코드 이름"]},
+    예전 이름 규칙과 값이 다른 곳 {key: ["코드 이름"]}, '자산 = 부채 + 자본' 이 어긋난 곳 [(코드, 이름, 해, 차이 원, 자산의 %)]).
+    bs_by = {코드: (이름, _inc 의 bs (그 전 해석이면 None), _fin 에 li 가 있음, eq 가 있음[, 사업보고서의 해, _inc 의 bsSum])}. 그 전 해석(캐시)의
+    값은 이름이 '부채총계' · '자본총계'인 줄에서 읽은 것이에요 (old · 없으면 oldNone — 다시 받기 대상). sum (#294 리뷰 S2): bsSum 의 st — 그 칸이
+    없는 해석은 old (확인하지 않은 해석). (순수 함수)"""
+    cnt, none, old, miss = collections.Counter(), {"li": [], "eq": []}, {"li": [], "eq": []}, []
+    for t, v in sorted(bs_by.items()):
+        nk, bs, has_li, has_eq, yr, bsum = (tuple(v) + (None, None))[:6]
         who = f"{t} {nk}".strip()
         for k, has in (("li", has_li), ("eq", has_eq)):
             if not isinstance(bs, dict):
@@ -7716,18 +7765,27 @@ def bs_totals_count(bs_by):
                 none[k].append(who)
             if k in (bs.get("old") or []):
                 old[k].append(who)
-    return cnt, none, old
+        bsum = bsum if isinstance(bsum, dict) else {}
+        sm = bsum.get("st")
+        cnt[f"sum:{sm if sm in ('ok', 'miss', 'na') else 'old'}"] += 1
+        if sm == "miss":
+            miss.append((t, nk, yr, bsum.get("gap"), bsum.get("gapP")))
+    return cnt, none, old, miss
 
 
 def bs_totals_log(bs_by):
-    """(2026-12-24) 부채총계 · 자본총계를 읽은 방법을 회사 수로 남겨요 (사업보고서 · 캐시에서 온 것까지). 예전 이름 규칙과 값이 다르면 크게."""
-    cnt, none, old = bs_totals_count(bs_by)
+    """(2026-12-24) 부채총계 · 자본총계를 읽은 방법을 회사 수로 남겨요 (사업보고서 · 캐시에서 온 것까지). 예전 이름 규칙과 값이 다르거나
+    (#294 리뷰 S2) '자산 = 부채 + 자본' 이 어긋나면 크게, 회사 · 해마다. 로그만 (값 · 관문은 그대로)."""
+    cnt, none, old, miss = bs_totals_count(bs_by)
 
     def part(k):
         return (f"{BS_TOTAL_KO[k]} — 표준 코드 {cnt[k + ':id']:,} · " + " · ".join(f"이름 '{n}' {cnt[k + ':' + n]:,}" for n in BS_TOTAL_NAMES[k])
                 + f" · 없음 {cnt[k + ':none']:,} · 캐시의 예전 해석(이름 '{BS_TOTAL_OLD[k]}'만) {cnt[k + ':old']:,}"
                 + f" · 예전 해석에 없음(다시 받기 대상) {cnt[k + ':oldNone']:,}")
-    log(f"· 부채총계 · 자본총계 줄 (사업보고서 {len(bs_by):,}곳 · 2026-12-24 부터 재무상태표의 표준 코드 줄 먼저, 없으면 이름): {part('li')} · {part('eq')}")
+    tol = f"{BS_SUM_TOL / 1e4:,.0f}만원"
+    log(f"· 부채총계 · 자본총계 줄 (사업보고서 {len(bs_by):,}곳 · 2026-12-24 부터 재무상태표의 표준 코드 줄 먼저, 없으면 이름): {part('li')} · {part('eq')}"
+        f" · 자산 = 부채 + 자본 (±{tol}) — 맞음 {cnt['sum:ok']:,} · 어긋남 {cnt['sum:miss']:,} · 셋 중 빈 칸이 있어 건너뜀 {cnt['sum:na']:,}"
+        f" · 확인하지 않은 해석(캐시) {cnt['sum:old']:,}")
     n_none = {k: len(v) for k, v in none.items()}
     log(f"· 새 해석으로도 부채총계 · 자본총계를 찾지 못한 사업보고서: 부채총계 {n_none['li']:,}곳 · 자본총계 {n_none['eq']:,}곳"
         + "".join(f" · {BS_TOTAL_KO[k]} ({', '.join(v[:15])}{'…' if len(v) > 15 else ''})" for k, v in none.items() if v)
@@ -7736,6 +7794,12 @@ def bs_totals_log(bs_by):
     log(f"{'  !! ' if n_old else '· '}예전 이름 규칙(이름이 정확히 같은 첫 줄 · 어느 표든)과 값이 다른 부채총계 · 자본총계: {n_old:,}"
         + "".join(f" · {BS_TOTAL_KO[k]} {len(v):,}곳 ({', '.join(v[:12])}{'…' if len(v) > 12 else ''})" for k, v in old.items() if v)
         + (" — 재무상태표의 줄을 썼어요. 시험 실행에서 값을 확인해요" if n_old else ""))
+    if miss:
+        log(f"  !! 자산총계 ≠ 부채총계 + 자본총계 (±{tol} 넘게 · 읽은 줄이 소계나 지배기업 소유주지분일 수 있어요 · 값은 그대로 실었어요) "
+            f"사업보고서 {len(miss):,}곳: "
+            + ", ".join(f"{t} {nk} {yr if yr is not None else '?'}년 (자산 − 부채 − 자본 "
+                        + (f"{gap:+,}원" if isinstance(gap, int) else "?") + (f" · 자산의 {gp:+.3f}%" if isinstance(gp, (int, float)) else "") + ")"
+                        for t, nk, yr, gap, gp in miss))
     return cnt
 
 
@@ -7750,7 +7814,7 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     hand_ev = {(r["t"], r["y"]) for r in nio_hand}
     stk_n = collections.Counter()
     inc_by = {}                            # v19.1f: {코드: (이름, 손익 줄 _inc, 재무제표 값 있음)} — 로그용
-    bs_by = {}                             # (2026-12-24) {코드: (이름, _inc 의 bs, 부채총계 있음, 자본총계 있음)} — 로그용 (bs_totals_log)
+    bs_by = {}                             # (2026-12-24) {코드: (이름, _inc 의 bs, 부채총계 있음, 자본총계 있음, 해, _inc 의 bsSum)} — 로그용 (bs_totals_log)
     today = client.today
     old = [k for k in client.entries if k.endswith("|DIV")]
     for k in old:                       # v17.5.1: 옛 해석('-' = 모름)으로 저장된 배당 항목은 버려요 (DIV2 로 다시 받아요)
@@ -7912,7 +7976,8 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
         fin_d = f.get("_fin") if f else None
         if isinstance(fin_d, dict):
             with client.lock:                  # (2026-12-24) 부채총계 · 자본총계를 찾은 방법 (로그만)
-                bs_by[s["t"]] = (s.get("nk") or "", (inc or {}).get("bs"), fin_d.get("li") is not None, fin_d.get("eq") is not None)
+                bs_by[s["t"]] = (s.get("nk") or "", (inc or {}).get("bs"), fin_d.get("li") is not None, fin_d.get("eq") is not None, yr,
+                                 (inc or {}).get("bsSum"))
         if f or any(div.get(k) is not None for k in ("dps", "dps3", "dy")):   # 분할 확인용 값(bas)만으로는 fy 를 달지 않아요
             s["fy"] = yr          # v17.5.1: op·debt·roe·dps·dps3 가 나온 사업보고서의 연도 (bq 는 TTM 분기만 뜻해요)
         if f:
@@ -9685,6 +9750,8 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
     zero_n = collections.Counter()                  # v19.1f (Jack 2026-11-08): 돌렸지만 낸 이자가 0 인 곳 (flSrc.int0) · 영업손실 · 영업이익
     src_n = collections.Counter()                   # v19.1f: 이자보상배율에 쓴 이자 (is 손익계산서 이자비용 · cf 현금흐름표 이자 지급액) · 기간
     nci_miss = []                                   # v19.1f: 연결인데 지배주주 자본이 없어 EV 에 비지배지분을 못 더한 회사
+    imp_how = collections.Counter()                 # (#294 리뷰 S3) 자본잠식 검사에 쓴 자본총계: q 최신 분기 · qbal 그 분기의 표준 코드 줄 · fy 사업보고서
+    imp_qbal = []                                   # (#294 리뷰 S3) 최신 분기의 표준 코드 줄(bs2.bal)로 자본잠식을 확인한 회사
     # v19.1f: 같은 회사 상장 우선주의 시가총액 (COMPANY_CAP_WITH_PREF 면 EV·P/CF 의 회사 시가총액에 더해요). EPS·BPS 주식 수와 같은
     # 목록(파일 전체)을 써요
     if pref_caps is not None:
@@ -9783,9 +9850,14 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             ran.append("l3")
         if all(v is not None and v < 0 for v in ni):
             fl["l3"] = 1
-        if eff["cs"] and eff["eq"] is not None:
+        # (#294 리뷰 S3) 자본은 자본금과 같은 최신 분기 것으로: 분기 eq → 그 분기의 표준 코드 줄 자본총계(bs2.bal) → 사업보고서 eq (imp_equity)
+        imp_eq, imp_src = imp_equity(_b, fin)
+        if eff["cs"] and imp_eq is not None:
             ran.append("imp")
-        if eff["cs"] and eff["eq"] is not None and eff["eq"] < eff["cs"]:
+            imp_how[imp_src] += 1
+            if imp_src == "qbal":
+                imp_qbal.append(f"{s['t']} {s['nk']}")
+        if eff["cs"] and imp_eq is not None and imp_eq < eff["cs"]:
             fl["imp"] = 1
         if fl:
             row["fl"] = fl
@@ -9905,6 +9977,9 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
         f"우선주 목록 {'파일 전체' if pref_caps is not None else 'data.json 안'}) · 비지배지분 더하기 {'켬' if EV_WITH_NCI else '끔'}"
         + (f" — 연결인데 지배주주 자본이 없어 비지배지분을 0 으로 둔 곳 {len(nci_miss):,}: {', '.join(nci_miss[:12])}"
            f"{'…' if len(nci_miss) > 12 else ''}" if nci_miss else ""))
+    log(f"· 자본잠식 검사의 자본총계: 최신 분기 '자본총계' 줄 {imp_how['q']:,}곳 · 그 분기의 표준 코드 줄(bs2.bal · 이름이 달라서) "
+        f"{imp_how['qbal']:,}곳" + (f" ({', '.join(imp_qbal)})" if imp_qbal and len(imp_qbal) <= 20 else "")
+        + f" · 사업보고서 {imp_how['fy']:,}곳 (자본금은 최신 분기 · 없으면 사업보고서)")
     log(f"{'  !! ' if ICR_OFF else '· '}이자보상배율을 못 돌린 기업 (금융 빼고): {sum(why_n.values()):,}곳 — "
         + (f"잠시 꺼 둠(ICR_OFF · 금융비용으로 계산되던 값이라) {why_n['off']:,} · " if ICR_OFF else "")
         + f"이자비용도 이자 지급액도 없음 {why_n['ie']:,} · 영업이익 없음 {why_n['op']:,} · 이자 음수 {why_n['neg']:,} (corp.json flWhy)")
