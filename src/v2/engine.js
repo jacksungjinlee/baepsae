@@ -508,8 +508,12 @@ export function krDivYear(s) {
 //   { zero: false, y, now }    a payer: y = dyt and now = dps3a[0] (won per today's share) when both are verified, else
 //                              both null (not verified: no yield, no amount, never ranked or summed as 0)
 //   { zero: false, y, now: null, year }   2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a payer whose fiscal period is shorter than
-//                              12 months and whose full-year yield the pipeline computed (krDivYear): y = that dyt, year = { y, n, sum };
-//                              no per-share figure for today's share basis (now null), so 100만원어치 and the cut check stay as before
+//                              12 months and whose full-year yield the pipeline computed (krDivYear): y = that dyt, year = { y, n, sum }.
+//                              year.sum (dpsY) is won per today's share: the pipeline shows it only with no share-count event inside the
+//                              window and each decision's 배당금총액 ÷ 1주당 배당금 within 0.9-1.1x today's listed shares (#293 review S1). So
+//                              the plan's 연 배당금 (annualDividend) and 100만원어치 (company.js perMillionKr) use year.sum. now stays null: it
+//                              is one 사업보고서's dividend (the 1주당 배당 figure with its report year and the bars read it), and the daily
+//                              cut check skips every short-period stock (divCutPairs).
 export function krDivState(s, co = null) {
   const dps = num(s && s.dps);
   if (!s || s.cls !== "kr" || dps == null) return null;
@@ -1123,12 +1127,12 @@ export function annualDividend(rows, fx, coByT = null) {
       if (d == null) unknown++;
       else if (EXACT_DATA) {
         if (st.zero) { /* pays nothing (배당이 없어요 on the company page): 0원 */ }
+        // 2026-12-24 (line 1b): a full-year yield the company page shows (krDivYear) -> the past 12 months' dividends per today's
+        // share (dpsY; krDivState says why it is on today's share basis) x shares: the past-year dividend this total names
+        else if (st.year) won += st.year.sum * r.shares;
         // the company page shows no yield either. nc (say-why 13, Jack 2026-12-13): this report's dividend could not be put on today's
         // share basis because the share count changed (divNcYear 0), the one case the screens name with "주식 수가 바뀌어 …"
         // (plan.divUncheckedNc); the rest keep plan.divUnchecked
-        // 2026-12-24 (line 1b): a full-year yield the company page shows (krDivYear) -> the dividends of the past 12 months it adds,
-        // per share (dpsY) x shares: the past-year dividend this total names
-        else if (st.year) won += st.year.sum * r.shares;
         else if (fy == null || st.now == null) unchecked.push({ t: s.t, nk: s.nk, ...(fy != null && divNcYear(s, co, 0) ? { nc: true } : {}) });
         else won += st.now * r.shares;
       }

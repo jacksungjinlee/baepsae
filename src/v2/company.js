@@ -440,6 +440,9 @@ const millionView = (raw) => (raw < 1000 ? { under: true, raw } : { won: Math.ro
 export function perMillionKr(s, co = null) {
   if (exactData()) {
     const st = krDivState(s, co);
+    // 2026-12-24 (#293 review N2): a short-period payer's full-year yield (engine.krDivYear): the 12 months' dividends per today's
+    // share (year.sum, dpsY; engine.krDivState says why it is on today's share basis), as the plan's 연 배당금 uses it
+    if (st && st.year && st.y > 0 && num(s.price) > 0) return millionView((MILLION * st.year.sum) / s.price);
     return st && !st.zero && st.now != null && st.y > 0 && num(s.price) > 0 ? millionView((MILLION * st.now) / s.price) : null;
   }
   const y = krYieldToday(s);                      // null without dps, a price above 0, agreement with the report's yield, <= 30%

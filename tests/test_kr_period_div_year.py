@@ -99,6 +99,26 @@ def test_anything_else_is_unreadable_never_a_guess(text, says):
     assert f is None and says in why
 
 
+@pytest.mark.parametrize("field", ["d", "tot", "r"])
+def test_a_number_that_is_not_finite_makes_the_decision_unreadable(field):
+    big = "9" * 400                                                                         # float() 하면 inf
+    form = {"d": f"1주당 배당금(원) 보통주식 {big}", "tot": "1주당 배당금(원) 보통주식 100"}[field] if field != "r" else "1주당 배당금(원) 보통주식 100"
+    total = f"배당금총액(원) {big}" if field == "tot" else "배당금총액(원) 100,000"
+    rd = f"배당기준일 {big}-06-30" if field == "r" else "배당기준일 2026-06-30"
+    text = f"부동산투자회사 금전배당 결정 1. {total} 2. {form} 종류주식 - 3. 시가배당률(%) 보통주식 {big} 4. {rd} 5. 배당금지급 예정일 -"
+    f, why = F.per_yr_parse(text)
+    assert f is None and why, (field, f)
+    # 시가배당률 (보이기만 하는 칸) 만 inf 면 결정은 읽고 그 칸만 비워요 — 보관본에 inf 가 들어가지 않아요
+    ok = "부동산투자회사 금전배당 결정 1. 배당금총액(원) 100,000 2. 1주당 배당금(원) 보통주식 100 3. 시가배당률(%) 보통주식 " + big + " 4. 배당기준일 2026-06-30"
+    f, why = F.per_yr_parse(ok)
+    assert why is None and f["y"] is None and f["d"] == 100.0
+    json.dumps(f, allow_nan=False)
+    # 보관본의 그 결정은 규칙에서 'read' (창 근처) 로 줄 1a
+    d = copy.deepcopy(DECS)
+    d[2] = {"rc": "20260828000001", "at": "2026-08-28", "f": None, "why": ("nf", why or "보통주 1주당 배당금이 유한한 숫자가 아니에요")}
+    assert rule(decs=d)[1][0] == "read"
+
+
 def test_decision_names():
     assert F.per_yr_name("[기재정정]부동산투자회사금전배당결정") == "부동산투자회사금전배당결정"
     assert F.per_yr_name("현금ㆍ현물배당결정") == "현금ㆍ현물배당결정"
@@ -108,8 +128,11 @@ def test_decision_names():
 
 # ── 규칙 (순수 함수) ──
 
-def dec(rc, at, r, d, tot=None, y=None):
-    return {"rc": rc, "at": at, "f": {"r": r, "d": d, "tot": tot, "y": y}, "why": None}
+SHR = 63_000_000                     # 규칙 시험의 오늘 상장 주식 수 · 배당금총액은 따로 적지 않으면 1주당 배당금 × SHR
+
+
+def dec(rc, at, r, d, tot="auto", y=None):
+    return {"rc": rc, "at": at, "f": {"r": r, "d": d, "tot": d * SHR if tot == "auto" else tot, "y": y}, "why": None}
 
 
 SEMI = [m("2025.06"), m("2025.12"), m("2026.06")]
@@ -117,7 +140,7 @@ DECS = [dec("20250901000001", "2025-09-01", "2025-06-30", 170.0), dec("202602270
         dec("20260828000001", "2026-08-28", "2026-06-30", 173.0)]
 
 
-def rule(ends=SEMI, decs=DECS, price=2660.0, shr=None, s0="2023-01-02", ev=frozenset(), px=PX):
+def rule(ends=SEMI, decs=DECS, price=2660.0, shr=SHR, s0="2023-01-02", ev=frozenset(), px=PX):
     return F.per_yr_rule(ends, copy.deepcopy(decs), px, price, shr, s0, None if ev is None else set(ev))
 
 
@@ -186,11 +209,45 @@ def test_a_share_count_change_inside_the_window_stays_on_line_1a():
 
 
 def test_a_per_share_figure_that_is_not_per_share_stays_on_line_1a():
+    assert rule()[0] == "ok"
     d = copy.deepcopy(DECS)
-    d[1]["f"]["tot"] = 176.0 * 63_000_000
-    assert rule(decs=d, shr=63_341_590)[0] == "ok"
-    d[2]["f"]["tot"] = 173.0 * 20_000_000                                                  # 총액 ÷ 1주당 = 상장 주식의 1/3
-    assert rule(decs=d, shr=63_341_590)[1][0] == "tot"
+    d[2]["f"]["tot"] = 173.0 * 21_000_000                                                  # 총액 ÷ 1주당 = 상장 주식의 1/3
+    assert rule(decs=d)[1][0] == "tot"
+
+
+@pytest.mark.parametrize("ratio, kind", [
+    (0.5, "tot"),          # #293 리뷰 S1: 목록이 놓친 2:1 분할 (그 뒤 오늘 주식 수가 두 배) — 예전 하한 0.5 는 받았어요
+    (0.899, "tot"),        # 새 하한 (0.9) 바로 밑
+    (0.9001, "ok"), (1.0, "ok"), (1.0999, "ok"),
+    (1.101, "tot"),        # 상한 바로 위
+])
+def test_the_share_count_band_is_point_nine_to_one_point_one(ratio, kind):
+    assert F.KR_PER_YR_SHR == (0.9, 1.1)
+    d = copy.deepcopy(DECS)
+    d[2]["f"]["tot"] = 173.0 * SHR * ratio
+    assert rule(decs=d)[0] == kind or rule(decs=d)[1][0] == kind
+
+
+def test_the_real_ratios_of_the_eleven_sit_inside_the_band():
+    f = fx()
+    lo, hi = F.KR_PER_YR_SHR
+    for t in OK_11:
+        s = f["stocks"][t]
+        for x in s["decs"]:
+            r = x["f"]
+            if r and "2025-12-23" < r["r"] <= "2026-12-23":
+                assert lo <= r["tot"] / r["d"] / s["shr"] <= hi, (t, r)
+
+
+def test_a_missing_total_or_share_count_is_a_doubt_not_a_pass():
+    d = copy.deepcopy(DECS)
+    d[2]["f"]["tot"] = None                                                                 # 배당금총액 '-' 또는 칸 없음
+    kind, out = rule(decs=d)
+    assert kind == "no" and out[0] == "totna" and "20260828000001" in out[1]
+    for shr in (None, 0, float("nan")):                                                     # 오늘 상장 주식 수 없음
+        kind, out = rule(shr=shr)
+        assert kind == "no" and out[0] == "totna", shr
+    assert "totna" in F.KR_PER_YR_NO and "totna" in V.PER_YR_FAIL                            # 관문 경고 줄이 이름을 대요
 
 
 def test_no_price_or_over_thirty_percent_shows_nothing():
@@ -241,6 +298,10 @@ def test_on_the_real_filings_eleven_reits_get_a_year_and_five_stay_on_line_1a():
     for t, (k, v) in got.items():
         if k == "ok":
             assert v["n"] >= 2 and all("2025-12-23" < r[0] <= "2026-12-23" for r in v["d"])
+    # 두 수상한 종목: 오늘 상장 주식 수가 비면 1년 치를 보이지 않아요 (S1)
+    s = copy.deepcopy(f["stocks"]["481850"])
+    s["shr"] = None
+    assert real_rule("481850", s)[1][0] == "totna"
 
 
 # ── 단계 (가짜 DART) ──
@@ -383,6 +444,111 @@ def test_a_broken_step_changes_no_stock():
     assert kr == before
     rec = F.kr_per_year_fail(counts, RuntimeError("x"))
     assert rec["src"] == "err" and set(rec["no"]) == {"293940", "338100"}
+
+
+# ── 단계 → 관문 (진짜 단계의 결과를 관문에) · 늦게 멈춘 단계 (#293 리뷰 S3) ──
+
+def step_world():
+    """좋은 픽스처에 with_per 로 두 종목을 줄 1a 로 숨기고, 두 반기 배당결정 (창 안) 을 주는 가짜 DART."""
+    cur, prev, _ = good_pair()
+    files, hid, kept = with_per(cur, n=2)
+    d = files["data"]
+    px = dt.date.fromisoformat(d["pxDate"])
+    mm = px.year * 12 + px.month
+    e = lambda k: f"{(k - 1) // 12}.{(k - 1) % 12 + 1:02d}"         # noqa: E731
+    per = d["divCheck"]["per"]
+    per["ends"] = {e(mm - 13): list(per["T"]), e(mm - 7): list(per["T"]), e(mm - 1): list(per["T"])}
+    lists, docs = {}, {}
+    for i, st in enumerate(hid):
+        st["shr"] = float(round(st["cap"] * 1e8 / st["price"]))          # 픽스처에는 주식 수가 없어요 (발행본에는 있어요)
+        rows = []
+        for j, (k, back) in enumerate(((mm - 7, 100), (mm - 1, 5))):
+            rc = (px - dt.timedelta(days=back)).strftime("%Y%m%d") + f"8{i}{j}001"
+            dps = 50 + 10 * j
+            docs[rc] = form(rc, F.per_yr_last_day(k).isoformat(), dps, int(dps * st["shr"]))
+            rows.append(item(rc))
+        lists[st["t"]] = rows
+    return files, prev, hid, lists, docs, px
+
+
+def run_like_main(files, client, px):
+    """main 처럼: 단계 → 멈추면 kr_per_year_fail (종목 목록도 넘겨요)."""
+    d = files["data"]
+    kr = d["stocks"]
+    try:
+        F.kr_per_year_step(kr, client, d["divCheck"], {"splits": [], "splitsKr": {}}, {}, px, px + dt.timedelta(days=1))
+        return None
+    except Exception as e:                       # noqa: BLE001 — main 과 같아요
+        F.kr_per_year_fail(d["divCheck"], e, kr)
+        return e
+
+
+def mirror(files, hid):
+    """build_corp 처럼 corp.json 에 CORP_DIV_KEYS 를 옮기고, add_percentiles 대신 dyt 있는 종목에 dz 를 달아요."""
+    for st in hid:
+        if V.num(st.get("dyt")) is not None:
+            st["dz"] = 50
+        for c in files["corp"]["companies"]:
+            if c["t"] == st["t"]:
+                for k in F.CORP_DIV_KEYS:
+                    if k in st:
+                        c[k] = copy.deepcopy(st[k])
+                    else:
+                        c.pop(k, None)
+
+
+def test_the_real_steps_year_passes_every_gate_row():
+    files, prev, hid, lists, docs, px = step_world()
+    dyt0 = files["data"]["divCheck"]["dyt"]
+    assert run_like_main(files, Client(lists, docs), px) is None
+    rec = files["data"]["divCheck"]["per"]["yr"]
+    assert set(rec["ok"]) == {st["t"] for st in hid} and all(st["dvPer"] == 2 and "dvLine" not in st for st in hid)
+    assert files["data"]["divCheck"]["dyt"] == dyt0 + 2
+    mirror(files, hid)
+    rep = check(files, prev)
+    assert not rep.failed, rep.table()
+    r = rows_of(rep)
+    assert r[DYT_ROW][3] == "PASS" and r[V.PER_ROW][3] == "PASS" and r[V.PER_YR_ROW][3] == "PASS", r[V.PER_YR_ROW]
+
+
+class BoomEntries(dict):
+    """보관본 정리 (모든 키를 훑어요) 에서만 멈추는 보관본 — get · 넣기는 그대로."""
+
+    def __iter__(self):
+        raise RuntimeError("보관본 정리에서 멈춤")
+
+
+@pytest.mark.parametrize("where", ["prune", "log", "late"])
+def test_a_late_crash_leaves_every_hidden_stock_on_line_1a_and_the_gate_passes(where, monkeypatch):
+    files, prev, hid, lists, docs, px = step_world()
+    before = copy.deepcopy(files["data"]["stocks"])
+    dyt0 = files["data"]["divCheck"]["dyt"]
+    c = Client(lists, docs)
+    if where == "prune":
+        c.entries = BoomEntries()
+    elif where == "log":
+        real = F.log
+
+        def boom(msg, *a, **k):
+            if "배당수익률 (배당결정" in str(msg):
+                raise RuntimeError("로그에서 멈춤")
+            return real(msg, *a, **k)
+        monkeypatch.setattr(F, "log", boom)
+    e = run_like_main(files, c, px)
+    if where == "late":                          # 단계는 끝났는데 그 뒤 (main 의 다음 줄 전) 에 멈춘 셈 — 처리기 혼자 되돌려요
+        assert e is None and all(st["dvPer"] == 2 for st in hid)
+        F.kr_per_year_fail(files["data"]["divCheck"], RuntimeError("늦게 멈춤"), files["data"]["stocks"])
+    else:
+        assert isinstance(e, RuntimeError) and ("보관본 정리" if where == "prune" else "로그에서") in str(e)
+    assert files["data"]["stocks"] == before                                # 줄 1a 그대로 (dvLine 5 · dvPer 1 · dyt · dpsY · dvYn 없음)
+    assert files["data"]["divCheck"]["dyt"] == dyt0
+    rec = files["data"]["divCheck"]["per"]["yr"]
+    assert rec["src"] == "err" and rec["ok"] == {} and set(rec["no"]) == {st["t"] for st in hid}
+    rep = check(files, prev)
+    assert not rep.failed, rep.table()
+    r = rows_of(rep)
+    assert r[DYT_ROW][3] == "PASS"
+    assert r[V.PER_YR_ROW][3] == "WARN" and "단계가 오류로 멈췄어요" in r[V.PER_YR_ROW][1] and "읽지 못해 줄 1a 로 둔 종목" in r[V.PER_YR_ROW][1]
 
 
 def test_apply_div_basis_clears_last_runs_year_fields():

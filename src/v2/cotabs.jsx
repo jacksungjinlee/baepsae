@@ -935,7 +935,9 @@ export function DivTab({ load, s }) {
   // (v19.1b data: perMillionKr can also read corp.json's dps3a, but a verified dyt only exists with data.json's own dps3a,
   // so this call needs no corp row; tests/test_v2_company.py pins this line.)
   const pm = r.rule === "none" ? null : us ? perMillionView(r.yieldPct) : perMillionKr(s);
-  const basis = us ? Dv.basisUs : Dv.basisKr && fy ? fill(Dv.basisKr, { fy }) : null;
+  // 2026-12-24 (#293 review N2): a short-period payer's full-year yield (divKr year): the card says how its dividend was made with line 1b
+  // (co.div.periodYear), not a report year (the figure is the past 12 months' dividends, not one 사업보고서's)
+  const basis = us ? Dv.basisUs : r.year && Dv.periodYear ? fill(Dv.periodYear, { n: r.year.n }) : Dv.basisKr && fy ? fill(Dv.basisKr, { fy }) : null;
   const po = us ? null : payout(s, co);
   if (po && po.out != null && !warnedPayout.has(s.t)) {
     warnedPayout.add(s.t);

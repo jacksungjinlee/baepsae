@@ -694,7 +694,8 @@ PER_SHOW = 12
 PER_YR_SRC = ("dart", "cache", "none", "off", "err")
 PER_YR_LEN = (1, 2, 3, 4, 6)
 PER_YR_ROW = "짧은 회계기간 1년 치 배당수익률 (divCheck.per.yr · 줄 1b · 1c)"
-PER_YR_FAIL = ("list", "doc", "read", "corp", "err", "off")     # 읽지 못해 줄 1a 로 둔 까닭 (경고) — 나머지 (count · share · …) 는 상세에만
+PER_YR_FAIL = ("list", "doc", "read", "corp", "err", "off", "totna")   # 읽지 못해 (totna: 총액이나 주식 수가 없어 확인하지 못해) 줄 1a 로 둔
+# 까닭 (경고) — 나머지 (count · share · …) 는 상세에만
 # 2026-11-23 (DART 배당 표 안의 어긋남 · 아래 DPS_CASH_FAR 설명): nodps — 총액은 있는데 올해 보통주 주당 배당 칸이 0 · '-' 라 '모름'으로 비운 회사
 # (div_raw_guard · 이 경우 하나만 새로 · 다른 경우와 줄은 그대로). 줄 4 의 말("회사 공시에 배당 계산에 필요한 자료가 빠져 있어서 …")이 그대로 맞아요:
 # 공시에 쓸 수 있는 주당 배당이 없어요. 있던 다섯 경우(nototal 총액 없음 · nostk · pref0 · nopfo · prefmix)는 저마다 빠진 조각을 이름으로 말해서, 총액이

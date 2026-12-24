@@ -91,6 +91,8 @@ def run(body):
             " const notes = [...html.matchAll(/data-ui-v2=\"(co-div-[a-z-]+-(?:hidden|short|year))\"[^>]*>([^<]*)</g)].map((m) => [m[1], ent(m[2])]);"
             " const yd = /data-ui-v2=\"co-dps-year\" data-dps=\"([^\"]*)\" data-n=\"([^\"]*)\"/.exec(html);"
             " return { notes, year: yd ? [Number(yd[1]), Number(yd[2])] : null, dps: html.includes('data-ui-v2=\"co-dps\"'), million: html.includes('co-million'),"
+            " mwon: (/data-ui-v2=\"co-million\" data-won=\"([^\"]*)\"/.exec(html) || [null, null])[1],"
+            " mtext: (() => { const i = html.indexOf('data-ui-v2=\"co-million\"'); return i < 0 ? '' : text(html.slice(i, html.indexOf('</section>', i) > 0 ? html.indexOf('</section>', i) : undefined)); })(),"
             " bars: html.includes('data-ui-v2=\"bars\"'), text: text(html) }; };\n"
             "const ctx = { stocks: DATA.stocks, points: { value: 3, div: 2 }, names: Ed.indNames(DATA.stocks), load: LOAD, groups: null, row: null };\n"
             "const cmp = (t) => { const c = Cm.compareCells(S(t), O(t), ctx).dy; return { text: c.text, note: c.note, blank: c.data.blank || null }; };\n"
@@ -128,7 +130,11 @@ def test_the_engine_reads_the_year_only_when_the_fields_agree():
     assert got["293940"]["y"] == 6.43 and got["293940"]["card"] == 6.43                    # 후보 고르기 · 배당 카드도 같은 1년 치
     assert got["395400"]["yr"]["n"] == 4
     for t in ("293940", "395400", "330590", "900020", "900030"):
-        assert got[t]["pairs"] is None and got[t]["pm"] is None, t                          # 배당 감소 쌍 · 100만원어치는 #287 그대로 없음
+        assert got[t]["pairs"] is None, t                                                   # 배당 감소 쌍은 #287 그대로 없음
+    # 100만원어치 (#293 리뷰 N2): 1년 치 종목은 그 12달 배당 (dpsY · 오늘 1주 기준) 으로 — 1,000,000 × 366 ÷ 5,690 = 64,323 → 6만 4천원
+    assert got["293940"]["pm"] == {"won": 64000, "raw": 1e6 * 366 / 5690} and got["395400"]["pm"]["won"] == 52000
+    for t in ("330590", "900020", "900030"):
+        assert got[t]["pm"] is None, t
     for t in ("330590", "900020", "900030"):
         assert got[t]["yr"] is None and got[t]["y"] is None, t                              # 칸이 맞지 않으면 보이지 않아요
     assert got["900030"]["st"] == {"zero": False, "y": None, "now": None}
@@ -152,7 +158,11 @@ def test_the_div_tab_shows_the_twelve_months_per_share_with_line_1b_once():
     a = got["293940"]
     assert a["year"] == [366, 2] and a["notes"] == [["co-div-period-year", LINE_1B2]]
     assert "1주당 1년 배당" in a["text"] and "배당을 줘요" in a["text"] and "사업보고서" not in a["text"]
-    assert not a["dps"] and not a["million"] and not a["bars"]
+    assert not a["dps"] and not a["bars"]
+    # 100만원어치 카드: 12달 배당으로 · 그 밑 줄은 사업보고서가 아니라 줄 1b (#293 리뷰 N2: 숫자가 사라지지 않고, 어떻게 셈했는지 말해요)
+    assert a["million"] and a["mwon"] == "64000"
+    assert LINE_1B2 in a["mtext"] and "앞으로도 같다는 약속은 아니에요." in a["mtext"] and "지난 1년 배당으로" in a["mtext"]
+    assert not got["330590"]["million"] and not got["900020"]["million"]
     assert got["330590"]["notes"] == [["co-div-period-hidden", LINE_1A]] and got["330590"]["year"] is None
     assert got["900020"]["notes"] == [["co-div-period-short", LINE_1C]] and got["900020"]["year"] is None
 
