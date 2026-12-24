@@ -2792,6 +2792,25 @@ def us_days_of(macro):
     return ds or None
 
 
+def us_idx_gap_days(data):
+    """data.json usSrc.idxGap.rows 의 날짜들 (파이프라인이 S&P 500 지수 이력의 빈 날에 직전 발행본의 값을 다시 넣은 날 · fetch_data.us_index_gap ·
+    2026-12-24) → set. 기록이 없거나 모양이 다르면 빈 set. (순수 함수)"""
+    src = data.get("usSrc") if isinstance(data, dict) else None
+    gap = src.get("idxGap") if isinstance(src, dict) else None
+    rows = gap.get("rows") if isinstance(gap, dict) else None
+    return {str(r[0]) for r in rows if isinstance(r, (list, tuple)) and r and is_day(r[0])} if isinstance(rows, list) else set()
+
+
+def us_age_days(data, macro):
+    """마지막 확인 종가의 나이를 세는 미국 거래일 (2026-12-24 · #292 리뷰 2차): macro.json idxHist.SP500 날짜에서 다시 넣은 날
+    (usSrc.idxGap.rows) 을 뺀 것 — 야후 그대로의 달력이라 main 과 같은 나이예요. 다시 넣은 날을 거래일로 세면 마지막 확인 종가가 한 발행 먼저
+    빠지고, 그러면 '미국 종목 수' · '미국 종목 수 변화' · '미국 필수 종목 d1' 이 한 발행 먼저 멈출 수 있어요 (발행을 멈추는 검사를 더 엄하게 —
+    Jack 의 결정 · claude/us-d1-gap-ages). 파이프라인 (fetch_data.us_age_days_of) 이 같은 규칙으로 세요. 없으면 None. (순수 함수)"""
+    ds = us_days_of(macro)
+    gap = us_idx_gap_days(data) if ds else set()
+    return [d for d in ds if d not in gap] if gap else ds
+
+
 def us_own_close_bad(data, pdata=None, days=None, max_days=US_OWN_CLOSE_MAX_DAYS):
     """마지막 확인 종가로 실린 미국 종목(pxc · usSrc.own.codes)과 같은 날 다시 쓴 종가(usSrc.own.same) 중 맞지 않는 것 → [(티커, 까닭)]
     (까닭은 US_OWN_WHY 의 키 · 한 종목에 여럿일 수 있어요). 파이프라인이 파일을 쓰기 전에 같은 함수로 거르고 (그 행은 빼고 크게 남겨요), 관문이
@@ -2937,7 +2956,7 @@ def check_us_own_close(rep, data, macro, pdata):
         else:
             rep.skip(name, "기록 없음 (data.json usSrc 가 없는 발행본 · 이 칸 전)")
         return
-    bad = us_own_close_bad(data, pdata, us_days_of(macro))
+    bad = us_own_close_bad(data, pdata, us_age_days(data, macro))
     hard = [(t, w) for t, w in bad if w in US_OWN_FAIL_WHY]
     soft = [(t, w) for t, w in bad if w not in US_OWN_FAIL_WHY]
 
@@ -3081,6 +3100,97 @@ def check_us_idx_src(rep, data, macro):
     if not hit or num(hit[-1][1]) is None or abs(num(hit[-1][1]) - close) > 0.005:
         parts.append("그런데 macro.json idxHist.SP500 의 그날 줄이 그 종가가 아님")
     rep.add(US_IDX_SRC_ROW, True, " · ".join(parts), rule, warn=True)
+
+
+US_D1_PREV_ROW = "미국 그 전 거래일 종가 (usSrc.d1Prev · idxGap · 경고만)"
+US_D1_PREV_KINDS = ("chk", "none")
+
+
+def us_prev_session_unknown(usd):
+    """관문 '미국 그 전 거래일 종가' 줄 (리뷰 N2): 휴장일 표(load_holidays)로 미국 기준일 usd 앞의 미국 거래일을 정할 수 없으면 그 까닭 (fetch_data
+    us_last_session 과 같은 규칙: 표가 덮는 날 안에서 주말 · 미국 휴장일을 건너요), 정할 수 있으면 None."""
+    try:
+        d = dt.date.fromisoformat(str(usd))
+    except Exception:
+        return f"미국 기준일 {usd} 를 읽을 수 없음"
+    try:
+        hol, end = load_holidays()
+    except Exception as e:
+        return f"휴장일 표를 읽지 못함 ({type(e).__name__})"
+    start, us = hol.get("start"), hol.get("US") or set()
+    x = d - dt.timedelta(days=1)
+    while isinstance(start, dt.date) and isinstance(end, dt.date) and start <= x <= end:
+        if x.weekday() < 5 and x not in us:
+            return None
+        x -= dt.timedelta(days=1)
+    return f"휴장일 표가 {usd} 앞을 덮지 않음"
+
+
+def check_us_d1_prev(rep, data, macro):
+    """2026-12-24 (12-24 아침 야후가 12-22 종가를 모든 미국 종목과 ^GSPC 에서 비움): 파이프라인(fetch_data.us_d1_pick)이 미국 d1 을 그 전 미국
+    거래일(P) 종가 대비로 내요 — 야후가 P 종가를 비운 종목은 직전 발행본의 P 종가로 (맞춰 본 뒤), 확인하지 못한 종목은 예전 방식 그대로 (야후의 그
+    전 봉 대비 · 여러 날 변화 · 이름은 usSrc.d1Prev.old). 그런 날 data.json usSrc.d1Prev 에 적어요. S&P 500 지수 이력의 빈 날에 직전 발행본의 값을 다시
+    넣은 날은 usSrc.idxGap (fetch_data.us_index_gap). 이 줄은 **경고만** 해요 — 실패하지 않아요 (발행 · 사이트 점검 모두): 둘 다 없으면 통과 (보통
+    날). 있으면 P · 수 · 예전 방식 그대로인 종목 · 다시 넣은 날을 적고 경고해요. 기록의 날이 usPxDate 가 아니거나, 다시 넣은 줄이 macro.json
+    idxHist.SP500 에 그 값으로 없거나, 모양이 틀린 것도 같은 줄에 적어요 (경고)."""
+    rule = ("야후가 그 전 미국 거래일 종가를 비운 날 경고 (직전 발행본의 종가로 d1 을 계산 · 확인하지 못한 종목은 예전 방식(여러 날 변화) 그대로 · S&P 500 "
+            "지수 이력의 빈 날은 직전 발행본의 값 · 실패 없음)")
+    src = data.get("usSrc") if isinstance(data, dict) else None
+    rec = src.get("d1Prev") if isinstance(src, dict) else None
+    gap = src.get("idxGap") if isinstance(src, dict) else None
+    if not isinstance(src, dict) or ("d1Prev" not in src and "idxGap" not in src):
+        why = us_prev_session_unknown(data.get("usPxDate") if isinstance(data, dict) else None)
+        if why:      # 리뷰 N2 (#292): 표로 그 전 거래일을 정하지 못한 날 — 파이프라인은 예전처럼 야후의 그 전 봉 대비라 '있어요' 라고 할 수 없어요
+            rep.add(US_D1_PREV_ROW, True, f"확인하지 못함 — {why} · 이 실행의 미국 d1 은 예전처럼 야후의 그 전 봉 대비예요 (야후가 그 전 거래일 "
+                    "종가를 비웠다면 여러 날 변화 · 실행 로그의 '미국 d1:' 줄)", rule, warn=True)
+        else:
+            rep.add(US_D1_PREV_ROW, True, "없음 (야후에 그 전 거래일 종가가 있어요)", rule)
+        return
+    parts, names = [], []
+    if isinstance(rec, dict) and isinstance(rec.get("err"), str):
+        # 리뷰 2차 N2 · N5 (#292): 파이프라인이 그 전 거래일 재료 · 맞춰 보기 · 기록을 만들다 멈춘 날 (fetch_data.us_d1_prev_done_safe) — 확인했다고 하지 않아요
+        parts.append(f"확인하지 못함 — 파이프라인이 그 전 거래일 단계에서 멈춤 ({rec['err'][:120]}) · 이 실행의 미국 d1 중 확인하지 못한 것은 예전처럼 "
+                     "야후의 그 전 봉 대비예요 (실행 로그의 '미국 d1:' 줄 · 같은 기준일 다시 돈 실행은 이 기록을 쓰지 않아요)")
+    elif "d1Prev" in src:
+        cnt = [rec.get(k) for k in ("n", "a", "b", "c")] if isinstance(rec, dict) else []
+        old = rec.get("old") if isinstance(rec, dict) else None
+        ok = (isinstance(rec, dict) and is_day(rec.get("P")) and is_day(rec.get("d")) and rec["P"] < rec["d"]
+              and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in cnt) and cnt[0] == cnt[1] + cnt[2] + cnt[3]
+              and isinstance(old, list) and len(old) == cnt[2] + cnt[3]
+              and all(isinstance(x, list) and len(x) == 3 and isinstance(x[0], str) and x[1] in US_D1_PREV_KINDS for x in old))
+        if not ok:
+            parts.append(f"usSrc.d1Prev 모양이 잘못됨 ({str(rec)[:80]})")
+        else:
+            names = [f"{t} ({k} · {w})" for t, k, w in old]
+            parts.append(f"그 전 거래일 {rec['P']} 야후 종가 빈 칸 {rec['n']:,} → "
+                         + ("같은 기준일 직전 발행본의 d1 그대로 " if rec.get("same") is True else "직전 발행본 종가로 계산 ")
+                         + f"{rec['a']:,} · 그 전 거래일 종가를 확인하지 못해 예전 방식(여러 날 변화) 그대로: {len(old):,}"
+                         + (f" — {', '.join(names[:US_D1_SHOW])}" + (f" 외 {len(names) - US_D1_SHOW:,}" if len(names) > US_D1_SHOW else "")
+                            if names else "")
+                         + f" (맞춰 보기 다름 {rec['b']:,} · 쓸 값이 없음 {rec['c']:,}) · 직전 발행본 {rec.get('from')} (미국 기준일 {rec.get('pd')})")
+            if rec["d"] != data.get("usPxDate"):
+                parts.append(f"그런데 기록의 미국 기준일 {rec['d']} 이 usPxDate ({data.get('usPxDate')}) 가 아님")
+    if "idxGap" in src:
+        grows = gap.get("rows") if isinstance(gap, dict) else None
+        left = gap.get("left") if isinstance(gap, dict) else None
+        ok = (isinstance(grows, list) and isinstance(left, list)
+              and all(isinstance(r, list) and len(r) == 2 and is_day(r[0]) and (num(r[1]) or 0) > 0 for r in grows)
+              and all(isinstance(r, list) and len(r) == 2 and is_day(r[0]) for r in left))
+        if not ok:
+            parts.append(f"usSrc.idxGap 모양이 잘못됨 ({str(gap)[:80]})")
+        else:
+            parts.append(f"S&P 500 지수 이력의 빈 날에 직전 발행본 값을 다시 넣음 {len(grows)}"
+                         + (f" ({', '.join(f'{d} {num(v):,.2f}' for d, v in grows[:5])})" if grows else "")
+                         + (f" · 넣지 못한 빈 날 {len(left)} ({', '.join(str(d) for d, _w in left[:5])})" if left else "")
+                         + f" · 직전 발행본 {gap.get('from')}")
+            hrows = (((macro or {}).get("idxHist") or {}).get("SP500") or {}).get("rows") if isinstance(macro, dict) else None
+            have = {r[0]: num(r[1]) for r in (hrows if isinstance(hrows, list) else []) if isinstance(r, list) and len(r) == 2}
+            miss = [d for d, v in grows if have.get(d) is None or abs(have[d] - num(v)) > 0.005]
+            if miss:
+                parts.append(f"그런데 macro.json idxHist.SP500 에 그 줄이 그 값으로 없음: {', '.join(miss[:5])}")
+    rep.add(US_D1_PREV_ROW, True, " · ".join(parts), rule, warn=True)
+    if names:
+        rep.detail("그 전 미국 거래일 종가를 확인하지 못해 예전 방식(여러 날 변화) 그대로인 미국 종목 (usSrc.d1Prev.old)", names)
 
 
 # ── v19.5b 후속 (Jack, 2026-11-13: "v19.5b's US minimum sizes (25억원 of quarterly revenue, 100억원 of equity, at the day's rate)
@@ -3614,7 +3724,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     own_ok = kr_own_codes(data, pdata, kr_days_of(macro))
     # 2026-11-20 (Jack): 마지막 확인 종가(pxc · pxd)로 맞게 실린 미국 종목 (기록 · 나이 · 지난 발행본의 가격과 날짜까지 맞는 것만) — 오늘(usPxDate)
     # 가격을 보는 줄(미국 d1 채움의 빠진 수 · 미국 필수 종목 d1 · 미국 가격이 바뀌었는지)에서 빠져요
-    us_own = us_own_codes(data, pdata, us_days_of(macro))
+    us_own = us_own_codes(data, pdata, us_age_days(data, macro))
     use_alt, alt_how = (False, None) if alt is None else px_alt_confirms(data, alt, px, final, mode, today=today, now=now, special=special, own=own_ok)
     # 2026-11-20 (Jack: "a timeout skips the Daum spot-check with a loud warning; the deploy continues on the other checks"): 배포의 관문(live ·
     # 한도를 받았을 때만)의 확인이 시간 한도에 걸려 받은 종목 수가 모자라면, 시간 한도(와 네트워크 오류)로 설명되는 몫만 건너뛰고 경고해요 —
@@ -3886,6 +3996,10 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
         check_us_idx_src(rep, data, macro)
     except Exception as e:
         rep.add(US_IDX_SRC_ROW, True, f"확인하다 오류 ({type(e).__name__}: {str(e)[:120]}) — data.json usSrc.idx 를 보세요", "경고만", warn=True)
+    try:                                   # 2026-12-24: 야후가 그 전 미국 거래일 종가를 비운 날 (usSrc.d1Prev · idxGap) 경고만 · 실패 없음 · 멈춰도 경고
+        check_us_d1_prev(rep, data, macro)
+    except Exception as e:
+        rep.add(US_D1_PREV_ROW, True, f"확인하다 오류 ({type(e).__name__}: {str(e)[:120]}) — data.json usSrc.d1Prev · idxGap 을 보세요", "경고만", warn=True)
     check_us_size(rep, data, pdata)       # v19.5b 후속: 미국 회사 크기 qrev · qeq (종목 순위의 미국 최소 크기 · 경고만 · 실패 없음)
     check_us_split_pbr(rep, data)         # 2026-11-23 (감사 · #176): 최근 분할한 미국 회사의 PBR ↔ PER × ROE · usSrc.split (경고만 · 실패 없음 · 멈춰도 경고)
     check_factor_pool(rep, data)          # 2026-11-24 (#189): 팩터 점수를 다시 매겨 맞춰 봐요 — 회사끼리 순위 · 펀드는 회사 분포에 견줌 (경고만 · 실패 없음 · 멈춰도 경고)
