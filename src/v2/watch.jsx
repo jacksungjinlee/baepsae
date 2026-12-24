@@ -26,7 +26,7 @@ import { closeLine, priceMd } from "./cofmt.js";
 import { DayNote, FcurNote, FcurTotNote, FcurTotLine, PbrZeroNote, FgnCutNote, UnitChkNote, StmtCurNote, NoStmtNote, PrefNote, prefText, FundPbrNote } from "./fixnote.jsx";
 import { fcurBlankOf, fcurDyBlank, fcurTotOf, pbrZeroOf, fgnBlank, fundPbrOf } from "./fcur.js";
 import { unitHeldFor, stmtNotWonFor, noStmtFor } from "./fix.js";
-import { divHiddenLine, DIV_HIDDEN_UI } from "./company.js";
+import { divHiddenLine, DIV_HIDDEN_UI, divYearOf } from "./company.js";
 import { WATCH_MAX, WATCH_KINDS, WATCH_DEC, okWatchValue, watchOf, watchOrder, withWatchAdd, withWatchRemove, withWatchConds, watchSaveTime } from "./store.js";
 import { watchFresh, condState, condsOf, condText, nowValue, hitText, watchValue, watchSmall } from "./watch.js";
 
@@ -138,6 +138,9 @@ function WatchCard({ t, e, load, fresh, onCond, canEdit }) {
         && <FcurTotNote s={s} md={priceMd(load, s)} fields={["pbr"]} style={{ marginTop: SPACE(2) }} />}
       {/* a 소액주주 yield on a chip (watch.js watchSmall): the company page's line for it, once, where the reason lines go */}
       {sts.some((x) => x.small) && C.co.div.smallLine && <Note data-ui-v2="div-small" style={{ marginTop: SPACE(2) }}>{C.co.div.smallLine}</Note>}
+      {/* 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a 배당수익률 condition read on a short-period payer's full-year yield: that line once */}
+      {s && sts.some((x) => x.k === "dyAtLeast" && x.state !== "blank") && divYearOf(s) && C.co.div.periodYear
+        && <Note data-ui-v2="div-period-year" style={{ marginTop: SPACE(2) }}>{fill(C.co.div.periodYear, { n: divYearOf(s).n })}</Note>}
     </section>
   );
 }

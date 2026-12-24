@@ -41,6 +41,9 @@ validate_data.py 를 통과해야만 커밋(발행)돼요. 파일은 write_json(
            · divCheck.per(짧은 회계기간: v · on · src dart · prev · prevT · none · off · calls · pages · note · ready · to 읽은 끝 · since 읽기 시작한 날 ·
            ends {회계기간 끝 YYYY.MM: [상장 종목 코드]} (모든 회사의 사업보고서 목록 A001) · T 걸린 종목 · hid dvLine 5 로 숨긴 종목 · kept {코드: line ·
            proof · blank} 이미 다른 이유로 숨겼거나 되살려 그대로 둔 걸린 배당 종목 · dy DART 배당수익률을 비운 종목)
+           · 2026-12-24 divCheck.per.yr(1년 치 배당수익률: v · on · src dart · cache · none · off · err · ws 창의 시작 (그날은 빼요) · lists · docs ·
+           calls DART · note · ok {코드: n · s 1주당 배당 합 · y 수익률 · L 기간 달수 · d [[배당기준일, 1주당 배당금, 접수번호, 시가배당률]]} 줄 1b ·
+           short {코드: s0 시세 첫 봉 · d} 줄 1c · no {코드: [까닭, 글]} 줄 1a 그대로) · dpsY(1년 치 1주당 배당 합) · dvYn(더한 수) · dvPer 2 · 3
            · divCheck.proof(결과마다 수 · 되살리지 않은 이유 line · ratio · basis · rights · uncounted · data · fail 마다 종목 이름)
            · v19.1j divCheck.proofSub(rights · data 로 숨긴 종목마다 그 안의 경우 — rights sh · shnew · unk, data div · pref0 · neg · nototal ·
            prefmix · nopfo · nostk · noshr · other · nodps: 줄은 sh → 2 · div → 3 · nototal · nostk · pref0 · nopfo · prefmix · nodps → 4 ·
@@ -9456,7 +9459,7 @@ def fl_financial(s):
     return (s.get("s") or "etc") in FL_FIN_SECS
 
 
-CORP_DIV_KEYS = ("dps3a", "dpsF", "divSt", "dyt", "dz", "betaSE", "betaN", "dvWhy", "dvPer")   # v19.1b: data.json 종목에서 그대로 옮기는 칸 (v19.1h dvWhy · 2026-12-23 dvPer)
+CORP_DIV_KEYS = ("dps3a", "dpsF", "divSt", "dyt", "dz", "betaSE", "betaN", "dvWhy", "dvPer", "dpsY", "dvYn")   # v19.1b: data.json 종목에서 그대로 옮기는 칸 (v19.1h dvWhy · 2026-12-23 dvPer · 2026-12-24 dpsY · dvYn 줄 1b)
 
 
 def icr_inputs(fin):
@@ -14470,6 +14473,8 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None, per=None):
         s.pop("dvProof", None)        # v19.1i: 이번 실행에서 증명한 것만 (건너뛰는 종목도 — 관문은 기록 없는 dvProof · dvLine 에 실패해요)
         s.pop("dvLine", None)         # v19.1i: Jack 의 줄도 이번 실행에서 정한 것만
         s.pop("dvPer", None)          # 2026-12-23: 짧은 회계기간 표시도 이번 실행에서 정한 것만
+        s.pop("dpsY", None)           # 2026-12-24 (줄 1b): 1년 치 합 · 그 수도 이번 실행에서 정한 것만 (kr_per_year_step)
+        s.pop("dvYn", None)
         if s.get("cls") != "kr":
             continue
         t = s["t"]
@@ -14600,6 +14605,372 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None, per=None):
     if isinstance(per, dict):
         counts["per"] = {**per, "hid": sorted(per_hid), "kept": dict(sorted(per_kept.items())), "dy": sorted(per_dy)}   # 2026-12-23 (A2 · A5)
     return counts, extra
+
+
+# ────────────────────────────────────────────────────────────
+# 짧은 회계기간의 1년 치 배당수익률 (Jack, 2026-12-23 A1 · A3 · A4 · A5 · A6 · 줄 1b · 1c)
+# ────────────────────────────────────────────────────────────
+# 위 규칙 (kr_per_*) 이 숨긴 배당 종목 (divCheck.per.hid) 마다 Jack 의 규칙 (A3) 으로 1년 치 배당수익률을 셈해요: 배당기준일이 종가일까지 12달
+# (종가일 포함 · 창의 시작 = 종가일의 12달 앞, 그날은 빼요) 안에 든 1주당 현금배당을 더해 오늘 종가로 나눠요 → dyt (배당 순위 dz 도 이 값으로) ·
+# dpsY (더한 1주당 배당) · dvYn (더한 수 n) · dvPer 2 · dvLine 없음 (2.0 · 예전 앱의 줄 1b 「최근 1년 동안 준 배당 {n}번을 합쳐서 계산했어요.」).
+# 배당과 기준일은 그 회사의 배당결정 공시 (거래소 공시 '부동산투자회사금전배당결정' · 정정이 있으면 마지막 판 · 원문의 '1주당 배당금 보통주식' 과
+# '배당기준일') 에서 읽어요 — DART 사업보고서 배당 표 (alotMatter) 는 한 기간의 것이라 쓰지 않아요.
+# A4: 상장한 지 12달이 안 되고 (시세의 첫 봉이 창 안) 창 앞 배당이 없으면 늘려 잡지 않고 비워요 → dvPer 3 · dvLine 5 그대로 (줄 1c).
+# 어느 하나라도 의심스러우면 줄 1a 그대로 (dvPer 1 · dvLine 5 · 지어낸 숫자 없이 · 종목마다 까닭을 크게 · divCheck.per.yr.no):
+#   목록이나 창 근처 원문을 읽지 못함 (list · doc) · 기준일이나 보통주 1주당 배당금을 읽지 못한 배당결정 (read) · 창 안에 주식 수가 바뀐 사건
+#   (발행할 splits 의 한국 줄 · splitsKr 의 모든 목록 · 공시로 확인하지 못한 분할 spNo — 목록이 없으면 모두) (share) · 사업보고서 회계기간 끝
+#   (divCheck.per.ends) 사이가 고르지 않거나 12달을 나누지 않음 (len) · 마감 (기간 끝 뒤 KR_PER_YR_DUE 일) 이 지난 사업보고서가 빠짐 (gap) ·
+#   창 안 배당의 기간이 겹치거나 이어지지 않음 (map) · 창 안 배당 수가 12달의 기간 수와 다름 (count · 다음 기간의 결정이 아직 없을 때도) · 창의
+#   첫 기간 앞 기간이 목록에 없어 그 기간이 몇 달인지 모름 (first · 결산월을 바꾼 회사) · 배당금총액 ÷ 1주당 배당금이 오늘 상장 주식 수의
+#   KR_PER_YR_SHR 배 밖 (tot) · 종가 없음 (price) · 30% 넘음 (max) · 기업코드 없음 (corp).
+# 실행당 DART: 종목마다 목록 1 ~ 2회 (KR_PER_YR_BACK 일 · 같은 날 다시 도는 실행은 보관본) · 처음 보는 배당결정 원문 1회씩 (보관본에 영구 ·
+# 원문은 바뀌지 않아요 · 정정은 새 접수번호). 상한 KR_PER_YR_LIST_MAX · KR_PER_YR_DOC_MAX. DART 를 부르지 않는 실행은 보관본만 쓰고 없는 것을 크게
+# 남겨요 (그 종목은 줄 1a). 관문은 경고 줄 하나 (A6) + 'dyt = dps3a[0] ÷ 종가' 줄이 이 기록의 종목에서만 dyt = 기록의 합 ÷ 종가 를 받아요.
+KR_PER_YR_ON = True
+KR_PER_YR_BACK = 640          # 배당결정 공시 목록을 종가일 앞 이 날수부터 (21달 · 창 앞 한 기간의 결정까지)
+KR_PER_YR_PAGES = 4           # 한 종목의 목록 쪽 수 상한 (100건짜리 · 바쁜 리츠도 2쪽)
+KR_PER_YR_LIST_MAX = 80       # 실행당 목록 호출 상한 (보통 날 약 20회)
+KR_PER_YR_DOC_MAX = 120       # 실행당 새 원문 호출 상한 (처음 약 70회 · 보통 날 0 ~ 3회)
+KR_PER_YR_NEAR = 180          # 창 시작 앞 이 날수보다 뒤에 낸 배당결정은 창에 들 수 있어요 — 읽지 못하면 줄 1a
+KR_PER_YR_DUE = 90            # 사업보고서 마감 (회계기간 끝 뒤 날수)
+KR_PER_YR_SHR = (0.5, 1.1)    # 배당금총액 ÷ 1주당 배당금 ÷ 오늘 상장 주식 수 가 이 안 (읽은 1주당 배당금이 1주당 금액인지)
+KR_PER_YR_LEN = (1, 2, 3, 4, 6)
+KR_PER_YR_TAG = "perYr1"      # 보관본 키 '{기업코드}|perYr1|list' · '{기업코드}|perYr1|{접수번호}'
+KR_PER_YR_NO = {"list": "배당결정 공시 목록을 읽지 못함", "doc": "창 근처 배당결정 원문을 읽지 못함",
+                "read": "배당결정에서 기준일이나 보통주 1주당 배당금을 읽지 못함", "share": "창 안에 주식 수가 바뀐 사건",
+                "len": "회계기간 길이가 고르지 않거나 12달을 나누지 않음", "gap": "마감이 지난 사업보고서가 빠짐",
+                "map": "창 안 배당의 기간이 겹치거나 이어지지 않음", "count": "창 안 배당 수가 12달의 기간 수와 다름",
+                "first": "창의 첫 기간 앞 기간을 몰라 그 기간의 길이를 모름", "tot": "배당금총액 ÷ 1주당 배당금이 상장 주식 수와 맞지 않음",
+                "price": "종가 없음", "max": f"1년 치가 {DYT_MAX:g}% 넘음", "corp": "DART 기업코드 없음", "err": "단계가 오류로 멈춤"}
+_PER_YR_FORM = re.compile(r"금전배당\s*결정\s*1\.\s*배당금총액")
+_PER_YR_NUM = r"([\d,]+(?:\.\d+)?|-)"
+
+
+def per_yr_ws(px):
+    """창의 시작 (이날은 빼요): 종가일의 12달 앞 같은 날 (없는 날이면 그달 마지막 날). (순수 함수)"""
+    y, m = px.year - 1, px.month
+    last = (dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1)).day
+    return dt.date(y, m, min(px.day, last))
+
+
+def per_yr_last_day(m):
+    """달 번호 (해 × 12 + 달 · _per_month) → 그달 마지막 날. (순수 함수)"""
+    y, mo = divmod(m - 1, 12)
+    return dt.date(y + (mo == 11), (mo + 1) % 12 + 1, 1) - dt.timedelta(days=1)
+
+
+def per_yr_name(nm):
+    """거래소 공시 이름 → 배당결정이면 정정 · 첨부 표시를 뗀 이름, 아니면 None (주주명부폐쇄 · 기준일 설정은 배당결정이 아니에요). (순수 함수)"""
+    n = re.sub(r"^\s*(\[[^\]]*\]\s*)+", "", str(nm or "")).strip()
+    n = re.sub(r"\s+", "", n)
+    return n if "배당결정" in n and "주주명부" not in n and "기준일" not in n else None
+
+
+def per_yr_parse(text):
+    """배당결정 공시 원문 (글자) → ({r 배당기준일, d 보통주 1주당 배당금 (원), tot 배당금총액 (원) 또는 None, y 시가배당률 (%) 또는 None}, None)
+    또는 (None, 까닭). 부동산투자회사 금전배당 결정 양식만 읽어요 — 정정 공시는 정정 표 뒤에 다시 적은 마지막 양식 · 그 양식의 '기타 투자판단'
+    앞까지만. 1주당 배당금이 0 · '-' 이거나 기준일이 진짜 날짜가 아니면 읽지 못한 것이에요 (줄 1a). (순수 함수)"""
+    t = _kr_sdiv_plain(text)
+    ms = list(_PER_YR_FORM.finditer(t))
+    if not ms:
+        return None, "부동산투자회사 금전배당 결정 양식이 아니에요"
+    seg = t[ms[-1].start():]
+    cut = seg.find("기타 투자판단")
+    seg = seg[:cut] if cut > 0 else seg
+    md = re.search(r"1주당\s*배당금\s*\(원\)\s*보통주식\s*" + _PER_YR_NUM, seg)
+    mr = re.search(r"배당기준일\s*(\d{4})\s*[-.]\s*(\d{1,2})\s*[-.]\s*(\d{1,2})(?!\d)", seg)
+    if not md or md.group(1) == "-":
+        return None, "보통주 1주당 배당금을 읽지 못했어요"
+    d = float(md.group(1).replace(",", ""))
+    if not d > 0:
+        return None, "보통주 1주당 배당금이 0 이에요"
+    try:
+        r = dt.date(int(mr.group(1)), int(mr.group(2)), int(mr.group(3))) if mr else None
+    except ValueError:
+        r = None
+    if r is None:
+        return None, "배당기준일을 읽지 못했어요"
+    mt = re.search(r"배당금총액\s*\(원\)\s*" + _PER_YR_NUM, seg)
+    my = re.search(r"시가배당[률율]\s*\(%\)\s*보통주식\s*" + _PER_YR_NUM, seg)
+    tot = float(mt.group(1).replace(",", "")) if mt and mt.group(1) != "-" else None
+    y = float(my.group(1).replace(",", "")) if my and my.group(1) != "-" else None
+    return {"r": r.isoformat(), "d": d, "tot": tot, "y": y}, None
+
+
+def _per_yr_stuck(client):
+    return bool(client.no_call or client.down or client.fatal)
+
+
+def per_yr_list(client, corp, px, today, budget):
+    """그 회사의 거래소 공시 목록 (KR_PER_YR_BACK 일 · 마지막 판만) 의 배당결정 → ([[접수번호, 접수일, 이름]], 'cache' · 'fetched' · 'old YYYY-MM-DD')
+    또는 (None, 까닭). 오늘 읽은 목록은 보관본 그대로 · DART 를 부르지 않는 실행은 날짜와 상관없이 보관본 (없으면 None · 크게). 한 쪽이라도
+    못 읽으면 적지 않아요 (다음 실행에 다시). budget {"list": 남은 호출}. (DART)"""
+    key = f"{corp}|{KR_PER_YR_TAG}|list"
+    bgn = px - dt.timedelta(days=KR_PER_YR_BACK)
+    with client.lock:
+        e = client.entries.get(key)
+    e = e if isinstance(e, dict) and e.get("st") == "000" and isinstance(e.get("d"), dict) and isinstance(e["d"].get("rows"), list) else None
+    covers = bool(e) and str(e["d"].get("bgn") or "9") <= bgn.isoformat()
+    if e and covers and (e.get("at") == today.isoformat() or _per_yr_stuck(client)):
+        return copy.deepcopy(e["d"]["rows"]), ("cache" if e.get("at") == today.isoformat() else f"old {e.get('at')}")
+    if _per_yr_stuck(client):
+        return None, ("DART 를 부르지 않는 실행이고 보관본에 목록이 없어요" if client.no_call and not (client.down or client.fatal)
+                      else "DART 가 멈췄어요 (연결 · 한도)")
+    rows, page = [], 1
+    while True:
+        if budget["list"] <= 0:
+            return None, f"이 실행의 목록 호출 한도 {KR_PER_YR_LIST_MAX}회"
+        budget["list"] -= 1
+        j = client.get("list.json", {"corp_code": corp, "bgn_de": bgn.strftime("%Y%m%d"), "end_de": today.strftime("%Y%m%d"),
+                                     "pblntf_ty": "I", "last_reprt_at": "Y", "page_no": str(page), "page_count": "100"})
+        st = str(j.get("status")) if j else None
+        if st == "013":
+            break
+        if st != "000" or not isinstance(j.get("list"), list):
+            return None, f"목록 {'조회 실패' if j is None else '상태 ' + str(st)}"
+        for it in j["list"]:
+            if isinstance(it, dict) and per_yr_name(it.get("report_nm")):
+                rc, at = str(it.get("rcept_no") or ""), str(it.get("rcept_dt") or "")
+                if re.fullmatch(r"\d{14}", rc) and re.fullmatch(r"\d{8}", at):
+                    rows.append([rc, f"{at[:4]}-{at[4:6]}-{at[6:]}", per_yr_name(it.get("report_nm"))])
+        pages = _fin(j.get("total_page"))
+        if pages is None:
+            return None, f"목록의 쪽 수 {j.get('total_page')!r} 를 읽지 못했어요"
+        if page >= pages:
+            break
+        if page >= KR_PER_YR_PAGES:
+            return None, f"목록이 {KR_PER_YR_PAGES}쪽을 넘어요"
+        page += 1
+    rows = sorted({r[0]: r for r in rows}.values())
+    with client.lock:
+        client.entries[key] = {"st": "000", "at": today.isoformat(), "d": {"bgn": bgn.isoformat(), "rows": rows}}
+    return copy.deepcopy(rows), "fetched"
+
+
+def per_yr_doc(client, corp, rc, budget):
+    """배당결정 원문 하나 → (사실 dict, 'cache' · 'fetched') 또는 (None, ("nf" 읽지 못함 · 보관본에 013 | "fail" 조회 실패 · 한도 · DART 를 부르지
+    않음, 까닭)). 원문은 바뀌지 않아서 보관본 그대로 써요 (다시 받지 않아요). (DART)"""
+    key = f"{corp}|{KR_PER_YR_TAG}|{rc}"
+    with client.lock:
+        e = client.entries.get(key)
+    if isinstance(e, dict) and isinstance(e.get("d"), dict):
+        if e.get("st") == "000":
+            return copy.deepcopy(e["d"]), "cache"
+        if e.get("st") == "013":
+            return None, ("nf", str(e["d"].get("why") or "읽지 못함"))
+    if _per_yr_stuck(client):
+        return None, ("fail", "DART 를 부르지 않는 실행이고 보관본에 없어요" if client.no_call and not (client.down or client.fatal)
+                      else "DART 가 멈췄어요")
+    if budget["doc"] <= 0:
+        return None, ("fail", f"이 실행의 원문 호출 한도 {KR_PER_YR_DOC_MAX}회")
+    budget["doc"] -= 1
+    files = client.get_zip("document.xml", {"rcept_no": rc})
+    if files is None:
+        return None, ("fail", f"원문 {rc} 조회 실패")
+    text, err = issue_doc_main(files, rc)
+    if err:
+        if err[0] == "nf":
+            with client.lock:
+                client.entries[key] = {"st": "013", "at": client.today.isoformat(), "d": {"why": err[1]}}
+        return None, (err[0], err[1])
+    f, why = per_yr_parse(text)
+    with client.lock:
+        client.entries[key] = ({"st": "000", "at": client.today.isoformat(), "d": f} if f else
+                               {"st": "013", "at": client.today.isoformat(), "d": {"why": why}})
+    return (copy.deepcopy(f), "fetched") if f else (None, ("nf", why))
+
+
+def per_yr_share_dates(sp_fields):
+    """발행할 분할 칸 → {코드: {날짜}} — splits 의 줄과 splitsKr 안의 모든 목록 ([코드, 'YYYY-MM-DD', …] 꼴, 어느 깊이든) 의 사건. splitsKr 이
+    dict 가 아니면 None (확인할 수 없어요 → 모든 종목 줄 1a). (순수 함수)"""
+    sp = sp_fields if isinstance(sp_fields, dict) else {}
+    info = sp.get("splitsKr")
+    if not isinstance(info, dict):
+        return None
+    out = collections.defaultdict(set)
+
+    def walk(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, (list, tuple)):
+            if len(x) >= 2 and isinstance(x[0], str) and _PER_CODE.match(x[0]) and _kr_day(x[1]):
+                out[x[0]].add(x[1])
+            for v in x:
+                if isinstance(v, (list, tuple, dict)):
+                    walk(v)
+    walk(info)
+    for x in sp.get("splits") or []:
+        if isinstance(x, (list, tuple)) and len(x) >= 2 and isinstance(x[0], str) and _PER_CODE.match(x[0]) and _kr_day(x[1]):
+            out[x[0]].add(x[1])
+    return dict(out)
+
+
+def per_yr_rule(ends_m, decs, px, price, shr, s0, ev):
+    """한 종목의 1년 치 규칙 (순수 함수). ends_m: 그 종목의 사업보고서 회계기간 끝 (달 번호) · decs: [{rc, at 접수일, f 사실 또는 None, why}] ·
+    px 종가일 (date) · price 종가 · shr 상장 주식 수 · s0 시세의 첫 봉 ('YYYY-MM-DD' 또는 None) · ev 주식 수가 바뀐 날짜들 (None = 목록 없음) →
+    ("ok", {n, s 합, y 수익률, L 기간 달수, d [[기준일, 1주당 배당금, 접수번호, 시가배당률]]}) · ("short", {s0, d}) · ("no", [까닭, 글])."""
+    ws = per_yr_ws(px)
+    near = (ws - dt.timedelta(days=KR_PER_YR_NEAR)).isoformat()
+    for x in decs:
+        if x["f"] is None and x["at"] >= near:
+            kind, why = x["why"] if isinstance(x.get("why"), (list, tuple)) else ("fail", str(x.get("why")))
+            return "no", ["read" if kind == "nf" else "doc", f"{x['rc']} {why}"]
+    got = [x for x in decs if x["f"] is not None and _kr_day(x["f"].get("r")) and (_fin(x["f"].get("d")) or 0) > 0]
+    W = sorted((x for x in got if ws.isoformat() < x["f"]["r"] <= px.isoformat()), key=lambda x: (x["f"]["r"], x["rc"]))
+    before = [x for x in got if x["f"]["r"] <= ws.isoformat()]
+    rows = [[x["f"]["r"], x["f"]["d"], x["rc"], x["f"].get("y")] for x in W]
+    if ev is None:
+        return "no", ["share", "주식 수 변화 목록 (splitsKr) 이 없어 확인하지 못했어요"]
+    hit = sorted(d for d in ev if ws.isoformat() < d <= px.isoformat())
+    if hit:
+        return "no", ["share", f"{hit[0]} 의 사건"]
+    if isinstance(s0, str) and _kr_day(s0) and s0 > ws.isoformat() and not before and W:
+        return "short", {"s0": s0, "d": rows}
+    m = sorted(set(ends_m or ()))
+    gaps = {b - a for a, b in zip(m, m[1:])}
+    if len(m) < 2 or len(gaps) != 1 or next(iter(gaps)) not in KR_PER_YR_LEN:
+        return "no", ["len", "끝 " + " · ".join(f"{(x - 1) // 12}.{(x - 1) % 12 + 1:02d}" for x in m)]
+    L = next(iter(gaps))
+    grid, g = list(m), m[-1]
+    while per_yr_last_day(g + L) <= px:
+        g += L
+        grid.append(g)
+        if per_yr_last_day(g) + dt.timedelta(days=KR_PER_YR_DUE) < px:
+            return "no", ["gap", f"{(g - 1) // 12}.{(g - 1) % 12 + 1:02d} 사업보고서가 마감 뒤에도 없어요"]
+    ps = []
+    for x in W:
+        p = [e for e in grid if per_yr_last_day(e) <= dt.date.fromisoformat(x["f"]["r"])]
+        if not p:
+            return "no", ["map", f"{x['f']['r']} 앞 기간이 없어요"]
+        ps.append(max(p))
+    E = 12 // L
+    if len(set(ps)) != len(ps) or any(b - a != L for a, b in zip(ps, ps[1:])):
+        return "no", ["map", "기준일 " + " · ".join(r[0] for r in rows)]
+    if len(W) != E:
+        return "no", ["count", f"{len(W)} / {E} (기준일 {' · '.join(r[0] for r in rows) or '없음'})"]
+    if ps[0] - L not in m:
+        return "no", ["first", f"{(ps[0] - 1) // 12}.{(ps[0] - 1) % 12 + 1:02d} 앞 기간"]
+    lo, hi = KR_PER_YR_SHR
+    for x in W:
+        tot = _fin(x["f"].get("tot"))
+        if tot is not None and shr and not lo <= tot / x["f"]["d"] / shr <= hi:
+            return "no", ["tot", f"{x['rc']} {tot / x['f']['d']:,.0f}주 · 상장 {shr:,.0f}주"]
+    if not price or price <= 0:
+        return "no", ["price", ""]
+    s = sum(x["f"]["d"] for x in W)
+    y = s / price * 100
+    if y > DYT_MAX:
+        return "no", ["max", f"{y:.1f}%"]
+    return "ok", {"n": len(W), "s": round(s, 2), "y": round(y, 2), "L": L, "d": rows}
+
+
+def kr_per_year_step(kr, client, counts, sp_fields, win_all, px, today):
+    """줄 1a 로 숨긴 짧은 회계기간 배당 종목 (counts['per']['hid']) 을 1년 치 (줄 1b) · 1년이 안 됨 (줄 1c) · 그대로 (줄 1a) 로 나눠요 → 기록
+    (counts['per']['yr'] 에도). 모두 셈한 뒤 한꺼번에 종목에 적어요 (중간에 멈추면 아무것도 바뀌지 않아요 · main 이 kr_per_year_fail).
+    줄 1b: dyt · dpsY · dvYn · dvPer 2 · dvLine 없음. 줄 1c: dvPer 3 (dvLine 5 그대로). (DART)"""
+    per = counts.get("per") if isinstance(counts, dict) else None
+    if not isinstance(per, dict):
+        return None
+    ws = per_yr_ws(px)
+    hid = sorted({t for t in per.get("hid") or () if isinstance(t, str)})
+    rec = {"v": 1, "on": KR_PER_YR_ON, "src": "dart", "ws": ws.isoformat(), "lists": 0, "docs": 0, "calls": 0, "note": None,
+           "ok": {}, "short": {}, "no": {}}
+    by = {s.get("t"): s for s in kr if isinstance(s, dict) and s.get("cls") == "kr"}
+    nm = lambda t: f"{t} {(by.get(t) or {}).get('nk') or ''}".strip()      # noqa: E731
+    if not KR_PER_YR_ON:
+        rec.update(src="off", no={t: ["off", "스위치가 꺼져 있어요"] for t in hid})
+        per["yr"] = rec
+        log(f"  !! 짧은 회계기간 1년 치 배당수익률: 스위치 KR_PER_YR_ON 이 꺼져 있어요 — 숨긴 {len(hid)}종목 모두 줄 1a 그대로")
+        return rec
+    if client is None:
+        rec["src"] = "none"
+    elif _per_yr_stuck(client):
+        rec["src"] = "cache"
+        rec["note"] = ("DART 를 부르지 않는 실행 (보관본만)" if client.no_call and not (client.down or client.fatal) else "DART 가 멈췄어요 (보관본만)")
+    cmap = (client.meta.get("corpMap") if client else None) or {}
+    ev_all = per_yr_share_dates(sp_fields)
+    budget = {"list": KR_PER_YR_LIST_MAX, "doc": KR_PER_YR_DOC_MAX}
+    n0 = sum(client.status.values()) if client else 0
+    ends = collections.defaultdict(list)
+    for e, codes in (per.get("ends") or {}).items():
+        if isinstance(e, str) and _PER_END.match(e):
+            for t in codes or ():
+                ends[t].append(_per_month(e))
+    res, how_n = {}, collections.Counter()
+    for t in hid:
+        s = by.get(t)
+        if s is None:
+            res[t] = ("no", ["err", "오늘 종목 목록에 없어요"])
+            continue
+        if client is None:
+            res[t] = ("no", ["list", "DART 가 꺼진 실행"])
+            continue
+        corp = cmap.get(t)
+        if not corp:
+            res[t] = ("no", ["corp", ""])
+            continue
+        rows, how = per_yr_list(client, corp, px, today, budget)
+        if rows is None:
+            res[t] = ("no", ["list", how])
+            continue
+        how_n[how.split(" ")[0]] += 1
+        decs = []
+        for rc, at, _n in rows:
+            f, why = per_yr_doc(client, corp, rc, budget)
+            decs.append({"rc": rc, "at": at, "f": f, "why": why})
+        ev = None if ev_all is None else set(ev_all.get(t, ()))
+        if ev is not None and _kr_day(s.get("spNo")):
+            ev.add(s["spNo"])
+        res[t] = per_yr_rule(ends.get(t), decs, px, _fin(s.get("price")), _fin(s.get("shr")), ((win_all or {}).get(t) or {}).get("s"), ev)
+    for t, (kind, out) in sorted(res.items()):          # 한꺼번에 적어요
+        s = by.get(t)
+        if kind == "ok" and s is not None:
+            had = _fin(s.get("dyt")) is not None              # 숨긴 종목이라 늘 없어요 (kr_per_hide) — 집계 divCheck.dyt 를 종목과 맞게
+            s["dyt"], s["dpsY"], s["dvYn"], s["dvPer"] = out["y"], out["s"], out["n"], 2
+            s.pop("dvLine", None)
+            rec["ok"][t] = out
+            if not had and isinstance(counts.get("dyt"), int):
+                counts["dyt"] += 1
+        elif kind == "short" and s is not None:
+            s["dvPer"] = 3
+            rec["short"][t] = out
+        else:
+            rec["no"][t] = out
+    keep = (px - dt.timedelta(days=KR_PER_YR_BACK + 120)).strftime("%Y%m%d")
+    if client is not None:
+        with client.lock:                    # 목록 기간 앞의 원문 보관본은 지워요 (접수번호 앞 8자리 = 접수일)
+            old = [k for k in client.entries if f"|{KR_PER_YR_TAG}|" in k and not k.endswith("|list") and k.rsplit("|", 1)[-1][:8] < keep]
+            for k in old:
+                del client.entries[k]
+        rec["calls"] = sum(client.status.values()) - n0
+    rec["lists"] = KR_PER_YR_LIST_MAX - budget["list"]
+    rec["docs"] = KR_PER_YR_DOC_MAX - budget["doc"]
+    per["yr"] = rec
+    ok = ", ".join(f"{nm(t)} {v['y']:.2f}% ({v['n']}번)" for t, v in sorted(rec["ok"].items()))
+    why_n = collections.Counter(v[0] for v in rec["no"].values())
+    log(f"{'  !! ' if rec['no'] or rec['src'] != 'dart' else '· '}짧은 회계기간 1년 치 배당수익률 (배당결정 공시 · 창 {ws.isoformat()} 뒤 ~ {px.isoformat()}): "
+        f"숨긴 {len(hid):,}종목 중 1년 치 (줄 1b) {len(rec['ok']):,}" + (f": {ok}" if ok else "")
+        + f" · 1년이 안 됨 (줄 1c) {len(rec['short']):,}" + (f": {', '.join(nm(t) for t in sorted(rec['short']))}" if rec["short"] else "")
+        + f" · 줄 1a 그대로 {len(rec['no']):,}" + (f" ({', '.join(f'{k} {v}' for k, v in sorted(why_n.items()))})" if why_n else "")
+        + f" · DART {rec['calls']:,}회 (목록 {rec['lists']:,} · 원문 {rec['docs']:,} · 상한 {KR_PER_YR_LIST_MAX} · {KR_PER_YR_DOC_MAX})"
+        + (f" · 목록 보관본 {dict(how_n)}" if how_n else "") + (f" · {rec['note']}" if rec["note"] else ""))
+    if rec["no"]:
+        log(f"  !! 짧은 회계기간 1년 치: 줄 1a 그대로 둔 {len(rec['no']):,}종목 (까닭별 {dict(sorted(why_n.items()))}) — "
+            + " · ".join(f"{nm(t)}: {KR_PER_YR_NO.get(v[0], v[0])}" + (f" ({v[1]})" if v[1] else "") for t, v in sorted(rec["no"].items())))
+    return rec
+
+
+def kr_per_year_fail(counts, e):
+    """kr_per_year_step 이 오류로 멈췄을 때 (종목은 그대로 · 줄 1a): 기록에 모두 err 로 적고 크게. (순수 함수 + 로그)"""
+    per = counts.get("per") if isinstance(counts, dict) else None
+    if not isinstance(per, dict):
+        return None
+    hid = sorted({t for t in per.get("hid") or () if isinstance(t, str)})
+    log(f"  !! 짧은 회계기간 1년 치 배당수익률 단계가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 숨긴 {len(hid)}종목 모두 줄 1a 그대로")
+    per["yr"] = {"v": 1, "on": KR_PER_YR_ON, "src": "err", "ws": None, "lists": 0, "docs": 0, "calls": 0, "note": f"오류 {type(e).__name__}",
+                 "ok": {}, "short": {}, "no": {t: ["err", ""] for t in hid}}
+    return per["yr"]
 
 
 # ────────────────────────────────────────────────────────────
@@ -26520,7 +26891,12 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                       "수 하나 × 그 금액 = 현금배당금총액)를 소액주주 · 기타주주 · 일반주주 몫이라고 적을 때만 · 오늘 주식 수가 그해 말과 같은 기준일 때만 · "
                       "칸이 없으면 해당 없음) · corp.json 에도"),
          "dvPer": ("1 (한국 · 2026-12-23 Jack A 1a · 회계기간이 12개월보다 짧은 배당 회사 — 사업보고서 목록의 규칙 divCheck.per · DART 배당수익률 dy 를 "
-                   "비웠어요 · 칸이 없으면 해당 없음) · corp.json 에도 (예전 앱의 줄 1a)"),
+                   "비웠어요 · 칸이 없으면 해당 없음) · 2 (2026-12-24 Jack A3 · 줄 1b: 그중 1년 치를 셈한 회사 — dyt = 배당기준일이 종가일까지 12달 안에 든 1주당 "
+                   "현금배당의 합 (dpsY) ÷ price · dvYn 그 수 · dvLine 없음 · divCheck.per.yr.ok) · 3 (Jack A4 · 줄 1c: 상장한 지 12달이 안 돼 비운 회사 · "
+                   "dvLine 5 · divCheck.per.yr.short) · corp.json 에도 (예전 앱의 줄 1a · 1b · 1c)"),
+         "dpsY": ("원 (한국 · 2026-12-24 · dvPer 2 인 회사만: 배당기준일이 종가일까지 12달 (12달 앞 그날은 빼요) 안에 든 1주당 현금배당의 합 — 그 회사의 "
+                  "배당결정 공시 (부동산투자회사금전배당결정 · 보통주) 그대로 더한 값 · dyt = dpsY ÷ price) · corp.json 에도"),
+         "dvYn": "더한 배당 수 (한국 · dvPer 2 인 회사만 · 2 이상 · 줄 1b 의 {n}) · corp.json 에도",
          "dytSmall": "% (한국 · dpsSmall 그 값 ÷ price · 0.005 아래는 싣지 않아요 · 소액주주 기준 배당수익률 · dyt · dz 와 따로 — 배당 순위는 dyt 로만) · corp.json 에도",
          "divSmall": ("소액주주 배당 단계의 기록 {v · cand 대상 (배당 기준 증명이 data/div 로 숨긴 종목 수) · on {코드: nk · d dpsSmall · y dytSmall · "
                       "how won (원문이 소액주주 몫 'N원'을 적음) · cnt (원문의 소액주주 몫 'N주' × 1주 배당 = 총액) · rc 사업보고서 접수번호 · q 근거 문장} · "
@@ -27261,6 +27637,12 @@ def main():
         mark_split_nofile(kr, nf, kmeta.get("_winAll") or {})
     except Exception as e:                # 관문이 표시 · 빈 칸을 nofile 과 맞춰 봐요 (경고)
         log(f"  !! 공시로 확인하지 못한 분할의 숫자 비우기가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 관문을 보세요")
+    # 2026-12-24 (Jack A1 · A3 · A4 · 줄 1b · 1c): 줄 1a 로 숨긴 짧은 회계기간 배당 종목의 1년 치 배당수익률 (배당결정 공시) — 주식 수 사건 목록
+    # (sp_fields) 이 정해지고 spNo 를 단 뒤 · 배당 순위 (add_percentiles) 앞. 멈추면 아무것도 바꾸지 않아요 (모두 줄 1a 그대로 · 크게 · 관문 경고)
+    try:
+        kr_per_year_step(kr, client, div_counts, sp_fields, kmeta.get("_winAll") or {}, px_date, today)
+    except Exception as e:
+        kr_per_year_fail(div_counts, e)
     names = etf_names()
     kr_wk_from = (kmeta.get("_c1wKr") or {}).get("date")      # v19.6e: 채권 · ETF · 금의 c1w 날짜 (이번 주 앞 마지막 한국 거래일)
     bonds, bd_ret = ph.run("채권", fetch_bonds, start, px_date, kr_bench, names, rf, wk_from=kr_wk_from)

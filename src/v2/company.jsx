@@ -77,7 +77,8 @@ export function tileViews(load, s) {
   const report = !usOf(s) && fy ? fill(C.app.reportYear, { year: fy }) : null;
   // KR 배당: the yield is that report's dividend per share over today's close (Jack, 2026-11-05), so its basis names both;
   // the year is the dps's own (divKr r.fy). A 배당 basis line only under a number (a payer with no trusted yield: phrase only).
-  const basisOf = { earn: usOf(s) ? asOf : report, value: asOf, div: (r) => (usOf(s) ? asOf : r.fy != null ? fill(C.co.div.basisKr, { fy: r.fy }) : null), risk: asOf };
+  // 2026-12-24 (line 1b): a full-year yield (divKr year) is not the report's dividend, so no report basis; line 1b goes under it instead
+  const basisOf = { earn: usOf(s) ? asOf : report, value: asOf, div: (r) => (usOf(s) ? asOf : r.year ? null : r.fy != null ? fill(C.co.div.basisKr, { fy: r.fy }) : null), risk: asOf };
   // v19.3e (Part I, board CoSummary2): each tile also carries its small picture (coart.jsx), drawn from the same rule and
   // numbers as its phrase; none on 자료가 없어요 (na), and no coins on 배당이 없어요.
   const add = (topic, label, r, phrase, number, data, art = null) => {
@@ -150,6 +151,10 @@ export function tileViews(load, s) {
     if (small && last && last.topic === "div") {
       last.note = C.co.div.smallLine;
       last.noteUi = "div-small";
+    } else if (r.year && number && last && last.topic === "div" && C.co.div.periodYear) {
+      // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield says how it was made, under the number
+      last.note = fill(C.co.div.periodYear, { n: r.year.n });
+      last.noteUi = "div-period-year";
     } else if (hid && C.co.div[divTileKey(hid)]) {
       last.note = C.co.div[divTileKey(hid)];
       last.noteUi = DIV_HIDDEN_UI[hid];
