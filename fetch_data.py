@@ -93,7 +93,6 @@ import requests
 # v19.1b: 배당 순위·수익률 확인 비율의 관문 기준과 '빠진 이유' 문구는 관문 파일 한곳에 있어요. 파이프라인 로그는 그걸 그대로
 # 읽어 관문과 같은 선·같은 말로 알려요 (관문은 이 파일을 읽지 않아요 — 계산은 따로)
 from validate_data import DIV_RANK_MISS_FAIL, DYT_COVER_BANDS, floor_1, rank_miss_reason, US_FCUR_KEEP_ZERO_DY
-from validate_data import us_idx_gap_days as gate_us_idx_gap_days   # 2026-12-24 (#292 리뷰 2차): 마지막 확인 종가의 나이 달력에서 뺄 날 (관문과 한 규칙)
 # 2026-11-23 (Jack 2026-11-13 "Next"): 달러 아닌 재무제표 회사의 회사 합계 숫자를 종목 칸에 싣을지 — 스위치는 관문 파일에 하나 (지금 꺼짐)
 from validate_data import US_FCUR_TOT_ON, US_FCUR_TOT_FIELDS
 from validate_data import US_SIZE_FILL_WARN   # 미국 최소 크기 로그 · UNITS 글의 90% (#284 리뷰 1차 m2)
@@ -15896,13 +15895,12 @@ def us_d1_prev_done_safe(ctx, gap, own):
 
 
 def us_age_days_of(index, umeta):
-    """마지막 확인 종가의 나이 달력 (2026-12-24 · #292 리뷰 2차): S&P 500 일봉 날짜 (index · YYYY-MM-DD 로) 에서 지수 이력에 다시 넣은 날
-    (umeta usSrc.idxGap.rows) 을 뺀 것 = 야후 그대로의 달력이라 main 과 같은 나이예요. 다시 넣은 날을 거래일로 세면 마지막 확인 종가가 한 발행
-    먼저 빠지고, 관문의 '미국 종목 수' · '미국 종목 수 변화' · '미국 필수 종목 d1' 이 한 발행 먼저 멈출 수 있어요 (발행을 멈추는 검사를 더 엄하게
-    — Jack 의 결정 · claude/us-d1-gap-ages). 관문 (validate_data.us_age_days) 과 같은 규칙 · 단계 (us_own_close_step) · 마지막 점검
-    (us_own_close_final) 이 이 달력을 써요. (순수 함수)"""
-    gap = gate_us_idx_gap_days(umeta)
-    return [d for d in (pd.Timestamp(t).date().isoformat() for t in index) if d not in gap]
+    """마지막 확인 종가의 나이 달력 (2026-12-24 · Jack 의 yes · claude/us-d1-gap-ages): S&P 500 일봉 날짜 (index · YYYY-MM-DD 로) 모두 — 지수
+    이력에 다시 넣은 날 (umeta usSrc.idxGap.rows) 도 진짜 미국 거래일이라 세요 (그날을 빼면 여섯 거래일째의 마지막 확인 종가를 다섯 날로 세어
+    실어요). 그런 종목은 한 발행 먼저 빠지고, 관문의 '미국 종목 수' · '미국 종목 수 변화' · '미국 필수 종목 d1' 이 한 발행 먼저 멈출 수 있어요
+    (발행을 멈추는 검사를 더 엄하게 · CLAUDE.md 2번). 관문 (validate_data.us_age_days) 과 같은 규칙 · 단계 (us_own_close_step) · 마지막 점검
+    (us_own_close_final) 이 이 달력을 써요. umeta 는 쓰지 않아요 (같은 꼴). (순수 함수)"""
+    return [pd.Timestamp(t).date().isoformat() for t in index]
 
 
 # ── 2026-12-24: S&P 500 지수 이력의 빈 날 → 직전 발행본이 실은 값 (macro.json idxHist.SP500 · 앱의 S&P 500 하루 변화) ─────────────────────
@@ -15911,9 +15909,8 @@ def us_age_days_of(index, umeta):
 # 규칙의 ②와 같아요) · 그날 뒤 직전 발행본 줄 중 야후에도 있는 줄도 모두 같음 · 빈 날이 US_IDX_GAP_MAX 일 이하. 직전 발행본에 없던 날은 만들지 않아요.
 # 12-17 규칙의 ③ (그날 봉이 있는 종목 98%) 은 보지 않아요: 야후가 그날을 모든 종목에서 비운 날이라 맞을 수 없고, 그날이 거래일인 것은 휴장일 표와
 # 그날 야후 값으로 발행한 직전 발행본이 보여 줘요. 이 시계열을 쓰는 곳: 지수 이력 (meta _index → macro.json idxHist.SP500 · 앱의 S&P 500 하루 변화 ·
-# 관문의 휴장일 표 줄 · c1w 줄의 미국 거래일). 마지막 확인 종가의 나이는 다시 넣은 날 (usSrc.idxGap.rows) 을 뺀 달력으로 세요 (us_age_days_of ·
-# 관문 us_age_days · 리뷰 2차: main 과 같은 나이 — 그날을 세면 발행을 멈추는 미국 종목 수 줄이 한 발행 먼저 멈출 수 있어 Jack 의 결정 ·
-# claude/us-d1-gap-ages). 미국 기준일 · beta · 변동성 · c1w (usWkFrom) 는 종목 시계열처럼 야후 그대로 (리뷰 S3: 다시 넣은 날이 이번 주 앞 마지막
+# 관문의 휴장일 표 줄 · c1w 줄의 미국 거래일) 과 마지막 확인 종가의 나이 달력 (us_age_days_of · 관문 us_age_days · 다시 넣은 날도 거래일로 세요 —
+# Jack 의 yes · claude/us-d1-gap-ages: 그런 종목이 한 발행 먼저 빠져 발행을 멈추는 미국 종목 수 줄이 한 발행 먼저 멈출 수 있어요). 미국 기준일 · beta · 변동성 · c1w (usWkFrom) 는 종목 시계열처럼 야후 그대로 (리뷰 S3: 다시 넣은 날이 이번 주 앞 마지막
 # 거래일이면 관문 c1w 줄이 경고를 더할 수 있어요 · 경고만 · 그날 종가는 종목 시계열에도 없어요).
 US_IDX_GAP_MAX = 5                 # 한 실행에 다시 넣는 빈 날 수의 상한 (넘으면 하나도 넣지 않아요 — 야후 시계열이 크게 깨진 날)
 
@@ -15980,7 +15977,7 @@ def us_index_gap(spx, last_ok, hol, prev, prev_macro):
     line = (f"  !! 야후 S&P 500 일봉에 직전 발행본이 실은 미국 거래일 {len(cand)}일이 비어 있어요 → 직전 발행본의 값으로 다시 넣음 {len(add)}"
             + (" (" + ", ".join(f"{d} {v:,.2f}" for d, v in add) + ")" if add else "")
             + (f" · 넣지 못함 {len(left)} (" + "; ".join(f"{d}: {w}" for d, w in left[:3]) + ")" if left else "")
-            + f" — 지수 이력(idxHist.SP500)에만 (마지막 확인 종가의 나이 · 미국 기준일 · beta · 변동성 · c1w 는 야후 그대로) · 직전 발행본 {pub} · usSrc.idxGap")
+            + f" — 지수 이력(idxHist.SP500) · 마지막 확인 종가의 나이에 (미국 기준일 · beta · 변동성 · c1w 는 야후 그대로) · 직전 발행본 {pub} · usSrc.idxGap")
     return out, rec, line
 
 
@@ -19024,8 +19021,8 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
     spx, idx_rec, idx_line = us_index_prev_safe(spx, last_ok, hol, prev, prev_macro, data, syms)
     if idx_line:
         log(idx_line)
-    # 2026-12-24: 지수 이력 (macro.json idxHist.SP500) 의 빈 날 — 직전 발행본이 실은 미국 거래일을 야후가 비우면 그 값으로 (지수 이력에만 · 마지막
-    # 확인 종가의 나이 · 아래 미국 기준일 · beta · 변동성 · c1w 는 종목 시계열처럼 야후 그대로)
+    # 2026-12-24: 지수 이력 (macro.json idxHist.SP500) 의 빈 날 — 직전 발행본이 실은 미국 거래일을 야후가 비우면 그 값으로 (지수 이력 · 마지막 확인
+    # 종가의 나이에 · 아래 미국 기준일 · beta · 변동성 · c1w 는 종목 시계열처럼 야후 그대로)
     spx_hist, gap_rec, gap_line = us_index_gap_safe(spx, last_ok, hol, prev, prev_macro)
     if gap_line:
         log(gap_line)
@@ -19137,8 +19134,8 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
         log(f"  !! 야후 종가가 없는 미국 종목의 분할 칸을 한꺼번에 읽지 못했어요 ({type(e).__name__}) — 종목마다 다시 읽음 · 그래도 읽지 못한 "
             f"{len(sp_unread):,}종목은 마지막 확인 종가로 싣지 않아요 (예전 그대로 · usSrc.own.split unread)" + (f": {', '.join(sorted(sp_unread)[:30])}" if sp_unread else ""))
     ybar0 = {r["t"]: dict(r) for r in out if r.get("t") in nocl and r.get("pxd") is not None and r.get("d1") is None}
-    # 2026-12-24 (리뷰 B1 · 2차): 나이 달력은 단계 · 마지막 점검 (us_own_close_final) · 관문이 한 규칙 (us_age_days_of · validate_data.us_age_days):
-    # 지수 이력 (spx_hist) 에서 다시 넣은 날을 뺀 것 = 야후 그대로 = main 과 같은 나이
+    # 2026-12-24 (리뷰 B1 · Jack 의 yes · claude/us-d1-gap-ages): 나이 달력은 단계 · 마지막 점검 (us_own_close_final) · 관문이 한 규칙 (us_age_days_of ·
+    # validate_data.us_age_days): 지수 이력 (spx_hist · 다시 넣은 날도 거래일로)
     us_own = us_own_close_step(prev, nocl, out, us_px_date, us_age_days_of(spx_hist.index, {"usSrc": {"idxGap": gap_rec}} if gap_rec else {}),
                                etfs=US_ETFS, split_dates=us_carry_splits(nsp, prev),
                                split_unread=frozenset(sp_unread))
@@ -26705,7 +26702,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                    "단계가 실은 종목 (usSrc.own.same) 중 직전 발행본도 확인하지 못한 종목도 old) · 그 전 거래일 재료 · 맞춰 보기 · 기록을 만들다 오류면 {v · d · err} 만 (관문 '확인하지 못함' · 같은 기준일 다시 돈 실행은 쓰지 않아요)} (fetch_data.us_d1_pick · 관문 '미국 그 전 거래일 "
                    "종가' 줄이 경고해요) · idxGap (2026-12-24 · 있을 때만) S&P 500 지수 이력에서 직전 발행본이 실은 미국 거래일을 야후가 비워 그 값으로 다시 "
                    "넣은 기록 {v · rows [[날짜, 종가]] · left [[날짜, 까닭]] 넣지 못한 빈 날 · from 직전 발행본 publishedAt} (fetch_data.us_index_gap · "
-                   "macro.json idxHist.SP500 에만 · 마지막 확인 종가의 나이는 이 날을 빼고 세요 (main 과 같은 나이 · fetch_data.us_age_days_of · 관문 us_age_days) · "
+                   "macro.json idxHist.SP500 · 마지막 확인 종가의 나이도 이 날을 거래일로 세요 (fetch_data.us_age_days_of · 관문 us_age_days) · "
                    "미국 기준일 · beta · 변동성 · c1w 는 야후 그대로 · 같은 관문 줄)"),
          "pxc": ("미국 · true = 미국 기준일 종가가 야후에 없어 지난 발행본의 마지막 확인 종가로 실은 종목 (2026-11-20 · usSrc.own.codes · pxd = 그 "
                  "종가의 날짜 · d1 빈 칸 · 앱은 '오늘 종가를 확인하지 못해서 {date} 종가를 보여 드려요.' — pxc 없는 pxd 는 예전처럼 야후의 마지막 봉 날짜)"),
@@ -27147,7 +27144,7 @@ def main():
     # 2026-11-20 (Jack 의 상시 규칙): 마지막 확인 종가로 실은 미국 행을 관문과 같은 함수로 다시 보고 맞지 않는 행은 빼요 (usSrc.own.bad) — 미국 목록이
     # 정해진 바로 뒤라 아래 단계 어디에도 남지 않아요. 점검이 오류로 멈추면 그 행들을 모두 빼고 발행을 이어가요
     try:
-        us = us_own_close_final(us, umeta, prev, us_age_days_of(umeta["_index"].index, umeta)     # 2026-12-24: 다시 넣은 날은 빼고 (main 과 같은 나이)
+        us = us_own_close_final(us, umeta, prev, us_age_days_of(umeta["_index"].index, umeta)     # 2026-12-24: 다시 넣은 날도 거래일로 (claude/us-d1-gap-ages)
                                 if umeta.get("_index") is not None else None)
     except Exception as e:
         us = us_own_close_drop_all(us, umeta, e)          # 2026-11-24: 예외째 (키를 가린 뒤 잘라요)

@@ -2792,23 +2792,13 @@ def us_days_of(macro):
     return ds or None
 
 
-def us_idx_gap_days(data):
-    """data.json usSrc.idxGap.rows 의 날짜들 (파이프라인이 S&P 500 지수 이력의 빈 날에 직전 발행본의 값을 다시 넣은 날 · fetch_data.us_index_gap ·
-    2026-12-24) → set. 기록이 없거나 모양이 다르면 빈 set. (순수 함수)"""
-    src = data.get("usSrc") if isinstance(data, dict) else None
-    gap = src.get("idxGap") if isinstance(src, dict) else None
-    rows = gap.get("rows") if isinstance(gap, dict) else None
-    return {str(r[0]) for r in rows if isinstance(r, (list, tuple)) and r and is_day(r[0])} if isinstance(rows, list) else set()
-
-
 def us_age_days(data, macro):
-    """마지막 확인 종가의 나이를 세는 미국 거래일 (2026-12-24 · #292 리뷰 2차): macro.json idxHist.SP500 날짜에서 다시 넣은 날
-    (usSrc.idxGap.rows) 을 뺀 것 — 야후 그대로의 달력이라 main 과 같은 나이예요. 다시 넣은 날을 거래일로 세면 마지막 확인 종가가 한 발행 먼저
-    빠지고, 그러면 '미국 종목 수' · '미국 종목 수 변화' · '미국 필수 종목 d1' 이 한 발행 먼저 멈출 수 있어요 (발행을 멈추는 검사를 더 엄하게 —
-    Jack 의 결정 · claude/us-d1-gap-ages). 파이프라인 (fetch_data.us_age_days_of) 이 같은 규칙으로 세요. 없으면 None. (순수 함수)"""
-    ds = us_days_of(macro)
-    gap = us_idx_gap_days(data) if ds else set()
-    return [d for d in ds if d not in gap] if gap else ds
+    """마지막 확인 종가의 나이를 세는 미국 거래일 (2026-12-24 · Jack 의 yes · claude/us-d1-gap-ages): macro.json idxHist.SP500 날짜 모두 — 파이프라인이
+    다시 넣은 날 (usSrc.idxGap.rows) 도 진짜 미국 거래일이라 세요. 그날을 빼면 (#292 의 main 과 같은 나이) 그 뒤 여섯 거래일째의 마지막 확인 종가를
+    다섯 날로 세어 실어요. 그날을 세면 그런 종목이 한 발행 먼저 빠져 '미국 종목 수' · '미국 종목 수 변화' · '미국 필수 종목 d1' 이 한 발행 먼저
+    멈출 수 있어요 (발행을 멈추는 검사를 더 엄하게 · CLAUDE.md 2번). 파이프라인 (fetch_data.us_age_days_of) 이 같은 규칙으로 세요. data 는 쓰지
+    않아요 (같은 꼴). 없으면 None. (순수 함수)"""
+    return us_days_of(macro)
 
 
 def us_own_close_bad(data, pdata=None, days=None, max_days=US_OWN_CLOSE_MAX_DAYS):

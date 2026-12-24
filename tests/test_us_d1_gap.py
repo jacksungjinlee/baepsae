@@ -429,51 +429,44 @@ def finished(out, meta, prev, lines_to):
     return final, data, {"idxHist": {"SP500": F.idx_hist(meta["_index"])}}
 
 
-def test_ages_of_last_confirmed_closes_are_counted_as_main_counts_them_on_a_restored_day(tmp_path, monkeypatch):
-    """리뷰 B1 · 2차 (#292): 지수 이력에는 다시 넣은 날 (12-22) 이 있어도, 마지막 확인 종가의 나이는 단계 · 마지막 점검 · 관문이 모두 그날을 빼고
-    세요 (main 과 같은 나이 · 한 달력). 12-15 종가: 야후 달력으로 16 17 18 21 23 = 5일 → 실어요 (그날을 세면 6일이라 빠져요 — Jack 의 결정) ·
-    12-14 종가: 6일 → 단계가 잠시 빼요 (usSrc.own.aged). 마지막 점검이 따로 빼는 종목은 없어요 (own.bad 0)."""
-    syms, series, prev, pmacro, blank = pxc_world({"S05": dt.date(2026, 12, 15), "S06": dt.date(2026, 12, 14)})
+def test_ages_of_last_confirmed_closes_count_the_restored_day_on_one_calendar(tmp_path, monkeypatch):
+    """리뷰 B1 · Jack 의 yes (claude/us-d1-gap-ages): 지수 이력에 다시 넣은 날 (12-22) 은 진짜 미국 거래일이라 마지막 확인 종가의 나이에도 세요 —
+    단계 · 마지막 점검 · 관문이 한 달력. 12-15 종가: 16 17 18 21 22 23 = 6일 → 단계가 잠시 빼요 (usSrc.own.aged · 앱의 줄) · 12-14 도 같아요 ·
+    12-21 종가 (1일) 는 실어요. 마지막 점검이 따로 빼는 종목은 없어요 (own.bad 0)."""
+    syms, series, prev, pmacro, blank = pxc_world({"S05": dt.date(2026, 12, 15), "S06": dt.date(2026, 12, 14), "S08": dt.date(2026, 12, 21)})
     out, meta, _lines = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=blank)
-    assert meta["usSrc"]["idxGap"]["rows"][0][0] == "2026-12-22" and "2026-12-22" in [r[0] for r in F.idx_hist(meta["_index"])["rows"]]
+    assert meta["usSrc"]["idxGap"]["rows"][0][0] == "2026-12-22"
     own = meta["usSrc"]["own"]
-    assert by_t(out)["S05"]["pxc"] is True and by_t(out)["S05"]["pxd"] == "2026-12-15" and own["codes"] == ["S05"]
-    assert "S06" not in by_t(out) and [a["t"] for a in own.get("aged") or []] == ["S06"]
+    assert "S05" not in by_t(out) and "S06" not in by_t(out) and sorted(a["t"] for a in own.get("aged") or []) == ["S05", "S06"]
+    assert own["codes"] == ["S08"]
     lines = []
     monkeypatch.setattr(F, "log", lines.append)
     final, data, macro = finished(out, meta, prev, lines)
     assert [r["t"] for r in final] == [r["t"] for r in out] and own["bad"] == {"n": 0, "rows": []}, lines
     days = V.us_age_days(data, macro)
-    assert "2026-12-22" not in days and "2026-12-22" in V.us_days_of(macro)
-    assert V.kr_own_age("2026-12-15", D.isoformat(), days) == 5 and V.kr_own_age("2026-12-15", D.isoformat(), V.us_days_of(macro)) == 6
-    assert V.us_own_close_bad(data, prev, days) == [] and V.us_own_codes(data, prev, days) == {"S05"}
+    assert "2026-12-22" in days and V.kr_own_age("2026-12-15", D.isoformat(), days) == 6 > V.US_OWN_CLOSE_MAX_DAYS
+    assert V.us_own_close_bad(data, prev, days) == [] and V.us_own_codes(data, prev, days) == {"S08"}
 
 
-def test_on_a_restored_day_the_count_and_must_have_rows_see_exactly_what_main_sees(tmp_path, monkeypatch):
-    """리뷰 2차 S1 (#292): 다시 넣은 날이 있어도 '미국 종목 수' · '미국 종목 수 변화' 가 세는 행 (us_px_count · pxc 는 from bar 면 세요) 과 '미국
-    필수 종목 d1' · '미국 d1 채움' 이 빼는 마지막 확인 종가 (us_own_codes) · '미국 마지막 확인 종가' 줄이 main 과 같아요 — main 이 통과하는 날
-    실패하는 줄이 없어요. (나이 상한을 넘는 날과 넘지 않는 날의 종목을 함께 · 12-22 를 세면 S05 · S07 이 하루 먼저 빠져요.)"""
+def test_on_a_restored_day_a_last_confirmed_close_leaves_one_publish_sooner_than_main(tmp_path, monkeypatch):
+    """Jack 의 yes (claude/us-d1-gap-ages): 다시 넣은 날을 세면 그날로 나이 상한을 넘는 마지막 확인 종가 (S05 · S07 · 12-15) 가 main 보다 한 발행
+    먼저 빠져요 — '미국 종목 수' · '미국 종목 수 변화' 가 세는 행 (us_px_count) 이 그만큼 적고, '미국 필수 종목 d1' 이 빼는 종목 (us_own_codes) 에서도
+    빠져요. 이 갈래가 #292 (main 과 같은 나이) 보다 엄한 곳이 바로 여기예요. 나이 상한 안 (S08) · 밖 (S06) 의 종목은 main 과 같아요."""
     pxds = {"S05": dt.date(2026, 12, 15), "S06": dt.date(2026, 12, 14), "S07": dt.date(2026, 12, 15), "S08": dt.date(2026, 12, 21)}
     syms, series, prev, pmacro, blank = pxc_world(pxds)
     out, meta, _l = run_us(tmp_path, monkeypatch, series, syms, prev, pmacro, HOL, blank=blank, tag="new")
-    assert meta["usSrc"].get("idxGap", {}).get("rows")
     o_out, o_meta, _ol = run_us(tmp_path, monkeypatch, series, syms, prev, None, None, blank=blank, tag="old")   # main 의 길 (다시 넣지 않음)
-    assert "idxGap" not in o_meta["usSrc"] and "2026-12-22" not in [r[0] for r in F.idx_hist(o_meta["_index"])["rows"]]
     monkeypatch.setattr(F, "log", lambda x: None)
     final, data, macro = finished(out, meta, prev, None)
     o_final, o_data, o_macro = finished(o_out, o_meta, prev, None)
-    assert [r["t"] for r in final] == [r["t"] for r in o_final]
-    assert {r["t"]: (r.get("pxc"), r.get("pxd"), r.get("price")) for r in final if r.get("pxc")} == \
-        {r["t"]: (r.get("pxc"), r.get("pxd"), r.get("price")) for r in o_final if r.get("pxc")} != {}
-    for k in ("codes", "same", "from", "aged", "bad"):
-        assert meta["usSrc"]["own"][k] == o_meta["usSrc"]["own"][k], k
-    assert V.us_px_count(data) == V.us_px_count(o_data)
-    assert V.us_own_codes(data, prev, V.us_age_days(data, macro)) == V.us_own_codes(o_data, prev, V.us_age_days(o_data, o_macro)) == {"S05", "S07", "S08"}
-    for chk in (lambda r, d, m: V.check_us_counts(r, d, prev), lambda r, d, m: V.check_us_own_close(r, d, m, prev)):
-        a, b = V.Report(), V.Report()
-        chk(a, data, macro)
-        chk(b, o_data, o_macro)
-        assert [(x[0], x[1], x[3]) for x in a.rows] == [(x[0], x[1], x[3]) for x in b.rows]
+    assert {r["t"] for r in o_final} - {r["t"] for r in final} == {"S05", "S07"}
+    assert sorted(a["t"] for a in meta["usSrc"]["own"]["aged"]) == ["S05", "S06", "S07"] and [a["t"] for a in o_meta["usSrc"]["own"]["aged"]] == ["S06"]
+    assert meta["usSrc"]["own"]["bad"] == o_meta["usSrc"]["own"]["bad"] == {"n": 0, "rows": []}
+    n, nc = V.us_px_count(data)
+    on, onc = V.us_px_count(o_data)
+    assert (on - n, nc, onc) == (2, 0, 0)
+    assert V.us_own_codes(data, prev, V.us_age_days(data, macro)) == {"S08"}
+    assert V.us_own_codes(o_data, prev, V.us_age_days(o_data, o_macro)) == {"S05", "S07", "S08"}
 
 # ── 휴장일 사이 · 표가 덮지 않는 날 · 보통 날 ───────────────────────
 def test_a_holiday_between_is_an_ordinary_day(tmp_path, monkeypatch):
