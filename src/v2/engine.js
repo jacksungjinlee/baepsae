@@ -444,6 +444,9 @@ export function divCutPairs(s, co = null) {
   if (st !== "nc" && st !== "nd") return null;
   const ln = typeof s.dvLine === "number" ? s.dvLine : null;
   if ((ln != null && ln !== 1 && ln !== 2) || DIV_UNSURE.has(s.t)) return null;
+  // 2026-12-24: never a stock whose fiscal period is shorter than 12 months (data.json dvPer: line 1a · 1b · 1c): its years are
+  // periods, not years, so the daily 배당 삭감 check keeps its 준비 중 line for it (Jack, 2026-12-23: out of scope for now)
+  if (typeof s.dvPer === "number") return null;
   const a = dps3aOf(s, co);
   const r = three(s && Array.isArray(s.dps3) ? s.dps3 : co && Array.isArray(co.dps3) ? co.dps3 : null);
   if (!a || !r) return null;
@@ -484,6 +487,19 @@ export function dytOf(s) {
   const y = num(s && s.dyt);
   return y != null && y >= 0 && y <= DY_MAX ? y : null;
 }
+// 2026-12-24 (Jack, 2026-12-23, A3 · A5 · line 1b): a Korean payer whose 사업보고서 periods are shorter than 12 months (리츠 대부분)
+// and whose full-year yield the pipeline computed by Jack's rule (fetch_data.kr_per_year_step): the per-share cash dividends whose
+// record date (배당기준일) falls in the 12 months up to the price date, added (dpsY, won per share), over today's close -> dyt, with
+// dvYn the number added (2 or more) and dvPer 2, and no dvLine (the gate takes that dyt only on the stocks its record divCheck.per.yr
+// names). -> { y, n, sum } or null (not that case, an older file, or the three fields do not agree with the price). The screens show
+// it with line 1b, co.div.periodYear ({n}).
+const DIV_YEAR_TOL = 0.011;          // validate_data.DIV_TOL: dyt is rounded to 2 decimals
+export function krDivYear(s) {
+  if (!EXACT_DATA || !s || s.cls !== "kr" || s.dvPer !== 2 || typeof s.dvLine === "number") return null;
+  const y = dytOf(s), sum = num(s.dpsY), p = num(s.price), n = s.dvYn;
+  if (y == null || !(sum > 0) || !(p > 0) || !Number.isInteger(n) || n < 2) return null;
+  return Math.abs((sum / p) * 100 - y) <= DIV_YEAR_TOL ? { y, n, sum } : null;
+}
 // Exact data: THE rule for "this Korean stock's dividend is checked", used by every reader (the company page's 배당 tile and
 // tab, the 배당 card's rank, 후보 고르기's receipts, the plan's 연 배당금, 100만원어치, 배당성향 needs a payer). The split
 // check alone decides (dyt, dps3a), never the report's own yield (dy): a report yield that disagrees is not a reason to
@@ -491,11 +507,20 @@ export function dytOf(s) {
 //   { zero: true, y }          the latest report paid nothing (dps 0): y = dyt (0, or null without a price)
 //   { zero: false, y, now }    a payer: y = dyt and now = dps3a[0] (won per today's share) when both are verified, else
 //                              both null (not verified: no yield, no amount, never ranked or summed as 0)
+//   { zero: false, y, now: null, year }   2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a payer whose fiscal period is shorter than
+//                              12 months and whose full-year yield the pipeline computed (krDivYear): y = that dyt, year = { y, n, sum }.
+//                              year.sum (dpsY) is won per today's share: the pipeline shows it only with no share-count event inside the
+//                              window and each decision's 배당금총액 ÷ 1주당 배당금 within 0.9-1.1x today's listed shares (#293 review S1). So
+//                              the plan's 연 배당금 (annualDividend) and 100만원어치 (company.js perMillionKr) use year.sum. now stays null: it
+//                              is one 사업보고서's dividend (the 1주당 배당 figure with its report year and the bars read it), and the daily
+//                              cut check skips every short-period stock (divCutPairs).
 export function krDivState(s, co = null) {
   const dps = num(s && s.dps);
   if (!s || s.cls !== "kr" || dps == null) return null;
   const y = dytOf(s);
   if (dps === 0) return { zero: true, y };
+  const year = krDivYear(s);
+  if (year) return { zero: false, y: year.y, now: null, year };
   const a = (dps3aOf(s, co) || [null])[0];
   return y != null && a != null && a > 0 ? { zero: false, y, now: a } : { zero: false, y: null, now: null };
 }
@@ -1102,6 +1127,9 @@ export function annualDividend(rows, fx, coByT = null) {
       if (d == null) unknown++;
       else if (EXACT_DATA) {
         if (st.zero) { /* pays nothing (배당이 없어요 on the company page): 0원 */ }
+        // 2026-12-24 (line 1b): a full-year yield the company page shows (krDivYear) -> the past 12 months' dividends per today's
+        // share (dpsY; krDivState says why it is on today's share basis) x shares: the past-year dividend this total names
+        else if (st.year) won += st.year.sum * r.shares;
         // the company page shows no yield either. nc (say-why 13, Jack 2026-12-13): this report's dividend could not be put on today's
         // share basis because the share count changed (divNcYear 0), the one case the screens name with "주식 수가 바뀌어 …"
         // (plan.divUncheckedNc); the rest keep plan.divUnchecked

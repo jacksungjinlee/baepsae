@@ -8,7 +8,7 @@
 // Units: corp.json op / ni / rev are 억원; KR prices are 원; US prices are $ (data.json units).
 import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
   krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand,
-  divShareChanged, divNcYear, divTwoYears, isPreferred, noTradeOf, BETA_SE_MAX, isFin, usDebtRule } from "./engine.js";
+  divShareChanged, divNcYear, divTwoYears, isPreferred, noTradeOf, BETA_SE_MAX, isFin, usDebtRule, krDivYear } from "./engine.js";
 import { noStmtFor, stmtNotWonFor, unitHeldFor } from "./fix.js";
 import { fcurBlankOf, pbrZeroOf, fgnBlank } from "./fcur.js";
 import { STALE_DAYS } from "../data.js";
@@ -267,6 +267,10 @@ function divKrExact(s, co) {
   // no dps: nothing known (na), except a payer whose report's per-share cell was not a per-share figure (divBlankKind "pays",
   // dvLine 3): 배당을 줘요 with no yield and no amount, and its reason line where the tile and tab put it
   if (!st) return { rule: divBlankKind(s, co) === "pays" ? "pays" : "na", dps: null, yieldPct: null, fy, dpsOk: false };
+  // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield (engine.krDivYear) — 배당을 줘요 with that yield
+  // and year { n, sum } (line 1b, co.div.periodYear, says how it was made), never a report year (it is not the 사업보고서's dividend),
+  // never a per-share figure on today's share basis, bars or a trend
+  if (st.year) return { rule: "pays", dps: null, yieldPct: st.y, fy, dpsOk: false, year: { n: st.year.n, sum: st.year.sum } };
   const yieldPct = fy != null ? st.y : null;
   if (st.zero) return { rule: "none", dps: 0, yieldPct, fy, dpsOk: true };
   // adjFrom (Jack, PR #68 B3): the report's own figure (won) when the per-share figure shown was recalculated for a share
@@ -317,12 +321,14 @@ export function divShareHidden(s, co = null) {
 // every company's 사업보고서 list, fetch_data.kr_per_step, and the gate takes 5 only on stocks its record divCheck.per hid). The copy
 // key, or null: no mark, an unknown mark, a yield shown, a zero dividend, a US stock or an older file. One line at most: the mark is
 // a single value.
+// 2026-12-24 (Jack, 2026-12-23, A4 · line 1c): 5 with data.json dvPer 3 -> co.div.periodShort (the company listed less than 12 months
+// ago, so there is no full year to add; the pipeline's divCheck.per.yr.short, checked by the gate's warning row).
 const DIV_HIDDEN_LINE = { 1: "shareHidden", 2: "rightsHidden", 3: "dataHidden", 4: "missingHidden", 5: "periodHidden" };
 // The line's data-ui-v2 mark where it stands in the number's place: the 요약 배당 tile (company.jsx), 관심 종목's card (watch.jsx)
 // and 두 종목 비교's 배당수익률 cell (compare.jsx data-blank) share these (say-why N-01 · N-02, 2026-11-22). The 배당 tab keeps its
 // own co- marks (cotabs.jsx HID_UI).
 export const DIV_HIDDEN_UI = { shareHidden: "div-share-hidden", rightsHidden: "div-rights-hidden", dataHidden: "div-data-hidden",
-  missingHidden: "div-missing-hidden", periodHidden: "div-period-hidden", shareChanged: "div-nc-hidden" };
+  missingHidden: "div-missing-hidden", periodHidden: "div-period-hidden", periodShort: "div-period-short", shareChanged: "div-nc-hidden" };
 // say-why 10 (Jack, 2026-12-13): the 요약 배당 tile's short form of a hidden-yield line, where Jack gave one (company.jsx tileViews).
 // Every other place uses the long line, co.div[key]: the 배당 tab, 후보 고르기 근거 수치, 관심 종목 (watch.jsx) and 두 종목 비교
 // (compare.jsx). -> the copy key under C.co.div.
@@ -342,10 +348,14 @@ export const divNcHidden = (s, co = null) => {
 // say-why 11 (Jack, 2026-12-13): a Korean payer whose yield shows but whose years are not compared (no bars, no trend: divKr rule
 // "pays") because its share count changed in one of the report's years (engine.divShareChanged, as above). Not for nd.
 export const divYearsNc = (s, co, r) => !!r && r.rule === "pays" && r.yieldPct != null && divShareChanged(s, co);
+// 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield (engine.krDivYear: { y, n, sum }), or null. The
+// places that show the yield put line 1b (co.div.periodYear, {n} = n) under it: the 요약 배당 tile (company.jsx), the 배당 tab
+// (cotabs.jsx), 후보 고르기's 근거 수치 (pick.jsx), 관심 종목's card (watch.jsx) and 두 종목 비교's 배당수익률 cell (compare.jsx).
+export const divYearOf = (s) => (exactData() ? krDivYear(s) : null);
 export function divHiddenLine(s, co = null) {
   if (!exactData() || !s || s.cls !== "kr") return null;
   if (typeof s.dvLine !== "number") return divNcHidden(s, co) ? "shareChanged" : null;
-  const key = DIV_HIDDEN_LINE[s.dvLine];
+  const key = s.dvLine === 5 && s.dvPer === 3 ? "periodShort" : DIV_HIDDEN_LINE[s.dvLine];
   if (!key) return null;
   const st = krDivState(s, co);
   if (!st) return divBlankKind(s, co) ? key : null;          // 2026-11-23: no dps, but the pipeline said why (divBlankKind)
@@ -430,6 +440,9 @@ const millionView = (raw) => (raw < 1000 ? { under: true, raw } : { won: Math.ro
 export function perMillionKr(s, co = null) {
   if (exactData()) {
     const st = krDivState(s, co);
+    // 2026-12-24 (#293 review N2): a short-period payer's full-year yield (engine.krDivYear): the 12 months' dividends per today's
+    // share (year.sum, dpsY; engine.krDivState says why it is on today's share basis), as the plan's 연 배당금 uses it
+    if (st && st.year && st.y > 0 && num(s.price) > 0) return millionView((MILLION * st.year.sum) / s.price);
     return st && !st.zero && st.now != null && st.y > 0 && num(s.price) > 0 ? millionView((MILLION * st.now) / s.price) : null;
   }
   const y = krYieldToday(s);                      // null without dps, a price above 0, agreement with the report's yield, <= 30%

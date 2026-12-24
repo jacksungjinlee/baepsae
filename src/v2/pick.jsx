@@ -13,7 +13,7 @@ import { epsFixFor, nioNaFor } from "./fix.js";
 import { EpsFixNote, UnitChkNote, FcurTotNote, usDebtNoText } from "./fixnote.jsx";
 import { fcurTotOf } from "./fcur.js";
 import { priceMd } from "./cofmt.js";
-import { divHiddenLine, divSmallView } from "./company.js";
+import { divHiddenLine, divSmallView, divYearOf } from "./company.js";
 
 export function Pick({ load, builder, setBuilder }) {
   const st = builder.settings;
@@ -165,6 +165,9 @@ export function Receipts({ s, co, c, st, load }) {
   // count change, co.div.shareChanged). Not for a 차등배당 company the company page shows with its 소액주주 yield (divSmallView).
   const hidKey = s.cls === "kr" && y == null && fy != null && !divSmallView(s, co) ? divHiddenLine(s, co) : null;
   const hidText = hidKey && C.co.div[hidKey] ? C.co.div[hidKey] : null;
+  // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): the yield above is a short-period payer's full-year yield (engine.krDivYear): line 1b under it
+  const yr = s.cls === "kr" && y != null && fy != null ? divYearOf(s) : null;
+  const yrText = yr && C.co.div.periodYear ? fill(C.co.div.periodYear, { n: yr.n }) : null;
   // Korean growth is labelled by how it was actually calculated (engine.growthBasis); no label = the row is hidden.
   const gb = s.cls === "kr" ? growthBasis(s, co) : null;
   const growth = num(s.g3), growthLabel = s.cls === "us" ? R.growthUs : gb === "y2" ? R.growthKr : gb === "y1" ? R.growthKr1y : null;
@@ -178,6 +181,7 @@ export function Receipts({ s, co, c, st, load }) {
       ))}
       {pbr != null && <Row k="PBR" v={fill(R.times, { x: nf(pbr, 2) })} />}
       {y != null && (s.cls === "us" || fy != null) && <Row k={R.yield} v={`${p1(y)}%`} />}
+      {yrText && <div data-ui-v2="receipt-div-year" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{yrText}</div>}
       {hidText && <div data-ui-v2="receipt-div-hidden" data-key={hidKey} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{hidText}</div>}
       {roe != null && (s.cls === "us" || fy != null) && <Row k="ROE" v={`${p1(roe)}%`} />}
       {debt != null && s.cls === "kr" && fy != null && <Row k={R.debt} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}

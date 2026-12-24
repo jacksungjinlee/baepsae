@@ -139,7 +139,9 @@ export function compareCells(s, co, ctx) {
     // the switch in smallcfg.js and both lines approved) in the hidden-yield line's place
     const Dv = C.co.div;
     const small = r.yieldPct == null && !usOf(s) && Dv.smallBasis && Dv.smallLine ? divSmallView(s, co) : null;
-    out.dy = r.yieldPct != null ? cell(yieldText(r.yieldPct), null, { y: r.yieldPct })
+    // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield (divKr year) carries line 1b in its cell
+    const yr = r.yieldPct != null && r.year && Dv.periodYear ? fill(Dv.periodYear, { n: r.year.n }) : null;
+    out.dy = r.yieldPct != null ? cell(yieldText(r.yieldPct), yr, yr ? { y: r.yieldPct, year: r.year.n } : { y: r.yieldPct })
       : small ? cell(`${yieldText(small.y)} · ${Dv.smallBasis}`, Dv.smallLine, { y: "", ysmall: small.y, long: "1" })
       : cell(DASH, hidText || (noStmtFor(s, co) ? C.co.noStmt || null : null), { y: "", ...(hidText ? { blank: DIV_HIDDEN_UI[hid] } : {}) });
   }
