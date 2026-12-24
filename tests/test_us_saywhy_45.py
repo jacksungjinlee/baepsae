@@ -10,9 +10,10 @@ Not on 종목 순위's 재무 안정: a company without the figure is left off t
 
 Question 5 (업종 비교 자료가 부족해요 with no reason): under 「업종 비교 자료가 부족해요」 (요약 가치 tile) and 「업종과 비교할 자료가 부족해요」
 (가치 tab), the line for the true reason (company.js valueFewWhyOf): 「같은 업종으로 묶을 회사가 {n}곳뿐이라 업종 비교는 하지 않았어요.」 for a
-company with no group because its dropped group (indSmall) or US fine group (indFine) has only n companies, itself included, n ≥ 2 (n ≤ 1:
-no line, by rule); 「같은 업종 회사들의 자료가 모자라 업종 비교는 하지 않았어요.」 for a group of 5 or more of which fewer than 5 have a PBR.
-The 가치 tab keeps the fine-group line alone where that one already says why.
+company with no group because the group the daily run dropped for size (indSmall) has only n companies, itself included, n ≥ 2, counting
+companies, not listings (two share classes of one company are one; #291 review S1); n ≤ 1: no line, by rule. Not for a US fine group under 5
+(indFine): whether the line is true there waits for Jack (#291 review S2), so those pages keep today's screen. 「같은 업종 회사들의 자료가
+모자라 업종 비교는 하지 않았어요.」 for a group of 5 or more of which fewer than 5 have a PBR.
 Fixture data only (no stock or day of real data is needed): the companies are picked by rule in test_us_small_groups.
 """
 import json
@@ -197,7 +198,14 @@ def test_value_few_why_by_rule():
       // a group of 5 or more where fewer than 5 have a PBR: blank the PBR of every member but the company and three others
       const thin = edit((d, by) => { const g = d.stocks.filter((x) => x.cls === 'us' && x.ind === big && E.inUniverse(x)).map((x) => x.t).filter((t) => t !== KEEP);
         for (const t of g.slice(3)) by(t).pbr = null; });
+      // two listings of one company (the same name and share count: engine.sameCompany) in the dropped group: one company
+      const twin = (d) => { const a = d.stocks.find((x) => x.t === SMALL[0]), b = d.stocks.find((x) => x.t === SMALL[1]);
+        b.nk = a.nk; b.cap = a.cap * b.price / a.price; };
+      const pair = scene((d) => twin(d));                                                       // 2 companies: SMALL[0] = SMALL[1], SMALL[2]
+      const pairOnly = scene((d) => { twin(d); delete d.stocks.find((x) => x.t === SMALL[2]).indSmall; });   // 1 company, 2 listings
       out = { small: SMALL.map((t) => w(scene(), t)), bare: w(scene(), BARE), keep: w(scene(), KEEP),
+        pair: SMALL.map((t) => w(pair, t)), pairOnly: SMALL.slice(0, 2).map((t) => w(pairOnly, t)),
+        pairCount: E.companyCount(K.smallGroupOf(pair.data.stocks, S(pair, SMALL[0]))), pairLen: K.smallGroupOf(pair.data.stocks, S(pair, SMALL[0])).length,
         fine3: w(fine(3), SMALL[0]), fine2: [w(fine(2), SMALL[0]), w(fine(2), SMALL[1])], fine1: w(fine(1), SMALL[0]),
         thin: w(thin, KEEP), thinSize: grp(thin).length, thinOwnNo: K.valueFewWhyOf(thin.data.stocks, { ...S(thin, KEEP), pbr: null }),
         before: w(mk(clone(DATA0), clone(CORP0)), SMALL[0]),
@@ -207,8 +215,11 @@ def test_value_few_why_by_rule():
         kr: KR_THIN.map((t) => w(mk(clone(DATA0), clone(CORP0)), t)), krN: KR_THIN.length };""")
     assert got["small"] == [{"why": "fewCos", "n": 3}] * 3             # the dropped group's 3 companies, the company included
     assert got["bare"] is None and got["keep"] is None and got["before"] is None   # no group and no mark · a group with 5 PBRs
-    assert got["fine3"] == {"why": "fewCos", "n": 3} and got["fine2"] == [{"why": "fewCos", "n": 2}] * 2
-    assert got["fine1"] is None                                       # n = 1: the one company is the company itself (DOW's rule)
+    assert got["pairLen"] == 3 and got["pairCount"] == 2
+    assert got["pair"] == [{"why": "fewCos", "n": 2}] * 3               # 3 listings, 2 companies: n counts companies
+    assert got["pairOnly"] == [None, None]                            # 2 listings of 1 company: n = 1, no line
+    # a US fine group under 5 (indFine): waits for Jack (#291 review S2), whatever its size; n = 1 never (DOW's rule)
+    assert got["fine3"] is None and got["fine2"] == [None, None] and got["fine1"] is None
     assert got["thin"] == {"why": "fewData"} and got["thinSize"] >= 5
     assert got["thinOwnNo"] is None and got["noPrice"] is None         # no PBR of its own: 자료가 없어요, not this
     assert got["krN"] >= 1 and got["kr"] == [None] * got["krN"]
@@ -230,8 +241,8 @@ def test_the_tile_and_the_value_tab_say_why_once_under_the_existing_text():
     s = got["small"]
     assert s["tileCos"] == ["같은 업종으로 묶을 회사가 3곳뿐이라 업종 비교는 하지 않았어요."] and s["tabCos"] == s["tileCos"], s
     assert s["uiTile"] == 1 and s["uiTab"] == 1 and s["tileOrder"] and s["tabOrder"] and s["fineLine"] == 0
-    f2 = got["fine2"]                                                 # the fine-group line already says why on the 가치 tab
-    assert f2["tileCos"] == ["같은 업종으로 묶을 회사가 2곳뿐이라 업종 비교는 하지 않았어요."] and f2["tabCos"] == [] and f2["fineLine"] == 1, f2
+    f2 = got["fine2"]                                                 # a fine group: today's screen (the 가치 tab's 12-17 line, no tile line)
+    assert f2["tileCos"] == [] and f2["tabCos"] == [] and f2["uiTile"] == 0 and f2["uiTab"] == 0 and f2["fineLine"] == 1, f2
     f1 = got["fine1"]                                                 # n = 1: no new line anywhere; the 가치 tab keeps its fine-group line
     assert f1["tileCos"] == [] and f1["tabCos"] == [] and f1["uiTile"] == 0 and f1["uiTab"] == 0 and f1["fineLine"] == 1, f1
     t = got["thin"]

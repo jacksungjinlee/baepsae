@@ -545,7 +545,8 @@ export const C = {
       // 디자인 채팅 2 (Jack, 2026-12-17): indFine 회사 (company.js fineGroupOf) 의 가치 탭, '업종과 비교할 자료가 부족해요' 밑에
       fine: "세부 업종이 같은 미국 회사가 5곳이 안 돼 업종과 비교하지 않았어요.",     // chat (Jack, 2026-12-17, design chat item 2)
       // 질문 5 (Jack, 2026-12-23): '업종 비교 자료가 부족해요'(요약 가치 칸) · '업종과 비교할 자료가 부족해요'(가치 탭) 밑에, 그 까닭 (company.js
-      // valueFewWhyOf). fewCos: 업종 그룹이 없는데, 묶일 그룹(indSmall · indFine)의 회사가 {n}곳뿐 (그 회사 포함, 2곳 이상) ·
+      // valueFewWhyOf). fewCos: 업종 그룹이 없는데, 크기 때문에 빠진 그룹(indSmall)의 회사가 {n}곳뿐 (그 회사 포함, 2곳 이상, 회사 수로) ·
+      // 세부 업종(indFine) 회사는 Jack 의 답을 기다려요 (#291 리뷰 S2) ·
       // fewData: 업종 그룹은 5곳 이상인데 PBR 이 있는 회사가 5곳이 안 될 때. 가치 탭에 다른 까닭 줄(fine)이 이미 있으면 거기에는 넣지 않아요
       // 미국 회사만 (질문이 미국 화면에 대한 것이었어요)
       fewCos: "같은 업종으로 묶을 회사가 {n}곳뿐이라 업종 비교는 하지 않았어요.",   // chat (Jack, 2026-12-23, question 5)

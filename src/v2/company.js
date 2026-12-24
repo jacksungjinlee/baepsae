@@ -135,10 +135,13 @@ export function valueTile(s, group) {
 }
 // Jack's 12-23 answers, question 5: why the 가치 tile reads 「업종 비교 자료가 부족해요」 (and the 가치 tab 「업종과 비교할 자료가 부족해요」),
 // with the line for the true reason. -> null (no line) or
-//   { why: "fewCos", n }: the company has no industry group because the group it would be in has only n companies of its market, the
-//     company itself included (n ≥ 2): a group the daily run dropped for size (data.json indSmall, smallGroupOf) or a US fine group
-//     under 5 (data.json indFine, fineGroupOf), read only where the data agrees and only when that list holds the company. n ≤ 1 (the
-//     one company is the company itself, DOW on 12-23): no line, by rule (Jack's 12-23 brief);
+//   { why: "fewCos", n }: the company has no industry group because the daily run dropped the group it would be in for size (data.json
+//     indSmall, smallGroupOf, read only where the data agrees and only when that list holds the company), and that group has only n
+//     companies of its market, the company itself included, n ≥ 2. n counts companies, not listings (engine.companyCount: two share
+//     classes of one company are one; Jack 2026-11-08, "one company = one"). n ≤ 1 (the one company is the company itself, DOW on 12-23):
+//     no line, by rule (Jack's 12-23 brief). Not for a US fine group under 5 (data.json indFine, fineGroupOf: APP · OMC · TTD · NTES ·
+//     TTWO on 12-23): their wider industry has more companies (#266 review B1, why their 가치 tab says 「세부 업종이 …」), so whether
+//     「같은 업종으로 묶을 회사가 …」 is true there waits for Jack (#291 review S2); they keep today's screen;
 //   { why: "fewData" }: the company has an industry group of at least VALUE_MIN companies, but fewer than VALUE_MIN of them have a PBR
 //     above 0 (the others' figures are missing, e.g. a peer whose equity is below 0).
 // Anything else (no group and no mark, a group of fewer than VALUE_MIN ranked companies, a 우선주): null. stocks: data.json stocks.
@@ -149,9 +152,10 @@ export function valueFewWhyOf(stocks, s) {
   const group = groupOf(stocks, s);
   if (valueTile(s, group).rule !== "few") return null;
   if (hasGroup(s)) return group.length >= VALUE_MIN ? { why: "fewData" } : null;
-  const list = smallGroupOf(stocks, s) || fineGroupOf(stocks, s);
-  if (!list || !list.some((x) => x.t === s.t) || list.length < 2) return null;
-  return { why: "fewCos", n: list.length };
+  const list = smallGroupOf(stocks, s);
+  if (!list || !list.some((x) => x.t === s.t)) return null;
+  const n = companyCount(list);
+  return n >= 2 ? { why: "fewCos", n } : null;
 }
 
 // ---------------- 배당 tile ----------------

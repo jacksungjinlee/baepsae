@@ -123,7 +123,8 @@ export function tileViews(load, s) {
     // say-why 18c · 19 (Jack, 2026-12-15): 자료가 없어요 because the company's equity is below zero (company.js pbrNegOf)
     else if (vt && vt.rule === "na" && pbrNegOf(s, co, r) && T().pbrNeg) { vt.note = T().pbrNeg; vt.noteUi = "tile-pbr-neg"; }
     // Jack's 12-23 answers, question 5: 업종 비교 자료가 부족해요, with the line for its true reason under the PBR (company.js valueFewWhyOf:
-    // too few companies to group with, n ≥ 2, or the group's other figures missing); none for any other reason
+    // a group dropped for size with n ≥ 2 companies, or the group's other figures missing); none for any other reason (a fine group waits
+    // for Jack: #291 review S2)
     const why = vt && vt.rule === "few" ? valueFewWhy(load.data.stocks, s) : null;
     if (why) { vt.note = why.text; vt.noteUi = why.why === "fewCos" ? "tile-value-few-cos" : "tile-value-few-data"; }
   }
