@@ -326,10 +326,10 @@ def test_the_run_reads_total_debt_from_the_info_it_already_fetches_and_logs_the_
              "G": _info(debtToEquity=..., totalDebt=0, quoteType="ETF"), "H": _info(totalDebt=0)}
     line = F.us_debt_zero_line(rows, infos)
     assert line == ("· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 2 (A, B)"
-                    " · 차입금 비율 — 보관본이 오래돼 아직 모름 0"), line
-    assert F.us_debt_zero_line([], {}).endswith(": 0 · 차입금 비율 — 보관본이 오래돼 아직 모름 0")
+                    " · 차입금 비율 — 보관본이 이 규칙 전에 받은 것이라 아직 모름 0"), line
+    assert F.us_debt_zero_line([], {}).endswith(": 0 · 차입금 비율 — 보관본이 이 규칙 전에 받은 것이라 아직 모름 0")
     many = F.us_debt_zero_line([{"t": f"T{i:02d}"} for i in range(45)], {f"T{i:02d}": _info(debtToEquity=..., totalDebt=0) for i in range(45)})
-    assert many.endswith(" 외 5) · 차입금 비율 — 보관본이 오래돼 아직 모름 0") and ": 45 (T00, " in many
+    assert many.endswith(" 외 5) · 차입금 비율 — 보관본이 이 규칙 전에 받은 것이라 아직 모름 0") and ": 45 (T00, " in many
     assert "totalDebt" in F.UNITS["yNo"] and "야후가 값을 아예 보내지 않은 칸" in F.UNITS["yNo"]
 
 
@@ -384,8 +384,8 @@ def test_the_log_counts_entries_whose_reason_is_not_known_yet():
     infos = {"A": _info(debtToEquity=..., totalDebt=0), "B": _info(debtToEquity=...), "C": _info(debtToEquity=None),
              "D": _info(debtToEquity=..., totalDebt=0), "E": _info(debtToEquity=...), "F": _info(), "G": _info(debtToEquity=45.0)}
     line = F.us_debt_zero_line(rows, infos, {"B", "C", "D", "E", "F", "G"})
-    assert line == ("· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 1 (A)"
-                    " · 차입금 비율 — 보관본이 오래돼 아직 모름 3"), line                  # B, C, D: no marker, ratio blank (E is an ETF · F, G have a ratio)
+    assert line == ("  !! 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 1 (A)"
+                    " · 차입금 비율 — 보관본이 이 규칙 전에 받은 것이라 아직 모름 3"), line   # loud while some are unknown                  # B, C, D: no marker, ratio blank (E is an ETF · F, G have a ratio)
 
 
 def test_the_daily_run_end_to_end_marks_refreshed_entries_and_waits_for_old_ones(tmp_path, monkeypatch):
@@ -414,9 +414,9 @@ def test_the_daily_run_end_to_end_marks_refreshed_entries_and_waits_for_old_ones
     assert "yNo" not in by["ANET"] and by["SUPN"]["yNo"] == ["debt"]                    # marker: zero debt → not listed · 501e6 → listed
     assert "yNo" not in by["OLDZ"] and "yNo" not in by["OLDN"]                          # no marker: reason unknown → not listed
     assert not any("debt" in r for r in us)
-    zl = [x for x in lines if x.startswith("· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목")]
-    assert zl == ["· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 1 (ANET)"
-                  " · 차입금 비율 — 보관본이 오래돼 아직 모름 2"], zl
+    zl = [x for x in lines if "빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목" in x]
+    assert zl == ["  !! 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 1 (ANET)"
+                  " · 차입금 비율 — 보관본이 이 규칙 전에 받은 것이라 아직 모름 2"], zl
     back = F.load_us_info(path)
     assert back["ANET"][F.US_INFO_TD_SEEN] is True and back["SUPN"][F.US_INFO_TD_SEEN] is True
     assert F.US_INFO_TD_SEEN not in back["OLDZ"] and F.US_INFO_TD_SEEN not in back["OLDN"]
@@ -432,9 +432,9 @@ def test_the_daily_run_end_to_end_marks_refreshed_entries_and_waits_for_old_ones
     assert meta2["usYNoDebt"] == {"v": 1, "zero": 2, "unknown": 0}
     by2 = {r["t"]: r for r in us2}
     assert by2["OLDN"]["yNo"] == ["debt"] and "yNo" not in by2["OLDZ"] and "yNo" not in by2["ANET"] and by2["SUPN"]["yNo"] == ["debt"]
-    assert [x for x in lines if x.startswith("· 빚이 0이라")] == [
+    assert [x for x in lines if "빚이 0이라 야후가" in x] == [
         "· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 2 (ANET, OLDZ)"
-        " · 차입금 비율 — 보관본이 오래돼 아직 모름 0"]
+        " · 차입금 비율 — 보관본이 이 규칙 전에 받은 것이라 아직 모름 0"]
     assert all(v.get(F.US_INFO_TD_SEEN) is True for v in F.load_us_info(path).values())
     json.dumps(us2, allow_nan=False)
 
