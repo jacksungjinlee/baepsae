@@ -344,7 +344,8 @@ export function SmallFitNote({ s, co, rows, style }) {
 }
 
 // Jack's 12-23 answers, question 4: 「{names} 자료를 받지 못해 비워 두었어요.」 (co.earn.usNo, the US 실적 tab's line, unchanged) for a US
-// debt figure Yahoo sent no value for (company.js usDebtNoOf). {names} = the figure's name as the 후보 receipts label it: the name part of
+// debt figure Yahoo sent no value for (company.js usDebtNoOf; only on a file with data.json usYNoDebt, the 12-24 rule's record:
+// engine.usDebtRule, set with the data shape). {names} = the figure's name as the 후보 receipts label it: the name part of
 // pick.receipt.debtUs ("차입금 비율 (차입금 ÷ 자기자본)" -> "차입금 비율"; US debt is never called 부채비율). -> the words, or null.
 const debtUsName = () => {
   const l = C.pick && C.pick.receipt ? C.pick.receipt.debtUs : null;

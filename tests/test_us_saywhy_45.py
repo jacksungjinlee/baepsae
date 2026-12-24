@@ -44,7 +44,7 @@ DEBT = "차입금 비율 자료를 받지 못해 비워 두었어요."          
 FEW_COS = "같은 업종으로 묶을 회사가 {n}곳뿐이라 업종 비교는 하지 않았어요."       # Jack, 2026-12-23 (question 5), verbatim
 FEW_DATA = "같은 업종 회사들의 자료가 모자라 업종 비교는 하지 않았어요."           # Jack, 2026-12-23 (question 5), verbatim
 read, node = T.read, T.node
-MODS = {**T.MODS, "FX": "src/v2/fixnote.jsx", "PK": "src/v2/pick.jsx"}
+MODS = {**T.MODS, "FX": "src/v2/fixnote.jsx", "PK": "src/v2/pick.jsx", "LD": "src/v2/load.js"}
 _B = {}
 
 
@@ -74,14 +74,18 @@ def cleanup():
 # ROE and a PBR; the line is made to show by blanking the figure and listing it in yNo, as the daily run would. FIN: the first financial
 # one with a debt figure. fine(k): the first k of SMALL marked with a US fine group ('game', no US listing of the fixture has it).
 SCENE = (
-    "const { FX, PK } = B;\n"
+    "const { FX, PK, LD } = B;\n"
     "const lines = (html) => text(html).split('\\n').map((x) => x.trim()).filter(Boolean);\n"
     "const US = DATA0.stocks.filter((s) => s.cls === 'us' && E.inUniverse(s) && !E.isFin(s) && s.debt != null && s.roe != null && s.pbr > 0)"
     ".map((s) => s.t).sort();\n"
     "const DEBT_A = US[0], DEBT_B = US[1];\n"
     "const FIN = DATA0.stocks.filter((s) => s.cls === 'us' && E.inUniverse(s) && E.isFin(s) && s.debt != null).map((s) => s.t).sort()[0];\n"
     "const edit = (f = () => {}) => { const d = clone(DATA0), c = clone(CORP0); f(d, (t) => d.stocks.find((x) => x.t === t)); return mk(d, c); };\n"
-    "const noDebt = (o = {}) => edit((d, by) => { for (const t of [DEBT_A, DEBT_B, FIN]) Object.assign(by(t), { debt: null, yNo: ['debt'] }, o[t] || {}); });\n"
+    # the daily run's 12-24 record (data.json usYNoDebt); the engine reads it with the data shape, as resolveLoad does for the file on screen
+    "const RULE = { v: 1, zero: 0, unknown: 0 };\n"
+    "const noDebt = (o = {}, rule = RULE) => { const L = edit((d, by) => { if (rule !== null) d.usYNoDebt = clone(rule);\n"
+    "  for (const t of [DEBT_A, DEBT_B, FIN]) Object.assign(by(t), { debt: null, yNo: ['debt'] }, o[t] || {}); });\n"
+    "  E.setDataShape(L.data); return L; };\n"
     "const fine = (k) => { const d = clone(DATA0), c = clone(CORP0);\n"
     "  for (const s of d.stocks) if (SMALL.slice(0, k).includes(s.t)) { delete s.ind; delete s.indName; s.indFine = 'game'; }\n"
     "  return mk(d, c); };\n"
@@ -403,8 +407,9 @@ def test_the_daily_run_end_to_end_marks_refreshed_entries_and_waits_for_old_ones
     F.save_us_info(old, path)
     lines = []
     monkeypatch.setattr(F, "log", lines.append)
-    us, *_ = F.fetch_us(today - dt.timedelta(days=500), today, 0.03)
+    us, *_, meta = F.fetch_us(today - dt.timedelta(days=500), today, 0.03)
     assert sorted(calls) == ["ANET", "SUPN"]                                            # no extra Yahoo calls for the old entries
+    assert meta["usYNoDebt"] == {"v": 1, "zero": 1, "unknown": 2}                      # the record, with the log line's counts
     by = {r["t"]: r for r in us}
     assert "yNo" not in by["ANET"] and by["SUPN"]["yNo"] == ["debt"]                    # marker: zero debt → not listed · 501e6 → listed
     assert "yNo" not in by["OLDZ"] and "yNo" not in by["OLDN"]                          # no marker: reason unknown → not listed
@@ -422,8 +427,9 @@ def test_the_daily_run_end_to_end_marks_refreshed_entries_and_waits_for_old_ones
     F.save_us_info(back, path)
     calls.clear()
     lines.clear()
-    us2, *_ = F.fetch_us(today - dt.timedelta(days=500), today, 0.03)
+    us2, *_, meta2 = F.fetch_us(today - dt.timedelta(days=500), today, 0.03)
     assert sorted(calls) == ["OLDN", "OLDZ"]
+    assert meta2["usYNoDebt"] == {"v": 1, "zero": 2, "unknown": 0}
     by2 = {r["t"]: r for r in us2}
     assert by2["OLDN"]["yNo"] == ["debt"] and "yNo" not in by2["OLDZ"] and "yNo" not in by2["ANET"] and by2["SUPN"]["yNo"] == ["debt"]
     assert [x for x in lines if x.startswith("· 빚이 0이라")] == [
@@ -431,3 +437,61 @@ def test_the_daily_run_end_to_end_marks_refreshed_entries_and_waits_for_old_ones
         " · 차입금 비율 — 보관본이 오래돼 아직 모름 0"]
     assert all(v.get(F.US_INFO_TD_SEEN) is True for v in F.load_us_info(path).values())
     json.dumps(us2, allow_nan=False)
+
+
+# ── #291 review: the debt line only on a file the 12-24 rule wrote (data.json usYNoDebt) ──
+# Data written by the old rule (no record) can mark a company that has no debt at all: there, no debt line anywhere, and the sheet's
+# general dash line stays as today. The 업종 lines do not depend on it.
+@node
+def test_no_debt_line_on_a_file_without_the_12_24_record():
+    got = run(f"const DEBT_LINE = {json.dumps(DEBT, ensure_ascii=False)};\n" + """
+      const one = (rule) => { const L = noDebt({}, rule), s = S(L, DEBT_A), st = L.data.stocks, co = L.coByT.get(DEBT_A) || null;
+        const rows = K.cardRanks(s, st, 'market').rows, fit = FX.usDebtFitText(s, rows, st), html = RC(L, DEBT_A);
+        return { rule: E.usDebtRule(), text: FX.usDebtNoText(s), fit, rc: [ui(html, 'receipt-debt-us-yno'), count(html, DEBT_LINE), ui(html, 'debt-us')],
+          blank: (rows.find((r) => r.id === 'stable') || {}).blank === true, dash: CO.fitDashShown(s, co, rows, fit ? new Set(['stable']) : null) }; };
+      out = { none: one(null), v0: one({ v: 0, zero: 0, unknown: 0 }), str: one({ v: '1' }), frac: one({ v: 1.5 }), arr: one([1]), nul: one({ v: null }),
+        on: one(RULE), v2: one({ v: 2 }), onlyV: one({ v: 1 }) };
+      E.setDataShape(noDebt().data); const inside = E.withDataShape({ stocks: [] }, () => E.usDebtRule()), after = E.usDebtRule();
+      E.setDataShape(null); out.shape = [inside, after, E.usDebtRule()];
+      // the 업종 lines are not tied to it: CRH-like companies (SMALL, a dropped group of 3) keep their line on a file without the record
+      E.setDataShape(DATA0); const L0 = scene(); out.few = K.valueFewWhyOf(L0.data.stocks, S(L0, SMALL[0]));""")
+    for k in ("none", "v0", "str", "frac", "arr", "nul"):
+        g = got[k]
+        assert g["rule"] is False and g["text"] is None and g["fit"] is None, (k, g)
+        assert g["rc"] == [0, 0, 0], (k, g)                                   # no line in the receipts, and no debt row (as before)
+        assert g["blank"] is True and g["dash"] is True, (k, g)               # the sheet: "–" with the general dash line, as today
+    for k in ("on", "v2", "onlyV"):
+        g = got[k]
+        assert g["rule"] is True and g["text"] == DEBT and g["fit"] == DEBT and g["rc"] == [1, 1, 0] and g["dash"] is False, (k, g)
+    assert got["shape"] == [False, True, False]                               # withDataShape puts it back; no file → off
+    assert got["few"] == {"why": "fewCos", "n": 3}
+
+
+@node
+def test_the_app_reads_the_record_of_the_file_it_loads():
+    got = run("""
+      const ok = (d) => ({ ok: true, data: d }), NOW = Date.parse('2026-12-24T09:00:00+09:00');
+      const load = (d) => LD.resolveLoad({ data: ok(d), corp: ok(clone(CORP0)), macro: ok(clone(MACRO)) }, NOW, { preview: true });
+      const on = clone(DATA0); on.usYNoDebt = clone(RULE);
+      const a = load(on).status, ra = E.usDebtRule(), b = load(clone(DATA0)).status, rb = E.usDebtRule();
+      out = { a, ra, b, rb, fixture: 'usYNoDebt' in DATA0 };""")
+    assert got == {"a": "ok", "ra": True, "b": "ok", "rb": False, "fixture": False}, got
+
+
+def test_the_daily_run_always_writes_the_record():
+    rec = F.us_debt_rec([], {})
+    assert rec == {"v": 1, "zero": 0, "unknown": 0} and all(type(v) is int for v in rec.values())      # n = 0 too
+    rows = [{"t": "A"}, {"t": "B"}, {"t": "C"}, {"t": "E", "etf": True}]
+    infos = {"A": _info(debtToEquity=..., totalDebt=0), "B": _info(debtToEquity=...), "C": _info(debtToEquity=..., totalDebt=0),
+             "E": _info(debtToEquity=..., totalDebt=0)}
+    assert F.us_debt_rec(rows, infos, {"B", "C"}) == {"v": 1, "zero": 1, "unknown": 2}
+    assert F.US_YNO_DEBT_REC == "usYNoDebt" and F.US_YNO_DEBT_V == 1
+    src = read("fetch_data.py")
+    assert src.count("debt_rec = us_debt_rec(applied, debt_infos, debt_unseen)") == 1
+    assert src.count("            US_YNO_DEBT_REC: debt_rec,") == 1                                   # fetch_us's meta, every run
+    assert src.count("**({US_YNO_DEBT_REC: umeta[US_YNO_DEBT_REC]} if US_YNO_DEBT_REC in umeta else {}),") == 1   # into data.json
+    assert src.index("    payload = {") < src.index("**({US_YNO_DEBT_REC: umeta[US_YNO_DEBT_REC]}")
+    assert "usYNoDebt" in F.UNITS and "zero" in F.UNITS["usYNoDebt"] and "unknown" in F.UNITS["usYNoDebt"]
+    assert "usYNoDebt" in F.UNITS["yNo"]
+    app = read("src/v2/engine.js")
+    assert "US_DEBT_RULE = usDebtRuleOf(data);" in app and app.count("d.usYNoDebt") == 1

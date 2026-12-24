@@ -8,7 +8,7 @@
 // Units: corp.json op / ni / rev are 억원; KR prices are 원; US prices are $ (data.json units).
 import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
   krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand,
-  divShareChanged, divNcYear, divTwoYears, isPreferred, noTradeOf, BETA_SE_MAX, isFin } from "./engine.js";
+  divShareChanged, divNcYear, divTwoYears, isPreferred, noTradeOf, BETA_SE_MAX, isFin, usDebtRule } from "./engine.js";
 import { noStmtFor, stmtNotWonFor, unitHeldFor } from "./fix.js";
 import { fcurBlankOf, pbrZeroOf, fgnBlank } from "./fcur.js";
 import { STALE_DAYS } from "../data.js";
@@ -115,7 +115,9 @@ export function usYahooNoOf(s, fields = US_YNO_SHOWN) {
 // company (engine.isFin): its 재무 안정 is 해당 없음 whatever its debt figure, so a missing one is not why nothing is shown. A figure
 // 뱁새 dropped itself (Yahoo's value at 0, 2,000 or more, or below 0: fetch_data.apply_us_info) is not in yNo, so it gets no line.
 // 종목 순위's 재무 안정 list is not one of these places: a company without the figure is left off that list, so nothing on it is blank.
-export const usDebtNoOf = (s) => !!s && !isFin(s) && usYahooNoOf(s, ["debt"]).length > 0;
+// #291 review: only on a file whose debt marks follow the 12-24 rule (data.json usYNoDebt, engine.usDebtRule): a file written before
+// it may mark a company with no debt at all (Yahoo leaves the ratio out then), so there no company gets the line.
+export const usDebtNoOf = (s) => !!s && usDebtRule() && !isFin(s) && usYahooNoOf(s, ["debt"]).length > 0;
 // The 8-card sheet: its 재무 안정 row (company.cardRanks rows) is "–" because of this. A company outside the ranked list (the market's
 // engine universe, the list cardRanks ranks in) reads "–" on every row for that other reason, so it gets no line. stocks: data.json stocks.
 export const usDebtRowsBlank = (s, rows, stocks) => usDebtNoOf(s) && Array.isArray(stocks) && marketList(stocks, s.cls).some((x) => x.t === s.t)
