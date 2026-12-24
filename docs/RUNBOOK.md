@@ -3864,7 +3864,7 @@ replays (`fake get`) cover the rest.
 **Rolling back #180**: a revert PR. The old 7-day rule returns, the gate row goes with it, and the next publish's corp.json has no
 `qPick` (no data run needed).
 
-## DART: re-reading corrected reports (정정 공시 다시 읽기, since #TBD)
+## DART: re-reading corrected reports (정정 공시 다시 읽기, since #295)
 
 **Why.** A 사업보고서, 반기 or 분기보고서 found in DART (status 000) is cached and only re-checked after 90 days
 (`DART_REVALIDATE_DAYS`). A correction ([기재정정]) filed sooner was never read: on 12-24, 6 companies showed figures from a
