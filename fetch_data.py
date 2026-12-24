@@ -15372,7 +15372,11 @@ US_INFO_KEYS = ("shortName", "longName", "quoteType", "sector", "industry", "lon
                 "dividendRate", "trailingAnnualDividendRate", "lastDividendDate", "exDividendDate",
                 "netIncomeToCommon", "country",
                 "earningsTimestampStart", "earningsTimestampEnd", "isEarningsDateEstimate",
-                "mostRecentQuarter")
+                "mostRecentQuarter", "totalDebt")
+# 2026-12-24 (#291 리뷰 S3): totalDebt (야후의 총차입금, 재무제표 통화) — 차입금 비율(debtToEquity)이 없을 때 빚이 0 이라 뺀 것인지만 봐요
+# (us_debt_zero: 그러면 yNo 에 debt 를 적지 않아요). 같은 get_info 응답에 이미 있는 칸이라 호출이 늘지 않아요. 모양 표시(US_INFO_SCHEMA)는
+# 그대로예요 (mostRecentQuarter 처럼): 보관본 항목은 3일(US_INFO_FRESH_DAYS) 안에 다시 받으며 이 칸을 담아요 — 그동안 이 칸이 없는 항목은
+# 예전처럼 (비율이 없으면 debt 를 yNo 에 적어요).
 # 2026-11-23: mostRecentQuarter (야후가 아는 가장 최근 보고 분기 끝 · 0시 UTC 초) — 달러 아닌 재무제표 회사의 회사 합계가 최근 분기 것인지만 봐요
 # (us_fcur_newest). 모양 표시는 그대로예요 (위 칸들처럼): 보관본 항목은 3일 안에 다시 받으며 이 칸을 담아요 — 그동안은 재무제표 열 날짜만 봐요.
 # v19.6b (Part B.1): earningsTimestampStart · earningsTimestampEnd · isEarningsDateEstimate — 다음 실적 발표일(data.json ed, 확정일 때만).
@@ -15835,7 +15839,9 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
     2026-11-13: 앱이 '자료상 PBR이 0에 가깝게 나와서 …' 줄을 붙여요 · fcur 회사는 통화 줄이 이미 말해서 표시하지 않아요).
     2026-12-17 (Jack 의 12-17 답, 질문 6): ROE · 영업이익률 · 차입금 비율(US_YNO_FIELDS) 중 야후가 값을 아예 보내지 않은 칸(칸이 없음 · null ·
     숫자가 아님)을 rec["yNo"] = [칸, …] (그 순서) 에 적어요. 값을 받았지만 범위 밖이라 버린 칸 · us_info_cuts 가 비운 칸(매출이 없는 영업이익률 0)
-    은 적지 않아요 — 앱의 '{names} 자료를 받지 못해 비워 두었어요.' 줄은 받지 못한 칸에만 맞아요. 부를 때마다 지난 표시를 지워요."""
+    은 적지 않아요 — 앱의 '{names} 자료를 받지 못해 비워 두었어요.' 줄은 받지 못한 칸에만 맞아요. 부를 때마다 지난 표시를 지워요.
+    2026-12-24 (#291 리뷰 S3): 차입금 비율이 없어도 야후의 총차입금(totalDebt)이 0 이면(us_debt_zero) debt 를 적지 않아요 — 빚이 없어 야후가
+    비율을 빼는 것이라 '받지 못해' 가 까닭이 아니에요 (그 칸은 예전처럼 비어 있어요)."""
     nm = info.get("shortName") or info.get("longName")
     if rec.get("t") in US_ADDED_LONG_NAME and info.get("longName"):
         nm = " ".join(str(info["longName"]).split())   # 2026-11-14: 더한 28곳은 긴 이름 (짧은 이름은 31자에서 잘려요: 'SAP  SE' · 'Anheuser-Busch Inbev SA Sponsor')
@@ -15871,8 +15877,8 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
             continue                                # 0.00 으로 반올림되는 PBR · 매출이 없는데 영업이익률 0
         v = _fin(info.get(src))
         if v is None:
-            if key in US_YNO_FIELDS:
-                yno.append(key)
+            if key in US_YNO_FIELDS and not (key == "debt" and us_debt_zero(info)):
+                yno.append(key)                     # 2026-12-24: 빚이 0 이라 뺀 차입금 비율은 적지 않아요 (us_debt_zero)
             continue
         if key in ("per", "pbr"):
             v *= k
@@ -16151,7 +16157,27 @@ def us_info_fresh_vs_copy(fresh, copy, price_now, f):
 
 # 2026-12-17 (Jack 의 12-17 답, 질문 6): 야후가 값을 보내지 않으면 data.json yNo 에 적는 칸 (apply_us_info) · 이 순서로 적어요.
 # 앱은 미국 실적 탭에 있는 ROE · 영업이익률만 말해요 (차입금 비율은 그 탭에 없어요).
+# 2026-12-24 (#291 리뷰 S3): 차입금 비율(debt)은 야후의 총차입금(totalDebt)이 0 일 때 적지 않아요 (us_debt_zero: 빚이 없어 비율을 뺀 것).
 US_YNO_FIELDS = ("roe", "opm", "debt")
+
+
+def us_debt_zero(info):
+    """2026-12-24 (#291 리뷰 S3): 야후가 차입금 비율(debtToEquity)을 보내지 않았고 총차입금(totalDebt)이 유한한 0 인지. (순수 함수)
+    야후는 빚이 0 인 회사의 비율을 빼요 (12-24 확인: ANET · GTLB · IMVT · ISRG · SLAB · SYRE · UTHR 의 totalDebt 0, 비율 없음) — 그 빈 칸은
+    '받지 못해' 가 까닭이 아니라서 yNo 에 debt 를 적지 않아요. totalDebt 가 없거나 · 0 이 아니거나 · 숫자가 아니면(NaN) False (예전 그대로)."""
+    i = info if isinstance(info, dict) else {}
+    return _fin(i.get("debtToEquity")) is None and _fin(i.get("totalDebt")) == 0
+
+
+def us_debt_zero_line(rows, infos, most=40):
+    """us_debt_zero 로 yNo 에 debt 를 적지 않은 미국 회사 주식을 세어 이름과 함께 한 줄로 (0이어도 찍어요). (순수 함수)
+    rows: 상세 정보를 붙인 종목들 (apply_us_info 가 True) · infos: 티커 → 그 종목에 붙인 info. ETF · 펀드는 세지 않아요 (yNo 를 적지 않는 종목)."""
+    names = sorted(r["t"] for r in rows
+                   if r.get("etf") is not True and not r.get("fund") and r.get("debt") is None
+                   and (infos.get(r["t"]) or {}).get("quoteType") not in ("ETF", "MUTUALFUND") and us_debt_zero(infos.get(r["t"])))
+    shown = ", ".join(names[:most]) + (f" 외 {len(names) - most}" if len(names) > most else "")
+    return (f"· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): {len(names):,}"
+            + (f" ({shown})" if names else ""))
 
 
 def us_yno_line(rows):
@@ -18999,6 +19025,9 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
             reused += 1
     save_us_info(cache)
     log(us_yno_line(out))                            # 2026-12-17 (Jack 12-17, 질문 6): 야후가 값을 보내지 않은 칸 (yNo)
+    miss_set = set(missing)
+    applied = [r for r in out if r["t"] not in miss_set]
+    log(us_debt_zero_line(applied, {r["t"]: (cache.get(r["t"]) or {}).get("info") for r in applied}))   # 2026-12-24 (#291 리뷰 S3)
     # 2026-11-23 (감사 · #176): 분할 뒤 보관본 맞춤 — 한 줄 (보통 날 '곱함 0 · 다시 물음 0') · 숫자가 배율만큼 틀릴 수 있는 길은 data.json usSrc.split 에도
     # 적어요 (관문 '미국 분할 뒤 상세 숫자' 줄이 이름을 적어요 — 리뷰 S2)
     sp_shown = set(rec_by) - set(missing)
@@ -26277,7 +26306,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "fcur": "미국 종목의 재무제표 통화 (ISO 코드, 달러가 아닐 때만 · 야후 financialCurrency). 이 종목은 per · pbr · vz 가 빈 칸이고, dy 는 "
                  "지난 12개월 배당이 없다고 야후가 분명히 말할 때만 0 이에요 (스위치 US_FCUR_TOT_ON 이 켜진 날은 fcurTot 의 칸만 회사 합계 숫자)",
          "pbrZero": "true = 미국 종목의 PBR 이 0.00 으로 반올림돼(0.005 미만) 빈 칸 (vz 도 없음 · 재무제표 통화 문제가 아니에요)",
-         "yNo": "미국 종목의 ROE · 영업이익률 · 차입금 비율 중 야후가 값을 아예 보내지 않은 칸 [roe · opm · debt, 그 순서] (2026-12-17 · 범위 밖이라 버린 값 · 매출이 없는 영업이익률 0 은 넣지 않아요 · 회사 주식만 · 앱의 미국 실적 탭이 ROE · 영업이익률에 줄을 붙여요)",
+         "yNo": "미국 종목의 ROE · 영업이익률 · 차입금 비율 중 야후가 값을 아예 보내지 않은 칸 [roe · opm · debt, 그 순서] (2026-12-17 · 범위 밖이라 버린 값 · 매출이 없는 영업이익률 0 은 넣지 않아요 · 2026-12-24: 야후의 총차입금(totalDebt)이 0 이라 비율이 없는 차입금 비율도 넣지 않아요 · 회사 주식만 · 앱의 미국 실적 탭이 ROE · 영업이익률에, 후보 근거 · 기준 카드 시트가 차입금 비율에 줄을 붙여요)",
          "usFcurTot": ("2026-11-23 · 달러 아닌 재무제표 미국 회사(fcur)의 PER · PBR · 배당수익률을 회사 합계로 계산한 기록 (Jack 2026-11-13): "
                        "v · on = 종목 칸에 실었는지 (스위치 validate_data.US_FCUR_TOT_ON · 꺼져 있으면 종목의 per · pbr · dy 는 #114 그대로 빈 칸) · "
                        "d = 미국 기준일 (usPxDate 와 같아야 해요 · 2026-11-28) · "

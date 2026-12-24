@@ -15,6 +15,10 @@ companies, not listings (two share classes of one company are one; #291 review S
 (indFine): whether the line is true there waits for Jack (#291 review S2), so those pages keep today's screen. 「같은 업종 회사들의 자료가
 모자라 업종 비교는 하지 않았어요.」 for a group of 5 or more of which fewer than 5 have a PBR.
 Fixture data only (no stock or day of real data is needed): the companies are picked by rule in test_us_small_groups.
+
+The pipeline side (#291 review S3): Yahoo leaves debtToEquity out when a company's total debt is 0, so for those the blank is not "the data did
+not arrive". fetch_data.apply_us_info does not list debt in yNo when Yahoo's totalDebt is a finite 0 (us_debt_zero); totalDebt absent, not 0
+or not a number keeps the old rule. The run logs those companies by name (us_debt_zero_line).
 """
 import json
 import os
@@ -29,6 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 import test_us_small_groups as T  # noqa: E402  (its fixture-data Node harness: page renderer, the scene picked by rule)
+import fetch_data as F  # noqa: E402
 from copytrace import chat_approved  # noqa: E402
 
 USNO = "{names} 자료를 받지 못해 비워 두었어요."                                  # Jack, 2026-12-17 (question 6), unchanged
@@ -257,3 +262,64 @@ def test_the_built_app_has_each_line_once(built):
     html = read(built)
     assert html.count(FEW_COS) == 1 and html.count(FEW_DATA) == 1 and html.count(USNO) == 1, built
     assert "receipt-debt-us-yno" in html and "co-fit-debt-yno" in html and "co-value-few-why" in html, built
+
+
+# ── #291 review S3: no debt line where Yahoo left the ratio out because the company has no debt ──
+def _info(**kw):
+    i = {"shortName": "Example Co", "returnOnEquity": 0.21, "operatingMargins": 0.15, "debtToEquity": 45.0, "revenueGrowth": 0.05,
+         "totalRevenue": 1e9, "priceToBook": 3.0, "trailingPE": 20.0, "marketCap": 1e10, "quoteType": "EQUITY"}
+    for k, v in kw.items():
+        if v is ...:
+            i.pop(k, None)
+        else:
+            i[k] = v
+    return i
+
+
+def _apply(i, **rec):
+    r = {"t": "EX", "cls": "us", "price": 10.0, "etf": False, **rec}
+    assert F.apply_us_info(r, i, 10.0, 1400.0)
+    return r
+
+
+def test_a_ratio_left_out_for_zero_debt_is_not_listed():
+    r = _apply(_info(debtToEquity=..., totalDebt=0))
+    assert "debt" not in r and "yNo" not in r                                    # no debt: the blank is not "did not arrive"
+    for td in (0.0, -0.0, "0"):
+        assert "yNo" not in _apply(_info(debtToEquity=..., totalDebt=td)), td
+    assert "yNo" not in _apply(_info(debtToEquity=None, totalDebt=0))           # null ratio, zero debt
+    r = _apply(_info(debtToEquity=..., totalDebt=0, returnOnEquity=...))
+    assert r["yNo"] == ["roe"]                                                  # only the debt field changes
+    assert F.us_debt_zero(_info(debtToEquity=..., totalDebt=0)) is True
+
+
+def test_any_other_total_debt_keeps_the_old_rule():
+    for td in (..., None, 501e6, 1.0, float("nan"), float("inf"), "n/a"):
+        r = _apply(_info(debtToEquity=..., totalDebt=td))
+        assert r["yNo"] == ["debt"] and "debt" not in r, td
+        assert F.us_debt_zero(_info(debtToEquity=..., totalDebt=td)) is False, td
+    for de in (45.0, 0.5):                                                       # a ratio sent: shown, never listed, whatever totalDebt says
+        r = _apply(_info(debtToEquity=de, totalDebt=0))
+        assert r["debt"] == round(de, 1) and "yNo" not in r
+        assert F.us_debt_zero(_info(debtToEquity=de, totalDebt=0)) is False
+    r = _apply(_info(debtToEquity=2500.0, totalDebt=0))                          # sent but out of range: dropped, never listed (as before)
+    assert "debt" not in r and "yNo" not in r
+    assert F.us_debt_zero(None) is False and F.us_debt_zero({}) is False
+
+
+def test_the_run_reads_total_debt_from_the_info_it_already_fetches_and_logs_the_names():
+    assert "totalDebt" in F.US_INFO_KEYS and F.US_INFO_SCHEMA == 3                # no new schema: no extra Yahoo calls
+    src = read("fetch_data.py")
+    a = src.index("    save_us_info(cache)\n    log(us_yno_line(out))")
+    b = src.index("    log(us_debt_zero_line(applied, ")
+    assert a < b and src.count("log(us_debt_zero_line(") == 1
+    rows = [{"t": "B"}, {"t": "A"}, {"t": "C"}, {"t": "E", "etf": True}, {"t": "F", "fund": True}, {"t": "G"}, {"t": "H", "debt": 10.0}]
+    infos = {"A": _info(debtToEquity=..., totalDebt=0), "B": _info(debtToEquity=..., totalDebt=0.0), "C": _info(debtToEquity=..., totalDebt=5e8),
+             "E": _info(debtToEquity=..., totalDebt=0), "F": _info(debtToEquity=..., totalDebt=0),
+             "G": _info(debtToEquity=..., totalDebt=0, quoteType="ETF"), "H": _info(totalDebt=0)}
+    line = F.us_debt_zero_line(rows, infos)
+    assert line == "· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 2 (A, B)", line
+    assert F.us_debt_zero_line([], {}).endswith(": 0")
+    many = F.us_debt_zero_line([{"t": f"T{i:02d}"} for i in range(45)], {f"T{i:02d}": _info(debtToEquity=..., totalDebt=0) for i in range(45)})
+    assert many.endswith(" 외 5)") and ": 45 (T00, " in many
+    assert "totalDebt" in F.UNITS["yNo"] and "야후가 값을 아예 보내지 않은 칸" in F.UNITS["yNo"]
