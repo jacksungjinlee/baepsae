@@ -18,8 +18,11 @@ Fixture data only (no stock or day of real data is needed): the companies are pi
 
 The pipeline side (#291 review S3): Yahoo leaves debtToEquity out when a company's total debt is 0, so for those the blank is not "the data did
 not arrive". fetch_data.apply_us_info does not list debt in yNo when Yahoo's totalDebt is a finite 0 (us_debt_zero); totalDebt absent, not 0
-or not a number keeps the old rule. The run logs those companies by name (us_debt_zero_line).
+or not a number keeps the old rule. The run logs those companies by name (us_debt_zero_line). The cache keeps no None fields, so an entry
+fetched before totalDebt was asked for looks like "Yahoo sent none": each refreshed entry now carries a marker outside "info"
+(US_INFO_TD_SEEN), and without it the daily run does not list debt (the reason is unknown; td_seen=False) and logs how many wait for it.
 """
+import datetime as dt
 import json
 import os
 import shutil
@@ -318,8 +321,113 @@ def test_the_run_reads_total_debt_from_the_info_it_already_fetches_and_logs_the_
              "E": _info(debtToEquity=..., totalDebt=0), "F": _info(debtToEquity=..., totalDebt=0),
              "G": _info(debtToEquity=..., totalDebt=0, quoteType="ETF"), "H": _info(totalDebt=0)}
     line = F.us_debt_zero_line(rows, infos)
-    assert line == "· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 2 (A, B)", line
-    assert F.us_debt_zero_line([], {}).endswith(": 0")
+    assert line == ("· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 2 (A, B)"
+                    " · 차입금 비율 — 보관본이 오래돼 아직 모름 0"), line
+    assert F.us_debt_zero_line([], {}).endswith(": 0 · 차입금 비율 — 보관본이 오래돼 아직 모름 0")
     many = F.us_debt_zero_line([{"t": f"T{i:02d}"} for i in range(45)], {f"T{i:02d}": _info(debtToEquity=..., totalDebt=0) for i in range(45)})
-    assert many.endswith(" 외 5)") and ": 45 (T00, " in many
+    assert many.endswith(" 외 5) · 차입금 비율 — 보관본이 오래돼 아직 모름 0") and ": 45 (T00, " in many
     assert "totalDebt" in F.UNITS["yNo"] and "야후가 값을 아예 보내지 않은 칸" in F.UNITS["yNo"]
+
+
+# ── #291 review S3, round 2: a cached entry fetched before totalDebt was asked for carries no marker → the reason is unknown ──
+def _apply_seen(i, seen):
+    r = {"t": "EX", "cls": "us", "price": 10.0, "etf": False}
+    assert F.apply_us_info(r, i, 10.0, 1400.0, td_seen=seen)
+    return r
+
+
+def test_the_marker_decides_whether_a_missing_ratio_is_listed():
+    assert F.US_INFO_TD_SEEN == "tdSeen"
+    for td, listed in ((0, False), (None, True), (..., True), (float("nan"), True), (501e6, True)):
+        i = _info(debtToEquity=..., totalDebt=td)
+        assert (_apply_seen(dict(i), True).get("yNo") == ["debt"]) is listed, td        # marker: zero debt → not listed · anything else → listed
+        r = _apply_seen(dict(i), False)
+        assert "yNo" not in r and "debt" not in r, td                                   # no marker: reason unknown → never listed
+    r = _apply_seen(_info(debtToEquity=..., totalDebt=..., returnOnEquity=...), False)
+    assert r["yNo"] == ["roe"]                                                          # only the debt field waits for the marker
+    assert _apply_seen(_info(debtToEquity=45.0), False)["debt"] == 45.0                 # a ratio sent is shown either way
+    assert _apply(_info(debtToEquity=..., totalDebt=...))["yNo"] == ["debt"]            # default (a caller's own info as fetched): the old rule
+
+
+def test_the_daily_run_marks_each_refreshed_entry_and_passes_the_marker():
+    src = read("fetch_data.py")
+    a = src.index('        entry = {"at": tday, "px": anchor, "pd": us_px_date.isoformat(), "k": US_INFO_SCHEMA, "info": merged}\n'
+                  '        entry[US_INFO_TD_SEEN] = True')
+    b = src.index("        cache[rec[\"t\"]] = entry\n        return True")
+    assert a < b and src.count("entry[US_INFO_TD_SEEN] = True") == 1
+    assert src.count("split=sk, td_seen=bool(cache[rec[\"t\"]].get(US_INFO_TD_SEEN))):") == 1
+    assert src.count("{r[\"t\"] for r in applied if not (cache.get(r[\"t\"]) or {}).get(US_INFO_TD_SEEN)}") == 1
+    assert "td_seen" in F.apply_us_info.__doc__ and "US_INFO_TD_SEEN" in F.apply_us_info.__doc__
+
+
+def test_the_marker_stays_outside_info_and_survives_merge_save_and_load(tmp_path):
+    prev = {"at": "2026-12-23", "px": 10.0, "pd": "2026-12-23", "k": F.US_INFO_SCHEMA, F.US_INFO_TD_SEEN: True,
+            "info": _info(debtToEquity=..., totalDebt=0)}
+    merged, kept, age = F.us_info_merge(_info(debtToEquity=..., totalDebt=0), prev, dt.date(2026, 12, 24))
+    assert F.US_INFO_TD_SEEN not in merged and kept == [] and age == 1                  # merge reads info only; the marker never enters info
+    assert F.us_info_due(prev, dt.date(2026, 12, 24)) is False                           # the marker does not change when an entry is refetched
+    assert F.us_info_due({k: v for k, v in prev.items() if k != F.US_INFO_TD_SEEN}, dt.date(2026, 12, 24)) is False
+    path = str(tmp_path / "us-info.json.gz")
+    F.save_us_info({"ANET": prev, "OLD": {k: v for k, v in prev.items() if k != F.US_INFO_TD_SEEN}}, path)
+    back = F.load_us_info(path)
+    assert back["ANET"][F.US_INFO_TD_SEEN] is True and F.US_INFO_TD_SEEN not in back["ANET"]["info"]
+    assert F.US_INFO_TD_SEEN not in back["OLD"]
+    assert back["ANET"]["info"]["totalDebt"] == 0 and "debtToEquity" not in back["ANET"]["info"]
+
+
+def test_the_log_counts_entries_whose_reason_is_not_known_yet():
+    rows = [{"t": "A"}, {"t": "B"}, {"t": "C"}, {"t": "D"}, {"t": "E", "etf": True}, {"t": "F", "debt": 10.0}, {"t": "G"}]
+    infos = {"A": _info(debtToEquity=..., totalDebt=0), "B": _info(debtToEquity=...), "C": _info(debtToEquity=None),
+             "D": _info(debtToEquity=..., totalDebt=0), "E": _info(debtToEquity=...), "F": _info(), "G": _info(debtToEquity=45.0)}
+    line = F.us_debt_zero_line(rows, infos, {"B", "C", "D", "E", "F", "G"})
+    assert line == ("· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 1 (A)"
+                    " · 차입금 비율 — 보관본이 오래돼 아직 모름 3"), line                  # B, C, D: no marker, ratio blank (E is an ETF · F, G have a ratio)
+
+
+def test_the_daily_run_end_to_end_marks_refreshed_entries_and_waits_for_old_ones(tmp_path, monkeypatch):
+    import test_us_fcur as FC                                                           # its fake Yahoo (no network) and info set
+    today = dt.date(2026, 11, 12)
+    syms = ["ANET", "SUPN", "OLDZ", "OLDN"]
+    infos = {t: {k: v for k, v in FC.info("USD", shortName=f"{t} Inc.").items() if k != "debtToEquity"} for t in syms}
+    infos["ANET"]["totalDebt"], infos["SUPN"]["totalDebt"], infos["OLDZ"]["totalDebt"] = 0, 501e6, 0   # OLDN: Yahoo sends no totalDebt
+    calls = []
+    monkeypatch.setitem(sys.modules, "yfinance", FC._fake_yf(syms, infos, calls, today - dt.timedelta(days=500), today))
+    monkeypatch.setattr(F, "us_tickers", lambda names: list(syms))
+    monkeypatch.setattr(F, "us_last_complete_day", lambda now=None: today - dt.timedelta(days=1))
+    monkeypatch.setattr(F.time, "sleep", lambda s: None)
+    path = str(tmp_path / "us-info.json.gz")
+    monkeypatch.setattr(F, "US_INFO_PATH", path)
+    # yesterday's entries for OLDZ · OLDN, fetched before totalDebt was asked for (no totalDebt in info, no marker): not due today
+    old = {t: {"at": "2026-11-11", "px": 100.0, "k": F.US_INFO_SCHEMA, "info": {k: v for k, v in infos[t].items() if k != "totalDebt"}}
+           for t in ("OLDZ", "OLDN")}
+    F.save_us_info(old, path)
+    lines = []
+    monkeypatch.setattr(F, "log", lines.append)
+    us, *_ = F.fetch_us(today - dt.timedelta(days=500), today, 0.03)
+    assert sorted(calls) == ["ANET", "SUPN"]                                            # no extra Yahoo calls for the old entries
+    by = {r["t"]: r for r in us}
+    assert "yNo" not in by["ANET"] and by["SUPN"]["yNo"] == ["debt"]                    # marker: zero debt → not listed · 501e6 → listed
+    assert "yNo" not in by["OLDZ"] and "yNo" not in by["OLDN"]                          # no marker: reason unknown → not listed
+    assert not any("debt" in r for r in us)
+    zl = [x for x in lines if x.startswith("· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목")]
+    assert zl == ["· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 1 (ANET)"
+                  " · 차입금 비율 — 보관본이 오래돼 아직 모름 2"], zl
+    back = F.load_us_info(path)
+    assert back["ANET"][F.US_INFO_TD_SEEN] is True and back["SUPN"][F.US_INFO_TD_SEEN] is True
+    assert F.US_INFO_TD_SEEN not in back["OLDZ"] and F.US_INFO_TD_SEEN not in back["OLDN"]
+    assert back["ANET"]["info"]["totalDebt"] == 0 and F.US_INFO_TD_SEEN not in back["ANET"]["info"]
+    # the old entries come due (3 days) → refetched in the normal way → marked; OLDN (Yahoo sends no totalDebt) is now listed
+    for t in ("OLDZ", "OLDN"):
+        back[t]["at"] = "2026-11-09"
+    F.save_us_info(back, path)
+    calls.clear()
+    lines.clear()
+    us2, *_ = F.fetch_us(today - dt.timedelta(days=500), today, 0.03)
+    assert sorted(calls) == ["OLDN", "OLDZ"]
+    by2 = {r["t"]: r for r in us2}
+    assert by2["OLDN"]["yNo"] == ["debt"] and "yNo" not in by2["OLDZ"] and "yNo" not in by2["ANET"] and by2["SUPN"]["yNo"] == ["debt"]
+    assert [x for x in lines if x.startswith("· 빚이 0이라")] == [
+        "· 빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): 2 (ANET, OLDZ)"
+        " · 차입금 비율 — 보관본이 오래돼 아직 모름 0"]
+    assert all(v.get(F.US_INFO_TD_SEEN) is True for v in F.load_us_info(path).values())
+    json.dumps(us2, allow_nan=False)
