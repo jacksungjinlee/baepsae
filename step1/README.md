@@ -251,7 +251,7 @@ is done by 23:30. It commits and pushes its CSVs every 500 calls and when it sto
    `step1/irds.csv` (every item DART returns, raw, and a row for each 013).
 2. **Parser check** (40 calls): the XBRL of the *latest* version of 40 reports (a fixed random sample, 2–3 per fiscal
    year and CFS / OFS) is read with `xbrl1.py` and the pull's own reader, and compared with the cached
-   `fnlttSinglAcntAll` answer of the same report → `step1/xbrl_validation.csv`. Job 1 runs only if more than half of
+   `fnlttSinglAcntAll` answer of the same report → `step1/xbrl_validation.csv`. Job 1 runs only if at least 90% of
    them (and at least 20 compared) match on every key value (`ni`, `nio`, `nci_pl`, `eqo`, `eq`, `nci_bs`, `eps`, all
    three columns); otherwise the log says so and job 1 waits.
 3. **Job 1, statements as known on each start date** (`fnlttXbrl.xml`): for every report the study can use at a start

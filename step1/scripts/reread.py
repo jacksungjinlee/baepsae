@@ -6,7 +6,7 @@ Phases, in this order, each resumable from the cache (a re-run makes no call for
   V   parser check: fnlttXbrl.xml of the LATEST version of VALIDATE_N reports (a fixed random sample over fiscal years
       and CFS / OFS), read with xbrl1 + the pull's own reader (s1lib.read_fin), compared with the cached
       fnlttSinglAcntAll answer of the same report -> step1/xbrl_validation.csv. Job 1 runs only if at least
-      VALIDATE_MIN of the compared reports match on every key value (ni, nio, nci_pl, eqo, eq, nci_bs, eps, all three
+      VALIDATE_MIN (90%) of the compared reports match on every key value (ni, nio, nci_pl, eqo, eq, nci_bs, eps, all three
       columns) and at least VALIDATE_MIN_N reports could be compared. Otherwise Job 1 is not run and the log says so.
   J2  증자(감자) 현황 (irdsSttus.json), one call per company and report year in step1/irds_targets.csv (written by
       gate1.py from the share-count gate, before the window) -> step1/irds.csv, every item DART returns, raw.
@@ -39,7 +39,7 @@ XEXT = os.path.join(dart1.CACHE, "xbrl_ext")
 GLOBAL_HINTS = os.path.join(dart1.CACHE, "xbrl_hints_global.json")
 COMMIT_EVERY = int(os.environ.get("BR02S1_COMMIT_EVERY", "500"))
 VALIDATE_N = int(os.environ.get("BR02_VALIDATE_N", "40"))
-VALIDATE_MIN = 0.50      # "most" (the brief): more than half of the compared reports match on every key value
+VALIDATE_MIN = 0.90      # 2026-12-29 (lead): at least 90% of the compared reports match on every key value (was > 50%)
 CLOSE_AT = dt.time(23, 27)  # no new call after this (one zip can take a minute; the run must be done by 23:30 KST)
 NO_XBRL = ("013", "014")    # no data / no file for this version
 VALIDATE_MIN_N = int(os.environ.get("BR02_VALIDATE_MIN_N", "20"))
@@ -368,7 +368,7 @@ def phase_validate(P, I, estimate=False):
     kc = sum(r["cache_key_match"] for r in comp)
     m = sum(r["report_more_match"] for r in comp)
     rate = k / len(comp) if comp else 0.0
-    ok = len(comp) >= VALIDATE_MIN_N and rate > VALIDATE_MIN
+    ok = len(comp) >= VALIDATE_MIN_N and rate >= VALIDATE_MIN
     log(f"parser check: {len(comp)} of {len(rows)} reports compared · key values match {k} ({rate:.0%}) · with the "
         f"cache-wide statement map only {kc} · cash-flow lines match {m} · fin.csv = cached reply in "
         f"{sum(r['fin_csv_same'] for r in comp)} · {'PASSED' if ok else 'FAILED: job 1 is not run'}")
