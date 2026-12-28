@@ -234,3 +234,74 @@ CSVs every 500 calls and when it stops. `python3 step1/scripts/status.py` prints
 `python3 step1/scripts/test_pull_offline.py <cache dir>` reruns the offline checks.
 
 ---
+
+## 2026-12-29: the last two DART steps (spec 2026-12-23, items 3 and 4)
+
+Built before the window, offline. No DART call was made before 15:30 KST; the run waits for the window. Nothing in
+`spec.md` was changed. No measure is computed and no price is read here: the outputs are inputs for the compute step,
+which has its own look-ahead check.
+
+**Entry point:** `step1/scripts/reread.py`, on pull.py's own client (`dart1.Dart`: the 15:30–23:30 KST window checked
+before every call, the 8,000-a-day cap shared with every step of test 02, every try counted in `calls.log` and
+`step0/calls.csv`, the first over-limit or key reply stops the day), pull.py's retry rule (15 failed calls in a row
+stop the run) and the same lock file, so it can never run beside the pull. It makes no new call after 23:27 KST, so it
+is done by 23:30. It commits and pushes its CSVs every 500 calls and when it stops. Phases, in this order:
+
+1. **Job 2, 증자(감자) 현황** (`irdsSttus.json`): one call per company and report year in `step1/irds_targets.csv` →
+   `step1/irds.csv` (every item DART returns, raw, and a row for each 013).
+2. **Parser check** (40 calls): the XBRL of the *latest* version of 40 reports (a fixed random sample, 2–3 per fiscal
+   year and CFS / OFS) is read with `xbrl1.py` and the pull's own reader, and compared with the cached
+   `fnlttSinglAcntAll` answer of the same report → `step1/xbrl_validation.csv`. Job 1 runs only if more than half of
+   them (and at least 20 compared) match on every key value (`ni`, `nio`, `nci_pl`, `eqo`, `eq`, `nci_bs`, `eps`, all
+   three columns); otherwise the log says so and job 1 waits.
+3. **Job 1, statements as known on each start date** (`fnlttXbrl.xml`): for every report the study can use at a start
+   date (first version received before the date, fiscal year up to the latest report L(D)) whose version served by
+   `fnlttSinglAcntAll` was received on or after the date, the last version in `reports.csv` received before the date is
+   read. If DART has no XBRL for that version (013 / 014, possible for a 첨부정정), the version before it is read and the
+   status says so. → `step1/fin_asof.csv` (fin.csv's value columns plus `rev`, one row per company · report · version ·
+   fs · column, both CFS and OFS where the zip has them, with the version's rcept_no and rcept_dt, the version actually
+   read, and a status) and `step1/fin_asof_changes.csv` (per start date: reports used, re-read, read, and how many
+   company-reports and company-dates changed by more than 1% from the latest version).
+
+**Parser check offline (no call), on the probe's cached zips:** both latest-version zips reproduce the cached
+`fnlttSinglAcntAll` values exactly, all key values in all three columns, and every non-SCE row (95 / 95 and 110 / 110).
+2 of 2. The FY2016 original of 00100717 differs from its correction in the current year (`nio` −362억 vs −1,414억,
+`eqo` 1,092억 vs 93억), as the probe found. Only two latest-version zips were cached, hence the 40-report check first.
+
+**Calls needed** (`reread.py --estimate`, from the cache alone): parser check 40 · job 2 162 · job 1 2,424 (2,425
+versions, one already cached) · up to 35 more if a 첨부정정 has no XBRL · **2,626 in all (2,661 at most)**, against 0
+counted so far today. Per start date, company-report-dates to re-read: 403 · 345 · 297 · 522 · 618 · 709 · 460
+(2017 to 2023). In the probe each zip took 8–12 seconds, so job 1 needs about 6–7 hours of the 8-hour window. If it
+is not done by 23:27, the same command the next day continues from the cache.
+
+**Job 2's targets** (`step1/scripts/gate1.py`, no call): the 12-20 share-count gate on all 2,377 companies, with the
+12-23 changes: 주식배당 as a basis event (item 1), the 자본변동표 line counted only when it points the same way (item 5),
+DART counts ×1,000 or ×1,000,000 too big rescaled when within 5% of 자본금 ÷ 액면가, else that year has no share count
+(item 6), and own-share trades as a match plus the event table refreshed from today's data branch (item 7: 214 rows from
+data commit `18007ffd173a`, read-only, copied outside the branch). 13,989 year-end pairs, 1,201 beyond +30% / −20% after
+the basis events. Targets inside some start date's window: 50 still unmatched (less 2 DART count errors, which a share
+table cannot fix) and 112 explained only as a 무상증자 / 주식배당 without a ratio, in 148 companies → 162 calls, one per
+company and report year (the later year-end of the pair). Count-error check: 20 company-years found ×1,000 or
+×1,000,000 off their neighbours, 14 rescaled, 6 more than 5% from 자본금 ÷ 액면가.
+
+**Choices made here** (for the look-ahead check to confirm or change):
+- "Used at D" is every report of the company with its first version received before D and its period up to L(D); the
+  version known at D is the last one in the report list received before D (the list's receipt date, not the rcept_no
+  prefix, which differs in 129 reports).
+- To place each XBRL element on its statement and name it, the cached `fnlttSinglAcntAll` answer of the same report is
+  used (its structure only: no value is read from it). The same read with a map built from all cached answers is kept
+  as `same_with_cache_wide_map`, so the effect of this choice can be seen.
+- "Changed by more than 1%": any of the seven key values in any column; also `nio` or `eqo` of the current year alone.
+- `irdsSttus.json` serves the report's latest version, like the other endpoints. It is read for the gate's share basis
+  only.
+- Client changes (stricter only): a file endpoint's XML error reply (`<status>020</status>`) now triggers the same stop
+  rule as a JSON one, and a broken zip is no longer cached.
+
+**Files:** `step1/scripts/reread.py`, `xbrl1.py` (XBRL reader), `gate1.py` (share-count gate and targets),
+`test_reread_offline.py` (37 offline checks: parser on the cached zips, counting, window, 23:27 stop, cap, XML and JSON
+020, 15 failures, broken zip, 013 fallback, resume, `--estimate`, `--reextract`, no key anywhere). Zips are cached in
+`scratchpad/br02cache/raw`, per-version reads in `scratchpad/br02cache/xbrl_ext`.
+
+**How to resume:** from the worktree, `setsid nohup python3 -u step1/scripts/reread.py --wait >>
+<scratchpad>/br02cache/reread_<date>.log 2>&1 < /dev/null &`. Anything already answered costs no call. `--estimate`
+prints what is left; `--reextract` reads the cached zips again with no call (after a parser fix).

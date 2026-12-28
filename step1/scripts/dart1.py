@@ -12,7 +12,7 @@ The key is read from the environment and never printed, logged or written. Cache
 and the other parameters only; every log line also goes through clean(), which strips any crtfc_key value and the key
 itself. Request exceptions are logged by type only (their text can hold the full URL with the key).
 """
-import os, json, time, hashlib, csv, re, zipfile, datetime as dt
+import os, io, json, time, hashlib, csv, re, zipfile, datetime as dt
 from zoneinfo import ZoneInfo
 
 KST = ZoneInfo("Asia/Seoul")
@@ -52,6 +52,20 @@ def clean(s, key=None):
     if k and len(k) >= 8:
         s = s.replace(k, "***")
     return s
+
+
+def xml_status(body):
+    """A non-zip reply of a file endpoint (fnlttXbrl.xml, document.xml): DART writes the status in XML,
+    <result><status>013</status><message>…</message></result>. -> {"status", "message"} or None."""
+    try:
+        t = body.decode("utf-8", "replace")
+    except Exception:
+        return None
+    m = re.search(r"<status>\s*([^<\s]+)\s*</status>", t)
+    if not m:
+        return None
+    g = re.search(r"<message>\s*([^<]*?)\s*</message>", t)
+    return {"status": m.group(1), "message": g.group(1) if g else ""}
 
 
 def cache_name(ep, params):
@@ -224,22 +238,26 @@ class Dart:
         try:
             code, body = self._http(ep, params, timeout)
             if body[:2] == b"PK":
+                z = zipfile.ZipFile(io.BytesIO(body))      # a broken zip raises here and is not cached
+                files = {n: z.read(n) for n in z.namelist()}
                 status = "000-zip"
                 tmp = os.path.join(RAW, name + ".zip.tmp")
                 open(tmp, "wb").write(body)
                 os.replace(tmp, os.path.join(RAW, name + ".zip"))
-                z = zipfile.ZipFile(os.path.join(RAW, name + ".zip"))
-                files = {n: z.read(n) for n in z.namelist()}
             elif code == 429:
                 status = "HTTP429"
             else:
                 try:
                     j = json.loads(body.decode("utf-8"))
                     status, msg = str(j.get("status")), j.get("message", "")
-                    if status == "013":
-                        json.dump({"q": desc, "reply": j}, open(os.path.join(RAW, name + ".json"), "w"), ensure_ascii=False)
                 except Exception:
-                    status = f"HTTP{code}-other"
+                    j = xml_status(body)            # the file endpoints answer errors in XML: <status>020</status>
+                    if j is None:
+                        status = f"HTTP{code}-other"
+                    else:
+                        status, msg = j["status"], j.get("message", "")
+                if j is not None and status == "013":
+                    json.dump({"q": desc, "reply": j}, open(os.path.join(RAW, name + ".json"), "w"), ensure_ascii=False)
         except Exception as e:
             status = "EXC-" + type(e).__name__
         self._record(day, status, desc, msg)
