@@ -122,10 +122,13 @@ def test_the_tag_and_its_cap():
     assert len(tags) == 8 and F.NIO_LATEST_TAG == "nio4"
     assert F.NIO_LATEST_TAG in F.REDO_LABEL and F.NIO_LATEST_TAG not in F.RP_MARK_TAGS     # 표시는 nioEv 칸 (nio1 · nio3 처럼)
     assert F.REDO_LABEL[F.NIO_LATEST_TAG] == "지배주주 순이익 최근 사업보고서"
-    # 다른 다시 읽기는 늘 실행당 한도의 절반 넘게 남아요 · 약 1,200곳이 약 세 번의 실행
-    assert F.NIO_LATEST_PER_RUN == 400 and F.NIO_LATEST_PER_RUN * 2 <= F.DART_REDO_PER_RUN == 800
-    assert F.nio_latest_runs_left(1200) == 3
-    assert [F.nio_latest_runs_left(n) for n in (0, -3, 1, 400, 401, 1150)] == [0, 0, 1, 1, 2, 3]
+    # 다른 다시 읽기는 늘 실행당 한도의 절반 넘게 남아요 · 약 1,200곳이 약 네 번의 실행 (리뷰 2026-12-29: 400 → 300 · 25 아래 여유)
+    assert F.NIO_LATEST_PER_RUN == 300 and F.NIO_LATEST_PER_RUN * 2 <= F.DART_REDO_PER_RUN == 800
+    assert F.nio_latest_runs_left(1200) == 4
+    assert [F.nio_latest_runs_left(n) for n in (0, -3, 1, 300, 301, 1150)] == [0, 0, 1, 1, 2, 4]
+    # 바뀐 값 줄: 예 10개 · 50곳을 넘으면 크게
+    assert (F.NIO_LATEST_DIFF_SHOW, F.NIO_LATEST_DIFF_LOUD) == (10, 50)
+    assert {"ni", "nio3", "eq", "eqo", "li", "bor", "rev", "op", "nio"} <= set(F.NIO_LATEST_DIFF_FIN) and "debt" in F.NIO_LATEST_DIFF_TOP
     # 안전 규칙은 그대로예요 (#262 의 한도 · 2% 기준 · 더 넓은 검사의 한도)
     assert F.NIO_CHK_MAX == 25 and F.NIO_CHK_NCI_MAX == 0.02 and F.NIO_WIDE_MAX == 25
 
@@ -256,7 +259,8 @@ def test_a_picked_statement_gets_the_evidence_and_the_mark(tmp_path, monkeypatch
 
 
 def test_the_mark_stays_when_the_statement_is_read_again_later(tmp_path, monkeypatch):
-    # 90일 재확인 · 정정 공시 다시 읽기로 같은 항목을 다시 읽어도 표시가 이어져요 (화면의 줄이 날마다 바뀌지 않게)
+    # 90일 재확인 · 정정 공시 다시 읽기로 같은 항목을 다시 읽어도 표시가 이어져요 (그 읽기로 화면의 줄이 바뀌지 않게 · 리뷰 2026-12-29 S4: 캐시를
+    # 잃거나 새 해의 사업보고서가 오면 표시가 없어요 — RUNBOOK)
     d = parsed("009150")
     d["_fin"][F.NIO_EV_KEY][F.NIO_LATEST_MARK] = F.NIO_LATEST_TAG
     ents = {"C1|2025|11011|CFS": entry(d, at="2026-08-01"), "C2|2025|11011|CFS": entry(parsed("021240"), at="2026-08-01")}
@@ -348,12 +352,14 @@ def test_runs_take_the_largest_companies_first_and_spread_the_backlog(tmp_path, 
     assert c.redo_tags[F.NIO_LATEST_TAG] == 5 and c.redone_tags[F.NIO_LATEST_TAG] == 5
     assert c.nio_latest_rec == {"v": 1, "n": 5, "left": 9, "pick": 5, "tried": 5, "read": 5, "hold": False}
     out = capsys.readouterr().out
-    start, end = nio4_lines(out)
+    start, end, diff = nio4_lines(out)
     assert start.startswith("· DART 지배주주 순이익 최근 사업보고서 다시 읽기 대상 (2026-12-29 · Jack 12-19 질문 15 · ")
     assert "14곳 · 이번 실행 5곳 (실행당 최대 5 · 시가총액 큰 순 · 다른 다시 읽기와 합쳐 최대 800건)" in start
     assert end == ("· DART 지배주주 순이익 최근 사업보고서 다시 읽기 5건 시도 (실행당 최대 5): 고른 5곳 · 새로 읽음 5 · 찾은 보고서가 없다는 답이라 "
                    "예전 값을 둔 0 · 연결 문제·해석 오류 0 · 재확인 · 정정 공시 다시 읽기로 함께 읽음 0 · 남은 9곳 (며칠 뒤 다시 해 볼 0 포함) · "
-                   "남은 실행 약 2번 · 이미 받은 곳 5")
+                   "남은 실행 약 2번 (지금 받을 수 있는 9곳 · 며칠 뒤 다시 해 볼 곳은 빼고) · 이미 받은 곳 5")
+    # 바뀐 값 줄 (고른 곳이 있는 실행마다 한 줄): 픽스처의 예전 항목은 같은 줄을 증거(nioEv)만 빼고 저장한 것이라 바뀐 값이 없어요
+    assert diff.startswith("· DART 지배주주 순이익 최근 사업보고서 다시 읽기 뒤 값이 바뀐 사업보고서: 고른 5곳 중 0곳 (바뀐 칸 0개 · ")
     assert " · 지배주주 순이익 최근 사업보고서 다시 읽기 5건 시도 (실행당 최대 800): 새로 읽음 5" in out   # DART 요약 줄
     for i in (9, 10, 11, 12, 13):
         assert F.NIO_EV_KEY in fin[f"{i:06d}"] and fin[f"{i:06d}"][F.NIO_EV_KEY][F.NIO_LATEST_MARK] == "nio4"
@@ -400,7 +406,7 @@ def test_the_shared_budget_still_caps_the_run_and_says_so(tmp_path, monkeypatch,
     c, kr, fin = run_day(monkeypatch, tmp_path, TODAY, prev_rec(), calls)
     assert len(c.nio_latest_ev) == N and c.redo_tags[F.NIO_LATEST_TAG] == 3 and c.redo_left == 0
     assert c.nio_latest_rec["tried"] == 3 and c.nio_latest_rec["left"] == N - 3
-    start, end = nio4_lines(capsys.readouterr().out)
+    start, end, _ = nio4_lines(capsys.readouterr().out)
     assert end.startswith("  !! ") and f"고르고도 시도하지 못한 {N - 3} (다시 읽기 한도 3에 닿았거나 DART 가 멈췄어요)" in end
 
 
@@ -427,6 +433,192 @@ def test_other_rereads_keep_their_share_of_the_budget(tmp_path, monkeypatch):
     assert c.redo_tags[F.CAP_REDO_TAG] == 6 and c.redo_tags[F.NIO_LATEST_TAG] == 2 and c.redo_left == 0
     assert c.nio_latest_ev == frozenset((f"C{i}", YEAR) for i in (10, 11, 12, 13))
     assert c.nio_latest_rec["read"] == 2 and c.nio_latest_rec["left"] == N - 6 - 2
+
+
+def seed(tmp_path, ents):
+    path = tmp_path / "c.json.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        json.dump({"v": F.DART_CACHE_VERSION, "meta": {}, "entries": ents}, fh)
+    return path
+
+
+def test_the_end_line_tells_each_reason_apart(tmp_path, monkeypatch, capsys):
+    # 리뷰 2026-12-29 N1: 고른 곳마다 읽은 길로 까닭을 나눠요 — 이 다시 읽기 · 90일 재확인으로 읽음 (실패) · 이번 실행에 올해 사업보고서가 새로 옴 ·
+    # 시도하지 못함 (한도 · DART 가 멈춤)
+    monkeypatch.setattr(F, "DART_REDO_PER_RUN", 1)
+    n = 5
+    monkeypatch.setattr(F, "dart_corp_map", lambda client: {f"{i:06d}": f"C{i}" for i in range(n)})
+    ents = {f"C4|{YEAR}|11011|CFS": entry(old_d("009150"), at="2026-08-01"),      # 90일 재확인이 먼저 읽어요 (읽음)
+            f"C3|{YEAR}|11011|CFS": entry(old_d("021240"), at="2026-08-01"),      # 90일 재확인이 먼저 읽지만 연결 문제 (실패)
+            f"C2|{YEAR - 1}|11011|CFS": entry(old_d("012330")),                   # 올해 것이 없어 지난해 것을 골랐는데 이번 실행에 올해 것이 와요
+            f"C1|{YEAR}|11011|CFS": entry(old_d("017000")),                       # 둘 중 하나는 이 다시 읽기 · 하나는 한도(1)에 닿아요
+            f"C0|{YEAR}|11011|CFS": entry(old_d("277810"))}
+    sample = {"C4": "009150", "C3": "021240", "C2": "012330", "C1": "017000", "C0": "277810"}
+    calls = []
+
+    def get(self, endpoint, params, timeout=25):
+        corp, r, fs, y = params.get("corp_code") or "", params.get("reprt_code"), params.get("fs_div"), params.get("bsns_year")
+        calls.append((corp, y, r, fs))
+        ok = endpoint.startswith("fnlttSinglAcntAll") and r == "11011" and fs == "CFS" and y == str(YEAR)
+        if ok and corp == "C3":
+            return None
+        st = "000" if ok else "013"
+        with self.lock:
+            self.status[st] += 1
+        return {"status": st, "list": copy.deepcopy(ST[sample[corp]]["rows"]) if ok else []}
+    monkeypatch.setattr(F.DartClient, "get", get)
+    c = F.DartClient("k", today=TODAY, path=str(seed(tmp_path, ents)))
+    c.nio_prev = prev_rec()
+    F.enrich_with_dart(stocks_of(n), c, {}, nio_hand=[])
+    assert c.nio_latest_ev == frozenset({("C4", YEAR), ("C3", YEAR), ("C2", YEAR - 1), ("C1", YEAR), ("C0", YEAR)})
+    assert (c.redo_tags[F.NIO_LATEST_TAG], c.redone_tags[F.NIO_LATEST_TAG], c.revalidated) == (1, 1, 2)
+    assert ("C2", str(YEAR - 1), "11011", "CFS") not in calls                       # 고른 지난해 것은 읽지 않았어요 (올해 것을 써요)
+    assert not F.nio_latest_marked(c.entries[f"C2|{YEAR}|11011|CFS"]) and F.NIO_EV_KEY in c.entries[f"C2|{YEAR}|11011|CFS"]["d"]["_fin"]
+    assert c.nio_latest_path[f"C4|{YEAR}|11011|CFS"] == "again" and c.nio_latest_path[f"C3|{YEAR}|11011|CFS"] == "again"
+    assert sorted(c.nio_latest_path[f"C{i}|{YEAR}|11011|CFS"] for i in (0, 1)) == sorted(["none", F.NIO_LATEST_TAG])
+    assert f"C2|{YEAR - 1}|11011|CFS" not in c.nio_latest_path
+    assert c.nio_latest_rec == {"v": 1, "n": 2, "left": 2, "pick": 5, "tried": 1, "read": 1, "hold": False}
+    end = nio4_lines(capsys.readouterr().out)[1]
+    assert end.startswith("  !! DART 지배주주 순이익 최근 사업보고서 다시 읽기 1건 시도 (실행당 최대 300): 고른 5곳 · 새로 읽음 1 · ")
+    assert ("재확인 · 정정 공시 다시 읽기로 함께 읽음 1 · 재확인 · 정정 공시 다시 읽기로 읽으려 했지만 실패한 1 (저장된 값 그대로 · 다음 실행에서 "
+            "다시) · 이번 실행에 새 사업보고서가 와서 그것을 쓴 1 (새 해석이라 다시 읽지 않아요) · 고르고도 시도하지 못한 1 (다시 읽기 한도 1에 "
+            "닿았거나 DART 가 멈췄어요) · 남은 2곳 (며칠 뒤 다시 해 볼 0 포함) · 남은 실행 약 1번 (지금 받을 수 있는 2곳 · ") in end
+
+
+def test_a_rollover_alone_is_not_loud(tmp_path, monkeypatch, capsys):
+    # 올해 사업보고서가 새로 온 것은 실패가 아니에요 (새 해석으로 읽어 #262 가 그대로 봐요) — 그것만이면 조용해요
+    monkeypatch.setattr(F, "dart_corp_map", lambda client: {"000000": "C0"})
+    calls = collections.defaultdict(list)
+    monkeypatch.setattr(F.DartClient, "get", annual_dart(calls))
+    c = F.DartClient("k", today=TODAY, path=str(seed(tmp_path, {f"C0|{YEAR - 1}|11011|CFS": entry(old_d("009150"))})))
+    c.nio_prev = prev_rec()
+    F.enrich_with_dart(stocks_of(1), c, {}, nio_hand=[])
+    assert c.nio_latest_ev == frozenset({("C0", YEAR - 1)}) and c.redo_tags[F.NIO_LATEST_TAG] == 0
+    end = nio4_lines(capsys.readouterr().out)[1]
+    assert end.startswith("· ") and "이번 실행에 새 사업보고서가 와서 그것을 쓴 1" in end and "시도하지 못한" not in end
+    assert c.nio_latest_rec["left"] == 0
+
+
+def test_runs_left_leaves_out_the_statements_waiting_a_few_days(tmp_path, monkeypatch, capsys):
+    # 리뷰 2026-12-29 N3: 찾은 보고서가 없다는 답을 받아 며칠 뒤 다시 해 볼 곳은 '남은 실행'에 세지 않아요 (로그에 따로)
+    monkeypatch.setattr(F, "NIO_LATEST_PER_RUN", 5)
+    monkeypatch.setattr(F, "dart_corp_map", lambda client: {f"{i:06d}": f"C{i}" for i in range(N)})
+    ents = {f"C{i}|{YEAR}|11011|CFS": entry(old_d(sample_of(i)), **({"rpTry": "2026-12-26"} if i < 4 else {})) for i in range(N)}
+    calls = collections.defaultdict(list)
+    monkeypatch.setattr(F.DartClient, "get", annual_dart(calls))
+    c = F.DartClient("k", today=TODAY, path=str(seed(tmp_path, ents)))
+    c.nio_prev = prev_rec()
+    F.enrich_with_dart(stocks_of(), c, {}, nio_hand=[])
+    start, end, _ = nio4_lines(capsys.readouterr().out)
+    assert "10곳 · 이번 실행 5곳" in start and "며칠 뒤 다시 해 볼 곳 4" in start
+    assert "남은 9곳 (며칠 뒤 다시 해 볼 4 포함) · 남은 실행 약 1번 (지금 받을 수 있는 5곳 · 며칠 뒤 다시 해 볼 곳은 빼고)" in end
+    assert F.nio_latest_runs_left(0) == 0 and c.nio_latest_rec["left"] == 9
+
+
+def test_the_figures_that_changed_after_the_reread(tmp_path, monkeypatch, capsys):
+    # 리뷰 2026-12-29 S5: 다시 읽으면 그 사업보고서의 모든 값이 오늘의 해석으로 바뀌어요 — 고른 곳 중 값이 바뀐 곳 · 예 · 50곳을 넘으면 크게
+    monkeypatch.setattr(F, "NIO_LATEST_PER_RUN", 5)
+    monkeypatch.setattr(F, "dart_corp_map", lambda client: {f"{i:06d}": f"C{i}" for i in range(N)})
+    ents = {}
+    for i in range(N):
+        d = old_d(sample_of(i))
+        if i in (13, 12, 11):                    # 고른 다섯 곳(C9–C13) 중 세 곳의 예전 값이 달라요
+            d["_fin"]["ni"][0] = round(d["_fin"]["ni"][0] + 1.0, 1)
+            if i == 13:
+                d["_fin"]["li"], d["debt"] = None, None
+        if i == 0:                               # 고르지 않은 곳은 세지 않아요
+            d["_fin"]["eq"] = 1.0
+        ents[f"C{i}|{YEAR}|11011|CFS"] = entry(d)
+    calls = collections.defaultdict(list)
+    monkeypatch.setattr(F.DartClient, "get", annual_dart(calls))
+    c = F.DartClient("k", today=TODAY, path=str(seed(tmp_path, ents)))
+    c.nio_prev = prev_rec()
+    F.enrich_with_dart(stocks_of(), c, {}, nio_hand=[])
+    lines = nio4_lines(capsys.readouterr().out)
+    diff = lines[2]
+    new13 = c.entries[f"C13|{YEAR}|11011|CFS"]["d"]
+    ni13 = new13["_fin"]["ni"][0]
+    assert diff.startswith("· DART 지배주주 순이익 최근 사업보고서 다시 읽기 뒤 값이 바뀐 사업보고서: 고른 5곳 중 3곳 (바뀐 칸 5개 · ")
+    ex = diff.split(" · 예: ")[1].split(" · ")
+    assert len(ex) == 3 and all(x.split(" ")[1] == str(YEAR) and x.split(" ")[2] == "ni[0]" for x in ex)
+    assert f"000013 {YEAR} ni[0] {F._nio_latest_num(ni13 + 1.0)}→{F._nio_latest_num(ni13)} (그 밖 2칸)" in ex
+    # 예는 NIO_LATEST_DIFF_SHOW 개까지 · NIO_LATEST_DIFF_LOUD 곳을 넘으면 크게
+    monkeypatch.setattr(F, "NIO_LATEST_DIFF_SHOW", 2)
+    monkeypatch.setattr(F, "NIO_LATEST_DIFF_LOUD", 2)
+    for i in (13, 12, 11):
+        c.entries[f"C{i}|{YEAR}|11011|CFS"] = ents[f"C{i}|{YEAR}|11011|CFS"]
+    st = {"corps": [f"C{i}" for i in range(N - 1, -1, -1)], "skip": frozenset(), "year": YEAR, "scan": {"due": [1], "wait": 0},
+          "hold": None, "loud": None, "pick": [(f"C{i}", YEAR) for i in (13, 12, 11, 10, 9)],
+          "old": {(f"C{i}", YEAR): F.nio_latest_figs(c.entries[f"C{i}|{YEAR}|11011|CFS"]["d"]) for i in (13, 12, 11, 10, 9)},
+          "tick": {f"C{i}": f"{i:06d}" for i in range(N)}}
+    for i in (13, 12, 11):
+        c.entries[f"C{i}|{YEAR}|11011|CFS"] = entry(parsed(sample_of(i)), at=TODAY.isoformat())
+    F.nio_latest_end(c, st)
+    diff = nio4_lines(capsys.readouterr().out)[1]
+    assert diff.startswith("  !! ") and "고른 5곳 중 3곳" in diff and len(diff.split(" · 예: ")[1].split(" — ")[0].split(" · ")) == 2
+    assert diff.endswith(" — 2곳을 넘어요: 해석이 크게 바뀌었는지 봐 주세요")
+
+
+def test_the_figure_diff_is_exact():
+    a = F.nio_latest_figs({"debt": 50.0, "_fin": {"ni": [1.0, 2.0, None], "eq": 10.0, "li": float("nan")}})
+    assert a["ni[0]"] == 1.0 and a["ni[2]"] is None and a["li"] is None and a["debt"] == 50.0 and a["nio3"] is None
+    b = F.nio_latest_figs({"debt": 50.0, "_fin": {"ni": [1.0, 2.5, None], "eq": 10.0, "li": 3.0, "nio3": [1.0, 2.0, 3.0]}})
+    assert F.nio_latest_diff(a, b) == [("ni[1]", 2.0, 2.5), ("li", None, 3.0), ("nio3[0]", None, 1.0), ("nio3[1]", None, 2.0),
+                                       ("nio3[2]", None, 3.0)]
+    assert F.nio_latest_diff(a, a) == [] and F.nio_latest_diff({}, {}) == []
+    assert F.nio_latest_figs(None) == F.nio_latest_figs({}) and all(v is None for v in F.nio_latest_figs({}).values())
+    assert F._nio_latest_num(None) == "빈 값" and F._nio_latest_num(1234.5) == "1,234.5" and F._nio_latest_num(-3.0) == "-3"
+
+
+def test_a_failure_inside_start_or_end_keeps_the_run_going(tmp_path, monkeypatch, capsys):
+    # 리뷰 2026-12-29 S3 (#295 의 dart_corr_start 처럼): 무엇이 멈춰도 실행은 이어가요 — 하나도 고르지 않고 · w4 기록 없이 · 크게 (예외 이름과
+    # 메시지 · 키는 가려요)
+    monkeypatch.setenv("DART_API_KEY", "TESTKEY-not-a-real-key-0123")
+    real = F.nio_latest_scan
+    n_calls = [0]
+
+    def boom_start(*a, **k):
+        raise RuntimeError("scan broke TESTKEY-not-a-real-key-0123")
+    monkeypatch.setattr(F, "nio_latest_scan", boom_start)
+    calls = collections.defaultdict(list)
+    c, kr, fin = run_day(monkeypatch, tmp_path, TODAY, prev_rec(), calls)
+    out = capsys.readouterr().out
+    assert c.nio_latest_ev == frozenset() and c.redo_tags[F.NIO_LATEST_TAG] == 0 and c.nio_latest_rec is None
+    assert len(fin) == N and all(F.NIO_EV_KEY not in f for f in fin.values())        # 실행은 그대로 (캐시 값)
+    line = [x for x in out.splitlines() if "다시 읽기를 준비하지 못했어요" in x]
+    assert len(line) == 1 and line[0].startswith("  !! DART 지배주주 순이익 최근 사업보고서 다시 읽기를 준비하지 못했어요 (RuntimeError: scan broke ")
+    assert "TESTKEY-not-a-real-key-0123" not in out and "다음 실행이 한 번 쉬고" in line[0]
+    assert "· DART: " in out and nio4_lines(out) == line                              # 마무리 줄도 없어요 (준비하지 못한 실행)
+
+    def boom_end(*a, **k):                                                          # 준비는 되고 마무리에서 멈춰요
+        n_calls[0] += 1
+        if n_calls[0] > 1:
+            raise KeyError("due")
+        return real(*a, **k)
+    monkeypatch.setattr(F, "nio_latest_scan", boom_end)
+    monkeypatch.setattr(F, "NIO_LATEST_PER_RUN", 5)
+    sub = tmp_path / "x"
+    sub.mkdir()
+    c, kr, fin = run_day(monkeypatch, sub, TODAY, prev_rec(), calls)
+    out = capsys.readouterr().out
+    assert len(c.nio_latest_ev) == 5 and c.redone_tags[F.NIO_LATEST_TAG] == 5 and c.nio_latest_rec is None
+    assert sum(1 for f in fin.values() if F.NIO_EV_KEY in f) == 5                    # 받은 것은 그대로 써요 (#262 가 봐요)
+    line = [x for x in out.splitlines() if "다시 읽기를 마무리하지 못했어요" in x]
+    assert len(line) == 1 and line[0].startswith("  !! DART 지배주주 순이익 최근 사업보고서 다시 읽기를 마무리하지 못했어요 (KeyError: 'due') — ")
+
+
+def test_a_failure_around_the_calls_keeps_the_run_going_too(tmp_path, monkeypatch, capsys):
+    # enrich_with_dart 도 두 부름을 한 번 더 감싸요 (함수 안의 잡기가 놓친 것까지)
+    def boom(*a, **k):
+        raise ValueError("bad state")
+    monkeypatch.setattr(F, "nio_latest_start", boom)
+    monkeypatch.setattr(F, "nio_latest_end", boom)
+    calls = collections.defaultdict(list)
+    c, kr, fin = run_day(monkeypatch, tmp_path, TODAY, prev_rec(), calls)
+    out = capsys.readouterr().out
+    assert c.nio_latest_ev == frozenset() and c.nio_latest_rec is None and len(fin) == N
+    assert "  !! DART 지배주주 순이익 최근 사업보고서 다시 읽기를 준비하지 못했어요 (ValueError: bad state)" in out
+    assert "  !! DART 지배주주 순이익 최근 사업보고서 다시 읽기를 마무리하지 못했어요 (ValueError: bad state)" in out
 
 
 @pytest.mark.parametrize("mode, why", [("full", "전체 DART 실행이라"), ("cache", "같은 날")])
