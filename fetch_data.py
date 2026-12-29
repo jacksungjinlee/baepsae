@@ -12447,9 +12447,11 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
     must = set(DIV_RANK_MUST if must is None else must)
     blank = NIO_CHK_BLANK if blank is None else blank
     known = nio_known(prev, px, hol)
+    via = None                # (2026-12-29) 지난 기록이 오류로 멈춘 기록이라 그 knownCarry 로 셀 때 그 목록이 나온 발행본의 pxDate (로그 글만)
     if isinstance(prev, dict) and prev.get("v") == 1 and prev.get("err"):
         cr = nio_carry_read(prev, px, hol)
         if cr["ok"]:
+            via = cr["d"]
             log(f"  !! 지배주주 순이익 검사: 지난 발행본의 검사가 오류로 멈춘 기록이라 그 기록이 이어 받은 {cr['d']} 발행본의 '이미 걸림' 목록 "
                 f"({len(cr['known'])}곳)으로 새로 걸린 곳을 세요 ({cr['age']}거래일 전 · 오류로 멈춘 실행 {cr['hops']}번 건넘 · "
                 f"{NIO_CARRY_MAX_DAYS}거래일이 넘으면 쓰지 않아요)")
@@ -12590,7 +12592,9 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
         rec[NIO_CARRY_KEY] = {"v": 1, "known": carry}
     log(f"{'  !! ' if hits else '· '}지배주주 순이익 검사: {cnt['co']:,}곳 중 어긋남 {len(hits)}"
         + (f" ({', '.join(hits[t]['name'] for t in sorted(hits))})" if hits else "")
-        + (f" — 새로 걸린 곳 {len(new_hits)} · 지난 발행본에도 걸린 곳 {len(hits) - len(new_hits)}" if known is not None and hits
+        + (f" — 새로 걸린 곳 {len(new_hits)} · "
+           + (f"오류 없이 검사한 마지막 발행본({via})까지 걸린 곳" if via else "지난 발행본에도 걸린 곳") + f" {len(hits) - len(new_hits)}"
+           if known is not None and hits
            else " — 지난 발행본에 검사 기록이 없어 모두 새로 걸린 것으로 세요" if hits else "")
         + f" · 3년 증거(nioEv) {cnt['ev3']:,}곳 · 예전 캐시라 올해 기본주당이익만 {cnt['ev1']:,}곳 · 본 해: 합계 {cnt['sum']:,} · "
         f"주당이익 부호 {cnt['eps']:,} · 증거가 없어 못 본 해 {cnt['none']:,}")
@@ -12608,13 +12612,15 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
             f"다음 실행에서 이어서 받아요): {', '.join(wide_noev[:20])}{'…' if len(wide_noev) > 20 else ''}")
     if wide_capped:
         log(f"  !! 더 넓은 지배주주 순이익 검사: 이 검사로만 새로 걸린 곳이 {n_wide}곳으로 한도({NIO_WIDE_MAX})를 넘었어요 — 검사 쪽 문제일 수 있어 "
-            "이 검사로만 새로 잡은 해는 비우지 않았어요 (틀린 값이 그대로 나갈 수 있어요 · 관문 경고 · #262 규칙과 손 목록으로 잡은 해, 지난 발행본에도 "
-            "걸린 해는 그대로 비웠어요): " + ", ".join(f"{t} {' · '.join(str(y) for y in ys)}" for t, ys in rec["wide"]["held"].items()))
+            "이 검사로만 새로 잡은 해는 비우지 않았어요 (틀린 값이 그대로 나갈 수 있어요 · 관문 경고 · "
+            + ("#262 규칙과 손 목록으로 잡은 해, 오류 없이 검사한 마지막 발행본까지 걸린 해는 그대로 비웠어요" if blank
+               else "비우기가 꺼져 있어(NIO_CHK_BLANK) 아무것도 비우지 않았어요")
+            + "): " + ", ".join(f"{t} {' · '.join(str(y) for y in ys)}" for t, ys in rec["wide"]["held"].items()))
     if capped:
         log(f"  !! 지배주주 순이익 검사: 새로 걸린 곳이 {n_cap}곳으로 한도({NIO_CHK_MAX})를 넘었어요 — 검사 쪽 문제일 수 있어 "
             + ("새로 걸린 해는 비우지 않았어요" if blank else "하나도 비우지 않았어요")
             + " (틀린 값이 그대로 나갈 수 있어요 · 관문 경고)"
-            + (" — 지난 발행본에도 걸린 해와 손 목록(data/nio_known_wrong.csv)의 해는 비웠어요: "
+            + (" — 오류 없이 검사한 마지막 발행본까지 걸린 해와 손 목록(data/nio_known_wrong.csv)의 해는 비웠어요: "
                + ", ".join(f"{t} {' · '.join(str(y) for y in ys)}" for t, ys in bad_out.items()) if bad_out else ""))
     elif not blank and hits:
         log("  !! 지배주주 순이익 검사가 꺼져 있어(NIO_CHK_BLANK) 비우지 않았어요 — 틀린 값이 그대로 나가요 (관문 경고)")
@@ -12625,12 +12631,13 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
             + " (corp.json nioChk)"
             + (f" — 올해를 비운 {', '.join(chk)}: EPS 는 회사 전체 순이익(epsIn how chk) · ROE 는 전체 ÷ 전체" if chk else ""))
     if blank and (capped or wide_capped):
-        # (2026-12-29) 한도에 걸린 실행은 늘 한 줄: 한도 때문에 비우지 않은 새로 걸린 곳 · 지난 발행본에도 걸려 계속 비운 곳 (로그만 · 화면 글이 아니에요).
+        # (2026-12-29) 한도에 걸린 실행은 늘 한 줄: 한도 때문에 비우지 않은 새로 걸린 곳 · 오류 없이 검사한 마지막 발행본까지 걸려 있어 계속 비운 곳
+        # (kept_on — 그 기록이 비운 해만이 아니라 걸린 해 모두 · 로그만 · 화면 글이 아니에요).
         # 남긴 곳이 없으면 (#262 의 한도에서 새로 걸린 해가 모두 별도 재무제표 · 필수 종목의 올해 · 손 목록의 해) 빈 이름 목록 대신 그렇다고 적어요
-        nm = [" ".join(x for x in (t, hits[t]["nk"], " · ".join(str(y) for y in ys)) if x) for t, ys in held_new.items()]
+        nm = [f"{t} {hits[t]['nk'] or ''}".strip() + f" {' · '.join(str(y) for y in ys)}" for t, ys in held_new.items()]
         log((f"  !! 한도에 걸려 새로 걸린 {len(held_new)}곳({', '.join(nm[:20])}{'…' if len(nm) > 20 else ''})은 비우지 않았고, " if held_new
              else "  !! 한도에 걸려 비우지 않고 남긴 새로 걸린 해는 없고 (별도 재무제표 · 필수 종목의 올해 · 손 목록의 해뿐이에요), ")
-            + f"이미 비우던 {len(kept_on)}곳은 계속 비웠어요"
+            + f"이미 걸려 있던 {len(kept_on)}곳은 계속 비웠어요"
             + (f" ({', '.join(f'{t} ' + ' · '.join(str(y) for y in ys) for t, ys in kept_on.items())})" if kept_on else "")
             + " — " + " · ".join(x for x, on in (("#262 의 한도", capped), ("더 넓은 검사의 한도", wide_capped)) if on))
     if mins:
@@ -27455,15 +27462,16 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "nioChk": ("(2026-12-15) 지배주주 순이익 검사 — data.json: 실행 기록 {v · on 비우기 켬 · co 본 회사 · ev3 3년 증거(nioEv)로 본 회사 · ev1 "
                     "예전 캐시라 올해 기본주당이익만 본 회사 · yrs {sum 지배주주 + 비지배지분 = 당기순이익을 본 해 · eps 기본주당이익 부호를 본 해 · "
                     "none 증거가 없어 못 본 해} · hit 어긋난 회사 · hy {코드: 어긋난 해} · new 지난 발행본 기록에 없던(새로 걸린) 회사 · old 지난 발행본에도 "
-                    "걸린 회사 수 · prev 지난 발행본 기록이 있었음 · bad {코드: 비운 해} · kept 필수 종목이라 올해를 비우지 않은 회사 · noBlank {코드: "
+                    "걸린 회사 수 · prev 새로 걸린 곳을 셀 지난 기록이 있었음 (2026-12-29: 지난 발행본의 기록이 오류로 멈춘 기록이면 그 knownCarry 가 "
+                    "쓸 수 있을 때 · 그때 new · old 도 그것으로 세요) · bad {코드: 비운 해} · kept 필수 종목이라 올해를 비우지 않은 회사 · noBlank {코드: "
                     "어긋난 해} 별도 재무제표라 비우지 못한 회사 · nofy 사업연도를 몰라 보지 않은 회사 수 · capped 새로 걸린 회사가 한도(max)를 넘어 "
-                    "새로 걸린 해는 비우지 않음 (2026-12-29: 지난 발행본에도 걸린 해와 손 목록의 해는 비워요) · min {코드: 올해를 비운 회사의 소수주주 몫 %} · na 그중 PER·EPS·ROE 를 비운 회사 · nciMax 그 기준 비율 · "
+                    "새로 걸린 해는 비우지 않음 (2026-12-29: 오류 없이 검사한 마지막 발행본까지 걸린 해와 손 목록의 해는 비워요) · min {코드: 올해를 비운 회사의 소수주주 몫 %} · na 그중 PER·EPS·ROE 를 비운 회사 · nciMax 그 기준 비율 · "
                     "hand (2026-12-16) 손으로 확인한 틀린 지배주주 순이익 목록(data/nio_known_wrong.csv)의 결과 {v · rows 줄 수 · e1 올해를 비우고 회사 전체 "
                     "순이익으로 · na 올해를 비우고 PER·EPS·ROE 도 비움 · e2 지난 해를 비움 · self 그중 검사가 스스로 잡은 줄 · ofs 별도 재무제표라 비우지 "
                     "않은 줄 · left 비우지 못한 줄 · stale 오늘 데이터와 맞지 않아 쓰지 않은 줄 · err 읽지 못한 줄 — 모두 '코드 해' 목록} · "
                     "wide (2026-12-17) 더 넓은 검사(소수주주를 보이지 않는 해의 지배주주 순이익 = 당기순이익 · 연결 · 별도) {v · seen 본 해 · hit 잡은 해 · "
                     "cfs · ofs 연결 · 별도 · fy · old 올해 · 지난 해 · only #262 규칙(합계 · 주당이익 부호)은 못 잡은 해 · new 이 검사로만 새로 걸린 회사 · "
-                    "max 그 한도 · capped 한도를 넘어 이 검사로만 새로 잡은 해를 비우지 않음 (지난 발행본에도 걸린 해는 비워요) · held 그렇게 비우지 않은 해 "
+                    "max 그 한도 · capped 한도를 넘어 이 검사로만 새로 잡은 해를 비우지 않음 (오류 없이 검사한 마지막 발행본까지 걸린 해는 비워요) · held 그렇게 비우지 않은 해 "
                     "{종목: [해]} · noEv 볼 만한데 3년 증거가 "
                     "없어 못 본 회사 · pl0 소수주주 순이익 줄이 0 이라 회사 전체 순이익으로 계산한 회사} · "
                     "knownCarry (2026-12-29 · 한도에 걸린 실행 capped 와 오류로 멈춘 실행 err 의 기록에만) 다음 실행이 '이미 걸림'으로 셀 해 {v · "
@@ -28059,9 +28067,9 @@ def main():
         # (2026-12-29) 지난 기록의 '이미 걸림'을 이 기록에 이어 둬요 (knownCarry · 다음 실행이 하루 오류로 모든 걸린 해를 새로 걸린 것으로 세지 않게 ·
         # NIO_CARRY_MAX_DAYS 거래일까지). 이 줄이 멈춰도 발행은 이어가요 (이어 두지 않아요 · 크게 남겨요)
         try:
-            carry, why_carry = nio_carry_make((prev or {}).get("nioChk"), (prev or {}).get("pxDate"), px_date, hol)
-            if carry is not None:
-                nio_chk[NIO_CARRY_KEY] = carry
+            nio_carry, why_carry = nio_carry_make((prev or {}).get("nioChk"), (prev or {}).get("pxDate"), px_date, hol)
+            if nio_carry is not None:
+                nio_chk[NIO_CARRY_KEY] = nio_carry
             log(f"  !! 지배주주 순이익 검사: {why_carry}")
         except Exception as e2:
             log(f"  !! 지배주주 순이익 검사: 지난 기록의 '이미 걸림' 목록을 이어 두다 멈췄어요 ({type(e2).__name__}: {str(e2)[:160]}) — 이어 두지 "

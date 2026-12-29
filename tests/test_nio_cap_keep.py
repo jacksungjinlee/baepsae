@@ -593,7 +593,7 @@ def test_a_capped_day_keeps_the_40_already_blanked_and_holds_back_only_the_26_ne
     assert rn["knownCarry"] == {"v": 1, "known": known40()}
     line = [x for x in out.splitlines() if x.startswith("  !! 한도에 걸려 새로 걸린 ")]
     assert len(line) == 1 and line[0].startswith("  !! 한도에 걸려 새로 걸린 26곳(100100 회사100100 2025, ")
-    assert "…)은 비우지 않았고, 이미 비우던 40곳은 계속 비웠어요 (" in line[0] and line[0].endswith(" — #262 의 한도")
+    assert "…)은 비우지 않았고, 이미 걸려 있던 40곳은 계속 비웠어요 (" in line[0] and line[0].endswith(" — #262 의 한도")
     assert "새로 걸린 곳이 26곳으로 한도(25)를 넘었어요" in out
     # 다음 날: 새로 걸린 26곳이 사라졌어요 (검사 쪽 문제가 고쳐짐) — 새: 보통 날 (새로 걸린 곳 0 · 40곳 그대로 비움)
     kr2, fm2 = latch_case(new_on=False)
@@ -612,7 +612,7 @@ def test_a_capped_day_keeps_the_40_already_blanked_and_holds_back_only_the_26_ne
 HOL = F.load_market_holidays()
 
 
-def test_an_error_day_carries_the_known_set_and_the_next_day_is_not_capped(capsys):
+def test_an_error_day_carries_the_known_set_and_the_next_day_is_not_capped(monkeypatch, capsys):
     prev0 = {"v": 1, "on": True, "bad": known40(), "hy": known40(), "capped": False, "wide": {"v": 1, "held": {}}}
     d0, d1, d2 = dt.date(2026, 12, 24), dt.date(2026, 12, 28), dt.date(2026, 12, 29)      # 12-25 휴장 · 주말
     carry, line = F.nio_carry_make(prev0, d0.isoformat(), d1, HOL)
@@ -633,6 +633,16 @@ def test_an_error_day_carries_the_known_set_and_the_next_day_is_not_capped(capsy
     assert len(rn["bad"]) == 43
     assert any(x.startswith("  !! 지배주주 순이익 검사: 지난 발행본의 검사가 오류로 멈춘 기록이라 그 기록이 이어 받은 2026-12-24 발행본의 "
                             "'이미 걸림' 목록 (40곳)으로 새로 걸린 곳을 세요 (2거래일 전 · 오류로 멈춘 실행 1번 건넘") for x in out.splitlines()), out
+    # (리뷰 N1) 오류로 멈춘 발행본이 비운 것처럼 말하지 않아요: 그 전, 오류 없이 검사한 발행본의 목록이라고
+    assert " — 새로 걸린 곳 3 · 오류 없이 검사한 마지막 발행본(2026-12-24)까지 걸린 곳 40 · " in out and "지난 발행본에도 걸린 곳" not in out, out
+    # 오류 다음 날 한도에 걸려도 같은 말 (로그 · 관문 경고)
+    with monkeypatch.context() as m:
+        m.setattr(F, "NIO_CHK_MAX", 2)
+        rc = F.nio_guard(copy.deepcopy(kr), copy.deepcopy(fm), {}, must=(), prev=err1, px=d2, hol=HOL)
+    out = capsys.readouterr().out
+    assert rc["capped"] is True and len(rc["bad"]) == 40 and not set(rc["bad"]) & {code(100), code(101), code(102)}
+    assert "— 오류 없이 검사한 마지막 발행본까지 걸린 해와 손 목록(data/nio_known_wrong.csv)의 해는 비웠어요: " in out
+    assert "  !! 한도에 걸려 새로 걸린 3곳(" in out and "이미 걸려 있던 40곳은 계속 비웠어요 (" in out and "지난 발행본에도" not in out, out
     # 예전: 오류 기록이라 모두 새로 (43 > 25) → 한도 → 아무것도 비우지 않아요
     ro = OLD_GUARD(copy.deepcopy(kr), copy.deepcopy(fm), {}, must=(), prev={"v": 1, "err": "KeyError"})
     assert ro["capped"] is True and ro["bad"] == {}
@@ -744,9 +754,14 @@ def test_the_wider_cap_keeps_known_years_blanked_and_holds_only_new_ones(monkeyp
     nxt = F.nio_known(rn)
     assert nxt["300001"] == {2024} and nxt["300002"] == set() and nxt["300003"] == {2023}
     line = [x for x in out.splitlines() if x.startswith("  !! 한도에 걸려 새로 걸린 ")]
-    assert line == ["  !! 한도에 걸려 새로 걸린 1곳(300002 회사300002 2025)은 비우지 않았고, 이미 비우던 1곳은 계속 비웠어요 (300001 2024)"
+    assert line == ["  !! 한도에 걸려 새로 걸린 1곳(300002 회사300002 2025)은 비우지 않았고, 이미 걸려 있던 1곳은 계속 비웠어요 (300001 2024)"
                     " — 더 넓은 검사의 한도"]
     assert "이 검사로만 새로 걸린 곳이 1곳으로 한도(0)를 넘었어요" in out and "300002 2025" in out
+    assert "#262 규칙과 손 목록으로 잡은 해, 오류 없이 검사한 마지막 발행본까지 걸린 해는 그대로 비웠어요): 300002 2025" in out
+    # (리뷰 N1) 비우기가 꺼져 있으면 '비웠어요'라고 하지 않아요 (로그 글만)
+    F.nio_guard(copy.deepcopy(kr), copy.deepcopy(fm), {}, must=(), blank=False, prev=prev, px=PX, hol=HOL0)
+    off = [x for x in capsys.readouterr().out.splitlines() if "이 검사로만 새로 걸린 곳이" in x]
+    assert len(off) == 1 and off[0].endswith("(틀린 값이 그대로 나갈 수 있어요 · 관문 경고 · 비우기가 꺼져 있어(NIO_CHK_BLANK) 아무것도 비우지 않았어요): "), off
 
 
 def test_no_cap_line_on_a_normal_day_and_no_blanking_when_switched_off(monkeypatch, capsys):
@@ -771,14 +786,18 @@ def test_main_gives_the_guard_todays_date_and_carries_the_known_set_on_an_error(
     assert m.index("px_date = ") < a and m.index("hol = load_market_holidays()") < a
     e = m.index('        nio_chk = {"v": 1, "err": type(e).__name__}\n', a)
     blk = m[e:m.index("nio_hand_report(nio_hand, nio_chk, fin_map or {})", e)]
-    assert 'carry, why_carry = nio_carry_make((prev or {}).get("nioChk"), (prev or {}).get("pxDate"), px_date, hol)' in blk
-    assert "nio_chk[NIO_CARRY_KEY] = carry" in blk and blk.count("        try:\n") == 1 and "except Exception as e2:" in blk
+    # (리뷰 N2) main() 의 다른 carry (옛 DART 캐시의 업종 코드) 와 이름이 겹치지 않게 nio_carry
+    assert '            nio_carry, why_carry = nio_carry_make((prev or {}).get("nioChk"), (prev or {}).get("pxDate"), px_date, hol)\n' in blk
+    assert "nio_chk[NIO_CARRY_KEY] = nio_carry\n" in blk and "    carry, why_carry" not in blk and blk.count("        try:\n") == 1 and "except Exception as e2:" in blk
     assert blk.count('log(f"  !! ') == 3                                  # 멈춤 · 이어 둠 · 이어 두다 멈춤 — 모두 크게
 
 
 def test_the_record_description_names_the_new_field_without_banned_words():
     u = F.UNITS["nioChk"]
     assert "knownCarry" in u and "새로 걸린 해는 비우지 않음" in u and not V.BAD_WORD.search(u)
+    # (리뷰 N4) prev 는 지난 기록이 오류여도 쓸 수 있는 knownCarry 가 있으면 참이에요
+    assert "prev 새로 걸린 곳을 셀 지난 기록이 있었음 (2026-12-29: 지난 발행본의 기록이 오류로 멈춘 기록이면 그 knownCarry 가 쓸 수 있을 때" in u
+    assert "prev 지난 발행본 기록이 있었음" not in u
     assert F.NIO_CARRY_KEY == "knownCarry" and F.NIO_CARRY_MAX_DAYS == 5
 
 
@@ -798,7 +817,7 @@ def test_the_summary_line_has_no_empty_name_list_when_nothing_new_is_held(monkey
     assert rn["bad"] == {"400003": [2024], "400004": [2023]} and rn["kept"] == [] and rn["noBlank"] == {"400002": [2025]}
     line = [x for x in out.splitlines() if x.startswith("  !! 한도에 걸려 ")]
     assert line == ["  !! 한도에 걸려 비우지 않고 남긴 새로 걸린 해는 없고 (별도 재무제표 · 필수 종목의 올해 · 손 목록의 해뿐이에요), "
-                    "이미 비우던 1곳은 계속 비웠어요 (400004 2023) — #262 의 한도"], out
+                    "이미 걸려 있던 1곳은 계속 비웠어요 (400004 2023) — #262 의 한도"], out
     assert "0곳(" not in out and "곳()" not in out
     # 남긴 곳이 있으면 예전 모양 그대로 (이름 목록)
     fm["400005"] = mkfin([10, 0, 0], x=False)
@@ -806,8 +825,8 @@ def test_the_summary_line_has_no_empty_name_list_when_nothing_new_is_held(monkey
     F.nio_guard(copy.deepcopy(kr), copy.deepcopy(fm), {}, must=("400001",), prev=prev, px=PX, hol=HOL0)
     out = capsys.readouterr().out
     assert [x for x in out.splitlines() if x.startswith("  !! 한도에 걸려 ")] == [
-        "  !! 한도에 걸려 새로 걸린 1곳(400005 회사400005 2025)은 비우지 않았고, 이미 비우던 1곳은 계속 비웠어요 (400004 2023)"
-        " — #262 의 한도"]                                       # 손 목록의 해(400003 2024)는 '이미 비우던' 곳이 아니에요 (새로 · 한도와 상관없이 비움)
+        "  !! 한도에 걸려 새로 걸린 1곳(400005 회사400005 2025)은 비우지 않았고, 이미 걸려 있던 1곳은 계속 비웠어요 (400004 2023)"
+        " — #262 의 한도"]                                       # 손 목록의 해(400003 2024)는 '이미 걸려 있던' 곳이 아니에요 (새로 · 한도와 상관없이 비움)
 
 
 def test_the_gate_warnings_say_new_catches_were_held_and_known_years_blanked(monkeypatch):
@@ -818,8 +837,8 @@ def test_the_gate_warnings_say_new_catches_were_held_and_known_years_blanked(mon
     rec = F.nio_guard(copy.deepcopy(kr), fm, {}, must=(), prev=prev0, px=PX, hol=HOL0)
     comps = F.build_corp(kr, fm, PX.isoformat())["companies"]
     w = V.nio_chk_problems({"nioChk": rec}, comps)[1]
-    assert "새로 걸린 회사가 한도(0)를 넘어 검사가 새로 잡은 해는 비우지 않았어요 (지난 발행본에도 걸린 해 · 손 목록의 해만 비웠어요)" in w
-    assert not any("손 목록의 해만 비웠어요)" in x and "지난 발행본" not in x for x in w)
+    assert "새로 걸린 회사가 한도(0)를 넘어 검사가 새로 잡은 해는 비우지 않았어요 (오류 없이 검사한 마지막 발행본까지 걸린 해 · 손 목록의 해만 비웠어요)" in w
+    assert not any("손 목록의 해만 비웠어요)" in x and "마지막 발행본까지" not in x for x in w)
     assert not any("≠ corp.json nioChk" in x for x in w)                       # 기록의 비운 회사 = corp.json nioChk (40곳)
     # 비운 해가 없으면 괄호 없이 · 한도에 걸리지 않았으면 경고 없음 (예전과 같은 때)
     base = {"v": 1, "on": True, "co": 1, "hit": [], "bad": {}, "new": [], "kept": [], "max": 25}
@@ -827,9 +846,13 @@ def test_the_gate_warnings_say_new_catches_were_held_and_known_years_blanked(mon
     assert not any("한도" in x for x in V.nio_chk_problems({"nioChk": {**base, "capped": False}}, [])[1])
     wd = {"v": 1, "hit": 0, "only": 0, "ofs": 0, "noEv": 0, "max": 25, "held": {"300002": [2025]}}
     assert V.nio_chk_problems({"nioChk": {**base, "wide": {**wd, "capped": True}}}, [])[1] == [
-        "더 넓은 검사로만 새로 걸린 회사가 한도(25)를 넘어 그 검사로만 새로 잡은 해는 비우지 않았어요 (지난 발행본에도 걸린 해는 비웠어요 · "
-        "틀린 값이 나갈 수 있어요 · 1곳)"]
+        "더 넓은 검사로만 새로 걸린 회사가 한도(25)를 넘어 그 검사로만 새로 잡은 해는 비우지 않았어요 (오류 없이 검사한 마지막 발행본까지 걸린 해는 "
+        "비웠어요 · 틀린 값이 나갈 수 있어요 · 1곳)"]
     assert V.nio_chk_problems({"nioChk": {**base, "wide": {**wd, "capped": False}}}, [])[1] == []
+    # (리뷰 N1) 비우기가 꺼져 있으면 '비웠어요'라고 하지 않아요 (언제 나오는지 · 경고만인 것은 그대로)
+    assert V.nio_chk_problems({"nioChk": {**base, "on": False, "wide": {**wd, "capped": True}}}, [])[1] == [
+        "더 넓은 검사로만 새로 걸린 회사가 한도(25)를 넘어 그 검사로만 새로 잡은 해는 비우지 않았어요 (틀린 값이 나갈 수 있어요 · 1곳)",
+        "비우기가 꺼져 있어요 (NIO_CHK_BLANK)"]
     # 관문 줄은 늘 통과 (경고만)
     rep = type("R", (), {"rows": [], "add": lambda self, *a, **k: self.rows.append((a, k)), "detail": lambda self, *a: None})()
     V.check_nio_guard(rep, {"nioChk": rec}, comps, {"nioChk": prev0})
