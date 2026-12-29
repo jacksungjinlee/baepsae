@@ -322,7 +322,10 @@ def test_cap_counts_only_hits_that_are_new_against_the_last_publish(monkeypatch)
     monkeypatch.setattr(F, "NIO_CHK_MAX", 0)
     kr, fm = guard_case()
     rec = F.nio_guard(kr, fm, {}, must=(), prev={"v": 1, "bad": {"478560": [2025], **H1}, "hy": {"478560": [2025], **H1}})
-    assert rec["capped"] is True and rec["bad"] == {}
+    # (2026-12-29) 한도에 걸린 실행도 지난 발행본에 이미 걸린 해(376270 2023 · 478560 2025)는 보통 날처럼 비워요 · 새로 걸린 해(478560 2023 · 2024)만 남겨요
+    assert rec["capped"] is True and rec["bad"] == {"376270": [2023], "478560": [2025]}
+    assert fm["478560"]["nio3"] == [None, 0.0, 0.0] and fm["478560"]["nioBad"] == [0] and fm["376270"]["nio3"][2] is None
+    assert rec["knownCarry"] == {"v": 1, "known": {"376270": [2023], "478560": [2025]}}
     json.dumps(rec, allow_nan=False)
     assert F.nio_known({"v": 1, "bad": {"478560": [2025, "x"], 5: [1]}}) == {"478560": {2025}}
 
@@ -344,7 +347,8 @@ def test_companies_without_a_fiscal_year_are_skipped_and_logged(capsys):
 def test_main_hands_the_last_publish_record_to_the_guard():
     src = open(os.path.join(ROOT, "fetch_data.py"), encoding="utf-8").read()
     m = src[src.index("\ndef main("):]
-    assert m.index("prev = read_prev_data()") < m.index('nio_guard(kr, fin_map, kmeta.get("_prefShares") or {}, prev=(prev or {}).get("nioChk"))')
+    assert m.index("prev = read_prev_data()") < m.index('nio_guard(kr, fin_map, kmeta.get("_prefShares") or {}, prev=(prev or {}).get("nioChk"), '
+                                                        'px=px_date, hol=hol)')
 
 
 def test_guard_skips_foreign_and_not_won_statements():

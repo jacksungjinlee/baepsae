@@ -337,7 +337,7 @@ def test_main_marks_before_the_guard_and_reports_after_it_without_stopping_the_p
     src = open(os.path.join(ROOT, "fetch_data.py"), encoding="utf-8").read()
     m = src[src.index("\ndef main("):]
     a = m.index("nio_hand = nio_hand_mark(kr, fin_map, *load_nio_hand()) if fin_map else None")
-    b = m.index('nio_chk = nio_guard(kr, fin_map, kmeta.get("_prefShares") or {}, prev=(prev or {}).get("nioChk"))')
+    b = m.index('nio_chk = nio_guard(kr, fin_map, kmeta.get("_prefShares") or {}, prev=(prev or {}).get("nioChk"), px=px_date, hol=hol)')
     c = m.index("nio_hand_report(nio_hand, nio_chk, fin_map or {})")
     assert m.index("blank_non_won(kr, fin_map)") < a < b < c < m.index("mult_extra = fill_multiples(")
     for k in (a, c):                                    # 둘 다 try 안 (무엇이 멈춰도 발행은 이어가요)

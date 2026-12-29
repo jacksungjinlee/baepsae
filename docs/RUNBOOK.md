@@ -488,6 +488,43 @@ from a row, the test skips and names the row instead of failing, so unrelated PR
 the test then only acts on a stale row. It does not pin the rows, so adding one needs no test edit. `tests/test_nio_wide.py` checks
 that the 4 rows above stay listed and that the 18 removed ones are blanked by the checks alone, the same way.
 
+## Owners' profit check: the new-catch limit (지배주주 순이익 검사의 한도 · `NIO_CHK_MAX` · `NIO_WIDE_MAX`, since #PR)
+
+The owners' profit check (`nio_guard`) has two limits, both safety rules (Jack decides any change): more than `NIO_CHK_MAX` = 25
+companies newly caught by #262's rules (sum, EPS sign) in one run, or more than `NIO_WIDE_MAX` = 25 companies newly caught only by the
+wider check (#274). "Newly" means not in the last publish's record (data.json `nioChk`). So many new catches at once more likely means
+our reading broke than that 25 companies misfiled, so the run holds those back for a day instead of blanking them.
+
+What a capped day does (since #PR; before it, a capped run blanked only the hand list's years and put every company blanked the day
+before back on screen with its wrong figure):
+- Years the last record already knew were wrong are blanked as on any day: this year E1 where the minority part is under 2%, else
+  PER·EPS·ROE blank; an older year that year only; must-have stocks keep this year (`kept`); separate statements are not blanked
+  (`noBlank`). The hand list's years too, as before.
+- Only the new catches are held back. #262's limit: every new year. The wider check's limit: only its own new years (`wide.held`);
+  #262's and the hand list's years are blanked as usual. Held years still count as new in the next run, so a fault in the check stays
+  held back instead of reaching the screen a day later.
+- The log has the cap line as before (「새로 걸린 곳이 n곳으로 한도(25)를 넘었어요 — … 새로 걸린 해는 비우지 않았어요 … — 지난 발행본에도
+  걸린 해와 손 목록(data/nio_known_wrong.csv)의 해는 비웠어요: …」 or 「이 검사로만 새로 걸린 곳이 …」) and, every capped or wide-capped run,
+  one summary line: `!! 한도에 걸려 새로 걸린 n곳(code name years, … at most 20 named)은 비우지 않았고, 이미 비우던 m곳은 계속 비웠어요
+  (code years, …) — #262 의 한도 · 더 넓은 검사의 한도`. n is what stays on screen unchecked today; m should be close to the previous
+  publish's blanked companies (data.json `nioChk.bad`) that are still caught.
+- The record says `capped: true` (or `wide.capped`), `bad` = what was blanked (known years and the hand list), and `knownCarry
+  {v: 1, known: {code: [years]}}` = what the next run counts as already caught: today's still-caught known years (separate statements and
+  must-have years included) plus what it blanked, minus held years. The gate row 「지배주주 순이익 검사 (nioChk · 경고만)」 warns but never
+  fails; its capped text still reads 「… 검사가 잡은 해는 비우지 않았어요 (손 목록의 해만 비웠어요)」 (`validate_data.py`, unchanged): on
+  a capped day the log line above is the accurate one.
+
+An errored day: if `nio_guard` stops on an error, nothing is blanked (as before, loud, gate warning) and the record is
+`{v: 1, err: …}`. Since #PR the run also copies the last record's 'already caught' set into it (`knownCarry {v, d, hops, known}`: `d`
+is the pxDate of the publish it came from, `hops` how many errored runs it has crossed), with one `!!` line saying how many companies and
+how old. The next run uses it to count new catches (its log says so, with the age in KR trading days) if `d` is at most
+`NIO_CARRY_MAX_DAYS` = 5 trading days before today's pxDate (weekends and the holiday table excluded); otherwise it counts everything as
+new, as with no record, and says why in a `!!` line. A record from before #PR (no `knownCarry`) is read as before.
+
+What to do on a capped day: read the summary line. If the n new companies share one reason or one kind of filing, the check or the
+data broke: fix that in a PR (with tests) and the next run, with today's held years still counted as new, catches up. If they are real
+filing errors, tell Jack with the list; never raise the limit without him. Nothing already blanked comes back on screen meanwhile.
+
 ## Unit-check gate rows (공시 단위 확인)
 
 The pipeline (`fetch_data.py` `unit_guard`) blanks every number built on a Korean company's statements when they look read
