@@ -488,6 +488,52 @@ from a row, the test skips and names the row instead of failing, so unrelated PR
 the test then only acts on a stale row. It does not pin the rows, so adding one needs no test edit. `tests/test_nio_wide.py` checks
 that the 4 rows above stay listed and that the 18 removed ones are blanked by the checks alone, the same way.
 
+## Owners' profit: the latest report of companies with minority shareholders, read again (최근 사업보고서 다시 읽기 · `nio4`, since #PR)
+
+**Why.** The owners' profit check's sum test (owners' profit + minority profit = whole-company profit) needs the filing's full lines
+(the 3-year evidence `nioEv`). On 12-29 only 213 of 2,323 companies had them; the rest were saved before #262 and carry only this
+year's basic EPS, so a wrong owners' figure at a company with minority shareholders stayed unseen until its 90-day re-check (the
+wider check, `nio3`, only covers filings with no minority). Jack, 12-19 question 15 and 12-23 answer: read each such company's latest
+annual report again once, spread over about three days inside the existing re-read limit, "after test 02's pull ends. The daily run
+comes first on DART calls every day. Don't run this on a day when test 02 is still pulling."
+
+**Rule now** (`fetch_data.needs_nio_latest` · `nio_has_minority` · `nio_latest_pick` · `nio_latest_scan` · `nio_latest_hold` ·
+`nio_latest_start` · `nio_latest_end` · `dart_financials` · `DartClient.report` · `nio_minority`):
+- Target: for each of today's companies (largest market cap first, once per DART company code), the annual report the run uses
+  (this year's consolidated, else separate; last year's when this year's has neither), when it is consolidated, in won, saved without
+  the evidence (`nioEv` with its `x` field), and shows minority shareholders in its cached values: balance-sheet minority or minority
+  profit not 0 (0.05억 or more), or total equity and owners' equity more than 0.1억 apart (`nio_has_minority`, the exact opposite of
+  the wider check's `nio_now_nomin`, so the two never overlap). Reports another re-read takes first are left to it (capital `cap1`,
+  owners' line `own1`, suspicious on cached values `nio1`, debt and equity totals `bal1`, the hand list's years `nio2`).
+- Up to 400 a run (`NIO_LATEST_PER_RUN`) inside the shared 800 (`DART_REDO_PER_RUN`), so the other re-reads always keep at least 400
+  (9 items on 12-29). Once only: the new parse always writes `nioEv` with `x`. A reply that isn't 000 keeps the saved entry and is
+  tried again after 7 days; a failed call is tried again the next run.
+- The read marks the evidence (`nioEv.by` = `nio4`), also when the 90-day re-check or a correction re-read reads a picked report in
+  the same run, and keeps the mark when a marked report is read again later. `nio_minority` treats a this-year catch by the sum test
+  on a marked report as a wider-check catch: where the filing's minority profit line reads 0 and has no comprehensive-income minority
+  line, the minority part is small (E1 with the whole company's profit, Jack 12-17 answer 3). A catch by the EPS sign alone stays as
+  before (review #274 B1). The 2% line (`NIO_CHK_NCI_MAX`) does not move.
+- What it finds goes through `nio_guard` unchanged: this year E1 under 2%, else PER·EPS·ROE blank; an older year that year only (E2).
+  New companies count toward the 25-company cap (`NIO_CHK_MAX`, unchanged): above it nothing is blanked that day (gate warning).
+- A run rests (picks nothing, `!!`) when the last publish has no owners' profit check record or one with an error, when that check was
+  capped (`capped` or `wide.capped`), or when the cache already holds more marked companies than the last publish counted
+  (`nioChk.w4.n`): a run read a batch and did not publish it (a failed publish, a dry run on `main`). So one publish never takes two
+  batches' new catches. Also nothing in `dart=full` runs (everything is read anyway) and in runs that don't call DART.
+- data.json `nioChk.w4` = `{v, n, left, pick, tried, read, hold}`. No gate row, no screen text, nothing here can stop the publish.
+
+**Budget.** About 1,150–1,200 companies on the 12-29 data (1,279 consolidated companies show minority shareholders in corp.json, about
+116 of them already have the evidence): about 400 extra DART calls a run, 3 daily runs. New catches a run: expected about 2–10 (the 12-16
+sweep left 13 wrong figures waiting for this evidence; on saved statements about 1–2.5% of minority reports fail the sum test while
+looking fine on cached values), pessimistic about 16–22, under the 25 cap. A branch dry run spends its own up to 400 calls and `main`
+reads the same batch again (the branch's cache is its own), so it too waits for a day test 02 is not pulling.
+
+**Log lines** (DART step): before the reads `· DART 지배주주 순이익 최근 사업보고서 다시 읽기 대상 (…): N곳 · 이번 실행 P곳 (실행당 최대 400 ·
+시가총액 큰 순 · 다른 다시 읽기와 합쳐 최대 800건) · 찾은 보고서가 없다는 답이라 며칠 뒤 다시 해 볼 곳 W · 이미 받은 곳 D[ — 이번 실행은 쉬어요: …]`;
+after them `DART 지배주주 순이익 최근 사업보고서 다시 읽기 T건 시도 (실행당 최대 400): 고른 P곳 · 새로 읽음 R · 찾은 보고서가 없다는 답이라 예전
+값을 둔 K · 연결 문제·해석 오류 F · 재확인 · 정정 공시 다시 읽기로 함께 읽음 O[ · 고르고도 시도하지 못한 M (…)] · 남은 L곳 (며칠 뒤 다시 해 볼 W
+포함) · 남은 실행 약 X번 · 이미 받은 곳 D`. `!!` when K, F or M is above 0 or the run rested because of the last publish. Both lines
+stop once nothing is left. `tests/test_nio_latest.py` covers it offline (no DART calls).
+
 ## Unit-check gate rows (공시 단위 확인)
 
 The pipeline (`fetch_data.py` `unit_guard`) blanks every number built on a Korean company's statements when they look read
