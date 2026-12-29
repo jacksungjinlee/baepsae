@@ -14,7 +14,8 @@ It logs one line with counts and names (loud when an equity is unknown or the pr
 zeroPct to data.json usYNoDebt. apply_us_info itself is unchanged (still blank there; tests/test_us_saywhy_45.py pins that).
 
 The app shows the 0 like any other figure (no new wording): 후보 receipts 「0%」, 종목 순위 재무 안정 「차입금비율 0.0%」 (top of the list),
-the 8-card rows ranked (not "–"), no 「차입금 비율 자료를 받지 못해 비워 두었어요.」, and the old app's tile 「0%」 and peer check.
+the 8-card rows ranked (not "–"), no 「차입금 비율 자료를 받지 못해 비워 두었어요.」; the old app keeps "–" for a US 0 (#300 review S2: its
+label there is 부채비율, total liabilities ÷ equity, which is never 0 for these companies), and a Korean 0 stays 0.
 Fixture data only: the app scene is picked by rule (tests/test_us_saywhy_45.py SCENE), no stock or day of real data is needed.
 """
 import datetime as dt
@@ -56,7 +57,8 @@ def test_zero_debt_companies_get_0_percent_only_where_equity_is_above_0():
     del rows[3]["qeq"]
     before = [json.dumps(r, sort_keys=True) for r in rows]                                  # NaN-safe snapshot
     res = F.us_debt_zero_fill(rows, ["N", "A", "B", "C", "D", "E", "F", "G", "G2", "H", "I", "J", "L", "M"])
-    assert res == {"n": 9, "shown": ["A", "N"], "eqNotAbove0": ["B", "C"], "eqUnknown": ["D", "E", "F"], "fin": ["G", "G2"], "had": []}, res
+    assert res == {"n": 9, "shown": ["A", "N"], "eqNotAbove0": ["B", "C"], "eqUnknown": ["D", "E", "F"], "nonUsd": [], "fin": ["G", "G2"], "had": [],
+                   "capped": 0}, res
     by = {r["t"]: r for r in rows}
     for t in ("A", "N"):
         v = by[t]["debt"]
@@ -68,23 +70,35 @@ def test_zero_debt_companies_get_0_percent_only_where_equity_is_above_0():
     json.dumps(rows[:1], allow_nan=False)
 
 
+def test_a_financial_company_with_no_industry_group_is_left_out_by_its_sector():
+    rows = [_row("VY", ind=None, s="bank"), _row("BR", ind=None, s="broker"), _row("IN", ind=None, s="insure"), _row("OK", ind=None, s="elec")]
+    res = F.us_debt_zero_fill(rows, ["VY", "BR", "IN", "OK"])                       # #300 review N1: the app's isFin needs a group; the sector catches the rest
+    assert res["fin"] == ["BR", "IN", "VY"] and res["shown"] == ["OK"], res
+    assert [("debt" in r) for r in rows] == [False, False, False, True]
+    assert F.FL_FIN_SECS == {"bank", "insure", "broker"}
+
+
 def test_no_candidates_no_change():
     rows = [_row("A"), _row("B", qeq=None)]
     for zero in (None, [], ()):
         res = F.us_debt_zero_fill(rows, zero)
-        assert res == {"n": 0, "shown": [], "eqNotAbove0": [], "eqUnknown": [], "fin": [], "had": []}
+        assert res == {"n": 0, "shown": [], "eqNotAbove0": [], "eqUnknown": [], "nonUsd": [], "fin": [], "had": [], "capped": 0}
     assert all("debt" not in r for r in rows)
     assert F.us_debt_zero_fill([], ["A"])["n"] == 0 and F.us_debt_zero_fill(None, ["A"])["n"] == 0
 
 
-def test_a_debt_figure_in_the_previous_publish_is_named_loudly():
+def test_a_debt_figure_in_the_previous_publish_is_not_written_and_named_loudly():
     prev = {"stocks": [{"t": "A", "cls": "us", "debt": 45.3}, {"t": "B", "cls": "us", "debt": None}, {"t": "C", "cls": "us", "debt": 0.0},
                        {"t": "D", "cls": "kr", "debt": 80.0}, {"t": "K", "cls": "us", "debt": 30.0}, "junk"]}
     rows = [_row(t) for t in ("A", "B", "C", "D", "K")]
     res = F.us_debt_zero_fill(rows, ["A", "B", "C", "D"], prev)
-    assert res["shown"] == ["A", "B", "C", "D"] and res["had"] == [("A", 45.3)]               # still written (Yahoo says 0 today), but named
+    assert res["shown"] == ["B", "C", "D"] and res["had"] == [("A", 45.3)]                     # #300 review S1: not written that day, and named
+    assert "debt" not in rows[0] and rows[1]["debt"] == 0.0                                    # A stays blank (the screen before #300)
     line = F.us_debt_zero_fill_line(res)
-    assert line.startswith("  !! ") and line.endswith(" · 지난 발행본에는 0 보다 큰 차입금 비율이 있던 회사 1 (A 45.3%) — 야후가 빚을 0 으로 잘못 보낸 것일 수 있어요")
+    assert line.startswith("  !! ") and line.endswith(" · 지난 발행본에는 0 보다 큰 차입금 비율이 있던 회사 1 (A 45.3%) — 야후가 빚을 0 으로 잘못 보낸 것일 수 있어"
+                                                      " 오늘은 적지 않았어요")
+    nxt = F.us_debt_zero_fill([_row("A")], ["A"], {"stocks": [{"t": "A", "cls": "us", "debt": None}]})   # the next run: nothing above 0 before
+    assert nxt["shown"] == ["A"] and nxt["had"] == []
     for p in (None, {}, {"stocks": None}, [], "x"):
         assert F.us_debt_zero_fill([_row("A")], ["A"], p)["had"] == []
 
@@ -93,14 +107,25 @@ def test_the_log_line_counts_and_names_every_group():
     res = F.us_debt_zero_fill([_row("ANET"), _row("ISRG"), _row("NEG", qeq=-1e8), _row("BNK", ind="insurance")], ["ISRG", "ANET", "NEG", "BNK"])
     assert F.us_debt_zero_fill_line(res) == (
         "· 미국 차입금 비율 0% (빚이 0 · 야후 totalDebt 0 · 자본 qeq 가 0 보다 큼 → data.json debt 0.0): 2 / 후보 4 (ANET, ISRG)"
-        " · 자본이 0 이하라 비워 둠 1 (NEG) · 자본을 몰라 비워 둠 0 · 금융회사라 적지 않음 1 (BNK)")
+        " · 자본이 0 이하라 비워 둠 1 (NEG) · 자본을 몰라 비워 둠 0 · 재무제표가 달러가 아니라 비워 둠 0 · 금융회사라 적지 않음 1 (BNK)")
     unk = F.us_debt_zero_fill_line(F.us_debt_zero_fill([_row("X", qeq=None)], ["X"]))
     assert unk == ("  !! 미국 차입금 비율 0% (빚이 0 · 야후 totalDebt 0 · 자본 qeq 가 0 보다 큼 → data.json debt 0.0): 0 / 후보 1"
-                   " · 자본이 0 이하라 비워 둠 0 · 자본을 몰라 비워 둠 1 (X) · 금융회사라 적지 않음 0")        # unknown equity: loud
-    assert F.us_debt_zero_fill_line(F.us_debt_zero_fill([], [])).endswith(": 0 / 후보 0 · 자본이 0 이하라 비워 둠 0 · 자본을 몰라 비워 둠 0 · 금융회사라 적지 않음 0")
-    many = F.us_debt_zero_fill([_row(f"T{i:02d}") for i in range(45)], [f"T{i:02d}" for i in range(45)])
+                   " · 자본이 0 이하라 비워 둠 0 · 자본을 몰라 비워 둠 1 (X) · 재무제표가 달러가 아니라 비워 둠 0 · 금융회사라 적지 않음 0")   # unknown: loud
+    assert F.us_debt_zero_fill_line(F.us_debt_zero_fill([], [])).endswith(
+        ": 0 / 후보 0 · 자본이 0 이하라 비워 둠 0 · 자본을 몰라 비워 둠 0 · 재무제표가 달러가 아니라 비워 둠 0 · 금융회사라 적지 않음 0")
+    nonusd = F.us_debt_zero_fill([_row("TWX", qeq=None, fcur="TWD")], ["TWX"])                   # #300 review N2: counted, not loud
+    nl = F.us_debt_zero_fill_line(nonusd)
+    assert nonusd["nonUsd"] == ["TWX"] and nonusd["eqUnknown"] == [] and nl.startswith("· ") and "재무제표가 달러가 아니라 비워 둠 1 (TWX)" in nl
+    n = F.US_DEBT_ZERO_MAX
+    assert n == 20
+    ok = F.us_debt_zero_fill([_row(f"T{i:02d}") for i in range(n)], [f"T{i:02d}" for i in range(n)])
+    assert len(ok["shown"]) == n and ok["capped"] == 0                                          # exactly the cap: written
+    rows = [_row(f"T{i:02d}") for i in range(45)]
+    many = F.us_debt_zero_fill(rows, [f"T{i:02d}" for i in range(45)])                          # #300 review S1: too many → none written
     ml = F.us_debt_zero_fill_line(many)
-    assert ": 45 / 후보 45 (T00, T01, " in ml and "T39 외 5) · 자본이 0 이하라" in ml and "T40" not in ml
+    assert many["shown"] == [] and many["capped"] == 45 and all("debt" not in r for r in rows), many
+    assert ml.startswith("  !! ") and ": 0 / 후보 45 · " in ml
+    assert ml.endswith(" · 적을 회사가 45곳으로 20곳보다 많아 하나도 적지 않았어요 (야후가 totalDebt 를 0 으로 잘못 보낸 날일 수 있어요)"), ml
 
 
 def test_a_stopped_size_step_leaves_every_candidate_blank_and_says_so_loudly(monkeypatch):
@@ -275,11 +300,15 @@ def test_the_rank_list_puts_a_zero_first_and_prints_it_like_other_us_figures():
 
 
 @node
-def test_the_old_app_shows_0_percent_and_counts_it_in_the_peer_check():
+def test_the_old_app_keeps_a_dash_for_a_us_zero_and_a_korean_zero_stays():
     live = [{"t": "AAPL", "nk": "애플", "cls": "us", "ccy": "USD", "fxu": True, "s": "elec", "etf": False, "price": 230.0, "beta": 1.1,
              "vol": 26, "per": 32.0, "pbr": 48.0, "roe": 150.0, "debt": 0.0, "opm": 30.0},
             {"t": "ZDBT", "nk": "Zero Debt Co", "cls": "us", "ccy": "USD", "fxu": True, "s": "elec", "etf": False, "price": 50.0, "beta": 1.0,
-             "vol": 30, "per": 25.0, "pbr": 5.0, "roe": 12.0, "debt": 0.0}]
+             "vol": 30, "per": 25.0, "pbr": 5.0, "roe": 12.0, "debt": 0.0},
+            {"t": "ZKR001", "nk": "빚없는회사", "cls": "kr", "s": "elec", "etf": False, "price": 5000.0, "beta": 1.0,
+             "vol": 30, "per": 25.0, "pbr": 1.0, "roe": 8.0, "debt": 0.0},
+            {"t": "MSFT", "nk": "마이크로소프트", "cls": "us", "ccy": "USD", "fxu": True, "s": "platform", "etf": False, "price": 400.0,
+             "beta": 1.0, "vol": 24, "per": 30.0, "pbr": 10.0, "roe": 35.0, "debt": 32.5}]
     got = run(f"const LIVE = {json.dumps(live, ensure_ascii=False)};\n" + """
       const M = D.mergeStocks(DT.BASE_STOCKS, LIVE), by = Object.fromEntries(M.map((s) => [s.t, s]));
       const row = (t) => text(renderToStaticMarkup(h(DT.StockRow, { s: by[t], lang: 'ko', t: (k) => k, mode: 'pro', settings: DT.DEFAULT_SETTINGS,
@@ -287,9 +316,10 @@ def test_the_old_app_shows_0_percent_and_counts_it_in_the_peer_check():
       const tile = (t) => { const m = row(t).match(/\\ndebt\\n+([^\\n]+)/); return m ? m[1].trim() : null; };
       const chips = (s, peers) => text(renderToStaticMarkup(h(DT.MiniCheck, { s, peers, lang: 'ko', t: (k) => k }))).split('\\n').map((x) => x.trim()).filter(Boolean);
       const peer = (i, debt) => ({ t: 'P' + i, per: 10, x: { roe: 10, debt } });
-      out = { x: [by.AAPL.x.debt, by.ZDBT.x.debt], tiles: [tile('AAPL'), tile('ZDBT')],
+      out = { x: [by.AAPL.x.debt, by.ZDBT.x.debt, by.ZKR001.x.debt, by.MSFT.x.debt], tiles: [tile('AAPL'), tile('ZDBT'), tile('MSFT')],
         mine: chips({ t: 'Q', s: 'elec', per: 9, x: { roe: 10, debt: 0 } }, [peer(1, 40), peer(2, 60), peer(3, 80)]),
         med: DT.peerMedians([peer(1, 0), peer(2, 0), peer(3, 90)]).debtMed };""")
-    assert got["x"] == [0, 0] and got["tiles"] == ["0%", "0%"], got           # kept as 0 (never blank), tile 「0%」
+    assert got["x"] == [None, None, 0, 32.5], got                              # US 0 → blank (built-in and new rows) · Korean 0 kept · US above 0 kept
+    assert got["tiles"] == ["–", "–", "33%"], got                              # the old app's 부채비율 tile: "–" as before #300, other US figures as before
     assert got["mine"][got["mine"].index("chkSafety") + 1] == "좋은 편", got["mine"]
     assert got["med"] == 0                                                      # a zero peer counts (median of 0, 0, 90)

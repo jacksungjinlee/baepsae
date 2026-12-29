@@ -17193,6 +17193,9 @@ def us_debt_zero_line(rows, infos, unseen=(), most=40):
 # (야후가 빚을 0 으로 잘못 보낸 것일 수 있어요 · 적는 것은 그대로). 12-24 야후 확인 ANET · GTLB · IMVT · ISRG · SLAB · SYRE · UTHR — 12-28 에 SEC
 # 최근 10-Q 로도 일곱 곳 모두 차입금이 없어요 (재무상태표에 차입금 · 사채 · 전환사채 · 신용한도 차입 줄이 없음). 앱은 0 을 다른 값처럼 보여요.
 US_DEBT_ZERO_SHOW = 40
+# #300 리뷰 S1: 한 실행이 0% 로 적을 수 있는 회사 수의 끝 — 이보다 많으면 야후가 totalDebt 를 0 으로 잘못 보낸 날일 수 있어 아무것도 적지 않고
+# 크게 남겨요 (12-28 에 7곳 · 그날 빈 칸 그대로 = 이 PR 전 화면).
+US_DEBT_ZERO_MAX = 20
 
 
 def us_debt_zero_fill(rows, zero, prev=None):
@@ -17200,15 +17203,19 @@ def us_debt_zero_fill(rows, zero, prev=None):
     ETF · 펀드가 아니고 · 차입금 비율이 비어 있고 · 금융회사(ind 가 FL_FIN_INDS)가 아니고 · 자본(qeq)이 0 보다 클 때만. rows: 발행할 종목 (main 의
     stocks · 미국 행만 봐요). prev: 지난 발행본 (그 회사에 0 보다 큰 차입금 비율이 있었으면 had 에 적어요 · 적는 것은 그대로).
     정하는 일을 다 끝낸 뒤에 적어요 (중간에 멈추면 아무 행도 바뀌지 않아요).
-    → {"n": 후보 중 위 앞 세 조건에 맞는 행 수, "shown": 0% 로 적은 티커, "eqNotAbove0": 자본이 0 이하, "eqUnknown": 자본을 모름, "fin": 금융회사,
-       "had": [(티커, 지난 발행본의 차입금 비율)]} (티커는 정렬)"""
+    #300 리뷰: 금융회사는 업종 그룹(ind)이나 섹터(s, FL_FIN_SECS)로 봐요 · 지난 발행본에 0 보다 큰 차입금 비율이 있던 회사는 그날 적지 않아요
+    (had · 빚을 다 갚은 회사면 다음 실행이 적어요) · 적을 회사가 US_DEBT_ZERO_MAX 보다 많으면 하나도 적지 않아요 (capped) · 자본을 모르는 회사는
+    재무제표가 달러가 아닌 회사(fcur 가 있음 · 크기 단계가 qeq 를 붙이지 않아요)와 따로 세요.
+    → {"n": 후보 중 위 앞 세 조건에 맞는 행 수, "shown": 0% 로 적은 티커, "eqNotAbove0": 자본이 0 이하, "eqUnknown": 달러 회사인데 자본을 모름,
+       "nonUsd": 재무제표가 달러가 아니라 자본을 모름, "fin": 금융회사, "had": [(티커, 지난 발행본의 차입금 비율)] (적지 않았어요),
+       "capped": 적을 회사가 너무 많아 하나도 적지 않은 수 (0 이면 아님)} (티커는 정렬)"""
     zero = set(zero or ())
     before = {}
     for s in ((prev or {}).get("stocks") or []) if isinstance(prev, dict) else []:
         v = _fin(s.get("debt")) if isinstance(s, dict) and s.get("cls") == "us" and s.get("t") in zero else None
         if v is not None and v > 0:
             before[s["t"]] = v
-    res = {"n": 0, "shown": [], "eqNotAbove0": [], "eqUnknown": [], "fin": [], "had": []}
+    res = {"n": 0, "shown": [], "eqNotAbove0": [], "eqUnknown": [], "nonUsd": [], "fin": [], "had": [], "capped": 0}
     put = []
     for r in rows or []:
         if not isinstance(r, dict) or r.get("cls") != "us" or r.get("t") not in zero:
@@ -17217,39 +17224,45 @@ def us_debt_zero_fill(rows, zero, prev=None):
             continue
         res["n"] += 1
         t, eq = r["t"], _fin(r.get("qeq"))
-        if r.get("ind") in FL_FIN_INDS:
+        if r.get("ind") in FL_FIN_INDS or r.get("s") in FL_FIN_SECS:
             res["fin"].append(t)
         elif eq is None:
-            res["eqUnknown"].append(t)
+            res["nonUsd" if r.get("fcur") else "eqUnknown"].append(t)
         elif not eq > 0:
             res["eqNotAbove0"].append(t)
+        elif t in before:
+            res["had"].append((t, before[t]))
         else:
             put.append(r)
-            res["shown"].append(t)
-            if t in before:
-                res["had"].append((t, before[t]))
+    if len(put) > US_DEBT_ZERO_MAX:
+        res["capped"] = len(put)
+        put = []
+    res["shown"] = [r["t"] for r in put]
     for r in put:
         r["debt"] = 0.0
-    for k in ("shown", "eqNotAbove0", "eqUnknown", "fin", "had"):
+    for k in ("shown", "eqNotAbove0", "eqUnknown", "nonUsd", "fin", "had"):
         res[k].sort()
     return res
 
 
 def us_debt_zero_fill_line(res, most=US_DEBT_ZERO_SHOW):
-    """us_debt_zero_fill 의 결과를 한 줄로 (0이어도 찍어요). 자본을 모르는 후보 · 지난 발행본에 차입금 비율이 있던 회사가 있으면 크게 ("  !! ").
-    (순수 함수)"""
+    """us_debt_zero_fill 의 결과를 한 줄로 (0이어도 찍어요). 달러 회사인데 자본을 모르는 후보 · 지난 발행본에 차입금 비율이 있던 회사 · 너무 많아
+    하나도 적지 않은 날이면 크게 ("  !! "). 재무제표가 달러가 아닌 회사는 세기만 해요 (날마다 같은 까닭). (순수 함수)"""
     def names(xs):
         return f" ({', '.join(xs[:most])}" + (f" 외 {len(xs) - most}" if len(xs) > most else "") + ")" if xs else ""
-    had = res["had"]
-    return (("  !! " if res["eqUnknown"] or had else "· ")
+    had, capped = res["had"], res.get("capped") or 0
+    return (("  !! " if res["eqUnknown"] or had or capped else "· ")
             + f"미국 차입금 비율 0% (빚이 0 · 야후 totalDebt 0 · 자본 qeq 가 0 보다 큼 → data.json debt 0.0): {len(res['shown']):,} / 후보 {res['n']:,}"
             + names(res["shown"])
             + f" · 자본이 0 이하라 비워 둠 {len(res['eqNotAbove0']):,}" + names(res["eqNotAbove0"])
             + f" · 자본을 몰라 비워 둠 {len(res['eqUnknown']):,}" + names(res["eqUnknown"])
+            + f" · 재무제표가 달러가 아니라 비워 둠 {len(res.get('nonUsd') or []):,}" + names(res.get("nonUsd") or [])
             + f" · 금융회사라 적지 않음 {len(res['fin']):,}" + names(res["fin"])
             + (f" · 지난 발행본에는 0 보다 큰 차입금 비율이 있던 회사 {len(had):,} ("
                + "; ".join(f"{t} {v:g}%" for t, v in had[:most]) + (f" 외 {len(had) - most}" if len(had) > most else "")
-               + ") — 야후가 빚을 0 으로 잘못 보낸 것일 수 있어요" if had else ""))
+               + ") — 야후가 빚을 0 으로 잘못 보낸 것일 수 있어 오늘은 적지 않았어요" if had else "")
+            + (f" · 적을 회사가 {capped:,}곳으로 {US_DEBT_ZERO_MAX}곳보다 많아 하나도 적지 않았어요 (야후가 totalDebt 를 0 으로 잘못 보낸 날일 수 있어요)"
+               if capped else ""))
 
 
 def us_yno_line(rows):
@@ -28263,7 +28276,10 @@ def main():
         zres = None
         log(f"  !! 미국 차입금 비율 0% (us_debt_zero_fill) 이 오류로 멈췄어요 ({pub_raw(e)}) — 빚이 0 인 회사들의 차입금 비율은 예전처럼 비워 둬요")
     if zres is not None:
-        log(us_debt_zero_fill_line(zres))
+        try:   # #300 리뷰 N3: 줄을 만들다 멈춰도 실행은 이어가요 (적은 수는 남겨요)
+            log(us_debt_zero_fill_line(zres))
+        except Exception as e:
+            log(f"  !! 미국 차입금 비율 0% 줄을 만들지 못했어요 ({pub_raw(e)}) — 0% 로 적은 회사 {len(zres['shown']):,}곳")
         if isinstance(payload.get(US_YNO_DEBT_REC), dict):
             payload[US_YNO_DEBT_REC] = {**payload[US_YNO_DEBT_REC], "zeroPct": len(zres["shown"])}
     try:
