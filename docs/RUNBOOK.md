@@ -507,12 +507,17 @@ before back on screen with its wrong figure):
   걸린 해와 손 목록(data/nio_known_wrong.csv)의 해는 비웠어요: …」 or 「이 검사로만 새로 걸린 곳이 …」) and, every capped or wide-capped run,
   one summary line: `!! 한도에 걸려 새로 걸린 n곳(code name years, … at most 20 named)은 비우지 않았고, 이미 비우던 m곳은 계속 비웠어요
   (code years, …) — #262 의 한도 · 더 넓은 검사의 한도`. n is what stays on screen unchecked today; m should be close to the previous
-  publish's blanked companies (data.json `nioChk.bad`) that are still caught.
+  publish's blanked companies (data.json `nioChk.bad`) that are still caught. When #262's limit trips but nothing new is held back (every
+  new year is on separate statements, a must-have stock's this year, or on the hand list), the line reads `!! 한도에 걸려 비우지 않고 남긴
+  새로 걸린 해는 없고 (별도 재무제표 · 필수 종목의 올해 · 손 목록의 해뿐이에요), 이미 비우던 m곳은 계속 비웠어요 …` instead.
 - The record says `capped: true` (or `wide.capped`), `bad` = what was blanked (known years and the hand list), and `knownCarry
   {v: 1, known: {code: [years]}}` = what the next run counts as already caught: today's still-caught known years (separate statements and
   must-have years included) plus what it blanked, minus held years. The gate row 「지배주주 순이익 검사 (nioChk · 경고만)」 warns but never
-  fails; its capped text still reads 「… 검사가 잡은 해는 비우지 않았어요 (손 목록의 해만 비웠어요)」 (`validate_data.py`, unchanged): on
-  a capped day the log line above is the accurate one.
+  fails, on the same records as before; since #PR its two cap warnings read 「새로 걸린 회사가 한도(25)를 넘어 검사가 새로 잡은 해는
+  비우지 않았어요 (지난 발행본에도 걸린 해 · 손 목록의 해만 비웠어요)」 (the bracket only when something was blanked) and 「더 넓은
+  검사로만 새로 걸린 회사가 한도(25)를 넘어 그 검사로만 새로 잡은 해는 비우지 않았어요 (지난 발행본에도 걸린 해는 비웠어요 · 틀린 값이 나갈 수
+  있어요 · n곳)」 (n = companies with held years). Before #PR they said 「검사가 잡은 해는 비우지 않았어요 (손 목록의 해만 비웠어요)」 and 「그
+  검사로만 잡은 해는 비우지 않았어요 (틀린 값이 나갈 수 있어요 · n곳)」.
 
 An errored day: if `nio_guard` stops on an error, nothing is blanked (as before, loud, gate warning) and the record is
 `{v: 1, err: …}`. Since #PR the run also copies the last record's 'already caught' set into it (`knownCarry {v, d, hops, known}`: `d`

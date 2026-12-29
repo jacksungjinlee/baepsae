@@ -780,3 +780,57 @@ def test_the_record_description_names_the_new_field_without_banned_words():
     u = F.UNITS["nioChk"]
     assert "knownCarry" in u and "새로 걸린 해는 비우지 않음" in u and not V.BAD_WORD.search(u)
     assert F.NIO_CARRY_KEY == "knownCarry" and F.NIO_CARRY_MAX_DAYS == 5
+
+
+def test_the_summary_line_has_no_empty_name_list_when_nothing_new_is_held(monkeypatch, capsys):
+    # #262 의 한도에 걸렸는데 새로 걸린 해가 모두 필수 종목의 올해 · 별도 재무제표 · 손 목록의 해라 남긴 곳이 없으면: 빈 목록 「0곳()」 대신 그렇다고
+    cap(monkeypatch, chk=0)
+    kr = [stock("400001"), stock("400002"), stock("400003"), stock("400004")]
+    fm = {"400001": mkfin([10, 0, 0], x=False),                  # 필수 종목의 올해 (새로 · 비우지 않아요)
+          "400002": mkfin([10, 0, 0], x=False, ofs=True),        # 별도 재무제표 (새로 · 비우지 않아요)
+          "400003": mkfin([0, 10, 0], x=False, hand=(1,)),       # 손 목록의 해 (새로 · 검사도 잡음 · 한도와 상관없이 비워요)
+          "400004": mkfin([0, 0, 10], x=False)}                  # 지난 발행본에도 걸린 해 (계속 비워요)
+    prev = {"v": 1, "bad": {"400004": [2023]}, "hy": {"400004": [2023]}, "capped": False}
+    capsys.readouterr()
+    rn = F.nio_guard(copy.deepcopy(kr), copy.deepcopy(fm), {}, must=("400001",), prev=prev, px=PX, hol=HOL0)
+    out = capsys.readouterr().out
+    assert rn["capped"] is True and rn["new"] == ["400001", "400002", "400003"]
+    assert rn["bad"] == {"400003": [2024], "400004": [2023]} and rn["kept"] == [] and rn["noBlank"] == {"400002": [2025]}
+    line = [x for x in out.splitlines() if x.startswith("  !! 한도에 걸려 ")]
+    assert line == ["  !! 한도에 걸려 비우지 않고 남긴 새로 걸린 해는 없고 (별도 재무제표 · 필수 종목의 올해 · 손 목록의 해뿐이에요), "
+                    "이미 비우던 1곳은 계속 비웠어요 (400004 2023) — #262 의 한도"], out
+    assert "0곳(" not in out and "곳()" not in out
+    # 남긴 곳이 있으면 예전 모양 그대로 (이름 목록)
+    fm["400005"] = mkfin([10, 0, 0], x=False)
+    kr.append(stock("400005"))
+    F.nio_guard(copy.deepcopy(kr), copy.deepcopy(fm), {}, must=("400001",), prev=prev, px=PX, hol=HOL0)
+    out = capsys.readouterr().out
+    assert [x for x in out.splitlines() if x.startswith("  !! 한도에 걸려 ")] == [
+        "  !! 한도에 걸려 새로 걸린 1곳(400005 회사400005 2025)은 비우지 않았고, 이미 비우던 1곳은 계속 비웠어요 (400004 2023)"
+        " — #262 의 한도"]                                       # 손 목록의 해(400003 2024)는 '이미 비우던' 곳이 아니에요 (새로 · 한도와 상관없이 비움)
+
+
+def test_the_gate_warnings_say_new_catches_were_held_and_known_years_blanked(monkeypatch):
+    # 관문(validate_data.nio_chk_problems)의 두 한도 경고는 글만 바뀌었어요: 언제 나오는지 (capped · wide.capped) · 경고만인 것은 그대로
+    cap(monkeypatch, chk=0)
+    kr, fm = latch_case()
+    prev0 = {"v": 1, "on": True, "bad": known40(), "hy": known40(), "capped": False, "wide": {"v": 1, "held": {}}}
+    rec = F.nio_guard(copy.deepcopy(kr), fm, {}, must=(), prev=prev0, px=PX, hol=HOL0)
+    comps = F.build_corp(kr, fm, PX.isoformat())["companies"]
+    w = V.nio_chk_problems({"nioChk": rec}, comps)[1]
+    assert "새로 걸린 회사가 한도(0)를 넘어 검사가 새로 잡은 해는 비우지 않았어요 (지난 발행본에도 걸린 해 · 손 목록의 해만 비웠어요)" in w
+    assert not any("손 목록의 해만 비웠어요)" in x and "지난 발행본" not in x for x in w)
+    assert not any("≠ corp.json nioChk" in x for x in w)                       # 기록의 비운 회사 = corp.json nioChk (40곳)
+    # 비운 해가 없으면 괄호 없이 · 한도에 걸리지 않았으면 경고 없음 (예전과 같은 때)
+    base = {"v": 1, "on": True, "co": 1, "hit": [], "bad": {}, "new": [], "kept": [], "max": 25}
+    assert "새로 걸린 회사가 한도(25)를 넘어 검사가 새로 잡은 해는 비우지 않았어요" in V.nio_chk_problems({"nioChk": {**base, "capped": True}}, [])[1]
+    assert not any("한도" in x for x in V.nio_chk_problems({"nioChk": {**base, "capped": False}}, [])[1])
+    wd = {"v": 1, "hit": 0, "only": 0, "ofs": 0, "noEv": 0, "max": 25, "held": {"300002": [2025]}}
+    assert V.nio_chk_problems({"nioChk": {**base, "wide": {**wd, "capped": True}}}, [])[1] == [
+        "더 넓은 검사로만 새로 걸린 회사가 한도(25)를 넘어 그 검사로만 새로 잡은 해는 비우지 않았어요 (지난 발행본에도 걸린 해는 비웠어요 · "
+        "틀린 값이 나갈 수 있어요 · 1곳)"]
+    assert V.nio_chk_problems({"nioChk": {**base, "wide": {**wd, "capped": False}}}, [])[1] == []
+    # 관문 줄은 늘 통과 (경고만)
+    rep = type("R", (), {"rows": [], "add": lambda self, *a, **k: self.rows.append((a, k)), "detail": lambda self, *a: None})()
+    V.check_nio_guard(rep, {"nioChk": rec}, comps, {"nioChk": prev0})
+    assert rep.rows[0][0][1] is True and rep.rows[0][1] == {"warn": True}

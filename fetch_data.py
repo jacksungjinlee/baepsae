@@ -12625,10 +12625,12 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
             + " (corp.json nioChk)"
             + (f" — 올해를 비운 {', '.join(chk)}: EPS 는 회사 전체 순이익(epsIn how chk) · ROE 는 전체 ÷ 전체" if chk else ""))
     if blank and (capped or wide_capped):
-        # (2026-12-29) 한도에 걸린 실행은 늘 한 줄: 한도 때문에 비우지 않은 새로 걸린 곳 · 지난 발행본에도 걸려 계속 비운 곳 (로그만 · 화면 글이 아니에요)
+        # (2026-12-29) 한도에 걸린 실행은 늘 한 줄: 한도 때문에 비우지 않은 새로 걸린 곳 · 지난 발행본에도 걸려 계속 비운 곳 (로그만 · 화면 글이 아니에요).
+        # 남긴 곳이 없으면 (#262 의 한도에서 새로 걸린 해가 모두 별도 재무제표 · 필수 종목의 올해 · 손 목록의 해) 빈 이름 목록 대신 그렇다고 적어요
         nm = [" ".join(x for x in (t, hits[t]["nk"], " · ".join(str(y) for y in ys)) if x) for t, ys in held_new.items()]
-        log(f"  !! 한도에 걸려 새로 걸린 {len(held_new)}곳({', '.join(nm[:20])}{'…' if len(nm) > 20 else ''})은 비우지 않았고, "
-            f"이미 비우던 {len(kept_on)}곳은 계속 비웠어요"
+        log((f"  !! 한도에 걸려 새로 걸린 {len(held_new)}곳({', '.join(nm[:20])}{'…' if len(nm) > 20 else ''})은 비우지 않았고, " if held_new
+             else "  !! 한도에 걸려 비우지 않고 남긴 새로 걸린 해는 없고 (별도 재무제표 · 필수 종목의 올해 · 손 목록의 해뿐이에요), ")
+            + f"이미 비우던 {len(kept_on)}곳은 계속 비웠어요"
             + (f" ({', '.join(f'{t} ' + ' · '.join(str(y) for y in ys) for t, ys in kept_on.items())})" if kept_on else "")
             + " — " + " · ".join(x for x, on in (("#262 의 한도", capped), ("더 넓은 검사의 한도", wide_capped)) if on))
     if mins:

@@ -522,7 +522,8 @@ def test_gate_shows_the_wider_check_and_warns_only():
     assert not any("넓은 검사" in w for w in warns)
     rec = {**rec, "wide": {**rec["wide"], "capped": True, "held": {"302430": [2025]}, "noEv": 2}}
     head, warns, det = V.nio_chk_problems({"nioChk": rec}, comps)
-    assert "더 넓은 검사로만 새로 걸린 회사가 한도(25)를 넘어 그 검사로만 잡은 해는 비우지 않았어요 (틀린 값이 나갈 수 있어요 · 1곳)" in warns
+    assert ("더 넓은 검사로만 새로 걸린 회사가 한도(25)를 넘어 그 검사로만 새로 잡은 해는 비우지 않았어요 (지난 발행본에도 걸린 해는 비웠어요 · "
+            "틀린 값이 나갈 수 있어요 · 1곳)") in warns
     assert "더 넓은 검사가 3년 증거가 없어 보지 못한 회사 2 (다시 받기 전이거나 실패 · 틀린 값이 나갈 수 있어요)" in warns
     rep = _Rep()
     V.check_nio_guard(rep, {"nioChk": rec}, comps, {})
