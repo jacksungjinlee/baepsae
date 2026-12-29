@@ -364,6 +364,10 @@ export function corpPxAdjHold(d, where) {
 // ---- 오늘 데이터(data.json)와 앱 내장 목록 합치기 ----
 // 금현물을 KRX 에서 못 받아 국제 금값으로 환산했을 때: KRX 가격처럼 보이지 않게 이름부터 바꿔요
 export const EST_NAME = { ko: "금현물 · 국제 금값 환산", en: "Gold · converted from world price" };
+// #300 (2026-12-29): a US company with no debt has data.json debt 0 (차입금 비율 0%). The old app labels that figure 부채비율, which in
+// Korean means total liabilities ÷ equity and is never 0 for these companies, so the old app keeps "–" for them, as before #300.
+const oldDebt = (cls, d) => (cls === "us" && d === 0 ? null : d);
+
 export function mergeStocks(base, live) {
   if (!live) return base.map((b) => ({ ...b, live: false }));
   // 미국 티커는 표기가 갈려요(BRK.B / BRK-B). 점·하이픈을 무시하고 맞춰봅니다.
@@ -401,7 +405,7 @@ export function mergeStocks(base, live) {
         vol: riskOff ? null : L.vol != null ? L.vol : b.vol, ...(bad ? { noRisk: true, pxBad: L.pxBad, pxBadF: L.pxBadF } : riskOff ? { noRisk: true } : {}), per: v("per"), pbr: fund ? null : v("pbr"), dy: v("dy"), al: v("al"),
         sh: g("sh"), mdd: g("mdd"), hit: g("hit"), mom: g("mom"), cap: L.cap, val: L.val,
         pz: L.pz, vz: fund ? null : L.vz, mz: g("mz"), qz: L.qz, ...(fund ? { fundNoBook: true } : {}),
-        x: { ...(b.x || {}), roe: v("roe"), debt: v("debt"), opm: v("opm"), g3: v("g3"), frn: v("frn"),
+        x: { ...(b.x || {}), roe: v("roe"), debt: oldDebt(L.cls || b.cls, v("debt")), opm: v("opm"), g3: v("g3"), frn: v("frn"),
              mcap: v("cap"), lo: v("lo"), hi: v("hi"), g3Q: (L.cls || b.cls) === "us", g3Kr: (L.cls || b.cls) === "kr" },   // 미국 g3 = 최근 분기 · 1년 전 대비
         ...(L.est ? { nk: EST_NAME.ko, ne: EST_NAME.en, est: true } : {}),
         ...(L.pxd != null ? { pxd: L.pxd } : {}),   // v19.1c: 미국 종목의 자기 가격 날짜 (그 종목이 들어간 화면이 안내해요)
@@ -432,7 +436,7 @@ export function mergeStocks(base, live) {
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08: 위와 같아요
         ...(A.v && (L.cls || "kr") === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 위와 같아요
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20: 위와 같아요
-        x: { dk: L.dk, de: L.de, roe: L.roe, debt: L.debt, opm: L.opm, g3: L.g3, frn: L.frn,
+        x: { dk: L.dk, de: L.de, roe: L.roe, debt: oldDebt(L.cls, L.debt), opm: L.opm, g3: L.g3, frn: L.frn,
              mcap: L.cap, lo: g("lo"), hi: g("hi"), g3Q: L.cls === "us", g3Kr: L.cls === "kr" } });
     }
   });
