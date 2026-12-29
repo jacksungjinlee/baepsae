@@ -4554,6 +4554,166 @@ def d1_base_note(rec):
     return True, txt
 
 
+# ── 2026-12-30: KRX 가 기준가를 새로 정한 날의 d1 ─────────────────────────────────────────────────────────────────────────────────────
+# 사고 (12-29 발행 · 12-30 에 찾음): 국내 d1 은 오늘 공식 종가 ÷ 직전 거래일 공식 종가 − 1 이었어요. 그런데 권리락 · 배당락 (주식배당 · 무상증자 ·
+# 유상증자) · 분할 · 병합 · 감자 · 코넥스 기준가 조정 날에는 KRX 가 기준가(그날 등락의 기준)를 앞날 종가와 다르게 정해요 — KRX · 네이버 · 증권사는
+# 모두 그 기준가 대비로 보여 줘요. 12-29 동운아나텍 (주식배당 0.1주): 앞날 19,900 · 기준가 18,130 · 종가 18,450 → 사이트 −7.29% (거짓 하락) ·
+# KRX +1.77%. 분할 · 병합 날은 앞날 종가 대비가 ±30% 밖이라 빈 칸이었어요 (d1Why range · 앱 "오늘 등락률은 받지 못했어요.").
+# 이제: 직전 거래일 최종본을 쓰는 날 (ok_prev) 에 KRX 기준가 연결 (kr_ref_links · c1w 의 '그 사이 KRX 기준가가 새로 정해짐' 과 같은 검사: 오늘 파일의
+# Close − Changes 가 직전 파일의 공식 종가와 1원 넘게 다름) 이 끊긴 종목은 d1 = 오늘 공식 종가 ÷ 그 기준가 − 1 (KRX 가 내는 등락률). 공식 종가는
+# 그대로예요 (두 출처 규칙) — 기준가는 그 공식 종가와 같은 행 (1차 출처 날: KRX 목록 파일 · 2차 출처 날: 야후와 종가가 같은 다음 행의 전일 대비) 의
+# 값이에요. 기준가가 없으면 (연결 '확인 못 함') 기준가가 바뀌었는지 몰라 예전 그대로 (앞날 공식 종가 대비). 기준가 대비가 ±30% 밖이면 (기준가가 그날
+# 종가와 맞지 않아요 — 하루 가격 제한폭) 빈 칸 · d1Why range (그 값의 뜻 그대로). 기준가가 0 이하 · 정수가 아니면 (읽을 수 없는 값) 예전 그대로 · 크게.
+# 거래 없는 종목 (noTrade) 은 예전 그대로예요 (d1 빈 칸 · ntD1 = 기준가 변화 · 포트폴리오 평가 금액에만). 하루에 D1_RESET_MAX 넘게 끊기면 그 칸을
+# 믿지 않고 모두 예전 그대로 (크게 · 2026-12 의 처리하는 종목: 하루 0 ~ 10종목).
+# data.json d1Reset (v 1): 그 종목마다 [코드, 앞날 공식 종가, KRX 기준가, 오늘 공식 종가, 앞날 대비 d1 (예전 값 · ±30% 밖이면 빈 값), 실은 d1 (빈 값 =
+# range)] — c1w 의 지난 발행본 확인 (c1w_pub_rows) 이 예전 값 (그 발행본의 d1 = 그날 종가 ÷ 앞날 종가 − 1 이라는 뜻) 으로 읽어요. 같은 기준일 다시 발행은
+# 그 발행본의 줄을 같은 가격 · 같은 d1 인 종목만 이어 실어요 (d1_reset_final).
+D1_RESET_MAX = 100        # 하루에 KRX 기준가가 새로 정해진 (거래가 있던) 종목이 이보다 많으면 그 칸을 믿지 않아요 (12-29: 10 / 2,471 · 칸이 깨지면 수천)
+D1_RESET_EX = 12          # 로그 한 줄에 적는 종목 수
+D1_RESET_V = 1
+
+
+def kr_d1_reset(cur_df, prev_df, px_date, prev_date, d1, why, no_trade=(), trade_days=(), max_abs=D1_MAX_KR, cap=D1_RESET_MAX):
+    """KRX 기준가가 새로 정해진 날의 d1 (2026-12-30 · 순수 함수 · 위 설명). cur_df: 기준일 목록 · prev_df: 직전 거래일 최종본 (kr_d1_val20 이 d1 에 쓴
+    파일) · d1 · why: kr_d1_split 의 d1 (거래 없는 종목은 빠져요) · d1Why · no_trade: 거래 없는 종목 (예전 그대로).
+    반환: (d1, why — 새 dict, rec {v, n 기준가로 본 종목, ok 실은 d1, range 빈 칸, nt 거래 없는 종목 (그대로), bad 기준가를 읽을 수 없음 (그대로),
+    big (칸을 믿지 않은 날만 · 끊긴 수), rows [[코드, 앞날 종가, 기준가, 오늘 종가, 예전 d1, 새 d1]]}, ex {까닭: [(코드, 앞날 종가, 기준가, 예전, 새)]})."""
+    rec = {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "nt": 0, "bad": 0, "rows": []}
+    ex = collections.defaultdict(list)
+    d1, why = dict(d1 or {}), dict(why or {})
+    if cur_df is None or prev_df is None or px_date is None or prev_date is None:
+        return d1, why, rec, dict(ex)
+    cur = _official_map(cur_df)
+    _, events = kr_ref_links([(px_date, cur_df), (prev_date, prev_df)], trade_days, set(cur))
+    nt, bad, todo = set(no_trade or ()), [], []
+    for c, _d, p, b in sorted(events):
+        if c not in cur:
+            continue
+        if c in nt:
+            rec["nt"] += 1
+            ex["nt"].append((c, p, b, None, None))
+        elif b is None or not np.isfinite(b) or b <= 0 or b != round(b):
+            bad.append((c, p, b, d1.get(c), d1.get(c)))
+        else:
+            todo.append((c, p, b))
+    rec["bad"] = len(bad)
+    ex["bad"] = bad
+    if len(todo) > cap:
+        rec["big"] = len(todo)
+        return d1, why, rec, dict(ex)
+    for c, p, b in todo:
+        old = d1.get(c)
+        v = (cur[c] / b - 1) * 100
+        if abs(v) <= max_abs + D1_LIMIT_EPS:
+            d1[c] = round(v, 2)
+            why.pop(c, None)              # 앞날 대비로는 ±30% 밖이던 종목 (분할 · 병합) — 기준가로는 안이에요
+            rec["ok"] += 1
+            ex["ok"].append((c, p, b, old, d1[c]))
+        else:
+            d1.pop(c, None)
+            why[c] = "range"
+            rec["range"] += 1
+            ex["range"].append((c, p, b, old, None))
+        rec["rows"].append([c, p, b, cur[c], old, d1.get(c)])
+    rec["n"] = len(rec["rows"])
+    return d1, why, rec, dict(ex)
+
+
+def _d1_pct(v):
+    return f"{v:+.2f}%" if v is not None else "빈 칸"
+
+
+def _d1_won(v):
+    v = _fin(v)
+    return f"{v:,.0f}" if v is not None and v == round(v) else ("빈 값" if v is None else f"{v:,.2f}")
+
+
+def kr_d1_reset_note(rec, ex, names=None, n_ex=D1_RESET_EX):
+    """d1Reset 한 줄 (2026-12-30 · 순수 함수 · 로그). 반환 (크게 남길지, 글) — 칸을 믿지 않은 날 · 빈 칸이 생긴 날 · 읽을 수 없는 기준가가 있는 날만 크게."""
+    names = names or {}
+
+    def nm(c):
+        return f"{c} {names.get(c, '')}".strip()
+    if rec.get("err"):
+        return True, (f"한국 d1 (전일 대비): KRX 기준가가 새로 정해진 종목을 보다 멈췄어요 ({rec['err']}) — 모든 종목 예전 그대로 (앞날 공식 종가 대비 · "
+                      "d1Reset 줄 없음 · c1w 는 그대로)")
+    if rec.get("big"):
+        return True, (f"한국 d1 (전일 대비): KRX 기준가가 새로 정해진 종목이 {rec['big']:,}개로 {D1_RESET_MAX} 을 넘어요 — 목록 파일의 전일 대비 칸을 믿지 않고 "
+                      "모든 종목 예전 그대로 (앞날 공식 종가 대비) · 목록 파일을 확인해 주세요")
+    loud = bool(rec.get("range") or rec.get("bad"))
+    txt = (f"한국 d1 (전일 대비): KRX 기준가가 새로 정해진 {rec['n']:,}종목은 KRX 처럼 그 기준가 대비로 셌어요 (실음 {rec['ok']:,} · 기준가 대비 "
+           f"±{D1_MAX_KR:g}% 밖 → 빈 칸 {rec['range']:,}) · 거래 없는 종목 {rec['nt']:,} 은 예전 그대로 (ntD1 = 기준가 변화) · 기준가를 읽을 수 없음 "
+           f"{rec['bad']:,} (예전 그대로)")
+    if ex.get("ok"):
+        txt += " — " + ", ".join(f"{nm(c)} {p:,.0f}→{b:,.0f} {_d1_pct(o)}→{_d1_pct(v)}" for c, p, b, o, v in ex["ok"][:n_ex]) + (
+            f" 외 {len(ex['ok']) - n_ex}종목" if len(ex["ok"]) > n_ex else "")
+    for k, ko in (("range", f"기준가 대비 ±{D1_MAX_KR:g}% 밖 (빈 칸 · d1Why range)"), ("bad", "기준가를 읽을 수 없음 (예전 그대로)"),
+                  ("nt", "거래 없음 (예전 그대로)")):
+        if ex.get(k):
+            txt += f" — {ko}: " + ", ".join(f"{nm(c)} {p:,.0f}→{_d1_won(b)}" for c, p, b, _o, _v in ex[k][:n_ex])
+    return loud, txt
+
+
+def kr_d1_reset_step(listing, sessions, ok_prev, px_date, trade_days, d1, why, no_trade, names=None):
+    """fetch_korea 가 부르는 한 곳 (2026-12-30): 직전 거래일 최종본을 쓰는 날에만 kr_d1_reset — 로그 한 줄. 어떤 오류도 발행을 멈추지 않아요
+    (크게 남기고 모든 종목 예전 그대로 · d1Reset 은 err 만). 반환: (d1, why, data.json d1Reset 재료 또는 None — 직전 거래일 최종본을 쓰지 않는 날)."""
+    if px_date is None or not (sessions and ok_prev):
+        return d1, why, None
+    try:
+        nd1, nwhy, rec, ex = kr_d1_reset(listing, sessions[0][1], px_date, sessions[0][0], d1, why, no_trade, trade_days)
+    except Exception as e:
+        rec = {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "nt": 0, "bad": 0, "rows": [], "err": pub_err(e, 160)}
+        loud, txt = kr_d1_reset_note(rec, {}, names)
+        log(f"  !! {txt}")
+        return d1, why, rec
+    loud, txt = kr_d1_reset_note(rec, ex, names)
+    log(f"  !! {txt}" if loud else f"· {txt}")
+    return nd1, nwhy, rec
+
+
+def d1_reset_rows(doc):
+    """발행본(data.json)의 d1Reset 줄 → {코드: 줄} (2026-12-30 · 순수 함수). 모양이 맞는 줄만 (v 1 · [코드, 앞날, 기준가, 오늘, 예전, 새])."""
+    rec = doc.get("d1Reset") if isinstance(doc, dict) else None
+    if not isinstance(rec, dict) or rec.get("v") != D1_RESET_V or not isinstance(rec.get("rows"), list):
+        return {}
+    out = {}
+    for r in rec["rows"]:
+        if isinstance(r, list) and len(r) == 6 and isinstance(r[0], str) and all(_fin(r[i]) is not None for i in (1, 2, 3)) \
+                and all(r[i] is None or _fin(r[i]) is not None for i in (4, 5)):
+            out[r[0]] = r
+    return out
+
+
+def d1_reset_final(stocks, rec, prev, px_date):
+    """발행할 data.json d1Reset (2026-12-30 · 순수 함수): 이 실행의 줄 (rec · kr_d1_reset_step) 중 발행하는 국내 종목의 가격 · d1 이 줄과 같은 것 +
+    지난 발행본이 같은 기준일이면 (같은 날 다시 발행 · kr_d1_same_day · kr_same_day_reuse 가 그 발행본의 d1 을 다시 써요) 그 발행본의 줄 중 이 실행에
+    없고 가격 · d1 이 같은 종목. 같지 않은 줄은 싣지 않아요 (그 종목의 d1 은 기준가 대비가 아니에요). 이 실행에 재료가 없고 이어 실을 줄도 없으면 None."""
+    by = {str(s.get("t")): s for s in stocks or [] if isinstance(s, dict) and s.get("cls") == "kr" and not s.get("fund")}
+
+    def same(r):
+        s = by.get(r[0])
+        if s is None or "pxd" in s or _fin(s.get("price")) is None or abs(_fin(s.get("price")) - _fin(r[3])) > KR_FB_CLOSE_TOL:
+            return False
+        v = _fin(s.get("d1"))
+        return (v == _fin(r[5])) if r[5] is not None else (v is None and s.get("d1Why") == "range")
+    mine = {r[0]: r for r in (rec or {}).get("rows") or [] if isinstance(r, list) and len(r) == 6}
+    rows = [list(r) for _c, r in sorted(mine.items()) if same(r)]
+    carried = []
+    if isinstance(prev, dict) and px_date is not None and str(prev.get("pxDate") or "") == px_date.isoformat():
+        carried = [list(r) for c, r in sorted(d1_reset_rows(prev).items()) if c not in mine and same(r)]
+    if rec is None and not carried:
+        return None
+    out = {k: v for k, v in (rec or {"v": D1_RESET_V}).items() if k != "rows"}
+    out.update({"v": D1_RESET_V, "n": len(rows) + len(carried), "ok": sum(1 for r in rows + carried if r[5] is not None),
+                "range": sum(1 for r in rows + carried if r[5] is None), "rows": sorted(rows + carried, key=lambda r: r[0])})
+    if carried:
+        out["carried"] = len(carried)
+    if len(rows) != len(mine):
+        out["dropped"] = len(mine) - len(rows)
+    return out
+
+
 def _txt(x):
     """원본 표의 글자. 비었거나 nan·None·'-' 면 빈 문자열 (화면에 'nan' 이 나오지 않게)."""
     if x is None:
@@ -10749,6 +10909,10 @@ def fetch_korea(start, today, rf, prev=None):
         log(f"  !! 필수 종목 {must_names} 이 거래 없음(거래량 0 · 시가 0)으로 나와요 — "
             "그 행의 잘못일 수 있어 표시하지 않았어요 (d1 은 공식 종가로 계산 · 관문이 경고해요)")
     d1_map, d1_why, nt_map, why_n = kr_d1_split(listing, sessions, ok_prev, d1_map, no_trade, base_ok=base_ok)
+    # 2026-12-30: KRX 가 기준가를 새로 정한 종목 (권리락 · 배당락 · 분할 · 병합 · 감자 · 코넥스 기준가 조정) 은 그 기준가 대비 (KRX 의 등락률 · kr_d1_reset)
+    d1_map, d1_why, d1_reset = kr_d1_reset_step(listing, sessions, ok_prev, px_date, list(ks_all.index), d1_map, d1_why, no_trade, names_of)
+    if d1_reset is not None:
+        why_n = collections.Counter(d1_why.values())
     if not nt_unseen:
         nt_names = sorted(f"{c} {names_of.get(c, '')}" for c in no_trade if c in d1_why)
         zero = not why_n["noTrade"]          # 리뷰 S2: 가릴 수 있었는데 한 종목도 없으면 칸의 뜻이 바뀌었을 수 있어요 (보통 날 목록 파일 135 ~ 141행)
@@ -11087,6 +11251,7 @@ def fetch_korea(start, today, rf, prev=None):
             "ksDate": ks_date.isoformat() if ks_date else None, "listSrc": list_src, "_index": kospi, "_prod": prod_map,
             "_prefShares": pref_shares, "_prefCaps": pref_caps, "krSeries": krs, "d1Blank": d1_blank}
     meta["d1Base"] = d1_base                 # 2026-11-21: 직전 거래일 파일을 쓸 수 없던 날에만 (kr_d1_base_day) · 보통 날은 None (data.json 에 칸 없음)
+    meta["d1Reset"] = d1_reset               # 2026-12-30: KRX 기준가 대비로 센 d1 (kr_d1_reset_step · 직전 거래일 최종본을 쓰지 않는 날은 None · main 의 d1_reset_final)
     meta["_c1wKr"] = kr_wk                   # v19.6e: c1w 재료 (파일에 나가지 않아요 · main 의 c1w_step)
     meta["_krSplitCand"] = kr_split_cand     # 2026-11-23: 한국 주식 분할 후보 (파일에 나가지 않아요 · main 의 kr_splits_step)
     meta["_krBonusReset"] = kr_bonus_reset   # 2026-12-08: 짝이 없는 권리락 [[코드, 날짜]] (파일에 나가지 않아요 · None = 읽다 멈춤 · main 의 kr_splits_step)
@@ -26477,13 +26642,19 @@ def c1w_pub_rows(pub, day):
     rows = [x for x in pub["stocks"] if isinstance(x, dict) and x.get("cls") == "kr" and not x.get("fund") and x.get("t")]
     seen = collections.Counter(str(x["t"]).strip() for x in rows)
     shr, d1, nt = {}, {}, {}
+    rs = d1_reset_rows(pub)           # 2026-12-30: KRX 기준가 대비로 실은 d1 — 여기서는 예전 값 (그날 종가 ÷ 앞날 종가 − 1) 으로 읽어요 (아래 범위의 뜻 그대로)
     for x in rows:
         t = str(x["t"]).strip()
         if t in closes:
             s, g = _fin(x.get("shr")), _fin(x.get("d1"))
             if s is not None and s > 0:
                 shr[t] = s
-            if g is not None and not x.get("d1Why") and abs(g) <= D1_MAX_KR + D1_LIMIT_EPS:
+            if t in rs:                  # 그 줄의 새 d1 이 실은 d1 과 같을 때만 (d1_reset_final 이 맞춰 실어요 · 다르면 이 종목의 d1 은 쓰지 않아요)
+                same = (g == _fin(rs[t][5])) if rs[t][5] is not None else (g is None and x.get("d1Why") == "range")
+                g = _fin(rs[t][4]) if same else None
+                if g is not None and abs(g) <= D1_MAX_KR + D1_LIMIT_EPS:
+                    d1[t] = g
+            elif g is not None and not x.get("d1Why") and abs(g) <= D1_MAX_KR + D1_LIMIT_EPS:
                 d1[t] = g
         elif x.get("noTrade") is True and "pxd" not in x and seen[t] == 1:
             p = _fin(x.get("price"))
@@ -27234,12 +27405,14 @@ def c1w_step(stocks, kr_wk, us_wk, hol=None, splits=None):
 UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환산)",
          "val": "억원 (거래대금 · 한국은 기준일 하루, 미국은 야후 3개월 평균 거래량 × 가격)",
          "val20": "억원 (한국만 · 최근 20거래일 평균 거래대금, 10일 미만이면 빈 칸)",
-         "d1": ("% (전 거래일 공식 종가 대비 · 미국은 자기 기준일, 야후 수정 종가라 배당락일엔 배당 포함 · 한국 ±30% 넘거나 직전 거래일 파일이 없으면 빈 칸 · "
+         "d1": ("% (전 거래일 공식 종가 대비 · 한국은 KRX 가 기준가를 새로 정한 날 (권리락 · 배당락 · 분할 · 병합 · 감자 · 코넥스 기준가 조정 — "
+                "2026-12-30 부터) 그 기준가 대비 (KRX 의 등락률 · d1Reset) · 미국은 자기 기준일, 야후 수정 종가라 배당락일엔 배당 포함 · 한국 ±30% 넘거나 직전 거래일 파일이 없으면 빈 칸 · "
                 "한국 기준일에 거래가 없던 종목도 빈 칸 (noTrade) · 한국의 빈 칸은 이유가 d1Why · 미국은 그 전 미국 거래일 종가 대비 (2026-12-24: 야후가 "
                 "그날 종가를 비우면 직전 발행본의 그날 종가로 · 확인하지 못한 종목은 예전처럼 야후의 그 전 봉 대비 (여러 날 변화) · usSrc.d1Prev.old))"),
          "noTrade": ("true = 한국 · 기준일(pxDate) 목록 파일의 행이 거래량 0 · 시가 0 · 거래대금 0 (거래정지이거나 코넥스의 거래 없는 날 · 목록 파일에 "
                      "거래정지 표시는 없어요) · d1 은 빈 칸이고 d1Why noTrade · 거래가 있던 종목에는 칸이 없어요"),
-         "d1Why": ("한국 · d1 이 빈 까닭 (d1 이 있으면 칸 없음): noTrade 기준일에 거래가 없음 · range 전 거래일 대비 ±30% 밖 (신규 상장 · 분할 · 재개) · "
+         "d1Why": ("한국 · d1 이 빈 까닭 (d1 이 있으면 칸 없음): noTrade 기준일에 거래가 없음 · range 전 거래일 대비 ±30% 밖 (신규 상장 · 재개 · KRX 가 "
+                   "기준가를 새로 정한 날은 그 기준가 대비 · d1Reset) · "
                    "new 직전 거래일 목록 파일에 그 종목의 공식 종가가 없음 · prev 직전 거래일 파일이 없거나 최종본이 아니거나 KOSPI 의 직전 거래일이 아님 "
                    "(그날 모든 종목 — 2026-11-21 부터 그런 날은 KRX 기준가가 지난 발행본 종가와 원 단위까지 같은 종목만 d1 이 있고, 나머지가 prev · d1Base)"),
          "d1Base": ("한국 · 직전 거래일 목록 파일이 없거나 최종본이 아닌 날에만 (2026-11-21): d1 = 오늘 공식 종가 ÷ 지난 발행본의 그날 종가 − 1, 오늘 목록 "
@@ -27250,6 +27423,12 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "(그날 앞선 발행) 이라 그 발행본의 d1 을 오늘 공식 종가가 그 가격과 원 단위까지 같은 종목만 그대로 쓴 날 — from 그 발행본의 "
                     "publishedAt · diff 가격이 다름 · noD1 앞선 발행본도 d1 빈 칸 · krx 앞선 발행본의 d1 이 오늘 파일의 KRX 기준가 (Close − Changes) 로 본 "
                     "등락률과 0.01 넘게 다름 (빈 칸) · noBase 0"),
+         "d1Reset": ("한국 · KRX 가 기준가를 새로 정한 날 (2026-12-30): 직전 거래일 최종본을 쓰는 날, 오늘 목록 파일의 KRX 기준가 (Close − Changes) 가 "
+                     "직전 거래일 공식 종가와 1원 넘게 다른 (c1w 의 '그 사이 KRX 기준가가 새로 정해짐' 과 같은 검사) 거래가 있던 종목은 d1 = 오늘 공식 종가 ÷ "
+                     "그 기준가 − 1 · rows [코드, 앞날 공식 종가, KRX 기준가, 오늘 공식 종가, 앞날 대비 d1 (예전 값 · ±30% 밖이면 빈 값), 실은 d1 (빈 값 = "
+                     "기준가 대비 ±30% 밖 · d1Why range)] · n 줄 수 · ok 실은 수 · range 빈 칸 수 · nt 거래 없는 종목 (예전 그대로 · ntD1) · bad 기준가를 "
+                     "읽을 수 없음 (예전 그대로) · big 끊긴 종목이 100 을 넘어 그 칸을 믿지 않은 날 (모두 예전 그대로) · carried 같은 기준일 지난 발행본에서 "
+                     "이어 실은 줄 · dropped 발행하지 않은 종목의 줄 · err 멈춤 (모두 예전 그대로). c1w 의 지난 발행본 확인은 그 종목의 d1 을 예전 값으로 읽어요"),
          "ntD1": ("% · noTrade 종목의 기준가(공식 종가) 변화 (d1 을 계산했다면 나왔을 값 · ±30% 밖이거나 직전 파일이 없으면 칸 없음) — 거래가 없어 "
                   "등락률로 보이지 않고, 포트폴리오 평가 금액의 오늘 변화에만 써요 (코넥스는 거래 없이 값이 바뀔 수 있어요)"),
          "d1Blank": ("발행하는 한국 종목(목록 파일에서 온 cls kr)의 빈 d1 이유별 수 {noTrade · range · new · prev} (종목의 d1Why 와 같아요) · "
@@ -28205,6 +28384,15 @@ def main():
     payload.update(c1w_meta)                 # v19.6e (Part I.2): wkFrom · usWkFrom (UNITS · 정하지 못한 날은 빈 값)
     if kmeta.get("d1Base"):                  # 2026-11-21: 직전 거래일 파일을 쓸 수 없던 날에만 — KRX 기준가 × 지난 발행본 종가로 확인한 d1 (kr_d1_from_base)
         payload["d1Base"] = kmeta["d1Base"]
+    # 2026-12-30: KRX 기준가 대비로 센 d1 의 기록 (발행하는 종목과 맞춰 봐요 · 같은 기준일 다시 발행은 지난 발행본의 줄을 이어 실어요 · c1w_pub_rows 가 읽어요)
+    try:
+        d1r = d1_reset_final(stocks, kmeta.get("d1Reset"), prev, _c1w_day(kmeta.get("pxDate")))
+    except Exception as e:                   # 기록만 못 해요 — d1 은 이미 실었어요 (크게)
+        d1r = {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "rows": [], "err": pub_err(e, 160)}
+        log(f"  !! d1Reset 기록을 만들다 멈췄어요 ({d1r['err']}) — 줄 없이 실어요 (기준가 대비로 센 d1 은 그대로 · 다음 날 c1w 의 지난 발행본 확인이 "
+            "그 종목의 d1 을 앞날 종가 대비로 읽을 수 있어요)")
+    if d1r is not None:
+        payload["d1Reset"] = d1r
     own_us_dates(payload)                    # 2026-11-19 (Jack 의 상시 규칙): 틀린 미국 ed · xd 는 그 칸만 비워요 (data.json ownDrop.usDates)
     payload.setdefault("ownDrop", {})["indFill"] = ind_drop   # 2026-11-19 (Jack 의 상시 규칙): 업종 채운 값 중 되돌린 행 (관문 줄이 봐요)
     # 2026-11-20 (#159): 마지막 확인 종가로 실었다가 관문과 같은 함수로 뺀 국내 종목 (pxSrc.own.bad 와 같은 수 · 관문이 맞춰 봐요 · 깨끗한 실행도 0)

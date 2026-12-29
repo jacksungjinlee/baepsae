@@ -955,8 +955,8 @@ and trading value 0 (11-11 to 11-13: 135 to 141 such rows a day; on the 11-14 pu
 - such a stock gets `noTrade: true`, its `d1` is blank and `d1Why` is `noTrade`; the reference price's change that day (0 for a
   halt; a KONEX price can move without a trade) goes to `ntD1`, which the app uses only for a portfolio's 오늘 amount, so holding
   a halted stock never takes that amount away;
-- every other blank Korean `d1` carries its reason in `d1Why`: `range` beyond ±30% (a new listing, a split, a re-listing after a
-  halt), `new` (no official close in the previous day's file), `prev` (no usable previous-day file: then every stock, except, since
+- every other blank Korean `d1` carries its reason in `d1Why`: `range` beyond ±30% (a new listing, a re-listing after a halt; a
+  split day counts against KRX's base price since #PR, see the next section), `new` (no official close in the previous day's file), `prev` (no usable previous-day file: then every stock, except, since
   #163, the stocks whose KRX base price matches the last publish's close to the won; see "Backup days and the first volunteer-final
   day after them" below);
 - data.json `d1Blank` holds the published counts per reason, `seen` (whether no-trade could be told at all) and the source
@@ -994,6 +994,38 @@ every row of 11-11 to 11-13), so a halt and a day nobody traded look the same; i
   row contradicted itself (`odd`), or a must-have looked like no trade (`must`). The publish goes ahead with those stocks
   unmarked. If it repeats, look at that day's listing file (FinanceData cache) before anything else; the run log has the same
   case as a "!!" line.
+## Korean one-day change on a day KRX resets the base price (기준가가 새로 정해진 날의 d1, since #PR)
+
+On a 권리락 or 배당락 day for a 주식배당 or 무상증자, a split, a merge, a 감자 or a KONEX base change, KRX sets that day's base
+price (기준가) away from the previous close, and KRX, Naver and brokerages show the day's change against it. Until 2026-12-30 our
+`d1` was the official close ÷ the previous official close − 1, so those stocks showed a false drop (12-29: ten stocks, e.g. 094170
+동운아나텍 −7.29% instead of +1.77%) and split days were blank (`range`). Now (`fetch_data.kr_d1_reset_step`, right after
+`kr_d1_split` in `fetch_korea`):
+- only on days the run uses the previous trading day's final file (`ok_prev`; the `kr_d1_base_day` path is unchanged), and only for
+  stocks that traded (a no-trade stock keeps `noTrade` and `ntD1`);
+- the stocks are those whose link breaks by the same test the 이번 주 정리 (`c1w`) rule uses (`kr_ref_links`): today's Close −
+  Changes (KRX's base) is more than 1원 from the previous file's official close. Their `d1` = today's official close ÷ that base − 1,
+  which equals the file's own ChagesRatio (checked on every reset of 11-30 to 12-29). The close itself is still the official close;
+- beyond ±30% of the base the stock is blank with `d1Why` `range` (KRX's daily limit is set from the base, so the base can't be
+  right); a base at or below 0 or not in whole won keeps the old value and is counted as `bad` (loud); a base that can't be read at
+  all (Changes blank: the link is 'unknown', e.g. KONEX rows on a backup day) keeps the old value; more than 100 resets in a day
+  (`D1_RESET_MAX`; December 2026: 0–10 a day) keep every old value (loud: look at the listing file).
+
+The log line: "· 한국 d1 (전일 대비): KRX 기준가가 새로 정해진 n종목은 KRX 처럼 그 기준가 대비로 셌어요 (실음 … · 기준가 대비 ±30% 밖 → 빈 칸 …) ·
+거래 없는 종목 … · 기준가를 읽을 수 없음 … — code name prev→base old%→new%, …", loud ("!!") when anything was blanked or unreadable,
+over the cap, or the step stopped on an error (then every stock keeps the old value). data.json `d1Reset` ({v 1, n, ok, range, nt,
+bad, rows [[code, previous official close, KRX base, today's official close, old d1 or null, published d1 or null]], optional big ·
+carried · dropped · err}) is written only for published stocks whose price and `d1` match the row. Its only reader is the 이번 주
+정리 check of past publishes (`c1w_pub_rows`), which takes the old value from the row, so `c1w` is exactly as before; a same-day
+republish carries the earlier publish's rows for stocks it republishes with the same price and `d1`. The app does not read it.
+Effects in the app: the stock page, the lists, the 크게 움직인 종목 note (|d1| ≥ 5%), 왜 움직였나, 업종별 등락 and the portfolio's
+오늘 amount use the KRX number (094170 is no longer a −7.29% big move on 12-29). On a 주식배당 ex-date before its `splits` row exists (the row comes once the new shares list), a holding's 오늘 amount is
+shares × (close − base), the brokerage's 전일 대비, while its value (shares × close) is below yesterday's.
+Gate: no row changed. 「필수 종목 d1 (야후)」 compares a must-have stock's `d1` with Yahoo's close ÷ previous close (split-adjusted
+only): on a must-have's split or 무상증자 day it now agrees where it used to fail; on a must-have's rights-issue 권리락 day it could
+now differ by more than 0.3%p and fail, holding the publish. If that happens: check the stock's 기준가 on KRX and ask Jack (a gate
+decision); do not change the row.
+
 ## Korean stocks at their last confirmed close (국내 마지막 확인 종가, since #159)
 
 Jack, 2026-11-19: "The 129 unconfirmed stocks: stop showing "이 종목의 데이터를 찾지 못했어요." Show each stock's last confirmed close
