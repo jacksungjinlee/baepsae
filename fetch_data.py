@@ -5456,9 +5456,42 @@ NIO_WIDE_TAG = "nio3"
 # client.bs_redo_ev · nio_wide_ev 처럼). 2026-12-23 발행본 기준 쓰는 항목 약 70건 이하 · 실행당 DART_REDO_PER_RUN 안 · 새 해석은 _inc 의 bs 칸을 늘 써서
 # 다시 걸리지 않아요.
 BS_REDO_TAG = "bal1"
-RP_MARK_TAGS = (CAP_REDO_TAG, UNIT_REDO_TAG)   # 항목에 rp 로 남기는 표시 (own1 은 nciBs 칸 · nio1 · nio2 · nio3 은 nioEv 칸 · bal1 은 _inc 의 bs 칸이 그 표시예요)
+# (2026-12-29 · Jack 12-19 질문 15 · 12-23 답 "yes, after test 02's pull ends") 지배주주 순이익 검사(nio_check)의 합계 검사는 사업보고서의 줄 전부
+# (3년 증거 nioEv)가 있어야 돌아요. 2026-12-29 발행본은 2,323곳 중 213곳만 그 증거가 있고, 나머지는 #262 전에 저장된 항목이에요 (올해 기본주당이익만).
+# 소수주주(비지배지분)가 있는 회사의 틀린 지배주주 순이익은 캐시 값만으로는 보이지 않아요 (2026-12-16 점검: 모두투어 · 알체라처럼 줄을 읽어야
+# 보여요). 그래서 오늘 종목 중 소수주주가 있는 회사(캐시 값: 재무상태표 비지배지분 · 비지배지분 순이익 · 자본총계 − 지배기업 소유주지분 중
+# 하나라도 0 이 아님 — nio_now_nomin 의 반대 · needs_nio_latest)의 최근 연결 사업보고서(그 회사에 이번 실행이 쓰는 것 하나 · dart_financials 처럼
+# 올해 없으면 지난해)가 증거(nioEv · x 칸까지) 없이 저장됐으면 한 번 다시 받아요. 별도 재무제표는 소수주주가 없고 #262 도 비우지 않아요 (noBlank).
+# 다른 다시 읽기가 맡는 항목(nio1 의심 · nio2 손 목록 · nio3 소수주주 없음 · 자본금 · 지배주주 줄 · 부채총계 · 자본총계)은 빼요. 시가총액 큰 순으로
+# 실행당 NIO_LATEST_PER_RUN 곳 (DART_REDO_PER_RUN 안 · 다른 다시 읽기는 늘 500건 넘게 남아요 · 2026-12-29 기준 그쪽 대상은 9건) — 2026-12-29
+# 발행본 기준 약 1,150–1,200곳 · 약 4번의 실행 · 모두 약 1,200회 (질문 15 의 '최대 약 2,200회'보다 적어요: nio3 는 소수주주가 없는데 지배주주
+# 순이익 ≠ 당기순이익인 보고서만 다시 읽었고, 소수주주가 보이지 않는 나머지 회사는 이 다시 읽기의 대상이 아니에요 · nio_has_minority).
+# 한 번만 (새 해석은 nioEv 칸을 늘 써서 다시 걸리지 않아요). 한도: 이 다시 읽기로 새로 걸린 회사는 #262 의 한도(NIO_CHK_MAX 25 · 그대로)에 세요 —
+# 넘으면 그날 아무것도 비우지 않아요. 저장된 사업보고서(2015–2025)로 맞춰 본 비율(소수주주가 있는 보고서의 약 1–2.5% 가 캐시 값으로는 의심스럽지
+# 않은데 걸려요 · 2026-12-16 점검은 이 증거를 기다리는 틀린 값 13개)로 실행당 300곳이면 새로 걸리는 회사 약 2–8곳 · 많아도 약 12–17곳이에요.
+# (리뷰 2026-12-29) 400 이 아니라 300 이에요: 뒤 묶음은 작은 회사들이고 2026-12-16 점검에서 틀린 공시가 더 많았던 쪽이라 25 아래 여유를 더 뒀어요.
+# 지난 실행이 다시 읽은 것이 아직 발행되지 않았거나 지난 발행본의 검사가 한도에 걸렸으면 그 실행은 다시 읽지 않아요 (nio_latest_hold ·
+# 새로 걸린 회사가 두 실행 치로 몰리지 않게 · 크게 남겨요). 준비 · 마무리에서 무엇이 멈춰도 실행은 이어가요 (하나도 고르지 않고 · w4 기록을 쓰지
+# 않아 다음 실행이 한 번 쉬어요 · 크게 남겨요 · dart_corr_start 처럼).
+# 이 다시 읽기가 증거를 가져온 항목에는 nioEv 에 표시(NIO_LATEST_MARK)를 남겨요 — nio_minority 가 그 항목의 합계 검사로 잡은 올해를 더 넓은 검사가
+# 잡은 해처럼 봐요 (Jack 12-17 낮 답 3: 비지배지분 순이익 줄이 0 이면 E1 · 2% 기준은 그대로). 그 규칙은 공시가 아니라 읽은 길(표시)을 따라요:
+# 캐시를 잃으면 표시도 사라져 그 회사는 전체 순이익 줄(E1)에서 빈 줄로 옮겨 가 그대로 남고, 새 해의 사업보고서(2026년 · 2027년 3월쯤부터)는 표시
+# 없이 와요 (리뷰 2026-12-29 S4 · RUNBOOK).
+NIO_LATEST_TAG = "nio4"
+NIO_LATEST_PER_RUN = 300
+NIO_LATEST_MARK = "by"      # nioEv 안의 표시: 이 다시 읽기(NIO_LATEST_TAG)가 증거를 가져온 사업보고서 (같은 항목을 다시 읽어도 이어 남겨요)
+# (리뷰 2026-12-29 S5) 다시 읽으면 그 사업보고서의 모든 값을 오늘의 해석으로 다시 써요 — 고른 보고서 중 값이 바뀐 곳을 실행마다 한 줄로 세요
+# (nio_latest_diff · 예 NIO_LATEST_DIFF_SHOW 개 · NIO_LATEST_DIFF_LOUD 곳을 넘으면 크게). 비교하는 칸: 손익 3년 · 지배주주 순이익 · 자본 · 부채 ·
+# 차입금 · 현금 · 유동 자산 · 부채 · 영업현금흐름 · 감가상각 · 자본금 · 이자 · 비지배지분 (_fin) · 부채비율 · ROE · 영업이익률 · 성장률 (파일에 나가는 값).
+NIO_LATEST_DIFF_FIN = ("rev", "op", "ni", "nio", "nio3", "eq", "eqo", "li", "bor", "cash", "ocf", "dep", "ca", "cl", "cs", "ie", "iec",
+                       "nciBs", "nciPl")
+NIO_LATEST_DIFF_TOP = ("debt", "roe", "opm", "g3")
+NIO_LATEST_DIFF_SHOW = 10
+NIO_LATEST_DIFF_LOUD = 50
+RP_MARK_TAGS = (CAP_REDO_TAG, UNIT_REDO_TAG)   # 항목에 rp 로 남기는 표시 (own1 은 nciBs 칸 · nio1 · nio2 · nio3 · nio4 는 nioEv 칸 · bal1 은 _inc 의 bs 칸이 그 표시예요)
 REDO_LABEL = {CAP_REDO_TAG: "자본금", OWN_REDO_TAG: "지배주주 줄", UNIT_REDO_TAG: "공시 단위", NIO_REDO_TAG: "지배주주 순이익 검사",
-              NIO_HAND_REDO_TAG: "지배주주 순이익 손 목록", NIO_WIDE_TAG: "지배주주 순이익 넓은 검사", BS_REDO_TAG: "부채총계 · 자본총계"}
+              NIO_HAND_REDO_TAG: "지배주주 순이익 손 목록", NIO_WIDE_TAG: "지배주주 순이익 넓은 검사", BS_REDO_TAG: "부채총계 · 자본총계",
+              NIO_LATEST_TAG: "지배주주 순이익 최근 사업보고서"}
 DART_RETRY_DAYS = 7
 REPRT_KO = {"11011": "연간", "11013": "1Q", "11012": "2Q", "11014": "3Q"}
 Q_NEWEST_FIRST = ("11014", "11012", "11013")
@@ -5651,6 +5684,12 @@ class DartClient:
         self.redo_failed = 0                  # 연결 문제·해석 오류로 못 한 수 (다음 실행에 다시)
         self.redo_tags = collections.Counter()    # v19.1f: 표시마다 다시 받기 시도 수 (실행당 한도는 함께 써요)
         self.redone_tags = collections.Counter()  # v19.1f: 표시마다 새로 읽은 수
+        self.redo_kept_tags = collections.Counter()    # (2026-12-29) 표시마다 찾은 보고서가 없다는 답이라 예전 항목을 둔 수 (redo_kept 처럼)
+        self.redo_failed_tags = collections.Counter()  # (2026-12-29) 표시마다 연결 문제·해석 오류로 못 한 수 (redo_failed 처럼)
+        self.nio_latest_ev = frozenset()  # (2026-12-29) 이번 실행에서 NIO_LATEST_TAG 로 다시 받을 (기업코드, 해) — enrich_with_dart 가 골라요
+        self.nio_prev = None              # (2026-12-29) 지난 발행본의 data.json nioChk — main 이 넣어요 (nio_latest_hold · 없으면 쉬어요)
+        self.nio_latest_rec = None        # (2026-12-29) nio_latest_end 의 기록 → data.json nioChk.w4 (main 이 붙여요)
+        self.nio_latest_path = {}         # (리뷰 2026-12-29 N1) 고른 항목의 키 → 이번 실행에서 읽은 길 (NIO_LATEST_TAG · "again" · "none" · nio_latest_end)
         self.net_streak = 0          # 연달아 난 네트워크 예외 수 (서버가 답하면 0)
         self.down = None             # DART 에 닿지 않아 조회를 멈췄으면 그때의 예외 이름
         self.skipped_down = 0        # 멈춘 뒤 건너뛴 조회 수
@@ -5889,6 +5928,10 @@ class DartClient:
                         cr = True
                     else:
                         self.corr_carry.add(key)
+            if e and e["st"] == "000" and any(t == NIO_LATEST_TAG and f(e.get("d")) for t, f in redos):
+                # (리뷰 2026-12-29 N1) 최근 사업보고서 다시 읽기가 고른 항목을 어느 길로 읽었는지 (처음 것만 · nio_latest_end 가 까닭을 나눠 세요):
+                # 이 다시 읽기 · 90일 재확인이나 정정 공시 다시 읽기("again") · 아무 길도 아님("none" — 다시 읽기 한도에 닿았거나 DART 가 멈췄어요)
+                self.nio_latest_path.setdefault(key, NIO_LATEST_TAG if rd_tag == NIO_LATEST_TAG else "again" if reval or cr or rd else "none")
         due = dart_entry_due(None if self.mode == "full" else e, year, reprt, self.today, revalidate=reval or rd or cr)
         # 2026-11-24 (#180): 늘어난 창 — 계획(late_keys)에 든 '아직 없음' 항목만, DART 가 멈추지 않았을 때, 이 실행에서 처음이고 남은 횟수가
         # 있을 때 (dart_late_due · 부를 때 세요: 실패한 답도 한도를 써요)
@@ -5913,6 +5956,7 @@ class DartClient:
                 with self.lock:
                     if rd:
                         self.redo_failed += 1
+                        self.redo_failed_tags[rd_tag] += 1
                     if cr:
                         self.corr_n["fail"] += 1      # (2026-12-24) 저장된 항목 그대로 · 다음 날 다시
             return copy.deepcopy(e["d"]) if e and e["st"] == "000" else None
@@ -5924,6 +5968,7 @@ class DartClient:
         if rd and st != "000":            # 다시 받기는 찾은 값을 지우지 않아요. 며칠 뒤(DART_RETRY_DAYS) 다시 해 봐요
             with self.lock:
                 self.redo_kept += 1
+                self.redo_kept_tags[rd_tag] += 1
                 self.entries[key] = {**e, "rpTry": self.today.isoformat()}   # 바꿔 끼워요 (저장 중인 dict 를 고치지 않게)
             return copy.deepcopy(e["d"])
         if st == "000":
@@ -5938,6 +5983,7 @@ class DartClient:
                         self.corr_n["fail"] += 1      # (2026-12-24) 저장된 항목 그대로
                     if rd:
                         self.redo_failed += 1
+                        self.redo_failed_tags[rd_tag] += 1
                         self.entries[key] = {**e, "rpTry": self.today.isoformat()}
                 return copy.deepcopy(e["d"]) if e and e["st"] == "000" else None
         elif st == "013":
@@ -5958,6 +6004,13 @@ class DartClient:
                 mark = next((t for t, _ in redos if t in RP_MARK_TAGS), None)
                 if mark:
                     self.entries[key]["rp"] = mark     # 새 해석으로 읽었어요 (own1 은 표시 없이 nciBs 칸으로 알아봐요)
+            if st == "000" and e and (nio_latest_marked(e) or any(t == NIO_LATEST_TAG and f(e.get("d")) for t, f in redos)):
+                # (2026-12-29) 최근 사업보고서 다시 읽기(NIO_LATEST_TAG)가 고른 항목이 이번에 증거를 얻었어요 (그 표시로 · 90일 재확인 · 정정 공시
+                # 다시 읽기 어느 길이든) · 또는 예전에 그렇게 얻은 항목을 다시 읽었어요 — nioEv 에 표시를 남겨요 (nio_minority 가 더 넓은 검사가
+                # 잡은 것처럼 봐요 · nio_latest_scan 이 세요). 증거가 없는 답(해석이 바뀐 줄)이면 표시하지 않아요
+                ev_new = (d.get("_fin") or {}).get(NIO_EV_KEY) if isinstance(d, dict) and isinstance(d.get("_fin"), dict) else None
+                if isinstance(ev_new, dict):
+                    ev_new[NIO_LATEST_MARK] = NIO_LATEST_TAG
             if st == "000":
                 rc = dart_rcept(j.get("list"))
                 if rc:
@@ -6387,7 +6440,8 @@ def nio_minority(fin, why0=None):
       3. 합계 검사가 어긋난 해(why0 에 sum)면 비지배지분 순이익 줄이 지배주주 줄과 따로라 그 줄도 올해 회사 전체 순이익의 2% 미만.
     (2026-12-17 · Jack 12-17 낮 답 3) 2 에서 포괄손익 줄이 없어도, 더 넓은 검사가 잡은 올해(why0 에 NIO_WIDE_WHY)이고 3년 증거의 비지배지분
     순이익 줄이 올해 0 이면 작아요 (pl0 True 를 남겨요 — 삼익제약 · 티케이지애강: 1.7–4.5% 틀림에 셋을 비우지 않게 · 리뷰 #274 B1: 그 검사가
-    잡지 않은 해는 예전처럼).
+    잡지 않은 해는 예전처럼). (2026-12-29) 최근 사업보고서 다시 읽기(NIO_LATEST_TAG)가 증거를 가져온 사업보고서의 합계 검사(why0 에 sum)로 잡은
+    올해도 그래요 (Jack 12-19 질문 15 의 더 넓은 찾기 · nioEv 의 NIO_LATEST_MARK).
     모두 NIO_CHK_NCI_MAX(2%) 미만이어야 작아요. 잴 값이 없으면 작다고 보지 않아요. 실제로는 소수주주가 거의 없는 회사만 작아요 (비지배지분은
     보통 한 해 그 몫 순이익의 몇 배라서 — 리뷰 S3).
     (순수 함수) → {"ok": bool, "nci": 억원|None, "base": 억원|None, "pct": %|None, "why": "small" | "big" | "ci" | "pl" | "noNci" |
@@ -6435,7 +6489,11 @@ def nio_minority(fin, why0=None):
         # 손 목록으로만 잡은 올해는 예전처럼 잴 수 없어 비워요 (주당이익 부호로만 걸리고 지배주주 = 회사 전체인 회사에 E1 이 그 의심받는 값으로
         # 계산되지 않게).
         m3 = ev.get("m") if isinstance(ev.get("m"), list) else None
-        by_wide = bool(why0) and NIO_WIDE_WHY in str(why0).split("+")
+        parts = str(why0).split("+") if why0 else []
+        # (2026-12-29 · Jack 12-19 질문 15 · 12-23 답) 최근 사업보고서 다시 읽기(NIO_LATEST_TAG — 그 더 넓은 찾기)가 증거를 가져온 사업보고서에서
+        # 합계 검사로 잡은 올해도 더 넓은 검사가 잡은 해로 봐요 (nioEv 의 NIO_LATEST_MARK). 주당이익 부호로만 잡은 해는 예전처럼이에요 (위 리뷰 #274
+        # B1 의 까닭: 비지배지분 순이익이 0 이면 지배주주 = 회사 전체라 회사 전체 순이익도 같은 의심받는 값이에요). 2% 기준(1 · 3)은 그대로예요
+        by_wide = NIO_WIDE_WHY in parts or (ev.get(NIO_LATEST_MARK) == NIO_LATEST_TAG and "sum" in parts)
         pl0 = by_wide and bool(m3) and _fin(m3[0]) is not None and _fin(m3[0]) == 0
         if not pl0:
             return {**out, "why": "noCi"}
@@ -6553,6 +6611,253 @@ def bs_totals_targets(entries, years, today):
     tails = tuple(f"|{y}|11011|{fs}" for y in years for fs in ("CFS", "OFS"))
     return frozenset((k.split("|")[0], int(k.split("|")[1])) for k, e in entries.items()
                      if k.endswith(tails) and redo_due(e, (BS_REDO_TAG, needs_bs_totals), today))
+
+
+# (2026-12-29 · Jack 12-19 질문 15 · 12-23 답) 소수주주가 있는 회사의 최근 사업보고서 다시 읽기 (NIO_LATEST_TAG · 위 설명).
+def nio_has_minority(fin):
+    """캐시 값으로 이 사업보고서에 소수주주(비지배지분)가 보이는지 — 재무상태표 비지배지분 줄(nciBs) · 비지배지분 순이익 줄(nciPl) 중 하나가 0 이
+    아니거나 (|값| ≥ 0.05억 · 0.1억 단위 반올림으로 0.0 이 아님), 자본총계 − 지배기업 소유주지분이 0.1억 넘게 차이 나요. nio_now_nomin(더 넓은 검사
+    nio3 가 맡는 '소수주주가 보이지 않는' 사업보고서)의 정확한 반대라 두 다시 읽기가 겹치지 않아요. 세 칸이 모두 없으면 (owners_profit 전 해석 ·
+    자본 줄이 없음) 보이지 않는 것으로 봐요 — 판정할 값이 없는 회사를 소수주주가 있다고 하지 않아요. (순수 함수)"""
+    return isinstance(fin, dict) and not nio_now_nomin(fin)
+
+
+def needs_nio_latest(d):
+    """사업보고서 항목이 3년 증거(nioEv · x 칸까지) 없이 저장됐고 캐시 값으로 소수주주가 보이는지 (NIO_LATEST_TAG). 다른 다시 읽기가 먼저 맡는
+    항목은 빼요: 자본금(needs_capital) · 지배주주 줄(needs_owners) · 캐시 값으로 의심스러운 연결 항목(needs_nio_ev · nio1) · 부채총계 · 자본총계
+    (needs_bs_totals · bal1). 원화가 아닌 재무제표(cur · nio_guard 가 보지 않아요)도 빼요. 새 해석은 nioEv 칸(x 까지)을 늘 써서 다시 걸리지 않아요.
+    연결 · 별도는 dart_financials 가 가려요 (연결만). (순수 함수)"""
+    fin = d.get("_fin") if isinstance(d, dict) else None
+    if not isinstance(fin, dict) or "_inc" not in d:
+        return False
+    ev = fin.get(NIO_EV_KEY)
+    if isinstance(ev, dict) and "x" in ev:
+        return False
+    return (not fin.get("cur") and nio_has_minority(fin) and not needs_capital(d) and not needs_owners(d) and not needs_nio_ev(d)
+            and not needs_bs_totals(d))
+
+
+def nio_latest_marked(e):
+    """캐시 항목 e 의 증거(nioEv)를 이 다시 읽기(NIO_LATEST_TAG)가 가져왔는지 (NIO_LATEST_MARK). (순수 함수)"""
+    d = e.get("d") if isinstance(e, dict) else None
+    fin = d.get("_fin") if isinstance(d, dict) else None
+    ev = fin.get(NIO_EV_KEY) if isinstance(fin, dict) else None
+    return isinstance(ev, dict) and ev.get(NIO_LATEST_MARK) == NIO_LATEST_TAG
+
+
+def nio_latest_pick(entries, corp, year):
+    """그 회사에 이번 실행이 쓸 사업보고서 항목 — enrich_with_dart · dart_financials 처럼 year 의 연결 → 별도 중 자본금 · 손익 줄 말고 값이 있는 첫
+    항목, 둘 다 없으면 year − 1 의 것. → (해, 재무제표, 항목) 또는 None (캐시에 없음 · 이번 실행이 처음 받아요 — 새 해석이라 대상이 아니에요).
+    (순수 함수)"""
+    for y in (year, year - 1):
+        for fs in ("CFS", "OFS"):
+            e = entries.get(f"{corp}|{y}|11011|{fs}")
+            d = e.get("d") if isinstance(e, dict) and e.get("st") == "000" else None
+            if isinstance(d, dict) and any(k not in ("_cap", "_inc") for k in d):
+                return y, fs, e
+    return None
+
+
+def nio_latest_scan(entries, corps, year, today, skip=frozenset()):
+    """오늘 종목의 기업코드(corps · 시가총액 큰 순 · 같은 기업코드는 처음 것만)마다 이번 실행이 쓸 연결 사업보고서(nio_latest_pick)를 봐요.
+    skip: 손 목록의 (기업코드, 해) (NIO_HAND_REDO_TAG 가 맡아요). → {"due": [(기업코드, 해)] 지금 다시 받을 것 (그 순서 그대로), "wait": 찾은 보고서가
+    없다는 답이라 며칠 뒤(DART_RETRY_DAYS) 다시 해 볼 것의 수, "done": 이 다시 읽기가 증거를 가져온 회사 수 (nio_latest_marked)}. (순수 함수)"""
+    due, wait, done, seen = [], 0, 0, set()
+    for corp in corps:
+        if corp in seen:
+            continue
+        seen.add(corp)
+        p = nio_latest_pick(entries, corp, year)
+        if p is None or p[1] != "CFS":
+            continue                      # 별도 재무제표: 소수주주가 없어요 (#262 도 비우지 않아요 · noBlank)
+        y, _, e = p
+        if nio_latest_marked(e):
+            done += 1
+        if (corp, y) in skip:
+            continue
+        if redo_due(e, (NIO_LATEST_TAG, needs_nio_latest), today):
+            due.append((corp, y))
+        elif needs_nio_latest(e.get("d")):
+            # 찾은 보고서가 없다는 답(rpTry)을 받은 지 DART_RETRY_DAYS 가 안 됐어요 (리뷰 2026-12-29 N3: nio4 는 rp 표시를 남기지 않아요 ·
+            # RP_MARK_TAGS — 그래서 rp 를 볼 까닭이 없어요)
+            wait += 1
+    return {"due": due, "wait": wait, "done": done}
+
+
+def nio_latest_hold(prev_chk, done):
+    """이번 실행이 NIO_LATEST_TAG 로 새로 고르지 않을 까닭 (로그 문장) · 없으면 None. prev_chk = 지난 발행본의 data.json nioChk · done = 지금 캐시에서
+    이 다시 읽기가 증거를 가져온 회사 수 (nio_latest_scan). 새로 걸린 회사를 #262 의 한도(NIO_CHK_MAX)로 지키려고 (순수 함수):
+      - 지난 발행본에 검사 기록이 없거나 오류(err) — 무엇이 새로 걸렸는지 셀 기준이 없어요 (nio_guard 가 모두 새로 걸린 것으로 세요);
+      - 지난 발행본의 검사가 한도에 걸렸어요 (capped · 더 넓은 검사의 wide.capped) — 사람이 볼 때까지 더 읽지 않아요;
+      - 지난 발행본이 본 수(nioChk w4.n · 없으면 0)보다 지금 캐시의 수가 많아요 — 지난 실행이 다시 읽은 것이 아직 발행되지 않았어요 (발행이 멈춘 날 ·
+        시험 실행 · 지난 실행의 준비나 마무리가 멈춰 w4 를 쓰지 못했어요). 이어서 읽으면 두 실행 치가 한 발행본의 '새로 걸림'으로 몰려요."""
+    if not isinstance(prev_chk, dict) or prev_chk.get("v") != 1 or prev_chk.get("err") or not isinstance(prev_chk.get("bad"), dict):
+        return "지난 발행본에 지배주주 순이익 검사 기록이 없어요 (새로 걸린 회사를 셀 기준이 없어요)"
+    wide = prev_chk.get("wide") if isinstance(prev_chk.get("wide"), dict) else {}
+    if prev_chk.get("capped") or wide.get("capped"):
+        return "지난 발행본의 지배주주 순이익 검사가 한도에 걸렸어요 (사람이 볼 때까지 더 읽지 않아요)"
+    w4 = prev_chk.get("w4") if isinstance(prev_chk.get("w4"), dict) else {}
+    n = w4.get("n") if isinstance(w4.get("n"), int) and not isinstance(w4.get("n"), bool) else 0
+    if done > n:
+        return f"지난 실행이 다시 읽은 {done - n:,}곳이 아직 발행되지 않았어요 (지난 발행본 {n:,}곳 · 지금 캐시 {done:,}곳)"
+    return None
+
+
+def nio_latest_runs_left(due):
+    """지금 받을 수 있는 대상(due · nio_latest_scan)을 실행당 NIO_LATEST_PER_RUN 곳씩 받으면 몇 번의 실행이 더 필요한지 (리뷰 2026-12-29 N3: 며칠 뒤
+    다시 해 볼 곳(wait)은 세지 않아요 — 찾은 보고서가 없다는 답을 받은 곳이라 다음 시도도 대개 그래요 · 로그에 따로 적어요). (순수 함수)"""
+    return -(-max(int(due), 0) // NIO_LATEST_PER_RUN)
+
+
+def nio_latest_figs(d):
+    """사업보고서 항목 d 에서 비교할 값 (NIO_LATEST_DIFF_FIN 의 _fin 칸 · 3년 칸은 [0] [1] [2] 로 · NIO_LATEST_DIFF_TOP) → {칸: 유한한 숫자 또는 None}.
+    (순수 함수)"""
+    d = d if isinstance(d, dict) else {}
+    fin = d.get("_fin") if isinstance(d.get("_fin"), dict) else {}
+    out = {}
+    for k in NIO_LATEST_DIFF_FIN:
+        v = fin.get(k)
+        if isinstance(v, (list, tuple)):
+            for i, x in enumerate(v):
+                out[f"{k}[{i}]"] = _fin(x)
+        else:
+            out[k] = _fin(v)
+    for k in NIO_LATEST_DIFF_TOP:
+        out[k] = _fin(d.get(k))
+    return out
+
+
+def nio_latest_diff(old, new):
+    """두 nio_latest_figs 사이에 바뀐 칸 → [(칸, 예전 값, 새 값)] (칸 순서대로 · 빈 값 ↔ 값도 바뀐 것). (순수 함수)"""
+    keys = list(old) + [k for k in new if k not in old]
+    out = []
+    for k in keys:
+        a, b = old.get(k), new.get(k)
+        if (a is None) != (b is None) or (a is not None and abs(a - b) > 1e-9):
+            out.append((k, a, b))
+    return out
+
+
+def _nio_latest_num(v):
+    return "빈 값" if v is None else f"{v:,.4f}".rstrip("0").rstrip(".")
+
+
+NIO_LATEST_LABEL = f"DART {REDO_LABEL[NIO_LATEST_TAG]} 다시 읽기"
+
+
+def nio_latest_start(client, targets, cmap, year):
+    """enrich_with_dart 가 재무제표 조회 전에: 오늘 종목(시가총액 큰 순)의 최근 연결 사업보고서 중 다시 받을 것을 실행당 NIO_LATEST_PER_RUN 곳까지
+    골라 client.nio_latest_ev 에 넣고 (dart_financials 가 그 회사 · 그 해에만 NIO_LATEST_TAG 를 붙여요) 크게 남겨요. 쉬는 실행 (nio_latest_hold ·
+    전체 DART 실행 · DART 를 부르지 않는 실행)은 하나도 고르지 않아요. 시험용 가짜 클라이언트(DartClient 가 아님 · dart_late_start 처럼)는 보지 않아요
+    (None). 고른 보고서의 지금 값을 적어 둬요 (nio_latest_end 가 다시 읽은 뒤 바뀐 값을 세요 · 리뷰 2026-12-29 S5). → nio_latest_end 가 쓰는 상태.
+    (리뷰 2026-12-29 S3) 무엇이 멈춰도 실행은 이어가요: 하나도 고르지 않고 (client.nio_latest_ev 를 비워요) 크게 남기고 None — 그 실행은 w4 기록을
+    쓰지 않아 다음 실행이 한 번 쉬어요 (nio_latest_hold · 지난 발행본이 본 수를 모르면 더 읽지 않는 쪽으로)."""
+    if not isinstance(client, DartClient):
+        return None
+    try:
+        big = [s for s in sorted(targets, key=lambda s: -(_fin(s.get("cap")) or 0)) if s.get("t") in cmap]
+        corps, tick = [cmap[s["t"]] for s in big], {}
+        for s in big:
+            tick.setdefault(cmap[s["t"]], s["t"])     # 기업코드 → 종목 코드 (바뀐 값 줄의 예 · 시가총액 큰 것)
+        skip = frozenset(getattr(client, "nio_hand_ev", None) or ())
+        sc = nio_latest_scan(client.entries, corps, year, client.today, skip)
+        loud = None
+        if client.mode == "full":
+            hold = "전체 DART 실행이라 모든 사업보고서를 새 해석으로 받아요"
+        elif client.no_call:
+            hold = f"{client.no_call} — DART 를 부르지 않아요"
+        else:
+            hold = loud = nio_latest_hold(getattr(client, "nio_prev", None), sc["done"])
+        pick = [] if hold else sc["due"][:NIO_LATEST_PER_RUN]
+        old = {(c, y): nio_latest_figs((client.entries.get(f"{c}|{y}|11011|CFS") or {}).get("d")) for c, y in pick}
+        st = {"corps": corps, "skip": skip, "year": year, "scan": sc, "hold": hold, "loud": loud, "pick": pick, "old": old,
+              "tick": {c: tick.get(c, c) for c, _ in pick}}
+        client.nio_latest_ev = frozenset(pick)
+        if sc["due"] or sc["wait"]:
+            log(f"{'  !! ' if loud else '· '}{NIO_LATEST_LABEL} 대상 (2026-12-29 · Jack 12-19 질문 15 · 소수주주가 있는 회사의 최근 연결 사업보고서가 "
+                f"3년 증거(nioEv) 없이 저장됨): {len(sc['due']):,}곳 · 이번 실행 {len(pick):,}곳 (실행당 최대 {NIO_LATEST_PER_RUN:,} · 시가총액 큰 순 · "
+                f"다른 다시 읽기와 합쳐 최대 {DART_REDO_PER_RUN:,}건) · 찾은 보고서가 없다는 답이라 며칠 뒤 다시 해 볼 곳 {sc['wait']:,} · 이미 받은 곳 "
+                f"{sc['done']:,}" + (f" — 이번 실행은 쉬어요: {hold} (다음 실행에서 이어서 받아요)" if hold else ""))
+        return st
+    except Exception as ex:
+        client.nio_latest_ev = frozenset()
+        client.nio_latest_rec = None
+        log(f"  !! {NIO_LATEST_LABEL}를 준비하지 못했어요 ({pub_raw(ex)[:200]}) — 이번 실행은 하나도 고르지 않아요 (다른 다시 읽기 · 실행은 그대로 · "
+            "w4 기록을 쓰지 않아 다음 실행이 한 번 쉬고 이어서 받아요)")
+        return None
+
+
+def nio_latest_end(client, st):
+    """enrich_with_dart 가 재무제표 조회 뒤에: 이번 실행의 최근 사업보고서 다시 읽기를 세고 크게 남겨요 (대상이 있었거나 남았으면 한 줄 · 고른 곳이
+    있으면 바뀐 값 한 줄 더). → data.json nioChk.w4 기록 (main 이 붙여요 · 다음 실행의 nio_latest_hold 가 n 을 봐요): {v · n 이 다시 읽기가 증거를
+    가져온 회사 · left 남은 곳 · pick 이번에 고른 곳 · tried 시도 · read 새로 읽음 · hold 쉰 까닭이 있었음} · nio_latest_start 가 보지 않은 실행
+    (st None)은 None. (리뷰 2026-12-29 N1) 고른 곳마다 읽은 길(client.nio_latest_path)로 까닭을 나눠요: 이 다시 읽기가 시도 · 90일 재확인이나 정정
+    공시 다시 읽기로 읽음 (그 읽기가 실패) · 이번 실행에 올해 사업보고서가 새로 와 그것을 씀 · 시도하지 못함 (다시 읽기 한도 · DART 가 멈춤).
+    (리뷰 2026-12-29 S3) 무엇이 멈춰도 실행은 이어가요: 크게 남기고 기록을 쓰지 않아요 (None · 다음 실행이 한 번 쉬어요)."""
+    if st is None:
+        return None
+    try:
+        return _nio_latest_end(client, st)
+    except Exception as ex:
+        client.nio_latest_rec = None
+        log(f"  !! {NIO_LATEST_LABEL}를 마무리하지 못했어요 ({pub_raw(ex)[:200]}) — 이번 실행에 받은 것은 캐시에 그대로예요 · w4 기록을 쓰지 않아 "
+            "다음 실행이 한 번 쉬고 이어서 받아요")
+        return None
+
+
+def _nio_latest_end(client, st):
+    sc = nio_latest_scan(client.entries, st["corps"], st["year"], client.today, st["skip"])
+    pick, t = st["pick"], NIO_LATEST_TAG
+    tried, read = client.redo_tags[t], client.redone_tags[t]
+    kept, failed = client.redo_kept_tags[t], client.redo_failed_tags[t]
+    path = getattr(client, "nio_latest_path", None) or {}
+    other = other_fail = newer = missed = 0
+    changed = []
+    for c, y in pick:
+        key = f"{c}|{y}|11011|CFS"
+        e = client.entries.get(key)
+        how = path.get(key)
+        if how == "again":                # 90일 재확인 · 정정 공시 다시 읽기가 같은 실행에서 먼저 읽었어요
+            if nio_latest_marked(e):
+                other += 1
+            else:
+                other_fail += 1           # 그 읽기가 실패했어요 (연결 문제 · 000 아님 · 해석 오류 — 저장된 값 그대로 · 다음 실행에서 다시)
+        elif how is None:
+            p = nio_latest_pick(client.entries, c, st["year"])
+            if p is not None and p[0] != y:
+                newer += 1                # 이번 실행에 올해 사업보고서가 새로 와서 그것을 썼어요 (새 해석 · 고른 지난해 것은 읽지 않았어요)
+            else:
+                missed += 1               # 그 회사의 재무제표 조회까지 가지 못했어요 (DART 가 멈춤)
+        elif how != t:
+            missed += 1                   # 다시 읽기 한도에 닿았거나 DART 가 멈췄어요 ("none")
+        diff = nio_latest_diff(st["old"].get((c, y)) or {}, nio_latest_figs((e or {}).get("d")))
+        if diff:
+            changed.append((c, y, diff))
+    due_n = len(sc["due"])
+    left = due_n + sc["wait"]
+    rec = {"v": 1, "n": sc["done"], "left": left, "pick": len(pick), "tried": tried, "read": read, "hold": bool(st["loud"])}
+    if st["scan"]["due"] or st["scan"]["wait"] or left or tried:
+        loud = bool(kept or failed or missed or other_fail or st["loud"])
+        log(f"{'  !! ' if loud else '· '}{NIO_LATEST_LABEL} {tried:,}건 시도 (실행당 최대 {NIO_LATEST_PER_RUN:,}): 고른 {len(pick):,}곳 · 새로 읽음 "
+            f"{read:,} · 찾은 보고서가 없다는 답이라 예전 값을 둔 {kept:,} · 연결 문제·해석 오류 {failed:,} · 재확인 · 정정 공시 다시 읽기로 함께 읽음 "
+            f"{other:,}"
+            + (f" · 재확인 · 정정 공시 다시 읽기로 읽으려 했지만 실패한 {other_fail:,} (저장된 값 그대로 · 다음 실행에서 다시)" if other_fail else "")
+            + (f" · 이번 실행에 새 사업보고서가 와서 그것을 쓴 {newer:,} (새 해석이라 다시 읽지 않아요)" if newer else "")
+            + (f" · 고르고도 시도하지 못한 {missed:,} (다시 읽기 한도 {DART_REDO_PER_RUN:,}에 닿았거나 DART 가 멈췄어요)" if missed else "")
+            + f" · 남은 {left:,}곳 (며칠 뒤 다시 해 볼 {sc['wait']:,} 포함) · 남은 실행 약 {nio_latest_runs_left(due_n)}번 (지금 받을 수 있는 "
+            f"{due_n:,}곳 · 며칠 뒤 다시 해 볼 곳은 빼고) · 이미 받은 곳 {sc['done']:,}"
+            + (f" — 이번 실행은 쉬었어요: {st['hold']}" if st["hold"] else ""))
+    if pick:
+        loud = len(changed) > NIO_LATEST_DIFF_LOUD
+        ex = [f"{st['tick'].get(c, c)} {y} {k} {_nio_latest_num(a)}→{_nio_latest_num(b)}" + (f" (그 밖 {len(diff) - 1}칸)" if len(diff) > 1 else "")
+              for c, y, diff in changed[:NIO_LATEST_DIFF_SHOW] for k, a, b in diff[:1]]
+        log(f"{'  !! ' if loud else '· '}{NIO_LATEST_LABEL} 뒤 값이 바뀐 사업보고서: 고른 {len(pick):,}곳 중 {len(changed):,}곳 (바뀐 칸 "
+            f"{sum(len(x[2]) for x in changed):,}개 · 손익 3년 · 지배주주 순이익 · 자본 · 부채 · 부채비율 등 · 다시 읽으면 그 보고서의 모든 값을 "
+            "오늘의 해석으로 다시 써요)"
+            + (" · 예: " + " · ".join(ex) if ex else "")
+            + (f" — {NIO_LATEST_DIFF_LOUD}곳을 넘어요: 해석이 크게 바뀌었는지 봐 주세요" if loud else ""))
+    client.nio_latest_rec = rec
+    return rec
 
 
 def nio_nomin(fin):
@@ -7591,17 +7896,21 @@ def dart_financials(client, corp_code, year):
     (2026-12-17) 더 넓은 지배주주 순이익 검사(nio_check_wide)가 볼 만한 사업보고서(연결 · 별도)도 증거 없이 저장됐으면 한 번 (needs_nio_wide ·
     NIO_WIDE_TAG · client.nio_wide_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요).
     (2026-12-24) 부채총계 · 자본총계 없이 그 전 해석으로 저장된 사업보고서(연결 · 별도)도 한 번 (needs_bs_totals · BS_REDO_TAG ·
-    client.bs_redo_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요)."""
+    client.bs_redo_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요).
+    (2026-12-29) 소수주주가 있는 회사의 최근 연결 사업보고서도 증거 없이 저장됐으면 한 번 (needs_nio_latest · NIO_LATEST_TAG · client.nio_latest_ev
+    의 (기업코드, 해) — enrich_with_dart 가 시가총액 큰 순으로 실행당 NIO_LATEST_PER_RUN 곳까지 골라요)."""
     ev = (corp_code, year) in (getattr(client, "nio_hand_ev", None) or ())
     wide = (corp_code, year) in (getattr(client, "nio_wide_ev", None) or ())
     bal = (corp_code, year) in (getattr(client, "bs_redo_ev", None) or ())
+    late = (corp_code, year) in (getattr(client, "nio_latest_ev", None) or ())
     for fs in ("CFS", "OFS"):
         d = client.report("fnlttSinglAcntAll.json", corp_code, year, "11011", fs, parse_dart_list, {"fs_div": fs},
                           redo=[(CAP_REDO_TAG, needs_capital), (OWN_REDO_TAG, needs_owners if fs == "CFS" else _never),
                                 (NIO_REDO_TAG, needs_nio_ev if fs == "CFS" else _never)]     # (2026-12-15) 지배주주 순이익 검사의 증거
                           + ([(NIO_HAND_REDO_TAG, needs_nio_ev_any if fs == "CFS" else _never)] if ev else [])
                           + ([(NIO_WIDE_TAG, needs_nio_wide)] if wide else [])     # (2026-12-17) 더 넓은 검사의 증거 (연결 · 별도 모두)
-                          + ([(BS_REDO_TAG, needs_bs_totals)] if bal else []))     # (2026-12-24) 부채총계 · 자본총계 (연결 · 별도 모두)
+                          + ([(BS_REDO_TAG, needs_bs_totals)] if bal else [])     # (2026-12-24) 부채총계 · 자본총계 (연결 · 별도 모두)
+                          + ([(NIO_LATEST_TAG, needs_nio_latest if fs == "CFS" else _never)] if late else []))   # (2026-12-29) 연결만
         if d and any(k not in ("_cap", "_inc") for k in d):
             if isinstance(d.get("_fin"), dict):
                 d["_fin"]["fs"] = fs
@@ -8284,6 +8593,16 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
             f"{bal0:,}건 — 이번 실행에서 쓰는 것만, 다른 다시 읽기와 합쳐 최대 {DART_REDO_PER_RUN:,}건 (한 번만 · 새 해석은 bs 칸을 늘 써요 · "
             f"캐시를 비우지 않아요)")
     targets = [s for s in kr_stocks if s["t"] in cmap]
+    # (2026-12-29 · Jack 12-19 질문 15 · 12-23 답) 소수주주가 있는 회사의 최근 연결 사업보고서 다시 읽기 — 시가총액 큰 순 · 실행당 NIO_LATEST_PER_RUN
+    # 곳 (dart_financials 가 읽어요 · 다른 다시 읽기와 합쳐 DART_REDO_PER_RUN 안) · 지난 실행 몫이 아직 발행되지 않았으면 쉬어요 (nio_latest_hold).
+    # (리뷰 2026-12-29 S3) 무엇이 멈춰도 실행은 이어가요 — 함수 안에서도 잡고, 여기서도 한 번 더 (하나도 고르지 않고 · w4 기록 없이 · 크게)
+    try:
+        nio4 = nio_latest_start(client, targets, cmap, year)
+    except Exception as ex:
+        nio4 = None
+        client.nio_latest_ev, client.nio_latest_rec = frozenset(), None
+        log(f"  !! {NIO_LATEST_LABEL}를 준비하지 못했어요 ({pub_raw(ex)[:200]}) — 이번 실행은 하나도 고르지 않아요 (실행은 그대로 · w4 기록을 "
+            "쓰지 않아 다음 실행이 한 번 쉬고 이어서 받아요)")
     if client.started_empty or client.mode == "full":
         has_ksic = any(k.endswith(CARRY_SUFFIXES) for k in client.entries)   # 옮겨 왔거나 지난 실행이 받은 업종 코드
         est, why = dart_full_estimate(len(targets), ksic=client.started_empty and not has_ksic,
@@ -8505,6 +8824,12 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
             + (f" — 실행당 한도({DART_REDO_PER_RUN:,})에 닿았어요. 다음 실행에서 이어서 받아요" if capped
                else " (이번 실행이 쓰지 않는 항목도 세요: 지난해 사업보고서 · 오늘 종목이 아닌 회사 · 연결 문제로 다음 실행에서 "
                "이어서 받을 항목)" if left else ""))
+    try:                                  # (2026-12-29) 최근 사업보고서 다시 읽기 — 시도 · 새로 읽음 · 실패 · 남은 곳 · 남은 실행 · 바뀐 값
+        nio_latest_end(client, nio4)
+    except Exception as ex:               # (리뷰 2026-12-29 S3) 함수 안에서도 잡아요 — 여기서도 한 번 더 (w4 기록 없이 · 크게)
+        client.nio_latest_rec = None
+        log(f"  !! {NIO_LATEST_LABEL}를 마무리하지 못했어요 ({pub_raw(ex)[:200]}) — 이번 실행에 받은 것은 캐시에 그대로예요 · w4 기록을 쓰지 "
+            "않아 다음 실행이 한 번 쉬고 이어서 받아요")
     if hand_want and client.mode != "full":
         # (2026-12-16) 손 목록 회사의 사업보고서 다시 읽기 (증거 nioEv) — 늘 한 줄 (받은 것이 없어도: 이미 증거가 있거나 · 부르지 않는 실행)
         log(f"· DART 지배주주 순이익 손 목록 회사의 사업보고서 다시 읽기 (증거 nioEv · {NIO_HAND_REDO_TAG}): {year}년 줄이 있는 목록 회사 {len(hand_want)}곳 · "
@@ -27298,7 +27623,9 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "wide (2026-12-17) 더 넓은 검사(소수주주를 보이지 않는 해의 지배주주 순이익 = 당기순이익 · 연결 · 별도) {v · seen 본 해 · hit 잡은 해 · "
                     "cfs · ofs 연결 · 별도 · fy · old 올해 · 지난 해 · only #262 규칙(합계 · 주당이익 부호)은 못 잡은 해 · new 이 검사로만 새로 걸린 회사 · "
                     "max 그 한도 · capped 한도를 넘어 이 검사로만 잡은 해를 비우지 않음 · held 그렇게 비우지 않은 해 {종목: [해]} · noEv 볼 만한데 3년 증거가 "
-                    "없어 못 본 회사 · pl0 소수주주 순이익 줄이 0 이라 회사 전체 순이익으로 계산한 회사}} · "
+                    "없어 못 본 회사 · pl0 소수주주 순이익 줄이 0 이라 회사 전체 순이익으로 계산한 회사} · "
+                    "w4 (2026-12-29) 소수주주가 있는 회사의 최근 사업보고서 다시 읽기 (nio4) {v · n 그 다시 읽기가 증거를 가져온 회사 · left 남은 곳 · "
+                    "pick 이번 실행이 고른 곳 · tried 시도 · read 새로 읽음 · hold 지난 발행본 때문에 쉬었음}} · "
                     "corp.json: 그 회사의 비운 해 목록 (그 해의 nio3 가 빈 칸 · 올해를 비웠으면 소수주주 몫이 작을 때(nioMin.ok) EPS 는 회사 전체 순이익 "
                     "epsIn.b t · how chk, ROE 는 전체 ÷ 전체 · 아니면 EPS · PER · ROE 빈 칸) · 같은 사업보고서의 비지배지분 순이익 · 기본주당이익과 맞지 "
                     "않은 해예요"),
@@ -27863,6 +28190,7 @@ def main():
                 f"{'옮김' if 'corpMap' in carry[1] else '없음'}) — 업종 코드는 보관 기간이 남은 것만 다시 받지 않아요")
         if keep_v2:
             client.remove_after_save.append(keep_v2)
+        client.nio_prev = (prev or {}).get("nioChk")    # (2026-12-29) 최근 사업보고서 다시 읽기가 지난 발행본의 검사 기록을 봐요 (nio_latest_hold)
         kr, fin_map = ph.run("DART", enrich_with_dart, kr, client, kmeta.get("_prefShares") or {})
         ksic = ph.run("업종 코드", fetch_ksic, kr, client)
     else:
@@ -27886,6 +28214,8 @@ def main():
         nio_chk = {"v": 1, "err": type(e).__name__}
         log(f"  !! 지배주주 순이익 검사(nio_guard)가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 아무것도 비우지 않고 예전 값 그대로 "
             "발행해요 (틀린 지배주주 순이익이 그대로 나갈 수 있어요 · 관문 경고)")
+    if isinstance(nio_chk, dict) and client is not None and isinstance(client.nio_latest_rec, dict):
+        nio_chk["w4"] = client.nio_latest_rec    # (2026-12-29) 최근 사업보고서 다시 읽기 기록 (다음 실행의 nio_latest_hold 가 n 을 봐요)
     try:
         nio_hand_report(nio_hand, nio_chk, fin_map or {})
     except Exception as e:

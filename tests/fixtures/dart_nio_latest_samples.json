@@ -1,0 +1,2133 @@
+{
+"_about": "(2026-12-29) 소수주주가 있는 회사의 최근 사업보고서 다시 읽기 (fetch_data.py needs_nio_latest · nio_latest_scan · NIO_LATEST_TAG) 시험용: 실제 연결 사업보고서 (DART fnlttSinglAcntAll · CFS · 2026-12-16 compass 연구가 받아 저장해 둔 답 · 이 시험은 DART 를 부르지 않아요)의 손익계산서 · 포괄손익계산서 줄 모두와 재무상태표 줄 중 자본 · 지배 · 소유주 · 부채 · 자산총계 줄만 (칸은 줄였어요 · 줄인 표로 읽은 값이 전체 표와 같은지 맞춰 봤어요). 캐시 값으로는 의심스럽지 않은데 (nio_suspect 아님) 합계 검사(지배주주 + 비지배지분 = 당기순이익)에 걸리는 곳: 009150 삼성전기 2022 (표준 계정 지배기업 소유주지분 줄이 계속영업 몫 · 중단영업손익이 있어요) · 017000 신원종합개발 2019. 걸리지 않는 곳: 021240 코웨이 2022 · 012330 현대모비스 2022 · 277810 레인보우로보틱스 2022 (비지배지분 0.2억 · 비지배지분 순이익 줄 0)",
+"statements": {
+"277810": {
+"name": "레인보우로보틱스",
+"fs": "CFS",
+"year": 2022,
+"rcept": "20230323000602",
+"rows": [
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Assets",
+"account_nm": "자산총계",
+"account_detail": "-",
+"thstrm_amount": "76159467442",
+"frmtrm_amount": "63858113645",
+"bfefrmtrm_amount": "11431593418"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentLiabilities",
+"account_nm": "유동부채",
+"account_detail": "-",
+"thstrm_amount": "3185025706",
+"frmtrm_amount": "1482052548",
+"bfefrmtrm_amount": "3674537510"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentPortionOfLongtermBorrowings",
+"account_nm": "유동성장기부채",
+"account_detail": "-",
+"thstrm_amount": "0",
+"frmtrm_amount": "300000000",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_CurrentPortionOfConvertibleRedeemablePreferredStockLiabilities",
+"account_nm": "전환우선주부채",
+"account_detail": "-",
+"thstrm_amount": "0",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "2287789920"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_CurentPortionOfFinanceLeaseLiabilities",
+"account_nm": "유동성리스부채",
+"account_detail": "-",
+"thstrm_amount": "135523788",
+"frmtrm_amount": "61914368",
+"bfefrmtrm_amount": "22768676"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherCurrentLiabilities",
+"account_nm": "기타유동부채",
+"account_detail": "-",
+"thstrm_amount": "2046028490",
+"frmtrm_amount": "423211863",
+"bfefrmtrm_amount": "423362779"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentLiabilities",
+"account_nm": "비유동부채",
+"account_detail": "-",
+"thstrm_amount": "11467170081",
+"frmtrm_amount": "14488574822",
+"bfefrmtrm_amount": "1145919962"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_NonCurrentDerivativeLiabilities",
+"account_nm": "파생상품부채",
+"account_detail": "-",
+"thstrm_amount": "3575029974",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_PresentValueOfDefinedBenefitObligation",
+"account_nm": "확정급여부채",
+"account_detail": "-",
+"thstrm_amount": "5503464",
+"frmtrm_amount": "181847773",
+"bfefrmtrm_amount": "355575070"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentLeaseLiabilities",
+"account_nm": "비유동리스부채",
+"account_detail": "-",
+"thstrm_amount": "50351405",
+"frmtrm_amount": "79805126",
+"bfefrmtrm_amount": "33955952"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentProvisions",
+"account_nm": "기타충당부채",
+"account_detail": "-",
+"thstrm_amount": "73246951",
+"frmtrm_amount": "8760220",
+"bfefrmtrm_amount": "8760220"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Liabilities",
+"account_nm": "부채총계",
+"account_detail": "-",
+"thstrm_amount": "14652195787",
+"frmtrm_amount": "15970627370",
+"bfefrmtrm_amount": "4820457472"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAttributableToOwnersOfParent",
+"account_nm": "지배기업의 소유주에게 귀속되는 자본",
+"account_detail": "-",
+"thstrm_amount": "61486299113",
+"frmtrm_amount": "47864895246",
+"bfefrmtrm_amount": "6586976567"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_IssuedCapital",
+"account_nm": "자본금",
+"account_detail": "-",
+"thstrm_amount": "8420609500",
+"frmtrm_amount": "8267059000",
+"bfefrmtrm_amount": "6427500000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_ElementsOfOtherStockholdersEquity",
+"account_nm": "기타자본항목",
+"account_detail": "-",
+"thstrm_amount": "59597571598",
+"frmtrm_amount": "53611859959",
+"bfefrmtrm_amount": "6320788307"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncontrollingInterests",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "20972542",
+"frmtrm_amount": "22591029",
+"bfefrmtrm_amount": "24159379"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Equity",
+"account_nm": "자본총계",
+"account_detail": "-",
+"thstrm_amount": "61507271655",
+"frmtrm_amount": "47887486275",
+"bfefrmtrm_amount": "6611135946"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAndLiabilities",
+"account_nm": "자본과부채총계",
+"account_detail": "-",
+"thstrm_amount": "76159467442",
+"frmtrm_amount": "63858113645",
+"bfefrmtrm_amount": "11431593418"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_Revenue",
+"account_nm": "매출액",
+"account_detail": "-",
+"thstrm_amount": "13615411936",
+"frmtrm_amount": "8969574693",
+"bfefrmtrm_amount": "5426966654"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_CostOfSales",
+"account_nm": "매출원가",
+"account_detail": "-",
+"thstrm_amount": "6498042356",
+"frmtrm_amount": "4443792566",
+"bfefrmtrm_amount": "2610418156"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_GrossProfit",
+"account_nm": "매출총이익",
+"account_detail": "-",
+"thstrm_amount": "7117369580",
+"frmtrm_amount": "4525782127",
+"bfefrmtrm_amount": "2816548498"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_TotalSellingGeneralAdministrativeExpenses",
+"account_nm": "판매비와관리비",
+"account_detail": "-",
+"thstrm_amount": "5816493295",
+"frmtrm_amount": "5556495660",
+"bfefrmtrm_amount": "4165348751"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OperatingIncomeLoss",
+"account_nm": "영업이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "1300876285",
+"frmtrm_amount": "-1030713533",
+"bfefrmtrm_amount": "-1348800253"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherGains",
+"account_nm": "기타이익",
+"account_detail": "-",
+"thstrm_amount": "146142049",
+"frmtrm_amount": "131017576",
+"bfefrmtrm_amount": "289666674"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherLosses",
+"account_nm": "기타비용",
+"account_detail": "-",
+"thstrm_amount": "19542390",
+"frmtrm_amount": "17691080",
+"bfefrmtrm_amount": "25136320"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_FinanceIncome",
+"account_nm": "금융수익",
+"account_detail": "-",
+"thstrm_amount": "4537366132",
+"frmtrm_amount": "239612130",
+"bfefrmtrm_amount": "13043413"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_FinanceCosts",
+"account_nm": "금융비용",
+"account_detail": "-",
+"thstrm_amount": "2896342245",
+"frmtrm_amount": "7167157960",
+"bfefrmtrm_amount": "335565637"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossBeforeTax",
+"account_nm": "법인세비용차감전순이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "3068499831",
+"frmtrm_amount": "-7844932867",
+"bfefrmtrm_amount": "-1406792123"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "법인세수익",
+"account_detail": "-",
+"thstrm_amount": "2705670880",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLoss",
+"account_nm": "당기순이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "5774170711",
+"frmtrm_amount": "-7844932867",
+"bfefrmtrm_amount": "-1406792123"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossAttributableToOwnersOfParent",
+"account_nm": "지배기업의 소유주에게 귀속되는 당기순이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "5775789197",
+"frmtrm_amount": "-7843364517",
+"bfefrmtrm_amount": "-1406139532"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossAttributableToNoncontrollingInterests",
+"account_nm": "비지배지분에 귀속되는 당기순이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "-1618486",
+"frmtrm_amount": "-1568350",
+"bfefrmtrm_amount": "-652591"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_OtherComprehensiveIncome",
+"account_nm": "기타포괄손익",
+"account_detail": "-",
+"thstrm_amount": "-9712900",
+"frmtrm_amount": "-9347456",
+"bfefrmtrm_amount": "-13286051"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncome",
+"account_nm": "총포괄손익(손실)",
+"account_detail": "-",
+"thstrm_amount": "5764457811",
+"frmtrm_amount": "-7854280323",
+"bfefrmtrm_amount": "-1420078174"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToOwnersOfParent",
+"account_nm": "총 포괄손익, 지배기업의 소유주에게 귀속되는 지분",
+"account_detail": "-",
+"thstrm_amount": "5775789197",
+"frmtrm_amount": "-7843364517",
+"bfefrmtrm_amount": "-1419425583"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToNoncontrollingInterests",
+"account_nm": "총 포괄손익, 비지배지분",
+"account_detail": "-",
+"thstrm_amount": "-1618486",
+"frmtrm_amount": "-1568350",
+"bfefrmtrm_amount": "-652591"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_BasicEarningsLossPerShare",
+"account_nm": "기본주당이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "356",
+"frmtrm_amount": "-497",
+"bfefrmtrm_amount": "-109"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_DilutedEarningsLossPerShare",
+"account_nm": "희석주당이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "316",
+"frmtrm_amount": "-497",
+"bfefrmtrm_amount": "-109"
+}
+]
+},
+"021240": {
+"name": "코웨이",
+"fs": "CFS",
+"year": 2022,
+"rcept": "20230321000862",
+"rows": [
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Assets",
+"account_nm": "자산총계",
+"account_detail": "-",
+"thstrm_amount": "4365074875331",
+"frmtrm_amount": "3800627982540",
+"bfefrmtrm_amount": "3029023072502"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentLiabilities",
+"account_nm": "유동부채",
+"account_detail": "-",
+"thstrm_amount": "1130229416371",
+"frmtrm_amount": "1293177416525",
+"bfefrmtrm_amount": "1417278130467"
+},
+{
+"sj_div": "BS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "리스부채",
+"account_detail": "-",
+"thstrm_amount": "23974257904",
+"frmtrm_amount": "18513576269",
+"bfefrmtrm_amount": "13922485369"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_OtherCurrentFinancialLiabilities",
+"account_nm": "기타단기금융부채",
+"account_detail": "-",
+"thstrm_amount": "274864140635",
+"frmtrm_amount": "269898788221",
+"bfefrmtrm_amount": "222612308831"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherCurrentLiabilities",
+"account_nm": "기타유동부채",
+"account_detail": "-",
+"thstrm_amount": "212910349503",
+"frmtrm_amount": "243586439713",
+"bfefrmtrm_amount": "217260299234"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentTaxLiabilities",
+"account_nm": "당기법인세부채",
+"account_detail": "-",
+"thstrm_amount": "69802213392",
+"frmtrm_amount": "124367237909",
+"bfefrmtrm_amount": "64085067879"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentProvisions",
+"account_nm": "충당부채",
+"account_detail": "-",
+"thstrm_amount": "14569662864",
+"frmtrm_amount": "1342436603",
+"bfefrmtrm_amount": "1388726154"
+},
+{
+"sj_div": "BS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "환불부채",
+"account_detail": "-",
+"thstrm_amount": "150552252804",
+"frmtrm_amount": "159555779768",
+"bfefrmtrm_amount": "128650421663"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentLiabilities",
+"account_nm": "비유동부채",
+"account_detail": "-",
+"thstrm_amount": "922876742162",
+"frmtrm_amount": "603012884056",
+"bfefrmtrm_amount": "121736050829"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentLeaseLiabilities",
+"account_nm": "비유동리스부채",
+"account_detail": "-",
+"thstrm_amount": "31480755160",
+"frmtrm_amount": "29221061137",
+"bfefrmtrm_amount": "8828774115"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_OtherNoncurrentFinancialLiabilities",
+"account_nm": "기타장기금융부채",
+"account_detail": "-",
+"thstrm_amount": "8050676320",
+"frmtrm_amount": "10686473637",
+"bfefrmtrm_amount": "10915924409"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherNonCurrentLiabilities",
+"account_nm": "기타비유동부채",
+"account_detail": "-",
+"thstrm_amount": "49861453959",
+"frmtrm_amount": "41464355513",
+"bfefrmtrm_amount": "39265871294"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_PostemploymentBenefitObligations",
+"account_nm": "순확정급여부채",
+"account_detail": "-",
+"thstrm_amount": "640014168",
+"frmtrm_amount": "859911342",
+"bfefrmtrm_amount": "832215768"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentProvisions",
+"account_nm": "충당부채",
+"account_detail": "-",
+"thstrm_amount": "3595308340",
+"frmtrm_amount": "64419141018",
+"bfefrmtrm_amount": "52543265243"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Liabilities",
+"account_nm": "부채총계",
+"account_detail": "-",
+"thstrm_amount": "2053106158533",
+"frmtrm_amount": "1896190300581",
+"bfefrmtrm_amount": "1539014181296"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAttributableToOwnersOfParent",
+"account_nm": "지배기업의 소유주 지분",
+"account_detail": "-",
+"thstrm_amount": "2313812649389",
+"frmtrm_amount": "1905902246325",
+"bfefrmtrm_amount": "1491301665306"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_IssuedCapital",
+"account_nm": "납입자본",
+"account_detail": "-",
+"thstrm_amount": "40662398000",
+"frmtrm_amount": "40662398000",
+"bfefrmtrm_amount": "40662398000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_ElementsOfOtherStockholdersEquity",
+"account_nm": "기타자본항목",
+"account_detail": "-",
+"thstrm_amount": "13896236418",
+"frmtrm_amount": "10138657483",
+"bfefrmtrm_amount": "-12286330582"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncontrollingInterests",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "-1843932591",
+"frmtrm_amount": "-1464564366",
+"bfefrmtrm_amount": "-1292774100"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Equity",
+"account_nm": "자본총계",
+"account_detail": "-",
+"thstrm_amount": "2311968716798",
+"frmtrm_amount": "1904437681959",
+"bfefrmtrm_amount": "1490008891206"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAndLiabilities",
+"account_nm": "부채와 자본 총계",
+"account_detail": "-",
+"thstrm_amount": "4365074875331",
+"frmtrm_amount": "3800627982540",
+"bfefrmtrm_amount": "3029023072502"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_Revenue",
+"account_nm": "매출액",
+"account_detail": "-",
+"thstrm_amount": "3856132895084",
+"frmtrm_amount": "3664259556788",
+"bfefrmtrm_amount": "3237411475094"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_CostOfSales",
+"account_nm": "매출원가",
+"account_detail": "-",
+"thstrm_amount": "1369641056268",
+"frmtrm_amount": "1275321568588",
+"bfefrmtrm_amount": "1043913994271"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_GrossProfit",
+"account_nm": "매출총이익",
+"account_detail": "-",
+"thstrm_amount": "2486491838816",
+"frmtrm_amount": "2388937988200",
+"bfefrmtrm_amount": "2193497480823"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_TotalSellingGeneralAdministrativeExpenses",
+"account_nm": "판매비와관리비",
+"account_detail": "-",
+"thstrm_amount": "1809113287135",
+"frmtrm_amount": "1748718725151",
+"bfefrmtrm_amount": "1587058764243"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OperatingIncomeLoss",
+"account_nm": "영업이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "677378551681",
+"frmtrm_amount": "640219263049",
+"bfefrmtrm_amount": "606438716580"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherGains",
+"account_nm": "기타수익",
+"account_detail": "-",
+"thstrm_amount": "140858327217",
+"frmtrm_amount": "95544991233",
+"bfefrmtrm_amount": "50930613654"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherLosses",
+"account_nm": "기타비용",
+"account_detail": "-",
+"thstrm_amount": "99770656734",
+"frmtrm_amount": "55651335577",
+"bfefrmtrm_amount": "96994906816"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_FinanceIncome",
+"account_nm": "금융수익",
+"account_detail": "-",
+"thstrm_amount": "4259061499",
+"frmtrm_amount": "1024020518",
+"bfefrmtrm_amount": "1208650675"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_FinanceCosts",
+"account_nm": "금융비용",
+"account_detail": "-",
+"thstrm_amount": "33054957167",
+"frmtrm_amount": "17876238186",
+"bfefrmtrm_amount": "21203992027"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "관계기업투자손익",
+"account_detail": "-",
+"thstrm_amount": "-6362322428",
+"frmtrm_amount": "-4708286833",
+"bfefrmtrm_amount": ""
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossBeforeTax",
+"account_nm": "법인세비용차감전순이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "683308004068",
+"frmtrm_amount": "658552414204",
+"bfefrmtrm_amount": "540379082066"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_IncomeTaxExpenseContinuingOperations",
+"account_nm": "법인세비용",
+"account_detail": "-",
+"thstrm_amount": "225512387594",
+"frmtrm_amount": "193066319111",
+"bfefrmtrm_amount": "135668222416"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLoss",
+"account_nm": "당기순이익",
+"account_detail": "-",
+"thstrm_amount": "457795616474",
+"frmtrm_amount": "465486095093",
+"bfefrmtrm_amount": "404710859650"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossAttributableToOwnersOfParent",
+"account_nm": "지배기업의 소유주순이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "458174984699",
+"frmtrm_amount": "465657885359",
+"bfefrmtrm_amount": "404891633620"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossAttributableToNoncontrollingInterests",
+"account_nm": "비지배지분 순이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "-379368225",
+"frmtrm_amount": "-171790266",
+"bfefrmtrm_amount": "-180773970"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_OtherComprehensiveIncome",
+"account_nm": "기타포괄손익",
+"account_detail": "-",
+"thstrm_amount": "39996474387",
+"frmtrm_amount": "35843377054",
+"bfefrmtrm_amount": "-9172207802"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherComprehensiveIncomeThatWillBeReclassifiedToProfitOrLossNetOfTax",
+"account_nm": "후속적으로 당기손익으로 재분류되는 항목",
+"account_detail": "-",
+"thstrm_amount": "3324103707",
+"frmtrm_amount": "22258919459",
+"bfefrmtrm_amount": "-14225716385"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_GainsLossesOnExchangeDifferencesOnTranslationNetOfTax",
+"account_nm": "해외사업환산손익",
+"account_detail": "-",
+"thstrm_amount": "3324103707",
+"frmtrm_amount": "22258919459",
+"bfefrmtrm_amount": "-14225716385"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherComprehensiveIncomeThatWillNotBeReclassifiedToProfitOrLossNetOfTax",
+"account_nm": "후속적으로 당기손익으로 재분류되지 않는 항목",
+"account_detail": "-",
+"thstrm_amount": "36672370680",
+"frmtrm_amount": "13584457595",
+"bfefrmtrm_amount": "5053508583"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherComprehensiveIncomeNetOfTaxGainsLossesOnRemeasurementsOfDefinedBenefitPlans",
+"account_nm": "순확정급여부채의 재측정요소",
+"account_detail": "-",
+"thstrm_amount": "36672370680",
+"frmtrm_amount": "13584457595",
+"bfefrmtrm_amount": "5053508583"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncome",
+"account_nm": "총포괄손익(손실)",
+"account_detail": "-",
+"thstrm_amount": "497792090861",
+"frmtrm_amount": "501329472147",
+"bfefrmtrm_amount": "395538651848"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToOwnersOfParent",
+"account_nm": "지배기업의 소유주포괄이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "498171459086",
+"frmtrm_amount": "501501262413",
+"bfefrmtrm_amount": "395719425818"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToNoncontrollingInterests",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "-379368225",
+"frmtrm_amount": "-171790266",
+"bfefrmtrm_amount": "-180773970"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_BasicEarningsLossPerShare",
+"account_nm": "기본주당이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "6314",
+"frmtrm_amount": "6418",
+"bfefrmtrm_amount": "5584"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_DilutedEarningsLossPerShare",
+"account_nm": "희석주당이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "6314",
+"frmtrm_amount": "6418",
+"bfefrmtrm_amount": "5583"
+}
+]
+},
+"017000": {
+"name": "신원종합개발",
+"fs": "CFS",
+"year": 2019,
+"rcept": "20200330001291",
+"rows": [
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Assets",
+"account_nm": "자산총계",
+"account_detail": "-",
+"thstrm_amount": "191574781206",
+"frmtrm_amount": "186209092682",
+"bfefrmtrm_amount": "153669521963"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentLiabilities",
+"account_nm": "유동부채",
+"account_detail": "-",
+"thstrm_amount": "76571368976",
+"frmtrm_amount": "81558358104",
+"bfefrmtrm_amount": "60766829282"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentPortionOfLongtermBorrowings",
+"account_nm": "유동성장기부채",
+"account_detail": "-",
+"thstrm_amount": "7099259726",
+"frmtrm_amount": "22099219726",
+"bfefrmtrm_amount": "99339725"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentLeaseLiabilities",
+"account_nm": "유동성리스부채",
+"account_detail": "-",
+"thstrm_amount": "388754496",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_OtherCurrentFinancialLiabilities",
+"account_nm": "기타금융부채",
+"account_detail": "-",
+"thstrm_amount": "75070000",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherCurrentLiabilities",
+"account_nm": "기타유동부채",
+"account_detail": "-",
+"thstrm_amount": "1238349741",
+"frmtrm_amount": "1239521101",
+"bfefrmtrm_amount": "6758361657"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentLiabilities",
+"account_nm": "비유동부채",
+"account_detail": "-",
+"thstrm_amount": "28949106681",
+"frmtrm_amount": "29223387803",
+"bfefrmtrm_amount": "28616497642"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_NonCurrentFinancialGuaranteeLiabilities",
+"account_nm": "금융보증부채",
+"account_detail": "-",
+"thstrm_amount": "375836143",
+"frmtrm_amount": "1041055319",
+"bfefrmtrm_amount": "1306016195"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentProvisions",
+"account_nm": "충당부채",
+"account_detail": "-",
+"thstrm_amount": "1726872016",
+"frmtrm_amount": "1313305778",
+"bfefrmtrm_amount": "835152439"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentLeaseLiabilities",
+"account_nm": "리스부채",
+"account_detail": "-",
+"thstrm_amount": "313410084",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_OtherNoncurrentFinancialLiabilities",
+"account_nm": "기타금융부채",
+"account_detail": "-",
+"thstrm_amount": "477802000",
+"frmtrm_amount": "1363102000",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherNonCurrentLiabilities",
+"account_nm": "기타비유동부채",
+"account_detail": "-",
+"thstrm_amount": "1362800000",
+"frmtrm_amount": "1366000000",
+"bfefrmtrm_amount": "855960000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Liabilities",
+"account_nm": "부채총계",
+"account_detail": "-",
+"thstrm_amount": "105520475657",
+"frmtrm_amount": "110781745907",
+"bfefrmtrm_amount": "89383326924"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAttributableToOwnersOfParent",
+"account_nm": "지배기업의 소유주에게 귀속되는 자본",
+"account_detail": "-",
+"thstrm_amount": "87078906719",
+"frmtrm_amount": "75712385430",
+"bfefrmtrm_amount": "63726817407"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_IssuedCapital",
+"account_nm": "자본금",
+"account_detail": "-",
+"thstrm_amount": "52989616000",
+"frmtrm_amount": "52989616000",
+"bfefrmtrm_amount": "52989616000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_CapitalSurplus",
+"account_nm": "자본잉여금",
+"account_detail": "-",
+"thstrm_amount": "4000",
+"frmtrm_amount": "80621488",
+"bfefrmtrm_amount": "80621488"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_ElementsOfOtherStockholdersEquity",
+"account_nm": "기타자본",
+"account_detail": "-",
+"thstrm_amount": "-1432198204",
+"frmtrm_amount": "549588382",
+"bfefrmtrm_amount": "361107330"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncontrollingInterests",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "-1024601170",
+"frmtrm_amount": "-285038655",
+"bfefrmtrm_amount": "559377632"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Equity",
+"account_nm": "자본총계",
+"account_detail": "-",
+"thstrm_amount": "86054305549",
+"frmtrm_amount": "75427346775",
+"bfefrmtrm_amount": "64286195039"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAndLiabilities",
+"account_nm": "자본과부채총계",
+"account_detail": "-",
+"thstrm_amount": "191574781206",
+"frmtrm_amount": "186209092682",
+"bfefrmtrm_amount": "153669521963"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_Revenue",
+"account_nm": "매출액",
+"account_detail": "-",
+"thstrm_amount": "256456728312",
+"frmtrm_amount": "220624518396",
+"bfefrmtrm_amount": "195826620503"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_CostOfSales",
+"account_nm": "매출원가",
+"account_detail": "-",
+"thstrm_amount": "236408804946",
+"frmtrm_amount": "198641773497",
+"bfefrmtrm_amount": "176650233064"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_GrossProfit",
+"account_nm": "매출총이익",
+"account_detail": "-",
+"thstrm_amount": "20047923366",
+"frmtrm_amount": "21982744899",
+"bfefrmtrm_amount": "19176387439"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_TotalSellingGeneralAdministrativeExpenses",
+"account_nm": "판매비와관리비",
+"account_detail": "-",
+"thstrm_amount": "11362833530",
+"frmtrm_amount": "10093281117",
+"bfefrmtrm_amount": "6017921554"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "대손상각비",
+"account_detail": "-",
+"thstrm_amount": "1762603571",
+"frmtrm_amount": "173682091",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OperatingIncomeLoss",
+"account_nm": "영업이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "6922486265",
+"frmtrm_amount": "11715781691",
+"bfefrmtrm_amount": "13158465885"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherGains",
+"account_nm": "기타수익",
+"account_detail": "-",
+"thstrm_amount": "223007011",
+"frmtrm_amount": "1436302666",
+"bfefrmtrm_amount": "325955777"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherLosses",
+"account_nm": "기타비용",
+"account_detail": "-",
+"thstrm_amount": "3796570751",
+"frmtrm_amount": "3842279288",
+"bfefrmtrm_amount": "115914008"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_FinanceIncome",
+"account_nm": "금융수익",
+"account_detail": "-",
+"thstrm_amount": "3825149268",
+"frmtrm_amount": "2311022333",
+"bfefrmtrm_amount": "736972763"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_FinanceCosts",
+"account_nm": "금융비용",
+"account_detail": "-",
+"thstrm_amount": "7948697794",
+"frmtrm_amount": "689586941",
+"bfefrmtrm_amount": "381052299"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "공동기업투자손익",
+"account_detail": "-",
+"thstrm_amount": "-30201706",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossBeforeTax",
+"account_nm": "법인세비용차감전순이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "-804827707",
+"frmtrm_amount": "10931240461",
+"bfefrmtrm_amount": "13724428118"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_IncomeTaxExpenseContinuingOperations",
+"account_nm": "법인세비용",
+"account_detail": "-",
+"thstrm_amount": "-13538134206",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "0"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLoss",
+"account_nm": "당기순이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "12733306499",
+"frmtrm_amount": "10931240461",
+"bfefrmtrm_amount": "13724428118"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_OtherComprehensiveIncome",
+"account_nm": "기타포괄손익",
+"account_detail": "-",
+"thstrm_amount": "-43943651",
+"frmtrm_amount": "-299140537",
+"bfefrmtrm_amount": "52327693"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherComprehensiveIncomeThatWillNotBeReclassifiedToProfitOrLossNetOfTax",
+"account_nm": "당기손익으로 재분류되지 않는항목",
+"account_detail": "-",
+"thstrm_amount": "-43943651",
+"frmtrm_amount": "-299140537",
+"bfefrmtrm_amount": "9839443"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherComprehensiveIncomeNetOfTaxGainsLossesOnRemeasurementsOfDefinedBenefitPlans",
+"account_nm": "확정급여제도의 재측정요소",
+"account_detail": "-",
+"thstrm_amount": "-43943651",
+"frmtrm_amount": "-299140537",
+"bfefrmtrm_amount": "9839443"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherComprehensiveIncomeThatWillBeReclassifiedToProfitOrLossNetOfTax",
+"account_nm": "당기손익으로 재분류될 수 있는 항목(세후기타포괄손익)",
+"account_detail": "-",
+"thstrm_amount": "0",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "42488250"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_GainsLossesOnRemeasuringAvailableforsaleFinancialAssetsNetOfTax",
+"account_nm": "매도가능금융자산평가손익",
+"account_detail": "-",
+"thstrm_amount": "0",
+"frmtrm_amount": "0",
+"bfefrmtrm_amount": "42488250"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncome",
+"account_nm": "총포괄손익",
+"account_detail": "-",
+"thstrm_amount": "12689362848",
+"frmtrm_amount": "10632099924",
+"bfefrmtrm_amount": "13776755811"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToOwnersOfParent",
+"account_nm": "지배기업소유주지분",
+"account_detail": "-",
+"thstrm_amount": "13472869014",
+"frmtrm_amount": "11775656748",
+"bfefrmtrm_amount": "13855711801"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToNoncontrollingInterests",
+"account_nm": "비지배주주지분",
+"account_detail": "-",
+"thstrm_amount": "-739562515",
+"frmtrm_amount": "-844416287",
+"bfefrmtrm_amount": "-131283683"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossAttributableToOwnersOfParent",
+"account_nm": "지배기업소유주지분",
+"account_detail": "-",
+"thstrm_amount": "13428925363",
+"frmtrm_amount": "11476516211",
+"bfefrmtrm_amount": "13908039494"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossAttributableToNoncontrollingInterests",
+"account_nm": "비지배주주지분",
+"account_detail": "-",
+"thstrm_amount": "-739562515",
+"frmtrm_amount": "-844416287",
+"bfefrmtrm_amount": "-131283683"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_BasicEarningsLossPerShare",
+"account_nm": "보통주 기본주당이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "1351",
+"frmtrm_amount": "1170",
+"bfefrmtrm_amount": "1376"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_DilutedEarningsLossPerShare",
+"account_nm": "보통주 희석주당이익(손실)",
+"account_detail": "-",
+"thstrm_amount": "1031",
+"frmtrm_amount": "1018",
+"bfefrmtrm_amount": "1369"
+}
+]
+},
+"012330": {
+"name": "현대모비스",
+"fs": "CFS",
+"year": 2022,
+"rcept": "20230321001162",
+"rows": [
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Assets",
+"account_nm": "자산총계",
+"account_detail": "-",
+"thstrm_amount": "55406698000000",
+"frmtrm_amount": "51482537000000",
+"bfefrmtrm_amount": "48497676000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentLiabilities",
+"account_nm": "유동부채",
+"account_detail": "-",
+"thstrm_amount": "11476170000000",
+"frmtrm_amount": "10076987000000",
+"bfefrmtrm_amount": "10082189000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_ShorttermBorrowings",
+"account_nm": "유동성장기부채및단기차입금",
+"account_detail": "-",
+"thstrm_amount": "1781532000000",
+"frmtrm_amount": "1584475000000",
+"bfefrmtrm_amount": "1859454000000"
+},
+{
+"sj_div": "BS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "유동성리스부채",
+"account_detail": "-",
+"thstrm_amount": "101982000000",
+"frmtrm_amount": "91170000000",
+"bfefrmtrm_amount": "80575000000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_CurrentProvisionsForProductWarranties",
+"account_nm": "유동성판매보증충당부채",
+"account_detail": "-",
+"thstrm_amount": "878603000000",
+"frmtrm_amount": "959936000000",
+"bfefrmtrm_amount": "1025710000000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherCurrentLiabilities",
+"account_nm": "기타유동부채",
+"account_detail": "-",
+"thstrm_amount": "845713000000",
+"frmtrm_amount": "828974000000",
+"bfefrmtrm_amount": "716843000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentLiabilities",
+"account_nm": "비유동부채",
+"account_detail": "-",
+"thstrm_amount": "6122896000000",
+"frmtrm_amount": "6048076000000",
+"bfefrmtrm_amount": "5087364000000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_PostemploymentBenefitObligations",
+"account_nm": "퇴직급여부채",
+"account_detail": "-",
+"thstrm_amount": "11205000000",
+"frmtrm_amount": "12476000000",
+"bfefrmtrm_amount": "12242000000"
+},
+{
+"sj_div": "BS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "비유동성리스부채",
+"account_detail": "-",
+"thstrm_amount": "297004000000",
+"frmtrm_amount": "247841000000",
+"bfefrmtrm_amount": "213995000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_LongtermWarrantyProvision",
+"account_nm": "장기성판매보증충당부채",
+"account_detail": "-",
+"thstrm_amount": "295938000000",
+"frmtrm_amount": "258051000000",
+"bfefrmtrm_amount": "212605000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_DeferredTaxLiabilities",
+"account_nm": "이연법인세부채",
+"account_detail": "-",
+"thstrm_amount": "3513616000000",
+"frmtrm_amount": "3400090000000",
+"bfefrmtrm_amount": "3005777000000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherNonCurrentLiabilities",
+"account_nm": "기타비유동부채",
+"account_detail": "-",
+"thstrm_amount": "543084000000",
+"frmtrm_amount": "542073000000",
+"bfefrmtrm_amount": "507223000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Liabilities",
+"account_nm": "부채총계",
+"account_detail": "-",
+"thstrm_amount": "17599066000000",
+"frmtrm_amount": "16125063000000",
+"bfefrmtrm_amount": "15169553000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAttributableToOwnersOfParent",
+"account_nm": "지배기업소유주지분",
+"account_detail": "-",
+"thstrm_amount": "37799237000000",
+"frmtrm_amount": "35273026000000",
+"bfefrmtrm_amount": "33252668000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_IssuedCapital",
+"account_nm": "자본금",
+"account_detail": "-",
+"thstrm_amount": "491096000000",
+"frmtrm_amount": "491096000000",
+"bfefrmtrm_amount": "491096000000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_CapitalSurplus",
+"account_nm": "자본잉여금",
+"account_detail": "-",
+"thstrm_amount": "1362200000000",
+"frmtrm_amount": "1399030000000",
+"bfefrmtrm_amount": "1398026000000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherCapitalAdjustments",
+"account_nm": "기타자본",
+"account_detail": "-",
+"thstrm_amount": "-464875000000",
+"frmtrm_amount": "-429811000000",
+"bfefrmtrm_amount": "-927849000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncontrollingInterests",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "8395000000",
+"frmtrm_amount": "84448000000",
+"bfefrmtrm_amount": "75455000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Equity",
+"account_nm": "자본총계",
+"account_detail": "-",
+"thstrm_amount": "37807632000000",
+"frmtrm_amount": "35357474000000",
+"bfefrmtrm_amount": "33328123000000"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAndLiabilities",
+"account_nm": "부채 및 자본총계",
+"account_detail": "-",
+"thstrm_amount": "55406698000000",
+"frmtrm_amount": "51482537000000",
+"bfefrmtrm_amount": "48497676000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_Revenue",
+"account_nm": "매출액",
+"account_detail": "-",
+"thstrm_amount": "51906293000000",
+"frmtrm_amount": "41702184000000",
+"bfefrmtrm_amount": "36626504000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_CostOfSales",
+"account_nm": "매출원가",
+"account_detail": "-",
+"thstrm_amount": "45919139000000",
+"frmtrm_amount": "36437646000000",
+"bfefrmtrm_amount": "31922266000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_GrossProfit",
+"account_nm": "매출총이익",
+"account_detail": "-",
+"thstrm_amount": "5987154000000",
+"frmtrm_amount": "5264538000000",
+"bfefrmtrm_amount": "4704238000000"
+},
+{
+"sj_div": "IS",
+"account_id": "dart_TotalSellingGeneralAdministrativeExpenses",
+"account_nm": "판매비와관리비",
+"account_detail": "-",
+"thstrm_amount": "3960623000000",
+"frmtrm_amount": "3224426000000",
+"bfefrmtrm_amount": "2873946000000"
+},
+{
+"sj_div": "IS",
+"account_id": "dart_OperatingIncomeLoss",
+"account_nm": "영업이익",
+"account_detail": "-",
+"thstrm_amount": "2026531000000",
+"frmtrm_amount": "2040112000000",
+"bfefrmtrm_amount": "1830292000000"
+},
+{
+"sj_div": "IS",
+"account_id": "dart_OtherGains",
+"account_nm": "기타수익",
+"account_detail": "-",
+"thstrm_amount": "481942000000",
+"frmtrm_amount": "362499000000",
+"bfefrmtrm_amount": "257947000000"
+},
+{
+"sj_div": "IS",
+"account_id": "dart_OtherLosses",
+"account_nm": "기타비용",
+"account_detail": "-",
+"thstrm_amount": "483991000000",
+"frmtrm_amount": "237539000000",
+"bfefrmtrm_amount": "367029000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_FinanceIncome",
+"account_nm": "금융수익",
+"account_detail": "-",
+"thstrm_amount": "784891000000",
+"frmtrm_amount": "339372000000",
+"bfefrmtrm_amount": "457422000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_FinanceCosts",
+"account_nm": "금융비용",
+"account_detail": "-",
+"thstrm_amount": "668331000000",
+"frmtrm_amount": "232147000000",
+"bfefrmtrm_amount": "438657000000"
+},
+{
+"sj_div": "IS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "관계기업및공동기업투자관련이익",
+"account_detail": "-",
+"thstrm_amount": "1221570000000",
+"frmtrm_amount": "922245000000",
+"bfefrmtrm_amount": "378005000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_ProfitLossBeforeTax",
+"account_nm": "법인세비용차감전순이익",
+"account_detail": "-",
+"thstrm_amount": "3362612000000",
+"frmtrm_amount": "3194542000000",
+"bfefrmtrm_amount": "2117980000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_IncomeTaxExpenseContinuingOperations",
+"account_nm": "법인세비용",
+"account_detail": "-",
+"thstrm_amount": "875368000000",
+"frmtrm_amount": "832068000000",
+"bfefrmtrm_amount": "591130000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_ProfitLoss",
+"account_nm": "당기순이익",
+"account_detail": "-",
+"thstrm_amount": "2487244000000",
+"frmtrm_amount": "2362474000000",
+"bfefrmtrm_amount": "1526850000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_ProfitLossAttributableToOwnersOfParent",
+"account_nm": "지배기업소유주지분 순이익",
+"account_detail": "-",
+"thstrm_amount": "2485254000000",
+"frmtrm_amount": "2352288000000",
+"bfefrmtrm_amount": "1529146000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_ProfitLossAttributableToNoncontrollingInterests",
+"account_nm": "비지배지분 순이익",
+"account_detail": "-",
+"thstrm_amount": "1990000000",
+"frmtrm_amount": "10186000000",
+"bfefrmtrm_amount": "-2296000000"
+},
+{
+"sj_div": "IS",
+"account_id": "ifrs-full_BasicEarningsLossPerShare",
+"account_nm": "기본주당이익",
+"account_detail": "-",
+"thstrm_amount": "27163",
+"frmtrm_amount": "25645",
+"bfefrmtrm_amount": "16389"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLoss",
+"account_nm": "당기순이익",
+"account_detail": "-",
+"thstrm_amount": "2487244000000",
+"frmtrm_amount": "2362474000000",
+"bfefrmtrm_amount": "1526850000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_OtherComprehensiveIncome",
+"account_nm": "기타포괄손익",
+"account_detail": "-",
+"thstrm_amount": "227814000000",
+"frmtrm_amount": "548288000000",
+"bfefrmtrm_amount": "-106571000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherComprehensiveIncomeThatWillNotBeReclassifiedToProfitOrLossNetOfTax",
+"account_nm": "후속적으로 당기손익으로 재분류되지 않는 항목",
+"account_detail": "-",
+"thstrm_amount": "206795000000",
+"frmtrm_amount": "18680000000",
+"bfefrmtrm_amount": "-8108000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherComprehensiveIncomeNetOfTaxGainsLossesOnRemeasurementsOfDefinedBenefitPlans",
+"account_nm": "확정급여제도의 재측정요소",
+"account_detail": "-",
+"thstrm_amount": "126114000000",
+"frmtrm_amount": "7223000000",
+"bfefrmtrm_amount": "23614000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "지분법이익잉여금변동",
+"account_detail": "-",
+"thstrm_amount": "123575000000",
+"frmtrm_amount": "42721000000",
+"bfefrmtrm_amount": "-50392000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_OtherComprehensiveIncomeNetOfTaxGainsLossesFromInvestmentsInEquityInstruments",
+"account_nm": "기타포괄손익-공정가치 측정 금융자산 평가손실",
+"account_detail": "-",
+"thstrm_amount": "-11447000000",
+"frmtrm_amount": "-64735000000",
+"bfefrmtrm_amount": "-3980000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_ShareOfOtherComprehensiveIncomeOfAssociatesAndJointVenturesAccountedForUsingEquityMethodThatWillNotBeReclassifiedToProfitOrLossNetOfTax",
+"account_nm": "지분법자본변동",
+"account_detail": "-",
+"thstrm_amount": "-31447000000",
+"frmtrm_amount": "33471000000",
+"bfefrmtrm_amount": "22650000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherComprehensiveIncomeThatWillBeReclassifiedToProfitOrLossNetOfTax",
+"account_nm": "후속적으로 당기손익으로 재분류되는 항목",
+"account_detail": "-",
+"thstrm_amount": "21019000000",
+"frmtrm_amount": "529608000000",
+"bfefrmtrm_amount": "-98463000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_GainsLossesOnExchangeDifferencesOnTranslationNetOfTax",
+"account_nm": "해외사업환산이익",
+"account_detail": "-",
+"thstrm_amount": "95031000000",
+"frmtrm_amount": "143331000000",
+"bfefrmtrm_amount": "147102000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_GainsLossesOnCashFlowHedgesNetOfTax",
+"account_nm": "위험회피목적파생상품평가손실",
+"account_detail": "-",
+"thstrm_amount": "55000000",
+"frmtrm_amount": "-289000000",
+"bfefrmtrm_amount": "549000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_ShareOfOtherComprehensiveIncomeOfAssociatesAndJointVenturesAccountedForUsingEquityMethodThatWillBeReclassifiedToProfitOrLossNetOfTax",
+"account_nm": "지분법자본변동",
+"account_detail": "-",
+"thstrm_amount": "-74067000000",
+"frmtrm_amount": "386566000000",
+"bfefrmtrm_amount": "-246114000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncome",
+"account_nm": "총포괄이익",
+"account_detail": "-",
+"thstrm_amount": "2715058000000",
+"frmtrm_amount": "2910762000000",
+"bfefrmtrm_amount": "1420279000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToOwnersOfParent",
+"account_nm": "지배기업소유주지분",
+"account_detail": "-",
+"thstrm_amount": "2711533000000",
+"frmtrm_amount": "2900021000000",
+"bfefrmtrm_amount": "1442679000000"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToNoncontrollingInterests",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "3525000000",
+"frmtrm_amount": "10741000000",
+"bfefrmtrm_amount": "-2400000000"
+}
+]
+},
+"009150": {
+"name": "삼성전기",
+"fs": "CFS",
+"year": 2022,
+"rcept": "20230307000653",
+"rows": [
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentLiabilities",
+"account_nm": "유동부채",
+"account_detail": "-",
+"thstrm_amount": "2525123479970",
+"frmtrm_amount": "2234656820846",
+"bfefrmtrm_amount": "1914879973834"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_CurrentTaxLiabilities",
+"account_nm": "당기법인세부채",
+"account_detail": "-",
+"thstrm_amount": "77119295531",
+"frmtrm_amount": "195870046745",
+"bfefrmtrm_amount": "29335878884"
+},
+{
+"sj_div": "BS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "유동성리스부채",
+"account_detail": "-",
+"thstrm_amount": "23894998289",
+"frmtrm_amount": "22873314312",
+"bfefrmtrm_amount": "14531142618"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_CurrentProvisionsForProductWarranties",
+"account_nm": "충당부채",
+"account_detail": "-",
+"thstrm_amount": "1459642448",
+"frmtrm_amount": "3188491301",
+"bfefrmtrm_amount": "1772851261"
+},
+{
+"sj_div": "BS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "환불부채",
+"account_detail": "-",
+"thstrm_amount": "25227794028",
+"frmtrm_amount": "29762090694",
+"bfefrmtrm_amount": "23400025095"
+},
+{
+"sj_div": "BS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "매각예정자산관련부채",
+"account_detail": "-",
+"thstrm_amount": "",
+"frmtrm_amount": "6936366405",
+"bfefrmtrm_amount": "34813347748"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherCurrentLiabilities",
+"account_nm": "기타유동부채",
+"account_detail": "-",
+"thstrm_amount": "45825985361",
+"frmtrm_amount": "98608096073",
+"bfefrmtrm_amount": "46973894372"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncurrentLiabilities",
+"account_nm": "비유동부채",
+"account_detail": "-",
+"thstrm_amount": "778562739386",
+"frmtrm_amount": "835591574790",
+"bfefrmtrm_amount": "1400222562745"
+},
+{
+"sj_div": "BS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "순확정급여부채",
+"account_detail": "-",
+"thstrm_amount": "16861659083",
+"frmtrm_amount": "24176013712",
+"bfefrmtrm_amount": "30567570059"
+},
+{
+"sj_div": "BS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "장기리스부채",
+"account_detail": "-",
+"thstrm_amount": "60087422315",
+"frmtrm_amount": "67305046783",
+"bfefrmtrm_amount": "48066763662"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_DeferredTaxLiabilities",
+"account_nm": "이연법인세부채",
+"account_detail": "-",
+"thstrm_amount": "1320619058",
+"frmtrm_amount": "971824634",
+"bfefrmtrm_amount": "1127598377"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_OtherNonCurrentLiabilities",
+"account_nm": "기타비유동부채",
+"account_detail": "-",
+"thstrm_amount": "",
+"frmtrm_amount": "45631056419",
+"bfefrmtrm_amount": "6684909685"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Liabilities",
+"account_nm": "부채 총계",
+"account_detail": "-",
+"thstrm_amount": "3303686219356",
+"frmtrm_amount": "3070248395636",
+"bfefrmtrm_amount": "3315102536579"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAttributableToOwnersOfParent",
+"account_nm": "지배기업 소유주지분",
+"account_detail": "-",
+"thstrm_amount": "7538493973162",
+"frmtrm_amount": "6718948996032",
+"bfefrmtrm_amount": "5772289014620"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_IssuedCapital",
+"account_nm": "자본금",
+"account_detail": "-",
+"thstrm_amount": "388003400000",
+"frmtrm_amount": "388003400000",
+"bfefrmtrm_amount": "388003400000"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_CapitalSurplus",
+"account_nm": "자본잉여금",
+"account_detail": "-",
+"thstrm_amount": "1053516215437",
+"frmtrm_amount": "1053516215437",
+"bfefrmtrm_amount": "1045201199091"
+},
+{
+"sj_div": "BS",
+"account_id": "dart_ElementsOfOtherStockholdersEquity",
+"account_nm": "기타자본",
+"account_detail": "-",
+"thstrm_amount": "-146701455500",
+"frmtrm_amount": "-146701455500",
+"bfefrmtrm_amount": "-146701455500"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_NoncontrollingInterests",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "154990706123",
+"frmtrm_amount": "152176646779",
+"bfefrmtrm_amount": "138106924877"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_Equity",
+"account_nm": "자본 총계",
+"account_detail": "-",
+"thstrm_amount": "7693484679285",
+"frmtrm_amount": "6871125642811",
+"bfefrmtrm_amount": "5910395939497"
+},
+{
+"sj_div": "BS",
+"account_id": "ifrs-full_EquityAndLiabilities",
+"account_nm": "부채 및 자본의 총계",
+"account_detail": "-",
+"thstrm_amount": "10997170898641",
+"frmtrm_amount": "9941374038447",
+"bfefrmtrm_amount": "9225498476076"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_Revenue",
+"account_nm": "매출액",
+"account_detail": "-",
+"thstrm_amount": "9424551868027",
+"frmtrm_amount": "9675036127726",
+"bfefrmtrm_amount": "7753259286388"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_CostOfSales",
+"account_nm": "매출원가",
+"account_detail": "-",
+"thstrm_amount": "7161405783757",
+"frmtrm_amount": "7127098008982",
+"bfefrmtrm_amount": "5784472159213"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_GrossProfit",
+"account_nm": "매출총이익",
+"account_detail": "-",
+"thstrm_amount": "2263146084270",
+"frmtrm_amount": "2547938118744",
+"bfefrmtrm_amount": "1968787127175"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_TotalSellingGeneralAdministrativeExpenses",
+"account_nm": "판매비와관리비",
+"account_detail": "-",
+"thstrm_amount": "1080310159999",
+"frmtrm_amount": "1061065284940",
+"bfefrmtrm_amount": "1056048450416"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OperatingIncomeLoss",
+"account_nm": "영업이익",
+"account_detail": "-",
+"thstrm_amount": "1182835924271",
+"frmtrm_amount": "1486872833804",
+"bfefrmtrm_amount": "912738676759"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_FinanceIncome",
+"account_nm": "금융수익",
+"account_detail": "-",
+"thstrm_amount": "29253949383",
+"frmtrm_amount": "8859700648",
+"bfefrmtrm_amount": "9992327069"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_FinanceCosts",
+"account_nm": "금융원가",
+"account_detail": "-",
+"thstrm_amount": "46306451763",
+"frmtrm_amount": "39757132062",
+"bfefrmtrm_amount": "42826688140"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "지분법손익",
+"account_detail": "-",
+"thstrm_amount": "-2916492121",
+"frmtrm_amount": "10354076645",
+"bfefrmtrm_amount": "9943017745"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherGains",
+"account_nm": "기타수익",
+"account_detail": "-",
+"thstrm_amount": "504596301520",
+"frmtrm_amount": "225459258605",
+"bfefrmtrm_amount": "253666806805"
+},
+{
+"sj_div": "CIS",
+"account_id": "dart_OtherLosses",
+"account_nm": "기타비용",
+"account_detail": "-",
+"thstrm_amount": "480635143560",
+"frmtrm_amount": "200479782773",
+"bfefrmtrm_amount": "274599471012"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossBeforeTax",
+"account_nm": "법인세비용차감전순이익",
+"account_detail": "-",
+"thstrm_amount": "1186828087730",
+"frmtrm_amount": "1491308954867",
+"bfefrmtrm_amount": "868914669226"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_IncomeTaxExpenseContinuingOperations",
+"account_nm": "계속영업법인세비용",
+"account_detail": "-",
+"thstrm_amount": "164121856507",
+"frmtrm_amount": "413648216008",
+"bfefrmtrm_amount": "184608857558"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "계속영업이익",
+"account_detail": "-",
+"thstrm_amount": "1022706231223",
+"frmtrm_amount": "1077660738859",
+"bfefrmtrm_amount": "684305811668"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "세후중단영업손익",
+"account_detail": "-",
+"thstrm_amount": "-29187049053",
+"frmtrm_amount": "-162228286164",
+"bfefrmtrm_amount": "-60494633827"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLoss",
+"account_nm": "당기순이익",
+"account_detail": "-",
+"thstrm_amount": "993519182170",
+"frmtrm_amount": "915432452695",
+"bfefrmtrm_amount": "623811177841"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_OtherComprehensiveIncome",
+"account_nm": "기타포괄손익",
+"account_detail": "-",
+"thstrm_amount": "-9601079162",
+"frmtrm_amount": "165661959919",
+"bfefrmtrm_amount": "-35313508364"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "기타포괄손익-공정가치측정금융자산 평가손익",
+"account_detail": "-",
+"thstrm_amount": "-16110674057",
+"frmtrm_amount": "19062712020",
+"bfefrmtrm_amount": "20116868380"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "기타포괄손익-공정가치측정금융자산 처분손익",
+"account_detail": "-",
+"thstrm_amount": "",
+"frmtrm_amount": "",
+"bfefrmtrm_amount": "176432838"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "순확정급여자산(부채)의 재측정요소",
+"account_detail": "-",
+"thstrm_amount": "-8469877031",
+"frmtrm_amount": "-52580804869",
+"bfefrmtrm_amount": "-20328932337"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "지분법자본변동",
+"account_detail": "-",
+"thstrm_amount": "-827238693",
+"frmtrm_amount": "1728459236",
+"bfefrmtrm_amount": "37750533"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_GainsLossesOnExchangeDifferencesOnTranslationNetOfTax",
+"account_nm": "해외사업환산손익",
+"account_detail": "-",
+"thstrm_amount": "15806710619",
+"frmtrm_amount": "197451593532",
+"bfefrmtrm_amount": "-35315627778"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncome",
+"account_nm": "총포괄이익",
+"account_detail": "-",
+"thstrm_amount": "983918103008",
+"frmtrm_amount": "1081094412614",
+"bfefrmtrm_amount": "588497669477"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossAttributableToOwnersOfParent",
+"account_nm": "지배기업 소유주지분",
+"account_detail": "-",
+"thstrm_amount": "1009738691180",
+"frmtrm_amount": "1055411299515",
+"bfefrmtrm_amount": "664471771830"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ProfitLossAttributableToNoncontrollingInterests",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "12967540043",
+"frmtrm_amount": "22249439344",
+"bfefrmtrm_amount": "19834039838"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "지배기업 소유주지분",
+"account_detail": "-",
+"thstrm_amount": "980551642127",
+"frmtrm_amount": "892445316914",
+"bfefrmtrm_amount": "603961888869"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "12967540043",
+"frmtrm_amount": "22987135781",
+"bfefrmtrm_amount": "19849288972"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToOwnersOfParent",
+"account_nm": "지배기업 소유주지분",
+"account_detail": "-",
+"thstrm_amount": "978336879830",
+"frmtrm_amount": "1044253792766",
+"bfefrmtrm_amount": "570487006663"
+},
+{
+"sj_div": "CIS",
+"account_id": "ifrs-full_ComprehensiveIncomeAttributableToNoncontrollingInterests",
+"account_nm": "비지배지분",
+"account_detail": "-",
+"thstrm_amount": "5581223178",
+"frmtrm_amount": "36840619848",
+"bfefrmtrm_amount": "18010662814"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "보통주 기본 및 희석주당이익",
+"account_detail": "-",
+"thstrm_amount": "12977",
+"frmtrm_amount": "11811",
+"bfefrmtrm_amount": "7993"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "우선주 기본 및 희석주당이익",
+"account_detail": "-",
+"thstrm_amount": "13027",
+"frmtrm_amount": "11861",
+"bfefrmtrm_amount": "8043"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "보통주 기본 및 희석주당계속영업이익",
+"account_detail": "-",
+"thstrm_amount": "13364",
+"frmtrm_amount": "13968",
+"bfefrmtrm_amount": "8794"
+},
+{
+"sj_div": "CIS",
+"account_id": "-표준계정코드 미사용-",
+"account_nm": "우선주 기본 및 희석주당계속영업이익",
+"account_detail": "-",
+"thstrm_amount": "13414",
+"frmtrm_amount": "14018",
+"bfefrmtrm_amount": "8844"
+}
+]
+}
+}
+}
