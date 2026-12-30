@@ -74,8 +74,23 @@ export function nioNa(co) {
 export function nioNaNeeded(corp, co) {
   return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && nioNa(co);
 }
-// After the marker: neither line's place, except through epsTotalNeeded ("t" or a foreign issuer). A nioNa company has no basis either.
-export const epsTotalSide = (co) => epsInTotal(co) || nioNa(co) || (!!co && typeof co === "object" && isForeignIssuer(co.t));
+// (2026-12-30, Jack's answer 4, option a, line 4a) A company whose 사업보고서 covers under 12 months (data.json · corp.json perShort 1:
+// fetch_data.py kr_short_hide, the same rule as #287's divCheck.per, no hand list): the pipeline blanked PER, EPS, ROE, 매출 (corp.json rev),
+// 매출 growth (g3) and the 수익성 score (qz), and its line (2.0 C.fix.perShort, the old app FIX_PER_SHORT) says so where they would show.
+// The figures line 4a does not name stay as they are (영업이익 · 순이익 · EV/매출 · P/CF · the reverse DCF · 2.0's 배당성향), so the EPS
+// receipt is kept aside as epsInHeld (the gate wants no epsIn beside a blank EPS) and epsInOf reads it for them: the same basis as before.
+export const perShort = (row) => !!row && typeof row === "object" && row.perShort === 1;
+export function epsInOf(co) {
+  if (!co || typeof co !== "object") return null;
+  if (co.epsIn != null) return co.epsIn;
+  return perShort(co) && co.epsInHeld != null ? co.epsInHeld : null;
+}
+export function perShortNeeded(corp, co) {
+  return epsBasisLive(corp) && !stmtNotWon(co) && !unitHeld(co) && perShort(co);
+}
+// After the marker: neither line's place, except through epsTotalNeeded ("t" or a foreign issuer). A nioNa company has no basis either;
+// a perShort company has no PER or EPS to put either line beside (its own line instead, never the being-fixed one).
+export const epsTotalSide = (co) => epsInTotal(co) || nioNa(co) || perShort(co) || (!!co && typeof co === "object" && isForeignIssuer(co.t));
 export function epsFixNeeded(corp, co) {
   return !stmtNotWon(co) && !unitHeld(co) && !(epsBasisLive(corp) && (epsInFixed(co) || epsTotalSide(co)));
 }
@@ -126,7 +141,7 @@ export function epsBase(co, i) {
   if (!co || typeof co !== "object") return null;
   if (nioNa(co)) return { bad: true };       // PER · EPS · ROE blanked by the owners' profit check: never ni ÷ shm in their place
   const at = (arr) => (Array.isArray(arr) ? finite(arr[i]) : null);
-  const e = co.epsIn;
+  const e = epsInOf(co);                     // a perShort company: the receipt kept aside (epsInHeld), the same basis as before
   if (e == null) return { basis: "today", ni: at(co.ni), sharesM: finite(co.shm) };
   if (typeof e !== "object" || !(finite(e.sh) > 0) || !EPS_IN_FIXED.includes(e.b)) return { bad: true };
   return { basis: e.b, ni: at(epsNiSeries(co, e)), sharesM: e.sh / 1e6 };
@@ -138,7 +153,7 @@ export function epsBase(co, i) {
 export function nioYear(co, i) {
   if (!co || typeof co !== "object" || !Array.isArray(co.nioChk) || finite(co.fy) == null) return null;
   const y = co.fy - i;
-  const e = co.epsIn;
+  const e = epsInOf(co);
   if (!co.nioChk.includes(y) || !e || typeof e !== "object" || e.b !== "o") return null;
   return Array.isArray(co.nio3) && finite(co.nio3[i]) == null ? y : null;
 }
