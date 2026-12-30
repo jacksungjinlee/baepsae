@@ -95,7 +95,7 @@ export function DiscBody({ data, heldMap, onOpenCompany }) {
               <span style={{ flex: 1, minWidth: 0 }}>
                 <button onClick={() => onOpenCompany && onOpenCompany(x.t)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: FONT, fontSize: 13, fontWeight: 800, color: C.ink, textAlign: "left" }}>{x.nk}</button>
                 {heldMap[x.t] && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, color: C.apricotDeep, background: C.apricotSoft, borderRadius: 999, padding: "2px 6px" }}>보유</span>}
-                <span style={{ display: "block", fontSize: 10.5, color: C.faint }}>{x.nm}{x.pos ? ` · ${x.pos}` : ""}</span>
+                <span data-insider-name="1" style={{ display: "block", fontSize: 10.5, color: C.faint }}>{x.nm}{x.pos ? ` · ${x.pos}` : ""}</span>
               </span>
               <span style={{ textAlign: "right", flexShrink: 0 }}>
                 <span style={{ display: "block", fontSize: 12.5, fontWeight: 800, color: x.q > 0 ? C.up : C.down, fontVariantNumeric: "tabular-nums" }}>{fmtQ(x.q)}</span>
