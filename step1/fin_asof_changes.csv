@@ -1,8 +1,8 @@
-start_date,reports used,re-read needed,latest report L(D): re-read needed,not read,read,"changed > 1% (any key value, any column)","changed > 1% (nio or eqo, this year)",latest report L(D): changed > 1% (any key value),company-dates with a re-read report,company-dates with a change > 1%
-2017-04-03,3554,403,320,168,235,94,82,64,327,67
-2018-04-02,4494,345,262,142,203,75,66,48,269,51
-2019-04-01,6025,297,181,122,175,80,71,40,194,44
-2020-04-01,9339,522,291,198,324,182,162,98,314,105
-2021-04-01,11385,618,385,247,371,138,124,53,417,69
-2022-04-01,13390,709,509,280,429,118,106,46,542,61
-2023-04-03,15495,460,320,165,295,109,97,46,343,56
+start_date,reports used,re-read needed,latest report L(D): re-read needed,read,"changed > 1% (any key value, any column)","changed > 1% (nio or eqo, this year)",latest report L(D): changed > 1% (any key value),not read,company-dates with a re-read report,company-dates with a change > 1%
+2017-04-03,3554,403,320,324,123,110,84,79,327,89
+2018-04-02,4494,345,262,289,107,95,69,56,269,74
+2019-04-01,6025,297,181,251,120,109,59,46,194,67
+2020-04-01,9339,522,291,439,246,221,125,83,314,138
+2021-04-01,11385,618,385,499,188,169,71,119,417,95
+2022-04-01,13390,709,509,556,152,139,57,153,542,78
+2023-04-03,15495,460,320,375,135,119,60,85,343,72
