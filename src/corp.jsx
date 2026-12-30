@@ -1510,7 +1510,7 @@ function DiscSignals({ c }) {
           {mine.ins.map((x) => (
             <div key={x.rc} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderBottom: "1px solid " + C.line, fontSize: 11.5 }}>
               <span style={{ width: 40, color: C.faint, fontVariantNumeric: "tabular-nums" }}>{x.d && x.d.length === 8 ? x.d.slice(4, 6) + "." + x.d.slice(6, 8) : x.d}</span>
-              <span style={{ flex: 1, color: C.ink }}>{x.nm}{x.pos ? ` · ${x.pos}` : ""}</span>
+              <span data-insider-name="1" style={{ flex: 1, color: C.ink }}>{x.nm}{x.pos ? ` · ${x.pos}` : ""}</span>
               <span style={{ fontWeight: 800, color: x.q > 0 ? C.up : C.down, fontVariantNumeric: "tabular-nums" }}>{(x.q > 0 ? "+" : "−") + Math.abs(x.q).toLocaleString()}주</span>
             </div>
           ))}
