@@ -29,7 +29,7 @@
 import React, { useEffect, useState } from "react";
 import { C } from "./tokens.js";
 import { mdOf, kstDate, loadCorpOnce, ownCloseGroups, ownCloseDate } from "./data.js";
-import { EPS_FIX_DATE, epsBasisLive, epsFixNeeded, epsInFixed, epsTotalNci, epsTotalNeeded, epsChk, epsChkNeeded, nioNa, nioNaNeeded, perShortNeeded, epsTotalSide, icrOff, warnEpsFixLate, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides, pxAdjShows, pxAdjLines, PX_BAD_ALL } from "./repair.js";
+import { EPS_FIX_DATE, epsBasisLive, epsFixNeeded, epsInFixed, epsTotalNci, epsTotalNeeded, epsChk, epsChkNeeded, nioNa, nioNaNeeded, perShort, perShortNeeded, epsTotalSide, icrOff, warnEpsFixLate, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides, pxAdjShows, pxAdjLines, PX_BAD_ALL } from "./repair.js";
 
 export { icrOff };
 export const FIX_EPS = "PER과 EPS는 계산 방법을 고치는 중이라 {date}에 바뀔 수 있어요.";   // Jack 승인 2026-11-08 (DeepL 확인) — 2.0 fix.eps
@@ -194,7 +194,9 @@ export function corpFixState(d) {
     notWon: new Set(cos.filter((c) => stmtNotWon(c) || unitHeld(c)).map((c) => c.t)),
     total: new Set(live ? cos.filter((c) => epsTotalNci(c) && !stmtNotWon(c)).map((c) => c.t) : []),
     chk: new Set(live ? cos.filter((c) => epsChk(c) && !stmtNotWon(c) && !unitHeld(c)).map((c) => c.t) : []),
-    na: new Set(live ? cos.filter((c) => nioNa(c) && !stmtNotWon(c) && !unitHeld(c)).map((c) => c.t) : []) };
+    na: new Set(live ? cos.filter((c) => nioNa(c) && !stmtNotWon(c) && !unitHeld(c)).map((c) => c.t) : []),
+    // 2026-12-30 (Jack 답 4 · 줄 4a): 짧은 회계기간으로 PER · EPS · ROE · 매출을 비운 회사 (repair.js perShortNeeded 와 같은 조건)
+    short: new Set(live ? cos.filter((c) => perShort(c) && !stmtNotWon(c) && !unitHeld(c)).map((c) => c.t) : []) };
 }
 // 그 칸에 줄이 필요한지: 상태를 모르면(받는 중 · 못 받음) 있어요. 아니면 그 칸의 코드 중 하나라도 고쳐지지 않았고 원화 재무제표인 회사가 있을 때.
 // (다시 읽은 뒤 fixed 에는 총 순이익("t") 회사 · 해외 기업도 들어 있어요: 그 회사들은 고치는 중 줄이 없어요.)
@@ -207,6 +209,9 @@ export const epsTotalNeedLoaded = (st, one) => !!st && st.live && typeof one ===
 export const epsChkNeedLoaded = (st, one) => !!st && st.live && typeof one === "string" && !!st.chk && st.chk.has(one);
 // 같은 검사가 PER · EPS · ROE 를 비운 회사 (FIX_NIO_NA 의 글자가 있을 때만 줄이 있어요).
 export const nioNaNeedLoaded = (st, one) => !!st && st.live && typeof one === "string" && !!st.na && st.na.has(one);
+// 짧은 회계기간 (2026-12-30, 줄 4a): 그 칸에 보이는 회사(shortCodes) 중 하나라도 비운 회사일 때 (상태를 모르면 없어요: 그때는 위의 PER · EPS 줄).
+export const perShortNeedLoaded = (st, shortCodes) => !!st && st.live && !!st.short && Array.isArray(shortCodes)
+  && shortCodes.some((t) => typeof t === "string" && st.short.has(t));
 export function useEpsFixState(want) {
   const [st, setSt] = useState(CORP_FIX);
   useEffect(() => {
@@ -225,12 +230,16 @@ export function useEpsFixState(want) {
 }
 // codes: 그 칸에 PER · ROE 가 보이는 한국 종목 코드들. one: 한 회사의 칸이면 그 코드 — 총 순이익 줄은 그 회사로만 정해요 (같은 업종 표의
 // 다른 회사로는 아니에요). 여러 회사의 칸(one 없음)에는 총 순이익 줄이 없어요 (리뷰 2).
-export function EpsFixLineLoaded({ show = true, codes, one, style, lang = "ko", chkLine = FIX_NIO_CHK, naLine = FIX_NIO_NA }) {
+// 어느 줄인지 (순수 · 테스트가 봐요): 짧은 회계기간 줄이 먼저예요 (epsLineKind 처럼). shortLine 을 넘긴 칸만 그 줄이 있어요.
+export function epsLoadedKind(st, { show = true, codes, one, chkLine = FIX_NIO_CHK, naLine = FIX_NIO_NA, shortLine = null, shortCodes = null }) {
+  return !show ? null : shortLine && perShortNeedLoaded(st, shortCodes) ? "short" : epsFixNeedLoaded(st, codes) ? "eps"
+    : epsTotalNeedLoaded(st, one) ? "total" : chkLine && epsChkNeedLoaded(st, one) ? "chk" : naLine && nioNaNeedLoaded(st, one) ? "na" : null;
+}
+export function EpsFixLineLoaded({ show = true, codes, one, style, lang = "ko", chkLine = FIX_NIO_CHK, naLine = FIX_NIO_NA, shortLine = null, shortCodes = null }) {
   const st = useEpsFixState(show);
-  const kind = !show ? null : epsFixNeedLoaded(st, codes) ? "eps" : epsTotalNeedLoaded(st, one) ? "total"
-    : chkLine && epsChkNeedLoaded(st, one) ? "chk" : naLine && nioNaNeedLoaded(st, one) ? "na" : null;
+  const kind = epsLoadedKind(st, { show, codes, one, chkLine, naLine, shortLine, shortCodes });
   const text = kind === "eps" ? fixEpsText(lang) : kind === "total" && lang !== "en" ? FIX_TOTAL : kind === "chk" && lang !== "en" ? chkLine
-    : kind === "na" && lang !== "en" ? naLine : null;
+    : kind === "na" && lang !== "en" ? naLine : kind === "short" && lang !== "en" ? shortLine : null;
   return text ? <div data-fix={kind} data-lang={lang === "en" ? "en" : "ko"} style={{ ...LINE, ...style }}>{text}</div> : null;
 }
 

@@ -2361,8 +2361,10 @@ inflated several times over (신한알파리츠 PER 275.5배 on the 12-29 publis
   `err` when the step stopped (then nothing is blanked, the log says `!!` and the gate warns). The log line is
   "· 짧은 회계기간 실적 숨김: n종목 (…)".
 - **Screens:** line 4a (2.0 `C.fix.perShort`, the old app `FIX_PER_SHORT`: 「보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로
-  계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요.」) once per screen where a blanked figure shows "–". The
-  stocks drop out of 수익성, 성장, PER and 매출 lists like any blank.
+  계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요.」) once per screen where a blanked figure shows "–". In the
+  old app: 기업분석 투자지표, under the 기업 비교 table, the 조건 검색 and 기업 찾기 lists, and the portfolio's opened stock row (its tiles,
+  간단 점검 and 같은 업종 table; `data.js mergeStocks` carries `perShort` for it; Korean screen only). The stocks drop out of 수익성,
+  성장, PER and 매출 lists like any blank, and out of the old portfolio's PER and 퀄리티 averages as any blank does (no line there).
 - **Gate:** one new row, warning only: "짧은 회계기간 실적 숨김 (perHide · perShort · 줄 4a · 경고만)". It warns on no record, a
   misshapen record, a stopped step, a mark that differs from `hid`, a marked stock that still shows one of the figures or 매출 or
   keeps `epsIn`/`roeIn`, a caught stock missing from the record, `epsInHeld` without the mark, or a list not read this run.

@@ -412,6 +412,7 @@ export function mergeStocks(base, live) {
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08 (#182 켜는 PR): 고친 과거 주가 — 펼친 종목에 그 줄 (detail.jsx StockRow)
         ...(A.v && (L.cls || b.cls) === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 줄을 말하는 펼친 종목 (한국어 화면) 만 다시 읽는 값
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20 (Jack): 야후 종가가 없어 마지막 확인 종가로 실은 미국 종목 (Jack 의 줄)
+        ...(L.perShort === 1 ? { perShort: 1 } : {}),   // 2026-12-30 (Jack 답 4 · 줄 4a): 짧은 회계기간으로 비운 종목 — 펼친 종목에 그 줄 (detail.jsx StockRow)
         live: !L.est && !partial });
       delete byT[b.t]; delete byNorm[norm(b.t)];
     } else {
@@ -436,6 +437,7 @@ export function mergeStocks(base, live) {
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08: 위와 같아요
         ...(A.v && (L.cls || "kr") === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 위와 같아요
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20: 위와 같아요
+        ...(L.perShort === 1 ? { perShort: 1 } : {}),   // 2026-12-30: 위와 같아요
         x: { dk: L.dk, de: L.de, roe: L.roe, debt: oldDebt(L.cls, L.debt), opm: L.opm, g3: L.g3, frn: L.frn,
              mcap: L.cap, lo: g("lo"), hi: g("hi"), g3Q: L.cls === "us", g3Kr: L.cls === "kr" } });
     }

@@ -152,3 +152,102 @@ def test_the_old_app_list_line_shows_once_only_when_a_shown_row_is_blanked():
       out = { one: line(L.corp, [other, co]), two: line(L.corp, [co, co]), none: line(L.corp, [other]), off: line(L.corp, [co], false),
         plain: line(P.corp, [P.coByT.get('005930')]), cmp: cmp(L, '005930'), cmpPlain: cmp(P, '005930') };""")
     assert got == {"one": 1, "two": 1, "none": 0, "off": 0, "plain": 0, "cmp": 1, "cmpPlain": 0}, got
+
+
+# ---- 예전 앱 포트폴리오의 펼친 종목 (src/detail.jsx StockRow): data.json 으로 그려요. 칸 (ROE · PER / PBR) · 간단 점검 (수익성 · 가치) · 같은 업종
+# 표 (PER · ROE) 가 '–' 인 짧은 회계기간 종목이면 그 밑 줄 자리 (EpsFixLineLoaded, corp.json 을 받은 뒤) 에 줄 4a 한 번이에요.
+OLD_MODS = {"OF": "src/fixnote.jsx", "D": "src/data.js", "RP": "src/repair.js"}
+_OB = {}
+
+
+def old_bundle_dir():
+    if "p" not in _OB:
+        tmp = tempfile.mkdtemp(prefix="baepsae-shortold-")
+        entry = os.path.join(tmp, "entry.js")
+        with open(entry, "w", encoding="utf-8") as f:
+            f.write("".join(f"export * as {k} from {json.dumps(os.path.join(NG.ROOT, v))};\n" for k, v in OLD_MODS.items()))
+        exe = os.path.join(NG.ROOT, "node_modules", ".bin", "esbuild")
+        r = subprocess.run([exe, entry, "--bundle", "--format=esm", "--platform=node", "--jsx=automatic", "--loader:.js=jsx",
+                            "--charset=utf8", f"--outfile={tmp}/b.mjs", "--log-level=error",
+                            "--external:react", "--external:react-dom"], cwd=NG.ROOT, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        os.symlink(os.path.join(NG.ROOT, "node_modules"), os.path.join(tmp, "node_modules"))
+        _OB["p"] = tmp
+    return _OB["p"]
+
+
+def run_old(body):
+    code = ("const B = await import('./b.mjs'); const { OF, D, RP } = B;\n"
+            "console.warn = () => {}; console.info = () => {}; globalThis.fetch = async () => { throw new Error('offline'); };\n"
+            "let out;\n" + body + "\nconsole.log(JSON.stringify(out));")
+    fd, path = tempfile.mkstemp(suffix=".mjs", dir=old_bundle_dir())
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(code)
+    r = subprocess.run([NODE, path], cwd=old_bundle_dir(), capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[-3000:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+@pytest.fixture(autouse=True, scope="module")
+def cleanup_old():
+    yield
+    if "p" in _OB:
+        shutil.rmtree(_OB.pop("p"), ignore_errors=True)
+
+
+def test_the_old_portfolio_keeps_the_mark_on_its_stock_rows():
+    """data.js mergeStocks 는 정한 칸만 옮겨요: perShort 1 은 내장 목록에 있는 종목 · 없는 종목 모두 옮기고, 없는 종목에는 붙지 않아요."""
+    got = run_old("""
+      const L = (t, extra) => ({ t, nk: t, ne: t, cls: 'kr', s: 'realestate', price: 5000, beta: 0.5, vol: 20, cap: 1, ...extra });
+      const base = [{ t: '100001', nk: 'a', ne: 'a', s: 'realestate', cls: 'kr', price: 4000, beta: 0.5, vol: 20, per: 9, x: { roe: 5 } }];
+      const st = D.mergeStocks(base, [L('100001', { perShort: 1 }), L('100002', { perShort: 1 }), L('100003', { per: 12, roe: 3 }), L('100004', { perShort: true })]);
+      const by = Object.fromEntries(st.map((s) => [s.t, s]));
+      out = { known: by['100001'].perShort, knownPer: by['100001'].per, knownRoe: by['100001'].x.roe, auto: by['100002'].perShort,
+        plain: '100003' in by && !('perShort' in by['100003']), notOne: !('perShort' in by['100004']),
+        marked: ['100001', '100002', '100003', '100004'].map((t) => RP.perShort(by[t])) };""")
+    assert got["known"] == 1 and got["auto"] == 1 and got["plain"] is True and got["notOne"] is True, got
+    assert got["knownPer"] is None and got["knownRoe"] is None, got          # 내장 목록의 2025 값을 섞지 않아요 (빈 칸은 '–')
+    assert got["marked"] == [True, True, False, False], got
+
+
+def test_the_old_portfolio_line_state_says_line_4a_first_and_only_where_asked():
+    got = run_old("""
+      const co = (t, extra) => ({ t, nk: t, ni: [1, 1, 1], ...extra });
+      const COS = [co('100001', { perShort: 1, epsInHeld: { ni: 1, b: 'o', p: 'fy', sh: 1 } }), co('100002', { epsIn: { ni: 1, b: 'o', p: 'fy', sh: 1 } }),
+        co('100003', { perShort: 1, unitChk: ['pbr'] }), co('100004', { perShort: 1, stmtCur: 'USD' })];
+      const live = OF.corpFixState({ epsBasis: 'owners', companies: COS }), off = OF.corpFixState({ companies: COS });
+      const K = (st, o) => OF.epsLoadedKind(st, { codes: ['100001'], one: '100001', ...o });
+      const L4 = OF.FIX_PER_SHORT;
+      out = { set: [...live.short].sort(), offSet: [...off.short], fixed: live.fixed.has('100001'),
+        need: [OF.perShortNeedLoaded(live, ['100002', '100001']), OF.perShortNeedLoaded(live, ['100002']), OF.perShortNeedLoaded(live, ['100003', '100004']),
+          OF.perShortNeedLoaded(null, ['100001']), OF.perShortNeedLoaded(off, ['100001']), OF.perShortNeedLoaded(live, null)],
+        kinds: { own: K(live, { shortLine: L4, shortCodes: ['100001'] }), peer: K(live, { codes: ['100002'], one: '100002', shortLine: L4, shortCodes: ['100002', '100001'] }),
+          noLine: K(live, { shortCodes: ['100001'] }), noCodes: K(live, { shortLine: L4 }), hidden: K(live, { show: false, shortLine: L4, shortCodes: ['100001'] }),
+          unknown: K(null, { shortLine: L4, shortCodes: ['100001'] }), notLive: K(off, { shortLine: L4, shortCodes: ['100001'] }),
+          plain: K(live, { codes: ['100002'], one: '100002', shortLine: L4, shortCodes: ['100002'] }) } };""")
+    assert got["set"] == ["100001"] and got["offSet"] == [] and got["fixed"] is True, got       # 단위 확인 · 원화 아닌 재무제표 회사는 그 줄이 먼저예요
+    assert got["need"] == [True, False, False, False, False, False], got
+    k = got["kinds"]
+    assert k["own"] == "short" and k["peer"] == "short", k                     # 이 종목이든 같은 업종 표에 보이는 회사든
+    assert k["noLine"] is None and k["noCodes"] is None and k["hidden"] is None and k["plain"] is None, k   # 줄을 넘긴 칸 · 그 회사가 보일 때만
+    assert k["unknown"] == "eps" and k["notLive"] == "eps", k                  # corp.json 을 받기 전 · 표시 전에는 예전 그대로 '고치는 중' 줄
+
+
+def test_the_old_portfolio_stock_row_passes_line_4a_to_its_one_line_place():
+    """StockRow 는 펼친 종목의 줄 자리 하나 (EpsFixLineLoaded) 에 줄 4a 를 넘겨요: 이 종목이 비운 종목이거나, 같은 업종 표 (자세히 모드 · 두 곳 이상)
+    에 비운 종목이 보일 때. 영어 화면은 줄 없이 (한국어 줄 · 다른 줄을 가리지 않게)."""
+    import re
+    detail = open(os.path.join(NG.ROOT, "src", "detail.jsx"), encoding="utf-8").read()
+    i = detail.index("function StockRow(")
+    j = detail.index("\nfunction ", i + 10)
+    row = detail[i:j]
+    uses = re.findall(r"<EpsFixLineLoaded\b.*?/>", row, flags=re.S)
+    assert len(uses) == 1, uses
+    u = " ".join(uses[0].split())
+    assert "|| perShort(s) || (mode !== \"simple\" && peers.length > 1 && peers.some(perShort))" in u, u
+    assert "shortLine={lang === \"en\" ? null : FIX_PER_SHORT}" in u, u
+    assert "shortCodes={[s.t, ...(mode !== \"simple\" && peers.length > 1 ? peers.map((p) => p.t) : [])]}" in u, u
+    assert "one={s.t} lang={lang}" in u, u
+    assert row.count("FIX_PER_SHORT") == 1 and detail.count("FIX_PER_SHORT") == 2, "줄 4a 는 이 자리 하나 (가져오는 줄 하나)"
+    # 같은 업종 표는 자세히 모드 · 두 곳 이상일 때만 그려요 (줄의 조건과 같아요)
+    assert "{mode !== \"simple\" && peers.length > 1 && (" in row

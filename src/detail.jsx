@@ -18,8 +18,8 @@ import { loadJson, freshness, mergeStocks, mdOf, loadCorpOnce, krGrowthBasis, st
 import { SHOW_VERDICTS, SHOW_SCORE, SHOW_ER } from "./flags.js";
 import { ABOUT_URL } from "./links.js";
 // 2026-11-08 (Jack): 한국 PER · ROE 가 보이는 칸마다 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, PxAdjLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut } from "./fixnote.jsx";
-import { pxBadFull, pxBadHides, fcurTotStrip } from "./repair.js";   // 2026-11-14 저녁: 52주는 보이는 종목의 비운 칸
+import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, PxAdjLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut, FIX_PER_SHORT } from "./fixnote.jsx";
+import { pxBadFull, pxBadHides, fcurTotStrip, perShort } from "./repair.js";   // 2026-11-14 저녁: 52주는 보이는 종목의 비운 칸
 
 // 오늘 날짜 (YYYY-MM-DD) — 한국 날짜예요. 2026-11-12 (Jack): 예전에는 new Date().toISOString() 의 UTC 날짜를 써서, 한국 시간 00:00~09:00 에는
 // 공유 카드 · 점검 기록 · 주문 메모와 내보낸 파일 · 저장 목록에 어제 날짜가 찍혔어요. CLAUDE.md: 날짜는 모두 한국 시간.
@@ -2398,9 +2398,13 @@ function StockRow({ s: row, lang, t, mode, settings, loaded, onAdd, open, onTogg
             </div>
           )}
           {/* 2026-11-08 (Jack): 한국 종목의 ROE · PER (칸 · 성적표 · 같은 업종 표) 밑에 한 줄 — 영어 화면은 영어 줄 (Jack 승인 2026-11-08) */}
+          {/* 2026-12-30 (Jack 답 4 · 줄 4a): 짧은 회계기간으로 PER · ROE · 매출 증가율을 비운 종목 — 이 종목의 칸 · 간단 점검 · 같은 업종 표에
+              '–' 로 보이면 그 밑에 줄 4a 한 번 (그 표에 보이는 다른 회사가 비운 회사여도). 영어 화면은 줄 없이 (다른 줄을 가리지 않게) */}
           <EpsFixLineLoaded show={clsOf(s) === "kr" && !s.custom
-            && (s.per != null || x.roe != null || peers.some((p) => p.per != null || (p.x && p.x.roe != null)))}
-            codes={[s.t, ...peers.filter((p) => p.t !== s.t && clsOf(p) === "kr" && (p.per != null || (p.x && p.x.roe != null))).map((p) => p.t)]} one={s.t} lang={lang} />
+            && (s.per != null || x.roe != null || peers.some((p) => p.per != null || (p.x && p.x.roe != null))
+              || perShort(s) || (mode !== "simple" && peers.length > 1 && peers.some(perShort)))}
+            codes={[s.t, ...peers.filter((p) => p.t !== s.t && clsOf(p) === "kr" && (p.per != null || (p.x && p.x.roe != null))).map((p) => p.t)]} one={s.t} lang={lang}
+            shortLine={lang === "en" ? null : FIX_PER_SHORT} shortCodes={[s.t, ...(mode !== "simple" && peers.length > 1 ? peers.map((p) => p.t) : [])]} />
           <button onClick={() => setEditing(!editing)} style={{ marginTop: 8, background: "none", border: "none", color: C.faint, fontSize: 11.5, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: FONT }}>{t("editData")}</button>
           {editing && (
             <div style={{ marginTop: 6, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, background: C.bg, borderRadius: 12, padding: 10 }}>
