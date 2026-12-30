@@ -834,7 +834,12 @@ def scene_normal(R, files, width):
         assert page.locator("[data-cand][data-picked='1']").count() == 6
         first_kr = page.locator("section[data-market='kr'] [data-cand]").first
         first_kr.get_by_role("button", name=C["pick"]["receipts"]).click()
-        see(page, "2025년 사업보고서 기준")
+        first_rec = first_kr.locator("[data-ui-v2='receipts']")
+        first_rec.wait_for(state="visible")
+        # Jack, 2026-12-30 (answer 5b): the receipt no longer ends with "{year}년 사업보고서 기준" (false for PBR, which uses the
+        # latest quarter). It used to be checked here as present; now it must be absent.
+        assert first_rec.inner_text().strip(), "근거 수치가 비었어요"                 # 열린 근거 수치에 줄이 있어요 (#305 리뷰 N2)
+        assert "사업보고서 기준" not in first_rec.inner_text(), first_rec.inner_text()
         krc = page.locator("section[data-market='kr'] [data-cand]")
         for i in range(1, krc.count()):                                 # 근거 수치를 모두 열어요 (첫 후보는 이미 열림)
             krc.nth(i).get_by_role("button", name=C["pick"]["receipts"]).click()
