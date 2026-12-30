@@ -665,6 +665,29 @@ def test_publish_puts_back_rows_without_a_record(capsys, monkeypatch):
     assert out["carried"] == 10 and "· d1Reset: 같은 기준일 지난 발행본의 줄 10개를 이어 실었어요" in capsys.readouterr().out
 
 
+def test_publish_cleanup_error_puts_everything_back(capsys, monkeypatch):
+    """d1_reset_publish 의 뒷정리 (빠진 종목 되돌리기 · 로그) 가 멈춰도 main 이 멈추지 않고, 실은 종목을 모두 예전 값으로 되돌려요 (크게 · 리뷰 2차 3)."""
+    r = apply_day(capsys, "29", "28", events("29"))
+    stocks = copy.deepcopy(r["kr"])
+    {s["t"]: s for s in stocks}["094170"]["price"] = 18000.0     # 빠지는 종목 하나 → 되돌리기 길로 들어가요
+    real = F.d1_reset_undo
+    calls = []
+
+    def flaky(kr, undo):
+        calls.append(len(undo or {}))
+        if len(calls) == 1:
+            raise ValueError("y")          # 뒷정리의 첫 되돌리기에서 멈춤
+        return real(kr, undo)
+    monkeypatch.setattr(F, "d1_reset_undo", flaky)
+    out = F.d1_reset_publish(stocks, r["rec"], r["undo"], None, D["29"])
+    log = capsys.readouterr().out
+    assert out["rows"] == [] and out["err"].startswith("ValueError") and calls == [1, len(r["undo"])]
+    by = {s["t"]: s for s in stocks}
+    assert {t: by[t] for t in r["before"] if t != "094170"} == {t: v for t, v in r["before"].items() if t != "094170"}
+    assert by["094170"] == {**r["before"]["094170"], "price": 18000.0}
+    assert "  !! d1Reset 뒷정리가 멈췄어요" in log
+
+
 def test_wiring_and_record_text():
     src = inspect.getsource(F.fetch_korea)
     i, j = src.index("kr_d1_split(listing, sessions, ok_prev"), src.index("kr_d1_reset_plan(listing, sessions, ok_prev")

@@ -4956,23 +4956,29 @@ def d1_reset_publish(stocks, rec, undo, prev, px_date):
         return {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "rows": [], "err": err}
     if out is None:
         return None
-    gone = (out.get("droppedT") or [])
-    if gone:
-        mine = {r[0]: r for r in (rec or {}).get("rows") or [] if isinstance(r, list) and len(r) == 6}
-        by = {str(s.get("t")): s for s in stocks or [] if isinstance(s, dict) and s.get("cls") == "kr" and not s.get("fund")}
-        back = {}
-        for c in gone:
-            s, r = by.get(c), mine.get(c)
-            if s is None or r is None or c not in (undo or {}):
-                continue
-            still = (_fin(s.get("d1")) == _fin(r[5])) if r[5] is not None else ("d1" not in s and s.get("d1Why") == "range")
-            if still:
-                back[c] = undo[c]
-        n = d1_reset_undo(stocks, back)
-        log(f"  !! d1Reset: 이 실행이 기준가 대비로 실은 {len(gone)}종목이 발행하는 행과 맞지 않아 줄에서 빠졌어요 ({', '.join(gone[:D1_RESET_EX])}) — "
-            f"그중 d1 이 아직 기준가 대비 값인 {n}종목은 예전 값으로 되돌렸어요 (발행하지 않거나 그 뒤 값이 바뀐 종목은 그대로)")
-    if out.get("carried"):
-        log(f"· d1Reset: 같은 기준일 지난 발행본의 줄 {out['carried']}개를 이어 실었어요 (같은 가격 · 같은 d1 인 종목)")
+    try:     # 리뷰 2차 3: 뒷정리도 멈추면 실은 종목을 모두 되돌려요 (main 이 멈추지 않게 · 크게)
+        gone = (out.get("droppedT") or [])
+        if gone:
+            mine = {r[0]: r for r in (rec or {}).get("rows") or [] if isinstance(r, list) and len(r) == 6}
+            by = {str(s.get("t")): s for s in stocks or [] if isinstance(s, dict) and s.get("cls") == "kr" and not s.get("fund")}
+            back = {}
+            for c in gone:
+                s, r = by.get(c), mine.get(c)
+                if s is None or r is None or c not in (undo or {}):
+                    continue
+                still = (_fin(s.get("d1")) == _fin(r[5])) if r[5] is not None else ("d1" not in s and s.get("d1Why") == "range")
+                if still:
+                    back[c] = undo[c]
+            n = d1_reset_undo(stocks, back)
+            log(f"  !! d1Reset: 이 실행이 기준가 대비로 실은 {len(gone)}종목이 발행하는 행과 맞지 않아 줄에서 빠졌어요 ({', '.join(gone[:D1_RESET_EX])}) — "
+                f"그중 d1 이 아직 기준가 대비 값인 {n}종목은 예전 값으로 되돌렸어요 (발행하지 않거나 그 뒤 값이 바뀐 종목은 그대로)")
+        if out.get("carried"):
+            log(f"· d1Reset: 같은 기준일 지난 발행본의 줄 {out['carried']}개를 이어 실었어요 (같은 가격 · 같은 d1 인 종목)")
+    except Exception as e:
+        n = d1_reset_undo(stocks, undo)
+        err = pub_err(e, 160)
+        log(f"  !! d1Reset 뒷정리가 멈췄어요 ({err}) — 기준가 대비로 실은 {n}종목을 예전 값 (앞날 공식 종가 대비) 으로 되돌리고 줄 없이 실어요")
+        return {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "rows": [], "err": err}
     return out
 
 

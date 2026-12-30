@@ -1031,7 +1031,16 @@ price (기준가) away from the previous close, and KRX, Naver and brokerages sh
   today's file; `ratio` the value differs from the row's ChagesRatio; `wait` a 주식배당 candidate DART has not confirmed yet
   (`sdiv.wq`); `hol` a small 무상증자 whose 신주배정기준일 is past the holiday table's end; `src` that event record is missing from the
   run (split step stopped, DART off, a record not yet built; the missing record is named); `row` a stock whose price or `d1` changed
-  between the two steps; `gone` a stock not published. All but `none`, `pref` and `gone` make the line loud.
+  between the two steps; `gone` a stock not published. `must`, `kind`, `pb`, `ratio`, `wait`, `hol`, `src` and `row` make the line loud;
+  `none`, `pref`, `reduce` and `gone` are named but quiet.
+- **The `ratio` check can keep a correct value.** On a day the listing file's Close is the after-hours (NXT) price rather than the
+  official close (12-09: 2,071 rows), the row's ChagesRatio follows that Close, so an explained stock's KRX-base value can differ by
+  more than 0.01 and is kept as `ratio` (loud): the site then shows the old, previous-close number for that stock that day. That
+  errs on the safe side; checking against the NXT Close would not have caught 12-08's broken Changes column.
+- **A held same-day republish (rare).** On a split or 병합 day the first publish shows KRX's number where main showed a blank
+  `range`. If a same-day rerun on a backup-source day can't apply it (its split step stopped: `src`), the value goes back to blank
+  and `tools/publish_hold.py` (`kr_d1_lost`) counts it as lost and holds the republish. The site keeps the first publish, so no
+  wrong number is shown. If it happens: read the rerun's `src` reason, fix the split step, and rerun.
 - An explained stock beyond ±30% of the base is blank with `d1Why` `range` (KRX's daily limit is set from the base, so the base
   can't be right; only when the row's ChagesRatio is blank or agrees, else `ratio`; 0 times on 11-30 to 12-29); a base at or below 0
   or not in whole won keeps the old value (`bad`, loud); Changes blank (link 'unknown', e.g. KONEX rows on a backup day) keeps the
