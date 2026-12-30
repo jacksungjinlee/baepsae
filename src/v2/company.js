@@ -122,6 +122,19 @@ export const usDebtNoOf = (s) => !!s && usDebtRule() && !isFin(s) && usYahooNoOf
 // engine universe, the list cardRanks ranks in) reads "–" on every row for that other reason, so it gets no line. stocks: data.json stocks.
 export const usDebtRowsBlank = (s, rows, stocks) => usDebtNoOf(s) && Array.isArray(stocks) && marketList(stocks, s.cls).some((x) => x.t === s.t)
   && (rows || []).some((r) => r && r.id === "stable" && r.blank === true);
+// Jack, 2026-12-30 (his answer 1, line 10b: "so DVA never shows a bare –"): a US company share whose equity is below zero has its 차입금
+// 비율 (data.json debt, Yahoo debtToEquity: debt ÷ equity) left blank by the daily run, with its ROE and PBR (fetch_data.us_neg_eq_blank,
+// validate_data.US_NEG_EQ_ALSO). Decided from the data, by the daily run's own rule (validate_data.us_neg_eq_of): latest-quarter common
+// equity (data.json qeq) a finite number below 0, and no Yahoo PBR above 0 (a PBR above 0 means Yahoo's newer book is positive: HPQ on
+// 12-22, #289 review B1; that row is left alone). Only where the figure is blank (a file from before that run that still carries one shows
+// it, with no line), never a financial company (engine.isFin: its 재무 안정 is 해당 없음 whatever its debt), never an ETF, a fund or a
+// Korean stock. Never with the question-4 line: that one is never for equity below zero (usYahooNoOf). -> true when Jack's line 10b
+// 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」 (co.tiles.debtNeg) is the reason for that blank.
+export const usDebtNegEqOf = (s) => !!s && s.cls === "us" && isStockLike(s) && !isFin(s) && num(s.qeq) != null && num(s.qeq) < 0
+  && !(num(s.pbr) > 0) && num(s.debt) == null;
+// The 8-card sheet, as usDebtRowsBlank: its 재무 안정 row is "–" because of this (and the company is in the market's ranked list).
+export const usDebtNegEqRowsBlank = (s, rows, stocks) => usDebtNegEqOf(s) && Array.isArray(stocks) && marketList(stocks, s.cls).some((x) => x.t === s.t)
+  && (rows || []).some((r) => r && r.id === "stable" && r.blank === true);
 
 // ---------------- 가치 tile ----------------
 // PBR vs the median PBR of the industry group (same market). The median is rounded to 2 decimals, the way it is shown,

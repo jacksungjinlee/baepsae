@@ -700,7 +700,8 @@ function Fit({ load, s, store, wide }) {
           {!pref && unitRowsBlank(s, co, cur.rows) && <UnitChkNote s={s} co={co} />}
           {!pref && pxBadRowsBlank(s, co, cur.rows) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
           {/* Jack's 12-23 answers, question 4: its 재무 안정 row reads "–" because Yahoo sent no 차입금 비율 (company.js usDebtRowsBlank):
-              the 실적 tab's line, once; that row then counts as explained for the general dash line below */}
+              the 실적 tab's line, once; that row then counts as explained for the general dash line below. Jack's 12-30 answer 1 (line 10b):
+              the same for a 차입금 비율 blank because the equity is below zero (usDebtNegEqRowsBlank; fixnote.jsx usDebtFitText says which) */}
           <UsDebtFitNote s={s} rows={cur.rows} stocks={load.data.stocks} />
           {F.dash && fitDashShown(s, co, cur.rows, usDebtFitText(s, cur.rows, load.data.stocks) ? new Set(["stable"]) : null) && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}
           {where(cur, cur === ind ? "ind" : "market") && <Note>{where(cur, cur === ind ? "ind" : "market")}</Note>}

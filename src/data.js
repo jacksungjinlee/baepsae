@@ -367,6 +367,11 @@ export const EST_NAME = { ko: "금현물 · 국제 금값 환산", en: "Gold · 
 // #300 (2026-12-29): a US company with no debt has data.json debt 0 (차입금 비율 0%). The old app labels that figure 부채비율, which in
 // Korean means total liabilities ÷ equity and is never 0 for these companies, so the old app keeps "–" for them, as before #300.
 const oldDebt = (cls, d) => (cls === "us" && d === 0 ? null : d);
+// 2026-12-30 (Jack, 12-30 answer 1: "the old app's 45 pages"): a US company share whose latest-quarter common equity (data.json qeq) is a
+// finite number below 0 and whose Yahoo PBR is not above 0: the daily run's rule for blanking its ROE and PBR (validate_data.us_neg_eq_of).
+// The merged row carries only the mark (negEq), not qeq; fixnote.jsx NegEqLine shows the line where both are blank.
+export const usNegEqLive = (L) => !!L && L.cls === "us" && !fundRow(L) && typeof L.qeq === "number" && Number.isFinite(L.qeq) && L.qeq < 0
+  && !(typeof L.pbr === "number" && Number.isFinite(L.pbr) && L.pbr > 0);
 
 export function mergeStocks(base, live) {
   if (!live) return base.map((b) => ({ ...b, live: false }));
@@ -412,6 +417,7 @@ export function mergeStocks(base, live) {
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08 (#182 켜는 PR): 고친 과거 주가 — 펼친 종목에 그 줄 (detail.jsx StockRow)
         ...(A.v && (L.cls || b.cls) === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 줄을 말하는 펼친 종목 (한국어 화면) 만 다시 읽는 값
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20 (Jack): 야후 종가가 없어 마지막 확인 종가로 실은 미국 종목 (Jack 의 줄)
+        ...(usNegEqLive({ ...L, cls: L.cls || b.cls }) ? { negEq: true } : {}),   // 2026-12-30: 자본이 0 밑인 미국 회사 (fixnote.jsx NegEqLine)
         live: !L.est && !partial });
       delete byT[b.t]; delete byNorm[norm(b.t)];
     } else {
@@ -436,6 +442,7 @@ export function mergeStocks(base, live) {
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08: 위와 같아요
         ...(A.v && (L.cls || "kr") === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 위와 같아요
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20: 위와 같아요
+        ...(usNegEqLive({ ...L, cls: L.cls || "kr" }) ? { negEq: true } : {}),   // 2026-12-30: 위와 같아요
         x: { dk: L.dk, de: L.de, roe: L.roe, debt: oldDebt(L.cls, L.debt), opm: L.opm, g3: L.g3, frn: L.frn,
              mcap: L.cap, lo: g("lo"), hi: g("hi"), g3Q: L.cls === "us", g3Kr: L.cls === "kr" } });
     }

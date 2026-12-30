@@ -418,6 +418,10 @@ export const C = {
       // 2026-12-23 (Jack: 자본이 0 밑이면 ROE 도 비우고 까닭을): 미국 회사의 최신 분기 보통주 자본(data.json qeq)이 0 밑이라 파이프라인이
       // ROE 와 PBR 을 둘 다 비웠을 때 (company.js usNegEqOf "both"), pbrNeg 대신 같은 자리들에 (한 자리에 한 줄)
       roePbrNeg: "주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.",   // chat (Jack, 2026-12-16, answer H)
+      // 2026-12-30 (Jack, 12-30 answer 1, line 10b: "so DVA never shows a bare –"): 같은 회사 (자본이 0 밑 · 파이프라인이 ROE · PBR 과 함께
+      // 차입금 비율도 비워요) 의 미국 차입금 비율 칸이 비었을 때 (company.js usDebtNegEqOf): 후보 고르기의 근거 수치 (차입금 비율 줄 자리) 와
+      // 8개 카드 시트 (재무 안정 줄이 – 일 때 그 줄들 밑). 요약 칸에는 없어요 (차입금 비율은 요약 칸이 아니에요). 금융회사 · 한국 회사는 없음.
+      debtNeg: "주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.",   // chat (Jack, 2026-12-30, answer 10b)
     },
     // 왜 움직였나 줄: why.together · daily.bigMove · why.c1Body · today.more 를 그대로 써요 (새 문구 없음)
     warn: {
