@@ -6028,10 +6028,12 @@ DART_LATE_TAGS = ("CFS", "OFS")
 # 2026년에 종속회사가 없어진 12월 결산 9곳(경동도시가스 · 세종메디칼 …)은 2025 사업보고서가 연결인데 2026 반기 · 3분기 보고서에는 별도만 있어요
 # (DART 연결 013 · 별도 000). 그래서 말없이 연결이 있던 마지막 분기에 머물렀어요 (세종메디칼 유동비율 56% 경고 = 1분기 · 3분기로는 약 332%).
 #   - 늘 (스위치와 상관없이): 최신 분기가 시장 분기(분기 판단)보다 앞선 회사를 모두 이름 · 쓴 분기 · 까닭과 함께 한 줄로 남겨요 (q_lag_line).
-#     DART 에 더 새 분기 보고서가 있는데 그 분기를 쓰지 못한 회사는 corp.json bqLag = 그 분기 ("2026.3Q") — 앱이 나중에 (#308 · 줄 5) 알아볼 수
-#     있게. 연결 회사의 '현재' 분기 연결이 없으면 같은 보고서의 별도를 한 번 물어요 (dart_q_other · 실행당 KR_Q_OTHER_PER_RUN 회 · 12월 결산이
-#     아닌 회사(직전 발행본 divCheck.per.ends)는 묻지 않아요). 스위치가 꺼져 있으면 그 분기의 마감 뒤 매일 다시 묻기 창이 끝난 뒤에만 묻고, 찾은
-#     항목은 캐시에서 읽기만 해요 (90일 재확인 · 정정 다시 읽기 · 늘어난 창의 계획을 건드리지 않아 발행 숫자가 main 과 같아요).
+#     DART 에 더 새 분기 보고서가 있는데 그 분기를 쓰지 못한 회사는 corp.json bqLag = 그 분기 ("2026.3Q") · bqLagWhy = 까닭 코드 (fs · fsTtm ·
+#     prev · ttm · 로그와 같은 말) — 앱이 나중에 (#308 · 줄 5) 알아볼 수 있게. 연결 회사의 '현재' 분기 연결이 없으면 같은 보고서의 별도를 한 번
+#     물어요 (dart_q_other · 실행당 KR_Q_OTHER_PER_RUN 회 · 그날 호출이 DART_LATE_DAY_STOP 을 넘으면 쉬어요 · 12월 결산이 아닌 회사(직전 발행본
+#     divCheck.per.ends)는 묻지 않아요). 스위치가 꺼져 있으면 그 분기의 마감 뒤 매일 다시 묻기 창이 끝난 뒤에만 묻고, 찾은 항목은 캐시에서 읽기만
+#     해요 (90일 재확인 · 정정 다시 읽기 · 늘어난 창의 계획을 건드리지 않아 발행 숫자가 main 과 같아요). 까닭을 따지는 길은 회사의 숫자를 실은 뒤에
+#     돌아요 — 거기서 오류가 나도 회사를 빼지 않고 크게 남겨요 (리뷰 #311 S1).
 #   - KR_Q_OTHER_KIND (꺼짐): 켜면 그 분기를 별도로 만들어요 — 별도 2025 사업보고서 + 2026 누적 − 별도 2025 같은 분기 누적 (한 종류로) · 분기
 #     재무상태표도 그 보고서 · bq 도 그 분기 · corp.json fsQ "OFS" · 로그 '분기 연결→별도 전환'. ROE · 3년 숫자는 그대로 2025 사업보고서예요.
 #     PER · EPS · PBR · 재무 경고는 별도로, ROE 는 연결로 계산해 화면이 그 사실을 한 줄로 말해야 해요 (CLAUDE.md · 새 문구라 Jack 의 답이 필요해요).
@@ -6131,20 +6133,46 @@ def dart_late_want(qy, order, newer, top_codes, fs_of, annual=True, other=False)
 
 def kr_q_nondec(prev):
     """직전 발행본(data.json)의 divCheck.per.ends {"YYYY.MM": [코드]} → 12월이 아닌 회계기간 끝이 있는 종목 코드 (3월 결산 · 리츠 …) — 이 회사들의
-    분기 번호는 달력 분기와 달라 '현재' 분기가 늦어 보여도 예상된 차이예요 (q_lag_note · 다른 재무제표를 묻지 않아요). 읽을 수 없으면 빈 집합 (모두
-    12월 결산으로 봐요 · 묻기는 실행당 한도 안). (순수 함수)"""
-    ends = (((prev or {}).get("divCheck") or {}).get("per") or {}).get("ends") if isinstance(prev, dict) else None
-    out = set()
-    if isinstance(ends, dict):
-        for ym, codes in ends.items():
-            if isinstance(ym, str) and len(ym) == 7 and ym[4] == "." and ym[5:] != "12" and isinstance(codes, list):
-                out.update(t for t in codes if isinstance(t, str))
-    return frozenset(out)
+    분기 번호는 달력 분기와 달라 '현재' 분기가 늦어 보여도 이 줄은 따지지 않아요 (q_lag_note 'fy' · 다른 재무제표를 묻지 않아요). 읽을 수 없으면 빈
+    집합 (모두 12월 결산으로 봐요 · 묻기는 실행당 한도 안 · 까닭은 kr_q_nondec_read 가 크게 남겨요). (순수 함수)"""
+    return kr_q_nondec_read(prev)[0]
+
+
+def kr_q_nondec_read(prev):
+    """(리뷰 #311 S3) kr_q_nondec 과 같은 집합 + 읽지 못했거나 비었을 때의 까닭 → (frozenset, 까닭 글 또는 None). 까닭이 있으면 enrich_with_dart 가
+    크게 남겨요 (말없이 모두 12월 결산으로 보지 않게 · CLAUDE.md 'No silent failure'). 모양이 틀린 칸은 버리고 수를 까닭에 적어요. (순수 함수)"""
+    if not isinstance(prev, dict):
+        return frozenset(), "직전 발행본이 없어요"
+    dc = prev.get("divCheck")
+    if not isinstance(dc, dict):
+        return frozenset(), "직전 발행본에 divCheck 가 없어요"
+    per = dc.get("per")
+    if not isinstance(per, dict):
+        return frozenset(), "직전 발행본에 divCheck.per 가 없어요"
+    ends = per.get("ends")
+    if not isinstance(ends, dict):
+        return frozenset(), ("직전 발행본에 divCheck.per.ends 가 없어요" if ends is None
+                             else f"직전 발행본의 divCheck.per.ends 모양이 달라요 ({type(ends).__name__})")
+    out, bad = set(), 0
+    for ym, codes in ends.items():
+        if not (isinstance(ym, str) and len(ym) == 7 and ym[4] == "." and ym[:4].isdigit() and ym[5:].isdigit()) or not isinstance(codes, list):
+            bad += 1
+            continue
+        if ym[5:] != "12":
+            out.update(t for t in codes if isinstance(t, str))
+    why = None
+    if not out:
+        why = f"직전 발행본의 divCheck.per.ends 에 12월이 아닌 회계기간 끝이 없어요 (끝 {len(ends):,}개)"
+    if bad:
+        why = (why + " · " if why else "") + f"모양이 틀린 칸 {bad:,}개를 버렸어요"
+    return frozenset(out), why
 
 
 def dart_q_other(client, corp, year, reprt, fs, call):
     """(2026-12-30) 그 회사의 같은 분기 보고서를 다른 재무제표(fs)로 → (해석한 분기 값 또는 None, 상태). 상태: found 있음 · still 없음(013 · 읽을
-    줄이 없음) · unasked 아직 묻지 않음 · cap 실행당 한도(KR_Q_OTHER_PER_RUN) · nocall DART 를 부르지 않는 실행 · fail 답을 받지 못함.
+    줄이 없음) · unasked 아직 묻지 않음 · cap 실행당 한도(KR_Q_OTHER_PER_RUN) · nocall DART 를 부르지 않는 실행 · fail 답을 받지 못함 · day 그날
+    (한국 날짜) 이 보관본의 DART 호출이 DART_LATE_DAY_STOP 을 넘어 쉬어요 (리뷰 #311 S2: 늘어난 창 · 정정 다시 읽기처럼 — 하루 한도(020)에 닿아
+    발행이 멈추지 않게 · 물을 때마다 봐요 · 쉰 수는 q_other_n["day"] · 그때의 수는 q_other_day).
     캐시에 찾은 항목(000)이 있으면 읽기만 해요 (report() 를 거치지 않아 90일 재확인 · 정정 다시 읽기 · 다시 받기 몫을 쓰지 않아요). 없거나 '아직
     없음'이면 call 일 때만, dart_entry_due 가 오늘 물을 때만 (7일마다 · 마감 무렵 매일) 한 번 물어요 — 부를 때 한도를 세요. 이 실행에서 이미 물은
     키는 그 답을 그대로 돌려줘요 (보통주 · 우선주가 같은 회사라 한 번만 · 묻는 중이면 기다려요)."""
@@ -6174,6 +6202,12 @@ def dart_q_other(client, corp, year, reprt, fs, call):
         return None, ("unasked" if e is None else "still")
     with client.lock:
         held = evs.get(key) if evs is not None else None
+        if held is None and due:
+            day = client.day_calls() if callable(getattr(client, "day_calls", None)) else None    # lock 안에서 불러도 돼요
+            if isinstance(day, dict) and isinstance(day.get("n"), int) and day["n"] > DART_LATE_DAY_STOP:
+                cnt["day"] += 1
+                client.q_other_day = day
+                return None, "day"
         if held is None and due and getattr(client, "q_other_left", 0) <= 0:
             cnt["cap"] += 1
             return None, "cap"
@@ -6211,7 +6245,11 @@ def fin_q_base(fin):
     return fin.get("fyQ") if fin.get("fsQ") and isinstance(fin.get("fyQ"), dict) else fin
 
 
-Q_LAG_EXPECTED = ("fy",)          # 예상된 차이 — 이것만 있으면 로그 줄이 조용해요
+# (리뷰 #311 S4) 'fy' 는 '예상된 차이'가 아니에요: 12월 결산이 아닌 회사는 분기 번호가 달력과 달라 이 줄이 늦었는지 따지지 않아요 (6개월 회계기간
+# 리츠 6곳 — 451800 · 293940 · 377190 · 396690 · 334890 · 481850 — 은 12-30 진단에서 늦은 것으로 확인됐어요: 그해의 새 사업보고서를 읽지 않아요 ·
+# 리츠 작업이 고쳐요). 날마다 약 30곳이라 이것만으로 줄을 크게 하지 않지만, 글에 '확인 필요'를 적고 수와 이름은 늘 남겨요 (로그만 · 화면 글이 아니에요)
+Q_LAG_QUIET = ("fy",)
+Q_LAG_SHOW = 20                   # (리뷰 #311 N1) 까닭마다 로그에 이름을 적는 수 (넘으면 '외 n곳' · 수는 늘 모두)
 Q_LAG_KO = {
     "fs": "연결 {q} 없음 · 별도 {q} 있음",
     "fsTtm": "연결 {q} 없음 · 별도 {q} 는 있지만 별도 TTM 을 만들 수 없음 (별도 사업보고서나 지난해 같은 분기 누적이 없음)",
@@ -6220,29 +6258,47 @@ Q_LAG_KO = {
     "nofile": "{q} 보고서가 아직 없음",
     "ask": "{q} 연결 없음 · 별도는 아직 묻지 않음 ({why})",
     "fy0": "{y} 사업보고서가 없어 {y0} 사업보고서 기준",
-    "fy": "12월 결산이 아님 (분기 번호가 달력과 달라요 · 예상된 차이)",
+    "fy": "12월 결산이 아님 (분기 번호가 달력과 달라 이 줄은 늦었는지 따지지 않아요 · 확인 필요)",
     "other": "까닭을 모름",
+    "err": "까닭을 따지다 오류 ({e}) · 숫자는 그대로 실었어요",
 }
 Q_ASK_KO = {"window": "마감 뒤 매일 다시 묻기 창 안 · 창이 끝나면 물어요", "cap": f"실행당 한도 {KR_Q_OTHER_PER_RUN}회 · 다음 실행에",
             "nocall": "DART 를 부르지 않는 실행", "fail": "답을 받지 못함 · 다음 실행에", "unasked": "아직 물을 날이 아님",
-            "early": "마감 전"}
+            "early": "마감 전", "day": f"오늘 DART 호출이 {DART_LATE_DAY_STOP:,}회를 넘어 쉬어요 · 다음 날 실행에"}
 
 
-def q_lag_line(lags, market, switched=None):
+Q_LAG_ORDER = ("err", "fs", "fsTtm", "prev", "ttm", "nofile", "ask", "fy0", "other", "fy")
+Q_LAG_MARK = ("fs", "fsTtm", "prev", "ttm")    # DART 에 더 새 분기 보고서가 있는 까닭 → corp.json bqLag (그 분기) · bqLagWhy (이 까닭 코드)
+
+
+def q_lag_line(lags, market, switched=None, asks=None, show=None):
     """(2026-12-30) enrich_with_dart 끝의 로그 한 줄 (늘): 최신 분기가 시장 분기(market · 분기 판단)보다 앞선 회사 모두 — 코드 · 이름 · 쓴 분기 ·
     까닭. lags: {코드: (이름, 쓴 분기 · 없으면 None, 까닭 코드, 까닭 글)} · switched: 다른 재무제표로 만든 회사 수 (켜졌을 때 · 이 줄에는 세지
-    않아요). 예상된 차이(12월 결산이 아님)만 있으면 조용히 (·), 하나라도 다른 까닭이 있으면 크게 (!!). → 줄 (순수 함수)"""
+    않아요) · asks: 다른 재무제표 묻기 집계 (dart_q_other 의 Counter · 이름 앞에 적어요). 'fy'(12월 결산이 아님 · 따지지 않아요)만 있으면 조용히 (·),
+    하나라도 다른 까닭이 있으면 크게 (!!). (리뷰 #311 N1) 까닭마다 수는 모두, 이름은 앞 show(Q_LAG_SHOW)곳만 — 넘으면 '외 n곳' (새 까닭이 묻히지
+    않게 · 까닭 순서 Q_LAG_ORDER). 수는 종목마다예요 (우선주도 한 곳). → 줄 (순수 함수)"""
+    show = Q_LAG_SHOW if show is None else show
     by = collections.Counter(v[2] for v in lags.values())
-    loud = any(k not in Q_LAG_EXPECTED for k in by)
-    order = ("fs", "fsTtm", "prev", "ttm", "nofile", "ask", "fy0", "other", "fy")
+    loud = any(k not in Q_LAG_QUIET for k in by)
+    order = Q_LAG_ORDER + tuple(sorted(k for k in by if k not in Q_LAG_ORDER))
     counts = " · ".join(f"{k} {by[k]:,}" for k in order if by.get(k))
-    names = "; ".join(f"{t} {v[0]} {v[1] or '연간만'} ({v[3]})" for t, v in sorted(lags.items(), key=lambda kv: (order.index(kv[1][2])
-                                                                                                                   if kv[1][2] in order else 99, kv[0])))
-    bq_lag = sum(1 for v in lags.values() if v[2] in ("fs", "fsTtm", "prev", "ttm"))
+    groups = []
+    for k in order:
+        rows = sorted((t, v) for t, v in lags.items() if v[2] == k)
+        if not rows:
+            continue
+        names = "; ".join(f"{t} {v[0]} {v[1] or '연간만'} ({v[3]})" for t, v in rows[:show])
+        groups.append(f"[{k} {len(rows):,}] {names}" + (f" 외 {len(rows) - show:,}곳" if len(rows) > show else ""))
+    bq_lag = sum(1 for v in lags.values() if v[2] in Q_LAG_MARK)
+    n = asks or {}
+    ask = (f" · 다른 재무제표 물음 {n.get('ask', 0):,}회 (있음 {n.get('found', 0):,} · 없음 {n.get('still', 0):,} · 실패 {n.get('fail', 0):,}"
+           f" · 한도 {n.get('cap', 0):,}" + (f" · 하루 호출이 많아 쉼 {n['day']:,}" if n.get("day") else "") + ")"
+           if n.get("ask") or n.get("cap") or n.get("day") else "")
     return (f"{'  !! ' if loud else '· '}최신 분기가 시장 분기({market})보다 앞선 회사: {len(lags):,}곳"
             + (f" ({counts} · 더 새 분기 보고서가 DART 에 있는 곳 {bq_lag:,} = corp.json bqLag)" if lags else "")
             + (f" · 다른 재무제표로 만들어 시장 분기에 맞춘 곳 {switched:,}" if switched else "")
-            + (f" — {names}" if names else ""))
+            + ask
+            + (f" — {' | '.join(groups)}" if groups else ""))
 
 
 def q_other_line(done, n):
@@ -6316,7 +6372,9 @@ class DartClient:
         self.q_other_left = KR_Q_OTHER_PER_RUN    # (2026-12-30) 다른 재무제표 묻기 (dart_q_other) — 이 실행에 남은 호출 수
         self.q_other_n = collections.Counter()    # ask 부름 · found 있음 · still 없음 · fail 답 없음 · cap 한도에 걸림
         self.q_other_ev = {}                      # 이 실행에서 물은 키 → [끝났는지, (값, 상태)] (같은 회사의 우선주가 다시 묻지 않게)
-        self.q_nondec = None                      # 12월 결산이 아닌 종목 코드 (main 이 kr_q_nondec(직전 발행본)으로 · enrich_with_dart)
+        self.q_nondec = None                      # 12월 결산이 아닌 종목 코드 (main 이 kr_q_nondec_read(직전 발행본)으로 · enrich_with_dart)
+        self.q_nondec_why = None                  # (리뷰 #311 S3) 그 목록을 읽지 못했거나 비었을 때의 까닭 (enrich_with_dart 가 크게 남겨요)
+        self.q_other_day = None                   # (리뷰 #311 S2) 다른 재무제표 묻기가 쉬었을 때 본 그날의 호출 수 {"d", "n"} (로그)
         # 2026-11-24 (#180 리뷰 3차 S1): 한국 날짜 하루의 DART 호출 수 — 보관본 meta.dartDay {"d": KST 날짜, "n": 그날 이 보관본의 실행들이 부른 수}.
         # save() 가 지난 저장 뒤 부른 수를 그때의 한국 날짜에 더해요. 늘어난 창만 이 수를 봐요 (DART_LATE_DAY_STOP) — 예전 규칙의 조회는 막지 않아요
         self.day_counted = 0         # 이 실행에서 dartDay 에 이미 더한 호출 수
@@ -8412,6 +8470,8 @@ def q_lag_note(fin, mq_y, mq_r, qy_c, year, yr, skipped, nondec, t, probe, annua
         return "nofile", Q_LAG_KO["nofile"].format(q=qk), None
     if ost is None:
         _, ost = probe()
+    if ost == "err":                       # (리뷰 #311 S1) 켜졌을 때 별도로 만들다 오류 (enrich_with_dart 가 크게 · 숫자는 예전처럼)
+        return "err", Q_LAG_KO["err"].format(e="별도 분기 만들기 · 오류 줄"), None
     if ost == "found":
         return "fs", Q_LAG_KO["fs"].format(q=qk), ql
     if ost == "fsTtm":
@@ -8979,8 +9039,8 @@ def bs_totals_log(bs_by):
 
 def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=None):
     """사업보고서·배당·분기보고서(TTM)를 붙입니다. 기업마다 분기를 따로 확인해요 (3Q → 2Q → 1Q).
-    (2026-12-30) nondec: 12월 결산이 아닌 종목 코드 (kr_q_nondec(직전 발행본)) — 최신 분기가 시장 분기보다 앞서도 예상된 차이로 적고 다른 재무제표를
-    묻지 않아요 (None 이면 client.q_nondec · main 이 넣어요 · 그것도 없으면 모두 12월 결산으로 봐요).
+    (2026-12-30) nondec: 12월 결산이 아닌 종목 코드 (kr_q_nondec(직전 발행본)) — 최신 분기가 시장 분기보다 앞서도 늦었는지 따지지 않고 ('fy' · 확인
+    필요) 다른 재무제표를 묻지 않아요 (None 이면 client.q_nondec · main 이 넣어요 · 그것도 없거나 비면 모두 12월 결산으로 보고 크게 남겨요).
     v19.1g: pref_shares (kr_pref_shares) 로 상장 우선주 수를 알아요 — 배당 받은 종류가 더 많은 회사만 주식의 총수 현황을 받아요.
     (2026-12-16) nio_hand: 손으로 확인한 틀린 지배주주 순이익 목록의 줄 (None 이면 data/nio_known_wrong.csv 를 읽어요 · 읽지 못해도 멈추지 않아요) —
     그 회사 · 그 해의 사업보고서는 증거(nioEv) 없이 저장됐으면 한 번 다시 받아요 (dart_financials ev · NIO_HAND_REDO_TAG)."""
@@ -9113,12 +9173,52 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
     done = [0]
     errors = collections.Counter()
     g3_cut = []                            # 쓸 만한 매출 없이 계산된 g3 를 비운 종목
-    nondec = frozenset((nondec if nondec is not None else getattr(client, "q_nondec", None)) or ())
+    if nondec is not None:
+        nd_why = None
+    else:
+        nondec = getattr(client, "q_nondec", None)
+        nd_why = getattr(client, "q_nondec_why", None) if nondec is not None else "main 이 넘기지 않았어요 (client.q_nondec 없음)"
+    nondec = frozenset(nondec or ())
+    if not nondec and nd_why is None:
+        nd_why = "0곳이에요"
+    # (리뷰 #311 S3) 12월 결산이 아닌 회사 목록 — 늘 한 줄 · 읽지 못했거나 비면 크게 (말없이 모두 12월 결산으로 보지 않게)
+    if not nondec:
+        log(f"  !! 12월 결산이 아닌 회사 목록을 쓰지 못해요: {nd_why} — 모두 12월 결산으로 봐요 (3월 결산 · 리츠도 별도를 물을 수 있어요 · 실행당 "
+            f"{KR_Q_OTHER_PER_RUN}회 안 · 그 회사들의 늦은 분기 까닭이 'fy' 대신 다른 까닭으로 적혀요)")
+    else:
+        log(f"· 12월 결산이 아닌 회사 {len(nondec):,}곳 (직전 발행본 divCheck.per.ends) — 최신 분기가 시장 분기보다 앞서도 늦었는지 따지지 않고 "
+            "('fy' · 확인 필요) 다른 재무제표를 묻지 않아요")
+        if nd_why:
+            log(f"  !! 12월 결산이 아닌 회사 목록: {nd_why} (읽은 {len(nondec):,}곳은 그대로 써요)")
     annual_due = today > report_deadline(year, "11011")
     mq_y, mq_r, market_q = q_market(year, qy, q_cur, today)       # (2026-12-30) 시장 분기 — 이보다 앞선 회사는 이름을 남겨요 (q_lag_line)
     q_lags = {}                            # (2026-12-30) {코드: (이름, 쓴 분기, 까닭 코드, 까닭 글)}
+    q_lag_err = []                         # (리뷰 #311 S1) 까닭을 따지다 난 오류 [(코드, 이름, 어디서, 오류)] — 그 회사의 숫자는 그대로 실어요
     q_switched = []                        # (2026-12-30 · KR_Q_OTHER_KIND) 분기를 별도로 만든 회사 [(코드, 이름, 분기)]
     unit_log = {"fixed": [], "left": [], "redo": 0}   # (2026-11-13) 공시 단위 고침 (unit_fix_quarter) — 실행 로그용
+
+    def q_lag_mark(s, corp, fin, yr, qy_c, skipped):
+        """(2026-12-30) 시장 분기보다 앞선 회사: 까닭을 남기고 (로그 한 줄 · q_lag_line), DART 에 더 새 분기가 있으면 bqLag (그 분기) · bqLagWhy
+        (까닭 코드). 회사의 숫자(fin_map · s)는 이미 실었어요 (리뷰 #311 S1): 여기서 오류가 나면 까닭 'err' 로 적고 크게 남기고 세요 (q_lag_err) —
+        'DART 처리 오류'로 회사를 빼지 않아요."""
+        try:
+            if not q_lag_key(fin.get("bq") or f"{yr}.4Q") < q_lag_key(market_q):
+                return
+
+            def probe():
+                over = today > report_deadline_rolled(mq_y, mq_r, getattr(client, "kr_closed", None), getattr(client, "hol_end", None)) \
+                    + dt.timedelta(days=DART_LATE_DAYS)      # 꺼져 있으면 창이 끝난 뒤에만 (늘어난 창의 계획이 main 과 같게)
+                d_, st_ = dart_q_other(client, corp, mq_y, mq_r, "OFS", call=over)
+                return d_, ("window" if not over and st_ == "unasked" else st_)
+            why, txt, lag = q_lag_note(fin, mq_y, mq_r, qy_c, year, yr, skipped, nondec, s["t"], probe, annual_due)
+        except Exception as e:
+            why, txt, lag = "err", Q_LAG_KO["err"].format(e=type(e).__name__), None
+            with client.lock:
+                q_lag_err.append((s["t"], s.get("nk") or "", "까닭 따지기", f"{type(e).__name__}: {str(e)[:120]}"))
+        if lag:
+            fin["bqLag"], fin["bqLagWhy"] = lag, why
+        with client.lock:
+            q_lags[s["t"]] = (s.get("nk") or "", fin.get("bq"), why, txt)
 
     def one(s):
         if client.fatal:
@@ -9173,13 +9273,19 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
                 qy_c = yr + 1
                 order_c = order if qy_c == qy else [r for r in Q_NEWEST_FIRST if report_period_end(qy_c, r) < today]
                 skipped = []                    # (2026-12-30) 쓰지 못한 분기 [(보고서, 까닭, 다른 재무제표 상태)] — 이름 붙은 로그 줄 (q_lag_note)
+                other_try = KR_Q_OTHER_KIND and qy_c == mq_y and mq_r != "11011" and s["t"] not in nondec
                 for r in order_c:
                     ytd = dart_quarter(client, corp, qy_c, r, fs=fin.get("fs"))
                     if not ytd:
                         ost = None
-                        if KR_Q_OTHER_KIND and qy_c == mq_y and mq_r != "11011" and s["t"] not in nondec:
+                        if other_try:
                             # (2026-12-30 · 꺼짐) 연결 분기가 없으면 같은 보고서의 별도로 TTM 을 모두 별도로 만들어요 (dart_q_other_ttm · 위 설명)
-                            got, ost = dart_q_other_ttm(client, corp, fin, yr, qy_c, r, s, pref_shares, unit_log)
+                            try:
+                                got, ost = dart_q_other_ttm(client, corp, fin, yr, qy_c, r, s, pref_shares, unit_log)
+                            except Exception as e:         # (리뷰 #311 S1) 새 길의 오류가 회사의 숫자를 지우지 않게 — 크게 남기고 예전처럼
+                                got, ost, other_try = None, "err", False      # 이 회사는 다른 분기로 다시 해 보지 않아요 (한 번만 세요)
+                                with client.lock:
+                                    q_lag_err.append((s["t"], s.get("nk") or "", "별도 분기 만들기", f"{type(e).__name__}: {str(e)[:120]}"))
                             if got:
                                 q_other_apply(fin, got, f"{qy_c}.{REPRT_KO[r]}")
                                 with client.lock:
@@ -9203,20 +9309,11 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
                 if not fin.get("bq") and yr == year and not order:
                     # 봄(사업보고서 제출 뒤 ~ 1분기 보고서 70% 전)과 연초에는 사업보고서 자체가 '최근 4개 분기'예요
                     fin["bq"] = f"{yr}.4Q"
-                if q_lag_key(fin.get("bq") or f"{yr}.4Q") < q_lag_key(market_q):
-                    # (2026-12-30) 시장 분기보다 앞선 회사: 까닭을 남기고 (로그 한 줄 · q_lag_line), DART 에 더 새 분기가 있으면 bqLag
-                    def probe(corp=corp):
-                        over = today > report_deadline_rolled(mq_y, mq_r, getattr(client, "kr_closed", None), getattr(client, "hol_end", None)) \
-                            + dt.timedelta(days=DART_LATE_DAYS)      # 꺼져 있으면 창이 끝난 뒤에만 (늘어난 창의 계획이 main 과 같게)
-                        d_, st_ = dart_q_other(client, corp, mq_y, mq_r, "OFS", call=over)
-                        return d_, ("window" if not over and st_ == "unasked" else st_)
-                    why, txt, lag = q_lag_note(fin, mq_y, mq_r, qy_c, year, yr, skipped, nondec, s["t"], probe, annual_due)
-                    if lag:
-                        fin["bqLag"] = lag
-                    with client.lock:
-                        q_lags[s["t"]] = (s.get("nk") or "", fin.get("bq"), why, txt)
                 fin_map[s["t"]] = fin
             s.update(f)
+            if fin:
+                # (리뷰 #311 S1) 회사의 숫자를 실은 뒤에 까닭을 따져요 — 이 길이 멈춰도 숫자는 남아요 (q_lag_mark 가 오류를 크게 남기고 세요)
+                q_lag_mark(s, corp, fin, yr, qy_c, skipped)
         with client.lock:
             done[0] += 1
             n = done[0]
@@ -9310,10 +9407,25 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
         + " · ".join(f"{k} {v:,}" for k, v in sorted(bq.items(), reverse=True)) + ")")
     if KR_Q_OTHER_KIND:
         log(q_other_line(q_switched, client.q_other_n if isinstance(getattr(client, "q_other_n", None), dict) else {}))
-    # (2026-12-30) 늘 한 줄: 최신 분기가 시장 분기보다 앞선 회사 모두 (말없이 앞 분기에 머무는 회사가 없게 · CLAUDE.md 'No silent failure')
-    log(q_lag_line(q_lags, market_q, len(q_switched)) + (f" · 다른 재무제표 물음 {client.q_other_n['ask']:,}회 (있음 {client.q_other_n['found']:,}"
-        f" · 없음 {client.q_other_n['still']:,} · 실패 {client.q_other_n['fail']:,} · 한도 {client.q_other_n['cap']:,})"
-        if isinstance(getattr(client, "q_other_n", None), dict) and (client.q_other_n.get("ask") or client.q_other_n.get("cap")) else ""))
+    # (2026-12-30) 늘 한 줄: 최신 분기가 시장 분기보다 앞선 회사 모두 (말없이 앞 분기에 머무는 회사가 없게 · CLAUDE.md 'No silent failure').
+    # 로그 줄이라 만들다 멈춰도 발행을 멈추지 않아요 — 크게 남겨요 (리뷰 #311 S1)
+    try:
+        q_asks = client.q_other_n if isinstance(getattr(client, "q_other_n", None), dict) else {}
+        if q_lag_err:
+            kinds = collections.Counter(e[3].split(":")[0] for e in q_lag_err)
+            log(f"  !! 최신 분기 까닭을 따지다 오류: {len(q_lag_err):,}곳 ({', '.join(f'{k} {v:,}' for k, v in sorted(kinds.items()))}) — 그 회사의 "
+                "숫자는 그대로 실었어요 (회사를 빼지 않아요 · 아래 줄의 까닭 err) — "
+                + "; ".join(f"{t} {nk} [{where}] {err}" for t, nk, where, err in sorted(q_lag_err)[:Q_LAG_SHOW])
+                + (f" 외 {len(q_lag_err) - Q_LAG_SHOW:,}곳" if len(q_lag_err) > Q_LAG_SHOW else ""))
+        if q_asks.get("day"):
+            day = getattr(client, "q_other_day", None) or {}
+            log(f"  !! 다른 재무제표 묻기(분기 · 별도)를 쉬었어요: 오늘(KST {day.get('d', '?')}) 이 보관본의 DART 호출이 {day.get('n', 0):,}회 "
+                f"(기준 {DART_LATE_DAY_STOP:,} · 하루 한도 약 {DART_DAY_LIMIT:,} · 늘어난 창 · 정정 다시 읽기와 같은 기준) — 묻지 않은 곳 "
+                f"{q_asks['day']:,} (bqLag 를 적지 않았어요 · 다음 날 실행이 이어서 물어요)")
+        log(q_lag_line(q_lags, market_q, len(q_switched), q_asks))
+    except Exception as e:
+        log(f"  !! 최신 분기가 시장 분기({market_q})보다 앞선 회사 줄을 만들지 못했어요 ({type(e).__name__}: {str(e)[:160]}) — {len(q_lags):,}곳 · "
+            "숫자는 그대로 실었어요")
     return kr_stocks, fin_map
 
 
@@ -11023,6 +11135,8 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             row["bq"] = fin["bq"]
         if fin.get("bqLag"):
             row["bqLag"] = fin["bqLag"]                    # (2026-12-30) DART 에 더 새 분기 보고서가 있는데 쓰지 못했어요 (그 분기 · q_lag_note)
+            if fin.get("bqLagWhy"):
+                row["bqLagWhy"] = fin["bqLagWhy"]          # (리뷰 #311 S5) 그 까닭 코드 (Q_LAG_MARK: fs · fsTtm · prev · ttm · 로그와 같은 말)
         if fin.get("fsQ"):
             row["fsQ"] = fin["fsQ"]                        # (2026-12-30 · KR_Q_OTHER_KIND) 최신 분기 숫자의 재무제표 (OFS 별도 · 사업보고서는 연결)
         if fin.get("unitFix") and not s.get("unitChk"):
@@ -11163,7 +11277,7 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             # (2026-11-13) 공시 단위 확인에 걸린 회사 (unit_guard): 재무제표로 만든 금액·배수·영수증·재무 경고를 모두 비워요. 배당(별도 배당 표)은 남겨요
             row.update(rev=[None, None, None], op=[None, None, None], ni=[None, None, None], eq=None, dcfReady=False,
                        vz=None, qz=None, **{k: None for k in UNIT_BLANK})
-            for k in UNIT_BLANK_CORP + ("bqLag", "fsQ"):   # (2026-12-30) bq 를 비우니 그 분기의 표시도 (관문의 UNIT_BLANK_CORP 는 그대로)
+            for k in UNIT_BLANK_CORP + ("bqLag", "bqLagWhy", "fsQ"):   # (2026-12-30) bq 를 비우니 그 분기의 표시도 (관문의 UNIT_BLANK_CORP 는 그대로)
                 row.pop(k, None)
             row["flRan"] = []                        # 돌린 검사 없음 (앱은 '경고 신호는 없어요'라고 말하지 않아요)
             row["unitChk"] = list(s["unitChk"])
@@ -11173,7 +11287,7 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             row.update(rev=[None, None, None], op=[None, None, None], ni=[None, None, None], eq=None, dcfReady=False,
                        **{k: None for k in FOREIGN_BLANK})                                  # blank_* 가 이미 비웠어도 한 번 더
             for k in ("evE", "evR", "pcf", "bq", "cash3", "eps3r", "epsNi3", "epsB", "nio3", "epsIn", "bpsIn",
-                      "roeIn", "epsFy", "epsRep", "bqLag", "fsQ"):                          # v19.1f: 지배주주 순이익·영수증도 · (2026-12-30) bq 의 표시
+                      "roeIn", "epsFy", "epsRep", "bqLag", "bqLagWhy", "fsQ"):              # v19.1f: 지배주주 순이익·영수증도 · (2026-12-30) bq 의 표시
                 row.pop(k, None)
             if stmt_cur_of(fin):
                 row["stmtCur"] = stmt_cur_of(fin)
@@ -28850,7 +28964,7 @@ def main():
                 f"{'옮김' if 'corpMap' in carry[1] else '없음'}) — 업종 코드는 보관 기간이 남은 것만 다시 받지 않아요")
         if keep_v2:
             client.remove_after_save.append(keep_v2)
-        client.q_nondec = kr_q_nondec(prev)     # (2026-12-30) 12월 결산이 아닌 회사 (직전 발행본 · enrich_with_dart 가 읽어요)
+        client.q_nondec, client.q_nondec_why = kr_q_nondec_read(prev)   # (2026-12-30) 12월 결산이 아닌 회사 (직전 발행본 · enrich_with_dart 가 읽고 · 까닭은 크게)
         kr, fin_map = ph.run("DART", enrich_with_dart, kr, client, kmeta.get("_prefShares") or {})
         ksic = ph.run("업종 코드", fetch_ksic, kr, client)
     else:
