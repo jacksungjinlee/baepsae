@@ -372,7 +372,9 @@ def test_stmt_cur_old_company_page_hides_untrue_captions_and_empty_sections():
     assert "밸류에이션 멀티플 · 업종 사분위 대비 · 직전 사업보고서" in nocur and line not in nocur
     assert "금융업은 미적용 지표예요" in bank and bank.count(line) == 1                       # 참인 설명은 남아요
     assert got["roeNull"].count("데이터가 없어요") == 0 and got["roeNullNoCur"].count("데이터가 없어요") == 2   # ROE 칸이 비어도 (PBR · ROE)
-    assert "밸류에이션 멀티플 · 업종 사분위 대비 · 최근 4개분기 합산(2026.2Q)" in sam and "3개년 실적 흐름" in sam and "주가는 무엇으로 움직였나" in sam
+    # Jack 2026-12-30 (answer 5): the subtitle's " · 최근 4개분기 합산(2026.2Q)" sat over ROE too, so it is gone (line 5 under the tiles
+    # replaces it where it is true: tests/test_kr_period_line.py)
+    assert "밸류에이션 멀티플 · 업종 사분위 대비" in sam and not any("최근 4개분기" in l for l in sam) and "3개년 실적 흐름" in sam and "주가는 무엇으로 움직였나" in sam
 
 
 

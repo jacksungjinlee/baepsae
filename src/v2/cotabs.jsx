@@ -45,7 +45,7 @@ import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOw
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
   divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf, payoutNioOf,
-  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf } from "./company.js";
+  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf, mapPeriods } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
@@ -675,9 +675,13 @@ export function ValueTab({ load, s, store, onMore }) {
   );
 }
 
-function Scatter({ s, group, small, fine }) {
+function Scatter({ s, group, small, fine, load }) {
   const M = C.co.map;
   const m = useMemo(() => roePbrMap(s, group), [s, group]);
+  // line 5 short (Jack, 2026-12-30, answer 5a: "on a map axis"): a Korean map's ROE axis ends with the 사업보고서 year and its PBR axis
+  // with the quarter-end of the equity, only when every point on it has those same periods (company.js mapPeriods)
+  const PD = C.co.period || {};
+  const ax = !usOf(s) && m ? mapPeriods(load, m) : null;
   // design chat item 2 (Jack, 2026-12-17): no map because the company's own fine industry group has fewer than 5 US companies and it has
   // no group to draw one from (company.js fineGroupOf · roePbrMapFine, data.json indFine): the card keeps its title, with his line
   if (!m && !small && all(M.title, M.fine) && roePbrMapFine(s, fine)) {
@@ -729,7 +733,9 @@ function Scatter({ s, group, small, fine }) {
         <circle cx={sx(me.x)} cy={sy(me.y)} r={7} style={{ fill: COLOR.ink, stroke: COLOR.surface }} strokeWidth={2} />
       </svg>
       <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1) })}>
-        <div>{M.x}</div><div>{M.y}</div><div>{M.line}</div>
+        <div>{M.x}{ax && PD.year && <span data-ui-v2="co-map-x-period">{" · "}{fill(PD.year, { fy: ax.fy })}</span>}</div>
+        <div>{M.y}{ax && PD.quarter && <span data-ui-v2="co-map-y-period">{" · "}{fill(PD.quarter, { y: ax.y, q: ax.q })}</span>}</div>
+        <div>{M.line}</div>
       </div>
       {M[m.pos] && <p style={tx(SIZE.xs, WEIGHT.semi, COLOR.ink, { marginTop: SPACE(2) })}>{M[m.pos]}</p>}
       {/* say-why 46 (Jack, 2026-12-13): the company's ROE lies outside the peers' ROE range, so no sentence: why, in its place */}
@@ -878,7 +884,7 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
             {fc ? <FcurNote s={s} /> : gAll || cAll ? null : <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
           </Card>
         )}
-        <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} fine={fineGroupOf(load.data.stocks, s)} />
+        <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} fine={fineGroupOf(load.data.stocks, s)} load={load} />
         <Calc load={load} s={s} store={store} setStoreData={setStoreData} />
       </div>
       <Footer />

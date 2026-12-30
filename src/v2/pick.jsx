@@ -13,7 +13,7 @@ import { epsFixFor, nioNaFor } from "./fix.js";
 import { EpsFixNote, UnitChkNote, FcurTotNote, usDebtNoText } from "./fixnote.jsx";
 import { fcurTotOf } from "./fcur.js";
 import { priceMd } from "./cofmt.js";
-import { divHiddenLine, divSmallView } from "./company.js";
+import { divHiddenLine, divSmallView, krPeriodOf } from "./company.js";
 
 export function Pick({ load, builder, setBuilder }) {
   const st = builder.settings;
@@ -171,21 +171,29 @@ export function Receipts({ s, co, c, st, load }) {
   // Jack's 12-23 answers, question 4: a US 차입금 비율 row left out because Yahoo sent no value for it (company.js usDebtNoOf: never a
   // financial company, never equity below 0, never a figure 뱁새 dropped itself) says why in the row's place, with the 실적 tab's line
   const debtNo = debt == null && s.cls === "us" && R.debtUs ? usDebtNoText(s) : null;
+  // line 5 short (Jack, 2026-12-30, answer 5a: "beside one number"): beside a Korean stock's PBR the quarter-end of its equity, beside its
+  // ROE the 사업보고서 year, each stock's own, only where src/repair.js krPeriods says they are true for it (company.js krPeriodOf)
+  const P = C.co.period || {};
+  const per5 = s.cls === "kr" && load ? krPeriodOf(load, s) : null;
+  const known = !!per5 && !per5.why;
+  const tag = (id, text) => <span data-ui-v2={id} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{" · "}{text}</span>;
+  const pbrTag = known && P.quarter ? tag("receipt-pbr-period", fill(P.quarter, { y: per5.y, q: per5.q })) : null;
+  const roeTag = known && P.year ? tag("receipt-roe-period", fill(P.year, { fy: per5.fy })) : null;
   return (
     <div data-ui-v2="receipts">
       {c.total != null && CARDS.filter((x) => !x.pending && (st.points[x.id] || 0) > 0).map((x) => (
         <Row key={x.id} card={x.id} k={C.build.cards[x.id].name} v={c.scores[x.id] === NA ? C.build.s1.finNA : fill(C.build.s1.score, { score: Math.round(c.scores[x.id]) })} />
       ))}
-      {pbr != null && <Row k="PBR" v={fill(R.times, { x: nf(pbr, 2) })} />}
+      {pbr != null && <Row k="PBR" v={<>{fill(R.times, { x: nf(pbr, 2) })}{pbrTag}</>} />}
       {y != null && (s.cls === "us" || fy != null) && <Row k={R.yield} v={`${p1(y)}%`} />}
       {hidText && <div data-ui-v2="receipt-div-hidden" data-key={hidKey} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{hidText}</div>}
-      {roe != null && (s.cls === "us" || fy != null) && <Row k="ROE" v={`${p1(roe)}%`} />}
+      {roe != null && (s.cls === "us" || fy != null) && <Row k="ROE" v={<>{`${p1(roe)}%`}{roeTag}</>} />}
       {debt != null && s.cls === "kr" && fy != null && <Row k={R.debt} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}
       {debt != null && s.cls === "us" && R.debtUs && <Row id="debt-us" k={R.debtUs} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}
       {debtNo && <div data-ui-v2="receipt-debt-us-yno" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{debtNo}</div>}
       {growth != null && growthLabel && <Row id="growth" basis={gb || undefined} k={growthLabel} v={`${p1(growth)}%`} />}
       {/* Jack, 2026-12-30 (answer 5b): the receipt's one report-year label (C.app.reportYear) is gone. It was true for ROE but not for PBR,
-          which uses the latest quarter's equity; the period line he approved (answer 5) replaces it in a later change */}
+          which uses the latest quarter's equity; his line 5's short forms (answer 5a) now sit beside PBR and ROE above, where true */}
       {/* 2026-11-08 (Jack): Korean ROE is total net income ÷ equity, the same net income as PER/EPS (fixnote.jsx) */}
       {/* #262 (Jack, 2026-12-16 E1): ROE blanked by the owners' profit check (no row above): his line says why */}
       <EpsFixNote s={s} show={epsFixFor(s) && fy != null && (roe != null || nioNaFor(s))} />

@@ -14,12 +14,12 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { C, FONT, SERIF, RAD, HAIR } from "./tokens.js";
 import { Ic } from "./icons.jsx";
 import { renderPortfolioCard, saveCard, shareCard } from "./sharecard.js";
-import { loadJson, freshness, mergeStocks, mdOf, loadCorpOnce, krGrowthBasis, staleWordsLate, ownCloseGroups, nextFreshChange, warnStaleFields, ownCloseReport, rememberDataPublish, kstDate, setOwnCarryWide, usCarryCounts, pxAdjRowFull } from "./data.js";
+import { loadJson, freshness, mergeStocks, mdOf, loadCorpOnce, krGrowthBasis, staleWordsLate, ownCloseGroups, nextFreshChange, warnStaleFields, ownCloseReport, rememberDataPublish, kstDate, setOwnCarryWide, usCarryCounts, pxAdjRowFull, loadDataPublishFor, periodEndsFor } from "./data.js";
 import { SHOW_VERDICTS, SHOW_SCORE, SHOW_ER } from "./flags.js";
 import { ABOUT_URL } from "./links.js";
 // 2026-11-08 (Jack): 한국 PER · ROE 가 보이는 칸마다 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, PxAdjLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut } from "./fixnote.jsx";
-import { pxBadFull, pxBadHides, fcurTotStrip } from "./repair.js";   // 2026-11-14 저녁: 52주는 보이는 종목의 비운 칸
+import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, PxAdjLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut, PeriodLine } from "./fixnote.jsx";
+import { pxBadFull, pxBadHides, fcurTotStrip, krPeriodsShown } from "./repair.js";   // 2026-11-14 저녁: 52주는 보이는 종목의 비운 칸
 
 // 오늘 날짜 (YYYY-MM-DD) — 한국 날짜예요. 2026-11-12 (Jack): 예전에는 new Date().toISOString() 의 UTC 날짜를 써서, 한국 시간 00:00~09:00 에는
 // 공유 카드 · 점검 기록 · 주문 메모와 내보낸 파일 · 저장 목록에 어제 날짜가 찍혔어요. CLAUDE.md: 날짜는 모두 한국 시간.
@@ -2306,6 +2306,7 @@ function StockRow({ s: row, lang, t, mode, settings, loaded, onAdd, open, onTogg
   const [editing, setEditing] = useState(false);
   const x = s.x || {};
   const g3Basis = useKrGrowthBasis(s, open && mode !== "simple");     // the grid (and its growth cell) is not drawn in simple mode
+  const per5 = usePeriodLine(s, open && mode !== "simple" && lang !== "en");   // 줄 5: 칸 밑 (한국어 화면 · 칸이 있는 모드만)
   return (
     <div style={{ borderBottom: "1px solid " + C.line }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 0", cursor: "pointer" }} onClick={onToggle}>
@@ -2357,6 +2358,8 @@ function StockRow({ s: row, lang, t, mode, settings, loaded, onAdd, open, onTogg
                 {hid.length > 0 && <PxBadOneLine c={s} field={hid[0][2]} lang={lang} style={{ marginTop: 6 }} />}
                 {/* 2026-11-27 (Jack): 미국 ETF · 펀드는 PBR 을 계산하지 않아요 — "PER / PBR" 칸이 "… / –" 일 때 칸 밑에 한 번 (한국어 화면만) */}
                 <FundPbrLine c={s} lang={lang} style={{ marginTop: 6 }} />
+                {/* Jack 2026-12-30 (답 5a, 줄 5): ROE · PER / PBR 칸의 기간, 이 종목의 분기로 (usePeriodLine: 맞을 때만 · 한국어 화면만) */}
+                <PeriodLine p={per5} lang={lang} style={{ marginTop: 6 }} />
               </>
             );
           })()}
@@ -5323,6 +5326,37 @@ export function growthCell(x, t, basis) {
   return null;
 }
 // 한국 종목의 매출성장 계산 기준: 그 줄을 펼칠 때 corp.json 을 한 번 받아 맞춰 봐요 (data.js loadCorpOnce · krGrowthBasis).
+// 줄 5 (Jack 2026-12-30, 답 5a): 펼친 한국 종목의 칸 (ROE · PER / PBR) 밑에 그 세 숫자의 기간. corp.json (loadCorpOnce, 다른 칸과 같이 써요)
+// 의 그 회사와 data.json 의 사업보고서 기간 끝 기록 (data.js loadDataPublishFor · periodEndsFor: 같은 발행일 때만) 으로 정해요 (repair.js
+// krPeriodsShown). 칸의 세 숫자가 corp.json 의 것과 같을 때만 — 내가 고친 값 (데이터 고치기) · 다른 날 파일 · 받는 중 · 못 받음이면 줄이 없어요.
+// 펼친 종목 하나의 줄 5 기간 (순수): s 화면의 종목 줄 · co corp.json 의 그 회사 · ends 사업보고서 기간 끝 기록 (periodEndsFor). -> 기간 | null
+function stockPeriodOf(s, co, ends) {
+  if (!s || clsOf(s) !== "kr" || s.custom || !co || co.t !== s.t) return null;
+  const x = s.x || {};
+  if (co.per !== s.per || co.pbr !== s.pbr || co.roe !== x.roe) return null;     // 칸의 숫자가 corp.json 의 것이 아니면 (고친 값 · 다른 파일)
+  const p = krPeriodsShown(co, ends, { per: s.per, pbr: s.pbr, roe: x.roe });
+  return p.why ? null : p;
+}
+function usePeriodLine(s, open) {
+  const [p, setP] = useState(null);
+  const x = (s && s.x) || {};
+  useEffect(() => {
+    setP(null);
+    if (!open || !s || clsOf(s) !== "kr" || s.custom) return;
+    let live = true;
+    loadCorpOnce().then(async (d) => {
+      if (!live || !d || d.failed || !Array.isArray(d.companies)) return;
+      const co = d.companies.find((c) => c.t === s.t) || null;
+      if (!co) return;
+      const pub = await loadDataPublishFor(d.publishedAt);
+      if (!live) return;
+      setP(stockPeriodOf(s, co, periodEndsFor(d.publishedAt, pub, "종목 고르기")));
+    });
+    return () => { live = false; };
+  }, [open, s && s.t, s && s.per, s && s.pbr, x.roe, s && s.custom]);
+  return p;
+}
+
 function useKrGrowthBasis(s, open) {
   const [basis, setBasis] = useState(null);
   const x = (s && s.x) || {};
@@ -5352,7 +5386,7 @@ export default function App({ seed, lang }) {
   );
 }
 
-export { Bird, DEFAULT_SETTINGS, store, normCdf, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, NonLiveBanner, T_LOAD_FAIL, T_SLOT_FAIL, T_NONLIVE, T_RATES_FAIL, computeMetrics, AboutLink, SiteFooterLine, readPortfolioFile, makeCardData, unlistedExportRows,
+export { stockPeriodOf, Bird, DEFAULT_SETTINGS, store, normCdf, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, NonLiveBanner, T_LOAD_FAIL, T_SLOT_FAIL, T_NONLIVE, T_RATES_FAIL, computeMetrics, AboutLink, SiteFooterLine, readPortfolioFile, makeCardData, unlistedExportRows,
   // v18.5: Node 로 시험하려고 (tests/test_app_data.py)
   missingHoldings, missingLine, shownProfile, scoreProfile,
   // v18.6: 자동 설정 (tests/test_app_data.py)

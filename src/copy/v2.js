@@ -651,6 +651,15 @@ export const C = {
       // 디자인 채팅 2 (Jack, 2026-12-17): indFine 회사 (company.js fineGroupOf), 자기 ROE 와 PBR 이 있을 때 지도 카드 자리에 제목과 함께
       fine: "세부 업종이 같은 미국 회사가 5곳이 안 돼 지도를 그리지 않았어요.",     // chat (Jack, 2026-12-17, design chat item 2)
     },
+    // 줄 5 짧은 꼴 (Jack, 2026-12-30, answer 5a: "beside one number, or on a map axis") — ROE 는 {fy}년 사업보고서, PBR 은 {y}년 {q}분기
+    // 말 자본. 한국 회사만, 그 회사에 맞을 때만 (src/repair.js krPeriods: 12월 결산 · 최근 4개 분기 EPS · 그 분기 말 자본 · 사업보고서 ROE),
+    // 그 회사의 분기로. 가치 자세히의 업종 지도 두 축 끝 (점 모두가 같은 기간일 때만) · 후보 고르기의 PBR · ROE 옆. 줄 5 전체 문장은 2.0 에서
+    // 쓰는 곳이 없어요 (가치 자세히의 PER · EPS 는 co.value.basisQ 가 이미 말해요 · 예전 앱 src/fixnote.jsx FIX_PERIOD_LINE). '최근 4개 분기'
+    // 짧은 꼴도 같은 까닭으로 쓰지 않아요
+    period: {
+      year: "{fy}년",            // chat (Jack, 2026-12-30, answer 5a: line 5 short) — ROE
+      quarter: "{y}년 {q}분기 말", // chat (Jack, 2026-12-30, answer 5a: line 5 short) — PBR
+    },
     calc: {
       title: "직접 계산해 보기",    // chat (2026-11-05: PR #36 「새 문구」 그대로)
       intro: "숫자를 바꾸면 지금 주가가 가정하는 이익 증가를 다시 계산해요.",    // chat (2026-11-05: PR #36 「새 문구」 그대로)
