@@ -5950,6 +5950,21 @@ DART_LATE_INUSE_PER_RUN = 2500    # '현재' 분기가 늘어난 창 안일 때 
 #                                   회사를 실행마다 모두 한 번씩). 시험 실행(DRY_RUN)은 더하지 않아요 (리뷰 3차 S1)
 DART_LATE_DAY_STOP = 10000        # 그날(한국 날짜) 이 보관본의 DART 호출이 이만큼을 넘었으면 늘어난 창은 쉬어요 (하루 한도 약 20,000 · 발행 몫을 남겨요)
 DART_LATE_TAGS = ("CFS", "OFS")
+# (2026-12-30 · 틀린 숫자 10) 분기의 재무제표 종류가 바뀐 회사. 분기 TTM 은 그 회사의 사업보고서와 같은 재무제표만 써요 (v19.1f · dart_quarter fs).
+# 2026년에 종속회사가 없어진 12월 결산 9곳(경동도시가스 · 세종메디칼 …)은 2025 사업보고서가 연결인데 2026 반기 · 3분기 보고서에는 별도만 있어요
+# (DART 연결 013 · 별도 000). 그래서 말없이 연결이 있던 마지막 분기에 머물렀어요 (세종메디칼 유동비율 56% 경고 = 1분기 · 3분기로는 약 332%).
+#   - 늘 (스위치와 상관없이): 최신 분기가 시장 분기(분기 판단)보다 앞선 회사를 모두 이름 · 쓴 분기 · 까닭과 함께 한 줄로 남겨요 (q_lag_line).
+#     DART 에 더 새 분기 보고서가 있는데 그 분기를 쓰지 못한 회사는 corp.json bqLag = 그 분기 ("2026.3Q") — 앱이 나중에 (#308 · 줄 5) 알아볼 수
+#     있게. 연결 회사의 '현재' 분기 연결이 없으면 같은 보고서의 별도를 한 번 물어요 (dart_q_other · 실행당 KR_Q_OTHER_PER_RUN 회 · 12월 결산이
+#     아닌 회사(직전 발행본 divCheck.per.ends)는 묻지 않아요). 스위치가 꺼져 있으면 그 분기의 마감 뒤 매일 다시 묻기 창이 끝난 뒤에만 묻고, 찾은
+#     항목은 캐시에서 읽기만 해요 (90일 재확인 · 정정 다시 읽기 · 늘어난 창의 계획을 건드리지 않아 발행 숫자가 main 과 같아요).
+#   - KR_Q_OTHER_KIND (꺼짐): 켜면 그 분기를 별도로 만들어요 — 별도 2025 사업보고서 + 2026 누적 − 별도 2025 같은 분기 누적 (한 종류로) · 분기
+#     재무상태표도 그 보고서 · bq 도 그 분기 · corp.json fsQ "OFS" · 로그 '분기 연결→별도 전환'. ROE · 3년 숫자는 그대로 2025 사업보고서예요.
+#     PER · EPS · PBR · 재무 경고는 별도로, ROE 는 연결로 계산해 화면이 그 사실을 한 줄로 말해야 해요 (CLAUDE.md · 새 문구라 Jack 의 답이 필요해요).
+#     그 줄과 함께 켜요.
+KR_Q_OTHER_KIND = False
+KR_Q_OTHER_PER_RUN = 100          # 실행당 다른 재무제표 묻기 상한 (첫 실행 약 60회 · 그 뒤 '아직 없음' 항목만 7일마다 · 켜면 찾은 회사마다 2회 더)
+KR_Q_BASE_KEYS = ("rev", "op", "ni", "nio", "ocf", "dep", "ie", "iec", "eq", "eqo", "cs", "ca", "cl", "bor", "cash", "bal", "nciBs")
 # (2026-12-24) 정정 공시 · 같은 키의 새 보고서 다시 읽기 (dart_corr_start · DartClient.report · dart_corr_end). 찾은 정기보고서(000)는 90일 뒤에야
 # 다시 확인해서, 그 사이에 낸 [기재정정] 보고서를 읽지 않았어요 (12-24 확인: 412540 제일엠앤에스 PER 9.8 · 정정본은 적자 · 자본 −789.7억 등 6곳).
 # 6개월 회계기간 리츠는 한 해에 반기보고서를 두 번 같은 키(그해 · 11012)로 내서 둘째 보고서도 읽지 않았어요 (350520 EPS 227 → −46 등 7곳).
@@ -6020,10 +6035,12 @@ def dart_fin_fs(entries, corp, year):
     return None
 
 
-def dart_late_want(qy, order, newer, top_codes, fs_of, annual=True):
+def dart_late_want(qy, order, newer, top_codes, fs_of, annual=True, other=False):
     """→ want(기업, 연도, 보고서, 재무제표): 이번 실행(과 같은 판단을 하는 다음 실행)이 정말 물을 항목인지. (순수 함수)
     사업보고서 (annual 일 때): 모든 회사 (연결 → 별도 순서) · qy 의 '현재' 분기와 그 앞(order): 그 회사의 사업보고서와 같은 재무제표(fs_of(기업))
-    하나 · qy 의 '현재'보다 새 분기(newer · 분기 판단의 둘째 셈): 시가총액 상위 100곳(top_codes)만, 연결 → 별도."""
+    하나 · qy 의 '현재'보다 새 분기(newer · 분기 판단의 둘째 셈): 시가총액 상위 100곳(top_codes)만, 연결 → 별도.
+    (2026-12-30) other (KR_Q_OTHER_KIND 를 넘겨요): 사업보고서가 연결인 회사의 order 분기는 별도도 — 그 분기를 별도로 만들 수 있어서요
+    (꺼져 있으면 예전 그대로)."""
     order, newer = frozenset(order), frozenset(newer)
 
     def want(corp, year, reprt, tag):
@@ -6032,9 +6049,133 @@ def dart_late_want(qy, order, newer, top_codes, fs_of, annual=True):
         if year != qy:
             return False
         if reprt in order:
-            return fs_of(corp) == tag
+            fs = fs_of(corp)
+            return fs == tag or (other and fs == "CFS" and tag == "OFS")
         return reprt in newer and corp in top_codes
     return want
+
+
+def kr_q_nondec(prev):
+    """직전 발행본(data.json)의 divCheck.per.ends {"YYYY.MM": [코드]} → 12월이 아닌 회계기간 끝이 있는 종목 코드 (3월 결산 · 리츠 …) — 이 회사들의
+    분기 번호는 달력 분기와 달라 '현재' 분기가 늦어 보여도 예상된 차이예요 (q_lag_note · 다른 재무제표를 묻지 않아요). 읽을 수 없으면 빈 집합 (모두
+    12월 결산으로 봐요 · 묻기는 실행당 한도 안). (순수 함수)"""
+    ends = (((prev or {}).get("divCheck") or {}).get("per") or {}).get("ends") if isinstance(prev, dict) else None
+    out = set()
+    if isinstance(ends, dict):
+        for ym, codes in ends.items():
+            if isinstance(ym, str) and len(ym) == 7 and ym[4] == "." and ym[5:] != "12" and isinstance(codes, list):
+                out.update(t for t in codes if isinstance(t, str))
+    return frozenset(out)
+
+
+def dart_q_other(client, corp, year, reprt, fs, call):
+    """(2026-12-30) 그 회사의 같은 분기 보고서를 다른 재무제표(fs)로 → (해석한 분기 값 또는 None, 상태). 상태: found 있음 · still 없음(013 · 읽을
+    줄이 없음) · unasked 아직 묻지 않음 · cap 실행당 한도(KR_Q_OTHER_PER_RUN) · nocall DART 를 부르지 않는 실행 · fail 답을 받지 못함.
+    캐시에 찾은 항목(000)이 있으면 읽기만 해요 (report() 를 거치지 않아 90일 재확인 · 정정 다시 읽기 · 다시 받기 몫을 쓰지 않아요). 없거나 '아직
+    없음'이면 call 일 때만, dart_entry_due 가 오늘 물을 때만 (7일마다 · 마감 무렵 매일) 한 번 물어요 — 부를 때 한도를 세요. 이 실행에서 이미 물은
+    키는 그 답을 그대로 돌려줘요 (보통주 · 우선주가 같은 회사라 한 번만 · 묻는 중이면 기다려요)."""
+    key = f"{corp}|{year}|{reprt}|{fs}"
+    full = getattr(client, "mode", "cache") == "full"
+    evs = getattr(client, "q_other_ev", None)
+    with client.lock:
+        e = client.entries.get(key)
+        held = evs.get(key) if evs is not None else None
+    if held is not None:
+        held[0].wait(120)
+        with client.lock:
+            d0, st0 = held[1] or (None, "fail")
+        return (copy.deepcopy(d0) if d0 else None), st0
+    if e and e.get("st") == "000" and not full:
+        d = e.get("d")
+        return (copy.deepcopy(d), "found") if d else (None, "still")
+    if not call:
+        return None, ("unasked" if e is None else "still")
+    if getattr(client, "no_call", None) or getattr(client, "down", None) or getattr(client, "fatal", None):
+        return None, ("nocall" if e is None else "still")
+    due = full or dart_entry_due(e, year, reprt, client.today)
+    late = not due and key in (getattr(client, "late_keys", None) or ())     # 늘어난 창의 계획에 든 항목 (켜졌을 때만 · 그 창의 한도로 세요)
+    if not due and not late:
+        return None, ("unasked" if e is None else "still")
+    with client.lock:
+        held = evs.get(key) if evs is not None else None
+        if held is None and due and getattr(client, "q_other_left", 0) <= 0:
+            client.q_other_n["cap"] += 1
+            return None, "cap"
+        if held is None:
+            if due:
+                client.q_other_left -= 1
+            client.q_other_n["ask"] += 1
+            held = [threading.Event(), None]
+            if evs is not None:
+                evs[key] = held
+            mine = True
+        else:
+            mine = False
+    if not mine:
+        return dart_q_other(client, corp, year, reprt, fs, call)
+    d, st = None, "fail"
+    try:
+        d = client.report("fnlttSinglAcntAll.json", corp, year, reprt, fs, parse_dart_quarter, {"fs_div": fs})
+        with client.lock:
+            e2 = client.entries.get(key)
+            day = client.today.isoformat()
+            st = "found" if d else ("still" if e2 is not None and day in (e2.get("at"), e2.get("lt")) else ("fail" if due else "unasked"))
+            client.q_other_n[st if st != "unasked" else "lateSkip"] += 1     # 늘어난 창이 부르지 않았으면 (그 창의 한도) 아직 묻지 않음
+    finally:
+        with client.lock:
+            held[1] = (copy.deepcopy(d) if d else None, st)
+        held[0].set()
+    return (d if d else None), st
+
+
+def fin_q_base(fin):
+    """(2026-12-30) 최신 분기 TTM · 재무상태표(ttm · bs2)가 비었을 때 채울 사업보고서 값 — 분기를 다른 재무제표로 만든 회사(fsQ)는 그 재무제표의
+    사업보고서(fyQ), 아니면 fin 그대로. (순수 함수)"""
+    fin = fin or {}
+    return fin.get("fyQ") if fin.get("fsQ") and isinstance(fin.get("fyQ"), dict) else fin
+
+
+Q_LAG_EXPECTED = ("fy",)          # 예상된 차이 — 이것만 있으면 로그 줄이 조용해요
+Q_LAG_KO = {
+    "fs": "연결 {q} 없음 · 별도 {q} 있음",
+    "fsTtm": "연결 {q} 없음 · 별도 {q} 는 있지만 별도 TTM 을 만들 수 없음 (별도 사업보고서나 지난해 같은 분기 누적이 없음)",
+    "prev": "{q} 보고서는 있지만 지난해 같은 분기 보고서가 없음",
+    "ttm": "{q} 보고서는 있지만 TTM 을 만들 손익 줄이 없음",
+    "nofile": "{q} 보고서가 아직 없음",
+    "ask": "{q} 연결 없음 · 별도는 아직 묻지 않음 ({why})",
+    "fy0": "{y} 사업보고서가 없어 {y0} 사업보고서 기준",
+    "fy": "12월 결산이 아님 (분기 번호가 달력과 달라요 · 예상된 차이)",
+    "other": "까닭을 모름",
+}
+Q_ASK_KO = {"window": "마감 뒤 매일 다시 묻기 창 안 · 창이 끝나면 물어요", "cap": f"실행당 한도 {KR_Q_OTHER_PER_RUN}회 · 다음 실행에",
+            "nocall": "DART 를 부르지 않는 실행", "fail": "답을 받지 못함 · 다음 실행에", "unasked": "아직 물을 날이 아님",
+            "early": "마감 전"}
+
+
+def q_lag_line(lags, market, switched=None):
+    """(2026-12-30) enrich_with_dart 끝의 로그 한 줄 (늘): 최신 분기가 시장 분기(market · 분기 판단)보다 앞선 회사 모두 — 코드 · 이름 · 쓴 분기 ·
+    까닭. lags: {코드: (이름, 쓴 분기 · 없으면 None, 까닭 코드, 까닭 글)} · switched: 다른 재무제표로 만든 회사 수 (켜졌을 때 · 이 줄에는 세지
+    않아요). 예상된 차이(12월 결산이 아님)만 있으면 조용히 (·), 하나라도 다른 까닭이 있으면 크게 (!!). → 줄 (순수 함수)"""
+    by = collections.Counter(v[2] for v in lags.values())
+    loud = any(k not in Q_LAG_EXPECTED for k in by)
+    order = ("fs", "fsTtm", "prev", "ttm", "nofile", "ask", "fy0", "other", "fy")
+    counts = " · ".join(f"{k} {by[k]:,}" for k in order if by.get(k))
+    names = "; ".join(f"{t} {v[0]} {v[1] or '연간만'} ({v[3]})" for t, v in sorted(lags.items(), key=lambda kv: (order.index(kv[1][2])
+                                                                                                                   if kv[1][2] in order else 99, kv[0])))
+    bq_lag = sum(1 for v in lags.values() if v[2] in ("fs", "fsTtm", "prev", "ttm"))
+    return (f"{'  !! ' if loud else '· '}최신 분기가 시장 분기({market})보다 앞선 회사: {len(lags):,}곳"
+            + (f" ({counts} · 더 새 분기 보고서가 DART 에 있는 곳 {bq_lag:,} = corp.json bqLag)" if lags else "")
+            + (f" · 다른 재무제표로 만들어 시장 분기에 맞춘 곳 {switched:,}" if switched else "")
+            + (f" — {names}" if names else ""))
+
+
+def q_other_line(done, n):
+    """(2026-12-30 · KR_Q_OTHER_KIND) 분기를 별도로 만든 회사 로그 한 줄: done = [(코드, 이름, 분기)] · n = 다른 재무제표 묻기 집계 (Counter). (순수 함수)"""
+    names = ", ".join(f"{t} {nk} {q}" for t, nk, q in sorted(done))
+    return (f"· 분기 연결→별도 전환: {len(done):,}곳" + (f" ({names})" if names else "")
+            + f" — 다른 재무제표 물음 {n.get('ask', 0):,}회 (있음 {n.get('found', 0):,} · 없음 {n.get('still', 0):,} · 실패 {n.get('fail', 0):,})"
+            + (f" · 한도에 걸린 곳 {n['cap']:,}" if n.get("cap") else "")
+            + " · PER · EPS · PBR · 재무 경고는 별도, ROE · 3년 숫자는 연결 사업보고서")
 
 
 def dart_late_plan(entries, today, rank, want, closed=None, end=None, cap=None, asked=()):
@@ -6096,6 +6237,9 @@ class DartClient:
         self.late_rank = None        # {기업코드: 시가총액 순위} (dart_late_start · 계획이 없으면 None)
         self.q_pick = None           # 분기 판단 기록 → corp.json qPick (관문 줄)
         self.late_dry = False        # 시험 실행 (DRY_RUN) — '현재' 분기의 더한 호출 수를 쓰지 않아요
+        self.q_other_left = KR_Q_OTHER_PER_RUN    # (2026-12-30) 다른 재무제표 묻기 (dart_q_other) — 이 실행에 남은 호출 수
+        self.q_other_n = collections.Counter()    # ask 부름 · found 있음 · still 없음 · fail 답 없음 · cap 한도에 걸림
+        self.q_other_ev = {}                      # 이 실행에서 물은 키 → [끝났는지, (값, 상태)] (같은 회사의 우선주가 다시 묻지 않게)
         # 2026-11-24 (#180 리뷰 3차 S1): 한국 날짜 하루의 DART 호출 수 — 보관본 meta.dartDay {"d": KST 날짜, "n": 그날 이 보관본의 실행들이 부른 수}.
         # save() 가 지난 저장 뒤 부른 수를 그때의 한국 날짜에 더해요. 늘어난 창만 이 수를 봐요 (DART_LATE_DAY_STOP) — 예전 규칙의 조회는 막지 않아요
         self.day_counted = 0         # 이 실행에서 dartDay 에 이미 더한 호출 수
@@ -7507,7 +7651,7 @@ def imp_equity(b, fin):
         e = _fin(bal[_BAL_EQ])
         if e is not None:
             return round(e / 1e8, 1), "qbal"
-    eq = (fin or {}).get("eq")
+    eq = fin_q_base(fin).get("eq")    # (2026-12-30) 분기를 별도로 만든 회사(fsQ)는 별도 사업보고서 · 아니면 fin 그대로
     if eq is not None:
         return eq, "fy"
     return None, None
@@ -8011,7 +8155,7 @@ def compute_ttm(fin, ytd, ytd_prev):
     return {"ttm": ttm, "bs": bs, "bsP": bsp, "chk": chk}
 
 
-def dart_financials(client, corp_code, year):
+def dart_financials(client, corp_code, year, kinds=("CFS", "OFS")):
     """연결(없으면 별도) 사업보고서에서 주요 지표 + 3개년 원값.
     v19.1e: 자본금(_cap)만 읽힌 연결 재무제표는 예전처럼 '못 찾음'으로 보고 별도로 넘어가요 (어느 재무제표를 쓰는지 바뀌지 않게).
     자본금 없이 저장된 예전 항목은 한 번 다시 받아요 (needs_capital · CAP_REDO_TAG).
@@ -8025,7 +8169,7 @@ def dart_financials(client, corp_code, year):
     ev = (corp_code, year) in (getattr(client, "nio_hand_ev", None) or ())
     wide = (corp_code, year) in (getattr(client, "nio_wide_ev", None) or ())
     bal = (corp_code, year) in (getattr(client, "bs_redo_ev", None) or ())
-    for fs in ("CFS", "OFS"):
+    for fs in kinds:                       # (2026-12-30) kinds: KR_Q_OTHER_KIND 가 별도 사업보고서만 ("OFS",) 받을 때 · 보통은 연결 → 별도
         d = client.report("fnlttSinglAcntAll.json", corp_code, year, "11011", fs, parse_dart_list, {"fs_div": fs},
                           redo=[(CAP_REDO_TAG, needs_capital), (OWN_REDO_TAG, needs_owners if fs == "CFS" else _never),
                                 (NIO_REDO_TAG, needs_nio_ev if fs == "CFS" else _never)]     # (2026-12-15) 지배주주 순이익 검사의 증거
@@ -8106,6 +8250,98 @@ def dart_quarter(client, corp_code, year, reprt, fs=None, unit_redo=False):
         if d:
             return d
     return None
+
+
+def dart_q_other_ttm(client, corp, fin, year, qy, reprt, s=None, pref_shares=None, unit_log=None):
+    """(2026-12-30 · KR_Q_OTHER_KIND 일 때만) 사업보고서가 연결(fin.fs CFS)인 회사의 qy 분기 reprt 연결 보고서가 없을 때: 그 분기 마감(휴장일로 민 날)이
+    지났으면 같은 보고서의 별도를 물어(dart_q_other · 실행당 한도) 있으면 TTM 을 모두 별도로 만들어요 — 별도 year 사업보고서 + qy 누적 − 별도 year
+    같은 분기 누적 (compute_ttm · 공시 단위 고침도 별도 사업보고서로 · 한 종류만 섞어요). → ((t2, 별도 사업보고서 _fin, 분기 값), "ok") 또는
+    (None, 상태: kind 연결 회사가 아님 · early 마감 전 · dart_q_other 의 상태 · fsTtm 별도 분기는 있지만 별도 TTM 을 만들 수 없음)."""
+    if fin.get("fs") != "CFS":
+        return None, "kind"
+    if client.today <= report_deadline_rolled(qy, reprt, getattr(client, "kr_closed", None), getattr(client, "hol_end", None)):
+        return None, "early"
+    got, st = dart_q_other(client, corp, qy, reprt, "OFS", call=True)
+    if not got:
+        return None, st
+    ytd = dart_quarter(client, corp, qy, reprt, fs="OFS")      # 쓰는 항목이라 report() 를 거쳐요 (90일 재확인 · 정정 다시 읽기 · 예전 규칙)
+    if not ytd:
+        return None, "still"
+    fo = dart_financials(client, corp, year, kinds=("OFS",))
+    fin_o = fo.get("_fin") if fo else None
+    if not isinstance(fin_o, dict):
+        return None, "fsTtm"
+    prev = dart_quarter(client, corp, year, reprt, fs="OFS")
+    ytd = unit_fix_quarter(client, corp, fin_o, qy, reprt, ytd, prev, s, pref_shares, unit_log)
+    t2 = compute_ttm(fin_o, ytd, prev)
+    if not t2:
+        return None, "fsTtm"
+    return (t2, fin_o, ytd), "ok"
+
+
+def q_other_apply(fin, got, label):
+    """(2026-12-30 · KR_Q_OTHER_KIND) dart_q_other_ttm 의 결과로 fin 의 최신 분기를 별도로: ttm · bs2 · bq · bsP · qChk 는 별도 TTM 에서, fsQ "OFS"
+    (corp.json — PER · EPS · PBR · 재무 경고가 별도 · ROE · 3년은 연결 사업보고서), fyQ = 비었을 때 채울 별도 사업보고서 값 (fin_q_base), 공시 단위를
+    고쳤으면 unitFix. fin 을 바꿔요."""
+    t2, fin_o, ytd_o = got
+    fin["ttm"], fin["bs2"], fin["bq"] = t2["ttm"], t2["bs"], label
+    fin["bsP"], fin["qChk"] = t2["bsP"], t2["chk"]
+    fin["fsQ"] = "OFS"
+    fin["fyQ"] = {k: copy.deepcopy(fin_o[k]) for k in KR_Q_BASE_KEYS if k in fin_o}
+    if (ytd_o or {}).get("unitFix"):
+        fin["unitFix"] = [{"rep": label, **ytd_o["unitFix"]}]
+    return fin
+
+
+def q_lag_key(label):
+    """"2026.3Q" → (2026, 3) — 분기 표시끼리 견줘요 ("2025.4Q" = 사업보고서). 읽을 수 없으면 (0, 0). (순수 함수)"""
+    try:
+        y, q = str(label).split(".")
+        return int(y), int(q.rstrip("Q"))
+    except (ValueError, AttributeError):
+        return 0, 0
+
+
+def q_market(year, qy, q_cur, today):
+    """(2026-12-30) 시장 분기 → (해, 보고서 코드, 표시). 분기 판단의 '현재' 분기가 있으면 그것 · 없으면 사업보고서 마감(그 이듬해 3-31) 뒤에는
+    year 사업보고서 (year.4Q · 봄) · 그 전(1 ~ 3월)에는 year 3분기 (year−1 사업보고서 + year 3분기 누적이 모든 회사의 최근 4개 분기). (순수 함수)"""
+    if q_cur:
+        return qy, q_cur, f"{qy}.{REPRT_KO[q_cur]}"
+    if today > report_deadline(year, "11011"):
+        return year, "11011", f"{year}.4Q"
+    return year, "11014", f"{year}.3Q"
+
+
+def q_lag_note(fin, mq_y, mq_r, qy_c, year, yr, skipped, nondec, t, probe, annual_due=True):
+    """(2026-12-30) 최신 분기(fin.bq)가 시장 분기(mq_y · mq_r · q_market)보다 앞선 회사의 까닭 → (까닭 코드, 까닭 글, bqLag 또는 None).
+    skipped = 분기 반복에서 쓰지 못한 qy_c 분기 [(보고서, 까닭 none · prev · ttm, 다른 재무제표 상태 또는 None)] (최신 분기부터) · nondec =
+    kr_q_nondec · probe() → dart_q_other 의 (값, 상태) (스위치가 꺼져 있을 때 시장 분기의 별도를 볼 때만 불러요) · annual_due = year 사업보고서
+    마감이 지났는지. (probe 말고는 순수)"""
+    if t in nondec:
+        return "fy", Q_LAG_KO["fy"], None
+    if yr != year and annual_due:
+        return "fy0", Q_LAG_KO["fy0"].format(y=year, y0=yr), None
+    if mq_r == "11011" or qy_c != mq_y:
+        return "other", Q_LAG_KO["other"], None
+    qk = REPRT_KO[mq_r]
+    ql = f"{mq_y}.{qk}"
+    first = skipped[0] if skipped and skipped[0][0] == mq_r else None
+    if first is None:
+        return "other", Q_LAG_KO["other"], None
+    why, ost = first[1], first[2]
+    if why in ("prev", "ttm"):
+        return why, Q_LAG_KO[why].format(q=qk), ql
+    if fin.get("fs") != "CFS":
+        return "nofile", Q_LAG_KO["nofile"].format(q=qk), None
+    if ost is None:
+        _, ost = probe()
+    if ost == "found":
+        return "fs", Q_LAG_KO["fs"].format(q=qk), ql
+    if ost == "fsTtm":
+        return "fsTtm", Q_LAG_KO["fsTtm"].format(q=qk), ql
+    if ost == "still":
+        return "nofile", Q_LAG_KO["nofile"].format(q=qk) + " (연결 · 별도 모두)", None
+    return "ask", Q_LAG_KO["ask"].format(q=qk, why=Q_ASK_KO.get(ost, ost)), None
 
 
 def pick_current_quarter(shares):
@@ -8664,8 +8900,10 @@ def bs_totals_log(bs_by):
     return cnt
 
 
-def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
+def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=None):
     """사업보고서·배당·분기보고서(TTM)를 붙입니다. 기업마다 분기를 따로 확인해요 (3Q → 2Q → 1Q).
+    (2026-12-30) nondec: 12월 결산이 아닌 종목 코드 (kr_q_nondec(직전 발행본)) — 최신 분기가 시장 분기보다 앞서도 예상된 차이로 적고 다른 재무제표를
+    묻지 않아요 (None 이면 모두 12월 결산으로 봐요).
     v19.1g: pref_shares (kr_pref_shares) 로 상장 우선주 수를 알아요 — 배당 받은 종류가 더 많은 회사만 주식의 총수 현황을 받아요.
     (2026-12-16) nio_hand: 손으로 확인한 틀린 지배주주 순이익 목록의 줄 (None 이면 data/nio_known_wrong.csv 를 읽어요 · 읽지 못해도 멈추지 않아요) —
     그 회사 · 그 해의 사업보고서는 증거(nioEv) 없이 저장됐으면 한 번 다시 받아요 (dart_financials ev · NIO_HAND_REDO_TAG)."""
@@ -8784,7 +9022,7 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
             log(f"· 시험 실행(DRY_RUN): '현재' 분기 {qy}.{REPRT_KO[q_cur]} 의 더한 호출 {DART_LATE_INUSE_PER_RUN:,}회를 쓰지 않아요 — 늘어난 창은 "
                 f"실행당 {DART_LATE_PER_RUN:,}회만")
         client.late_left += extra
-        n_plan, n_rest = dart_late_set(client, dart_late_want(qy, order, (), top_codes, fs_of))
+        n_plan, n_rest = dart_late_set(client, dart_late_want(qy, order, (), top_codes, fs_of, other=KR_Q_OTHER_KIND))
         if n_plan or n_rest:
             log(f"{'  !! ' if n_rest else '· '}DART 마감 뒤 매일 다시 묻기 계획 (분기 판단 뒤): {n_plan:,}건 (남은 호출 {client.late_left:,}회"
                 + (f" · '현재' 분기 {qy}.{REPRT_KO[q_cur]} 이 창 안이라 {extra:,}회 더" if extra else "") + ")"
@@ -8798,6 +9036,11 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     done = [0]
     errors = collections.Counter()
     g3_cut = []                            # 쓸 만한 매출 없이 계산된 g3 를 비운 종목
+    nondec = frozenset(nondec or ())
+    annual_due = today > report_deadline(year, "11011")
+    mq_y, mq_r, market_q = q_market(year, qy, q_cur, today)       # (2026-12-30) 시장 분기 — 이보다 앞선 회사는 이름을 남겨요 (q_lag_line)
+    q_lags = {}                            # (2026-12-30) {코드: (이름, 쓴 분기, 까닭 코드, 까닭 글)}
+    q_switched = []                        # (2026-12-30 · KR_Q_OTHER_KIND) 분기를 별도로 만든 회사 [(코드, 이름, 분기)]
     unit_log = {"fixed": [], "left": [], "redo": 0}   # (2026-11-13) 공시 단위 고침 (unit_fix_quarter) — 실행 로그용
 
     def one(s):
@@ -8852,9 +9095,20 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
             if fin:
                 qy_c = yr + 1
                 order_c = order if qy_c == qy else [r for r in Q_NEWEST_FIRST if report_period_end(qy_c, r) < today]
+                skipped = []                    # (2026-12-30) 쓰지 못한 분기 [(보고서, 까닭, 다른 재무제표 상태)] — 이름 붙은 로그 줄 (q_lag_note)
                 for r in order_c:
                     ytd = dart_quarter(client, corp, qy_c, r, fs=fin.get("fs"))
                     if not ytd:
+                        ost = None
+                        if KR_Q_OTHER_KIND and qy_c == mq_y and mq_r != "11011" and s["t"] not in nondec:
+                            # (2026-12-30 · 꺼짐) 연결 분기가 없으면 같은 보고서의 별도로 TTM 을 모두 별도로 만들어요 (dart_q_other_ttm · 위 설명)
+                            got, ost = dart_q_other_ttm(client, corp, fin, yr, qy_c, r, s, pref_shares, unit_log)
+                            if got:
+                                q_other_apply(fin, got, f"{qy_c}.{REPRT_KO[r]}")
+                                with client.lock:
+                                    q_switched.append((s["t"], s.get("nk") or "", fin["bq"]))
+                                break
+                        skipped.append((r, "none", ost))
                         continue
                     prev = dart_quarter(client, corp, yr, r, fs=fin.get("fs"))
                     # (2026-11-13) 공시 단위 고침: 올해 분기 보고서가 단위를 잘못 적었고 표마다 증명이 되면 나눠서 써요 (unit_fix_quarter ·
@@ -8868,9 +9122,22 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
                         fin["bsP"] = t2["bsP"]          # (2026-11-13) 지난해 같은 분기 재무상태표 — 공시 단위 확인만 (unit_check)
                         fin["qChk"] = t2["chk"]         # (2026-11-13) 두 분기 보고서의 손익 쪽 기준값 — 공시 단위 확인만
                         break
+                    skipped.append((r, "ttm" if prev else "prev", None))
                 if not fin.get("bq") and yr == year and not order:
                     # 봄(사업보고서 제출 뒤 ~ 1분기 보고서 70% 전)과 연초에는 사업보고서 자체가 '최근 4개 분기'예요
                     fin["bq"] = f"{yr}.4Q"
+                if q_lag_key(fin.get("bq") or f"{yr}.4Q") < q_lag_key(market_q):
+                    # (2026-12-30) 시장 분기보다 앞선 회사: 까닭을 남기고 (로그 한 줄 · q_lag_line), DART 에 더 새 분기가 있으면 bqLag
+                    def probe(corp=corp):
+                        over = today > report_deadline_rolled(mq_y, mq_r, getattr(client, "kr_closed", None), getattr(client, "hol_end", None)) \
+                            + dt.timedelta(days=DART_LATE_DAYS)      # 꺼져 있으면 창이 끝난 뒤에만 (늘어난 창의 계획이 main 과 같게)
+                        d_, st_ = dart_q_other(client, corp, mq_y, mq_r, "OFS", call=over)
+                        return d_, ("window" if not over and st_ == "unasked" else st_)
+                    why, txt, lag = q_lag_note(fin, mq_y, mq_r, qy_c, year, yr, skipped, nondec, s["t"], probe, annual_due)
+                    if lag:
+                        fin["bqLag"] = lag
+                    with client.lock:
+                        q_lags[s["t"]] = (s.get("nk") or "", fin.get("bq"), why, txt)
                 fin_map[s["t"]] = fin
             s.update(f)
         with client.lock:
@@ -8890,7 +9157,7 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     client.save()
     log(f"· DART: {client.summary()}")
     if late_on:                           # 2026-11-24 (#180): 마감 뒤 매일 다시 묻기 — 다시 물음 · 새로 냄 · 아직 없음 · 남김
-        dart_late_end(client, dart_late_want(qy, order, newer, top_codes, fs_of))
+        dart_late_end(client, dart_late_want(qy, order, newer, top_codes, fs_of, other=KR_Q_OTHER_KIND))
     if corr_on:                           # (2026-12-24) 정정 공시 다시 읽기 — 새 보고서로 읽음 · 아직 예전 보고서 · 실패 · 한도 · 남은 대상
         dart_corr_end(client)
     income_log(inc_by)
@@ -8964,6 +9231,12 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     ttm_n = sum(1 for v in fin_map.values() if v.get("ttm"))
     log(f"· TTM 합성 성공: {ttm_n:,} / {len(fin_map):,} 기업 ("
         + " · ".join(f"{k} {v:,}" for k, v in sorted(bq.items(), reverse=True)) + ")")
+    if KR_Q_OTHER_KIND:
+        log(q_other_line(q_switched, client.q_other_n if isinstance(getattr(client, "q_other_n", None), dict) else {}))
+    # (2026-12-30) 늘 한 줄: 최신 분기가 시장 분기보다 앞선 회사 모두 (말없이 앞 분기에 머무는 회사가 없게 · CLAUDE.md 'No silent failure')
+    log(q_lag_line(q_lags, market_q, len(q_switched)) + (f" · 다른 재무제표 물음 {client.q_other_n['ask']:,}회 (있음 {client.q_other_n['found']:,}"
+        f" · 없음 {client.q_other_n['still']:,} · 실패 {client.q_other_n['fail']:,} · 한도 {client.q_other_n['cap']:,})"
+        if isinstance(getattr(client, "q_other_n", None), dict) and (client.q_other_n.get("ask") or client.q_other_n.get("cap")) else ""))
     return kr_stocks, fin_map
 
 
@@ -10546,8 +10819,9 @@ def icr_inputs(fin):
     (이자비용 줄이 0 이어도 현금흐름표에 낸 이자가 있으면 그걸로). 둘 다 0 이면 이자 0 (그 줄의 출처 · is 먼저) — build_corp 는 돌렸지만
     경고하지 않고 flSrc.int0 = true 를 남겨요 (영업손실이어도: 낼 이자가 없어요)."""
     _t = fin.get("ttm") or {}
+    _a = fin_q_base(fin)              # (2026-12-30) 분기를 별도로 만든 회사(fsQ)는 별도 사업보고서끼리 · 아니면 fin 그대로
     sets = (("ttm", _t.get("op"), _t.get("ie"), _t.get("iec")),
-            ("fy", (fin.get("op") or [None])[0], fin.get("ie"), fin.get("iec")))
+            ("fy", (_a.get("op") or [None])[0], _a.get("ie"), _a.get("iec")))
     neg = has_int = any_op = False
     for per, op, ie, iec in sets:
         op, ie, iec = _fin(op), _fin(ie), _fin(iec)
@@ -10649,25 +10923,30 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
         # TTM·최신 분기 재무상태 우선 (없으면 연간)
         _t = fin.get("ttm") or {}
         _b = fin.get("bs2") or {}
+        _a = fin_q_base(fin)               # (2026-12-30) 비었을 때 채울 사업보고서 — 분기를 별도로 만든 회사(fsQ)는 별도 사업보고서 · 아니면 fin 그대로
         eff = {
-            "rev0": _t.get("rev") if _t.get("rev") is not None else rev[0],
-            "op0": _t.get("op") if _t.get("op") is not None else (fin.get("op") or [None])[0],
-            "ni0": _t.get("ni") if _t.get("ni") is not None else ni[0],
-            "ocf": _t.get("ocf") if _t.get("ocf") is not None else fin.get("ocf"),
-            "dep": _t.get("dep") if _t.get("dep") is not None else fin.get("dep"),
-            "ie": _t.get("ie") if _t.get("ie") is not None else fin.get("ie"),
-            "iec": _t.get("iec") if _t.get("iec") is not None else fin.get("iec"),
-            "eq": _b.get("eq") if _b.get("eq") is not None else fin.get("eq"),
-            "cs": _b.get("cs") if _b.get("cs") is not None else fin.get("cs"),
-            "ca": _b.get("ca") if _b.get("ca") is not None else fin.get("ca"),
-            "cl": _b.get("cl") if _b.get("cl") is not None else fin.get("cl"),
-            "bor": _b.get("bor") if _b.get("bor") is not None else fin.get("bor"),
-            "cash": _b.get("cash") if _b.get("cash") is not None else fin.get("cash"),
+            "rev0": _t.get("rev") if _t.get("rev") is not None else (_a.get("rev") or [None])[0],
+            "op0": _t.get("op") if _t.get("op") is not None else (_a.get("op") or [None])[0],
+            "ni0": _t.get("ni") if _t.get("ni") is not None else (_a.get("ni") or [None])[0],
+            "ocf": _t.get("ocf") if _t.get("ocf") is not None else _a.get("ocf"),
+            "dep": _t.get("dep") if _t.get("dep") is not None else _a.get("dep"),
+            "ie": _t.get("ie") if _t.get("ie") is not None else _a.get("ie"),
+            "iec": _t.get("iec") if _t.get("iec") is not None else _a.get("iec"),
+            "eq": _b.get("eq") if _b.get("eq") is not None else _a.get("eq"),
+            "cs": _b.get("cs") if _b.get("cs") is not None else _a.get("cs"),
+            "ca": _b.get("ca") if _b.get("ca") is not None else _a.get("ca"),
+            "cl": _b.get("cl") if _b.get("cl") is not None else _a.get("cl"),
+            "bor": _b.get("bor") if _b.get("bor") is not None else _a.get("bor"),
+            "cash": _b.get("cash") if _b.get("cash") is not None else _a.get("cash"),
         }
         if s.get("pxd") is not None:
             row["pxd"] = s["pxd"]                          # 2026-11-19 (Jack): 마지막 확인 종가의 날짜 (예전 뱁새 기업분석이 그 날짜와 Jack 의 줄을 보여요)
         if fin.get("bq"):
             row["bq"] = fin["bq"]
+        if fin.get("bqLag"):
+            row["bqLag"] = fin["bqLag"]                    # (2026-12-30) DART 에 더 새 분기 보고서가 있는데 쓰지 못했어요 (그 분기 · q_lag_note)
+        if fin.get("fsQ"):
+            row["fsQ"] = fin["fsQ"]                        # (2026-12-30 · KR_Q_OTHER_KIND) 최신 분기 숫자의 재무제표 (OFS 별도 · 사업보고서는 연결)
         if fin.get("unitFix") and not s.get("unitChk"):
             row["unitFix"] = fin["unitFix"]                # (2026-11-13) 단위를 잘못 적어 나눠 쓴 분기 보고서 [{rep, bs · is · cf: k}]
         if fin.get("nio3"):
@@ -10761,7 +11040,7 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             # v19.1f (리뷰 2026-11-08): EBITDA·매출은 연결 100% 라 EV 에 비지배지분(자본총계 − 지배주주 자본)도 더해요. 같은 시점의
             # 두 값이 다 있을 때만 (최신 분기 → 연간). 별도 재무제표는 비지배지분이 없어요. 연결인데 지배주주 자본이 없으면 0 으로 두고 로그
             nci = 0.0
-            if fin.get("fs") != "OFS":
+            if fin.get("fs") != "OFS" and fin.get("fsQ") != "OFS":    # (2026-12-30) 분기를 별도로 만든 회사도 비지배지분이 없어요
                 pair = next(((_fin(src.get("eq")), _fin(src.get("eqo"))) for src in (_b, fin)
                              if _fin(src.get("eq")) is not None and _fin(src.get("eqo")) is not None), None)
                 bs_nci = next((_fin(src.get("nciBs")) for src in (_b, fin) if "nciBs" in src), "unknown")
@@ -10806,7 +11085,7 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             # (2026-11-13) 공시 단위 확인에 걸린 회사 (unit_guard): 재무제표로 만든 금액·배수·영수증·재무 경고를 모두 비워요. 배당(별도 배당 표)은 남겨요
             row.update(rev=[None, None, None], op=[None, None, None], ni=[None, None, None], eq=None, dcfReady=False,
                        vz=None, qz=None, **{k: None for k in UNIT_BLANK})
-            for k in UNIT_BLANK_CORP:
+            for k in UNIT_BLANK_CORP + ("bqLag", "fsQ"):   # (2026-12-30) bq 를 비우니 그 분기의 표시도 (관문의 UNIT_BLANK_CORP 는 그대로)
                 row.pop(k, None)
             row["flRan"] = []                        # 돌린 검사 없음 (앱은 '경고 신호는 없어요'라고 말하지 않아요)
             row["unitChk"] = list(s["unitChk"])
@@ -10816,7 +11095,7 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             row.update(rev=[None, None, None], op=[None, None, None], ni=[None, None, None], eq=None, dcfReady=False,
                        **{k: None for k in FOREIGN_BLANK})                                  # blank_* 가 이미 비웠어도 한 번 더
             for k in ("evE", "evR", "pcf", "bq", "cash3", "eps3r", "epsNi3", "epsB", "nio3", "epsIn", "bpsIn",
-                      "roeIn", "epsFy", "epsRep"):                                          # v19.1f: 지배주주 순이익·영수증도
+                      "roeIn", "epsFy", "epsRep", "bqLag", "fsQ"):                          # v19.1f: 지배주주 순이익·영수증도 · (2026-12-30) bq 의 표시
                 row.pop(k, None)
             if stmt_cur_of(fin):
                 row["stmtCur"] = stmt_cur_of(fin)
@@ -12413,6 +12692,10 @@ def eps_source(fin):
     신종자본증권이 있으면 빼지 않고 기준을 t (how hybrid) 로 둬요 — 앱의 '고치는 중' 줄이 남아요. (순수 함수)"""
     if fin.get("nioNa"):
         return None       # (2026-12-16 · Jack E1) 지배주주 순이익 검사가 올해를 비웠고 소수주주 몫이 작다고 할 수 없어요: EPS · PER · ROE 빈 칸
+    if fin.get("fsQ") == "OFS":
+        # (2026-12-30 · KR_Q_OTHER_KIND) 분기를 별도로 만든 회사: TTM 은 별도 순이익 (s) · 없으면 사업보고서(연결) 규칙 그대로 (섞지 않아요)
+        q = eps_source({"fs": "OFS", "ttm": fin.get("ttm")})
+        return q if q is not None else eps_source(annual_only(fin))
     _t = fin.get("ttm") or {}
     ofs = fin.get("fs") == "OFS"
     picks = []
@@ -12478,6 +12761,10 @@ def bps_source(fin):
     p: "ttm" = 최신 분기(bq) 재무상태표(bs2)의 자본 · "fy" = 사업보고서의 자본 (리뷰 2026-11-08: 앱의 'PBR 은 그 분기 자본 기준' 줄이
     사업보고서 자본일 때 틀리지 않게). v19.1f (리뷰): o · s 는 그 재무상태표의 주주 몫 신종자본증권을 빼요 (보통주 자본) · 어디 몫인지
     모르면 빼지 않고 t (how hybrid). (순수 함수)"""
+    if fin.get("fsQ") == "OFS":
+        # (2026-12-30 · KR_Q_OTHER_KIND) 분기를 별도로 만든 회사: 그 분기 별도 재무상태표의 자본 (s) · 없으면 사업보고서(연결) 규칙 그대로
+        q = bps_source({"fs": "OFS", "bs2": fin.get("bs2")})
+        return q if q is not None else bps_source(annual_only(fin))
     _b = fin.get("bs2") or {}
     ofs = fin.get("fs") == "OFS"
     for src, p in ((_b, "ttm"), (fin, "fy")):
@@ -12496,8 +12783,8 @@ def bps_source(fin):
 
 
 def annual_only(fin):
-    """사업보고서 값만 남긴 재무 dict (TTM ttm · 최신 분기 재무상태표 bs2 를 뺌). (순수 함수)"""
-    return {k: v for k, v in (fin or {}).items() if k not in ("ttm", "bs2")}
+    """사업보고서 값만 남긴 재무 dict (TTM ttm · 최신 분기 재무상태표 bs2 를 뺌 · 2026-12-30: 그 분기의 재무제표 종류 fsQ · fyQ 도). (순수 함수)"""
+    return {k: v for k, v in (fin or {}).items() if k not in ("ttm", "bs2", "fsQ", "fyQ")}
 
 
 def hybrid_net_series(fin, b):
@@ -12977,7 +13264,8 @@ def fill_multiples(kr_stocks, fin_map, pref_shares=None):
                 extra[s["t"]]["epsFy"] = round(fy[0] * 1e8 / sh, 0)
             if _fin(fin.get("epsRep")) is not None:
                 extra[s["t"]]["epsRep"] = fin["epsRep"]
-            net = hybrid_net_series(fin, b)
+            # (2026-12-30) 분기를 별도로 만든 회사(fsQ)의 3년 순이익은 사업보고서 기준 (EPS 의 s 가 아니라 사업보고서 EPS 의 기준)
+            net = hybrid_net_series(fin, ((fy[1] if fy else None) if fin.get("fsQ") else b))
             if net is not None:             # v19.1f (리뷰 3): 역DCF · 주가 분해가 EPS 와 같은 순이익을 쓰게 (src/repair.js epsBase)
                 extra[s["t"]]["nio3"], extra[s["t"]]["nio3Hyb"] = net, fin["hyb"]["dist3"]
                 hyb_net.append(nm)
@@ -13180,7 +13468,7 @@ def unit_check(fin, sh=None, cap=None):
     fin = fin or {}
     srcs = {"fy": fin, "q": fin.get("bs2") or {}, "qp": fin.get("bsP") or {}}
     bal = {k: bal_off(v.get("bal")) for k, v in srcs.items() if v}
-    scale = {k: stmt_scale(srcs[k], fin) for k in ("q", "qp") if srcs[k]}
+    scale = {k: stmt_scale(srcs[k], fin_q_base(fin)) for k in ("q", "qp") if srcs[k]}   # (2026-12-30) fsQ 면 같은 종류의 사업보고서와
     chk = fin.get("qChk") or {}
     q, qp = chk.get("q") or {}, chk.get("qp") or {}
     flows = {}
@@ -13194,7 +13482,7 @@ def unit_check(fin, sh=None, cap=None):
         if es is not None:
             eps["fy"] = _ratio(es[0] * 1e8 / sh, rep_fy, UNIT_EPS_MIN)
         for k, x in (("q", q), ("qp", qp)):
-            prof = x.get("nio") if fin.get("fs") != "OFS" and _fin(x.get("nio")) is not None else x.get("ni")
+            prof = x.get("nio") if (fin.get("fsQ") or fin.get("fs")) != "OFS" and _fin(x.get("nio")) is not None else x.get("ni")
             if x and _fin(prof) is not None:
                 eps[k] = _ratio(prof * 1e8 / sh, x.get("epsYtd"), UNIT_EPS_MIN)
     why = []
@@ -28411,7 +28699,8 @@ def main():
                 f"{'옮김' if 'corpMap' in carry[1] else '없음'}) — 업종 코드는 보관 기간이 남은 것만 다시 받지 않아요")
         if keep_v2:
             client.remove_after_save.append(keep_v2)
-        kr, fin_map = ph.run("DART", enrich_with_dart, kr, client, kmeta.get("_prefShares") or {})
+        kr, fin_map = ph.run("DART", enrich_with_dart, kr, client, kmeta.get("_prefShares") or {},
+                             nondec=kr_q_nondec(prev))     # (2026-12-30) 12월 결산이 아닌 회사 (직전 발행본)
         ksic = ph.run("업종 코드", fetch_ksic, kr, client)
     else:
         log("  !! DART_API_KEY 없음 → 재무지표·공시를 못 받아요 (검증에서 실패 처리돼요)")
