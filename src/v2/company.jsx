@@ -26,7 +26,7 @@ import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, roePbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
-  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf, fineGroupOf } from "./company.js";
+  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf, fineGroupOf, usDebtNegEqRowsBlank } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
 import { limitPct } from "./pfview.jsx";
@@ -44,7 +44,7 @@ import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotab
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
 import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
   DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote, prefFitText, smallFitText, fcurNoteText,
-  UsDebtFitNote, usDebtFitText, valueFewWhy } from "./fixnote.jsx";
+  UsDebtFitNote, usDebtFitText, usDebtNegEqText, valueFewWhy } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -636,7 +636,16 @@ function Fit({ load, s, store, wide }) {
   const ind = useMemo(() => cardRanks(s, load.data.stocks, "ind"), [load, s]);
   const small = useMemo(() => smallGroupOf(load.data.stocks, s), [load, s]);   // a group the daily run dropped for size (data.json indSmall)
   const fine = useMemo(() => fineGroupOf(load.data.stocks, s), [load, s]);    // a US fine group under 5 companies (data.json indFine)
-  const page = useMemo(() => pageSaidRows(load, s), [load, s]);   // the rows 요약's tiles already explain (the card's dash line)
+  // #289 review round 3 (S1; Jack's 12-30 answer 1, line 10b: "so DVA never shows a bare –"): a US company whose 차입금 비율 is blank
+  // because its equity is below zero gets line 10b once on the card too, when the card shows its 재무 안정 row ("–"); the general dash
+  // line then counts that row as explained, as on the sheet. Only that reason: the question-4 line (Yahoo sent none) stays on the sheet.
+  const debtNegCard = useMemo(() => (usDebtNegEqRowsBlank(s, mk.rows.filter((r) => mine.ids.includes(r.id)), load.data.stocks) ? usDebtNegEqText(s) : null),
+    [load, s, mk, mine]);
+  const page = useMemo(() => {                                  // the rows 요약's tiles (and line 10b on the card) already explain: the card's dash line
+    const ids = pageSaidRows(load, s);
+    if (debtNegCard) ids.add("stable");
+    return ids;
+  }, [load, s, debtNegCard]);
   if (!F.title || !mk.rows.length) return null;
   const byId = (res) => new Map(res.rows.map((r) => [r.id, r]));
   const m = byId(mk);
@@ -669,6 +678,7 @@ function Fit({ load, s, store, wide }) {
       {!pref && unitRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <UnitChkNote s={s} co={co} />}
       {/* 2026-11-14 evening (Jack): a 낮은 변동성 · 추세 row blank because of an old bad day (the 52주 range shows): the short line, once */}
       {!pref && pxBadRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
+      {debtNegCard && <Note data-ui-v2="co-fit-debt-negeq">{debtNegCard}</Note>}
       {F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id)), page) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}
       {(note || where(mk, "market")) && <Note>{[note, where(mk, "market")].filter(Boolean).map((x, i) => <span key={i}>{i ? " " : ""}{x}</span>)}</Note>}
       {F.all && F.sheet && (

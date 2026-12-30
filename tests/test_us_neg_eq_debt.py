@@ -14,7 +14,8 @@ His general rule: "If a line isn't true for a case, don't show it there: send ba
   (company.js usDebtNegEqOf): 포트폴리오 만들기's 후보 receipt, in the 차입금 비율 row's place, and the 8-card sheet, under its rows when its
   재무 안정 row reads "–" (that row then does not count for the sheet's general dash line). Never for a financial company (해당 없음), a
   Korean company, an ETF or fund, a figure that is there, or HPQ's shape; never with the question-4 line 「차입금 비율 자료를 받지 못해 비워
-  두었어요.」 (that one is never for equity below zero). Not on the company page's tabs or the 요약 card.
+  두었어요.」 (that one is never for equity below zero). On 요약's 내 기준 card too, when a deck puts 재무 안정 on it (review round 3, S1);
+  not on the company page's tabs.
 - The old app (예전 뱁새, baepsae.html) shows the 12-16 line 「주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.」 under the tiles of
   an opened US company in 종목 고르기 when its equity is below zero by the same rule and its ROE and PBR are both blank (data.js
   mergeStocks negEq, fixnote.jsx NegEqLine): once, Korean screen only, not in 간단 mode, never for a Korean company, a fund, HPQ's shape,
@@ -311,12 +312,17 @@ def test_the_sheet_says_it_when_its_stable_row_is_blank_for_that_reason():
     assert got["out"] is None and got["noStocks"] is None
 
 
-def test_the_sheet_wires_it_through_its_one_debt_note_and_the_card_does_not():
+def test_the_sheet_and_the_card_wire_it_once_each():
     fit = read("src/v2/company.jsx").split("function Fit(", 1)[1].split("\n}\n", 1)[0]
     card, sheet = fit.split("<BottomSheet", 1)
     assert sheet.count("<UsDebtFitNote s={s} rows={cur.rows} stocks={load.data.stocks} />") == 1
     assert sheet.count("usDebtFitText(s, cur.rows, load.data.stocks) ? new Set([\"stable\"]) : null") == 1
-    assert "usDebtNegEq" not in card and "UsDebtFitNote" not in card and "debtNeg" not in card
+    # review round 3, S1 (Jack 12-30, answer 1: "so DVA never shows a bare –"): line 10b on the card too, for its 재무 안정 row only;
+    # the question-4 line (UsDebtFitNote's other reason) stays on the sheet only, as before
+    assert "UsDebtFitNote" not in card and card.count('data-ui-v2="co-fit-debt-negeq"') == 1
+    assert card.count("usDebtNegEqRowsBlank(s, mk.rows.filter((r) => mine.ids.includes(r.id)), load.data.stocks) ? usDebtNegEqText(s) : null") == 1
+    assert card.count('if (debtNegCard) ids.add("stable");') == 1
+    assert card.index('data-ui-v2="co-fit-debt-negeq"') < card.index('data-ui-v2="co-fit-dash"')
     fx = read("src/v2/fixnote.jsx")
     assert 'data-ui-v2={k === "negeq" ? "co-fit-debt-negeq" : "co-fit-debt-yno"}' in fx
     pick = read("src/v2/pick.jsx")
@@ -334,9 +340,36 @@ def test_the_company_page_tabs_and_a_korean_page_never_show_it():
         summaryBoth: count(T.summary, C2.co.tiles.roePbrNeg),
         kr: [K.usDebtNegEqOf(ks), FX.usDebtNegEqText(ks), count(RC(kr, '005930'), TEN), FX.usDebtFitText(ks, K.cardRanks(ks, kr.data.stocks, 'market').rows, kr.data.stocks)] };""")
     for k, v in got["tabs"].items():
-        assert v == [0, 0], (k, v)                                              # not on 요약 (its card included) or any tab
+        assert v == [0, 0], (k, v)                                              # no deck: the card shows 가치 · 배당, so no 10b anywhere
     assert got["summaryBoth"] == 1                                              # the 12-16 line stays once on the 가치 tile
     assert got["kr"] == [False, None, 0, None]
+
+
+@node
+def test_the_summary_card_says_it_when_its_stable_row_is_blank_for_that_reason():
+    # review round 3, S1 (Jack 12-30, answer 1): a deck that picks 재무 안정 puts that row on the 요약 card; for a company whose debt
+    # ratio is blank because its equity is below zero, line 10b shows once there, and the general dash line no longer counts that row
+    got = run("""
+      const st = (points) => ({ data: { decks: [{ settings: { points } }], notes: {}, assume: {} }, writable: false });
+      const sum = (L, t, store) => renderToStaticMarkup(h(UI.ModeContext.Provider, { value: { preview: false } },
+        h(CO.Company, { load: L, store, setStoreData() {}, pad: 0, code: t, ctab: null, disc: { status: 'none' }, nav: NAV })));
+      const one = (L, t, points) => { const html = sum(L, t, st(points)), f = html.indexOf('data-ui-v2="co-fit"');
+        return { ten: [ui(html, 'co-fit-debt-negeq'), count(html, TEN)], dash: ui(html, 'co-fit-dash'), q4: [ui(html, 'co-fit-debt-yno'), count(html, Q4)],
+          inCard: f >= 0 && html.indexOf('data-ui-v2="co-fit-debt-negeq"') > f, nan: /NaN/.test(html) }; };
+      const L = at(DU, NEGD);
+      out = { stable: one(L, DU, { stable: 1 }), both: one(L, DU, { stable: 1, profit: 1 }), other: one(L, DU, { value: 1, div: 1 }),
+        before: one(at(DU, BEFORE), DU, { stable: 1 }), hpq: one(at(DU, HPQ), DU, { stable: 1 }), fin: one(at(FINU, NEGD), FINU, { stable: 1 }),
+        yno: one(at(DU, (s) => { NEGD(s); s.qeq = 5e8; s.yNo = ['debt']; }, (d) => { d.usYNoDebt = { v: 1, zero: 0, unknown: 0 }; }), DU, { stable: 1 }) };""")
+    for k in ("stable", "both"):
+        g = got[k]
+        assert g["ten"] == [1, 1] and g["inCard"] and g["q4"] == [0, 0] and not g["nan"], (k, g)
+    assert got["stable"]["dash"] == 0, got["stable"]                            # its only "–" row is explained by 10b
+    o = got["other"]
+    assert o["ten"] == [0, 0] and not o["nan"], o                               # 재무 안정 not on the card: no 10b
+    for k in ("before", "hpq", "fin"):
+        assert got[k]["ten"] == [0, 0], (k, got[k])                             # the figure is there, left alone, or 해당 없음
+    y = got["yno"]
+    assert y["ten"] == [0, 0] and y["q4"][0] == 0, y                            # question 4's line stays on the sheet only
 
 
 @pytest.mark.parametrize("built", ["app.html", "app-preview.html"])
