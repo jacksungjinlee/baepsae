@@ -706,9 +706,11 @@ _TEXT_WITHOUT_CELLS_JS = """(cells) => {
     hid.push([e, e.style.display]);
     e.style.display = 'none';
   }
-  const text = document.body.innerText;
-  for (const [e, d] of hid) e.style.display = d;
-  return { text, hidden: hid.length };
+  try {
+    return { text: document.body.innerText, hidden: hid.length };
+  } finally {
+    for (const [e, d] of hid) e.style.display = d;
+  }
 }"""
 # 고지문 (Jack, 2026-11-08 · CLAUDE.md Footer): 한국어 화면과 영어 화면의 푸터 줄. 뱁새를 '교육용'이라고 부르지 않아요.
 FOOTER_KO = "뱁새의 정보는 투자 자문이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 본인에게 있습니다. · 소개"

@@ -39,6 +39,16 @@ def test_the_old_app_marks_both_insider_name_cells():
         src = open(os.path.join(ROOT, rel), encoding="utf-8").read()
         assert src.count('data-insider-name="1"') == 1, rel
         assert src.count('<span data-insider-name="1" ') == 1 and "{x.nm}{x.pos ? ` · ${x.pos}` : \"\"}</span>" in src, rel
+    # 리뷰 2차 N-1: 표시는 이 두 칸에만 있어요. 다른 곳(만든 사람 줄 등)에 붙으면 검사가 그 줄을 빼고 보게 되니, 늘어나면 실패해요.
+    marked = []
+    for base, _dirs, names in os.walk(os.path.join(ROOT, "src")):
+        for n in names:
+            path = os.path.join(base, n)
+            if "data-insider-name" in open(path, encoding="utf-8", errors="ignore").read():
+                marked.append(os.path.relpath(path, ROOT))
+    assert sorted(marked) == ["src/corp.jsx", "src/disc.jsx"], marked
+    assert open(os.path.join(ROOT, "baepsae.html"), encoding="utf-8").read().count("data-insider-name") == 2
+    assert "data-insider-name" not in open(os.path.join(ROOT, "app.html"), encoding="utf-8").read()
 
 
 ABOUT = "<footer>뱁새의 정보는 투자 자문이나 투자 권유가 아닙니다. · <a data-about-link href='./app.html#about'>소개</a></footer>"
@@ -96,8 +106,9 @@ def test_a_bare_name_credit_still_fails_when_a_filer_has_no_position(page):
 
 def test_both_cells_on_screen_pass_in_any_order(page):
     # 리뷰 S1: '이성진' 과 '이성진 · 전무' 두 칸이 함께 보여도 (긴 칸이 먼저 와도) 통과해요
-    html = CELL.format(t="이성진 · 전무") + CELL.format(t="이성진")
-    assert gone_check(page, html, {"이성진", "이성진 · 전무"}) is None
+    for first, second in (("이성진 · 전무", "이성진"), ("이성진", "이성진 · 전무")):     # 리뷰 2차 N-3: 두 순서 모두
+        html = CELL.format(t=first) + CELL.format(t=second)
+        assert gone_check(page, html, {"이성진", "이성진 · 전무"}) is None, (first, second)
 
 
 def test_a_position_with_two_spaces_passes(page):
