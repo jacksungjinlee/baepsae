@@ -15,7 +15,7 @@ import { STALE_DAYS } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
 import { okCode } from "./routes.js";
-import { epsBase, epsNiSeries, pxAdjFull, nioYear, nioNa } from "../repair.js";
+import { epsBase, epsNiSeries, epsInOf, perShort, pxAdjFull, nioYear, nioNa } from "../repair.js";
 import { SMALL_YIELD } from "./smallcfg.js";
 
 export { DCF, dcfPerShare, reverseDcf, okAssume } from "./dcf.js";
@@ -497,7 +497,10 @@ export function payout(s, co) {
 // payout's inputs on exact data (shared with payoutWhyOf, so the reason line reads the very numbers the ratio would).
 function payoutIn(s, co) {
   const st = krDivState(s, co);
-  const e = co.epsIn && typeof co.epsIn === "object" ? co.epsIn : null;
+  // 2026-12-30 (Jack's answer 4, line 4a): a perShort company's receipt kept aside (repair.js epsInOf): 배당성향 stays as it was (line 4a
+  // does not name it)
+  const ei = epsInOf(co);
+  const e = ei && typeof ei === "object" ? ei : null;
   const basis = !e ? "today" : e.b === "o" || e.b === "s" ? e.b : "total";
   const cash = Array.isArray(co.cash3) ? num(co.cash3[0]) : null;
   const src = basis === "o" || basis === "s" ? epsNiSeries(co, e) : co.ni;    // repair.js: "s" with hybrid payouts reads nio3 too
@@ -976,6 +979,8 @@ export function dpsMissingOf(s, co, r) {
 export function decompWhyOf(s, co, d) {
   if (!s || s.cls !== "kr" || !co || !d || d.why !== "missing" || ownLine(s, co)) return null;
   if (num(co.r36) == null) return "price";
+  // 2026-12-30 (Jack's answer 4, line 4a): EPS (and so PER) blanked because one 사업보고서 covers under 12 months (repair.js perShort)
+  if (perShort(co) && num(co.eps) == null) return "short";
   const b = epsBase(co, 2);
   if (b && !b.bad && b.sharesM && num(co.eps) != null && b.ni == null && nioYear(co, 2) != null) return "nio";
   return b && !b.bad && (!b.sharesM || num(co.eps) == null || b.ni == null) ? "report" : null;

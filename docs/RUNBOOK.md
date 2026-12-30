@@ -479,7 +479,10 @@ What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after i
 Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Jack's plan
 was that once the wider check landed (#274), it replaces the list and only the rows it still misses stay: after the first live publish
 with the wider check (12-18) showed all 18 rows it catches as `self`, with the same years and lines, #278 took them off. 4 rows stay
-(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). A row the log names as no longer matching does
+(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). On 12-18 (#283) 5 rows were added for three
+companies whose saved filings lack the evidence lines and look fine on cached values, so neither check sees them (멕아이씨에스 2023–2025,
+뉴로메카 2024, 코셈 2023: the owners' profit line holds total comprehensive income); 멕아이씨에스's this-year row gets its report read again
+(`nio2`), after which #262's sum check catches its three years itself. A row the log names as no longer matching does
 nothing any more; read the filing again, then correct or remove the row. Removing a row that still matches puts a known-wrong figure
 back on screen, so it needs a reason in the PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the
 published corp.json (the `data` branch, which CI reads) still has that year's figure, it equals `shown`. When the data has moved away
@@ -2341,6 +2344,39 @@ full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily ru
   yet covering 15 months, a re-count that differs, a caught payer whose `dyt` or `dy` still shows, `dvPer` or `dvLine` 5 that differs
   from the record, or a caught payer left as it was.
 - **To switch it off:** `KR_PER_ON = False` in `fetch_data.py` (a PR; the wrong one-period yields come back and the gate warns).
+
+## Short fiscal periods: hidden PER, EPS, ROE and 매출 (짧은 회계기간, since #307 — Jack 2026-12-30 answer 4, option a, line 4a)
+
+The same stocks have the same problem in their profit and sales: one 사업보고서's 순이익 and 매출 were counted as a year, so PER was
+inflated several times over (신한알파리츠 PER 275.5배 on the 12-29 publish; about 48배 on a full year) and 매출 was one period (SK리츠
+703.6억 = one quarter). Until the full-year figures ship (line 4b, a later PR), the daily run hides them by #287's rule, with no hand list:
+
+- **Who** (`fetch_data.kr_short_hide`, called in `main` right after `apply_div_basis`, before the income check, the scores and corp.json):
+  every Korean stock in that run's `divCheck.per.T` (same switch `KR_PER_ON`, whatever `src` is). On the 12-29 publish: 20 REITs.
+  A caught stock with nothing to blank (이엠티 232530: no statements) stays as it is and is listed under `nil`.
+- **What is blanked:** data.json `per`, `eps`, `roe`, `g3` (매출 growth) and `qz` (the 수익성 score, so it is not ranked: pandas ranks
+  without blanks, in the numerator and the denominator, and the gate re-ranks the same way); corp.json the same five and `rev` for all
+  three years (`build_corp`). The mark `perShort` 1 is on both rows. The EPS receipt moves from `epsIn` to `epsInHeld` (the gate wants no
+  `epsIn` beside a blank EPS) and `roeIn` is dropped; the apps read `epsInHeld` (`src/repair.js epsInOf`) so the figures line 4a does
+  not name stay as they are: 영업이익, 순이익, EV/매출, EV/EBITDA, P/CF, the reverse DCF and 2.0's 배당성향, with no line inside
+  their cards (#307 review B1: `src/v2/fix.js` epsFixFor is false for a perShort stock, so line 4a shows once per screen, only from
+  perShortFor's places). Two exceptions: the old app's DcfCard now starts from 10% growth (`c.g3 ?? 10`) since g3 is blank, and if a
+  marked company's kept receipt were on total profit or had no share count, the DCF and 계산 cards' no-numbers version would show line 4a
+  a second time (no stock today; round 2 S-C). Both go into the line 4c follow-up. Those are also one-period figures for these stocks (listed in #307 for Jack); Jack, 2026-12-30 evening
+  (answer 4, option b): a follow-up hides them too and line 4c replaces 4a on these stocks everywhere.
+- **Record:** data.json `perHide` {`v` 1, `src` (divCheck.per's), `hid` marked codes, `nil` caught with nothing to blank}, and
+  `err` when the step stopped (then nothing is blanked, the log says `!!` and the gate warns). The log line is
+  "· 짧은 회계기간 실적 숨김: n종목 (…)".
+- **Screens:** line 4a (2.0 `C.fix.perShort`, the old app `FIX_PER_SHORT`: 「보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로
+  계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요.」) once per screen where a blanked figure shows "–". In the
+  old app: 기업분석 투자지표, under the 기업 비교 table, the 조건 검색 and 기업 찾기 lists, and the portfolio's opened stock row (its tiles,
+  간단 점검 and 같은 업종 table; `data.js mergeStocks` carries `perShort` for it; Korean screen only). The stocks drop out of 수익성,
+  성장, PER and 매출 lists like any blank, and out of the old portfolio's PER and 퀄리티 averages as any blank does (no line there).
+- **Gate:** one new row, warning only: "짧은 회계기간 실적 숨김 (perHide · perShort · 줄 4a · 경고만)". It warns on no record, a
+  misshapen record, a stopped step, a mark that differs from `hid`, a marked stock that still shows one of the figures or 매출 or
+  keeps `epsIn`/`roeIn`, a caught stock missing from the record, `epsInHeld` without the mark, or a list not read this run.
+- **To switch it off:** `KR_PER_ON = False` switches off #287 and this together (a PR). To keep #287 and stop this one only, take the
+  `kr_short_hide` call out of `main` (a PR; the inflated figures come back and the gate row warns 기록 없음).
 
 ## 소액주주 yield for differential dividends (차등배당, since #183 — Jack 2026-11-19 Q6, 2026-11-23)
 

@@ -19186,6 +19186,83 @@ def scene_home_day_after(R, files, width):
     srv.shutdown()
 
 
+# ── 2026-12-30 (Jack 답 4 · 줄 4a): 사업보고서 하나가 12개월보다 짧은 한국 회사 (fetch_data.kr_short_hide · perShort 1) ──
+def scene_per_short(R, files, width, dark=False):
+    """파이프라인이 PER · EPS · ROE · 매출 · 매출 증가율 · 수익성 점수를 비우고 perShort 1 을 단 회사 (시험 데이터에서 규칙으로 골라요: PER · EPS ·
+    ROE · 매출 증가율 · 매출이 있는 한국 보통주 중 삼성전자가 아닌 첫 회사 · corp.json epsBasis owners): 가치 탭 PER "–" 밑 · 실적 탭에 줄 4a
+    「보고서 하나에 담긴 기간이 …비워 두었어요.」 가 한 번씩 · '고치는 중' 줄 없음 · 요약 탭 (가치 · 배당 카드) 에는 없음 · 삼성전자에는 없음 ·
+    12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"짧은 회계기간 {width}{' 어두운' if dark else ''}"
+    line = C["fix"]["perShort"]
+    assert line == "보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로 계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요."
+    f = clone(files)
+    d, cp = f["data.json"], f["corp.json"]
+    cp["epsBasis"] = "owners"
+    d["epsBasis"] = "owners"
+    coby = {c["t"]: c for c in cp["companies"]}
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)          # noqa: E731
+    pick = sorted(s["t"] for s in d["stocks"] if s.get("cls") == "kr" and s["t"] != "005930" and s["t"].isdigit() and s["t"][5] == "0"
+                  and s["t"][0] != "9" and all(num(s.get(k)) for k in ("per", "eps", "roe", "g3")) and s["t"] in coby
+                  and isinstance(coby[s["t"]].get("rev"), list) and num(coby[s["t"]]["rev"][0]) and isinstance(coby[s["t"]].get("ni"), list)
+                  and num(coby[s["t"]]["ni"][0]) and num(coby[s["t"]].get("shm")))
+    assert pick, "PER · EPS · ROE · 매출이 있는 한국 회사가 없어요"
+    t = pick[0]
+    o = coby[t]
+    for k in ("per", "eps", "roe", "g3", "qz"):
+        o[k] = None
+    o.update(rev=[None, None, None], perShort=1, epsInHeld={"ni": o["ni"][0], "b": "o", "p": "fy", "sh": round(o["shm"] * 1e6)})
+    for k in ("epsIn", "roeIn"):
+        o.pop(k, None)
+    for s in d["stocks"]:
+        if s["t"] == t:
+            for k in ("per", "eps", "roe", "g3", "qz"):
+                s.pop(k, None)
+            s["perShort"] = 1
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(f), width, init=theme, path=f"/app.html?dev=1#stocks/{t}/value")
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def go(h):
+        co_hash(page, h)
+        tt = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"]'); return !!e && e.dataset.t === t; }", arg=tt)
+
+    def tabs():
+        fixing = C["fix"]["eps"].split("{date}")[0]
+        go(f"#stocks/{t}/value")
+        one = page.locator('[data-ui-v2="per-short"]')
+        one.first.wait_for(state="visible")
+        main = page.locator("main").inner_text()
+        assert one.count() == 1 and one.first.inner_text().strip() == line and main.count(line) == 1, main[:300]
+        assert page.locator('[data-blank="perShort"]').count() == 1 and fixing not in main
+        look(one.first, "가치 탭 PER 밑")
+        floor_ok(page, "가치 탭")
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, "가치 탭에 뱁이"
+        R.collect(page)
+        go(f"#stocks/{t}/earn")
+        page.wait_for_timeout(200)
+        main = page.locator("main").inner_text()
+        assert main.count(line) == 1 and fixing not in main, main[:300]
+        floor_ok(page, "실적 탭")
+        no_hscroll(page, width)
+        go(f"#stocks/{t}")
+        page.wait_for_timeout(200)
+        assert line not in page.locator("main").inner_text(), "요약 탭에 그 줄"
+        go("#stocks/005930/value")
+        page.wait_for_timeout(200)
+        assert line not in page.locator("main").inner_text(), "삼성전자에 그 줄"
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "짧은 회계기간으로 비운 회사: 가치 탭 PER 밑 · 실적 탭에 줄 4a 한 번씩 · 요약 · 삼성전자에는 없음", tabs)
+    ctx.close()
+    srv.shutdown()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots", default=None)
@@ -19355,7 +19432,9 @@ def main():
                    lambda: scene_us_yno(R, files, 390), lambda: scene_us_yno(R, files, 390, dark=True),   # 야후 빈 칸 (Jack 12-17, 6)
                    lambda: scene_rec_compact(R, files, 390), lambda: scene_rec_compact(R, files, 390, dark=True),   # 기록 시트 짧은 줄 (Jack 12-17)
                    lambda: scene_rec_compact(R, files, 320),
-                   lambda: scene_rec_unheld(R, files, 390), lambda: scene_rec_unheld(R, files, 320)):   # 0주 날의 무상증자 줄 없음 (#276 리뷰 S1 의 뒤)
+                   lambda: scene_rec_unheld(R, files, 390), lambda: scene_rec_unheld(R, files, 320),   # 0주 날의 무상증자 줄 없음 (#276 리뷰 S1 의 뒤)
+                   lambda: scene_per_short(R, files, 390), lambda: scene_per_short(R, files, 320),     # 짧은 회계기간 줄 4a (Jack 12-30, 답 4)
+                   lambda: scene_per_short(R, files, 390, dark=True)):
             try:
                 fn()
             except Exception as e:
