@@ -18,7 +18,7 @@ import { loadJson, freshness, mergeStocks, mdOf, loadCorpOnce, krGrowthBasis, st
 import { SHOW_VERDICTS, SHOW_SCORE, SHOW_ER } from "./flags.js";
 import { ABOUT_URL } from "./links.js";
 // 2026-11-08 (Jack): 한국 PER · ROE 가 보이는 칸마다 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, PxAdjLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut, FIX_PER_SHORT } from "./fixnote.jsx";
+import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, PxAdjLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut, FIX_PER_SHORT, NegEqLine } from "./fixnote.jsx";
 import { pxBadFull, pxBadHides, fcurTotStrip, perShort } from "./repair.js";   // 2026-11-14 저녁: 52주는 보이는 종목의 비운 칸
 
 // 오늘 날짜 (YYYY-MM-DD) — 한국 날짜예요. 2026-11-12 (Jack): 예전에는 new Date().toISOString() 의 UTC 날짜를 써서, 한국 시간 00:00~09:00 에는
@@ -2357,6 +2357,8 @@ function StockRow({ s: row, lang, t, mode, settings, loaded, onAdd, open, onTogg
                 {hid.length > 0 && <PxBadOneLine c={s} field={hid[0][2]} lang={lang} style={{ marginTop: 6 }} />}
                 {/* 2026-11-27 (Jack): 미국 ETF · 펀드는 PBR 을 계산하지 않아요 — "PER / PBR" 칸이 "… / –" 일 때 칸 밑에 한 번 (한국어 화면만) */}
                 <FundPbrLine c={s} lang={lang} style={{ marginTop: 6 }} />
+                {/* 2026-12-30 (Jack, 12-30 answer 1): 자본이 0 밑인 미국 회사 — "ROE" 칸이 "–" 이고 "PER / PBR" 칸이 "… / –" 일 때 칸 밑에 한 번 (한국어 화면만) */}
+                <NegEqLine c={s} lang={lang} style={{ marginTop: 6 }} />
               </>
             );
           })()}

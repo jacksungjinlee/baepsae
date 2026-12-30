@@ -415,6 +415,13 @@ export const C = {
       // ('자료가 없어')은 거기서 맞지 않아요. 미국: 야후 최신 분기 보통주 자본(data.json qeq)이 0 밑일 때. 부분 자본잠식(자본이 0 보다 큼)은
       // PBR 이 그대로 보이고 이 줄은 없어요.
       pbrNeg: "순자산이 마이너스라 PBR을 계산하지 않았어요.",   // chat (Jack, 2026-12-15, answers 18c and 19)
+      // 2026-12-23 (Jack: 자본이 0 밑이면 ROE 도 비우고 까닭을): 미국 회사의 최신 분기 보통주 자본(data.json qeq)이 0 밑이라 파이프라인이
+      // ROE 와 PBR 을 둘 다 비웠을 때 (company.js usNegEqOf "both"), pbrNeg 대신 같은 자리들에 (한 자리에 한 줄)
+      roePbrNeg: "주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.",   // chat (Jack, 2026-12-16, answer H)
+      // 2026-12-30 (Jack, 12-30 answer 1, line 10b: "so DVA never shows a bare –"): 같은 회사 (자본이 0 밑 · 파이프라인이 ROE · PBR 과 함께
+      // 차입금 비율도 비워요) 의 미국 차입금 비율 칸이 비었을 때 (company.js usDebtNegEqOf): 후보 고르기의 근거 수치 (차입금 비율 줄 자리) 와
+      // 8개 카드 시트 (재무 안정 줄이 – 일 때 그 줄들 밑). 요약 칸에는 없어요 (차입금 비율은 요약 칸이 아니에요). 금융회사 · 한국 회사는 없음.
+      debtNeg: "주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.",   // chat (Jack, 2026-12-30, answer 10b)
     },
     // 왜 움직였나 줄: why.together · daily.bigMove · why.c1Body · today.more 를 그대로 써요 (새 문구 없음)
     warn: {
@@ -1013,6 +1020,8 @@ export const C = {
     sellNow: "규칙대로면 팔 때예요. 결정은 직접 해 주세요.",           // 11
     notChecked: "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요",     // chat (2026-12-13: Jack, say-why 8) — 오늘 · 준비 중 규칙 수 (전: "아직 자동으로 확인하지 못하는 규칙이 {n}개 있어요", new)
     missing: "{item} 자료를 받지 못해 확인이 필요해요",              // new (Input gone since purchase)
+    // 2026-12-23 (Jack, 질문 8): 미국 종목의 ROE 규칙인데 최신 분기 자기자본(data.json qeq)이 0 밑이라 ROE 가 빈 칸일 때, missing 대신
+    negEqRoe: "자기자본이 마이너스라 ROE를 계산하지 못했어요. 확인이 필요해요.",   // chat (Jack, 2026-12-23, question 8)
     price: "가격",                                                  // 134
     keepLine: "{item} {x}% (기준 {limit}%)",                        // 77 ("지켜봐요 · 부채비율 88% (기준 100%)" 의 뒤)
     confirmCut: "실제로 줄였어요",                                   // new (확인 필요, buttons)

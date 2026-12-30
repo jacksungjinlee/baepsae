@@ -20,7 +20,7 @@ import { Note, tx, tap, useNav } from "./ui.jsx";
 import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor, pxAdjLinesFor } from "./fix.js";
 import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
 import { isPreferred, prefCommonOf, noTradeOf, d1MissingOf } from "./engine.js";
-import { smallRowsBlank, usDebtNoOf, usDebtRowsBlank, valueFewWhyOf } from "./company.js";
+import { smallRowsBlank, usDebtNoOf, usDebtRowsBlank, usDebtNegEqOf, usDebtNegEqRowsBlank, valueFewWhyOf } from "./company.js";
 
 // The line with its date ("11월 10일"), or null when a word or the date is missing (never a line with an empty slot).
 export function epsFixText() {
@@ -355,11 +355,21 @@ const debtUsName = () => {
   return i > 0 ? l.slice(0, i) : null;
 };
 export const usDebtNoText = (s) => (usDebtNoOf(s) && C.co.earn && C.co.earn.usNo && debtUsName() ? fill(C.co.earn.usNo, { names: debtUsName() }) : null);
-// The 8-card sheet: once under its rows when its 재무 안정 row reads "–" for this reason (company.js usDebtRowsBlank).
-export const usDebtFitText = (s, rows, stocks) => (usDebtRowsBlank(s, rows, stocks) ? usDebtNoText(s) : null);
+// Jack, 2026-12-30 (his answer 1, line 10b): 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」 (co.tiles.debtNeg) where the US
+// debt figure is blank because the company's equity is below zero (company.js usDebtNegEqOf: the daily run's rule; never a financial
+// company, never a figure that is there). The question-4 line above is never for equity below zero, so the two never meet. -> the words, or null.
+export const usDebtNegEqText = (s) => (usDebtNegEqOf(s) && C.co.tiles && C.co.tiles.debtNeg ? C.co.tiles.debtNeg : null);
+// The 8-card sheet: once under its rows when its 재무 안정 row reads "–" for one of these two reasons (company.js usDebtRowsBlank ·
+// usDebtNegEqRowsBlank); the sheet's dash line then does not count that row (company.jsx Fit). "yno": Yahoo sent no value (question 4),
+// "negeq": equity below zero (10b), null: neither.
+const usDebtFitKind = (s, rows, stocks) => (usDebtRowsBlank(s, rows, stocks) ? "yno" : usDebtNegEqRowsBlank(s, rows, stocks) ? "negeq" : null);
+export const usDebtFitText = (s, rows, stocks) => {
+  const k = usDebtFitKind(s, rows, stocks);
+  return k === "yno" ? usDebtNoText(s) : k === "negeq" ? usDebtNegEqText(s) : null;
+};
 export function UsDebtFitNote({ s, rows, stocks, style }) {
-  const text = usDebtFitText(s, rows, stocks);
-  return text ? <Note data-ui-v2="co-fit-debt-yno" style={style}>{text}</Note> : null;
+  const k = usDebtFitKind(s, rows, stocks), text = usDebtFitText(s, rows, stocks);
+  return text ? <Note data-ui-v2={k === "negeq" ? "co-fit-debt-negeq" : "co-fit-debt-yno"} style={style}>{text}</Note> : null;
 }
 // Jack's 12-23 answers, question 5: the reason under 「업종 비교 자료가 부족해요」 (요약 가치 tile) and 「업종과 비교할 자료가 부족해요」
 // (가치 tab): co.value.fewCos with {n}, or co.value.fewData (company.js valueFewWhyOf). -> { why, text } or null.
