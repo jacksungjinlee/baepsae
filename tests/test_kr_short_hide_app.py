@@ -555,3 +555,21 @@ def test_the_warn_card_of_a_short_period_company_claims_no_three_year_check():
         g = got[k]
         # 「3년 연속 적자 아님」 칩 없음 · '확인한 재무 경고 신호는 없어요' 와 다른 칩 · 못 돈 검사 한 가지를 그 줄로 · '–' 만 남은 칸 없음
         assert g["l3chip"] == 0 and g["partial"] == 1 and g["none"] == g["partial"] and g["crChip"] == 1 and g["cnt"] == 1 and g["dash"] == 0, (k, got)
+
+
+# #310 리뷰 S4 의 다른 모양 (338100 NH프라임리츠: 이자 비용 줄이 없어 이자보상배율만 못 돌았던 회사): 예전에는 「…유동비율, 3년 연속 순손실, 자본잠식은
+# 최근 공시로 확인했어요.」 (PR #68 의 줄) 가 3년 연속 순손실을 확인했다고 말했어요. 이제 그 줄 대신 유동비율 · 자본잠식 칩과 「4가지 중 2가지는…」.
+def test_a_short_period_company_without_an_interest_line_never_says_the_three_year_check_ran():
+    got = run("""
+      const IE = (o) => { delete o.fl; o.flRan = ['cr', 'l3', 'imp']; o.flWhy = { icr: 'ie' }; delete o.flSrc; };
+      const one = (L) => { const html = page(L, '005930'); const i = html.indexOf('data-ui-v2="co-warn"'); const j = html.indexOf('data-ui-v2="co-fit"', i);
+        const w = i < 0 ? '' : html.slice(i, j < 0 ? undefined : j);
+        return { card: i >= 0, noIcr: count(w, C2.co.warn.noneSubNoIcr), partial: count(w, C2.co.warn.nonePartial), l3chip: count(w, C2.co.warn.chips.l3),
+          cr: count(w, C2.co.warn.chips.cr), imp: count(w, C2.co.warn.chips.imp), two: count(w, C2.co.warn.uncheckedN.replace('{k}', '2')) }; };
+      const old = LOAD('005930', SHORT, (o) => { SHORT4A(o); IE(o); }); RP.perShortHold(old.corp.companies);
+      out = { short: one(LOAD('005930', SHORT, (o) => { IE(o); SHORTC(o); })), old: one(old), plain: one(LOAD('005930', () => {}, (o) => { PLAIN(o); IE(o); })) };""")
+    p = got["plain"]
+    assert p["card"] and p["noIcr"] == 1 and p["partial"] == 1 and p["two"] == 0, got           # 표시가 없으면 PR #68 의 줄 그대로
+    for k in ("short", "old"):
+        g = got[k]
+        assert g["card"] and g["noIcr"] == 0 and g["partial"] == 1 and g["l3chip"] == 0 and g["cr"] == 1 and g["imp"] == 1 and g["two"] == 1, (k, got)
