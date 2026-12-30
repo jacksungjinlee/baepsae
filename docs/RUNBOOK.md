@@ -462,7 +462,7 @@ and the latest quarter's balance sheet when last-four-quarters profit exists) is
 the minority-profit line is under 2% too. When step 2's line is missing it cannot be measured (`noCi`), except: no 비지배지분 line
 anywhere and 자본총계 = 지배기업 소유주지분 at both year-ends (no minority shareholders); for a year the wider check caught, a minority-profit entry written as 0
 (`pl0`, Jack 12-17); and, for a year the wider check caught, a blank or missing minority-profit entry in a report that shows no minority
-shareholders that year (`nio_nomin`: every minority entry blank, 0 or absent, balance-sheet 비지배지분 0 or absent at both year-ends,
+shareholders that year (`nio_nomin`: every minority line it reads blank, 0 or absent (uncoded comprehensive-income lines named with 포괄 are not read; the balance-sheet 비지배지분 is the real backstop), balance-sheet 비지배지분 0 or absent at both year-ends,
 자본총계 = 지배기업 소유주지분 within 0.1억) (`plBlank`, Jack's 12-23 answer 2: 아진전자부품, 큐리오시스, 엔케이젠바이오텍코리아). None of
 these moves the 2% line: step 1 still applies, so 오디텍, whose 2026 3Q balance sheet shows 6.0억 비지배지분 against 38.5억 of
 last-four-quarters profit (15.6%), keeps the blank line. data.json `nioChk.wide.pl0` and `nioChk.wide.plBlank` name the companies of

@@ -746,6 +746,8 @@ def test_the_two_percent_line_does_not_move_on_the_new_path():
     assert small == {"ok": True, "nci": 1.5, "base": 80.0, "pct": 1.88, "why": "small", "plBlank": True}
     big = F.nio_minority(with_q(f, {"ttm": {"ni": -80.0}, "bs2": {"eq": 300.0, "eqo": 298.3}}), "nomin")
     assert big == {"ok": False, "nci": 1.7, "base": 80.0, "pct": 2.12, "why": "big"}
-    # 합계가 어긋난 해 (3): 비지배지분 순이익 줄이 2% 이상이면 칸이 빈 규칙과 상관없이 비움 (손 목록 꼴 · 캐시의 nciPl)
+    # 합계가 어긋난 해: 비지배지분 순이익 칸이 0 이면 새 길(plBlank)을 타요. 칸에 0 이 아닌 값이 있으면 (0.4억) 새 길을 타지 않고
+    # (nio_nomin 이 소수주주가 있다고 봐요) 예전처럼 잴 수 없어 비워요 (#304 리뷰 N3: 막는 것은 3단계가 아니라 nio_nomin 이에요)
     g = fin_of("182400")
     assert F.nio_minority({**g, "nciPl": 0.0}, "sum+nomin")["plBlank"] is True
+    assert F.nio_minority({**g, "nciPl": 0.4}, "sum+nomin")["why"] == "noCi"
