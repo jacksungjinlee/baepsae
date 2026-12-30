@@ -13,6 +13,7 @@
 import collections
 import copy
 import datetime as dt
+import inspect
 import os
 import sys
 
@@ -88,7 +89,7 @@ def fake_dart(calls):
     return get
 
 
-def run(monkeypatch, tmp_path, on, today=D(2026, 12, 30), name="c.json.gz", nondec=(f"{NONDEC:06d}",)):
+def run(monkeypatch, tmp_path, on, today=D(2026, 12, 30), name="c.json.gz", nondec=(f"{NONDEC:06d}",), via_client=False):
     calls = []
     monkeypatch.setattr(F, "KR_Q_OTHER_KIND", on)
     monkeypatch.setattr(F.DartClient, "get", fake_dart(calls))
@@ -98,7 +99,11 @@ def run(monkeypatch, tmp_path, on, today=D(2026, 12, 30), name="c.json.gz", nond
     stocks = [{"t": f"{i:06d}", "nk": f"회사{i}", "cls": "kr", "cap": float(N - i), "shr": 1_000_000, "price": 10000.0}
               for i in range(N)]
     c = F.DartClient("k", today=today, path=str(tmp_path / name))
-    _, fin = F.enrich_with_dart(stocks, c, nondec=nondec)
+    if via_client:
+        c.q_nondec = frozenset(nondec)               # main 이 직전 발행본으로 넣는 길
+        _, fin = F.enrich_with_dart(stocks, c)
+    else:
+        _, fin = F.enrich_with_dart(stocks, c, nondec=nondec)
     return fin, c, calls, logs, stocks
 
 
@@ -263,3 +268,12 @@ def test_other_kind_asks_respect_the_run_cap(monkeypatch, tmp_path):
     # DartClient 는 만들 때 한도를 읽어요
     assert c.q_other_n["ask"] == 1 and c.q_other_n["cap"] == 2
     assert "한도" in lag_line(logs)
+
+
+def test_main_feeds_the_non_december_set_through_the_client(monkeypatch, tmp_path):
+    src = inspect.getsource(F.main)
+    assert "client.q_nondec = kr_q_nondec(prev)" in src
+    assert src.index("client.q_nondec = kr_q_nondec(prev)") < src.index('ph.run("DART", enrich_with_dart')
+    fin, c, calls, logs, _ = run(monkeypatch, tmp_path, on=False, name="vc.json.gz", via_client=True)
+    assert "000145 회사145 2026.2Q (12월 결산이 아님" in lag_line(logs)
+    assert not [x for x in calls if x[0] == NONDEC and x[3] == "OFS"]

@@ -5963,7 +5963,7 @@ DART_LATE_TAGS = ("CFS", "OFS")
 #     PER · EPS · PBR · 재무 경고는 별도로, ROE 는 연결로 계산해 화면이 그 사실을 한 줄로 말해야 해요 (CLAUDE.md · 새 문구라 Jack 의 답이 필요해요).
 #     그 줄과 함께 켜요.
 KR_Q_OTHER_KIND = False
-KR_Q_OTHER_PER_RUN = 100          # 실행당 다른 재무제표 묻기 상한 (첫 실행 약 60회 · 그 뒤 '아직 없음' 항목만 7일마다 · 켜면 찾은 회사마다 2회 더)
+KR_Q_OTHER_PER_RUN = 100          # 실행당 다른 재무제표 묻기 상한 (12-30 발행본으로 첫 실행 약 80곳 · 그 뒤 '아직 없음' 항목만 7일마다 · 켜면 찾은 회사마다 2회 더)
 KR_Q_BASE_KEYS = ("rev", "op", "ni", "nio", "ocf", "dep", "ie", "iec", "eq", "eqo", "cs", "ca", "cl", "bor", "cash", "bal", "nciBs")
 # (2026-12-24) 정정 공시 · 같은 키의 새 보고서 다시 읽기 (dart_corr_start · DartClient.report · dart_corr_end). 찾은 정기보고서(000)는 90일 뒤에야
 # 다시 확인해서, 그 사이에 낸 [기재정정] 보고서를 읽지 않았어요 (12-24 확인: 412540 제일엠앤에스 PER 9.8 · 정정본은 적자 · 자본 −789.7억 등 6곳).
@@ -6077,6 +6077,8 @@ def dart_q_other(client, corp, year, reprt, fs, call):
     key = f"{corp}|{year}|{reprt}|{fs}"
     full = getattr(client, "mode", "cache") == "full"
     evs = getattr(client, "q_other_ev", None)
+    cnt = getattr(client, "q_other_n", None)
+    cnt = cnt if isinstance(cnt, collections.Counter) else collections.Counter()    # 가짜 클라이언트 (시험) 는 세기만 버려요
     with client.lock:
         e = client.entries.get(key)
         held = evs.get(key) if evs is not None else None
@@ -6099,12 +6101,12 @@ def dart_q_other(client, corp, year, reprt, fs, call):
     with client.lock:
         held = evs.get(key) if evs is not None else None
         if held is None and due and getattr(client, "q_other_left", 0) <= 0:
-            client.q_other_n["cap"] += 1
+            cnt["cap"] += 1
             return None, "cap"
         if held is None:
             if due:
                 client.q_other_left -= 1
-            client.q_other_n["ask"] += 1
+            cnt["ask"] += 1
             held = [threading.Event(), None]
             if evs is not None:
                 evs[key] = held
@@ -6120,7 +6122,7 @@ def dart_q_other(client, corp, year, reprt, fs, call):
             e2 = client.entries.get(key)
             day = client.today.isoformat()
             st = "found" if d else ("still" if e2 is not None and day in (e2.get("at"), e2.get("lt")) else ("fail" if due else "unasked"))
-            client.q_other_n[st if st != "unasked" else "lateSkip"] += 1     # 늘어난 창이 부르지 않았으면 (그 창의 한도) 아직 묻지 않음
+            cnt[st if st != "unasked" else "lateSkip"] += 1     # 늘어난 창이 부르지 않았으면 (그 창의 한도) 아직 묻지 않음
     finally:
         with client.lock:
             held[1] = (copy.deepcopy(d) if d else None, st)
@@ -6240,6 +6242,7 @@ class DartClient:
         self.q_other_left = KR_Q_OTHER_PER_RUN    # (2026-12-30) 다른 재무제표 묻기 (dart_q_other) — 이 실행에 남은 호출 수
         self.q_other_n = collections.Counter()    # ask 부름 · found 있음 · still 없음 · fail 답 없음 · cap 한도에 걸림
         self.q_other_ev = {}                      # 이 실행에서 물은 키 → [끝났는지, (값, 상태)] (같은 회사의 우선주가 다시 묻지 않게)
+        self.q_nondec = None                      # 12월 결산이 아닌 종목 코드 (main 이 kr_q_nondec(직전 발행본)으로 · enrich_with_dart)
         # 2026-11-24 (#180 리뷰 3차 S1): 한국 날짜 하루의 DART 호출 수 — 보관본 meta.dartDay {"d": KST 날짜, "n": 그날 이 보관본의 실행들이 부른 수}.
         # save() 가 지난 저장 뒤 부른 수를 그때의 한국 날짜에 더해요. 늘어난 창만 이 수를 봐요 (DART_LATE_DAY_STOP) — 예전 규칙의 조회는 막지 않아요
         self.day_counted = 0         # 이 실행에서 dartDay 에 이미 더한 호출 수
@@ -8903,7 +8906,7 @@ def bs_totals_log(bs_by):
 def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=None):
     """사업보고서·배당·분기보고서(TTM)를 붙입니다. 기업마다 분기를 따로 확인해요 (3Q → 2Q → 1Q).
     (2026-12-30) nondec: 12월 결산이 아닌 종목 코드 (kr_q_nondec(직전 발행본)) — 최신 분기가 시장 분기보다 앞서도 예상된 차이로 적고 다른 재무제표를
-    묻지 않아요 (None 이면 모두 12월 결산으로 봐요).
+    묻지 않아요 (None 이면 client.q_nondec · main 이 넣어요 · 그것도 없으면 모두 12월 결산으로 봐요).
     v19.1g: pref_shares (kr_pref_shares) 로 상장 우선주 수를 알아요 — 배당 받은 종류가 더 많은 회사만 주식의 총수 현황을 받아요.
     (2026-12-16) nio_hand: 손으로 확인한 틀린 지배주주 순이익 목록의 줄 (None 이면 data/nio_known_wrong.csv 를 읽어요 · 읽지 못해도 멈추지 않아요) —
     그 회사 · 그 해의 사업보고서는 증거(nioEv) 없이 저장됐으면 한 번 다시 받아요 (dart_financials ev · NIO_HAND_REDO_TAG)."""
@@ -9036,7 +9039,7 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
     done = [0]
     errors = collections.Counter()
     g3_cut = []                            # 쓸 만한 매출 없이 계산된 g3 를 비운 종목
-    nondec = frozenset(nondec or ())
+    nondec = frozenset((nondec if nondec is not None else getattr(client, "q_nondec", None)) or ())
     annual_due = today > report_deadline(year, "11011")
     mq_y, mq_r, market_q = q_market(year, qy, q_cur, today)       # (2026-12-30) 시장 분기 — 이보다 앞선 회사는 이름을 남겨요 (q_lag_line)
     q_lags = {}                            # (2026-12-30) {코드: (이름, 쓴 분기, 까닭 코드, 까닭 글)}
@@ -28769,8 +28772,8 @@ def main():
                 f"{'옮김' if 'corpMap' in carry[1] else '없음'}) — 업종 코드는 보관 기간이 남은 것만 다시 받지 않아요")
         if keep_v2:
             client.remove_after_save.append(keep_v2)
-        kr, fin_map = ph.run("DART", enrich_with_dart, kr, client, kmeta.get("_prefShares") or {},
-                             nondec=kr_q_nondec(prev))     # (2026-12-30) 12월 결산이 아닌 회사 (직전 발행본)
+        client.q_nondec = kr_q_nondec(prev)     # (2026-12-30) 12월 결산이 아닌 회사 (직전 발행본 · enrich_with_dart 가 읽어요)
+        kr, fin_map = ph.run("DART", enrich_with_dart, kr, client, kmeta.get("_prefShares") or {})
         ksic = ph.run("업종 코드", fetch_ksic, kr, client)
     else:
         log("  !! DART_API_KEY 없음 → 재무지표·공시를 못 받아요 (검증에서 실패 처리돼요)")
