@@ -364,6 +364,10 @@ export function corpPxAdjHold(d, where) {
 // ---- 오늘 데이터(data.json)와 앱 내장 목록 합치기 ----
 // 금현물을 KRX 에서 못 받아 국제 금값으로 환산했을 때: KRX 가격처럼 보이지 않게 이름부터 바꿔요
 export const EST_NAME = { ko: "금현물 · 국제 금값 환산", en: "Gold · converted from world price" };
+// #300 (2026-12-29): a US company with no debt has data.json debt 0 (차입금 비율 0%). The old app labels that figure 부채비율, which in
+// Korean means total liabilities ÷ equity and is never 0 for these companies, so the old app keeps "–" for them, as before #300.
+const oldDebt = (cls, d) => (cls === "us" && d === 0 ? null : d);
+
 export function mergeStocks(base, live) {
   if (!live) return base.map((b) => ({ ...b, live: false }));
   // 미국 티커는 표기가 갈려요(BRK.B / BRK-B). 점·하이픈을 무시하고 맞춰봅니다.
@@ -401,7 +405,7 @@ export function mergeStocks(base, live) {
         vol: riskOff ? null : L.vol != null ? L.vol : b.vol, ...(bad ? { noRisk: true, pxBad: L.pxBad, pxBadF: L.pxBadF } : riskOff ? { noRisk: true } : {}), per: v("per"), pbr: fund ? null : v("pbr"), dy: v("dy"), al: v("al"),
         sh: g("sh"), mdd: g("mdd"), hit: g("hit"), mom: g("mom"), cap: L.cap, val: L.val,
         pz: L.pz, vz: fund ? null : L.vz, mz: g("mz"), qz: L.qz, ...(fund ? { fundNoBook: true } : {}),
-        x: { ...(b.x || {}), roe: v("roe"), debt: v("debt"), opm: v("opm"), g3: v("g3"), frn: v("frn"),
+        x: { ...(b.x || {}), roe: v("roe"), debt: oldDebt(L.cls || b.cls, v("debt")), opm: v("opm"), g3: v("g3"), frn: v("frn"),
              mcap: v("cap"), lo: v("lo"), hi: v("hi"), g3Q: (L.cls || b.cls) === "us", g3Kr: (L.cls || b.cls) === "kr" },   // 미국 g3 = 최근 분기 · 1년 전 대비
         ...(L.est ? { nk: EST_NAME.ko, ne: EST_NAME.en, est: true } : {}),
         ...(L.pxd != null ? { pxd: L.pxd } : {}),   // v19.1c: 미국 종목의 자기 가격 날짜 (그 종목이 들어간 화면이 안내해요)
@@ -432,7 +436,7 @@ export function mergeStocks(base, live) {
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08: 위와 같아요
         ...(A.v && (L.cls || "kr") === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 위와 같아요
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20: 위와 같아요
-        x: { dk: L.dk, de: L.de, roe: L.roe, debt: L.debt, opm: L.opm, g3: L.g3, frn: L.frn,
+        x: { dk: L.dk, de: L.de, roe: L.roe, debt: oldDebt(L.cls, L.debt), opm: L.opm, g3: L.g3, frn: L.frn,
              mcap: L.cap, lo: g("lo"), hi: g("hi"), g3Q: L.cls === "us", g3Kr: L.cls === "kr" } });
     }
   });
@@ -549,6 +553,10 @@ export function krRevDcfText(rev) {
 // 줄은 2.0 의 승인된 문장 C.co.div.barsAdjNote 를 글자 그대로 써요 (예전 뱁새는 2.0 문구 파일을 가져오지 않아서 여기 따로 두고,
 // tests/test_oldapp_div_trend.py 가 src/copy/v2.js 와 같은지 봐요).
 export const OLD_DIV_BARS_ADJ = "주식 수가 달라지기 전인 {years}년 배당은 지금 1주 기준으로 다시 계산했어요.";   // 2.0 C.co.div.barsAdjNote ({years}: 오래된 해 먼저, '·')
+// 2026-12-23 (Jack A 1a): 회계기간이 12개월보다 짧은 배당 회사 (corp.json dvPer 1 · 파이프라인이 DART 배당수익률 dy 를 비웠어요) — 기업분석 배당수익률
+// 칸 밑에 2.0 과 같은 줄 (2.0 C.co.div.periodHidden · 테스트가 같은지 봐요). dy 가 비었을 때만
+export const OLD_DIV_PER_HIDDEN = "한 해에 여러 번 주는 배당을 한 번만 세고 있어, 고치는 동안 배당수익률을 비워 두었어요.";
+export const oldDivPerHidden = (c) => (!!c && c.dvPer === 1 && finNum(c.dy) == null ? OLD_DIV_PER_HIDDEN : null);
 const DIV_Y_MAX = 30;                                     // 2.0 engine.DY_MAX: 30% 넘는 배당수익률은 믿지 않아요
 const finNum = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 // c: corp.json 회사 하나 → null (예전 그대로) 또는 { d3, line }

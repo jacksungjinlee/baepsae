@@ -182,7 +182,7 @@ export const C = {
       g3Us: "분기 매출 증가율 높은 순 (전년 동기 대비)",
     },
     // 최소 크기: 그 {basis} 끝에 ' · ' 로 붙여요 (Jack, 2026-11-12). 미국 수익성도 profit 그대로 (자본 100억원 이상: 그날 환율로 바꾼 qeq ·
-    // ranks.US_MIN_EQ_EOK — 같은 말이 맞아요). 미국 성장의 줄은 p.floorGrowthUs (Jack 승인 대기 · 그동안 ranks.US_MIN_GROWTH_ON 은 꺼져 있어요)
+    // ranks.US_MIN_EQ_EOK — 같은 말이 맞아요). 미국 성장의 줄은 p.floorGrowthUs (Jack 승인 · ranks.US_MIN_GROWTH_ON 켜짐)
     floor: {
       growth: "매출 100억원 이상",                                   // 성장률의 바탕이 되는 앞 해 매출 (ranks.MIN_EOK)
       profit: "자본 100억원 이상",                                   // ROE 를 계산한 자본 (ranks.MIN_EOK)
@@ -199,10 +199,11 @@ export const C = {
     noTrade: "거래 없음",                                            // chat (Jack, 2026-11-15) — 기준일에 거래가 없던 종목 (data.json noTrade)
     halt: "거래정지",                                                // chat (Jack, 2026-11-15) — 거래정지 종목 (아직 쓰지 않아요: 표시가 있는 출처가 없어요)
     d1Missing: "등락률 없음",                                         // chat (Jack, 2026-11-15) — 다른 이유로 빈 오늘 등락률 (d1Why)
-    // v19.5b 리뷰 3차 제안 (Jack 승인 대기) — docs/tasks/v18.3-new-strings-pending.md § v19.5b. null 인 동안은 승인된 basis.g3Us 그대로
+    // v19.5b 리뷰 3차 제안 (basisG3Us: Jack 승인 대기 — docs/tasks/v18.3-new-strings-pending.md § v19.5b. null 인 동안은 승인된 basis.g3Us 그대로).
+    // floorGrowthUs 는 Jack 이 2026-12-13 에 그대로 승인했어요 (docs/tasks/v18.3-approved-in-chat.md).
     p: {
       basisG3Us: null,   // 제안: "전년 동기 대비 분기 매출 증가율 높은 순" — 미국 성장 줄의 {basis} (지금 문구는 괄호가 겹쳐요: "…순서(… (전년 동기 대비))예요.")
-      floorGrowthUs: null,   // 제안: "분기 매출 25억원 이상" — 미국 성장 목록의 최소 크기 (최근 분기 매출 qrev × 그날 환율 ≥ 25억원 · ranks.US_MIN_REV_EOK)
+      floorGrowthUs: "분기 매출 25억원 이상",   // chat (Jack, 2026-12-13: 그대로) — 미국 성장 목록의 최소 크기 (최근 분기 매출 qrev × 그날 환율 ≥ 25억원 · ranks.US_MIN_REV_EOK)
     },
   },
 
@@ -507,6 +508,8 @@ export const C = {
       usLater: "연도별 실적은 미국 공시(SEC) 자료를 더한 뒤에 보여 드려요.",  // chat (2026-11-05: Jack 의 문구). 제안이던 "연도별 실적은 미국 공시(SEC) 자료를 붙인 뒤에 보여 드려요." 대신
       // 질문 6 (Jack, 2026-12-17): 미국 실적 탭, 야후가 값을 보내지 않아(data.json yNo) 빈 ROE · 영업이익률. {names} = 'ROE' · opm 을 '·' 로
       // 이은 것 (그 순서, company.js usYahooNoOf). 범위 밖이라 버린 값 · 매출이 없는 0% · 자본이 0 보다 작은 ROE · 재무제표 통화가 달러가 아닌 회사는 아님
+      // 질문 4 (Jack, 2026-12-23): 같은 줄을 미국 차입금 비율에도 — 후보 영수증 (그 줄 자리) · 기준 카드 8개 시트 (재무 안정 '–' 일 때). {names} =
+      // pick.receipt.debtUs 의 이름 부분 '차입금 비율' (fixnote.jsx usDebtNoText, company.js usDebtNoOf: 금융회사 · 자본이 0 보다 작은 회사 · 버린 값은 아님)
       usNo: "{names} 자료를 받지 못해 비워 두었어요.",   // chat (Jack, 2026-12-17, question 6)
       more: "실적 자세히",     // chat (2026-11-05: PR #36 「새 문구」 그대로) — 실적 탭 아래 링크
       moreTitle: "실적 자세히 · {name}", // chat (2026-11-05: PR #36 「새 문구」 그대로)
@@ -541,6 +544,13 @@ export const C = {
       },
       // 디자인 채팅 2 (Jack, 2026-12-17): indFine 회사 (company.js fineGroupOf) 의 가치 탭, '업종과 비교할 자료가 부족해요' 밑에
       fine: "세부 업종이 같은 미국 회사가 5곳이 안 돼 업종과 비교하지 않았어요.",     // chat (Jack, 2026-12-17, design chat item 2)
+      // 질문 5 (Jack, 2026-12-23): '업종 비교 자료가 부족해요'(요약 가치 칸) · '업종과 비교할 자료가 부족해요'(가치 탭) 밑에, 그 까닭 (company.js
+      // valueFewWhyOf). fewCos: 업종 그룹이 없는데, 크기 때문에 빠진 그룹(indSmall)의 회사가 {n}곳뿐 (그 회사 포함, 2곳 이상, 회사 수로) ·
+      // 세부 업종(indFine) 회사는 Jack 의 답을 기다려요 (#291 리뷰 S2) ·
+      // fewData: 업종 그룹은 5곳 이상인데 PBR 이 있는 회사가 5곳이 안 될 때. 가치 탭에 다른 까닭 줄(fine)이 이미 있으면 거기에는 넣지 않아요
+      // 미국 회사만 (질문이 미국 화면에 대한 것이었어요)
+      fewCos: "같은 업종으로 묶을 회사가 {n}곳뿐이라 업종 비교는 하지 않았어요.",   // chat (Jack, 2026-12-23, question 5)
+      fewData: "같은 업종 회사들의 자료가 모자라 업종 비교는 하지 않았어요.",        // chat (Jack, 2026-12-23, question 5)
       sub: {
         cheap: "싸다는 뜻일 수도, 시장이 의심한다는 뜻일 수도 있어요.",  // chat (2026-11-05: PR #36 「새 문구」 그대로)
         dear: "비싸다는 뜻일 수도, 시장이 더 큰 성장을 기대한다는 뜻일 수도 있어요.",   // chat (2026-11-05: PR #36 「새 문구」 그대로)
@@ -672,6 +682,7 @@ export const C = {
       yearsNc: "주식 수가 바뀐 해가 있어 해마다 배당을 비교하지 않았어요.",       // chat (2026-12-13) — 배당 탭, 배당수익률은 있는데 막대 · 추세가 없을 때 (engine.divShareChanged)
       twoYears: "{y}년 배당은 지금 주식 수 기준으로 맞추지 못해 빼고 최근 2년만 비교했어요.",   // chat (Jack, 2026-12-16 저녁, #249) — 배당 탭 두 막대 밑: 주식 수가 바뀐 회사(engine.divShareChanged)인데 이번 해와 작년은 사업보고서 숫자 그대로 지금 주식 수 기준이고 재작년만 맞추지 못했을 때 (engine.divTwoYears). {y}: 뺀 해 (재작년)
       missingHidden: "회사 공시에 배당 계산에 필요한 자료가 빠져 있어서 배당수익률은 비워 두었어요.",  // chat (2026-11-19: Jack 승인 · '이유 없는 빈칸은 없게') — 한국 배당 회사의 사업보고서 공시에 배당수익률 계산에 필요한 조각이 빠졌을 때만 (배당 표에 현금배당금총액이 없음 · 그해 말 주식의 총수 현황이 없음 · 우선주 배당 줄이 있는데 우선주 주식 수가 따로 없음 …: 파이프라인이 data.json dvLine 4). 같은 두 자리 — 한 번에 하나
+      periodHidden: "한 해에 여러 번 주는 배당을 한 번만 세고 있어, 고치는 동안 배당수익률을 비워 두었어요.",  // chat (Jack, 2026-12-23, A 1a) — 회계기간이 12개월보다 짧은 한국 배당 회사 (리츠 대부분: 한 해에 사업보고서를 두 번 넘게 내요 · 파이프라인이 data.json dvLine 5 · 사업보고서 목록의 규칙으로 고른 종목만): 한 기간의 1주 배당을 1년 치로 보이지 않게 배당수익률을 비웠을 때만. 다른 dvLine 줄과 같은 자리 (요약의 배당 칸 · 배당 탭 '배당을 줘요' 밑 · 후보 고르기 근거 수치 · 관심 종목 카드 · 두 종목 비교 칸) — 한 번에 하나
       smallBasis: "소액주주 기준",  // 제안 (2026-11-23; Jack 승인 2026-12-03, answer 7): "소액주주 기준" — 차등배당 회사의 배당수익률 옆 (요약의 배당 칸 "배당수익률 7.33% · 소액주주 기준" · 두 종목 비교의 배당수익률 칸 · 배당 탭의 1주 배당 옆 "1주당 1년 배당 · 소액주주 기준" · 관심 종목의 배당수익률 조건 칩 "지금 7.33% · 소액주주 기준" · 조건 시트 · 홈의 관심 종목 조건 줄 "… 지금 7.33% · 소액주주 기준이에요."). data.json dytSmall (fetch_data.small_holder_div) 이 있는 종목만, 스위치(src/v2/smallcfg.js SMALL_YIELD.on)와 smallLine 이 함께 있을 때만. 없으면 지금처럼 dataHidden 줄
       smallLine: "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요.",   // 제안 (2026-11-23; Jack 승인 2026-12-03, answer 7, "1주 배당" → "1주당 배당금"): "이 회사는 소액주주에게 배당을 더 줘요(차등배당). 소액주주가 받는 1주당 배당금으로 계산했어요." — 같은 자리에서 dataHidden 줄 대신 (한 줄) · 관심 종목 카드 밑에도 한 번 (빈 값의 이유 줄 자리) · 조건 시트의 배당수익률 칸 밑에도 한 번 (홈 줄은 이름표만)
       million: "100만원어치 가지고 있으면",  // chat (2026-11-05: PR #36 「새 문구」 그대로)

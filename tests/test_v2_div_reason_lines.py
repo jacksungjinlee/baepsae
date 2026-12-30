@@ -9,7 +9,7 @@ co.noStmt); where the company page gives none, they give none:
 - dvLine 1 · 2 · 3 · 4 with the yield hidden -> co.div.shareHidden · rightsHidden · dataHidden · missingHidden;
 - a hidden yield with no mark and divSt nc -> co.div.shareChanged, the 배당 tab's line (the tile has its short form,
   co.div.shareChangedTile) (say-why 10, Jack 2026-12-13);
-- a hidden yield with no mark and divSt nd, an unknown mark (5), a mark on a yield that shows, a US stock with a mark -> no line;
+- a hidden yield with no mark and divSt nd, an unknown mark (6; 5 is line 1a since 2026-12-23, tests/test_kr_period_div_app.py), a mark on a yield that shows, a US stock with a mark -> no line;
 - a company with no statements at all (fix.js noStmtFor) -> co.noStmt, once per 관심 종목 card even with PBR blank too.
 The 관심 종목 line sits under the card (13px, theme colours); the 비교 cell shows "–" with the line under it.
 """
@@ -70,7 +70,7 @@ CASES = [
     ("000660", "3"),          # SK하이닉스: dvLine 3 (배당 표와 주식 수가 어긋남)
     ("035420", "4"),          # NAVER: dvLine 4 (회사 공시에 조각이 빠짐)
     ("055550", "nc"),         # 신한지주: hidden, no mark, divSt nc -> the say-why 10 line (Jack, 2026-12-13)
-    ("005930", "unknown"),    # 삼성전자: an unknown mark 5 -> no line
+    ("005930", "unknown"),    # 삼성전자: an unknown mark 6 -> no line
     ("105560", "shown"),      # KB금융: mark 2 but the yield shows -> the number, no line
     ("AAPL", "us"),           # a US stock with a mark and no yield -> no line
     ("028260", "none"),       # 삼성물산: hidden, no mark, divSt nd -> no line
@@ -102,7 +102,7 @@ def run(body):
             "hide(st('035420')); st('035420').dvLine = 4;\n"
             "hide(st('055550'));\n"
             "hide(st('028260')); st('028260').divSt = 'nd';\n"
-            "hide(st('005930')); st('005930').dvLine = 5;\n"
+            "hide(st('005930')); st('005930').dvLine = 6;\n"
             "st('105560').dvLine = 2;\n"
             "st('AAPL').dvLine = 3; st('AAPL').dy = null;\n"
             # 채비: a new listing with no 사업보고서 at all (as the 2026-11-14 publish had it: fix.js noStmtFor)

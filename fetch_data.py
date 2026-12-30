@@ -35,7 +35,12 @@ validate_data.py 를 통과해야만 커밋(발행)돼요. 파일은 write_json(
            발행 주식 수, cv 공시된 새 주식(오늘 주식 수로), fx 그 결정들 · ev 올해 배율의 사건 · 우선주 몫 pf 우선주 유통 주식 수 · pd 우선주
            주당 배당) · dvLine(앱이 숨긴 배당수익률 자리에 보여 줄 줄, data.json 만: 1 Jack 의 '주식 수가 바뀐 비율을 공시로 확인하지 못해…' ·
            v19.1j 2 '유상증자로 주가 기준이 바뀌어서…' · 3 '회사가 공시한 배당 자료와 주식 수가 서로 맞지 않아서…' ·
-           4 '회사 공시에 배당 계산에 필요한 자료가 빠져 있어서…')
+           4 '회사 공시에 배당 계산에 필요한 자료가 빠져 있어서…' · 2026-12-23 5 '한 해에 여러 번 주는 배당을 한 번만 세고 있어…' (Jack A 1a ·
+           회계기간이 12개월보다 짧은 배당 회사 · divCheck.per))
+           · 2026-12-23 dvPer(1 = 회계기간이 12개월보다 짧은 배당 회사라 DART 배당수익률 dy 를 비웠어요 · corp.json 에도 · 예전 앱의 줄 1a)
+           · divCheck.per(짧은 회계기간: v · on · src dart · prev · prevT · none · off · calls · pages · note · ready · to 읽은 끝 · since 읽기 시작한 날 ·
+           ends {회계기간 끝 YYYY.MM: [상장 종목 코드]} (모든 회사의 사업보고서 목록 A001) · T 걸린 종목 · hid dvLine 5 로 숨긴 종목 · kept {코드: line ·
+           proof · blank} 이미 다른 이유로 숨겼거나 되살려 그대로 둔 걸린 배당 종목 · dy DART 배당수익률을 비운 종목)
            · divCheck.proof(결과마다 수 · 되살리지 않은 이유 line · ratio · basis · rights · uncounted · data · fail 마다 종목 이름)
            · v19.1j divCheck.proofSub(rights · data 로 숨긴 종목마다 그 안의 경우 — rights sh · shnew · unk, data div · pref0 · neg · nototal ·
            prefmix · nopfo · nostk · noshr · other · nodps: 줄은 sh → 2 · div → 3 · nototal · nostk · pref0 · nopfo · prefmix · nodps → 4 ·
@@ -88,8 +93,10 @@ import requests
 # v19.1b: 배당 순위·수익률 확인 비율의 관문 기준과 '빠진 이유' 문구는 관문 파일 한곳에 있어요. 파이프라인 로그는 그걸 그대로
 # 읽어 관문과 같은 선·같은 말로 알려요 (관문은 이 파일을 읽지 않아요 — 계산은 따로)
 from validate_data import DIV_RANK_MISS_FAIL, DYT_COVER_BANDS, floor_1, rank_miss_reason, US_FCUR_KEEP_ZERO_DY
+from validate_data import us_idx_gap_days as gate_us_idx_gap_days   # 2026-12-24 (#292 리뷰 2차): 마지막 확인 종가의 나이 달력에서 뺄 날 (관문과 한 규칙)
 # 2026-11-23 (Jack 2026-11-13 "Next"): 달러 아닌 재무제표 회사의 회사 합계 숫자를 종목 칸에 싣을지 — 스위치는 관문 파일에 하나 (지금 꺼짐)
 from validate_data import US_FCUR_TOT_ON, US_FCUR_TOT_FIELDS
+from validate_data import US_SIZE_FILL_WARN   # 미국 최소 크기 로그 · UNITS 글의 90% (#284 리뷰 1차 m2)
 # 2026-11-28 (#181 켜기 리뷰 2차 S1): 회사 합계 단계는 반올림한 값을 관문(us_fcur_tot_ok)과 같은 범위로 봐요 — 범위 끝의 회사는 빈 칸(range)이지
 # 발행을 막지 않아요
 from validate_data import US_FCUR_TOT_PER_MAX, US_FCUR_TOT_PBR_RANGE, US_FCUR_TOT_DY_MAX
@@ -4547,6 +4554,434 @@ def d1_base_note(rec):
     return True, txt
 
 
+# ── 2026-12-30: KRX 가 기준가를 새로 정한 날의 d1 ─────────────────────────────────────────────────────────────────────────────────────
+# 사고 (12-29 발행 · 12-30 에 찾음): 국내 d1 은 오늘 공식 종가 ÷ 직전 거래일 공식 종가 − 1 이었어요. 그런데 권리락 · 배당락 (주식배당 · 무상증자 ·
+# 유상증자) · 분할 · 병합 · 감자 · 코넥스 기준가 조정 날에는 KRX 가 기준가(그날 등락의 기준)를 앞날 종가와 다르게 정해요 — KRX · 네이버 · 증권사는
+# 모두 그 기준가 대비로 보여 줘요. 12-29 동운아나텍 (주식배당 0.1주): 앞날 19,900 · 기준가 18,130 · 종가 18,450 → 사이트 −7.29% (거짓 하락) ·
+# KRX +1.77%. 분할 · 병합 날은 앞날 종가 대비가 ±30% 밖이라 빈 칸이었어요 (d1Why range · 앱 "오늘 등락률은 받지 못했어요.").
+# 이제 (아래 kr_d1_reset_known 의 설명대로 그날 알려진 주식 수 변화가 있는 종목만): 직전 거래일 최종본을 쓰는 날 (ok_prev) 에 KRX 기준가 연결
+# (kr_ref_links · c1w 의 '그 사이 KRX 기준가가 새로 정해짐' 과 같은 검사: 오늘 파일의
+# Close − Changes 가 직전 파일의 공식 종가와 1원 넘게 다름) 이 끊긴 종목은 d1 = (오늘 공식 종가 − 그 기준가) ÷ 그 기준가 (KRX 가 내는 등락률 ·
+# kr_change_ratio 로 KRX 와 같은 반올림). 공식 종가는 그대로예요 (두 출처 규칙) — 기준가는 한 출처예요: 그 공식 종가와 같은 행 (1차 출처 날: KRX 목록
+# 파일 · 2차 출처 날: 야후와 종가가 같은 다음 행의 전일 대비) 의 값 (main 의 kr_d1_reset_apply 가 같은 행의 등락률 칸 ChagesRatio 와 맞춰 봐요 — 같은
+# 파일 안의 맞춤 확인). 기준가가 없으면 (연결 '확인 못 함') 기준가가 바뀌었는지 몰라 예전 그대로 (앞날 공식 종가 대비). 기준가 대비가 ±30% 밖이면 (기준가가
+# 그날 종가와 맞지 않아요 — 하루 가격 제한폭) 빈 칸 · d1Why range (그 값의 뜻 그대로 · 그 행의 등락률 칸이 있고 다르면 예전 그대로 'ratio'). 기준가가 0
+# 이하 · 정수가 아니면 (읽을 수 없는 값) 예전 그대로 · 크게.
+# 거래 없는 종목 (noTrade) 은 예전 그대로예요 (d1 빈 칸 · ntD1 = 기준가 변화 · 포트폴리오 평가 금액에만). 하루에 D1_RESET_MAX 넘게 끊기면 그 칸을
+# 믿지 않고 모두 예전 그대로 (크게 · 2026-12 의 처리하는 종목: 하루 0 ~ 10종목).
+# data.json d1Reset (v 1): 그 종목마다 [코드, 앞날 공식 종가, KRX 기준가, 오늘 공식 종가, 앞날 대비 d1 (예전 값 · ±30% 밖이면 빈 값), 실은 d1 (빈 값 =
+# range)] — c1w 의 지난 발행본 확인 (c1w_pub_rows) 이 예전 값 (그 발행본의 d1 = 그날 종가 ÷ 앞날 종가 − 1 이라는 뜻) 으로 읽어요. 같은 기준일 다시 발행은
+# 그 발행본의 줄을 같은 가격 · 같은 d1 인 종목만 이어 실어요 (d1_reset_final).
+D1_RESET_MAX = 100        # 하루에 KRX 기준가가 새로 정해진 (거래가 있던) 종목이 이보다 많으면 그 칸을 믿지 않아요 (12-29: 10 / 2,471 · 칸이 깨지면 수천)
+D1_RESET_EX = 12          # 로그 한 줄에 적는 종목 수
+D1_RESET_V = 1
+
+
+def kr_d1_reset(cur_df, prev_df, px_date, prev_date, d1, why, no_trade=(), trade_days=(), max_abs=D1_MAX_KR, cap=D1_RESET_MAX):
+    """KRX 기준가가 새로 정해진 날의 d1 (2026-12-30 · 순수 함수 · 위 설명). cur_df: 기준일 목록 · prev_df: 직전 거래일 최종본 (kr_d1_val20 이 d1 에 쓴
+    파일) · d1 · why: kr_d1_split 의 d1 (거래 없는 종목은 빠져요) · d1Why · no_trade: 거래 없는 종목 (예전 그대로).
+    반환: (d1, why — 새 dict, rec {v, n 기준가로 본 종목, ok 실은 d1, range 빈 칸, nt 거래 없는 종목 (그대로), bad 기준가를 읽을 수 없음 (그대로),
+    big (칸을 믿지 않은 날만 · 끊긴 수), rows [[코드, 앞날 종가, 기준가, 오늘 종가, 예전 d1, 새 d1]]}, ex {까닭: [(코드, 앞날 종가, 기준가, 예전, 새)]})."""
+    rec = {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "nt": 0, "bad": 0, "rows": []}
+    ex = collections.defaultdict(list)
+    d1, why = dict(d1 or {}), dict(why or {})
+    if cur_df is None or prev_df is None or px_date is None or prev_date is None:
+        return d1, why, rec, dict(ex)
+    cur = _official_map(cur_df)
+    _, events = kr_ref_links([(px_date, cur_df), (prev_date, prev_df)], trade_days, set(cur))
+    nt, bad, todo = set(no_trade or ()), [], []
+    for c, _d, p, b in sorted(events):
+        if c not in cur:
+            continue
+        if c in nt:
+            rec["nt"] += 1
+            ex["nt"].append((c, p, b, None, None))
+        elif b is None or not np.isfinite(b) or b <= 0 or b != round(b):
+            bad.append((c, p, b, d1.get(c), d1.get(c)))
+        else:
+            todo.append((c, p, b))
+    rec["bad"] = len(bad)
+    ex["bad"] = bad
+    if len(todo) > cap:
+        rec["big"] = len(todo)
+        return d1, why, rec, dict(ex)
+    for c, p, b in todo:
+        old = d1.get(c)
+        v = kr_change_ratio(cur[c] - b, b)  # KRX 와 같은 반올림 (0.5 는 0 에서 먼 쪽 · 목록 파일의 ChagesRatio 와 같은 셈)
+        if abs(v) <= max_abs + D1_LIMIT_EPS:
+            d1[c] = v
+            why.pop(c, None)              # 앞날 대비로는 ±30% 밖이던 종목 (분할 · 병합) — 기준가로는 안이에요
+            rec["ok"] += 1
+            ex["ok"].append((c, p, b, old, d1[c]))
+        else:
+            d1.pop(c, None)
+            why[c] = "range"
+            rec["range"] += 1
+            ex["range"].append((c, p, b, old, None))
+        rec["rows"].append([c, p, b, cur[c], old, d1.get(c)])
+    rec["n"] = len(rec["rows"])
+    return d1, why, rec, dict(ex)
+
+
+def _d1_pct(v):
+    return f"{v:+.2f}%" if v is not None else "빈 칸"
+
+
+def _d1_won(v):
+    v = _fin(v)
+    return f"{v:,.0f}" if v is not None and v == round(v) else ("빈 값" if v is None else f"{v:,.2f}")
+
+
+# 2026-12-30 (조정자 · 1차 뒤 · 리뷰 1차): KRX 기준가 대비는 그날 '알려진 주식 수 변화' 가 있는 종목만이에요 — 이 실행이 이미 읽거나 이어 오는 자료에서
+# (새 출처 · 새 DART 호출 없음, 한국 분할 단계 kr_splits_step 뒤 main 에서): ① 발행할 splits 의 그날 줄 (splitsKr.rows 의 how 가 분할 · 병합 · 무상증자 ·
+# 주식배당 — 감자 (reduce) 는 KRX 가 기준가를 단일가로 정해 아니에요), ② 주식배당 결정 splitsKr.sdiv.dec 의 배당락 날 = 그날, ③ 작은 무상증자 결정
+# splitsKr.bonus.small.dec 의 신주배정기준일로 본 권리락 날 (kr_bonus_small_day · 휴장일 표의 거래일) = 그날.
+# 기준가는 한 출처예요 (오늘 공식 종가와 같은 목록 파일 행의 Close − Changes). 두 확인은 같은 파일 안의 맞춤 확인이지 둘째 출처가 아니에요: 주식배당 결정의
+# 앞날 종가 · 기준가 (그 줄은 같은 목록 파일의 기준가 재설정에서 시작해요 · 1원 안 · 'pb') · 그 행의 등락률 칸 ChagesRatio (0.01 안 · 'ratio').
+# 그 밖의 기준가 재설정 (유상증자 권리락 · 감자 · 큰 무상증자 · 까닭을 모르는 것) 은 예전 그대로 (전일 공식 종가 대비) · 로그에 까닭별 수와 이름. 까닭: 관문의
+# '필수 종목 d1 (야후)' 줄은 야후 종가 (분할만 고친 값) 대비라, 야후가 분할로 적지 않는 사건 (012450 한화에어로스페이스 2025-05-22 유상증자 권리락: 앞날
+# 850,000 · 기준가 837,000 · 종가 833,000 → KRX −0.48% · 야후 −2.00%) 에 KRX 값을 실으면 그 줄이 실패해 발행이 멈춰요 — 이 고침이 새로 발행을 멈추게
+# 하지 않게. 같은 까닭으로 관문의 필수 종목 (validate_data.MUST · GATE_MUST) 은 알려진 사건이 있어도 예전 그대로예요 ('must' · 야후가 그날 아직 고치지
+# 않았으면 그 줄이 실패해요 — 바꾸려면 그 줄에 대한 Jack 의 답). 출처가 이 실행에 없으면 (분할 단계가 멈춤 · 주식배당 · 작은 무상증자 기록이 없음 ·
+# 휴장일 표가 없음) 그 종목은 예전 그대로 · 크게.
+D1_RESET_KINDS = ("split", "merge", "bonus", "sdiv")      # 그날 splits 줄 (splitsKr.rows 의 how) 중 기준가 대비로 세는 것
+D1_RESET_RATIO_TOL = 0.01                                 # 그 행의 ChagesRatio 와 이보다 다르면 싣지 않아요 ('ratio')
+# 예전 그대로 둔 까닭 (로그 순서 · none 은 '알려진 주식 수 변화가 없어' 한 묶음 · D1_RESET_LOUD 는 크게)
+D1_RESET_KEPT_KO = {"none": "알려진 주식 수 변화가 없음",
+                    "must": "관문의 필수 종목 (야후 종가와 맞춰 보는 줄 · 바꾸려면 Jack 의 답)",
+                    "pref": "우선주 (보통주의 주식 수 변화 · 우선주 몫은 이 실행이 몰라요)",
+                    "reduce": "감자 (KRX 가 기준가를 단일가로 정해요)",
+                    "kind": "그날 splits 줄이 분할 · 병합 · 무상증자 · 주식배당이 아님 (손으로 고친 줄 등)",
+                    "pb": "주식배당 결정의 앞날 종가 · 기준가가 오늘 파일과 1원 넘게 다름",
+                    "ratio": f"그 행의 등락률 칸 (ChagesRatio) 과 {D1_RESET_RATIO_TOL:g} 넘게 다름",
+                    "wait": "주식배당 결정 확인을 다음 실행으로 미룸",
+                    "hol": "작은 무상증자의 신주배정기준일이 휴장일 표 끝 뒤",
+                    "src": "이 실행에 사건 기록이 없음",
+                    "row": "그 뒤 단계에서 그 종목의 값이 바뀜",
+                    "gone": "발행하지 않는 종목"}
+D1_RESET_LOUD = ("must", "kind", "pb", "ratio", "wait", "hol", "src", "row")
+D1_RESET_CAL_BACK, D1_RESET_CAL_AHEAD = 20, 45            # 작은 무상증자의 권리락 날을 볼 거래일 표의 범위 (기준일 앞 · 뒤 달력 날수)
+
+
+def kr_d1_reset_plan(listing, sessions, ok_prev, px_date, trade_days, d1, why, no_trade):
+    """fetch_korea 가 부르는 한 곳 (2026-12-30): 직전 거래일 최종본을 쓰는 날에만 kr_d1_reset 의 제안 (d1 은 바꾸지 않아요 — main 의 kr_d1_reset_main 이
+    그날 알려진 주식 수 변화가 있는 종목에만 실어요). 반환: None (직전 거래일 최종본을 쓰지 않는 날) · {"rec", "ex", "krx" {코드: 그 행의 ChagesRatio
+    또는 None}} · {"err"} (멈춤 · 크게)."""
+    if px_date is None or not (sessions and ok_prev):
+        return None
+    try:
+        _nd1, _nwhy, rec, ex = kr_d1_reset(listing, sessions[0][1], px_date, sessions[0][0], d1, why, no_trade, trade_days)
+        want = {r[0] for r in rec.get("rows") or []}
+        krx = {}
+        if want and "ChagesRatio" in listing.columns:
+            for c, v in zip(listing["Code"].astype(str).str.strip(), listing["ChagesRatio"]):
+                if c in want:
+                    krx[c] = _fin(v)
+        return {"rec": rec, "ex": ex, "krx": krx}
+    except Exception as e:
+        err = pub_err(e, 160)
+        log(f"  !! 한국 d1 (전일 대비): KRX 기준가가 새로 정해진 종목을 보다 멈췄어요 ({err}) — 모든 종목 예전 그대로 (앞날 공식 종가 대비 · d1Reset 줄 없음)")
+        return {"err": err}
+
+
+def kr_d1_reset_cal(hol, px_date, back=D1_RESET_CAL_BACK, ahead=D1_RESET_CAL_AHEAD):
+    """휴장일 표 (load_market_holidays) → (기준일 앞뒤의 한국 거래일 [ISO] (평일 · 한국 휴장일 아님 · 표가 덮는 날까지), 표 끝에서 잘렸는지) 또는
+    (None, False) (표가 없음)."""
+    if not isinstance(hol, dict) or not isinstance(hol.get("end"), dt.date) or not isinstance(px_date, dt.date):
+        return None, False
+    kr = hol.get("KR") or {}
+    want = px_date + dt.timedelta(days=ahead)
+    end = min(hol["end"], want)
+    out, d = [], px_date - dt.timedelta(days=back)
+    while d <= end:
+        if d.weekday() < 5 and d not in kr:
+            out.append(d.isoformat())
+        d += dt.timedelta(days=1)
+    return out, hol["end"] < want
+
+
+def kr_d1_reset_known(sp_fields, px_date, hol=None):
+    """그날 (px_date) 이 실행이 아는 한국 주식 수 변화 (순수 함수 · 위 설명). 반환 {"ev": {코드: 출처}, "reduce" · "kind" · "wait" · "hol": {코드},
+    "sdivPB": {코드: (앞날 종가, 기준가)}, "miss": [이 실행에 없는 출처]} — 출처 'splits:<how>' · 'sdiv' (주식배당 결정) · 'bonus' (작은 무상증자 결정).
+    hol: 작은 무상증자 결정의 신주배정기준일이 휴장일 표 끝에 걸려 권리락 날을 알 수 없는 종목."""
+    out = {"ev": {}, "reduce": set(), "kind": set(), "wait": set(), "hol": set(), "sdivPB": {}, "miss": []}
+    day = px_date.isoformat() if isinstance(px_date, dt.date) else None
+    info = (sp_fields or {}).get("splitsKr") if isinstance(sp_fields, dict) else None
+    if day is None or not isinstance(info, dict):
+        out["miss"] = ["splitsKr"]
+        return out
+    rows = info.get("rows") if isinstance(info.get("rows"), list) else None
+    spl = (sp_fields or {}).get("splits") if isinstance((sp_fields or {}).get("splits"), list) else None
+    if rows is None or spl is None:
+        out["miss"].append("splits")
+    else:
+        how = {(str(r[0]), str(r[1])): r[3] for r in rows if isinstance(r, list) and len(r) >= 4}
+        for x in spl:
+            if isinstance(x, (list, tuple)) and len(x) >= 2 and kr_split_code(str(x[0])) and str(x[1]) == day:
+                h = how.get((str(x[0]), day))
+                if h in D1_RESET_KINDS:
+                    out["ev"].setdefault(str(x[0]), f"splits:{h}")
+                elif h == "reduce":
+                    out["reduce"].add(str(x[0]))
+                else:
+                    out["kind"].add(str(x[0]))
+    sd = info.get("sdiv")
+    if not isinstance(sd, dict) or not sd.get("on") or not isinstance(sd.get("dec"), list):
+        out["miss"].append("sdiv")
+    else:
+        for x in sd["dec"]:
+            if isinstance(x, list) and len(x) >= 10 and kr_split_code(str(x[0])) and str(x[1]) == day:
+                out["ev"].setdefault(str(x[0]), "sdiv")
+                out["sdivPB"][str(x[0])] = (_fin(x[8]), _fin(x[9]))
+        for x in sd.get("wq") or []:
+            if isinstance(x, list) and len(x) >= 2 and str(x[1]) == day:
+                out["wait"].add(str(x[0]))
+    sm = (info.get("bonus") or {}).get("small") if isinstance(info.get("bonus"), dict) else None
+    cal, cut = kr_d1_reset_cal(hol, px_date)
+    if not isinstance(sm, dict) or not isinstance(sm.get("dec"), list):
+        out["miss"].append("bonus")
+    elif cal is None:
+        out["miss"].append("hol")
+    else:
+        for x in sm["dec"]:
+            if not (isinstance(x, list) and len(x) >= 3 and kr_split_code(str(x[0])) and _kr_day(x[2])):
+                continue
+            if cut and cal and x[2] >= cal[-1]:       # 표가 그 기준일 뒤 거래일을 덮지 않아요 — 권리락 날을 알 수 없어요 (크게)
+                out["hol"].add(str(x[0]))
+            elif kr_bonus_small_day(cal, x[2]) == day:
+                out["ev"].setdefault(str(x[0]), "bonus")
+    return out
+
+
+def d1_reset_undo(kr, undo):
+    """kr_d1_reset_main 이 바꾸기 앞의 d1 · d1Why 로 되돌려요 (그 자리에서 · undo {코드: {d1?, d1Why?}}) → 되돌린 수."""
+    n = 0
+    for s in kr or []:
+        if isinstance(s, dict) and str(s.get("t")) in (undo or {}):
+            s.pop("d1", None)
+            s.pop("d1Why", None)
+            s.update(undo[str(s.get("t"))])
+            n += 1
+    return n
+
+
+def kr_d1_reset_apply(kr, plan, known, tol=KR_FB_CLOSE_TOL, must=GATE_MUST):
+    """제안 (kr_d1_reset_plan) 중 그날 알려진 주식 수 변화가 있는 종목만 국내 행 (kr) 에 실어요 (그 자리에서 d1 · d1Why 를 바꿔요 · 2026-12-30).
+    예전 그대로 두는 까닭 (먼저 맞는 것): must 관문의 필수 종목 · gone 발행하지 않는 종목 · (알려진 사건이 없으면) pref 보통주에 사건이 있는 우선주 ·
+    reduce · kind · wait · hol · src · none · pb 주식배당 결정의 앞날 종가 · 기준가가 제안과 1원 넘게 다름 · row 행의 가격 · d1 이 제안을 만든 값과
+    다름 (거래 없음 · 마지막 확인 종가 포함) · ratio 그 행의 ChagesRatio 와 D1_RESET_RATIO_TOL 넘게 다름. 반환 (rec — data.json d1Reset 재료: 실은
+    줄만 rows, kept 그대로 둔 수 · keptWhy · keptT [[코드, 까닭]] · miss, ex {ok · range: [(코드, 앞날, 기준가, 예전, 새, 출처)], kept: [(코드, 앞날,
+    기준가, 까닭)]})."""
+    prec = (plan or {}).get("rec") or {}
+    krx = (plan or {}).get("krx") or {}
+    out = {k: v for k, v in prec.items() if k != "rows"}
+    out.update({"n": 0, "ok": 0, "range": 0, "rows": [], "kept": 0, "keptWhy": {}, "keptT": [], "miss": list(known.get("miss") or [])})
+    ex = collections.defaultdict(list)
+    by = {str(s.get("t")): s for s in kr or [] if isinstance(s, dict) and s.get("cls") == "kr" and not s.get("fund")}
+    ev = known.get("ev") or {}
+    why_n = collections.Counter()
+    for r in prec.get("rows") or []:
+        c, p, b, close, old, new = r
+        src, s, w = ev.get(c), by.get(c), None
+        if c in must:
+            w = "must"
+        elif s is None:
+            w = "gone"
+        elif src is None:
+            w = ("pref" if is_preferred(c) and c[:5] + "0" in ev else
+                 next((k for k in ("reduce", "kind", "wait", "hol") if c in known.get(k, ())), None) or ("src" if known.get("miss") else "none"))
+        elif src == "sdiv" and not ((pb := (known.get("sdivPB") or {}).get(c)) and pb[0] is not None and pb[1] is not None
+                                    and abs(pb[0] - p) <= 1 and abs(pb[1] - b) <= 1):
+            w = "pb"
+        elif ("pxd" in s or s.get("noTrade") or _fin(s.get("price")) is None or abs(_fin(s["price"]) - close) > tol
+              or _fin(s.get("d1")) != old):
+            w = "row"
+        else:
+            k = krx.get(c)
+            v = new if new is not None else (kr_change_ratio(close - b, b) if b and close == round(close) else None)
+            if k is not None and (v is None or abs(v - k) > D1_RESET_RATIO_TOL + 1e-9):
+                w = "ratio"
+        if w:
+            why_n[w] += 1
+            out["keptT"].append([c, w])
+            ex["kept"].append((c, p, b, w))
+            continue
+        if new is not None:
+            s["d1"] = new
+            s.pop("d1Why", None)
+            out["ok"] += 1
+            ex["ok"].append((c, p, b, old, new, src))
+        else:
+            s.pop("d1", None)
+            s["d1Why"] = "range"
+            out["range"] += 1
+            ex["range"].append((c, p, b, old, None, src))
+        out["rows"].append(list(r))
+    out["n"] = len(out["rows"])
+    out["kept"] = sum(why_n.values())
+    out["keptWhy"] = dict(sorted(why_n.items()))
+    return out, dict(ex)
+
+
+def kr_d1_reset_note(rec, ex, names=None, n_ex=D1_RESET_EX):
+    """d1Reset 한 줄 (2026-12-30 · 순수 함수 · 로그). 반환 (크게 남길지, 글) — 칸을 믿지 않은 날 · 빈 칸이 생긴 날 · 읽을 수 없는 기준가 · D1_RESET_LOUD 의
+    까닭으로 그대로 둔 종목이 있는 날만 크게. 그대로 둔 종목은 까닭별로 (none 만 '알려진 주식 수 변화가 없어')."""
+    names = names or {}
+
+    def nm(c):
+        return f"{c} {names.get(c, '')}".strip()
+
+    def more(xs):
+        return f" 외 {len(xs) - n_ex}종목" if len(xs) > n_ex else ""
+    if rec.get("err"):
+        return True, (f"한국 d1 (전일 대비): KRX 기준가가 새로 정해진 종목을 보다 멈췄어요 ({rec['err']}) — 모든 종목 예전 그대로 (앞날 공식 종가 대비 · "
+                      "d1Reset 줄 없음 · c1w 는 그대로)")
+    if rec.get("big"):
+        return True, (f"한국 d1 (전일 대비): KRX 기준가가 새로 정해진 종목이 {rec['big']:,}개로 {D1_RESET_MAX} 을 넘어요 — 목록 파일의 전일 대비 칸을 믿지 않고 "
+                      "모든 종목 예전 그대로 (앞날 공식 종가 대비) · 목록 파일을 확인해 주세요")
+    kw = rec.get("keptWhy") or {}
+    loud = bool(rec.get("range") or rec.get("bad") or any(kw.get(k) for k in D1_RESET_LOUD))
+    tot = rec.get("n", 0) + rec.get("kept", 0)
+    txt = (f"한국 d1 (전일 대비): KRX 기준가가 새로 정해진 {tot:,}종목 중 그날 알려진 주식 수 변화 (분할 · 병합 · 무상증자 · 주식배당) 가 있는 "
+           f"{rec.get('n', 0):,}종목은 KRX 처럼 그 기준가 대비로 셌어요 (실음 {rec.get('ok', 0):,} · 기준가 대비 ±{D1_MAX_KR:g}% 밖 → 빈 칸 "
+           f"{rec.get('range', 0):,})")
+    if ex.get("ok"):
+        txt += ": " + ", ".join(f"{nm(c)} {p:,.0f}→{b:,.0f} {_d1_pct(o)}→{_d1_pct(v)} ({s})" for c, p, b, o, v, s in ex["ok"][:n_ex]) + more(ex["ok"])
+    if ex.get("range"):
+        txt += f" — 기준가 대비 ±{D1_MAX_KR:g}% 밖 (빈 칸 · d1Why range): " + ", ".join(f"{nm(c)} {p:,.0f}→{b:,.0f}" for c, p, b, *_r in ex["range"][:n_ex])
+    kept = collections.defaultdict(list)
+    for c, p, b, w in ex.get("kept") or []:
+        kept[w].append((c, p, b))
+
+    def lst(xs):
+        return " (" + ", ".join(f"{nm(c)} {p:,.0f}→{_d1_won(b)}" for c, p, b in xs[:n_ex]) + more(xs) + ")" if xs else ""
+    txt += f" · 기준가가 바뀌었지만 알려진 주식 수 변화가 없어 예전처럼 전일 종가 대비: {kw.get('none', 0):,}종목" + lst(kept.get("none") or [])
+    for w, ko in D1_RESET_KEPT_KO.items():
+        if w != "none" and kw.get(w):
+            txt += f" · {ko} — 예전처럼 전일 종가 대비: {kw[w]:,}종목" + lst(kept.get(w) or [])
+    if rec.get("miss"):
+        txt += f" · 이 실행에 없는 사건 기록: {', '.join(rec['miss'])} (그 종목은 예전 그대로)"
+    txt += (f" · 거래 없는 종목 {rec.get('nt', 0):,} 은 예전 그대로 (ntD1 = 기준가 변화) · 기준가를 읽을 수 없음 {rec.get('bad', 0):,} (예전 그대로)")
+    for k, ko in (("bad", "기준가를 읽을 수 없음 (예전 그대로)"), ("nt", "거래 없음 (예전 그대로)")):
+        if ex.get(k):
+            txt += f" — {ko}: " + ", ".join(f"{nm(c)} {p:,.0f}→{_d1_won(b)}" for c, p, b, *_r in ex[k][:n_ex])
+    return loud, txt
+
+
+def kr_d1_reset_main(kr, plan, sp_fields, px_date, hol=None, must=GATE_MUST):
+    """main 이 부르는 한 곳 (2026-12-30 · 한국 분할 단계 뒤 · 쓰기 앞): 제안 (kmeta['_d1Reset']) 중 그날 알려진 주식 수 변화가 있는 종목만 국내 행에 실어요 ·
+    로그 한 줄. 반환 (data.json d1Reset 재료 (d1_reset_publish 가 발행하는 종목과 맞춰요) 또는 None — 직전 거래일 최종본을 쓰지 않는 날, undo {실은 코드:
+    바꾸기 앞의 d1 · d1Why}). 어떤 오류도 발행을 멈추지 않아요 (크게 · 그때는 바꾼 행을 되돌려 모든 종목 예전 그대로)."""
+    if plan is None:
+        return None, {}
+    undo = {}
+    try:
+        names = {str(s.get("t")): str(s.get("nk") or "") for s in kr or [] if isinstance(s, dict)}
+        if plan.get("err"):
+            return {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "rows": [], "err": plan["err"]}, {}
+        pr = plan.get("rec") or {}
+        if pr.get("big"):
+            rec = {k: v for k, v in pr.items()}
+            log(f"  !! {kr_d1_reset_note(rec, plan.get('ex') or {}, names)[1]}")
+            return rec, {}
+        want = {r[0] for r in pr.get("rows") or []}
+        undo = {c: {k: s[k] for k in ("d1", "d1Why") if k in s} for c, s in ((str(x.get("t")), x) for x in kr or [] if isinstance(x, dict))
+                if c in want}
+        rec, ex = kr_d1_reset_apply(kr, plan, kr_d1_reset_known(sp_fields, _c1w_day(px_date), hol), must=must)
+        ex = {**{k: v for k, v in (plan.get("ex") or {}).items() if k in ("bad", "nt")}, **ex}
+        loud, txt = kr_d1_reset_note(rec, ex, names)
+    except Exception as e:
+        d1_reset_undo(kr, undo)              # 바꾼 행을 되돌려요 (모든 종목 예전 그대로)
+        err = pub_err(e, 160)
+        log(f"  !! 한국 d1 (전일 대비): KRX 기준가 대비로 싣다 멈췄어요 ({err}) — 모든 종목 예전 그대로 (앞날 공식 종가 대비 · d1Reset 줄 없음 · c1w 는 그대로)")
+        return {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "rows": [], "err": err}, {}
+    log(f"  !! {txt}" if loud else f"· {txt}")
+    done = {r[0] for r in rec.get("rows") or []}
+    return rec, {c: v for c, v in undo.items() if c in done}
+
+
+def d1_reset_rows(doc):
+    """발행본(data.json)의 d1Reset 줄 → {코드: 줄} (2026-12-30 · 순수 함수). 모양이 맞는 줄만 (v 1 · [코드, 앞날, 기준가, 오늘, 예전, 새])."""
+    rec = doc.get("d1Reset") if isinstance(doc, dict) else None
+    if not isinstance(rec, dict) or rec.get("v") != D1_RESET_V or not isinstance(rec.get("rows"), list):
+        return {}
+    out = {}
+    for r in rec["rows"]:
+        if isinstance(r, list) and len(r) == 6 and isinstance(r[0], str) and all(_fin(r[i]) is not None for i in (1, 2, 3)) \
+                and all(r[i] is None or _fin(r[i]) is not None for i in (4, 5)):
+            out[r[0]] = r
+    return out
+
+
+def d1_reset_final(stocks, rec, prev, px_date):
+    """발행할 data.json d1Reset (2026-12-30 · 순수 함수): 이 실행의 줄 (rec · kr_d1_reset_main · 실은 종목만) 중 발행하는 국내 종목의 가격 · d1 이 줄과 같은 것 +
+    지난 발행본이 같은 기준일이면 (같은 날 다시 발행 · kr_d1_same_day · kr_same_day_reuse 가 그 발행본의 d1 을 다시 써요) 그 발행본의 줄 중 이 실행에
+    없고 가격 · d1 이 같은 종목. 같지 않은 줄은 싣지 않아요 (그 종목의 d1 은 기준가 대비가 아니에요). 이 실행에 재료가 없고 이어 실을 줄도 없으면 None."""
+    by = {str(s.get("t")): s for s in stocks or [] if isinstance(s, dict) and s.get("cls") == "kr" and not s.get("fund")}
+
+    def same(r):
+        s = by.get(r[0])
+        if s is None or "pxd" in s or _fin(s.get("price")) is None or abs(_fin(s.get("price")) - _fin(r[3])) > KR_FB_CLOSE_TOL:
+            return False
+        v = _fin(s.get("d1"))
+        return (v == _fin(r[5])) if r[5] is not None else (v is None and s.get("d1Why") == "range")
+    mine = {r[0]: r for r in (rec or {}).get("rows") or [] if isinstance(r, list) and len(r) == 6}
+    rows = [list(r) for _c, r in sorted(mine.items()) if same(r)]
+    carried = []
+    if isinstance(prev, dict) and px_date is not None and str(prev.get("pxDate") or "") == px_date.isoformat():
+        carried = [list(r) for c, r in sorted(d1_reset_rows(prev).items()) if c not in mine and same(r)]
+    if rec is None and not carried:
+        return None
+    out = {k: v for k, v in (rec or {"v": D1_RESET_V}).items() if k != "rows"}
+    out.update({"v": D1_RESET_V, "n": len(rows) + len(carried), "ok": sum(1 for r in rows + carried if r[5] is not None),
+                "range": sum(1 for r in rows + carried if r[5] is None), "rows": sorted(rows + carried, key=lambda r: r[0])})
+    if carried:
+        out["carried"] = len(carried)
+    if len(rows) != len(mine):
+        out["dropped"] = len(mine) - len(rows)
+        out["droppedT"] = sorted(set(mine) - {r[0] for r in rows})
+    return out
+
+
+def d1_reset_publish(stocks, rec, undo, prev, px_date):
+    """main 이 부르는 한 곳 (2026-12-30 · 리뷰 1차 5): d1_reset_final + 줄이 없는 종목의 되돌리기 — 이 실행이 실은 종목 중 발행하는 행과 맞지 않아 줄에서
+    빠진 종목 (dropped) 의 d1 이 아직 기준가 대비 값이면 예전 값으로 되돌려요 (기록 줄 없이 기준가 대비 d1 이 나가지 않게 · 크게). d1_reset_final 이
+    멈추면 실은 종목을 모두 되돌려요 (크게 · 줄 없음). carried · dropped 는 수와 함께 남겨요. 반환: data.json d1Reset 또는 None."""
+    try:
+        out = d1_reset_final(stocks, rec, prev, px_date)
+    except Exception as e:
+        n = d1_reset_undo(stocks, undo)
+        err = pub_err(e, 160)
+        log(f"  !! d1Reset 기록을 만들다 멈췄어요 ({err}) — 기준가 대비로 실은 {n}종목을 예전 값 (앞날 공식 종가 대비) 으로 되돌리고 줄 없이 실어요")
+        return {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "rows": [], "err": err}
+    if out is None:
+        return None
+    try:     # 리뷰 2차 3: 뒷정리도 멈추면 실은 종목을 모두 되돌려요 (main 이 멈추지 않게 · 크게)
+        gone = (out.get("droppedT") or [])
+        if gone:
+            mine = {r[0]: r for r in (rec or {}).get("rows") or [] if isinstance(r, list) and len(r) == 6}
+            by = {str(s.get("t")): s for s in stocks or [] if isinstance(s, dict) and s.get("cls") == "kr" and not s.get("fund")}
+            back = {}
+            for c in gone:
+                s, r = by.get(c), mine.get(c)
+                if s is None or r is None or c not in (undo or {}):
+                    continue
+                still = (_fin(s.get("d1")) == _fin(r[5])) if r[5] is not None else ("d1" not in s and s.get("d1Why") == "range")
+                if still:
+                    back[c] = undo[c]
+            n = d1_reset_undo(stocks, back)
+            log(f"  !! d1Reset: 이 실행이 기준가 대비로 실은 {len(gone)}종목이 발행하는 행과 맞지 않아 줄에서 빠졌어요 ({', '.join(gone[:D1_RESET_EX])}) — "
+                f"그중 d1 이 아직 기준가 대비 값인 {n}종목은 예전 값으로 되돌렸어요 (발행하지 않거나 그 뒤 값이 바뀐 종목은 그대로)")
+        if out.get("carried"):
+            log(f"· d1Reset: 같은 기준일 지난 발행본의 줄 {out['carried']}개를 이어 실었어요 (같은 가격 · 같은 d1 인 종목)")
+    except Exception as e:
+        n = d1_reset_undo(stocks, undo)
+        err = pub_err(e, 160)
+        log(f"  !! d1Reset 뒷정리가 멈췄어요 ({err}) — 기준가 대비로 실은 {n}종목을 예전 값 (앞날 공식 종가 대비) 으로 되돌리고 줄 없이 실어요")
+        return {"v": D1_RESET_V, "n": 0, "ok": 0, "range": 0, "rows": [], "err": err}
+    return out
+
+
 def _txt(x):
     """원본 표의 글자. 비었거나 nan·None·'-' 면 빈 문자열 (화면에 'nan' 이 나오지 않게)."""
     if x is None:
@@ -5443,9 +5878,15 @@ NIO_HAND_REDO_TAG = "nio2"
 # x 칸까지) 없이 저장됐으면 한 번 다시 받아요 (needs_nio_wide). 2026-12-17 발행본 기준 약 85곳 · 85회 이하 (한 번만 · 실행당 DART_REDO_PER_RUN 안 ·
 # 새 해석은 nioEv 칸을 늘 써서 다시 걸리지 않아요).
 NIO_WIDE_TAG = "nio3"
-RP_MARK_TAGS = (CAP_REDO_TAG, UNIT_REDO_TAG)   # 항목에 rp 로 남기는 표시 (own1 은 nciBs 칸 · nio1 · nio2 · nio3 은 nioEv 칸이 그 표시예요)
+# (2026-12-24) 부채총계 · 자본총계를 표준 계정 코드 줄로 먼저 읽어요 (bs_total). 그 전 해석은 이름이 정확히 '부채총계' · '자본총계'인 줄만 읽어서, 이름이
+# 다른 회사의 부채비율(debt)이 비었어요. 캐시는 '해석된 값'이라 캐시를 비우지 않고(전체 DART 실행이 아니에요), 그 전 해석으로 부채총계나 자본총계 없이
+# 저장된 사업보고서 항목(연결 · 별도 · needs_bs_totals)만 한 번 다시 받아요 — 캐시에서 미리 고른 (기업코드, 해)에만 붙여요 (bs_totals_targets ·
+# client.bs_redo_ev · nio_wide_ev 처럼). 2026-12-23 발행본 기준 쓰는 항목 약 70건 이하 · 실행당 DART_REDO_PER_RUN 안 · 새 해석은 _inc 의 bs 칸을 늘 써서
+# 다시 걸리지 않아요.
+BS_REDO_TAG = "bal1"
+RP_MARK_TAGS = (CAP_REDO_TAG, UNIT_REDO_TAG)   # 항목에 rp 로 남기는 표시 (own1 은 nciBs 칸 · nio1 · nio2 · nio3 은 nioEv 칸 · bal1 은 _inc 의 bs 칸이 그 표시예요)
 REDO_LABEL = {CAP_REDO_TAG: "자본금", OWN_REDO_TAG: "지배주주 줄", UNIT_REDO_TAG: "공시 단위", NIO_REDO_TAG: "지배주주 순이익 검사",
-              NIO_HAND_REDO_TAG: "지배주주 순이익 손 목록", NIO_WIDE_TAG: "지배주주 순이익 넓은 검사"}
+              NIO_HAND_REDO_TAG: "지배주주 순이익 손 목록", NIO_WIDE_TAG: "지배주주 순이익 넓은 검사", BS_REDO_TAG: "부채총계 · 자본총계"}
 DART_RETRY_DAYS = 7
 REPRT_KO = {"11011": "연간", "11013": "1Q", "11012": "2Q", "11014": "3Q"}
 Q_NEWEST_FIRST = ("11014", "11012", "11013")
@@ -5507,6 +5948,35 @@ DART_LATE_INUSE_PER_RUN = 2500    # '현재' 분기가 늘어난 창 안일 때 
 #                                   회사를 실행마다 모두 한 번씩). 시험 실행(DRY_RUN)은 더하지 않아요 (리뷰 3차 S1)
 DART_LATE_DAY_STOP = 10000        # 그날(한국 날짜) 이 보관본의 DART 호출이 이만큼을 넘었으면 늘어난 창은 쉬어요 (하루 한도 약 20,000 · 발행 몫을 남겨요)
 DART_LATE_TAGS = ("CFS", "OFS")
+# (2026-12-24) 정정 공시 · 같은 키의 새 보고서 다시 읽기 (dart_corr_start · DartClient.report · dart_corr_end). 찾은 정기보고서(000)는 90일 뒤에야
+# 다시 확인해서, 그 사이에 낸 [기재정정] 보고서를 읽지 않았어요 (12-24 확인: 412540 제일엠앤에스 PER 9.8 · 정정본은 적자 · 자본 −789.7억 등 6곳).
+# 6개월 회계기간 리츠는 한 해에 반기보고서를 두 번 같은 키(그해 · 11012)로 내서 둘째 보고서도 읽지 않았어요 (350520 EPS 227 → −46 등 7곳).
+#   - 그날(한국 날짜) DART 를 부르는 첫 실행이 모든 회사의 정기보고서 목록(list.json · pblntf_ty A · 최종본만)을 지난번 읽은 끝의 DART_CORR_OVERLAP 일
+#     앞부터 읽어요 (kr_per_scan 처럼). 상태(보관본 meta.corrScan)가 없거나 오래됐으면 DART_CORR_BACK 일 앞부터만 (더 길지 않게).
+#   - 우리 종목의 보고서마다 (해, 보고서) 키로 옮겨 (dart_corr_key · [첨부정정] · [첨부추가]는 빼요) 그 키의 저장된 항목(000)보다 나중에 낸 것이면
+#     (dart_corr_due: 항목의 접수번호 rc 가 있으면 그것과 · 없으면 저장한 날 at 과 · 정정은 at 의 DART_CORR_MARGIN 일 앞까지) 다시 읽을 항목으로
+#     남겨요 (meta.corrScan.pend). 정정이 아닌 분기보고서는 고르지 않아요 (리뷰 #295 S1: 같은 분기 키에 둘째 원본이 오는 일은 없고 · 6월 · 9월 결산
+#     회사의 1분기 원본이 3분기 키로 옮겨져 헛 '예전 보고서' 경고만 내요. 둘째 원본은 리츠의 반기 · 사업보고서뿐이에요). 그런 회사의 분기보고서
+#     정정은 그 키의 보고서가 그 분기가 끝나기 전에 낸 것이면 (dart_corr_other_q) 다른 분기의 키로 보고 빼요 (한 번 읽어 접수번호를 안 뒤 · 경고 없이).
+#   - 이번 실행이 그 항목을 정말 쓸 때만 (report() 가 부를 때) 한 번 다시 읽어요 — 쓰지 않는 키는 부르지 않아요. 답이 000 이 아니면 저장된 항목 그대로.
+#     DART 가 아직 예전 보고서를 주면 (응답의 rc 가 목록의 접수번호보다 앞) 다음 날 다시 · DART_CORR_PEND_DAYS 일이 지나면 크게 남기고 그만해요.
+#   - 실행당 목록 DART_CORR_SCAN_MAX 회 · 다시 읽기 DART_CORR_PER_RUN 건 (남은 것은 다음 실행) · 그날 호출이 DART_LATE_DAY_STOP 을 넘었으면 쉬어요.
+#     캐시 버전을 올리지 않고 항목을 지우지 않아요 · dart=full · 빈 캐시 · DART 를 부르지 않는 실행 · DART 가 멈춘 실행은 하지 않아요 (전체 DART 실행이
+#     아니에요). 로그만 (화면 글 · 관문 줄 없음).
+#   - 이제부터 찾은 보고서(000)를 받을 때마다 응답 줄의 접수번호(rcept_no · 가장 나중 것)를 항목에 rc 로 남겨요 (해석한 값 d 는 그대로).
+DART_CORR_ON = True
+DART_CORR_BACK = 50        # 상태가 없을 때 이 날수 앞부터 (2026-11-08~10 캐시를 다시 받은 날을 덮어요 · 그보다 오래 읽지 않아요)
+DART_CORR_OVERLAP = 3      # 지난번 읽은 끝 앞 이 날수부터 다시 (늦게 목록에 오른 보고서 · KR_PER_OVERLAP 과 같아요)
+DART_CORR_DAYS = 10        # 목록 한 토막의 날수 (토막을 다 읽어야 읽은 끝을 옮겨요)
+DART_CORR_PAGES = 45       # 한 토막의 쪽 수 상한 (100건짜리 · 마감 날 하루 약 19쪽) — 넘으면 크게 남기고 멈춰요 (다음 실행에 그 토막부터)
+DART_CORR_SCAN_MAX = 80    # 실행당 목록 호출 상한 (보통 날 1 ~ 3회 · 마감 무렵 약 20 ~ 60회 · 상태가 없을 때 약 40회)
+DART_CORR_PER_RUN = 60     # 실행당 다시 읽기 상한 (남은 것은 다음 실행이 이어서)
+DART_CORR_MARGIN = 3       # 접수번호 없는 항목(2026-12-24 전 저장): 정정을 낸 날의 이 날수 뒤까지 저장한 항목도 다시 (DART 가 정정을 늦게 줘요 · 리뷰 #295 S2)
+DART_CORR_PEND_DAYS = 5    # 처음 목록에서 본 날부터 이 날수 안에 다시 읽지 못하면 (DART 가 예전 보고서를 줌 · 실패 · 한도) 크게 남기고 그만해요
+DART_CORR_SHOW = 20        # 로그에 이름을 적는 수 (이보다 많으면 수만)
+DART_CORR_TAGS = {"11011": ("CFS", "OFS", "DIV2", "STK"), "11012": ("CFS", "OFS"), "11013": ("CFS", "OFS"), "11014": ("CFS", "OFS")}
+_CORR_NM = re.compile(r"^\s*(\[[^\]]*\])?\s*(사업|반기|분기)보고서\s*\((\d{4})\.(\d{2})\)")
+_CORR_RC = re.compile(r"^\d{14}$")
 
 
 def report_deadline_rolled(year, reprt, closed=None, end=None):
@@ -5627,6 +6097,14 @@ class DartClient:
         # 2026-11-24 (#180 리뷰 3차 S1): 한국 날짜 하루의 DART 호출 수 — 보관본 meta.dartDay {"d": KST 날짜, "n": 그날 이 보관본의 실행들이 부른 수}.
         # save() 가 지난 저장 뒤 부른 수를 그때의 한국 날짜에 더해요. 늘어난 창만 이 수를 봐요 (DART_LATE_DAY_STOP) — 예전 규칙의 조회는 막지 않아요
         self.day_counted = 0         # 이 실행에서 dartDay 에 이미 더한 호출 수
+        # (2026-12-24) 정정 공시 · 같은 키의 새 보고서 다시 읽기 (dart_corr_start 가 켜요 · 그 전에는 쓰지 않아요)
+        self.corr_st = None          # 이번 실행의 상태 {"v", "to", "day", "pend"} — save() 가 meta.corrScan 으로 (None 이면 불러온 그대로)
+        self.corr_left = 0           # 이 실행에 남은 다시 읽기 수 (report() 가 부를 때 줄여요 · 실패한 답도)
+        self.corr_n = collections.Counter()   # ok 새 보고서로 읽음 · old DART 가 아직 예전 보고서 · fail 연결 문제 · 000 아님 · 읽지 못함
+        self.corr_done = []          # 새 보고서로 읽은 항목 [(코드, 이름, 키)] — 로그용
+        self.corr_old = []           # 아직 예전 보고서인 항목 [(코드, 이름, 키, 응답 rc, 목록 rc)] — 로그용
+        self.corr_other_q = []       # 다른 분기의 키라 뺀 항목 [(코드, 이름, 키, 응답 rc, 목록 rc)] — 로그용 (리뷰 #295 S1 · 6월 · 9월 결산)
+        self.corr_carry = set()      # 이번 실행이 쓰는데 한도에 밀려 읽지 못한 키
         wall0 = today_kst()          # 지금의 한국 날짜 = 실행을 시작한 날(today) + 그 뒤 지난 날 수 (자정을 넘긴 실행 · 지난 날짜로 도는 시험도 맞게)
         self.now_day = (lambda: self.today + (today_kst() - wall0))
         self.entries, self.meta = {}, {}
@@ -5695,6 +6173,8 @@ class DartClient:
             with self.lock:
                 self.meta["savedAt"] = dt.datetime.now(KST).isoformat(timespec="seconds")
                 self.meta["dartDay"] = self.day_calls(advance=True)
+                if self.corr_st is not None:      # (2026-12-24) 정정 공시 상태 — report() 가 lock 안에서 고쳐요, 그래서 lock 안에서 복사해요
+                    self.meta["corrScan"] = copy.deepcopy(self.corr_st)
                 js = {"v": DART_CACHE_VERSION, "meta": dict(self.meta), "entries": dict(self.entries)}
             tmp = self.path + ".tmp"
             with gzip.open(tmp, "wt", encoding="utf-8") as f:
@@ -5822,7 +6302,22 @@ class DartClient:
             if rd:
                 self.redo_left -= 1
                 self.redo_tags[rd_tag] += 1
-        due = dart_entry_due(None if self.mode == "full" else e, year, reprt, self.today, revalidate=reval or rd)
+            # (2026-12-24) 정정 공시 · 같은 키의 새 보고서: 목록(dart_corr_start)이 고른 항목을 이번 실행이 정말 쓸 때만 한 번 (하루 한 번 · 실행당
+            # DART_CORR_PER_RUN 건). 90일 재확인 · 다른 다시 받기가 이미 다시 읽으면 그것으로 (아래 000 답에서 맞춰 봐요)
+            cr = False
+            it = self.corr_pend_item(key)
+            if it is not None and e and e["st"] == "000" and self.mode != "full" and not self.down and not self.fatal \
+                    and not self.no_call:
+                it["u"] = self.today.isoformat()        # 이번 실행이 쓰는 항목 (기한이 지나면 크게 남겨요)
+                if not reval and not rd and it.get("lt") != self.today.isoformat() and dart_corr_due(e, it):
+                    if self.corr_left > 0:
+                        self.corr_left -= 1
+                        it["lt"] = self.today.isoformat()
+                        it["tries"] = int(it.get("tries") or 0) + 1
+                        cr = True
+                    else:
+                        self.corr_carry.add(key)
+        due = dart_entry_due(None if self.mode == "full" else e, year, reprt, self.today, revalidate=reval or rd or cr)
         # 2026-11-24 (#180): 늘어난 창 — 계획(late_keys)에 든 '아직 없음' 항목만, DART 가 멈추지 않았을 때, 이 실행에서 처음이고 남은 횟수가
         # 있을 때 (dart_late_due · 부를 때 세요: 실패한 답도 한도를 써요)
         late = False
@@ -5842,11 +6337,18 @@ class DartClient:
             with self.lock:
                 self.late_n["fail"] += 1          # 연결 문제 · 점검 중(800) 같은 답 (저장하지 않아요)
         if j is None:          # 네트워크 문제·한도 초과: 예전에 찾은 값이 있으면 그대로 (집계에 남아요)
-            if rd:
+            if rd or cr:
                 with self.lock:
-                    self.redo_failed += 1
+                    if rd:
+                        self.redo_failed += 1
+                    if cr:
+                        self.corr_n["fail"] += 1      # (2026-12-24) 저장된 항목 그대로 · 다음 날 다시
             return copy.deepcopy(e["d"]) if e and e["st"] == "000" else None
         st = str(j.get("status"))
+        if cr and st != "000":            # (2026-12-24) 정정 공시 다시 읽기도 찾은 값을 지우지 않아요 (다음 날 다시 · 기한까지)
+            with self.lock:
+                self.corr_n["fail"] += 1
+            return copy.deepcopy(e["d"])
         if rd and st != "000":            # 다시 받기는 찾은 값을 지우지 않아요. 며칠 뒤(DART_RETRY_DAYS) 다시 해 봐요
             with self.lock:
                 self.redo_kept += 1
@@ -5860,6 +6362,8 @@ class DartClient:
                     self.parse_errors[type(ex).__name__] += 1
                     if late:
                         self.late_n["fail"] += 1      # 000 이지만 읽지 못한 답은 '새로 냄'이 아니에요
+                    if cr:
+                        self.corr_n["fail"] += 1      # (2026-12-24) 저장된 항목 그대로
                     if rd:
                         self.redo_failed += 1
                         self.entries[key] = {**e, "rpTry": self.today.isoformat()}
@@ -5882,10 +6386,45 @@ class DartClient:
                 mark = next((t for t, _ in redos if t in RP_MARK_TAGS), None)
                 if mark:
                     self.entries[key]["rp"] = mark     # 새 해석으로 읽었어요 (own1 은 표시 없이 nciBs 칸으로 알아봐요)
+            if st == "000":
+                rc = dart_rcept(j.get("list"))
+                if rc:
+                    self.entries[key]["rc"] = rc       # (2026-12-24) 이 답의 접수번호 (정정 공시를 고를 때 저장한 날 대신 써요)
+                self.corr_after_read(key, rc)
             if rd:
                 self.redone += 1
                 self.redone_tags[rd_tag] += 1
         return copy.deepcopy(d)
+
+    def corr_pend_item(self, key):
+        """(2026-12-24) 정정 공시로 다시 읽을 항목 (상태의 pend · self.lock 안에서 불러요) 또는 None."""
+        st = self.corr_st
+        return st["pend"].get(key) if st is not None else None
+
+    def corr_after_read(self, key, rc):
+        """(2026-12-24) 찾은 보고서(000)를 새로 받은 뒤 (이 실행이 다시 읽기로 · 90일 재확인으로 · 다른 다시 받기로 받았어도): 다시 읽을 항목이면 응답의
+        접수번호 rc 가 목록의 것과 같거나 나중이면 끝 (목록에서 빼요) · 앞이면 DART 가 아직 예전 보고서를 줘요 (다음 날 다시 · 기한까지). rc 를 모르면
+        (줄에 접수번호가 없음) 받은 것으로 끝내요. self.lock 안에서 불러요."""
+        it = self.corr_pend_item(key)
+        if it is None:
+            return
+        name = (it.get("t") or "", it.get("n") or "", key)
+        if rc is not None and rc < it["rc"] and dart_corr_other_q(key, it.get("nm"), rc):
+            # 리뷰 #295 S1 (dry run 1 의 950210): 응답이 그 분기가 끝나기 전에 낸 보고서 → 이 키는 다른 분기예요 (6월 · 9월 결산) — 기다리지 않고 빼요
+            del self.corr_st["pend"][key]
+            self.corr_n["other_q"] += 1
+            self.corr_other_q.append(name + (rc, it["rc"]))
+            self.corr_carry.discard(key)
+            return
+        if rc is None or rc >= it["rc"]:
+            del self.corr_st["pend"][key]
+            self.corr_n["ok"] += 1
+            self.corr_done.append(name)
+            self.corr_carry.discard(key)
+        else:
+            it["lt"] = self.today.isoformat()        # 다시 받기가 아닌 길로 받았어도 오늘은 끝
+            self.corr_n["old"] += 1
+            self.corr_old.append(name + (rc, it["rc"]))
 
     def company(self, corp, ttl_days=None):
         """DART 기업개황(company.json)의 업종 코드(KSIC). 업종은 거의 안 바뀌어서 180일(+기업마다 0~59일) 보관해요.
@@ -6422,6 +6961,28 @@ def nio_wide_targets(entries, years, today):
                      if k.endswith(tails) and redo_due(e, (NIO_WIDE_TAG, needs_nio_wide), today))
 
 
+def needs_bs_totals(d):
+    """사업보고서 항목이 2026-12-24 전 해석(_inc 에 bs 칸이 없음)으로 부채총계(li)나 자본총계(eq) 없이 저장됐는지 (BS_REDO_TAG). _fin 이 있는 항목만
+    (재무제표 값이 하나도 없던 항목을 다시 읽어 연결 · 별도 중 쓰는 재무제표가 바뀌지 않게). 새 해석은 bs 칸을 늘 써서 다시 걸리지 않아요. (순수 함수)"""
+    fin = d.get("_fin") if isinstance(d, dict) else None
+    inc = d.get("_inc") if isinstance(d, dict) else None
+    return (isinstance(fin, dict) and isinstance(inc, dict) and "bs" not in inc
+            and (fin.get("li") is None or fin.get("eq") is None))
+
+
+def bs_totals_backlog(entries, years, today):
+    """부채총계 · 자본총계 없이 저장돼 다시 받을 사업보고서 항목 수 (그 해들의 연결 · 별도 · 실행에서는 쓰는 항목만 받아요). (순수 함수)"""
+    tails = tuple(f"|{y}|11011|{fs}" for y in years for fs in ("CFS", "OFS"))
+    return sum(1 for k, e in entries.items() if k.endswith(tails) and redo_due(e, (BS_REDO_TAG, needs_bs_totals), today))
+
+
+def bs_totals_targets(entries, years, today):
+    """다시 받을 사업보고서의 (기업코드, 해) — dart_financials 가 그 회사 · 그 해에만 BS_REDO_TAG 를 붙여요 (nio_wide_targets 처럼). (순수 함수)"""
+    tails = tuple(f"|{y}|11011|{fs}" for y in years for fs in ("CFS", "OFS"))
+    return frozenset((k.split("|")[0], int(k.split("|")[1])) for k, e in entries.items()
+                     if k.endswith(tails) and redo_due(e, (BS_REDO_TAG, needs_bs_totals), today))
+
+
 def nio_nomin(fin):
     """해마다 [fy, fy−1, fy−2] 같은 사업보고서가 그해 소수주주(비지배지분)를 하나도 보이지 않는지 (위 설명) — 3년 증거(nioEv · x 칸까지)가 없으면
     모두 False (판정하지 않아요). (순수 함수)"""
@@ -6927,6 +7488,29 @@ def interest_paid(rows, value):
 _BAL_LINES = (("ifrs-full_Assets", "자산총계"), ("ifrs-full_Liabilities", "부채총계"), ("ifrs-full_Equity", "자본총계"))
 
 
+_BAL_EQ = next(i for i, (aid, _) in enumerate(_BAL_LINES) if aid == "ifrs-full_Equity")   # bal 의 자본총계 자리 (2)
+
+
+def imp_equity(b, fin):
+    """(#294 리뷰 S3) 자본잠식 검사(flRan imp)의 자본총계 (억원) → (값, 어디서). 자본금(cs)이 최신 분기 것이라 자본도 같은 분기로:
+    1. 최신 분기 bs2 의 eq (이름이 '자본총계' 인 줄 · 예전 그대로) → "q"
+    2. 그 값이 없으면 같은 분기의 bs2.bal (balance_totals: 표준 코드 줄 먼저 · 원 · [자산, 부채, 자본]) 의 자본총계, 유한한 값일 때만 → "qbal"
+       (엘앤에프 2026 3분기: 줄 이름 '기말자본'. 2026-11-13 뒤에 해석한 분기 항목은 캐시에 bal 이 있어요 · DART 호출 없음)
+    3. 없으면 사업보고서의 eq (예전 그대로) → "fy" · 다 없으면 (None, None). (순수 함수)"""
+    b = b if isinstance(b, dict) else {}
+    if b.get("eq") is not None:
+        return b["eq"], "q"
+    bal = b.get("bal")
+    if isinstance(bal, (list, tuple)) and len(bal) == len(_BAL_LINES):
+        e = _fin(bal[_BAL_EQ])
+        if e is not None:
+            return round(e / 1e8, 1), "qbal"
+    eq = (fin or {}).get("eq")
+    if eq is not None:
+        return eq, "fy"
+    return None, None
+
+
 def balance_totals(rows, col="thstrm_amount"):
     """(2026-11-13) 재무상태표의 [자산총계, 부채총계, 자본총계] (원 · 응답 그대로) — 셋 중 하나라도 없으면 None. 표준 코드 줄 먼저, 없으면
     이름 (띄어쓰기 빼고). 공시 단위 확인(unit_check)의 '자산 = 부채 + 자본' 에만 써요. (순수 함수)"""
@@ -6942,16 +7526,88 @@ def balance_totals(rows, col="thstrm_amount"):
     return out
 
 
+# (2026-12-24) 사업보고서의 부채총계(li) · 자본총계(eq). 그 전에는 이름이 정확히 '부채총계' · '자본총계'인 첫 줄만 읽어서 (자본총계는 어느 표든)
+# 2026-12-23 발행본의 종목 순위 바탕 회사 중 부채비율(debt)이 빈 회사가 많았어요. 2025년 연결 사업보고서의 이름: 부채 '부채 합계'(삼성SDI) ·
+# '총부채'(포스코인터내셔널 · 신세계) · '합계'(에코앤드림) · '부채'(현대지에프홀딩스 · 아가방컴퍼니 · 시노펙스) · 자본 '기말자본'(엘앤에프) ·
+# '기말 자본'(세진중공업) · '자본'(현대지에프홀딩스 · 아가방컴퍼니 · 시노펙스). 줄마다 표준 계정 코드는 그대로 ifrs-full_Liabilities · ifrs-full_Equity 예요.
+# 뜻은 그대로예요: 그해 말 재무상태표의 부채 합계와 자본 합계 (자본변동표의 '자본총계' 줄은 자본 구성 요소별 값이라 쓰지 않아요).
+BS_TOTAL_IDS = {"li": "ifrs-full_Liabilities", "eq": "ifrs-full_Equity", "as": "ifrs-full_Assets"}
+BS_TOTAL_NAMES = {"li": ("부채총계", "부채합계"), "eq": ("자본총계", "자본합계"), "as": ("자산총계", "자산합계")}
+BS_TOTAL_NOT = {"li": "자본", "eq": "부채", "as": "부채"}    # 코드 줄이라도 이름에 이 말이 들면 쓰지 않아요 (코드를 잘못 단 '부채와자본총계' 같은 줄)
+BS_TOTAL_OLD = {"li": "부채총계", "eq": "자본총계"}   # 2026-12-24 전 규칙: 이름이 정확히 이것인 첫 줄 (어느 표든 · 빈 칸은 넘어가요) — 값이 다르면 로그
+# (2026-12-24 · #294 리뷰 S2) 두 번째 눈: 읽은 부채총계 · 자본총계가 같은 재무상태표의 자산총계(as · 같은 규칙으로 읽어요)와 '자산 = 부채 + 자본' 으로
+# 맞는지 (bs_sum_check · 로그만 — 실리는 값 · 관문은 그대로). 이름이 다른 줄에 코드가 잘못 달려(소계 · 지배기업 소유주지분 …) 틀린 값을 읽으면 여기서 드러나요.
+# 허용 차이 100만원: DART 는 원으로 주지만 회사는 원 · 천원 · 백만원 단위로 적어요. 세 값이 모두 그 단위의 정수배이고 저마다 반올림이 반 단위 안이라,
+# 자산 − 부채 − 자본은 그 단위의 정수배이면서 1.5 단위보다 작아요 → 많아야 한 단위 (백만원 단위 회사 100만원). 2026-12-24 에 받은 진짜 사업보고서 25건 ·
+# tests/fixtures 의 진짜 재무제표: 차이 0 (천원 단위 038110 만 1,000원). 자산의 몇 % 같은 비율 허용은 넣지 않아요: 자본을 지배기업 소유주지분으로
+# 잘못 읽으면 차이는 비지배지분인데, 같은 표본에서 비지배지분이 있는 40곳 중 12곳은 그것이 자산의 0.1% 아래예요 (0.0001% 까지) — 비율 허용이면 놓쳐요.
+BS_SUM_TOL = 1_000_000
+
+
+def bs_total(rows, key, col="thstrm_amount"):
+    """재무상태표의 부채총계(key "li") · 자본총계("eq") → (원 · 응답 그대로, 찾은 방법) — 방법은 "id" (표준 코드 줄) 또는 찾은 이름
+    (BS_TOTAL_NAMES 의 하나) · 못 찾으면 (None, None). (순수 함수)
+    1. 재무상태표(sj_div BS · 빈 칸) 줄 중 표준 계정 코드가 BS_TOTAL_IDS 인 줄 — 이름이 '부채 합계' · '총부채' · '합계' · '기말자본' 이어도.
+       이름에 BS_TOTAL_NOT 이 든 줄은 빼요.
+    2. 그런 줄에 값이 없으면 재무상태표 줄 중 이름(띄어쓰기 뺀)이 BS_TOTAL_NAMES 인 줄. '부채및자본총계' · '자본과부채총계' 는 이름이 달라
+       걸리지 않아요.
+    어느 단계든 응답 순서로 값이 있는 첫 줄 (예전 규칙처럼 빈 칸 줄은 넘어가요)."""
+    bs = [r for r in rows or [] if (r.get("sj_div") or "").strip() in ("BS", "")]
+    aid, names, bad = BS_TOTAL_IDS[key], BS_TOTAL_NAMES[key], BS_TOTAL_NOT[key]
+    for r in bs:
+        if (r.get("account_id") or "").strip() == aid and bad not in (r.get("account_nm") or ""):
+            v = _num(r.get(col))
+            if v is not None:
+                return v, "id"
+    for r in bs:
+        nm = (r.get("account_nm") or "").replace(" ", "")
+        if nm in names:
+            v = _num(r.get(col))
+            if v is not None:
+                return v, nm
+    return None, None
+
+
+def bs_sum_check(a, li, eq):
+    """(#294 리뷰 S2) 자산총계 a · 부채총계 li · 자본총계 eq (원 · 응답 그대로) → ("ok" · "miss" · "na", 자산 − 부채 − 자본 (원) 또는 None).
+    셋 중 하나라도 없으면 "na" (건너뜀 · 로그가 세요). |차이| ≤ BS_SUM_TOL 이면 "ok". 로그만 — 값은 바꾸지 않아요. (순수 함수)"""
+    if a is None or li is None or eq is None:
+        return "na", None
+    gap = a - li - eq
+    return ("ok" if abs(gap) <= BS_SUM_TOL else "miss"), gap
+
+
+def bs_total_old(rows, key, col="thstrm_amount"):
+    """2026-12-24 전 규칙이 읽던 값: 이름(띄어쓰기 뺀)이 정확히 BS_TOTAL_OLD 인 첫 줄 (어느 표든 · 값이 있는 줄) → 원 또는 None. 로그로만 견줘요.
+    (순수 함수)"""
+    nm = BS_TOTAL_OLD[key]
+    for r in rows or []:
+        if (r.get("account_nm") or "").replace(" ", "") == nm:
+            v = _num(r.get(col))
+            if v is not None:
+                return v
+    return None
+
+
 def parse_dart_list(rows):
     """fnlttSinglAcntAll 응답의 계정 목록에서 3개년 주요 항목을 뽑습니다. (순수 함수 — 테스트 가능)
     v19.1e: 배당 분할 확인용 자본금은 손익 줄과 상관없이 _cap 에 담아요 (parse_capital).
     v19.1f: 매출·영업이익·순이익·지배주주 순이익은 표준 계정 코드 먼저, 없으면 이름 (income_line). 손익 줄을 못 읽어도 재무상태표
     값(자본 · 부채 · 현금 …)은 버리지 않아요 (2026-11-08 전엔 _fin 을 통째로 버렸어요: 카카오뱅크). 지배기업 소유주지분(eqo)도
     표준 코드로. _inc = {"src": 줄마다 찾은 방법, "old": v19.1f 전 이름 규칙과 올해 값이 다른 줄} — enrich_with_dart 가 로그로 세고 지워요.
-    이자는 '이자비용'(ie)과 현금흐름표 이자 지급액(iec)."""
+    이자는 '이자비용'(ie)과 현금흐름표 이자 지급액(iec).
+    (2026-12-24) 부채총계(li) · 자본총계(eq)는 재무상태표의 표준 코드 줄 먼저, 없으면 이름 (bs_total) — _inc 의 bs = {"li": 방법, "eq": 방법,
+    "old": 예전 이름 규칙과 값이 다른 것} (방법은 "id" · 찾은 이름 · 못 찾으면 None). 늘 써요 (캐시의 다시 받기 표시 · needs_bs_totals).
+    (#294 리뷰 S2) _inc 의 bsSum = {"st": 자산총계와 '자산 = 부채 + 자본' 이 맞는지 (bs_sum_check: ok · miss · na), miss 면 "gap" (원) · "gapP"
+    (자산의 %)}. 로그만."""
     def tri(row):
         return [_num(row.get("thstrm_amount")), _num(row.get("frmtrm_amount")), _num(row.get("bfefrmtrm_amount"))]
-    eq = li = cash = ocf = ca = cl = cs = ie = None
+    cash = ocf = ca = cl = cs = ie = None
+    li, li_how = bs_total(rows, "li")
+    eq, eq_how = bs_total(rows, "eq")
+    bs_old = [k for k, v in (("li", li), ("eq", eq)) if (o := bs_total_old(rows, k)) is not None and o != v]
+    as_v, _ = bs_total(rows, "as")
+    bs_sum, bs_gap = bs_sum_check(as_v, li, eq)       # (#294 리뷰 S2) 자산 = 부채 + 자본 (로그만)
     cs3 = ss3 = None
     bor, has_bor = 0.0, False
     dep, has_dep = 0.0, False
@@ -6959,9 +7615,7 @@ def parse_dart_list(rows):
     for row in rows:
         nm = (row.get("account_nm") or "").replace(" ", "")
         sj = (row.get("sj_div") or "").strip()
-        if nm == "자본총계" and eq is None:
-            eq = _num(row.get("thstrm_amount"))
-        elif nm in BORROW and sj in ("BS", ""):
+        if nm in BORROW and sj in ("BS", ""):
             v = _num(row.get("thstrm_amount"))
             if v and v > 0:
                 bor += v
@@ -6986,8 +7640,6 @@ def parse_dart_list(rows):
             if v and v > 0:
                 dep += v
                 has_dep = True
-        elif nm == "부채총계" and li is None:
-            li = _num(row.get("thstrm_amount"))
     got, src, old_diff = {}, {}, []
     for key in ("rev", "op", "ni"):
         v, how = income_line(rows, key, tri)
@@ -7080,7 +7732,12 @@ def parse_dart_list(rows):
     iec_drop = interest_paid_dropped(rows)        # v19.1f: 코드 줄 옆에서 더하지 않은 코드 없는 이자 지급 줄 수 (로그만)
     iec_fcp = int(any((r.get("account_id") or "").strip().startswith("ifrs-full_FinanceCostsPaid") for r in interest_paid_rows(rows)))
     out["_inc"] = {"src": src, **({"old": old_diff} if old_diff else {}), **({"iecDrop": iec_drop} if iec_drop else {}),
-                   **({"iecFcp": 1} if iec_fcp else {})}      # v19.1f (리뷰): 이자 지급을 FinanceCostsPaid 코드 줄로 읽음 (로그만)
+                   **({"iecFcp": 1} if iec_fcp else {}),      # v19.1f (리뷰): 이자 지급을 FinanceCostsPaid 코드 줄로 읽음 (로그만)
+                   # (2026-12-24) 부채총계 · 자본총계를 찾은 방법 (로그 · 늘 있어요: 다시 받기 표시) · 예전 이름 규칙과 값이 다른 것
+                   "bs": {"li": li_how, "eq": eq_how, **({"old": bs_old} if bs_old else {})},
+                   # (#294 리뷰 S2) 자산 = 부채 + 자본 (로그만): st ok · miss · na · miss 면 gap (원) · gapP (자산의 %)
+                   "bsSum": {"st": bs_sum, **({"gap": int(round(bs_gap)), "gapP": round(bs_gap / as_v * 100, 3)}
+                                              if bs_sum == "miss" and as_v else {})}}
     return out
 
 
@@ -7360,15 +8017,19 @@ def dart_financials(client, corp_code, year):
     (2026-12-16) 손 목록(data/nio_known_wrong.csv)에 이 회사 · 이 해의 줄이 있으면 (client.nio_hand_ev 의 (기업코드, 해) · enrich_with_dart 가
     채워요) 증거(nioEv) 없이 저장된 연결 항목을 한 번 다시 받아요 (needs_nio_ev_any · NIO_HAND_REDO_TAG).
     (2026-12-17) 더 넓은 지배주주 순이익 검사(nio_check_wide)가 볼 만한 사업보고서(연결 · 별도)도 증거 없이 저장됐으면 한 번 (needs_nio_wide ·
-    NIO_WIDE_TAG · client.nio_wide_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요)."""
+    NIO_WIDE_TAG · client.nio_wide_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요).
+    (2026-12-24) 부채총계 · 자본총계 없이 그 전 해석으로 저장된 사업보고서(연결 · 별도)도 한 번 (needs_bs_totals · BS_REDO_TAG ·
+    client.bs_redo_ev 의 (기업코드, 해) — enrich_with_dart 가 캐시에서 미리 골라요)."""
     ev = (corp_code, year) in (getattr(client, "nio_hand_ev", None) or ())
     wide = (corp_code, year) in (getattr(client, "nio_wide_ev", None) or ())
+    bal = (corp_code, year) in (getattr(client, "bs_redo_ev", None) or ())
     for fs in ("CFS", "OFS"):
         d = client.report("fnlttSinglAcntAll.json", corp_code, year, "11011", fs, parse_dart_list, {"fs_div": fs},
                           redo=[(CAP_REDO_TAG, needs_capital), (OWN_REDO_TAG, needs_owners if fs == "CFS" else _never),
                                 (NIO_REDO_TAG, needs_nio_ev if fs == "CFS" else _never)]     # (2026-12-15) 지배주주 순이익 검사의 증거
                           + ([(NIO_HAND_REDO_TAG, needs_nio_ev_any if fs == "CFS" else _never)] if ev else [])
-                          + ([(NIO_WIDE_TAG, needs_nio_wide)] if wide else []))     # (2026-12-17) 더 넓은 검사의 증거 (연결 · 별도 모두)
+                          + ([(NIO_WIDE_TAG, needs_nio_wide)] if wide else [])     # (2026-12-17) 더 넓은 검사의 증거 (연결 · 별도 모두)
+                          + ([(BS_REDO_TAG, needs_bs_totals)] if bal else []))     # (2026-12-24) 부채총계 · 자본총계 (연결 · 별도 모두)
         if d and any(k not in ("_cap", "_inc") for k in d):
             if isinstance(d.get("_fin"), dict):
                 d["_fin"]["fs"] = fs
@@ -7551,6 +8212,339 @@ def dart_late_end(client, want):
         + f" · 다음 실행으로 남김 {left}건" + (f" ({why})" if loud else ""))
 
 
+# ────────────────────────────────────────────────────────────
+# 정정 공시 · 같은 키의 새 보고서 다시 읽기 (2026-12-24 · 설명은 DART_CORR_ON 위)
+# ────────────────────────────────────────────────────────────
+def dart_rcept(rows):
+    """DART 응답 줄들의 접수번호(rcept_no) 중 가장 나중 것 (14자리 숫자만), 없으면 None. (순수 함수)"""
+    rcs = [str(r.get("rcept_no") or "").strip() for r in rows or [] if isinstance(r, dict)]
+    rcs = [x for x in rcs if _CORR_RC.match(x)]
+    return max(rcs) if rcs else None
+
+
+def dart_corr_key(report_nm):
+    """정기보고서 이름 → (해, 보고서 코드, 정정인지) 또는 None. (순수 함수)
+    해 = 보고서 이름의 기간 끝 '(YYYY.MM)' 의 해 (DART 의 사업연도 · 12월 결산 '사업보고서 (2025.12)' → 2025 · 리츠 '반기보고서 (2026.09)' → 2026).
+    사업 → 11011 · 반기 → 11012 · 분기 → 기간 끝이 1 ~ 6월이면 1분기(11013), 7 ~ 12월이면 3분기(11014) — 12월 결산(3월 · 9월)과 3월 결산(6월 ·
+    12월)에 맞아요. 6월 · 9월 결산 회사는 반대라서 분기보고서 정정이 다른 분기 키를 고를 수 있어요 (그 키를 이번 실행이 쓰면 한 번 읽고, 응답이
+    그 분기 전에 낸 보고서라 dart_corr_other_q 로 알아보고 빼요 · 쓰지 않으면 부르지 않아요). 정정이 아닌 분기보고서는 dart_corr_pick 이 고르지
+    않아요 (리뷰 #295 S1).
+    앞 표시가 없거나 [기재정정] 만 — [첨부정정] · [첨부추가] (첨부 서류만 바뀌어요) 와 다른 표시는 None."""
+    m = _CORR_NM.match(str(report_nm or ""))
+    if not m:
+        return None
+    tag = (m.group(1) or "").replace(" ", "")
+    if tag not in ("", "[기재정정]"):
+        return None
+    y, mo = int(m.group(3)), int(m.group(4))
+    if not 1 <= mo <= 12:
+        return None
+    reprt = {"사업": "11011", "반기": "11012"}.get(m.group(2)) or ("11013" if mo <= 6 else "11014")
+    return y, reprt, tag == "[기재정정]"
+
+
+def dart_corr_due(e, it):
+    """저장된 항목 e 를 목록의 보고서 it {"rc": 접수번호, "d": 접수일 YYYY-MM-DD, "c": 정정인지} 때문에 다시 읽어야 하는지. (순수 함수)
+    찾은 보고서(000)만. 항목에 접수번호(rc)가 있으면 그것이 목록의 것보다 앞일 때. 없으면 (2026-12-24 전에 저장한 항목) 저장한 날(at)로: 정정은 at 의
+    DART_CORR_MARGIN 일 앞과 같은 날이나 나중에 냈으면 (정정 뒤 며칠 안에 저장한 항목은 정정 전 것일 수 있어요 — DART 의 재무제표가 정정을 늦게 줘요 ·
+    리뷰 #295 S2 · 한 번 읽으면 rc 가 생겨 다시 오지 않아요), 정정이 아닌 보고서는 at 보다 나중에 냈을 때만 (처음 낸 보고서를 낸 날 저장한 항목은 바로
+    그 보고서예요 · 리츠의 둘째 반기보고서는 나중이에요 · 여유를 두면 처음 낸 날 며칠 뒤 저장한 항목을 모두 다시 읽어요)."""
+    if not e or e.get("st") != "000" or not isinstance(it, dict):
+        return False
+    rc = e.get("rc")
+    if isinstance(rc, str) and _CORR_RC.match(rc):
+        return rc < it["rc"]
+    at = e.get("at") or ""
+    if not it.get("c"):
+        return it["d"] > at
+    if _kr_day(at):
+        at = (dt.date.fromisoformat(at) - dt.timedelta(days=DART_CORR_MARGIN)).isoformat()
+    return it["d"] >= at
+
+
+def dart_corr_other_q(key, nm, rc):
+    """(리뷰 #295 S1) 분기 키(11013 · 11014)의 저장된 · 받은 보고서 접수번호 rc 가 목록 보고서 nm 의 기간 끝 달이나 그 앞이면 True — 그 키는 다른
+    분기의 보고서예요. 보고서는 기간이 끝난 뒤에 내니까, 맞는 키라면 (12월 · 3월 결산) DART 가 정정을 늦게 줘도 원본이 기간 끝 다음 달부터예요. 6월 ·
+    9월 결산 회사의 1분기 '(2026.09)' 정정은 달 규칙으로 3분기 키로 가고, 그 키에는 5월에 낸 3분기가 있어요 (950210 · 응답 20260529… < 목록
+    20261126…). 반기 · 사업보고서 키는 늘 False (리츠의 둘째 반기보고서를 DART 가 늦게 줘도 다음 날 다시). (순수 함수)"""
+    p = str(key or "").split("|")
+    if len(p) != 4 or p[2] not in ("11013", "11014") or not isinstance(rc, str) or not _CORR_RC.match(rc):
+        return False
+    m = _CORR_NM.match(str(nm or ""))
+    return bool(m) and rc[:6] <= m.group(3) + m.group(4)
+
+
+def dart_corr_state(meta):
+    """보관본 meta.corrScan → 상태 {"v": 1, "to": 읽은 끝 · "day": 다 읽은 한국 날짜 · "pend": {캐시 키: 항목}} 와 버린 칸 수. 모양이 틀린 칸은
+    버려요 (처음부터가 아니라 그 칸만). (순수 함수)"""
+    st = {"v": 1, "to": None, "day": None, "pend": {}}
+    r = (meta or {}).get("corrScan")
+    if r is None:
+        return st, 0
+    if not isinstance(r, dict):
+        return st, 1
+    bad = 0
+    for k in ("to", "day"):
+        if r.get(k) is not None:
+            if _kr_day(r.get(k)):
+                st[k] = r[k]
+            else:
+                bad += 1
+    pend = r.get("pend") if isinstance(r.get("pend"), dict) else {}
+    for k, it in pend.items():
+        ok = (isinstance(k, str) and len(k.split("|")) == 4 and isinstance(it, dict) and _CORR_RC.match(str(it.get("rc") or ""))
+              and _kr_day(it.get("d")) and _kr_day(it.get("f")))
+        if not ok:
+            bad += 1
+            continue
+        it = dict(it)
+        # 리뷰 #295 N1: report() 가 lock 안에서 쓰는 칸 (tries · lt · u) 과 로그가 쓰는 칸 (t · n · nm) 도 — 틀린 칸만 버려요 (항목은 남겨요)
+        for f, good in (("tries", lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0), ("lt", _kr_day), ("u", _kr_day),
+                        ("t", lambda v: isinstance(v, str)), ("n", lambda v: isinstance(v, str)), ("nm", lambda v: isinstance(v, str))):
+            if f in it and not good(it[f]):
+                del it[f]
+                bad += 1
+        st["pend"][k] = it
+    return st, bad
+
+
+def dart_corr_scan(client, today, to, cap):
+    """모든 회사의 정기보고서 목록 (list.json · pblntf_ty A · 최종본만 last_reprt_at Y) 을 읽은 끝 to 의 DART_CORR_OVERLAP 일 앞부터 (없거나
+    DART_CORR_BACK 일보다 오래면 DART_CORR_BACK 일 앞부터) 오늘까지 DART_CORR_DAYS 일 토막으로 → (쓴 호출, 줄, 새 읽은 끝, 시작한 날, 다 읽었는지,
+    멈춘 까닭, 연결 실패인지). 한 토막을 다 읽어야 읽은 끝을 옮겨요 (그 토막의 끝 · 오늘이면 어제). 호출은 min(cap, DART_CORR_SCAN_MAX) 까지. 한
+    토막이 DART_CORR_PAGES 쪽보다 많으면 (첫 쪽의 전체 건수로 알아요) 그 토막만 하루씩 읽어요 (리뷰 #295 N2). 연결 실패 · 000 · 013 이 아닌 답 ·
+    하루가 쪽 상한을 넘음 · 한도면 그 토막에서 멈춰요 (다음 실행이 그 토막부터). (DART · kr_per_scan 과 같은 꼴)"""
+    floor = today - dt.timedelta(days=DART_CORR_BACK)
+    a = floor if not to or dt.date.fromisoformat(to) < floor else max(floor, dt.date.fromisoformat(to) + dt.timedelta(days=1 - DART_CORR_OVERLAP))
+    start = a
+    limit = max(0, min(int(cap), DART_CORR_SCAN_MAX))
+    n0 = sum(client.status.values())
+    used = lambda: sum(client.status.values()) - n0          # noqa: E731
+    rows, note, conn_fail, by_day = [], None, False, None      # by_day: 이 날까지 하루씩 (쪽 상한보다 많은 토막의 끝)
+    while a <= today and note is None:
+        b = min(a + dt.timedelta(days=(1 if by_day and a <= by_day else DART_CORR_DAYS) - 1), today)
+        got, split = [], False
+        for page in range(1, DART_CORR_PAGES + 1):
+            if used() + 1 > limit:
+                note = f"이 실행의 한도 {limit}회"
+                break
+            j = client.get("list.json", {"bgn_de": a.strftime("%Y%m%d"), "end_de": b.strftime("%Y%m%d"), "pblntf_ty": "A",
+                                         "last_reprt_at": "Y", "page_no": str(page), "page_count": "100"})
+            s_ = str(j.get("status")) if j else None
+            if s_ == "013":
+                break
+            if s_ != "000" or not isinstance(j.get("list"), list):
+                conn_fail = j is None
+                note = f"정기보고서 목록 {a} ~ {b} {'조회 실패' if j is None else '상태 ' + str(s_)}"
+                break
+            got += j["list"]
+            total = _fin(j.get("total_count"))
+            if total is None:
+                note = f"정기보고서 목록의 전체 건수 {j.get('total_count')!r} 를 읽지 못함"
+                break
+            if page * 100 >= total:
+                break
+            if page == 1 and b > a and total > DART_CORR_PAGES * 100:
+                split = True                  # 이 토막은 쪽 상한보다 많아요 → 이 토막부터 하루씩 (같은 날을 다시 읽지 않게 버리고 다시)
+                break
+            if page == DART_CORR_PAGES:
+                note = f"정기보고서 목록 {a} ~ {b} 이 {DART_CORR_PAGES}쪽을 넘어요"
+        if split:
+            by_day = b
+            continue
+        if note:
+            break
+        rows += got
+        to = min(b, today - dt.timedelta(days=1)).isoformat()
+        a = b + dt.timedelta(days=1)
+    return used(), rows, to, start, note is None and a > today, note, conn_fail
+
+
+def dart_corr_pick(rows, corp_of, entries, today, pend=None):
+    """목록 줄 → 다시 읽을 항목을 pend {캐시 키: 항목} 에 더해요 (같은 키에 더 나중 보고서가 오면 바꿔요) → 집계 Counter. (순수 함수)
+    corp_of: {종목 코드: 기업코드} (오늘 DART 로 읽는 우리 종목만). 키마다 DART_CORR_TAGS 의 저장된 항목(000) 중 dart_corr_due 인 것만 — 없거나 아직
+    없음(013)인 항목은 예전 규칙이 읽어요. 정정이 아닌 분기보고서는 고르지 않아요 (리뷰 #295 S1 · 수만 orig_q 로 · 설명은 DART_CORR_ON 위).
+    항목: rc 목록의 접수번호 · d 접수일 · c 정정인지 · nm 보고서 이름 · t 종목 코드 · n 회사 이름 · f 처음 본 날."""
+    pend = {} if pend is None else pend
+    n = collections.Counter()
+    for it in rows or ():
+        if not isinstance(it, dict):
+            continue
+        t = str(it.get("stock_code") or "").strip()
+        corp = corp_of.get(t)
+        if not corp:
+            continue
+        nm = str(it.get("report_nm") or "")
+        rc = str(it.get("rcept_no") or "").strip()
+        dd = str(it.get("rcept_dt") or "").strip() or rc[:8]
+        m = _CORR_NM.match(nm)
+        if not m or not _CORR_RC.match(rc) or not re.match(r"^\d{8}$", dd):
+            n["skip"] += 1                    # 리뷰 #295 N5: 이름 · 접수번호 · 접수일을 읽지 못한 우리 종목의 줄 (로그에 수)
+            continue
+        n["rows"] += 1
+        k = dart_corr_key(nm)
+        if k is None:
+            # [첨부정정] · [첨부추가] — 재무제표는 그대로예요 · 그 밖의 앞 표시는 따로 세요 (리뷰 #295 N5)
+            n["attach" if (m.group(1) or "").replace(" ", "") in ("[첨부정정]", "[첨부추가]") else "other"] += 1
+            continue
+        y, reprt, corr = k
+        n["corr" if corr else "orig"] += 1
+        if not corr and reprt in ("11013", "11014"):
+            n["orig_q"] += 1                  # 리뷰 #295 S1: 정정이 아닌 분기보고서 (같은 키에 둘째 원본이 없어요 · 6월 · 9월 결산은 키가 어긋나요)
+            continue
+        # 접수일: 접수번호의 날(앞 8자리)과 목록의 접수일(rcept_dt · 근무시간 뒤에 내면 다음 영업일)이 다를 수 있어요 (412540 3분기 원본 11-13 · 11-16).
+        # 정정은 늦은 날 (같은 날이나 나중에 저장한 항목도 다시 · 조심하는 쪽), 정정이 아닌 보고서는 이른 날 (그 사이에 저장한 원본을 다시 읽지 않게)
+        dd = (max if corr else min)(dd, rc[:8])
+        new = {"rc": rc, "d": f"{dd[:4]}-{dd[4:6]}-{dd[6:]}", "c": corr, "nm": nm[:60], "t": t, "n": str(it.get("corp_name") or "")[:40],
+               "f": today.isoformat()}
+        for tag in DART_CORR_TAGS[reprt]:
+            key = f"{corp}|{y}|{reprt}|{tag}"
+            if dart_corr_other_q(key, nm, (entries.get(key) or {}).get("rc")):
+                n["other_q"] += 1             # 리뷰 #295 S1: 저장된 항목이 그 분기 전에 낸 보고서 → 다른 분기의 키 (6월 · 9월 결산) · 부르지 않아요
+                continue
+            if not dart_corr_due(entries.get(key), new):
+                continue
+            old = pend.get(key)
+            if old is not None and old["rc"] >= rc:
+                continue
+            pend[key] = dict(new)
+            n["keys_new" if old is None else "keys_newer"] += 1
+    return n
+
+
+def dart_corr_expire(pend, entries, today):
+    """다시 읽을 항목 중 이제 필요 없는 것 (항목이 없어졌거나 · 이미 그 보고서이거나 그 뒤 것 · 다른 분기의 키 dart_corr_other_q) 과 기한(처음 본 날 +
+    DART_CORR_PEND_DAYS)이 지난 것을
+    pend 에서 빼요 → (필요 없음 수, 기한이 지났는데 이번 실행들이 쓰던 항목 [(코드, 이름, 키, 항목)], 기한이 지났고 쓰지 않던 항목 수). (순수 함수)"""
+    cur, loud, quiet = 0, [], 0
+    for k in list(pend):
+        it = pend[k]
+        if not dart_corr_due(entries.get(k), it) or dart_corr_other_q(k, it.get("nm"), (entries.get(k) or {}).get("rc")):
+            del pend[k]
+            cur += 1
+        elif (today - dt.date.fromisoformat(it["f"])).days >= DART_CORR_PEND_DAYS:
+            del pend[k]
+            if it.get("u"):
+                loud.append((it.get("t") or "", it.get("n") or "", k, it))
+            else:
+                quiet += 1
+    return cur, loud, quiet
+
+
+def _corr_names(items):
+    """[(코드, 이름, 키, …)] → 로그용 '코드 이름 (해 보고서 재무제표)' — DART_CORR_SHOW 개까지, 넘으면 수만. (순수 함수)"""
+    items = sorted(items, key=lambda x: (x[0], x[2]))
+    if not items or len(items) > DART_CORR_SHOW:
+        return ""
+    out = []
+    for x in items:
+        p = x[2].split("|")
+        out.append(f"{x[0]} {x[1]}".strip() + f" ({p[1]}.{REPRT_KO.get(p[2], p[2])} {p[3]})")
+    return ": " + ", ".join(out)
+
+
+def dart_corr_start(client, targets, cmap):
+    """enrich_with_dart 앞 (분기 판단 전): 정정 공시 · 같은 키의 새 보고서 다시 읽기를 켜요 → 켰는지. 그날 처음 DART 를 부르는 실행이면 목록을 읽어
+    다시 읽을 항목을 더하고 (dart_corr_scan · dart_corr_pick), 필요 없거나 기한이 지난 항목을 빼요 (dart_corr_expire · 기한이 지났는데 쓰던 항목은 크게).
+    report() 는 이번 실행이 쓰는 항목만 실행당 DART_CORR_PER_RUN 건까지 다시 읽어요. dart=full · 빈 캐시 (어차피 모두 새로 읽어요) · DART 를 부르지
+    않는 실행 · DART 가 멈춘 실행 · 시험용 가짜 클라이언트 · 그날 호출이 DART_LATE_DAY_STOP 을 넘은 실행은 켜지 않아요 (상태는 불러온 그대로 남아요).
+    무엇이 멈춰도 실행은 이어가요 (크게 남기고 끄요)."""
+    if not DART_CORR_ON or not isinstance(client, DartClient) or client.mode == "full" or client.started_empty:
+        return False
+    st0, bad = dart_corr_state(client.meta)
+    if client.no_call or client.down or client.fatal:
+        if st0["pend"]:
+            log(f"  !! DART 정정 공시 다시 읽기: 이번 실행은 DART 를 부르지 않거나 멈췄어요 — 다시 읽을 {len(st0['pend']):,}건은 다음 실행이 이어서")
+        return False
+    day = client.day_calls()
+    if day["n"] > DART_LATE_DAY_STOP:
+        log(f"  !! DART 정정 공시 다시 읽기를 이번 실행에서 쉬어요: 오늘(KST {day['d']}) 이 보관본의 DART 호출이 벌써 {day['n']:,}회 "
+            f"(기준 {DART_LATE_DAY_STOP:,}) — 목록 · 다시 읽을 {len(st0['pend']):,}건은 다음 실행이 이어서")
+        return False
+    today = client.today
+    try:
+        if bad:
+            log(f"  !! DART 정정 공시 다시 읽기: 보관본의 상태(meta.corrScan)에서 모양이 틀린 칸 {bad}개를 버렸어요")
+        st = st0
+        future = st["to"] is not None and st["to"] > today.isoformat()
+        if future:                            # 리뷰 #295 N6: 오늘보다 뒤의 읽은 끝 (다른 날짜로 돈 실행) 은 없는 것으로 — 50일 앞부터
+            log(f"  !! DART 정정 공시 목록: 보관본의 읽은 끝 {st['to']} 이 오늘(KST {today}) 보다 뒤예요 — 없는 것으로 보고 {DART_CORR_BACK}일 앞부터 읽어요")
+            st["to"], st["day"] = None, None
+        corp_of = {s["t"]: cmap[s["t"]] for s in targets if s.get("t") in cmap}
+        scan, conn_fail = None, False
+        if st["day"] != today.isoformat():
+            stale = st["to"] is not None and dt.date.fromisoformat(st["to"]) < today - dt.timedelta(days=DART_CORR_BACK)
+            calls, rows, to, a, done, note, conn_fail = dart_corr_scan(client, today, st["to"], DART_CORR_SCAN_MAX)
+            with client.lock:
+                n = dart_corr_pick(rows, corp_of, client.entries, today, st["pend"])
+            st["to"] = to
+            if done:
+                st["day"] = today.isoformat()
+            scan = (calls, a, to, done, note, n, stale)
+        with client.lock:
+            cur, loud, quiet = dart_corr_expire(st["pend"], client.entries, today)
+            # 리뷰 #295 N4: 목록이 연결에 실패했으면 이번 실행은 다시 읽지 않아요 (부를 때마다 기다리지 않게 · 상태는 저장 · 다음 실행이 이어서)
+            client.corr_st, client.corr_left = st, 0 if conn_fail else DART_CORR_PER_RUN
+    except Exception as e:
+        client.corr_st = None
+        log(f"  !! DART 정정 공시 다시 읽기를 준비하지 못했어요 ({type(e).__name__}: {str(e)[:160]}) — 이번 실행은 하지 않아요 (상태는 그대로 · "
+            "다음 실행이 다시 해요)")
+        return False
+    if scan:
+        calls, a, to, done, note, n, stale = scan
+        log(f"{'  !! ' if note or stale else '· '}DART 정정 공시 목록 (정기보고서 · list.json pblntf_ty A · 최종본): {a} 부터 "
+            + (f"읽은 끝 {to}" if to else "읽은 끝 없음") + f" · 호출 {calls}회"
+            + ("" if done else f" · 다 읽지 못했어요 ({note}) — 다음 실행이 이어서")
+            + (f" · 지난번 읽은 끝이 {DART_CORR_BACK}일보다 오래돼 {DART_CORR_BACK}일 앞부터만 (그 앞의 정정은 90일 재확인이 읽어요)" if stale else "")
+            + f" · 우리 종목의 정기보고서 {n['rows']:,}건 (정정 {n['corr']:,} · 정정이 아닌 보고서 {n['orig']:,} · 첨부만 바꾼 것 {n['attach']:,}건 뺌"
+            + f" · 정정이 아닌 분기보고서 {n['orig_q']:,}건 뺌" + (f" · 다른 앞 표시 {n['other']:,}건 뺌" if n["other"] else "")
+            + (f" · 이름 · 접수번호 · 접수일을 읽지 못한 {n['skip']:,}건 뺌" if n["skip"] else "") + ")"
+            + (f" · 저장된 항목이 다른 분기라(6월 · 9월 결산) 뺀 {n['other_q']:,}건" if n["other_q"] else "")
+            + f" → 저장한 것보다 나중에 낸 보고서라 다시 읽을 항목 새로 {n['keys_new']:,}건"
+            + (f" · 더 나중 보고서로 바꾼 {n['keys_newer']:,}건" if n["keys_newer"] else ""))
+    else:
+        log(f"· DART 정정 공시 목록: 오늘(KST {today}) 이미 읽었어요 — 다시 읽을 항목만 이어서")
+    pend_n = len(st["pend"])
+    log(f"{'  !! ' if loud or conn_fail else '· '}DART 정정 공시 다시 읽기 대상: {pend_n:,}건 "
+        + ("(목록이 DART 에 연결하지 못해 이번 실행은 다시 읽지 않아요 · 다음 실행이 이어서)" if conn_fail else
+           f"(이번 실행이 쓰는 항목만 · 실행당 최대 {DART_CORR_PER_RUN}건 · 하루 한 번)")
+        + (f" · 이미 새 보고서라 뺀 {cur:,}건" if cur else "")
+        + (f" · 쓰지 않는 보고서라 {DART_CORR_PEND_DAYS}일 뒤 뺀 {quiet:,}건" if quiet else ""))
+    if loud:
+        log(f"  !! DART 정정 공시 다시 읽기: {DART_CORR_PEND_DAYS}일 안에 새 보고서로 읽지 못해 그만해요 {len(loud):,}건 (DART 가 아직 예전 보고서를 줘요 · "
+            f"실패 · 한도 — 90일 재확인이 다시 읽어요){_corr_names(loud)}"
+            + "".join(f" · {x[0]} 목록 {x[3]['rc']} ({x[3].get('nm', '')})" for x in sorted(loud, key=lambda x: (x[0], x[2]))[:DART_CORR_SHOW]))
+    return True
+
+
+def dart_corr_end(client, again=False):
+    """enrich_with_dart 끝: 정정 공시 다시 읽기 결과 로그 — 새 보고서로 읽음 · 아직 예전 보고서 · 실패 · 한도로 다음 실행에 · 남은 항목.
+    again: 배당 이유 확인(DivWhy · 주식의 총수) 뒤 — 그 뒤로 바뀐 것이 있을 때만 합친 수로 한 줄 더 (리뷰 #295 N3)."""
+    if getattr(client, "corr_st", None) is None:
+        return
+    n = client.corr_n
+    with client.lock:
+        pend = dict(client.corr_st["pend"])
+        carry = sorted(k for k in client.corr_carry if k in pend)
+        snap = (n["ok"], n["old"], n["fail"], n["other_q"], len(carry))
+    if again and snap == getattr(client, "corr_logged", None):
+        return
+    client.corr_logged = snap
+    used = sorted(k for k, it in pend.items() if it.get("u") == client.today.isoformat())
+    loud = bool(n["old"] or n["fail"] or carry)
+    log(f"{'  !! ' if loud else '· '}DART 정정 공시 다시 읽기{' (배당 이유 확인까지 합쳐)' if again else ''}: 새 보고서로 읽음 {n['ok']:,}"
+        f"{_corr_names(client.corr_done)}"
+        + f" · DART 가 아직 예전 보고서를 줌 {n['old']:,}"
+        + ("".join(f" · {x[0]} {x[1]} {x[2].split('|')[1]}.{REPRT_KO.get(x[2].split('|')[2], '?')} {x[2].split('|')[3]} 응답 {x[3]} < 목록 {x[4]}"
+                   for x in sorted(client.corr_old)[:DART_CORR_SHOW]))
+        + (f" · 다른 분기의 키라(6월 · 9월 결산 · 응답이 그 분기 전에 낸 보고서) 뺀 {n['other_q']:,}{_corr_names(client.corr_other_q)}"
+           if n["other_q"] else "")
+        + f" · 연결 문제 · 000 아님 · 읽지 못함 {n['fail']:,} (저장된 값 그대로)"
+        + f" · 한도({DART_CORR_PER_RUN})로 다음 실행에 {len(carry):,}"
+        + f" · 남은 대상 {len(pend):,}건 (이번 실행이 쓴 {len(used):,} · 쓰지 않은 것은 {DART_CORR_PEND_DAYS}일 뒤 빠져요)"
+        + (" — 예전 보고서 · 실패 · 한도는 다음 날 다시 해요" if loud else ""))
+
+
 def dart_full_estimate(n_companies, ksic=True, divwhy=0):
     """v19.1b: 처음부터 받는 전체 DART 실행의 호출 수 어림 → (합계, 설명). (순수 함수)
     재무·배당·분기 기업당 4.8회(지난 전체 실행의 평균) + 업종 코드 기업당 1회(캐시가 비었을 때) + 기업코드 목록 1회 + 공시 최대 1,430회.
@@ -7606,6 +8600,68 @@ def income_log(inc_by):
     return none_at_all
 
 
+BS_TOTAL_KO = {"li": "부채총계", "eq": "자본총계"}
+
+
+def bs_totals_count(bs_by):
+    """(2026-12-24) 사업보고서의 부채총계 · 자본총계를 어떻게 읽었는지 회사마다 셈 → (Counter {"li:id" · "li:부채총계" · "li:부채합계" · "li:none" ·
+    "li:old" · "li:oldNone" · "eq:…" · "sum:ok" · "sum:miss" · "sum:na" · "sum:old"}, 새 해석으로 못 찾은 곳 {key: ["코드 이름"]},
+    예전 이름 규칙과 값이 다른 곳 {key: ["코드 이름"]}, '자산 = 부채 + 자본' 이 어긋난 곳 [(코드, 이름, 해, 차이 원, 자산의 %)]).
+    bs_by = {코드: (이름, _inc 의 bs (그 전 해석이면 None), _fin 에 li 가 있음, eq 가 있음[, 사업보고서의 해, _inc 의 bsSum])}. 그 전 해석(캐시)의
+    값은 이름이 '부채총계' · '자본총계'인 줄에서 읽은 것이에요 (old · 없으면 oldNone — 다시 받기 대상). sum (#294 리뷰 S2): bsSum 의 st — 그 칸이
+    없는 해석은 old (확인하지 않은 해석). (순수 함수)"""
+    cnt, none, old, miss = collections.Counter(), {"li": [], "eq": []}, {"li": [], "eq": []}, []
+    for t, v in sorted(bs_by.items()):
+        nk, bs, has_li, has_eq, yr, bsum = (tuple(v) + (None, None))[:6]
+        who = f"{t} {nk}".strip()
+        for k, has in (("li", has_li), ("eq", has_eq)):
+            if not isinstance(bs, dict):
+                cnt[f"{k}:{'old' if has else 'oldNone'}"] += 1
+                continue
+            how = bs.get(k)
+            cnt[f"{k}:{how if how else 'none'}"] += 1
+            if not how:
+                none[k].append(who)
+            if k in (bs.get("old") or []):
+                old[k].append(who)
+        bsum = bsum if isinstance(bsum, dict) else {}
+        sm = bsum.get("st")
+        cnt[f"sum:{sm if sm in ('ok', 'miss', 'na') else 'old'}"] += 1
+        if sm == "miss":
+            miss.append((t, nk, yr, bsum.get("gap"), bsum.get("gapP")))
+    return cnt, none, old, miss
+
+
+def bs_totals_log(bs_by):
+    """(2026-12-24) 부채총계 · 자본총계를 읽은 방법을 회사 수로 남겨요 (사업보고서 · 캐시에서 온 것까지). 예전 이름 규칙과 값이 다르거나
+    (#294 리뷰 S2) '자산 = 부채 + 자본' 이 어긋나면 크게, 회사 · 해마다. 로그만 (값 · 관문은 그대로)."""
+    cnt, none, old, miss = bs_totals_count(bs_by)
+
+    def part(k):
+        return (f"{BS_TOTAL_KO[k]} — 표준 코드 {cnt[k + ':id']:,} · " + " · ".join(f"이름 '{n}' {cnt[k + ':' + n]:,}" for n in BS_TOTAL_NAMES[k])
+                + f" · 없음 {cnt[k + ':none']:,} · 캐시의 예전 해석(이름 '{BS_TOTAL_OLD[k]}'만) {cnt[k + ':old']:,}"
+                + f" · 예전 해석에 없음(다시 받기 대상) {cnt[k + ':oldNone']:,}")
+    tol = f"{BS_SUM_TOL / 1e4:,.0f}만원"
+    log(f"· 부채총계 · 자본총계 줄 (사업보고서 {len(bs_by):,}곳 · 2026-12-24 부터 재무상태표의 표준 코드 줄 먼저, 없으면 이름): {part('li')} · {part('eq')}"
+        f" · 자산 = 부채 + 자본 (±{tol}) — 맞음 {cnt['sum:ok']:,} · 어긋남 {cnt['sum:miss']:,} · 셋 중 빈 칸이 있어 건너뜀 {cnt['sum:na']:,}"
+        f" · 확인하지 않은 해석(캐시) {cnt['sum:old']:,}")
+    n_none = {k: len(v) for k, v in none.items()}
+    log(f"· 새 해석으로도 부채총계 · 자본총계를 찾지 못한 사업보고서: 부채총계 {n_none['li']:,}곳 · 자본총계 {n_none['eq']:,}곳"
+        + "".join(f" · {BS_TOTAL_KO[k]} ({', '.join(v[:15])}{'…' if len(v) > 15 else ''})" for k, v in none.items() if v)
+        + (" — 그 회사의 부채비율은 빈 칸이에요 (줄이 없거나 올해 값이 빈 칸)" if any(n_none.values()) else ""))
+    n_old = sum(len(v) for v in old.values())
+    log(f"{'  !! ' if n_old else '· '}예전 이름 규칙(이름이 정확히 같은 첫 줄 · 어느 표든)과 값이 다른 부채총계 · 자본총계: {n_old:,}"
+        + "".join(f" · {BS_TOTAL_KO[k]} {len(v):,}곳 ({', '.join(v[:12])}{'…' if len(v) > 12 else ''})" for k, v in old.items() if v)
+        + (" — 재무상태표의 줄을 썼어요. 시험 실행에서 값을 확인해요" if n_old else ""))
+    if miss:
+        log(f"  !! 자산총계 ≠ 부채총계 + 자본총계 (±{tol} 넘게 · 읽은 줄이 소계나 지배기업 소유주지분일 수 있어요 · 값은 그대로 실었어요) "
+            f"사업보고서 {len(miss):,}곳: "
+            + ", ".join(f"{t} {nk} {yr if yr is not None else '?'}년 (자산 − 부채 − 자본 "
+                        + (f"{gap:+,}원" if isinstance(gap, int) else "?") + (f" · 자산의 {gp:+.3f}%" if isinstance(gp, (int, float)) else "") + ")"
+                        for t, nk, yr, gap, gp in miss))
+    return cnt
+
+
 def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     """사업보고서·배당·분기보고서(TTM)를 붙입니다. 기업마다 분기를 따로 확인해요 (3Q → 2Q → 1Q).
     v19.1g: pref_shares (kr_pref_shares) 로 상장 우선주 수를 알아요 — 배당 받은 종류가 더 많은 회사만 주식의 총수 현황을 받아요.
@@ -7617,6 +8673,7 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     hand_ev = {(r["t"], r["y"]) for r in nio_hand}
     stk_n = collections.Counter()
     inc_by = {}                            # v19.1f: {코드: (이름, 손익 줄 _inc, 재무제표 값 있음)} — 로그용
+    bs_by = {}                             # (2026-12-24) {코드: (이름, _inc 의 bs, 부채총계 있음, 자본총계 있음, 해, _inc 의 bsSum)} — 로그용 (bs_totals_log)
     today = client.today
     old = [k for k in client.entries if k.endswith("|DIV")]
     for k in old:                       # v17.5.1: 옛 해석('-' = 모름)으로 저장된 배당 항목은 버려요 (DIV2 로 다시 받아요)
@@ -7648,6 +8705,12 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
         log(f"· DART 더 넓은 지배주주 순이익 검사용 다시 읽기 대상 (2026-12-17 · 캐시 값으로 올해 소수주주가 보이지 않는데 지배주주 순이익 ≠ "
             f"당기순이익인 사업보고서 · 연결 · 별도): {wide0:,}건 — 이번 실행에서 쓰는 것만, 다른 다시 읽기와 합쳐 최대 {DART_REDO_PER_RUN:,}건 "
             f"(한 번만 · 새 해석은 nioEv 칸을 늘 써요)")
+    bal0 = bs_totals_backlog(client.entries, (year, year - 1), today) if client.mode != "full" else 0
+    if bal0:      # (2026-12-24) dart_financials 가 읽어요 — 다시 받을 (기업코드, 해) (캐시에서 미리 골라요 · nio_wide_ev 처럼)
+        client.bs_redo_ev = bs_totals_targets(client.entries, (year, year - 1), today)
+        log(f"· DART 부채총계 · 자본총계 다시 읽기 대상 (2026-12-24 · 그 전 해석으로 부채총계나 자본총계 없이 저장된 사업보고서 · 연결 · 별도): "
+            f"{bal0:,}건 — 이번 실행에서 쓰는 것만, 다른 다시 읽기와 합쳐 최대 {DART_REDO_PER_RUN:,}건 (한 번만 · 새 해석은 bs 칸을 늘 써요 · "
+            f"캐시를 비우지 않아요)")
     targets = [s for s in kr_stocks if s["t"] in cmap]
     if client.started_empty or client.mode == "full":
         has_ksic = any(k.endswith(CARRY_SUFFIXES) for k in client.entries)   # 옮겨 왔거나 지난 실행이 받은 업종 코드
@@ -7665,6 +8728,8 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     qy = year + 1
     cands = [r for r in Q_NEWEST_FIRST if report_period_end(qy, r) < today]
     late_on = dart_late_start(client, targets, cmap)   # 2026-11-24 (#180): 마감 뒤 매일 다시 묻기 (가장 오래전에 물은 것부터 · 실행당 한도)
+    # (2026-12-24) 정정 공시 · 같은 키의 새 보고서 다시 읽기 — 분기 판단(상위 100곳의 분기 조회) 전에 켜요 (report() 가 쓰는 항목만 다시 읽어요)
+    corr_on = dart_corr_start(client, targets, cmap)
 
     # 1) '현재 분기': 시가총액 상위 100곳 중 70% 이상이 낸 가장 최신 분기
     top = sorted(targets, key=lambda s: -(_fin(s.get("cap")) or 0))[:100]
@@ -7769,6 +8834,11 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
         if inc is not None:
             with client.lock:
                 inc_by[s["t"]] = (s.get("nk") or "", inc, "_fin" in f)   # v19.1f: 손익 줄을 찾은 방법 (로그만 · 파일에 나가지 않아요)
+        fin_d = f.get("_fin") if f else None
+        if isinstance(fin_d, dict):
+            with client.lock:                  # (2026-12-24) 부채총계 · 자본총계를 찾은 방법 (로그만)
+                bs_by[s["t"]] = (s.get("nk") or "", (inc or {}).get("bs"), fin_d.get("li") is not None, fin_d.get("eq") is not None, yr,
+                                 (inc or {}).get("bsSum"))
         if f or any(div.get(k) is not None for k in ("dps", "dps3", "dy")):   # 분할 확인용 값(bas)만으로는 fy 를 달지 않아요
             s["fy"] = yr          # v17.5.1: op·debt·roe·dps·dps3 가 나온 사업보고서의 연도 (bq 는 TTM 분기만 뜻해요)
         if f:
@@ -7819,7 +8889,10 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
     log(f"· DART: {client.summary()}")
     if late_on:                           # 2026-11-24 (#180): 마감 뒤 매일 다시 묻기 — 다시 물음 · 새로 냄 · 아직 없음 · 남김
         dart_late_end(client, dart_late_want(qy, order, newer, top_codes, fs_of))
+    if corr_on:                           # (2026-12-24) 정정 공시 다시 읽기 — 새 보고서로 읽음 · 아직 예전 보고서 · 실패 · 한도 · 남은 대상
+        dart_corr_end(client)
     income_log(inc_by)
+    bs_totals_log(bs_by)
     if stk_n:
         log(f"{'  !! ' if stk_n['none'] else '· '}상장되지 않은 우선주가 배당을 받은 회사: {sum(stk_n.values()):,}곳 — 주식의 총수 현황 "
             f"받음 {stk_n['got']:,} · 못 받음(보통주 줄을 못 찾음 · 보고서 없음) {stk_n['none']:,}")
@@ -7849,6 +8922,17 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None):
                else " (이번 실행이 쓰지 않는 항목도 세요: 지난해 사업보고서 · 오늘 종목이 아닌 회사 · 연결 문제로 다음 실행에서 이어서 받을 항목 — "
                "이번 실행이 쓰는데 증거가 없는 곳은 아래 '증거(nioEv)가 없어 보지 못한 곳' 줄이 세요)"
                if left else ""))
+    if bal0:
+        left = bs_totals_backlog(client.entries, (year, year - 1), today)
+        capped = client.redo_left <= 0
+        # (2026-12-24) 남은 수는 캐시 전체의 수예요 (이번 실행이 쓰지 않는 지난해 항목 · 오늘 종목이 아닌 회사도). 이번 실행이 쓰는데 아직 그 전 해석인 곳은
+        # 위 '부채총계 · 자본총계 줄' 의 '예전 해석에 없음' 이 세요. 다른 표시(자본금 · 지배주주 …)로 먼저 다시 받은 항목도 새 해석이라 대상에서 빠지지만
+        # '이번에 받은' 에는 세지 않아요 (client.redo_tags 는 먼저 걸린 표시 하나로 세요)
+        log(f"{'  !! ' if capped else '· '}DART 부채총계 · 자본총계 다시 읽기: 대상 {bal0:,}건 중 이번에 받은 {client.redo_tags[BS_REDO_TAG]:,}건 "
+            f"(새로 읽음 {client.redone_tags[BS_REDO_TAG]:,}) · 캐시에 남은 {left:,}건"
+            + (f" — 실행당 한도({DART_REDO_PER_RUN:,})에 닿았어요. 다음 실행에서 이어서 받아요" if capped
+               else " (이번 실행이 쓰지 않는 항목도 세요: 지난해 사업보고서 · 오늘 종목이 아닌 회사 · 연결 문제로 다음 실행에서 "
+               "이어서 받을 항목)" if left else ""))
     if hand_want and client.mode != "full":
         # (2026-12-16) 손 목록 회사의 사업보고서 다시 읽기 (증거 nioEv) — 늘 한 줄 (받은 것이 없어도: 이미 증거가 있거나 · 부르지 않는 실행)
         log(f"· DART 지배주주 순이익 손 목록 회사의 사업보고서 다시 읽기 (증거 nioEv · {NIO_HAND_REDO_TAG}): {year}년 줄이 있는 목록 회사 {len(hand_want)}곳 · "
@@ -9449,7 +10533,7 @@ def fl_financial(s):
     return (s.get("s") or "etc") in FL_FIN_SECS
 
 
-CORP_DIV_KEYS = ("dps3a", "dpsF", "divSt", "dyt", "dz", "betaSE", "betaN", "dvWhy")   # v19.1b: data.json 종목에서 그대로 옮기는 칸 (v19.1h dvWhy)
+CORP_DIV_KEYS = ("dps3a", "dpsF", "divSt", "dyt", "dz", "betaSE", "betaN", "dvWhy", "dvPer")   # v19.1b: data.json 종목에서 그대로 옮기는 칸 (v19.1h dvWhy · 2026-12-23 dvPer)
 
 
 def icr_inputs(fin):
@@ -9529,6 +10613,8 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
     zero_n = collections.Counter()                  # v19.1f (Jack 2026-11-08): 돌렸지만 낸 이자가 0 인 곳 (flSrc.int0) · 영업손실 · 영업이익
     src_n = collections.Counter()                   # v19.1f: 이자보상배율에 쓴 이자 (is 손익계산서 이자비용 · cf 현금흐름표 이자 지급액) · 기간
     nci_miss = []                                   # v19.1f: 연결인데 지배주주 자본이 없어 EV 에 비지배지분을 못 더한 회사
+    imp_how = collections.Counter()                 # (#294 리뷰 S3) 자본잠식 검사에 쓴 자본총계: q 최신 분기 · qbal 그 분기의 표준 코드 줄 · fy 사업보고서
+    imp_qbal = []                                   # (#294 리뷰 S3) 최신 분기의 표준 코드 줄(bs2.bal)로 자본잠식을 확인한 회사
     # v19.1f: 같은 회사 상장 우선주의 시가총액 (COMPANY_CAP_WITH_PREF 면 EV·P/CF 의 회사 시가총액에 더해요). EPS·BPS 주식 수와 같은
     # 목록(파일 전체)을 써요
     if pref_caps is not None:
@@ -9627,9 +10713,14 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             ran.append("l3")
         if all(v is not None and v < 0 for v in ni):
             fl["l3"] = 1
-        if eff["cs"] and eff["eq"] is not None:
+        # (#294 리뷰 S3) 자본은 자본금과 같은 최신 분기 것으로: 분기 eq → 그 분기의 표준 코드 줄 자본총계(bs2.bal) → 사업보고서 eq (imp_equity)
+        imp_eq, imp_src = imp_equity(_b, fin)
+        if eff["cs"] and imp_eq is not None:
             ran.append("imp")
-        if eff["cs"] and eff["eq"] is not None and eff["eq"] < eff["cs"]:
+            imp_how[imp_src] += 1
+            if imp_src == "qbal":
+                imp_qbal.append(f"{s['t']} {s['nk']}")
+        if eff["cs"] and imp_eq is not None and imp_eq < eff["cs"]:
             fl["imp"] = 1
         if fl:
             row["fl"] = fl
@@ -9749,6 +10840,9 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
         f"우선주 목록 {'파일 전체' if pref_caps is not None else 'data.json 안'}) · 비지배지분 더하기 {'켬' if EV_WITH_NCI else '끔'}"
         + (f" — 연결인데 지배주주 자본이 없어 비지배지분을 0 으로 둔 곳 {len(nci_miss):,}: {', '.join(nci_miss[:12])}"
            f"{'…' if len(nci_miss) > 12 else ''}" if nci_miss else ""))
+    log(f"· 자본잠식 검사의 자본총계: 최신 분기 '자본총계' 줄 {imp_how['q']:,}곳 · 그 분기의 표준 코드 줄(bs2.bal · 이름이 달라서) "
+        f"{imp_how['qbal']:,}곳" + (f" ({', '.join(imp_qbal)})" if imp_qbal and len(imp_qbal) <= 20 else "")
+        + f" · 사업보고서 {imp_how['fy']:,}곳 (자본금은 최신 분기 · 없으면 사업보고서)")
     log(f"{'  !! ' if ICR_OFF else '· '}이자보상배율을 못 돌린 기업 (금융 빼고): {sum(why_n.values()):,}곳 — "
         + (f"잠시 꺼 둠(ICR_OFF · 금융비용으로 계산되던 값이라) {why_n['off']:,} · " if ICR_OFF else "")
         + f"이자비용도 이자 지급액도 없음 {why_n['ie']:,} · 영업이익 없음 {why_n['op']:,} · 이자 음수 {why_n['neg']:,} (corp.json flWhy)")
@@ -10083,6 +11177,9 @@ def fetch_korea(start, today, rf, prev=None):
         log(f"  !! 필수 종목 {must_names} 이 거래 없음(거래량 0 · 시가 0)으로 나와요 — "
             "그 행의 잘못일 수 있어 표시하지 않았어요 (d1 은 공식 종가로 계산 · 관문이 경고해요)")
     d1_map, d1_why, nt_map, why_n = kr_d1_split(listing, sessions, ok_prev, d1_map, no_trade, base_ok=base_ok)
+    # 2026-12-30: KRX 가 기준가를 새로 정한 종목 (권리락 · 배당락 · 분할 · 병합 · 감자 · 코넥스 기준가 조정) 의 기준가 대비 d1 제안 (kr_d1_reset) —
+    # 여기서는 d1 을 바꾸지 않아요. main 이 한국 분할 단계 뒤에 그날 알려진 주식 수 변화가 있는 종목에만 실어요 (kr_d1_reset_main)
+    d1_reset = kr_d1_reset_plan(listing, sessions, ok_prev, px_date, list(ks_all.index), d1_map, d1_why, no_trade)
     if not nt_unseen:
         nt_names = sorted(f"{c} {names_of.get(c, '')}" for c in no_trade if c in d1_why)
         zero = not why_n["noTrade"]          # 리뷰 S2: 가릴 수 있었는데 한 종목도 없으면 칸의 뜻이 바뀌었을 수 있어요 (보통 날 목록 파일 135 ~ 141행)
@@ -10421,6 +11518,7 @@ def fetch_korea(start, today, rf, prev=None):
             "ksDate": ks_date.isoformat() if ks_date else None, "listSrc": list_src, "_index": kospi, "_prod": prod_map,
             "_prefShares": pref_shares, "_prefCaps": pref_caps, "krSeries": krs, "d1Blank": d1_blank}
     meta["d1Base"] = d1_base                 # 2026-11-21: 직전 거래일 파일을 쓸 수 없던 날에만 (kr_d1_base_day) · 보통 날은 None (data.json 에 칸 없음)
+    meta["_d1Reset"] = d1_reset              # 2026-12-30: KRX 기준가 대비 d1 제안 (파일에 나가지 않아요 · None = 직전 거래일 최종본을 쓰지 않는 날 · main 의 kr_d1_reset_main)
     meta["_c1wKr"] = kr_wk                   # v19.6e: c1w 재료 (파일에 나가지 않아요 · main 의 c1w_step)
     meta["_krSplitCand"] = kr_split_cand     # 2026-11-23: 한국 주식 분할 후보 (파일에 나가지 않아요 · main 의 kr_splits_step)
     meta["_krBonusReset"] = kr_bonus_reset   # 2026-12-08: 짝이 없는 권리락 [[코드, 날짜]] (파일에 나가지 않아요 · None = 읽다 멈춤 · main 의 kr_splits_step)
@@ -14205,11 +15303,252 @@ def div_dy_guard(kr_stocks, rec=None, px=None):
     return rec
 
 
-def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None):
+# ────────────────────────────────────────────────────────────
+# 12개월보다 짧은 회계기간 (Jack, 2026-12-23 A2 · A5 · A6 · 줄 1a)
+# ────────────────────────────────────────────────────────────
+# 한 해에 사업보고서를 두 번 넘게 내는 회사 (리츠 대부분: 6개월 · 3개월 회계기간) 의 DART 배당 표는 한 기간의 1주 배당이라, 그 값 ÷ 오늘 종가는
+# 1년 치 배당수익률이 아니에요 (신한알파리츠 3.07% · 1년 치 약 6.5%). Jack 의 답 (A2): 1년 치를 합친 수익률이 내일 발행에 들어갈 수 없으면 오늘은
+# 줄 1a 와 함께 비우고, 1년 치는 그 뒤에. A5: 손으로 고른 리츠 목록이 아니라 규칙으로 — 모든 회사의 사업보고서 (A001) 목록 (list.json · 기업코드
+# 없이 · 3개월 토막) 에서 회계기간 끝 (보고서 이름의 '(YYYY.MM)') 을 모아, 종가일 앞 KR_PER_LOOK 달 안에 끝난 서로 다른 두 기간의 끝이 KR_PER_GAP
+# 달보다 가까운 종목 (kr_per_caught). 목록 상태는 발행본 divCheck.per 에 이어 써요 (보통 날 1쪽 · 처음 약 45쪽 · 실행당 KR_PER_MAX 회까지).
+# 걸린 종목 중 배당하는 종목 (올해 주당 배당 > 0) 의 배당수익률 · 오늘 기준 주당 배당 · 배율을 비우고 (divSt nd · dvLine 5 · 앱의 줄 1a), 예전 앱이
+# 읽는 DART 배당수익률 dy 도 비워요 (dvPer 1 · 예전 앱의 줄). 다른 이유로 이미 숨긴 종목 (dvLine 1 ~ 4) 은 그 줄 그대로 (한 자리에 줄 하나).
+# 배당이 0 인 종목 (이엠티 0%) 은 0 이 맞아 그대로. 상태를 잇지 못하면 지난 발행본의 결과를 쓰고 크게 남겨요 · 그것도 없으면 크게 남기고 아무것도
+# 숨기지 않아요 (관문 경고 · '짧은 회계기간 확인' 줄 · A6: 경고만).
+KR_PER_ON = True
+KR_PER_LINE = 5             # dvLine 5 → 2.0 co.div.periodHidden (줄 1a)
+KR_PER_BACK = 480           # 처음 (상태가 없을 때) 이 날수 앞부터 읽어요 (KR_PER_LOOK 달 + 끝난 달 · 그 기간의 보고서는 기간이 끝난 뒤에 나와요)
+KR_PER_DAYS = 90            # 한 토막의 날수 (기업코드 없는 list.json 은 3개월까지)
+KR_PER_OVERLAP = 3          # 지난번 읽은 끝 앞 이 날수부터 다시 (늦게 목록에 오른 보고서)
+KR_PER_PAGES = 45           # 한 토막의 쪽 수 상한 (100건짜리 · 3월이 든 토막은 약 32쪽) — 넘으면 크게 남기고 멈춰요 (다음 실행에 그 토막부터)
+KR_PER_MAX = 80             # 실행당 DART 호출 상한 (처음 약 40회 · 12-23 시험 실행 39회 · 보통 날 1 ~ 2회)
+KR_PER_LOOK = 15            # 종가일이 든 달 앞 이 달수 안에 끝난 회계기간만 봐요
+KR_PER_GAP = 12             # 두 회계기간의 끝이 이 달수보다 가까우면 짧은 회계기간
+KR_PER_KEEP = 24            # 이 달수보다 오래 전에 끝난 기간은 상태에서 버려요
+KR_PER_STALE = 7            # 읽은 끝이 이 날수보다 오래면 크게 (관문 경고)
+KR_PER_SHOW = 25            # 로그에 적는 이름 수
+_PER_NM = re.compile(r"사업보고서\s*\((\d{4})\.(\d{2})\)")
+_PER_END = re.compile(r"^\d{4}\.(0[1-9]|1[0-2])$")
+_PER_CODE = re.compile(r"^[0-9A-Z]{6}$")
+
+
+def kr_per_end(report_nm):
+    """사업보고서 이름 → 회계기간 끝 'YYYY.MM' (정정 · 첨부 표시가 앞에 붙어도), 아니면 None. (순수 함수)"""
+    m = _PER_NM.search(str(report_nm or ""))
+    if not m or not 1 <= int(m.group(2)) <= 12:
+        return None
+    return f"{m.group(1)}.{m.group(2)}"
+
+
+def _per_month(e):
+    """'YYYY.MM' → 달 번호 (해 × 12 + 달). (순수 함수)"""
+    return int(e[:4]) * 12 + int(e[5:7])
+
+
+def kr_per_caught(ends, px):
+    """짧은 회계기간 규칙 (A5): 상태의 ends {끝: [코드]} 와 종가일 px (date) → {코드: [그 기간들의 끝]} — 종가일이 든 달 앞 KR_PER_LOOK 달 안에
+    끝난 서로 다른 회계기간 (사업보고서) 중 이웃한 두 끝이 KR_PER_GAP 달보다 가까운 종목. 관문 (validate_data.per_caught) 이 같은 규칙으로 다시
+    세요. (순수 함수)"""
+    now = px.year * 12 + px.month
+    by = collections.defaultdict(set)
+    for e, codes in (ends or {}).items():
+        if isinstance(e, str) and _PER_END.match(e) and 0 <= now - _per_month(e) <= KR_PER_LOOK:
+            for t in codes or ():
+                by[t].add(e)
+    out = {}
+    for t, es in by.items():
+        m = sorted(_per_month(e) for e in es)
+        if any(b - a < KR_PER_GAP for a, b in zip(m, m[1:])):
+            out[t] = sorted(es)
+    return out
+
+
+def kr_per_ready(st, px):
+    """상태가 규칙에 쓸 만큼 읽혔는지: 읽은 끝 (to) 이 있고, 읽기 시작한 날 (since) 이 종가일 앞 KR_PER_LOOK 달째 달의 마지막 날 이전 (그 달에 끝난
+    기간의 보고서는 그날 뒤에 나와요). (순수 함수)"""
+    if not isinstance(st, dict) or not _kr_day(st.get("to")) or not _kr_day(st.get("since")):
+        return False
+    m = px.year * 12 + px.month - 1 - KR_PER_LOOK
+    y, mo = divmod(m, 12)
+    last = dt.date(y, mo + 1, 1) + dt.timedelta(days=31)
+    last = last.replace(day=1) - dt.timedelta(days=1)
+    return dt.date.fromisoformat(st["since"]) <= last
+
+
+def kr_prev_per(prev):
+    """지난 발행본 divCheck.per → 상태 {to, since, ends} 와 지난 결과 T (걸린 종목 코드 · 없으면 None). 모양이 틀린 칸은 버리고 크게. (순수 함수 + 로그)"""
+    st = {"to": None, "since": None, "ends": {}}
+    p = prev if isinstance(prev, dict) else {}
+    dc = p.get("divCheck") if isinstance(p.get("divCheck"), dict) else {}
+    r = dc.get("per")
+    if r is None:
+        return st, None
+    if not isinstance(r, dict):
+        log("  !! 짧은 회계기간: 지난 발행본의 상태 (divCheck.per) 모양이 틀려 처음부터 다시 읽어요")
+        return st, None
+    bad = 0
+    for k in ("to", "since"):
+        if r.get(k) is not None:
+            if _kr_day(r.get(k)):
+                st[k] = r[k]
+            else:
+                bad += 1
+    ends = r.get("ends") if isinstance(r.get("ends"), dict) else {}
+    for e, codes in ends.items():
+        if isinstance(e, str) and _PER_END.match(e) and isinstance(codes, list):
+            ok = sorted({t for t in codes if isinstance(t, str) and _PER_CODE.match(t)})
+            bad += len(codes) - len(ok)
+            if ok:
+                st["ends"][e] = ok
+        else:
+            bad += 1
+    T = r.get("T")
+    T = sorted({t for t in T if isinstance(t, str)}) if isinstance(T, list) else None
+    if bad:
+        log(f"  !! 짧은 회계기간: 지난 발행본의 상태에서 모양이 틀린 칸 {bad}개를 버렸어요")
+    return st, T
+
+
+def kr_per_scan(client, today, st, cap):
+    """모든 회사의 사업보고서 (A001) 목록을 상태의 읽은 끝 st["to"] 의 KR_PER_OVERLAP 일 앞부터 (없거나 KR_PER_BACK 일보다 오래면 KR_PER_BACK 일
+    앞부터 · 그때는 since 도 새로) 오늘까지 KR_PER_DAYS 일 토막으로 읽어요 → (쓴 호출, 새 상태, 기록 {pages, rows, note}). 한 토막을 다 읽어야 to
+    를 옮겨요 (그 토막의 끝 · 오늘이면 어제). 호출은 min(cap, KR_PER_MAX) 까지. 연결 실패 · 상태 000 · 013 이 아님 · 쪽 상한 · 한도면 그 토막에서
+    멈춰요 (다음 실행에 그 토막부터). 상장 종목 코드가 있는 줄만 (보고서 이름의 회계기간 끝 · 정정본도 같은 기간). (DART)"""
+    floor = today - dt.timedelta(days=KR_PER_BACK)
+    to = st.get("to")
+    fresh = not to or dt.date.fromisoformat(to) < floor
+    since = floor.isoformat() if fresh else (st.get("since") or floor.isoformat())
+    ends = {} if fresh else {e: set(v) for e, v in (st.get("ends") or {}).items()}
+    to = None if fresh else to
+    a = floor if fresh else dt.date.fromisoformat(to) + dt.timedelta(days=1 - KR_PER_OVERLAP)
+    limit = max(0, min(int(cap), KR_PER_MAX))
+    n0 = sum(client.status.values())
+    used = lambda: sum(client.status.values()) - n0          # noqa: E731
+    pages, nrows, note = 0, 0, None
+    while a <= today and note is None:
+        b = min(a + dt.timedelta(days=KR_PER_DAYS - 1), today)
+        got = []
+        for page in range(1, KR_PER_PAGES + 1):
+            if used() + 1 > limit:
+                note = f"이 실행의 한도 {limit}회"
+                break
+            j = client.get("list.json", {"bgn_de": a.strftime("%Y%m%d"), "end_de": b.strftime("%Y%m%d"), "pblntf_detail_ty": "A001",
+                                         "last_reprt_at": "Y", "page_no": str(page), "page_count": "100"})
+            pages += 1
+            s_ = str(j.get("status")) if j else None
+            if s_ == "013":
+                break
+            if s_ != "000" or not isinstance(j.get("list"), list):
+                note = f"사업보고서 목록 {a} ~ {b} {'조회 실패' if j is None else '상태 ' + str(s_)}"
+                break
+            got += j["list"]
+            total = _fin(j.get("total_count"))
+            if total is None:
+                note = f"사업보고서 목록의 전체 건수 {j.get('total_count')!r} 를 읽지 못함"
+                break
+            if page * 100 >= total:
+                break
+            if page == KR_PER_PAGES:
+                note = f"사업보고서 목록 {a} ~ {b} 이 {KR_PER_PAGES}쪽을 넘어요"
+        if note:
+            break
+        for it in got:
+            if not isinstance(it, dict):
+                continue
+            t, e = str(it.get("stock_code") or "").strip(), kr_per_end(it.get("report_nm"))
+            if e and _PER_CODE.match(t):
+                ends.setdefault(e, set()).add(t)
+                nrows += 1
+        to = min(b, today - dt.timedelta(days=1)).isoformat()
+        a = b + dt.timedelta(days=1)
+    now = today.year * 12 + today.month
+    ends = {e: sorted(v) for e, v in sorted(ends.items()) if now - _per_month(e) <= KR_PER_KEEP and v}
+    return used(), {"to": to, "since": since, "ends": ends}, {"pages": pages, "rows": nrows, "note": note}
+
+
+def kr_per_step(kr, client, prev, today, px):
+    """이 실행의 짧은 회계기간 결과 → 기록 dict (apply_div_basis 가 걸린 종목을 숨기고 hid · kept 를 더해 divCheck.per 로 실어요).
+    src: dart 이 실행에 목록을 읽었어요 (다 읽지 못했어도 상태가 규칙에 쓸 만하면) · prev DART 를 부르지 않는 실행 · DART 가 멈춘 실행이라 지난 발행본의
+    상태 그대로 · prevT 상태가 아직 규칙에 쓸 만큼 읽히지 않아 지난 발행본의 결과 (T) 를 그대로 · none 쓸 결과가 없어요 (아무것도 숨기지 않아요 ·
+    크게 · 관문 경고) · off 스위치가 꺼졌어요. 멈추지 않아요 (오류는 크게 남기고 지난 발행본의 상태로)."""
+    st, prevT = kr_prev_per(prev)
+    can = client is not None and not getattr(client, "no_call", None) and not getattr(client, "down", None) and not getattr(client, "fatal", None)
+    rec = {"v": 1, "on": KR_PER_ON, "src": "prev", "calls": 0, "pages": 0, "note": None}
+    if not KR_PER_ON:
+        rec.update(src="off", T=[], to=st["to"], since=st["since"], ends=st["ends"])
+        log("  !! 짧은 회계기간: 스위치 KR_PER_ON 이 꺼져 있어요 — 한 해에 여러 번 주는 배당을 한 번만 센 배당수익률이 그대로 나가요")
+        return rec
+    if can:
+        n0 = sum(client.status.values())
+        try:
+            calls, st2, r = kr_per_scan(client, today, st, KR_PER_MAX)
+            st = st2
+            rec.update(src="dart", calls=calls, pages=r["pages"], note=r["note"])
+        except Exception as e:
+            rec.update(calls=max(0, sum(client.status.values()) - n0), note=f"오류 {type(e).__name__}: {str(e)[:120]}")
+    else:
+        rec["note"] = ("DART 를 부르지 않는 실행" if client is None or getattr(client, "no_call", None) else "DART 가 이 실행 중 멈췄어요")
+    ready = kr_per_ready(st, px)
+    names = {s.get("t"): s.get("nk") or "" for s in kr or [] if isinstance(s, dict)}
+    listed = set(names)
+    if ready:
+        caught = {t: es for t, es in kr_per_caught(st["ends"], px).items() if t in listed}
+        T = sorted(caught)
+    elif prevT is not None:
+        caught, T = {}, [t for t in prevT if t in listed]
+        rec["src"] = "prevT"
+    else:
+        caught, T = {}, []
+        rec["src"] = "none"
+    rec.update(ready=ready, to=st["to"], since=st["since"], ends=st["ends"], T=T)
+    stale = st["to"] is None or (today - dt.date.fromisoformat(st["to"])).days > KR_PER_STALE
+    loud = rec["src"] in ("none", "prevT") or bool(rec["note"]) and rec["src"] == "dart" or stale
+    show = ", ".join(f"{t} {names.get(t, '')}".strip() + (f" ({'·'.join(caught[t])})" if t in caught else "") for t in T[:KR_PER_SHOW])
+    log(f"{'  !! ' if loud else '· '}짧은 회계기간 (사업보고서 목록 · A001): "
+        + {"dart": f"이 실행에 {rec['pages']:,}쪽 읽음 (DART {rec['calls']:,}회 · 상한 {KR_PER_MAX})",
+           "prev": f"목록을 읽지 않았어요 ({rec['note']}) — 지난 발행본의 상태 그대로",
+           "prevT": "상태가 아직 규칙에 쓸 만큼 읽히지 않아 지난 발행본의 결과를 그대로 써요",
+           "none": "쓸 상태도 지난 발행본의 결과도 없어 아무 종목도 숨기지 않아요 (한 해에 여러 번 주는 배당을 한 번만 센 배당수익률이 그대로 나가요 · 관문 경고)"}[rec["src"]]
+        + (f" · 멈춤: {rec['note']} (다음 실행에 그 토막부터)" if rec["note"] and rec["src"] == "dart" else "")
+        + f" · 읽은 끝 {st['to'] or '없음'} (시작 {st['since'] or '없음'}) · 회계기간 끝 {sum(len(v) for v in st['ends'].values()):,}개"
+        + (f" · 읽은 끝이 {KR_PER_STALE}일보다 오래예요" if stale else "")
+        + f" → 걸린 종목 {len(T):,}" + (f": {show}" if show else "") + ("…" if len(T) > KR_PER_SHOW else ""))
+    return rec
+
+
+def kr_per_fail(prev, e):
+    """kr_per_step 이 오류로 멈췄을 때: 지난 발행본의 상태와 결과를 그대로 (없으면 아무것도 숨기지 않아요) · 크게. (순수 함수 + 로그)"""
+    try:
+        st, prevT = kr_prev_per(prev)
+    except Exception:
+        st, prevT = {"to": None, "since": None, "ends": {}}, None
+    log(f"  !! 짧은 회계기간 단계가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — "
+        + ("지난 발행본의 결과를 그대로 써요" if prevT is not None else "쓸 결과가 없어 아무 종목도 숨기지 않아요 (관문 경고)"))
+    return {"v": 1, "on": KR_PER_ON, "src": "prevT" if prevT is not None else "none", "calls": 0, "pages": 0, "note": f"오류 {type(e).__name__}",
+            "ready": False, "to": st["to"], "since": st["since"], "ends": st["ends"], "T": list(prevT or [])}
+
+
+def kr_per_hide(r, dps3):
+    """div_basis 결과 r 을 짧은 회계기간 숨김으로: 배당한 해 (dps3 > 0) 와 모르는 해의 오늘 기준 주당 배당 · 배율을 비우고 divSt nd (배당 없는 해
+    0 은 그대로 — 관문의 'dps3a = dps3 ÷ 배율 · divSt 맞음' 줄이 '알 수 없음' 으로 보는 모양 · 1 · 2 · 3 년 막대 · 추세 · 배당 감소도 그래서 없어요).
+    (순수 함수)"""
+    d3 = _three(dps3)
+    a3 = [0.0 if d == 0 else None for d in d3]
+    st3 = ["zero" if d == 0 else ("nd" if d is not None else None) for d in d3]
+    return {**r, "dps3a": a3, "dpsF": [None, None, None], "st3": st3, "divSt": "nd"}
+
+
+
+def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None, per=None):
     """v19.1b: 국내 종목마다 dps3a·dpsF·divSt·dyt 를 붙이고, corp.json 에 실을 원값(총액·주당순이익)을 돌려줘요.
     분할 확인용 임시 칸(_bas)은 여기서 지워요 (파일에 나가지 않게). 반환: (집계 dict, {코드: corp.json 추가 칸}).
     v19.1h: why (DivWhy) 가 있으면 맞춘 해가 있는 종목마다 DART 결정 공시로 이유를 확인해요 — 공시와 다른 해는 수익률·순위를 매기기
-    전에 맞추지 않은 것으로 바꿔요(그래서 아래 집계·dyt 가 바꾼 뒤의 값). 집계에 why 칸이 생겨요."""
+    전에 맞추지 않은 것으로 바꿔요(그래서 아래 집계·dyt 가 바꾼 뒤의 값). 집계에 why 칸이 생겨요.
+    2026-12-23 (Jack A2 · A5 · 줄 1a): per (kr_per_step 의 기록) 의 걸린 종목 (T · 짧은 회계기간) 중 올해 배당한 종목은 증명 뒤 · dyt 앞에서
+    kr_per_hide 로 숨기고 dvLine 5 (KR_PER_LINE) — 증명이나 다른 이유가 이미 숨겼거나 (dvLine) 되살린 (dvProof) 종목은 그대로 두고 kept 에 적어요.
+    걸린 배당 종목 모두 DART 배당수익률 dy 를 비우고 dvPer 1 (예전 앱의 줄). 집계에 per 칸 (기록 + hid · kept · dy) 이 생겨요."""
+    per_t = set(per.get("T") or ()) if isinstance(per, dict) and per.get("on") else set()
+    per_hid, per_kept, per_dy = [], {}, []
     cnt = collections.Counter()
     extra, adj_ex, nc_ex, nd_ex, big = {}, [], [], [], []
     srcs = collections.Counter()                 # v19.1e: 분할 확인에 쓴 자본금 줄 (배당 종목만)
@@ -14221,6 +15560,7 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None):
         s.pop("dvWhy", None)          # v19.1h: 이번 실행에서 확인한 것만
         s.pop("dvProof", None)        # v19.1i: 이번 실행에서 증명한 것만 (건너뛰는 종목도 — 관문은 기록 없는 dvProof · dvLine 에 실패해요)
         s.pop("dvLine", None)         # v19.1i: Jack 의 줄도 이번 실행에서 정한 것만
+        s.pop("dvPer", None)          # 2026-12-23: 짧은 회계기간 표시도 이번 실행에서 정한 것만
         if s.get("cls") != "kr":
             continue
         t = s["t"]
@@ -14266,6 +15606,13 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None):
         if why is not None:
             r = why.check(s, r)       # v19.1h: 공시와 다른 해는 여기서 맞추지 않은 것으로 (dyt · 순위보다 먼저)
             r = why.prove(s, r, bas)  # v19.1i: 오늘 주식 수 기준을 찾지 못한 해를 공시와 주식 수로 증명할 수 있으면 되살려요 (dyt 보다 먼저)
+        if t in per_t and d0_ is not None and d0_ > 0:   # 2026-12-23 (A2 · 줄 1a): 짧은 회계기간의 배당 종목 — 한 기간의 배당을 1년 치로 보이지 않게
+            if "dvLine" in s or "dvProof" in s or r["dpsF"][0] is None:
+                per_kept[t] = "line" if "dvLine" in s else "proof" if "dvProof" in s else "blank"   # 한 자리에 줄 하나 (이미 숨긴 줄 그대로)
+            else:
+                r = kr_per_hide(r, s["dps3"])
+                s["dvLine"] = KR_PER_LINE
+                per_hid.append(t)
         s["dps3a"], s["dpsF"], s["divSt"] = r["dps3a"], r["dpsF"], r["divSt"]
         cnt[r["divSt"]] += 1
         price = _fin(s.get("price"))
@@ -14293,6 +15640,29 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None):
         elif r["divSt"] == "nd":
             nd_ex.append(tag)
 
+    # 2026-12-23 (A2): 예전 앱이 읽는 DART 배당수익률 dy 도 한 기간의 값이에요 — 걸린 배당 종목 모두 비우고 dvPer 1 (예전 앱이 줄 1a 를 붙여요).
+    # 배당이 0 인 종목 (이엠티 0%) 은 0 이 맞아 그대로
+    nk = {}
+    for s in kr_stocks:
+        t = s.get("t")
+        if s.get("cls") != "kr" or t not in per_t or is_preferred(t):
+            continue
+        nk[t] = s.get("nk") or ""
+        d0 = _fin(s["dps3"][0]) if isinstance(s.get("dps3"), list) and s["dps3"] else None
+        if (d0 or 0) > 0 or (_fin(s.get("dps")) or 0) > 0:
+            s["dvPer"] = 1
+            if s.pop("dy", None) is not None:
+                per_dy.append(t)
+    if isinstance(per, dict):
+        nm = lambda ts: ", ".join(f"{t} {nk.get(t, '')}".strip() for t in sorted(ts))      # noqa: E731
+        nopay = sorted(t for t in per_t if t in nk and t not in per_hid and t not in per_kept and t not in per_dy)
+        log(f"{'  !! ' if any(v != 'line' for v in per_kept.values()) else '· '}짧은 회계기간 (줄 1a): 걸린 {len(per_t):,}종목 중 "
+            f"배당수익률을 숨김 (dvLine {KR_PER_LINE}) {len(per_hid):,}" + (f": {nm(per_hid)}" if per_hid else "")
+            + (f" · 이미 다른 줄로 숨겼거나 되살린 종목은 그대로 {len(per_kept):,}: "
+               + ", ".join(f"{t} {nk.get(t, '')} ({v})" for t, v in sorted(per_kept.items())) if per_kept else "")
+            + f" · 예전 앱의 DART 배당수익률 dy 비움 {len(per_dy):,}"
+            + (f" · 배당이 없어 그대로 {len(nopay):,}: {nm(nopay)}" if nopay else ""))
+
     def ex(arr):
         return f": {', '.join(sorted(arr)[:8])}{'…' if len(arr) > 8 else ''}" if arr else ""
     log(f"{'  !! ' if srcs['none'] else '· '}배당 분할 확인에 쓴 자본금 (배당한 종목): '자본금' {srcs['total']:,} · 보통주자본금 "
@@ -14318,6 +15688,8 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None):
         if why.prove_on:
             counts["proof"] = why.proof_counts()   # v19.1i: 관문이 종목의 dvProof 와 맞춰 봐요
             counts["proofSub"] = why.proof_sub()   # v19.1j: 숨긴 이유 안의 경우 — 관문이 종목의 dvLine 과 맞춰 봐요
+    if isinstance(per, dict):
+        counts["per"] = {**per, "hid": sorted(per_hid), "kept": dict(sorted(per_kept.items())), "dy": sorted(per_dy)}   # 2026-12-23 (A2 · A5)
     return counts, extra
 
 
@@ -15092,7 +16464,13 @@ US_INFO_KEYS = ("shortName", "longName", "quoteType", "sector", "industry", "lon
                 "dividendRate", "trailingAnnualDividendRate", "lastDividendDate", "exDividendDate",
                 "netIncomeToCommon", "country",
                 "earningsTimestampStart", "earningsTimestampEnd", "isEarningsDateEstimate",
-                "mostRecentQuarter")
+                "mostRecentQuarter", "totalDebt")
+# 2026-12-24 (#291 리뷰 S3): totalDebt (야후의 총차입금, 재무제표 통화) — 차입금 비율(debtToEquity)이 없을 때 빚이 0 이라 뺀 것인지만 봐요
+# (us_debt_zero: 그러면 yNo 에 debt 를 적지 않아요). 같은 get_info 응답에 이미 있는 칸이라 호출이 늘지 않아요. 모양 표시(US_INFO_SCHEMA)는
+# 그대로예요 (mostRecentQuarter 처럼): 보관본 항목은 3일(US_INFO_FRESH_DAYS) 안에 다시 받으며 이 칸을 담아요. 보관본은 None 칸을 담지 않아서
+# '야후가 totalDebt 를 보내지 않음' 과 '이 칸을 묻기 전 항목' 이 info 만으로는 같아 보여요 — 그래서 새로 받은 항목에 info 밖 표시
+# US_INFO_TD_SEEN 을 달아요. 표시가 없는 항목(이 칸을 묻기 전)은 까닭을 몰라 debt 를 yNo 에 적지 않아요 (apply_us_info 의 td_seen · 로그의 '이 규칙 전에 받은 것이라 아직 모름').
+US_INFO_TD_SEEN = "tdSeen"
 # 2026-11-23: mostRecentQuarter (야후가 아는 가장 최근 보고 분기 끝 · 0시 UTC 초) — 달러 아닌 재무제표 회사의 회사 합계가 최근 분기 것인지만 봐요
 # (us_fcur_newest). 모양 표시는 그대로예요 (위 칸들처럼): 보관본 항목은 3일 안에 다시 받으며 이 칸을 담아요 — 그동안은 재무제표 열 날짜만 봐요.
 # v19.6b (Part B.1): earningsTimestampStart · earningsTimestampEnd · isEarningsDateEstimate — 다음 실적 발표일(data.json ed, 확정일 때만).
@@ -15402,6 +16780,316 @@ def us_index_prev_safe(spx, last_ok, hol, prev, prev_macro, data, syms):
                            "않아요 (예전 그대로 · 미국 기준일은 야후의 마지막 봉)")
 
 
+# ── 2026-12-24: 미국 d1 은 그 전 미국 거래일(P) 종가 대비 — 야후가 P 종가를 비우면 직전 발행본의 P 종가 (맞춰 본 뒤) · 아니면 예전 그대로 (크게) ──
+# 왜 (12-24 아침): 야후가 12-22 일봉의 종가를 모든 미국 종목과 ^GSPC 에서 비웠어요 (12-21 · 12-23 은 있음 · 12-22 는 보통 거래일). _yf_close 가 빈 줄을
+# 버려 us_d1 이 12-23 ÷ 12-21 을 d1 으로 냈고 (발행한 미국 801곳 중 HUBB · SHEL 빼고 799곳 · AAPL 0.12 — 하루 변화는 +0.26), macro.json idxHist.SP500 에서 12-22 줄이 빠져 앱의
+# S&P 500 하루 변화도 이틀 치였어요 (+0.40% · 하루는 +0.82%). 관문은 휴장일 표 줄의 경고뿐이었어요.
+# 규칙 (그 종목의 기준일(D) 봉이 있고 그 앞 봉이 P 보다 앞일 때만 · P = D 앞의 마지막 미국 거래일, 휴장일 표로):
+#   · 직전 발행본의 미국 기준일이 P 이고 그 종목의 가격이 P 종가 (자기 날짜 pxd · 마지막 확인 종가 pxc 없음 · 유한하고 0 보다 큼 · d1 있음) 이면
+#     d1 = D 종가 ÷ 그 가격 − 1. 먼저 맞춰 봐요: 직전 발행본의 가격 ÷ (1 + 그 d1) = 그 발행본이 견준 P 앞 거래일(Q) 종가 → 오늘 야후의 Q 종가와
+#     반올림 차이(가격 센트 · d1 소수 둘째 자리) 안으로 같고, 야후에 Q 뒤 (다운로드 끝까지) 배당 · 분할이 없어야 해요 (야후 수정 종가는 배당락 · 분할
+#     날 그 앞 종가를 모두 바꿔요 — 다르면 다른 기준이라 쓰지 않아요). 리뷰 S2 (#292): 야후가 P 봉을 비우면 P 의 배당 · 분할 칸도 비어요 (12-22 는
+#     801 중 799 가 NaN) — P 날의 사건은 가격 맞춰 보기가 지켜요: 직전 발행본 전에 반영된 사건이면 두 기준이 같아 d1 이 맞고, 그 뒤 반영되면 반올림
+#     차이 밖이라 확인하지 못함 (안이면 오차가 그 차이 안). 빈 칸을 거절 까닭으로 삼지 않아요 (그러면 799 모두 예전 그대로).
+#   · 직전 발행본이 같은 미국 기준일 D 이고 그 기록(usSrc.d1Prev)의 P 가 같으면 (같은 날 다시 돈 실행): 그 발행본의 d1 그대로 (가격이 오늘 D 종가와
+#     센트까지 같을 때만 · 그 기록의 old 에 있는 종목은 그 발행본도 확인하지 못했으니 예전 그대로). 리뷰 S1 (#292): 오늘도 기준일 봉이 없어 마지막 확인
+#     종가 단계가 그 발행본의 행을 그대로 실은 종목 (usSrc.own.same) 도 old 이면 old 로 다시 적어요 (us_d1_prev_carry) — 다음 실행이 확인한 것으로 세지 않게.
+#   · 그 밖에는 (맞춰 보기 다름 · 배당 · 분할 · 직전 발행본에 쓸 값이 없음) 확인할 수 없어요. 그 종목은 예전 그대로 야후의 그 전 봉 대비 (여러 날
+#     변화) 이고, 이름과 까닭을 로그 · usSrc.d1Prev.old · 관문 경고 줄에 적어요. 그런 종목을 그날 빼는 것은 Jack 의 결정을 기다려요 (많이 빠지면 관문의
+#     미국 종목 수 줄이 발행을 멈출 수 있어요 — 발행을 멈출 수 있는 변경).
+#   · P 를 표로 정할 수 없으면 예전 그대로 (야후의 그 전 봉 대비) · 크게 남겨요.
+# 기록 data.json usSrc.d1Prev (P 종가가 빈 종목이 있는 날만 · 보통 날의 파일은 예전과 같아요) · 관문 '미국 그 전 거래일 종가' 줄이 경고해요 (실패 없음).
+US_D1_PREV_ROUND = 0.005          # 직전 발행본의 반올림: 가격은 센트 (0.005 달러) · d1 은 소수 둘째 자리 (0.005 %포인트)
+US_D1_PREV_FLOAT = 2e-6           # 야후 종가의 부동소수 차이 (상대 · 반올림 한계에 더해요)
+US_D1_PREV_SHOW = 30              # 로그 줄에 이름을 적는 확인하지 못한 종목 수 (기록 usSrc.d1Prev.old 에는 모두)
+US_D1_PREV_OLD = ("chk", "none")   # 확인하지 못해 예전 d1 (야후의 그 전 봉 대비) 그대로인 갈래 (chk 맞춰 보기 다름 · none 직전 발행본에 쓸 값이 없음)
+US_D1_PREV_WHY = {"abs": "직전 발행본에 없음", "pxd": "직전 발행본에서 자기 날짜 가격", "pxc": "직전 발행본에서 마지막 확인 종가",
+                  "px": "직전 발행본의 가격을 읽을 수 없음", "d1": "직전 발행본의 d1 이 없어 맞춰 볼 수 없음", "prev": "직전 발행본이 그 전 거래일을 발행하지 않음",
+                  "noQ": "야후에 그 앞 거래일 종가도 없음", "diff": "맞춰 보기 다름 (직전 발행본과 야후의 기준이 다름)",
+                  "act": "그 앞 거래일 뒤 야후에 배당 · 분할", "err": "확인하다 오류", "old": "같은 기준일 직전 발행본도 확인하지 못함"}
+
+
+def us_d1_prev_ctx(prev, us_px_date, hol):
+    """미국 d1 의 그 전 거래일 재료 (fetch_us 가 한 번 만들어 종목마다 us_d1_pick 에 줘요). (순수 함수)
+    → {"D", "P" (D 앞의 마지막 미국 거래일 · 표로 정하지 못하면 None), "Q" (P 앞의 미국 거래일 · 모르면 None), "why" (P 를 정하지 못한 까닭),
+       "mode" ("prev" 직전 발행본의 미국 기준일이 P · "same" 직전 발행본이 같은 D 이고 그 usSrc.d1Prev 의 P 가 같고 old 가 b + c 개 모두 · None 쓸 수
+       없음), "code" (mode None 의 까닭 부호 · prev), "pd" 직전 발행본의 미국 기준일, "from" 그 publishedAt, "by" {티커: 직전 발행본의 미국 행},
+       "old" (same 일 때 그 기록의 old 티커 — 그 발행본도 확인하지 못한 종목)}."""
+    P = us_last_session(us_px_date - dt.timedelta(days=1), hol)
+    out = {"D": us_px_date, "P": P, "Q": None, "why": None, "mode": None, "code": "prev", "pd": None, "from": None, "by": {}, "old": frozenset()}
+    if P is None:
+        out["why"] = "휴장일 표가 그 앞을 덮지 않거나 읽지 못함"
+        return out
+    out["Q"] = us_last_session(P - dt.timedelta(days=1), hol)
+    prev = prev if isinstance(prev, dict) else {}
+    pd_ = prev.get("usPxDate")
+    out["pd"], out["from"] = pd_ if isinstance(pd_, str) else None, prev.get("publishedAt") if isinstance(prev.get("publishedAt"), str) else None
+    rec = (prev.get("usSrc") or {}).get("d1Prev") if isinstance(prev.get("usSrc"), dict) else None
+    if pd_ == P.isoformat():
+        out["mode"] = "prev"
+    elif pd_ == us_px_date.isoformat() and isinstance(rec, dict) and rec.get("P") == P.isoformat() and rec.get("d") == pd_:
+        old = rec.get("old")
+        bc = [rec.get(k) for k in ("b", "c")]
+        if (isinstance(old, list) and all(isinstance(x, int) and not isinstance(x, bool) for x in bc) and len(old) == bc[0] + bc[1]
+                and all(isinstance(x, list) and x and isinstance(x[0], str) for x in old)):
+            out["mode"], out["old"] = "same", frozenset(x[0] for x in old)
+    if out["mode"]:
+        out["by"] = {x["t"]: x for x in prev.get("stocks") or [] if isinstance(x, dict) and x.get("cls") == "us" and isinstance(x.get("t"), str)}
+    return out
+
+
+def us_acts_between(data, t, lo, hi):
+    """야후 다운로드(data)에 티커 t 의 배당(Dividends) · 분할(Stock Splits) 사건이 lo 뒤 · hi 까지 (hi None = 다운로드 끝까지) 있는지 (0 · 빈 값은
+    사건이 아님 — 야후가 그날 봉을 비우면 그날 사건 칸도 비어요: 그날은 가격 맞춰 보기가 지켜요). (순수 함수)"""
+    for col in (_div_col(data, t), _split_col(data, t)):
+        if col is None:
+            continue
+        s = col[(col.index > pd.Timestamp(lo)) & ((col.index <= pd.Timestamp(hi)) if hi is not None else True)]
+        if any(_fin(v) not in (None, 0.0) for v in s):
+            return True
+    return False
+
+
+def us_d1_prev_band(pp, pd1, r=US_D1_PREV_ROUND):
+    """직전 발행본의 가격 pp (센트로 반올림) · d1 pd1 (소수 둘째 자리 %) 이 반올림만으로 낼 수 있는 (그 가격 ÷ (1 + d1)) ÷ 진짜 앞 거래일 종가의
+    범위 (lo, hi). (순수 함수)"""
+    e = (r / 100) / (1 + pd1 / 100)
+    return pp / (pp + r) * (1 - e), pp / (pp - r) * (1 + e)
+
+
+def us_d1_pick(px, us_px_date, ctx, t, acts=None):
+    """미국 d1 (그 전 미국 거래일 종가 대비) → (d1, 갈래, 까닭 부호). 갈래 None = 예전 그대로 (us_d1 · 마지막 봉이 기준일이 아니거나 그 앞 봉이 P ·
+    P 를 정하지 못함) · "fill" 직전 발행본의 P 종가로 계산 · "same" 같은 기준일 직전 발행본의 d1 · "chk" 맞춰 보기 다름 · "none" 쓸 값이 없음 —
+    chk · none 의 d1 은 예전 값 (us_d1: 야후의 그 전 봉 대비 · 여러 날 변화). acts: 부르면 Q 뒤 (다운로드 끝까지) 야후 배당 · 분할이 있는지 (bool) 를 주는 함수
+    (없으면 사건 없음으로). (순수 함수)"""
+    d1 = us_d1(px, us_px_date)
+    P = (ctx or {}).get("P")
+    if d1 is None or P is None or px.index[-2].date() >= P:
+        return d1, None, None
+    mode, ps, last = ctx.get("mode"), (ctx.get("by") or {}).get(t), float(px.iloc[-1])
+    if mode is None:
+        return d1, "none", ctx.get("code") or "prev"
+    if not isinstance(ps, dict):
+        return d1, "none", "abs"
+    if ps.get("pxd") is not None:
+        return d1, "none", "pxd"
+    if ps.get("pxc"):
+        return d1, "none", "pxc"
+    pp, pd1 = _fin(ps.get("price")), _fin(ps.get("d1"))
+    if pp is None or pp <= 0:
+        return d1, "none", "px"
+    if pd1 is None or pd1 <= -100:
+        return d1, "none", "d1"
+    if mode == "same":
+        if t in (ctx.get("old") or ()):
+            return d1, "none", "old"
+        if abs(pp - round(last, 2)) > US_D1_PREV_ROUND + 1e-9:
+            return d1, "chk", "diff"
+        return round(pd1, 2), "same", None
+    Q = ctx.get("Q")
+    if Q is None or px.index[-2].date() != Q:
+        return d1, "chk", "noQ"
+    if acts is not None and acts():
+        return d1, "chk", "act"
+    yq, imp = float(px.iloc[-2]), pp / (1 + pd1 / 100)
+    if not (yq > 0 and math.isfinite(yq) and pp > US_D1_PREV_ROUND and US_D1_PREV_ROUND < 100 + pd1):
+        return d1, "chk", "diff"
+    # 반올림만으로 생기는 차이의 끝 (곱셈 그대로): 가격 pp = p ± 0.005 → pp/p ∈ [pp/(pp+R), pp/(pp−R)] · d1 은 ±0.005 %포인트
+    lo, hi = us_d1_prev_band(pp, pd1)
+    if not (lo * (1 - US_D1_PREV_FLOAT) <= imp / yq <= hi * (1 + US_D1_PREV_FLOAT)):
+        return d1, "chk", "diff"
+    return round((last / pp - 1) * 100, 2), "fill", None
+
+
+def us_d1_pick_safe(px, us_px_date, ctx, t, data):
+    """us_d1_pick + 배당 · 분할 확인 (data 에서). 보다 오류가 나면 예전 d1 (us_d1) 그대로 (chk · err) — 이름을 크게 남겨요."""
+    try:
+        Q, D = (ctx or {}).get("Q"), (ctx or {}).get("D")
+        return us_d1_pick(px, us_px_date, ctx, t, acts=(lambda: us_acts_between(data, t, Q, None)) if Q and D else None)
+    except Exception:
+        return us_d1(px, us_px_date), "chk", "err"
+
+
+def us_d1_prev_rec(ctx, gap):
+    """data.json usSrc.d1Prev (P 종가가 빈 종목이 있는 날만 · 없으면 None). gap: {"fill": [티커], "same": [티커], "chk": [(티커, 부호)], "none": [...]}.
+    → {v · P · d (미국 기준일) · from 직전 발행본 publishedAt · pd 그 미국 기준일 · n 야후에 P 종가가 없던 종목 · a 계산한 수 (same 포함) · b 맞춰 보기
+       다름으로 예전 d1 (여러 날 변화) 그대로인 수 · c 쓸 값이 없어 예전 d1 그대로인 수 · same (같은 기준일 실행이면 참) · old [[티커, 갈래, 부호]] 예전
+       d1 그대로인 종목 모두 (b + c 개 · 같은 기준일 다시 돈 실행이 이 목록의 종목은 다시 쓰지 않아요)}. (순수 함수)"""
+    fill, same, chk, none = (list(gap.get(k) or []) for k in ("fill", "same", "chk", "none"))
+    n = len(fill) + len(same) + len(chk) + len(none)
+    if not n or not ctx or ctx.get("P") is None:
+        return None
+    old = [[t, "chk", w] for t, w in chk] + [[t, "none", w] for t, w in none]
+    rec = {"v": 1, "P": ctx["P"].isoformat(), "d": ctx["D"].isoformat(), "from": ctx.get("from"), "pd": ctx.get("pd"), "n": n,
+           "a": len(fill) + len(same), "b": len(chk), "c": len(none), "old": old}
+    if ctx.get("mode") == "same":
+        rec["same"] = True
+    return rec
+
+
+def us_d1_prev_line(ctx, gap):
+    """미국 d1 그 전 거래일 단계의 로그 줄 (P 종가가 빈 종목이 없거나 P 를 정했고 보통 날이면 None · P 를 정하지 못했으면 늘 크게). (순수 함수)"""
+    if not ctx or ctx.get("P") is None:
+        return (f"  !! 미국 d1: {(ctx or {}).get('D')} 앞의 미국 거래일을 정할 수 없어요 ({(ctx or {}).get('why') or '재료 없음'}) → 예전처럼 야후의 그 전 "
+                "봉 대비예요 (그 봉이 그 전 거래일인지 보지 않아요 · 야후가 그날 종가를 비웠다면 이틀 치 변화일 수 있어요)")
+    rec = us_d1_prev_rec(ctx, gap)
+    if rec is None:
+        return None
+    by = collections.Counter(w for _t, _k, w in rec["old"])
+    show = rec["old"][:US_D1_PREV_SHOW]
+    names = lambda k: ", ".join(f"{t}({w})" for t, kk, w in show if kk == k)
+    how = "같은 기준일 직전 발행본의 d1 그대로" if rec.get("same") else "직전 발행본 종가로 계산"
+    more = len(rec["old"]) - len(show)
+    return (f"  !! 미국 d1: 그 전 거래일({rec['P']}) 야후 종가 빈 칸 {rec['n']:,} → {how} {rec['a']:,} · 확인하지 못해 예전 방식(여러 날 변화) 그대로 "
+            f"{rec['b'] + rec['c']:,}: 맞춰 보기 다름 {rec['b']:,}" + (f" ({names('chk')})" if names("chk") else "")
+            + f" · 직전 발행본에 쓸 값이 없음 {rec['c']:,}" + (f" ({names('none')})" if names("none") else "")
+            + (f" · 이름은 앞 {US_D1_PREV_SHOW} 외 {more:,} (기록에 모두)" if more > 0 else "")
+            + f" — 직전 발행본 {rec['from']} (미국 기준일 {rec['pd']}) · 까닭 " + (" · ".join(f"{w} {US_D1_PREV_WHY.get(w, w)} {k:,}" for w, k in sorted(by.items())) or "없음")
+            + " · usSrc.d1Prev")
+
+
+def us_d1_prev_carry(ctx, gap, own):
+    """리뷰 S1 (#292): 같은 기준일 다시 돈 실행에서 마지막 확인 종가 단계가 지난 발행본의 행 (가격 · d1) 을 그대로 실은 종목 (usSrc.own.same) 중
+    그 발행본도 확인하지 못한 종목 (ctx old = 그 usSrc.d1Prev.old) 은 이번에도 확인하지 못한 것으로 gap 의 none 에 old 로 더해요 — 다음 실행이 그
+    여러 날 변화를 확인한 하루 변화로 세지 않게. gap 을 바꿔요 → 더한 티커 수."""
+    old = (ctx or {}).get("old") or ()
+    have = set(gap.get("fill") or []) | set(gap.get("same") or []) | {t for t, _w in gap.get("chk") or []} | {t for t, _w in gap.get("none") or []}
+    n = 0
+    for t in (own or {}).get("same") or []:
+        if t in old and t not in have:
+            gap.setdefault("none", []).append((t, "old"))
+            n += 1
+    return n
+
+
+def us_d1_prev_done_safe(ctx, gap, own):
+    """fetch_us 의 마지막 확인 종가 단계 뒤: us_d1_prev_carry → usSrc.d1Prev 기록 (없으면 None) · 로그 줄. 종목의 d1 은 이미 정해졌어요 — 여기서
+    오류가 나도 실행은 이어가요 (리뷰 N6): 크게 남기고 (pub_raw), 기록 대신 {v · d · err} (pub_err) 를 실어요 — 관문 줄이 '확인하지 못함' 으로
+    경고하고, 같은 기준일 다시 돈 실행은 이 기록을 쓰지 않아요 (같은 기준일 모드가 아님 → 확인하지 못한 것으로). 그 전 거래일 재료(us_d1_prev_ctx)
+    를 만들다 멈춘 날 (ctx err · 리뷰 2차 N5) · 맞춰 보기가 멈춘 날 (리뷰 2차 N2) 도 같아요."""
+    err = (ctx or {}).get("err")
+    try:
+        us_d1_prev_carry(ctx, gap, own)
+    except Exception as e:
+        log(f"  !! 미국 d1: 같은 기준일 실행의 마지막 확인 종가 종목을 맞춰 보다 오류 ({pub_raw(e)}) — 기록 대신 오류를 실어요 (같은 기준일 다시 "
+            "돈 실행이 이 기록을 쓰지 않아요 · 관문 경고)")
+        err = err or "맞춰 보기 (us_d1_prev_carry): " + pub_err(e, 120, say=False)
+    rec = None
+    try:
+        rec = us_d1_prev_rec(ctx, gap)
+    except Exception as e:
+        log(f"  !! 미국 d1: usSrc.d1Prev 기록을 만들다 오류 ({pub_raw(e)}) — 기록 대신 오류를 실어요 (관문 경고)")
+        err = err or "기록 (us_d1_prev_rec): " + pub_err(e, 120, say=False)
+    try:
+        line = us_d1_prev_line(ctx, gap)
+    except Exception as e:
+        line = f"  !! 미국 d1: 그 전 거래일 단계의 로그 줄을 만들다 오류 ({pub_raw(e)}) — 기록은 usSrc.d1Prev"
+    if line:
+        log(line)
+    if err:
+        D = (ctx or {}).get("D")
+        return {"v": 1, **({"d": D.isoformat()} if isinstance(D, dt.date) else {}), "err": err}
+    return rec
+
+
+def us_age_days_of(index, umeta):
+    """마지막 확인 종가의 나이 달력 (2026-12-24 · #292 리뷰 2차): S&P 500 일봉 날짜 (index · YYYY-MM-DD 로) 에서 지수 이력에 다시 넣은 날
+    (umeta usSrc.idxGap.rows) 을 뺀 것 = 야후 그대로의 달력이라 main 과 같은 나이예요. 다시 넣은 날을 거래일로 세면 마지막 확인 종가가 한 발행
+    먼저 빠지고, 관문의 '미국 종목 수' · '미국 종목 수 변화' · '미국 필수 종목 d1' 이 한 발행 먼저 멈출 수 있어요 (발행을 멈추는 검사를 더 엄하게
+    — Jack 의 결정 · claude/us-d1-gap-ages). 관문 (validate_data.us_age_days) 과 같은 규칙 · 단계 (us_own_close_step) · 마지막 점검
+    (us_own_close_final) 이 이 달력을 써요. (순수 함수)"""
+    gap = gate_us_idx_gap_days(umeta)
+    return [d for d in (pd.Timestamp(t).date().isoformat() for t in index) if d not in gap]
+
+
+# ── 2026-12-24: S&P 500 지수 이력의 빈 날 → 직전 발행본이 실은 값 (macro.json idxHist.SP500 · 앱의 S&P 500 하루 변화) ─────────────────────
+# 야후 ^GSPC (us_index_prev 뒤) 의 마지막 봉 앞에서, 직전 발행본의 idxHist.SP500 에 있는데 야후에는 없는 미국 거래일(휴장일 표)의 줄을 직전 발행본의
+# 값으로 다시 넣어요 (그날 · 그 값만). 조건: 두 파일의 publishedAt 이 같음 · 그날 앞의 직전 발행본 5줄이 모두 야후에도 있고 1센트 안으로 같음 (12-17
+# 규칙의 ②와 같아요) · 그날 뒤 직전 발행본 줄 중 야후에도 있는 줄도 모두 같음 · 빈 날이 US_IDX_GAP_MAX 일 이하. 직전 발행본에 없던 날은 만들지 않아요.
+# 12-17 규칙의 ③ (그날 봉이 있는 종목 98%) 은 보지 않아요: 야후가 그날을 모든 종목에서 비운 날이라 맞을 수 없고, 그날이 거래일인 것은 휴장일 표와
+# 그날 야후 값으로 발행한 직전 발행본이 보여 줘요. 이 시계열을 쓰는 곳: 지수 이력 (meta _index → macro.json idxHist.SP500 · 앱의 S&P 500 하루 변화 ·
+# 관문의 휴장일 표 줄 · c1w 줄의 미국 거래일). 마지막 확인 종가의 나이는 다시 넣은 날 (usSrc.idxGap.rows) 을 뺀 달력으로 세요 (us_age_days_of ·
+# 관문 us_age_days · 리뷰 2차: main 과 같은 나이 — 그날을 세면 발행을 멈추는 미국 종목 수 줄이 한 발행 먼저 멈출 수 있어 Jack 의 결정 ·
+# claude/us-d1-gap-ages). 미국 기준일 · beta · 변동성 · c1w (usWkFrom) 는 종목 시계열처럼 야후 그대로 (리뷰 S3: 다시 넣은 날이 이번 주 앞 마지막
+# 거래일이면 관문 c1w 줄이 경고를 더할 수 있어요 · 경고만 · 그날 종가는 종목 시계열에도 없어요).
+US_IDX_GAP_MAX = 5                 # 한 실행에 다시 넣는 빈 날 수의 상한 (넘으면 하나도 넣지 않아요 — 야후 시계열이 크게 깨진 날)
+
+
+def us_index_gap(spx, last_ok, hol, prev, prev_macro):
+    """→ (series, 기록, 로그 줄). spx 는 바꾸지 않아요. 야후의 마지막 봉이 마지막 끝난 미국 거래일(us_last_session(last_ok))일 때만 넣어요 — 야후가
+    뒤처진 날(미국 기준일이 하루 뒤로 가는 날 · 발행 판단이 보류해요)은 예전 그대로 (빈 날이 있으면 줄만 크게). 기록 = data.json usSrc.idxGap {v · rows [[날짜, 종가]] 다시 넣은 줄 · left [[날짜, 까닭]] 넣지
+    못한 빈 날 · from 직전 발행본 publishedAt} — 빈 날이 있을 때만 (보통 날은 (spx, None, None)). (순수 함수)"""
+    pm = prev_macro if isinstance(prev_macro, dict) else {}
+    ih = (pm.get("idxHist") or {}).get("SP500") if isinstance(pm.get("idxHist"), dict) else None
+    rows = ih.get("rows") if isinstance(ih, dict) else None
+    if not len(spx) or not isinstance(rows, list):
+        return spx, None, None
+    first_y, last_y = spx.index[0].date(), spx.index[-1].date()
+    have = {i.date(): float(v) for i, v in spx.items()}
+    pr = []
+    for r in rows:
+        try:
+            pr.append((dt.date.fromisoformat(r[0]), _fin(r[1])))
+        except Exception:
+            continue
+    cand = [i for i, (d, _v) in enumerate(pr) if first_y < d < last_y and d not in have]
+    if not cand:
+        return spx, None, None
+    day = us_last_session(last_ok, hol)
+    if day is None or last_y != day:
+        return spx, None, (f"  !! 야후 S&P 500 일봉에 직전 발행본이 실은 날 {len(cand)}일이 비어 있어요 ({', '.join(pr[i][0].isoformat() for i in cand[:5])}) → "
+                           f"다시 넣지 않아요 (야후의 마지막 봉 {last_y} 이 마지막 끝난 미국 거래일 {day} 이 아님 · 예전 그대로)")
+    prev = prev if isinstance(prev, dict) else {}
+    pub = prev.get("publishedAt")
+    start, end, us = ((hol.get("start"), hol.get("end"), hol.get("US")) if isinstance(hol, dict) else (None, None, None))
+    table = isinstance(start, dt.date) and isinstance(end, dt.date) and isinstance(us, dict)
+    glob = []
+    if not (isinstance(pub, str) and pub and pub == pm.get("publishedAt")):
+        glob.append(f"data.json · macro.json 의 발행 시각이 달라 같은 발행본인지 모름 ({pub} · {pm.get('publishedAt')})")
+    if len(cand) > US_IDX_GAP_MAX:
+        glob.append(f"빈 날 {len(cand)}일 ({US_IDX_GAP_MAX}일 넘음)")
+    add, left = [], []
+    for i in cand:
+        d, v = pr[i]
+        why = list(glob)
+        if not table or not (start <= d <= end):
+            why.append("휴장일 표가 그날을 덮지 않음")
+        elif d.weekday() >= 5 or d in us:
+            why.append("휴장일 표로 미국 거래일이 아님")
+        if v is None or v <= 0:
+            why.append("직전 발행본의 값을 읽을 수 없음")
+        before = pr[max(0, i - US_IDX_PREV_CHECK_DAYS):i]
+        ok_b = [x for x in before if x[0] in have and x[1] is not None and abs(x[1] - have[x[0]]) <= US_IDX_PREV_TOL + 1e-9]
+        if len(before) < US_IDX_PREV_CHECK_DAYS or len(ok_b) < len(before):
+            why.append(f"앞 {US_IDX_PREV_CHECK_DAYS}줄 중 야후와 1센트 안으로 같은 줄 {len(ok_b)}")
+        off = [x for x in pr[i + 1:] if x[0] in have and (x[1] is None or abs(x[1] - have[x[0]]) > US_IDX_PREV_TOL + 1e-9)]
+        if off:
+            why.append(f"뒤 줄이 야후와 다름 ({off[0][0]})")
+        if why:
+            left.append([d.isoformat(), " · ".join(why)])
+        else:
+            add.append((d, v))
+    rec = {"v": 1, "rows": [[d.isoformat(), v] for d, v in add], "left": left, "from": pub}
+    out = spx
+    if add:
+        extra = pd.Series([v for _d, v in add], index=pd.DatetimeIndex([pd.Timestamp(d) for d, _v in add], name=spx.index.name), name=spx.name)
+        out = pd.concat([spx, extra]).sort_index()
+    line = (f"  !! 야후 S&P 500 일봉에 직전 발행본이 실은 미국 거래일 {len(cand)}일이 비어 있어요 → 직전 발행본의 값으로 다시 넣음 {len(add)}"
+            + (" (" + ", ".join(f"{d} {v:,.2f}" for d, v in add) + ")" if add else "")
+            + (f" · 넣지 못함 {len(left)} (" + "; ".join(f"{d}: {w}" for d, w in left[:3]) + ")" if left else "")
+            + f" — 지수 이력(idxHist.SP500)에만 (마지막 확인 종가의 나이 · 미국 기준일 · beta · 변동성 · c1w 는 야후 그대로) · 직전 발행본 {pub} · usSrc.idxGap")
+    return out, rec, line
+
+
+def us_index_gap_safe(spx, last_ok, hol, prev, prev_macro):
+    """us_index_gap 이 오류로 멈추면 예전 그대로 (spx 그대로 · 기록 없음) — 크게 남겨요."""
+    try:
+        return us_index_gap(spx, last_ok, hol, prev, prev_macro)
+    except Exception as e:
+        return spx, None, (f"  !! S&P 500 지수 이력의 빈 날 확인이 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 직전 발행본의 값을 다시 넣지 "
+                           "않아요 (예전 그대로 · 야후 그대로)")
+
+
 def etf_from_quote_type(out, cache, keep=US_NOT_ETF, skipped=None):
     """ETF 목록에 없는데 야후가 ETF·펀드라고 하면 ETF 로 둬요 (순위에 섞이지 않게). 반환: 바꾼 종목들. (순수 함수)
     2026-11-14 (리뷰): 사람이 회사 주식으로 정한 종목(keep = US_NOT_ETF)은 바꾸지 않아요 — 야후 종류가 하루 틀리면 관문의 'ETF 여부' 줄이 실패해
@@ -15545,7 +17233,7 @@ def us_fin_currency(info):
     return norm_currency(x)
 
 
-def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
+def apply_us_info(rec, info, px_then, fx, today=None, split=1.0, td_seen=True):
     """야후 상세 정보를 종목에 붙여요. 받은 날 이후 가격이 움직였으면 PER·PBR·시총·배당률을 오늘 가격에 맞춰요. (순수 함수)
     2026-11-23 (감사): split = 보관본의 기준 가격 뒤 · 이 종목 가격까지의 분할 배율 곱 (us_info_split_view · 없으면 1) — 그 비율로 맞추고 (us_rescale),
     평균 거래량(주식 수)도 오늘 주식 수 기준으로 곱해요 (거래대금 val). 1 이면 예전과 같아요.
@@ -15555,7 +17243,12 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
     2026-11-13: 앱이 '자료상 PBR이 0에 가깝게 나와서 …' 줄을 붙여요 · fcur 회사는 통화 줄이 이미 말해서 표시하지 않아요).
     2026-12-17 (Jack 의 12-17 답, 질문 6): ROE · 영업이익률 · 차입금 비율(US_YNO_FIELDS) 중 야후가 값을 아예 보내지 않은 칸(칸이 없음 · null ·
     숫자가 아님)을 rec["yNo"] = [칸, …] (그 순서) 에 적어요. 값을 받았지만 범위 밖이라 버린 칸 · us_info_cuts 가 비운 칸(매출이 없는 영업이익률 0)
-    은 적지 않아요 — 앱의 '{names} 자료를 받지 못해 비워 두었어요.' 줄은 받지 못한 칸에만 맞아요. 부를 때마다 지난 표시를 지워요."""
+    은 적지 않아요 — 앱의 '{names} 자료를 받지 못해 비워 두었어요.' 줄은 받지 못한 칸에만 맞아요. 부를 때마다 지난 표시를 지워요.
+    2026-12-24 (#291 리뷰 S3): 차입금 비율이 없어도 야후의 총차입금(totalDebt)이 0 이면(us_debt_zero) debt 를 적지 않아요 — 빚이 없어 야후가
+    비율을 빼는 것이라 '받지 못해' 가 까닭이 아니에요 (그 칸은 여기서는 예전처럼 비어 있어요 · 2026-12-28: main 의 맨 끝 us_debt_zero_fill 이 자본
+    qeq 가 0 보다 크면 0.0 을 적어요). td_seen = 이 info 를 받을 때 totalDebt 칸도 물었는지
+    (보관본 항목의 US_INFO_TD_SEEN 표시 · 매일 실행이 넘겨요). False 면 비율이 비어도 debt 를 적지 않아요 — totalDebt 를 묻기 전 항목이라 빚이 0 인지
+    '받지 못해' 인지 몰라요 (다시 받는 날 · 3일 안에 표시가 붙어요). 기본값 True: 넘긴 info 가 받은 그대로예요 (totalDebt 가 없으면 예전 규칙)."""
     nm = info.get("shortName") or info.get("longName")
     if rec.get("t") in US_ADDED_LONG_NAME and info.get("longName"):
         nm = " ".join(str(info["longName"]).split())   # 2026-11-14: 더한 28곳은 긴 이름 (짧은 이름은 31자에서 잘려요: 'SAP  SE' · 'Anheuser-Busch Inbev SA Sponsor')
@@ -15591,8 +17284,8 @@ def apply_us_info(rec, info, px_then, fx, today=None, split=1.0):
             continue                                # 0.00 으로 반올림되는 PBR · 매출이 없는데 영업이익률 0
         v = _fin(info.get(src))
         if v is None:
-            if key in US_YNO_FIELDS:
-                yno.append(key)
+            if key in US_YNO_FIELDS and not (key == "debt" and (not td_seen or us_debt_zero(info))):
+                yno.append(key)                     # 2026-12-24: 빚이 0 이라 뺀 · 까닭을 모르는(표시 없는 보관본) 차입금 비율은 적지 않아요
             continue
         if key in ("per", "pbr"):
             v *= k
@@ -15871,7 +17564,137 @@ def us_info_fresh_vs_copy(fresh, copy, price_now, f):
 
 # 2026-12-17 (Jack 의 12-17 답, 질문 6): 야후가 값을 보내지 않으면 data.json yNo 에 적는 칸 (apply_us_info) · 이 순서로 적어요.
 # 앱은 미국 실적 탭에 있는 ROE · 영업이익률만 말해요 (차입금 비율은 그 탭에 없어요).
+# 2026-12-24 (#291 리뷰 S3): 차입금 비율(debt)은 야후의 총차입금(totalDebt)이 0 일 때 적지 않아요 (us_debt_zero: 빚이 없어 비율을 뺀 것).
+# 보관본 항목에 US_INFO_TD_SEEN 표시가 없을 때도 적지 않아요 (totalDebt 를 묻기 전 항목이라 까닭을 몰라요 · apply_us_info 의 td_seen).
 US_YNO_FIELDS = ("roe", "opm", "debt")
+
+
+def us_debt_zero(info):
+    """2026-12-24 (#291 리뷰 S3): 야후가 차입금 비율(debtToEquity)을 보내지 않았고 총차입금(totalDebt)이 유한한 0 인지. (순수 함수)
+    야후는 빚이 0 인 회사의 비율을 빼요 (12-24 확인: ANET · GTLB · IMVT · ISRG · SLAB · SYRE · UTHR 의 totalDebt 0, 비율 없음) — 그 빈 칸은
+    '받지 못해' 가 까닭이 아니라서 yNo 에 debt 를 적지 않아요. totalDebt 가 없거나 · 0 이 아니거나 · 숫자가 아니면(NaN) False (예전 그대로).
+    2026-12-28: 그 회사들의 차입금 비율은 main 의 맨 끝에서 자본(qeq)이 0 보다 크면 0% 로 적어요 (us_debt_zero_fill)."""
+    i = info if isinstance(info, dict) else {}
+    return _fin(i.get("debtToEquity")) is None and _fin(i.get("totalDebt")) == 0
+
+
+def us_debt_zero_counts(rows, infos, unseen=()):
+    """yNo 에 debt 를 적지 않은 미국 회사 주식 (차입금 비율이 비었는데): us_debt_zero 인 티커들 (정렬) · 보관본 항목에 US_INFO_TD_SEEN 표시가 없어
+    (totalDebt 를 묻기 전) 까닭을 아직 모르는 회사 수 (apply_us_info 의 td_seen=False). (순수 함수) rows: 상세 정보를 붙인 종목들 (apply_us_info 가
+    True) · infos: 티커 → 그 종목에 붙인 info · unseen: 표시가 없는 항목의 티커들. ETF · 펀드는 세지 않아요 (yNo 를 적지 않는 종목). → (티커들, 수)"""
+    unseen = set(unseen or ())
+    co = [r for r in rows if r.get("etf") is not True and not r.get("fund") and r.get("debt") is None
+          and (infos.get(r["t"]) or {}).get("quoteType") not in ("ETF", "MUTUALFUND")]
+    names = sorted(r["t"] for r in co if r["t"] not in unseen and us_debt_zero(infos.get(r["t"])))
+    return names, sum(1 for r in co if r["t"] in unseen and _fin((infos.get(r["t"]) or {}).get("debtToEquity")) is None)
+
+
+# 2026-12-24 (#291 리뷰): data.json usYNoDebt = {"v": US_YNO_DEBT_V, "zero": 수, "unknown": 수} — 차입금 비율의 yNo 를 2026-12-24 규칙(빚이 0 ·
+# 표시 없는 보관본은 적지 않아요)으로 적은 실행이라는 표시예요. 미국 단계가 끝난 모든 실행이 적어요 (수가 0 이어도). 앱은 이 표시가 있는
+# 파일에서만 '차입금 비율 자료를 받지 못해 비워 두었어요.' 를 보여요 (engine.usDebtRule) — 그 전 규칙으로 쓴 파일은 빚이 0 인 회사에도 debt 를
+# 적었어요. 수는 이 실행 로그 줄(us_debt_zero_line)과 같은 수예요 (fetch_us 끝에서 상세 정보를 붙인 종목 기준 — 그 뒤 단계가 뺀 행도 세어요 ·
+# 앱은 v 만 읽어요). zero 는 yNo 에 debt 를 적지 않은 회사 수예요 (그 회사들의 debt 칸이 비었다는 뜻이 아니에요). 2026-12-28: main 의 맨 끝
+# (us_debt_zero_fill) 이 그중 차입금 비율을 0% 로 적은 회사 수를 zeroPct 로 더해요 (발행하는 행 기준 · 그 단계 전에 쓴 파일에는 없어요).
+US_YNO_DEBT_REC = "usYNoDebt"
+US_YNO_DEBT_V = 1
+
+
+def us_debt_rec(rows, infos, unseen=()):
+    """data.json usYNoDebt (US_YNO_DEBT_REC) 한 벌: {"v", "zero", "unknown"} — 모두 0 이상 정수. (순수 함수)"""
+    names, n_unk = us_debt_zero_counts(rows, infos, unseen)
+    return {"v": US_YNO_DEBT_V, "zero": int(len(names)), "unknown": int(n_unk)}
+
+
+def us_debt_zero_line(rows, infos, unseen=(), most=40):
+    """us_debt_zero 로 yNo 에 debt 를 적지 않은 미국 회사 주식을 세어 이름과 함께 한 줄로 (0이어도 찍어요). 같은 줄 끝에 보관본 항목에
+    US_INFO_TD_SEEN 표시가 없어(totalDebt 를 묻기 전) 차입금 비율이 빈 까닭을 아직 모르는 회사 수도 적어요 (apply_us_info 의 td_seen=False ·
+    그 회사들도 debt 를 적지 않아요). 그 수가 0 보다 크면 크게 ("  !! ") 찍어요 — 바뀐 뒤 3일이 지나서도 0 보다 크면 야후가 막아 14일까지 다시 쓰는 보관본이에요.
+    (순수 함수) 세는 법은 us_debt_zero_counts 와 같아요."""
+    names, n_unk = us_debt_zero_counts(rows, infos, unseen)
+    shown = ", ".join(names[:most]) + (f" 외 {len(names) - most}" if len(names) > most else "")
+    return (("  !! " if n_unk else "· ") + f"빚이 0이라 야후가 차입금 비율을 보내지 않은 미국 종목 (totalDebt 0 · yNo 에 debt 를 적지 않아요): {len(names):,}"
+            + (f" ({shown})" if names else "") + f" · 차입금 비율 — 보관본이 이 규칙 전에 받은 것이라 아직 모름 {n_unk:,}")
+
+
+# 2026-12-28 (#291 의 후속 · Jack 에게 12-24 에 알린 대로 · 새 문구 없음): 빚이 0 이라 야후가 차입금 비율을 뺀 미국 회사(us_debt_zero · fetch_us 가
+# yNo 에 debt 를 적지 않은 그 회사들 · 보관본 표시 US_INFO_TD_SEEN 이 있는 항목만)의 차입금 비율을 0% 로 적어요 (data.json debt = 0.0).
+# 차입금 비율은 총차입금 ÷ 자기자본이라 자본이 0 보다 클 때만 0 이 뜻이 있어요. 자본은 qeq (us_size_step 이 붙이는 최근 분기 CommonStockEquity ·
+# 앱이 '자본이 0 아래' 를 보는 그 칸, company.js usYahooNoOf) — 0 이하이거나 모르면 비워 두고 세어요. 금융회사(업종 그룹 FL_FIN_INDS: 앱의 재무
+# 안정이 '해당 없음') · ETF · 펀드는 적지 않아요. 그래서 main 의 맨 끝, 크기 단계 뒤에 돌아요 (data.json 을 다시 쓰기 바로 앞 · 크기 단계가
+# 멈추면 qeq 가 없어 모두 '자본을 몰라' 비워요 = 예전 화면 '–'). 지난 발행본에 0 보다 큰 차입금 비율이 있던 회사를 0% 로 적으면 크게 남겨요
+# (야후가 빚을 0 으로 잘못 보낸 것일 수 있어요 · 적는 것은 그대로). 12-24 야후 확인 ANET · GTLB · IMVT · ISRG · SLAB · SYRE · UTHR — 12-28 에 SEC
+# 최근 10-Q 로도 일곱 곳 모두 차입금이 없어요 (재무상태표에 차입금 · 사채 · 전환사채 · 신용한도 차입 줄이 없음). 앱은 0 을 다른 값처럼 보여요.
+US_DEBT_ZERO_SHOW = 40
+# #300 리뷰 S1: 한 실행이 0% 로 적을 수 있는 회사 수의 끝 — 이보다 많으면 야후가 totalDebt 를 0 으로 잘못 보낸 날일 수 있어 아무것도 적지 않고
+# 크게 남겨요 (12-28 에 7곳 · 그날 빈 칸 그대로 = 이 PR 전 화면).
+US_DEBT_ZERO_MAX = 20
+
+
+def us_debt_zero_fill(rows, zero, prev=None):
+    """빚이 0 인 미국 회사(zero: fetch_us 의 us_debt_zero 티커 · meta _usDebtZero)의 차입금 비율(debt)을 0.0 으로 적어요 — 발행할 미국 행이고 ·
+    ETF · 펀드가 아니고 · 차입금 비율이 비어 있고 · 금융회사(ind 가 FL_FIN_INDS)가 아니고 · 자본(qeq)이 0 보다 클 때만. rows: 발행할 종목 (main 의
+    stocks · 미국 행만 봐요). prev: 지난 발행본 (그 회사에 0 보다 큰 차입금 비율이 있었으면 had 에 적어요 · 적는 것은 그대로).
+    정하는 일을 다 끝낸 뒤에 적어요 (중간에 멈추면 아무 행도 바뀌지 않아요).
+    #300 리뷰: 금융회사는 업종 그룹(ind)이나 섹터(s, FL_FIN_SECS)로 봐요 · 지난 발행본에 0 보다 큰 차입금 비율이 있던 회사는 그날 적지 않아요
+    (had · 빚을 다 갚은 회사면 다음 실행이 적어요) · 적을 회사가 US_DEBT_ZERO_MAX 보다 많으면 하나도 적지 않아요 (capped) · 자본을 모르는 회사는
+    재무제표가 달러가 아닌 회사(fcur 가 있음 · 크기 단계가 qeq 를 붙이지 않아요)와 따로 세요.
+    → {"n": 후보 중 위 앞 세 조건에 맞는 행 수, "shown": 0% 로 적은 티커, "eqNotAbove0": 자본이 0 이하, "eqUnknown": 달러 회사인데 자본을 모름,
+       "nonUsd": 재무제표가 달러가 아니라 자본을 모름, "fin": 금융회사, "had": [(티커, 지난 발행본의 차입금 비율)] (적지 않았어요),
+       "capped": 적을 회사가 너무 많아 하나도 적지 않은 수 (0 이면 아님)} (티커는 정렬)"""
+    zero = set(zero or ())
+    before = {}
+    for s in ((prev or {}).get("stocks") or []) if isinstance(prev, dict) else []:
+        v = _fin(s.get("debt")) if isinstance(s, dict) and s.get("cls") == "us" and s.get("t") in zero else None
+        if v is not None and v > 0:
+            before[s["t"]] = v
+    res = {"n": 0, "shown": [], "eqNotAbove0": [], "eqUnknown": [], "nonUsd": [], "fin": [], "had": [], "capped": 0}
+    put = []
+    for r in rows or []:
+        if not isinstance(r, dict) or r.get("cls") != "us" or r.get("t") not in zero:
+            continue
+        if r.get("etf") is True or r.get("fund") or _fin(r.get("debt")) is not None:
+            continue
+        res["n"] += 1
+        t, eq = r["t"], _fin(r.get("qeq"))
+        if r.get("ind") in FL_FIN_INDS or r.get("s") in FL_FIN_SECS:
+            res["fin"].append(t)
+        elif eq is None:
+            res["nonUsd" if r.get("fcur") else "eqUnknown"].append(t)
+        elif not eq > 0:
+            res["eqNotAbove0"].append(t)
+        elif t in before:
+            res["had"].append((t, before[t]))
+        else:
+            put.append(r)
+    if len(put) > US_DEBT_ZERO_MAX:
+        res["capped"] = len(put)
+        put = []
+    res["shown"] = [r["t"] for r in put]
+    for r in put:
+        r["debt"] = 0.0
+    for k in ("shown", "eqNotAbove0", "eqUnknown", "nonUsd", "fin", "had"):
+        res[k].sort()
+    return res
+
+
+def us_debt_zero_fill_line(res, most=US_DEBT_ZERO_SHOW):
+    """us_debt_zero_fill 의 결과를 한 줄로 (0이어도 찍어요). 달러 회사인데 자본을 모르는 후보 · 지난 발행본에 차입금 비율이 있던 회사 · 너무 많아
+    하나도 적지 않은 날이면 크게 ("  !! "). 재무제표가 달러가 아닌 회사는 세기만 해요 (날마다 같은 까닭). (순수 함수)"""
+    def names(xs):
+        return f" ({', '.join(xs[:most])}" + (f" 외 {len(xs) - most}" if len(xs) > most else "") + ")" if xs else ""
+    had, capped = res["had"], res.get("capped") or 0
+    return (("  !! " if res["eqUnknown"] or had or capped else "· ")
+            + f"미국 차입금 비율 0% (빚이 0 · 야후 totalDebt 0 · 자본 qeq 가 0 보다 큼 → data.json debt 0.0): {len(res['shown']):,} / 후보 {res['n']:,}"
+            + names(res["shown"])
+            + f" · 자본이 0 이하라 비워 둠 {len(res['eqNotAbove0']):,}" + names(res["eqNotAbove0"])
+            + f" · 자본을 몰라 비워 둠 {len(res['eqUnknown']):,}" + names(res["eqUnknown"])
+            + f" · 재무제표가 달러가 아니라 비워 둠 {len(res.get('nonUsd') or []):,}" + names(res.get("nonUsd") or [])
+            + f" · 금융회사라 적지 않음 {len(res['fin']):,}" + names(res["fin"])
+            + (f" · 지난 발행본에는 0 보다 큰 차입금 비율이 있던 회사 {len(had):,} ("
+               + "; ".join(f"{t} {v:g}%" for t, v in had[:most]) + (f" 외 {len(had) - most}" if len(had) > most else "")
+               + ") — 야후가 빚을 0 으로 잘못 보낸 것일 수 있어 오늘은 적지 않았어요" if had else "")
+            + (f" · 적을 회사가 {capped:,}곳으로 {US_DEBT_ZERO_MAX}곳보다 많아 하나도 적지 않았어요 (야후가 totalDebt 를 0 으로 잘못 보낸 날일 수 있어요)"
+               if capped else ""))
 
 
 def us_yno_line(rows):
@@ -15996,8 +17819,11 @@ def us_info_due(entry, today):
 # 단위는 달러 (주가 price · lo · hi 와 같은 달러 · 정수). 원으로 바꾸는 것은 앱이 비교할 때 그날 환율(data.json fx)로 한 번만 해요.
 # 빈 칸은 '크기를 모름'이에요. usSize.pending = 아직 크기를 알아볼 차례가 남은 달러 회사 수: 보관본에 항목이 없거나 (한 실행 상한 · 시간 상한 ·
 # 거절로 차례가 오지 않음), 한 번도 답을 받지 못했는데 US_SIZE_TRIES 번이 아직 안 됨. 앱은 이 값이 0 일 때만 미국 최소 크기와 그 줄을 켜요
-# (리뷰 2026-11-23). 켜지면 크기를 아는 회사 중 기준 아래와 크기를 모르는 회사가 모두 빠져요 — 한국 목록이 자본이 빈 회사를 빼는 것처럼, 그래야
-# 승인된 줄 '자본 100억원 이상'이 목록의 모든 회사에 맞아요 (리뷰 2026-11-24 · Fable S3, Jack 에게 알림). 크기를 영영 모르는 회사(달러가 아닌
+# (리뷰 2026-11-23). 목록마다 따로예요: 수익성은 자본(qeq), 성장은 분기 매출(qrev · 줄 '분기 매출 25억원 이상' · #236). pending 0 만으로는
+# 켜지지 않아요: 그 칸이 달러 재무제표 회사의 90% 이상에 있어야 그 목록이 켜져요 (src/v2/ranks.js US_MIN_FILL_PCT · #236 리뷰 1차 B1 — 야후가
+# 줄을 주지 않으면 pending 은 0 인데 칸이 비어요 · 관문 경고 '채움이 90% 아래'와 같은 90%). 켜지면 그 목록에서 크기를 아는 회사 중 기준 아래와
+# 크기를 모르는 회사가 모두 빠져요 — 한국 목록이 자본이 빈 회사를 빼는 것처럼, 그래야
+# 승인된 줄(수익성 '자본 100억원 이상' · 성장 '분기 매출 25억원 이상')이 목록의 모든 회사에 맞아요 (리뷰 2026-11-24 · Fable S3, Jack 에게 알림). 크기를 영영 모르는 회사(달러가 아닌
 # 재무제표 · 통화 모름 · 반기 보고 · 오래된 분기 · US_SIZE_TRIES 번 이어서 받지 못함)는 pending 이 아니에요. 빠지는 회사는 모두 로그와 앱 콘솔이
 # 이름과 이유로 말해요 (usSize.blank). 후속: #181 의 달러가 아닌 회사 회사 합계가 켜지면 그 회사들도 달러 자본(qeq)을 얻을 수 있어요.
 # 출처: 상세 정보(get_info)를 받는 그 야후의 분기 재무제표 — 회사마다 요청 한 번에 두 줄만 (yfinance 의 분기 재무제표 시계열 함수 ·
@@ -16400,7 +18226,7 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     st_n = collections.Counter(st for st, _e in res.values())
     kept = sum(1 for t, (st, _e) in res.items() if st in ("err", "empty") and (cache.get(t) or {}).get("old"))
     no_data = {key: sum(why_n[key].values()) for key, _r in US_SIZE_ROWS}
-    pending = sorted(t for t in want if us_size_pending(cache.get(t), tries))     # 0 이어야 앱이 최소 크기를 켜요
+    pending = sorted(t for t in want if us_size_pending(cache.get(t), tries))     # 0 이어야 앱이 최소 크기를 켜요 (그 칸이 90% 이상인 목록만 · ranks.js)
     gave_up = sorted(t for t in want if us_size_tries(cache.get(t)) >= tries)
     rec_out = {"v": 1, "unit": "USD", "src": "yahoo quarterly statements (TotalRevenue, else OperatingRevenue; CommonStockEquity)", "maxAge": US_SIZE_MAX_AGE_DAYS,
                "n": len(rows), "usd": len(want), "qrev": filled["qrev"], "qeq": filled["qeq"], "noData": no_data, "pending": len(pending),
@@ -16432,11 +18258,15 @@ def us_size_step(out, cur_of, us_px_date, today, fetch=None, path=None, clock=No
     if gave_up:
         log(f"  !! 미국 회사 크기: {tries}번 이어서 받지 못한 회사 {len(gave_up):,}곳 (늘 빈 답 · 오류 · 7일에 한 번만 다시 · 빈 답 셈에서 빠짐): "
             + ", ".join(gave_up))
+    # #236 뒤 (로그 글만): 앱은 목록마다 따로 켜요 — 성장은 매출 qrev, 수익성은 자본 qeq 가 달러 재무제표 회사의 90% 이상에 있을 때만.
+    # 90% = US_SIZE_FILL_WARN (validate_data · = src/v2/ranks.js US_MIN_FILL_PCT · tests/test_us_min_fill.py 가 둘을 묶어요) — 글에 그 값을 그대로 써요
     log(f"{'  !! ' if pending else '· '}미국 회사 크기 다 받았는지 (usSize.pending): " + (
-        f"아직 차례가 남은 달러 회사 {len(pending):,}곳 → 앱의 종목 순위는 미국 최소 크기와 그 줄 없이 예전처럼 (다 받으면 켜져요)" if pending
-        else "0 → 앱의 종목 순위가 미국 최소 크기와 그 줄을 켜요 (크기를 모르는 회사와 기준 아래인 회사는 미국 수익성 목록에서 빠져요)"))
+        f"아직 차례가 남은 달러 회사 {len(pending):,}곳 → 앱의 종목 순위는 미국 최소 크기와 그 줄 없이 예전처럼 (다 받으면 켜져요 · 성장은 매출, "
+        f"수익성은 자본이 달러 재무제표 회사의 {US_SIZE_FILL_WARN:g}% 이상에 있을 때만)" if pending
+        else f"0 → 앱의 종목 순위가 미국 최소 크기와 그 줄을 켜요: 성장은 매출(qrev), 수익성은 자본(qeq)이 달러 재무제표 회사의 {US_SIZE_FILL_WARN:g}% 이상에 있는 "
+        f"목록만 (아래면 그 목록은 예전처럼 · 관문 경고 '채움이 {US_SIZE_FILL_WARN:g}% 아래') · 켜진 목록에서는 크기를 모르는 회사와 기준 아래인 회사가 빠져요"))
     log(f"{'  !! ' if any(no_data.values()) else '· '}미국 회사 크기가 빈 회사: 매출 {no_data['qrev']:,} · 자본 {no_data['qeq']:,} — 앱의 미국 최소 크기가 "
-        "켜지면 수익성 목록에서 빠져요 (크기를 확인할 수 없어서) · 이유와 티커는 아래 줄")
+        "켜지면 매출이 빈 회사는 성장 목록에서, 자본이 빈 회사는 수익성 목록에서 빠져요 (크기를 확인할 수 없어서) · 이유와 티커는 아래 줄")
     for key, row in US_SIZE_ROWS:
         for w, ts in sorted(why_t[key].items(), key=lambda x: -len(x[1])):
             cap_n = US_SIZE_SHOW if w in US_SIZE_PENDING_WHY else len(ts)        # 빠질 수 있는 회사는 모두 이름으로 (아직 차례가 남은 곳만 줄여요)
@@ -18426,6 +20256,11 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
     spx, idx_rec, idx_line = us_index_prev_safe(spx, last_ok, hol, prev, prev_macro, data, syms)
     if idx_line:
         log(idx_line)
+    # 2026-12-24: 지수 이력 (macro.json idxHist.SP500) 의 빈 날 — 직전 발행본이 실은 미국 거래일을 야후가 비우면 그 값으로 (지수 이력에만 · 마지막
+    # 확인 종가의 나이 · 아래 미국 기준일 · beta · 변동성 · c1w 는 종목 시계열처럼 야후 그대로)
+    spx_hist, gap_rec, gap_line = us_index_gap_safe(spx, last_ok, hol, prev, prev_macro)
+    if gap_line:
+        log(gap_line)
     us_px_date = us_data_date(spx, last_ok)
     fx = cut_at(fx, max(us_px_date, last_ok))
     fx_last, fx_date = float(fx.iloc[-1]), fx.index[-1].date()
@@ -18448,6 +20283,14 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
     us_vol_krw = ann_vol(spx_krw.pct_change().dropna().values)
 
     out, dropped, bad_bar = [], [], []
+    # 2026-12-24: 미국 d1 은 그 전 미국 거래일(P) 종가 대비 — 야후가 P 종가를 비운 종목은 직전 발행본의 P 종가로 (맞춰 본 뒤) · 아니면 예전 그대로
+    try:
+        d1ctx = us_d1_prev_ctx(prev, us_px_date, hol)
+    except Exception as e:        # 예전 그대로 (야후의 그 전 봉 대비) · 크게
+        d1ctx = {"D": us_px_date, "P": None, "why": f"재료를 만들다 오류 ({pub_raw(e)})",
+                 "err": "재료 (us_d1_prev_ctx): " + pub_err(e, 120, say=False)}     # 리뷰 2차 N5: 기록 {v · d · err} → 관문 '확인하지 못함'
+
+    d1gap = {"fill": [], "same": [], "chk": [], "none": []}
     nocl = {}            # 2026-11-20 (Jack): 미국 기준일 종가가 야후에 없는 종목 → 까닭 (us_own_close_step 이 마지막 확인 종가로 실어요)
     asked = set(syms)
     extra_why = {t: "미국 요청 목록에 없음 (티커 모양)" for t in EXTRA_US if t not in asked}   # 2026-11-14: EXTRA_US 가 빠진 이유 (usExtraMissing)
@@ -18467,9 +20310,11 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
             if us_d1(px, us_px_date) is None and us_own_date(px, us_px_date) is None:
                 bad_bar.append(sym)      # 기준일 봉은 있는데 그 전 봉이 깨짐 (0·무한) — 날짜를 말할 수 없는 가격은 내보내지 않아요
                 continue
+            # 2026-12-24: 그 앞 봉이 P 보다 앞이면 (야후가 P 종가를 비움) 직전 발행본의 P 종가로 · 확인하지 못하면 예전 d1 그대로 (이름을 크게 남겨요)
+            d1v, gk, gw = us_d1_pick_safe(px, us_px_date, d1ctx, sym, data)
             rec = {"t": sym, "nk": sym, "ne": sym, "cls": "us", "ccy": "USD", "fxu": True, "s": "etc",
                    "etf": sym in US_ETFS,
-                   "d1": us_d1(px, us_px_date),
+                   "d1": d1v,
                    "pxd": us_own_date(px, us_px_date),   # v19.1c: 자기 가격 날짜 (기준일과 같으면 None → 칸이 빠져요)
                    "price": round(float(px.iloc[-1]), 2),
                    "vol": ann_vol(krw.pct_change().dropna().values), "beta": b, "al": a,
@@ -18477,6 +20322,12 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
                    "lo": round(float(px.tail(252).min()), 2), "hi": round(float(px.tail(252).max()), 2)}
             rec.update(perf_stats(px, rf))
             out.append({k: v for k, v in rec.items() if v is not None})
+            # 리뷰 2차 N4 (#292): 행이 다 만들어진 뒤에만 기록에 세요 (그 앞에서 멈춘 종목은 빠지고, 마지막 확인 종가 단계가 실을 수 있어요 — 그 행을
+            # 이 기록이 '계산함' 으로 세면 다음 같은 기준일 실행이 그 d1 을 확인한 것으로 볼 수 있어요)
+            if gk in US_D1_PREV_OLD:
+                d1gap[gk].append((sym, gw))
+            elif gk:
+                d1gap[gk].append(sym)
             if px.index[-1].date() != us_px_date:
                 nocl[sym] = "bar"
             us_c1w_add(us_wk, sym, px, data, us_mon)   # v19.6e: 그 주 시작 종가 재료 (스스로 감싸요 — 멈춰도 이 행 · 다른 칸은 그대로)
@@ -18518,8 +20369,12 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
         log(f"  !! 야후 종가가 없는 미국 종목의 분할 칸을 한꺼번에 읽지 못했어요 ({type(e).__name__}) — 종목마다 다시 읽음 · 그래도 읽지 못한 "
             f"{len(sp_unread):,}종목은 마지막 확인 종가로 싣지 않아요 (예전 그대로 · usSrc.own.split unread)" + (f": {', '.join(sorted(sp_unread)[:30])}" if sp_unread else ""))
     ybar0 = {r["t"]: dict(r) for r in out if r.get("t") in nocl and r.get("pxd") is not None and r.get("d1") is None}
-    us_own = us_own_close_step(prev, nocl, out, us_px_date, list(spx.index), etfs=US_ETFS, split_dates=us_carry_splits(nsp, prev),
+    # 2026-12-24 (리뷰 B1 · 2차): 나이 달력은 단계 · 마지막 점검 (us_own_close_final) · 관문이 한 규칙 (us_age_days_of · validate_data.us_age_days):
+    # 지수 이력 (spx_hist) 에서 다시 넣은 날을 뺀 것 = 야후 그대로 = main 과 같은 나이
+    us_own = us_own_close_step(prev, nocl, out, us_px_date, us_age_days_of(spx_hist.index, {"usSrc": {"idxGap": gap_rec}} if gap_rec else {}),
+                               etfs=US_ETFS, split_dates=us_carry_splits(nsp, prev),
                                split_unread=frozenset(sp_unread))
+    d1_prev_rec = us_d1_prev_done_safe(d1ctx, d1gap, us_own)   # 2026-12-24: data.json usSrc.d1Prev (P 종가가 빈 종목이 있는 날만 · 리뷰 S1: 이 단계 뒤)
     us_own_yahoo = {t: ybar0[t] for t in us_own.get("codes") or [] if t in ybar0}   # 발행할 splits 로 다시 볼 때 예전 길로 되돌릴 야후의 자기 날짜 봉
     for a in us_own.get("aged") or []:      # EXTRA_US · 주식 종류 티커 줄이 빠진 까닭을 적어요
         extra_why[a["t"]] = f"마지막 확인 종가({a.get('pxd')}) 뒤 미국 거래일 {US_OWN_CLOSE_MAX_DAYS}일이 지나 잠시 뺌 (usSrc.own.aged)"
@@ -18580,6 +20435,7 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
             sticky[rec["t"]] = (kept, kage)
         # 2026-11-23: pd = 기준 가격의 주식 수 기준 날짜 (그 실행의 미국 기준일 — 야후 시계열 · 마지막 확인 종가 종목의 시세 가격 모두 · us_info_anchor_day)
         entry = {"at": tday, "px": anchor, "pd": us_px_date.isoformat(), "k": US_INFO_SCHEMA, "info": merged}
+        entry[US_INFO_TD_SEEN] = True   # 2026-12-24 (#291): 이 항목은 총차입금(totalDebt)도 물어서 받았어요 (info 밖 표시 · apply_us_info 의 td_seen)
         if no_anchor:
             entry["pxBad"] = True       # 기준 가격을 몰라요: 이 항목의 PER · PBR · 시가총액 · 배당수익률은 쓰지 않아요 (다음 실행에서 다시 물어봐요)
             entry["due"] = True
@@ -18691,7 +20547,7 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
         if v is not None and v["use"]:
             sk = v["f"]
         if a is None or a > US_INFO_MAX_AGE_DAYS or not apply_us_info(rec, cache[rec["t"]]["info"], cache[rec["t"]].get("px"), fx_last, today=today,
-                                                                       split=sk):
+                                                                       split=sk, td_seen=bool(cache[rec["t"]].get(US_INFO_TD_SEEN))):
             missing.append(rec["t"])
             continue
         if v is not None and v["use"] and v["f"] != 1.0:
@@ -18712,6 +20568,13 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
             reused += 1
     save_us_info(cache)
     log(us_yno_line(out))                            # 2026-12-17 (Jack 12-17, 질문 6): 야후가 값을 보내지 않은 칸 (yNo)
+    miss_set = set(missing)
+    applied = [r for r in out if r["t"] not in miss_set]
+    debt_infos = {r["t"]: (cache.get(r["t"]) or {}).get("info") for r in applied}
+    debt_unseen = {r["t"] for r in applied if not (cache.get(r["t"]) or {}).get(US_INFO_TD_SEEN)}
+    log(us_debt_zero_line(applied, debt_infos, debt_unseen))   # 2026-12-24 (#291 리뷰 S3)
+    debt_rec = us_debt_rec(applied, debt_infos, debt_unseen)   # 2026-12-24 (#291 리뷰): data.json usYNoDebt (이 규칙으로 쓴 파일이라는 표시)
+    debt_zero = us_debt_zero_counts(applied, debt_infos, debt_unseen)[0]   # 2026-12-28: 위 줄의 그 티커들 → main 의 맨 끝 us_debt_zero_fill (0%)
     # 2026-11-23 (감사 · #176): 분할 뒤 보관본 맞춤 — 한 줄 (보통 날 '곱함 0 · 다시 물음 0') · 숫자가 배율만큼 틀릴 수 있는 길은 data.json usSrc.split 에도
     # 적어요 (관문 '미국 분할 뒤 상세 숫자' 줄이 이름을 적어요 — 리뷰 S2)
     sp_shown = set(rec_by) - set(missing)
@@ -18936,15 +20799,19 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
     # v19.6a (A.6): 주식 분할 — 위 다운로드의 분할 칸에서, 목록에 남은 종목만 (새 요청 없음)
     splits, sinfo = us_splits_safe(data, [r["t"] for r in out], today)
     log_us_splits(splits, sinfo, len(out), today, what=f"미국 주식 분할 (오늘 시세 다운로드 · {start} 부터)")
-    meta = {"usPxDate": us_px_date.isoformat(), "fxDate": fx_date.isoformat(), "usInfo": [n_ok, len(out)], "_index": spx,
+    meta = {"usPxDate": us_px_date.isoformat(), "fxDate": fx_date.isoformat(), "usInfo": [n_ok, len(out)],
+            "_index": spx_hist,                             # 2026-12-24: 지수 이력용 (야후 + 빈 날에 직전 발행본이 실은 값 · us_index_gap)
             "fxSrc": fx_src,                                # 2026-11-24 (감사 3.8): 이 실행의 환율의 출처 (data.json fxSrc)
             # v19.5b 후속: 종목마다 재무제표 통화 (main 의 맨 끝 us_size_step 이 달러 회사만 받게 · 파일에 나가지 않아요 · 상세 정보 없으면 None)
             # 2026-12-17: S&P 500 규칙으로 달러인 회사(us_sp500_usd)도 달러 (cur_eff)
             "_usCur": cur_eff,
+            # 2026-12-28: 빚이 0 이라 야후가 차입금 비율을 뺀 회사 (us_debt_zero · 파일에 나가지 않아요) — main 의 맨 끝 us_debt_zero_fill 이 자본을 보고 0% 로 적어요
+            "_usDebtZero": debt_zero,
             "usLeftOut": {**left_out, "badBar": bad_bar},   # v19.1c: 깨진 봉으로 뺀 종목도 관문이 경고로 이름을 남겨요
             "usFcurUnknown": fsum["unknown"],               # #114 리뷰: 재무제표 통화를 모르는 회사 (관문이 경고로 이름을 남겨요)
             "usFill": ufill,                                # 2026-12-17 (FISV): S&P 500 규칙으로 달러 · 분기 매출로 채운 g3 · 배당 기록으로 채운 dy 0
             "usInfoPartial": sorted(t for t in sticky if t in {r["t"] for r in out}),   # #114 리뷰 2: 오늘 응답이 일부만 와 예전 설명 칸을 쓴 종목
+            US_YNO_DEBT_REC: debt_rec,                      # 2026-12-24 (#291 리뷰): 차입금 비율 yNo 를 새 규칙으로 적은 실행 (앱의 차입금 비율 줄은 이 표시가 있을 때만)
             "usForeign": ufor,                              # 2026-11-14: 외국 회사 주당 숫자 검사 (확인한 종목 · 비운 칸과 이유)
             "usFcurTot": ufcur_tot,                         # 2026-11-23: 달러 아닌 재무제표 회사의 회사 합계 숫자 (스위치가 꺼져 있으면 기록만 · 관문 경고)
             "usSplitChk": usplit,                           # 2026-11-24: 최근 분할한 미국 회사의 같은 검사 (분할 종목 · 비운 칸과 이유)
@@ -18953,7 +20820,10 @@ def fetch_us(start, today, rf, kr_codes=frozenset(), dups=None, prev_fgn=None, p
             # 2026-11-20 (Jack): 야후 종가가 없어 마지막 확인 종가로 실은 종목 (관문 · 앱) · 2026-11-22 (Jack): newWait 새로 들어왔는데 미국
             # 기준일 종가가 없어 오늘 넣지 않은 티커 (있을 때만 — 보통 날의 파일은 예전과 같아요)
             # 2026-12-17: idx = 야후 S&P 500 종가가 비어 직전 발행본의 같은 날 종가를 쓴 날의 기록 (us_index_prev · 있을 때만)
+            # 2026-12-24: d1Prev = 야후가 그 전 미국 거래일 종가를 비운 종목의 d1 (us_d1_pick · 있을 때만) · idxGap = S&P 500 지수 이력의 빈 날에
+            # 직전 발행본의 값을 다시 넣은 기록 (us_index_gap · 있을 때만)
             "usSrc": {"v": 1, "own": us_own, **({"newWait": new_wait} if new_wait else {}), **({"idx": idx_rec} if idx_rec else {}),
+                      **({"d1Prev": d1_prev_rec} if d1_prev_rec else {}), **({"idxGap": gap_rec} if gap_rec else {}),
                       **us_split_rec_keep(split_rec, {r["t"] for r in out})},
             "_usOwnYahoo": us_own_yahoo,                    # 2차 확인: 실은 종목의 야후 자기 날짜 봉 (us_own_split_late 만 써요 · 파일에 나가지 않아요)
             "_usOwnInfoPd": pxc_pd,                         # 2026-11-23: 실은 종목에 붙인 보관본의 기준 가격 날짜 (us_own_split_late 만 · 파일에 나가지 않아요)
@@ -22934,8 +24804,14 @@ def kr_hold_odd_step(hold, prev, listed, rows, nofile, odd, why=None):
         log(f"  !! 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd) — {reason} → 지난 발행본의 odd 줄을 이어 {n.get('odd', 0):,}줄"
             + (f" (뺀 것: {drop})" if drop else "") + f" (splitsKr.holdErr · 관문이 경고해요) → 모두 {len(got):,}")
         return got, True
+    # 2026-12-23: 손으로 적은 bonus 줄 (무상증자 · 주식배당 — 그 날 전에 산 보유 종목을 빼요) 중 오늘 목록에 든 것은 수와 이름도 남겨요 (#286 의 표에서
+    # 더한 018620 처럼 · 주식배당이 줄로 실리면 그 줄은 빠져요 · 이름은 KR_SPLIT_SHOW 까지)
+    mine = {(x[0], x[1]) for x in got if isinstance(x, (list, tuple)) and len(x) == 3 and x[2] == "odd"}
+    bon = sorted(f"{c['t']} {c['day']}" for c in odd or [] if isinstance(c, dict) and c.get("kind") == "bonus" and (c.get("t"), c.get("day")) in mine)
     log(f"· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) {len(odd or []):,} 중 {n.get('odd', 0):,}줄을 더했어요"
-        + (f" (뺀 것: {drop})" if drop else "") + f" → 모두 {len(got):,} · 종목 {len({x[0] for x in got}):,}")
+        + (f" (뺀 것: {drop})" if drop else "") + f" → 모두 {len(got):,} · 종목 {len({x[0] for x in got}):,}"
+        + (f" · 그중 bonus (무상증자 · 주식배당) {len(bon):,}: " + ", ".join(bon[:KR_SPLIT_SHOW])
+           + (f" … (모두 {len(bon):,})" if len(bon) > KR_SPLIT_SHOW else "") if bon else ""))
     return got, False
 
 
@@ -25033,13 +26909,19 @@ def c1w_pub_rows(pub, day):
     rows = [x for x in pub["stocks"] if isinstance(x, dict) and x.get("cls") == "kr" and not x.get("fund") and x.get("t")]
     seen = collections.Counter(str(x["t"]).strip() for x in rows)
     shr, d1, nt = {}, {}, {}
+    rs = d1_reset_rows(pub)           # 2026-12-30: KRX 기준가 대비로 실은 d1 — 여기서는 예전 값 (그날 종가 ÷ 앞날 종가 − 1) 으로 읽어요 (아래 범위의 뜻 그대로)
     for x in rows:
         t = str(x["t"]).strip()
         if t in closes:
             s, g = _fin(x.get("shr")), _fin(x.get("d1"))
             if s is not None and s > 0:
                 shr[t] = s
-            if g is not None and not x.get("d1Why") and abs(g) <= D1_MAX_KR + D1_LIMIT_EPS:
+            if t in rs:                  # 그 줄의 새 d1 이 실은 d1 과 같을 때만 (d1_reset_final 이 맞춰 실어요 · 다르면 이 종목의 d1 은 쓰지 않아요)
+                same = (g == _fin(rs[t][5])) if rs[t][5] is not None else (g is None and x.get("d1Why") == "range")
+                g = _fin(rs[t][4]) if same else None
+                if g is not None and abs(g) <= D1_MAX_KR + D1_LIMIT_EPS:
+                    d1[t] = g
+            elif g is not None and not x.get("d1Why") and abs(g) <= D1_MAX_KR + D1_LIMIT_EPS:
                 d1[t] = g
         elif x.get("noTrade") is True and "pxd" not in x and seen[t] == 1:
             p = _fin(x.get("price"))
@@ -25790,11 +27672,14 @@ def c1w_step(stocks, kr_wk, us_wk, hol=None, splits=None):
 UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환산)",
          "val": "억원 (거래대금 · 한국은 기준일 하루, 미국은 야후 3개월 평균 거래량 × 가격)",
          "val20": "억원 (한국만 · 최근 20거래일 평균 거래대금, 10일 미만이면 빈 칸)",
-         "d1": ("% (전 거래일 공식 종가 대비 · 미국은 자기 기준일, 야후 수정 종가라 배당락일엔 배당 포함 · 한국 ±30% 넘거나 직전 거래일 파일이 없으면 빈 칸 · "
-                "한국 기준일에 거래가 없던 종목도 빈 칸 (noTrade) · 한국의 빈 칸은 이유가 d1Why)"),
+         "d1": ("% (전 거래일 공식 종가 대비 · 한국은 KRX 가 기준가를 새로 정한 날 중 그날 알려진 주식 수 변화 (분할 · 병합 · 무상증자 · 주식배당 — "
+                "2026-12-30 부터) 가 있는 종목은 그 기준가 대비 (KRX 의 등락률 · d1Reset · 관문의 필수 종목은 예전 그대로) · 미국은 자기 기준일, 야후 수정 종가라 배당락일엔 배당 포함 · 한국 ±30% 넘거나 직전 거래일 파일이 없으면 빈 칸 · "
+                "한국 기준일에 거래가 없던 종목도 빈 칸 (noTrade) · 한국의 빈 칸은 이유가 d1Why · 미국은 그 전 미국 거래일 종가 대비 (2026-12-24: 야후가 "
+                "그날 종가를 비우면 직전 발행본의 그날 종가로 · 확인하지 못한 종목은 예전처럼 야후의 그 전 봉 대비 (여러 날 변화) · usSrc.d1Prev.old))"),
          "noTrade": ("true = 한국 · 기준일(pxDate) 목록 파일의 행이 거래량 0 · 시가 0 · 거래대금 0 (거래정지이거나 코넥스의 거래 없는 날 · 목록 파일에 "
                      "거래정지 표시는 없어요) · d1 은 빈 칸이고 d1Why noTrade · 거래가 있던 종목에는 칸이 없어요"),
-         "d1Why": ("한국 · d1 이 빈 까닭 (d1 이 있으면 칸 없음): noTrade 기준일에 거래가 없음 · range 전 거래일 대비 ±30% 밖 (신규 상장 · 분할 · 재개) · "
+         "d1Why": ("한국 · d1 이 빈 까닭 (d1 이 있으면 칸 없음): noTrade 기준일에 거래가 없음 · range 전 거래일 대비 ±30% 밖 (신규 상장 · 재개 · KRX 가 "
+                   "기준가를 새로 정한 날 중 알려진 주식 수 변화가 있는 종목은 그 기준가 대비 · d1Reset) · "
                    "new 직전 거래일 목록 파일에 그 종목의 공식 종가가 없음 · prev 직전 거래일 파일이 없거나 최종본이 아니거나 KOSPI 의 직전 거래일이 아님 "
                    "(그날 모든 종목 — 2026-11-21 부터 그런 날은 KRX 기준가가 지난 발행본 종가와 원 단위까지 같은 종목만 d1 이 있고, 나머지가 prev · d1Base)"),
          "d1Base": ("한국 · 직전 거래일 목록 파일이 없거나 최종본이 아닌 날에만 (2026-11-21): d1 = 오늘 공식 종가 ÷ 지난 발행본의 그날 종가 − 1, 오늘 목록 "
@@ -25805,6 +27690,15 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "(그날 앞선 발행) 이라 그 발행본의 d1 을 오늘 공식 종가가 그 가격과 원 단위까지 같은 종목만 그대로 쓴 날 — from 그 발행본의 "
                     "publishedAt · diff 가격이 다름 · noD1 앞선 발행본도 d1 빈 칸 · krx 앞선 발행본의 d1 이 오늘 파일의 KRX 기준가 (Close − Changes) 로 본 "
                     "등락률과 0.01 넘게 다름 (빈 칸) · noBase 0"),
+         "d1Reset": ("한국 · KRX 가 기준가를 새로 정한 날 (2026-12-30): 직전 거래일 최종본을 쓰는 날, 오늘 목록 파일의 KRX 기준가 (Close − Changes) 가 "
+                     "직전 거래일 공식 종가와 1원 넘게 다른 (c1w 의 '그 사이 KRX 기준가가 새로 정해짐' 과 같은 검사) 거래가 있던 종목 중 그날 알려진 주식 수 변화 (발행하는 splits 의 그날 줄 — 분할 · 병합 · "
+                     "무상증자 · 주식배당 · splitsKr.sdiv.dec 의 배당락 날 · splitsKr.bonus.small.dec 의 권리락 날) 가 있는 종목만 d1 = 오늘 공식 종가 ÷ "
+                     "그 기준가 − 1 (KRX 반올림 · 그 행의 ChagesRatio 와 0.01 안 · 나머지 — 관문의 필수 종목 · 유상증자 권리락 · 감자 · 보통주의 사건만 있는 우선주 · 까닭을 "
+                     "모름 — 는 예전 그대로 · kept 수 · keptWhy 까닭별 수 · keptT [코드, 까닭 — none · must · pref · reduce · kind · pb · ratio · wait · hol · "
+                     "src · row · gone] · miss 이 실행에 없는 사건 기록) · rows (실은 종목만) [코드, 앞날 공식 종가, KRX 기준가, 오늘 공식 종가, 앞날 대비 d1 (예전 값 · ±30% 밖이면 빈 값), 실은 d1 (빈 값 = "
+                     "기준가 대비 ±30% 밖 · d1Why range)] · n 줄 수 · ok 실은 수 · range 빈 칸 수 · nt 거래 없는 종목 (예전 그대로 · ntD1) · bad 기준가를 "
+                     "읽을 수 없음 (예전 그대로) · big 끊긴 종목이 100 을 넘어 그 칸을 믿지 않은 날 (모두 예전 그대로) · carried 같은 기준일 지난 발행본에서 "
+                     "이어 실은 줄 · dropped · droppedT 발행하는 행과 맞지 않아 뺀 줄의 수 · 코드 (그 d1 은 예전 값으로 되돌려요) · err 멈춤 (모두 예전 그대로). c1w 의 지난 발행본 확인은 그 종목의 d1 을 예전 값으로 읽어요"),
          "ntD1": ("% · noTrade 종목의 기준가(공식 종가) 변화 (d1 을 계산했다면 나왔을 값 · ±30% 밖이거나 직전 파일이 없으면 칸 없음) — 거래가 없어 "
                   "등락률로 보이지 않고, 포트폴리오 평가 금액의 오늘 변화에만 써요 (코넥스는 거래 없이 값이 바뀔 수 있어요)"),
          "d1Blank": ("발행하는 한국 종목(목록 파일에서 온 cls kr)의 빈 d1 이유별 수 {noTrade · range · new · prev} (종목의 d1Why 와 같아요) · "
@@ -25820,6 +27714,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                       "12월 결산 원문 '배당에 관한 사항'의 한 문장(또는 주석)이 차등배당이라고 적고 (부정 · 지난해 · 다른 해 없이) 그 금액 하나(또는 받은 주식 "
                       "수 하나 × 그 금액 = 현금배당금총액)를 소액주주 · 기타주주 · 일반주주 몫이라고 적을 때만 · 오늘 주식 수가 그해 말과 같은 기준일 때만 · "
                       "칸이 없으면 해당 없음) · corp.json 에도"),
+         "dvPer": ("1 (한국 · 2026-12-23 Jack A 1a · 회계기간이 12개월보다 짧은 배당 회사 — 사업보고서 목록의 규칙 divCheck.per · DART 배당수익률 dy 를 "
+                   "비웠어요 · 칸이 없으면 해당 없음) · corp.json 에도 (예전 앱의 줄 1a)"),
          "dytSmall": "% (한국 · dpsSmall 그 값 ÷ price · 0.005 아래는 싣지 않아요 · 소액주주 기준 배당수익률 · dyt · dz 와 따로 — 배당 순위는 dyt 로만) · corp.json 에도",
          "divSmall": ("소액주주 배당 단계의 기록 {v · cand 대상 (배당 기준 증명이 data/div 로 숨긴 종목 수) · on {코드: nk · d dpsSmall · y dytSmall · "
                       "how won (원문이 소액주주 몫 'N원'을 적음) · cnt (원문의 소액주주 몫 'N주' × 1주 배당 = 총액) · rc 사업보고서 접수번호 · q 근거 문장} · "
@@ -25982,7 +27878,7 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "fcur": "미국 종목의 재무제표 통화 (ISO 코드, 달러가 아닐 때만 · 야후 financialCurrency). 이 종목은 per · pbr · vz 가 빈 칸이고, dy 는 "
                  "지난 12개월 배당이 없다고 야후가 분명히 말할 때만 0 이에요 (스위치 US_FCUR_TOT_ON 이 켜진 날은 fcurTot 의 칸만 회사 합계 숫자)",
          "pbrZero": "true = 미국 종목의 PBR 이 0.00 으로 반올림돼(0.005 미만) 빈 칸 (vz 도 없음 · 재무제표 통화 문제가 아니에요)",
-         "yNo": "미국 종목의 ROE · 영업이익률 · 차입금 비율 중 야후가 값을 아예 보내지 않은 칸 [roe · opm · debt, 그 순서] (2026-12-17 · 범위 밖이라 버린 값 · 매출이 없는 영업이익률 0 은 넣지 않아요 · 회사 주식만 · 앱의 미국 실적 탭이 ROE · 영업이익률에 줄을 붙여요)",
+         "yNo": "미국 종목의 ROE · 영업이익률 · 차입금 비율 중 야후가 값을 아예 보내지 않은 칸 [roe · opm · debt, 그 순서] (2026-12-17 · 범위 밖이라 버린 값 · 매출이 없는 영업이익률 0 은 넣지 않아요 · 2026-12-24: 야후의 총차입금(totalDebt)이 0 이라 비율이 없는 차입금 비율 · totalDebt 를 묻기 전에 받아 둔 보관본이라 까닭을 모르는 차입금 비율(보통 바뀐 뒤 3일 · 야후가 막으면 14일까지)도 넣지 않아요 · 회사 주식만 · 앱의 미국 실적 탭이 ROE · 영업이익률에 줄을 붙여요 · 후보 근거 · 기준 카드 시트의 차입금 비율 줄만 usYNoDebt 가 있는 파일에서 붙여요)",
          "usFcurTot": ("2026-11-23 · 달러 아닌 재무제표 미국 회사(fcur)의 PER · PBR · 배당수익률을 회사 합계로 계산한 기록 (Jack 2026-11-13): "
                        "v · on = 종목 칸에 실었는지 (스위치 validate_data.US_FCUR_TOT_ON · 꺼져 있으면 종목의 per · pbr · dy 는 #114 그대로 빈 칸) · "
                        "d = 미국 기준일 (usPxDate 와 같아야 해요 · 2026-11-28) · "
@@ -26011,6 +27907,12 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "다운로드에 지난 365일 배당 없음 · Jack 2026-11-13 규칙) · g3Blank · "
                     "dyBlank = {티커: 까닭} 채우려 했는데 못 채운 회사 (빈 칸 그대로) · err = 이 단계가 멈춘 까닭 (아무것도 채우지 않았어요)"),
          "usInfoPartial": "오늘 야후 응답이 일부만 와서 이름 · 업종 · 설명 · 재무제표 통화 같은 설명 칸을 예전 값으로 채운 미국 종목의 티커 (다음 실행이 다시 물어요)",
+         "usYNoDebt": ("2026-12-24 · 차입금 비율의 yNo 를 새 규칙으로 적은 실행이라는 표시 {v 1 · zero 빚이 0 이라(야후 totalDebt 0) yNo 에 debt 를 적지 않은 "
+                       "회사 수 · unknown 보관본이 totalDebt 를 묻기 전 것이라 까닭을 몰라 yNo 에 debt 를 적지 않은 회사 수 · zeroPct (2026-12-28) zero 의 회사 중 "
+                       "자본(qeq)이 0 보다 커 차입금 비율(debt)을 0 으로 적은 발행 행 수 — 실행의 맨 끝(크기 단계 뒤)에 붙어요, 그 단계 전에 쓴 파일에는 없어요} "
+                       "(0 이상 정수 · 미국 단계가 끝난 모든 실행 · "
+                       "수가 0 이어도 · 그 실행의 로그 줄과 같은 수 · 미국 단계 끝에서 센 수라 그 뒤 단계가 뺀 행도 세어 발행한 종목 수보다 조금 많을 수 있어요) — "
+                       "앱은 v 만 읽어요: 이 표시가 있는 파일에서만 후보 근거 · 기준 카드 시트의 차입금 비율 줄을 붙여요 (ROE · 영업이익률 줄은 이 표시와 상관없어요)"),
          "usForeign": ("미국에 상장된 외국 회사(ADR · 외국 보통주) 중 재무제표 통화 표시(fcur)가 없는 종목의 주당 숫자 검사: "
                        "checked = 확인한 티커 · cut = 비운 칸 [티커, 칸(per · pbr · dy), 이유] — PER 은 시가총액 ÷ 순이익, PBR 은 그 값 × ROE, "
                        "배당수익률은 지난 350일 실제 배당 ÷ 종가와 맞지 않으면 빈 칸이에요 (pbr 이 비면 vz 도 없음) · set = 규칙으로 찾은 외국 회사 "
@@ -26030,7 +27932,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "usSize": ("미국 qrev · qeq 기록 (v19.5b 후속 · 실행의 맨 끝에서 채워 data.json 을 다시 써요): unit USD · src 출처 · maxAge 분기 말이 "
                     "usPxDate 보다 이만큼(일) 넘게 앞이면 빈 칸 · n 회사 행 (ETF · 펀드 빼고) · usd 그중 재무제표 통화가 달러 · qrev · qeq 채운 행 · "
                     "noData 칸마다 빈 칸 행 · pending 아직 크기를 알아볼 차례가 남은 달러 회사 (보관본 항목 없음 · 한 번도 답을 받지 못했는데 tries 번 "
-                    "전 · 0 일 때만 앱이 미국 최소 크기와 그 줄을 켜고, 그러면 크기를 모르는 회사도 미국 수익성 목록에서 빠져요) · why 칸마다 빈 칸 "
+                    f"전 · 0 일 때만 앱이 미국 최소 크기와 그 줄을 켜요: 성장은 qrev, 수익성은 qeq 가 달러 재무제표 회사의 {US_SIZE_FILL_WARN:g}% 이상에 있는 목록만 · 켜진 "
+                    "목록에서는 크기를 모르는 회사도 빠져요) · why 칸마다 빈 칸 "
                     "이유별 수 (fcur 통화가 달러가 아님 · cur 통화를 모름 · wait 아직 받지 않음 (한 실행에 perRun 곳씩) · time 시간 상한 · stop 이 "
                     "단계를 멈춰 받지 못함 · retry 받으려 했는데 받지 못함 (tries 번까지 pending) · gaveUp tries 번 이어서 받지 못함 (영영 모름 · "
                     "7일에 한 번만 다시) · noRow 야후 표에 그 줄이 없음 (반기 보고 회사 등) · fail 답은 받은 적 있는데 그 줄 값이 없음 · old 오래된 "
@@ -26060,7 +27963,16 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                    "상세 숫자' 줄이 이름을 적어요) · idx (2026-12-17 · 있을 때만 · 없으면 야후) 야후 S&P 500 의 마지막 끝난 미국 거래일 종가가 비어 직전 "
                    "발행본의 같은 날 종가를 그날 줄로 쓴 기록 {v · src prev · d 그날 (= usPxDate) · close 그 종가 · from 직전 발행본 publishedAt · bars "
                    "[그날 봉이 있는 미국 티커, 요청한 티커] · chk 직전 발행본과 야후에서 같은 앞 거래일 수} (fetch_data.us_index_prev · 관문 'S&P 500 종가 출처' "
-                   "줄이 경고해요)"),
+                   "줄이 경고해요) · d1Prev (2026-12-24 · 있을 때만 · 없으면 모든 미국 d1 이 야후의 그 전 거래일 봉 대비) 야후가 그 전 미국 거래일(P · 휴장일 "
+                   "표) 종가를 비운 종목의 d1 {v · P · d 미국 기준일 · from 직전 발행본 publishedAt · pd 그 미국 기준일 · n P 종가가 빈 종목 · a 직전 발행본의 P "
+                   "종가로 계산한 수 (맞춰 봄: 그 가격 ÷ (1 + 그 d1) = 오늘 야후의 P 앞 거래일 종가, 반올림 차이 안 · 그 뒤 배당 · 분할 없음 · same 참이면 같은 "
+                   "미국 기준일 실행이라 직전 발행본의 d1 그대로) · b 맞춰 보기 다름으로 예전 d1 (야후의 그 전 봉 대비 · 여러 날 변화) 그대로인 수 · c 직전 발행본에 쓸 값이 없어 예전 d1 "
+                   "그대로인 수 · old [[티커, chk|none, 까닭 부호 abs · pxd · pxc · px · d1 · prev · old · noQ · diff · act · err]] 모두 (같은 기준일 실행에서 마지막 확인 종가 "
+                   "단계가 실은 종목 (usSrc.own.same) 중 직전 발행본도 확인하지 못한 종목도 old) · 그 전 거래일 재료 · 맞춰 보기 · 기록을 만들다 오류면 {v · d · err} 만 (관문 '확인하지 못함' · 같은 기준일 다시 돈 실행은 쓰지 않아요)} (fetch_data.us_d1_pick · 관문 '미국 그 전 거래일 "
+                   "종가' 줄이 경고해요) · idxGap (2026-12-24 · 있을 때만) S&P 500 지수 이력에서 직전 발행본이 실은 미국 거래일을 야후가 비워 그 값으로 다시 "
+                   "넣은 기록 {v · rows [[날짜, 종가]] · left [[날짜, 까닭]] 넣지 못한 빈 날 · from 직전 발행본 publishedAt} (fetch_data.us_index_gap · "
+                   "macro.json idxHist.SP500 에만 · 마지막 확인 종가의 나이는 이 날을 빼고 세요 (main 과 같은 나이 · fetch_data.us_age_days_of · 관문 us_age_days) · "
+                   "미국 기준일 · beta · 변동성 · c1w 는 야후 그대로 · 같은 관문 줄)"),
          "pxc": ("미국 · true = 미국 기준일 종가가 야후에 없어 지난 발행본의 마지막 확인 종가로 실은 종목 (2026-11-20 · usSrc.own.codes · pxd = 그 "
                  "종가의 날짜 · d1 빈 칸 · 앱은 '오늘 종가를 확인하지 못해서 {date} 종가를 보여 드려요.' — pxc 없는 pxd 는 예전처럼 야후의 마지막 봉 날짜)"),
          "usListSym": ("미국 목록 출처의 티커를 야후 모양으로 바꾼 기록 (2026-11-15): mapped = [출처, 출처 티커, 야후 티커] (S&P 500 목록의 BRKB → "
@@ -26442,7 +28354,13 @@ def main():
         log(f"  !! DART 배당 표 맞춤(div_raw_guard)이 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 아무것도 비우지 않고 예전 값 그대로 · "
             "divCheck.raw 없이 발행해요 (관문 경고)")
     why = DivWhy(client, px_date)
-    div_counts, corp_extra = apply_div_basis(kr, fin_map, kmeta.get("_prefShares") or {}, why=why)
+    # 2026-12-23 (Jack A2 · A5 · 줄 1a): 12개월보다 짧은 회계기간 종목 (사업보고서 목록 · 규칙) — 그 배당 종목의 배당수익률을 apply_div_basis 가 숨겨요.
+    # 멈추면 지난 발행본의 결과로 (없으면 아무것도 숨기지 않아요 · 크게 · 관문 경고)
+    try:
+        per_rec = kr_per_step(kr, client, prev, today, px_date)
+    except Exception as e:
+        per_rec = kr_per_fail(prev, e)
+    div_counts, corp_extra = apply_div_basis(kr, fin_map, kmeta.get("_prefShares") or {}, why=why, per=per_rec)
     if div_raw is not None:
         div_counts["raw"] = div_raw          # 비운 값이 있으면 기록은 늘 함께 (아래 dy 맞춤이 멈춰도)
         try:      # 올해를 비운 종목 중 이유 줄을 단 수 · 못 단 수 (리뷰 #179 2차 · 3차: 세는 줄이 멈춰도 발행은 이어가요 — 크게 남겨요)
@@ -26464,6 +28382,10 @@ def main():
             client.save()                 # 새로 받은 공시 확인이 뒤 단계 실패로 사라지지 않게
         except Exception as e:
             log(f"  !! DART 캐시 저장 실패(배당 맞춤 이유 뒤): {e}")
+        try:      # 리뷰 #295 N3: 배당 이유 확인의 주식의 총수 다시 읽기도 로그에 (그 뒤로 바뀐 것이 있을 때만 · 로그만이라 멈춰도 이어가요)
+            dart_corr_end(client, again=True)
+        except Exception as e:
+            log(f"  !! DART 정정 공시 다시 읽기: 배당 이유 확인 뒤 줄을 쓰지 못했어요 ({type(e).__name__}: {str(e)[:160]})")
     for t, e in mult_extra.items():
         corp_extra.setdefault(t, {}).update(e)
     inc_check = income_check(kr, fin_map, mult_extra)
@@ -26495,7 +28417,7 @@ def main():
     # 2026-11-20 (Jack 의 상시 규칙): 마지막 확인 종가로 실은 미국 행을 관문과 같은 함수로 다시 보고 맞지 않는 행은 빼요 (usSrc.own.bad) — 미국 목록이
     # 정해진 바로 뒤라 아래 단계 어디에도 남지 않아요. 점검이 오류로 멈추면 그 행들을 모두 빼고 발행을 이어가요
     try:
-        us = us_own_close_final(us, umeta, prev, [pd.Timestamp(t).date().isoformat() for t in umeta["_index"].index]
+        us = us_own_close_final(us, umeta, prev, us_age_days_of(umeta["_index"].index, umeta)     # 2026-12-24: 다시 넣은 날은 빼고 (main 과 같은 나이)
                                 if umeta.get("_index") is not None else None)
     except Exception as e:
         us = us_own_close_drop_all(us, umeta, e)          # 2026-11-24: 예외째 (키를 가린 뒤 잘라요)
@@ -26634,6 +28556,9 @@ def main():
     split_blank = kr_split_blank_rec(split_rc, split_last + split_hide, err=split_blank_err)
     log(kr_split_blank_line(split_blank, kr + us + bonds + funds))
     log(kr_sdiv_explained_line(sp_fields, prev))     # 2026-12-16 (Jack F1): 실행마다 · 관문과 같은 셈
+    # 2026-12-30: KRX 기준가가 새로 정해진 종목 중 그날 알려진 주식 수 변화 (발행할 splits 의 그날 줄 · 주식배당 결정 · 작은 무상증자 결정) 가 있는 종목만
+    # d1 을 KRX 처럼 그 기준가 대비로 (kr_d1_reset_main · 나머지는 예전 그대로 · 로그 한 줄) — d1Blank · d1Reset 은 아래 쓰기 앞에서 발행하는 종목으로 세요
+    d1_reset, d1_undo = kr_d1_reset_main(kr, kmeta.get("_d1Reset"), sp_fields, kmeta.get("pxDate"), hol)
     # 2026-11-27 (Jack, answer 12): 펀드의 PBR 과 그 PBR 로 매긴 가치 점수는 싣지 않아요 — 점수를 매기기 앞에 비워요 (data.json fundPb · 관문 경고 줄)
     fund_pb = fund_book_blank(kr + us + bonds + funds)
     log(fund_book_line(fund_pb, kr + us + bonds + funds))
@@ -26676,6 +28601,9 @@ def main():
     # 그 주의 미국 분할 (발행할 splits + 오늘 다운로드) 이 있는 종목은 비워요. 멈춰도 발행은 이어가요 (c1w 를 모두 비우고 크게 · 관문이 경고해요)
     c1w_meta = c1w_step(stocks, kmeta.get("_c1wKr"), umeta.get("_c1wUs"), hol,
                         splits=list(sp_fields.get("splits") or []) + list(umeta.get("splits") or []))
+    # 2026-12-30: KRX 기준가 대비로 센 d1 의 기록 (발행하는 종목과 맞춰 봐요 · 줄이 없는 종목은 예전 값으로 되돌려요 · 같은 기준일 다시 발행은 지난
+    # 발행본의 줄을 이어 실어요 · c1w_pub_rows 가 읽어요) — 아래 d1Blank 를 세기 앞에 (되돌린 종목도 그 수에 맞게)
+    d1r = d1_reset_publish(stocks, d1_reset, d1_undo, prev, _c1w_day(kmeta.get("pxDate")))
 
     # 2026-11-19 (Jack 의 상시 규칙): #142 의 검사가 잡는 숨긴 배당수익률의 줄(기록과 맞지 않는 dvLine 2 · 3 · 4)은 쓰기 바로 앞에서 비워요
     # (data.json ownDrop.divLine) — 그 뒤로 줄을 바꾸는 단계가 없어요 (corp.json 은 dvLine 을 싣지 않아요)
@@ -26702,6 +28630,8 @@ def main():
         "usFcurUnknown": umeta["usFcurUnknown"],   # #114: 재무제표 통화를 모르는 미국 회사 (비우지 않았어요 — 관문이 경고해요)
         "usInfoPartial": umeta["usInfoPartial"],   # #114 리뷰 2: 오늘 야후 응답이 일부만 와 예전 설명 칸을 쓴 미국 종목 (관문이 경고해요)
         **({"usFill": umeta["usFill"]} if "usFill" in umeta else {}),   # 2026-12-17 (FISV): 야후 상세 정보의 빈 칸을 채운 기록 (통화 · g3 · dy 0)
+        # 2026-12-24 (#291 리뷰): 차입금 비율 yNo 를 새 규칙으로 적은 실행이라는 표시 (fetch_us 가 늘 적어요 · 없으면 앱은 차입금 비율 줄을 보이지 않아요)
+        **({US_YNO_DEBT_REC: umeta[US_YNO_DEBT_REC]} if US_YNO_DEBT_REC in umeta else {}),
         "usForeign": umeta["usForeign"],           # 2026-11-14: 미국 상장 외국 회사 주당 숫자 검사 (관문이 비운 칸 · 빠짐없이 확인했는지 봐요)
         "usFcurTot": umeta.get("usFcurTot"),       # 2026-11-23: 달러 아닌 재무제표 회사의 회사 합계 숫자 (관문 경고만 · 스위치 US_FCUR_TOT_ON)
         **({"usSplitChk": umeta["usSplitChk"]} if "usSplitChk" in umeta else {}),   # 2026-11-24: 최근 분할한 미국 회사의 같은 검사 (관문 경고 줄)
@@ -26730,6 +28660,8 @@ def main():
     payload.update(c1w_meta)                 # v19.6e (Part I.2): wkFrom · usWkFrom (UNITS · 정하지 못한 날은 빈 값)
     if kmeta.get("d1Base"):                  # 2026-11-21: 직전 거래일 파일을 쓸 수 없던 날에만 — KRX 기준가 × 지난 발행본 종가로 확인한 d1 (kr_d1_from_base)
         payload["d1Base"] = kmeta["d1Base"]
+    if d1r is not None:                      # 2026-12-30: d1_reset_publish (위 · d1Blank 앞)
+        payload["d1Reset"] = d1r
     own_us_dates(payload)                    # 2026-11-19 (Jack 의 상시 규칙): 틀린 미국 ed · xd 는 그 칸만 비워요 (data.json ownDrop.usDates)
     payload.setdefault("ownDrop", {})["indFill"] = ind_drop   # 2026-11-19 (Jack 의 상시 규칙): 업종 채운 값 중 되돌린 행 (관문 줄이 봐요)
     # 2026-11-20 (#159): 마지막 확인 종가로 실었다가 관문과 같은 함수로 뺀 국내 종목 (pxSrc.own.bad 와 같은 수 · 관문이 맞춰 봐요 · 깨끗한 실행도 0)
@@ -26793,6 +28725,20 @@ def main():
         payload["usSize"] = ph.run("미국 회사 크기", us_size_step, us, (umeta.get("_usCur") or {}).get, dt.date.fromisoformat(umeta["usPxDate"]), today)
     except Exception as e:
         payload["usSize"] = us_size_stopped(us, e)
+    # 2026-12-28 (#291 의 후속): 빚이 0 인 미국 회사의 차입금 비율 0% — 자본(qeq)이 붙은 이 자리에서만 (멈추면 크게 남기고 그 회사들은 예전처럼 비워요 ·
+    # usYNoDebt 에 zeroPct 가 없어요 · 이 단계는 정하는 일을 다 끝낸 뒤에 적어서, 멈추면 아무 행도 바뀌지 않아요)
+    try:
+        zres = us_debt_zero_fill(payload["stocks"], umeta.get("_usDebtZero"), prev)
+    except Exception as e:
+        zres = None
+        log(f"  !! 미국 차입금 비율 0% (us_debt_zero_fill) 이 오류로 멈췄어요 ({pub_raw(e)}) — 빚이 0 인 회사들의 차입금 비율은 예전처럼 비워 둬요")
+    if zres is not None:
+        try:   # #300 리뷰 N3: 줄을 만들다 멈춰도 실행은 이어가요 (적은 수는 남겨요)
+            log(us_debt_zero_fill_line(zres))
+        except Exception as e:
+            log(f"  !! 미국 차입금 비율 0% 줄을 만들지 못했어요 ({pub_raw(e)}) — 0% 로 적은 회사 {len(zres['shown']):,}곳")
+        if isinstance(payload.get(US_YNO_DEBT_REC), dict):
+            payload[US_YNO_DEBT_REC] = {**payload[US_YNO_DEBT_REC], "zeroPct": len(zres["shown"])}
     try:
         write_json(OUT, payload)
         log(f"✓ {OUT} 다시 저장 (미국 회사 크기 칸) — {os.path.getsize(OUT) / 1e6:.1f}MB")

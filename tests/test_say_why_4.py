@@ -209,7 +209,10 @@ def test_the_fit_sheet_wires_the_dash_and_the_few_line():
     assert fit.count("fitDashShown(") == 2
     # the card also counts the rows 요약's tiles already explain (Jack 2026-12-15, answer 9e: company.jsx pageSaidRows); the sheet does not
     assert '{F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id)), page) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}' in fit
-    assert '{F.dash && fitDashShown(s, co, cur.rows) && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}' in fit
+    # Jack's 12-23 answers, question 4 (tests/test_us_saywhy_45.py): the sheet's 재무 안정 row also counts as explained when the line
+    # 「차입금 비율 자료를 받지 못해 비워 두었어요.」 shows above (UsDebtFitNote), and only then
+    assert ('{F.dash && fitDashShown(s, co, cur.rows, usDebtFitText(s, cur.rows, load.data.stocks) ? new Set(["stable"]) : null)'
+            ' && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}') in fit
     assert ('{ind.few && hasGroup(s) && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}'
             in fit)
     # the few line sits where the switch would be (right after it), the dash line after the section's other lines, before 순위 범위

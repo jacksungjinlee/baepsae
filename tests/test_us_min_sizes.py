@@ -176,7 +176,7 @@ def test_step_fills_dollar_filers_and_names_every_blank(tmp_path):
     assert calls == ["AAA", "EEE", "FFF", "HHH"]                                             # 달러 재무제표 회사만 · 한 번씩 (요청 = 회사 수)
     assert r["n"] == 7 and r["usd"] == 4 and r["qrev"] == 1 and r["qeq"] == 3, r
     assert r["why"] == {"qrev": {"fcur": 2, "cur": 1, "retry": 1, "noRow": 1, "old": 1}, "qeq": {"fcur": 2, "cur": 1, "retry": 1}}, r["why"]
-    assert r["noData"] == {"qrev": 6, "qeq": 4}                                              # 크기가 빈 행 (최소 크기가 켜지면 수익성에서 빠져요)
+    assert r["noData"] == {"qrev": 6, "qeq": 4}                                              # 크기가 빈 행 (최소 크기가 켜지면 매출이 빈 행은 성장, 자본이 빈 행은 수익성에서 빠져요)
     assert r["pending"] == 1                                    # EEE: 오류 한 번 · 3번까지 pending · 통화 모름(CCC) · 다른 통화는 영영 모름 (pending 아님)
     assert r["blank"] == {"qrev": {"BBB": "fcur", "CCC": "cur", "FFF": "noRow", "HHH": "old", "III": "fcur"},
                           "qeq": {"BBB": "fcur", "CCC": "cur", "III": "fcur"}}, r["blank"]   # 아직 차례가 남은 EEE 는 빼고 (앱 콘솔이 이름과 이유로)
@@ -184,7 +184,7 @@ def test_step_fills_dollar_filers_and_names_every_blank(tmp_path):
     assert r["cached"] == 4 and r["perRun"] == F.US_SIZE_PER_RUN and r["unit"] == "USD" and "CommonStockEquity" in r["src"]
     head = [x for x in lines if "미국 회사 크기 (" in x]
     assert len(head) == 1 and head[0].startswith("  !! ") and "요청 4" in head[0] and "오류 1 (RuntimeError 1)" in head[0], head
-    assert any("미국 회사 크기가 빈 회사: 매출 6 · 자본 4 — 앱의 미국 최소 크기가 켜지면 수익성 목록에서 빠져요" in x for x in lines), lines
+    assert any("미국 회사 크기가 빈 회사: 매출 6 · 자본 4 — 앱의 미국 최소 크기가 켜지면 매출이 빈 회사는 성장 목록에서, 자본이 빈 회사는 수익성 목록에서 빠져요" in x for x in lines), lines
     assert any(x.startswith("  · 미국 qrev") and "BBB, III" in x for x in lines), lines           # 달러가 아닌 회사: 알려진 빈 칸 (이름)
     assert any(x.startswith("  !! 미국 qrev") and "EEE" in x for x in lines) and any(x.startswith("  !! 미국 qrev") and "HHH" in x and "200일" in x for x in lines)
     assert any(x.startswith("  !! 미국 qeq") and "CCC" in x for x in lines)                    # 통화를 모름

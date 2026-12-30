@@ -676,6 +676,17 @@ EXACT_TOL = 1e-6
 # 꼭 맞아요. fetch_data.py 와 같은 값을 따로 적어요. data 의 other (리뷰 2026-11-19) = 파이프라인이 이름을 붙이지 않은 배당 표 이유 — 줄이
 # 있으면 실패 (PROVE_SUB_LINE 에 없어요), 있기만 해도 그 줄이 경고 (새 이유 글에 이름을 붙일 때까지 이유를 말하지 않는 종목).
 PROVE_LINE = {"line": 1, "rights": 2, "data": 3, "missing": 4}
+# 2026-12-23 (Jack A2 · A5 · A6 · 줄 1a): 12개월보다 짧은 회계기간 (리츠 대부분) — 한 기간의 1주 배당 ÷ 오늘 종가는 1년 치 배당수익률이 아니에요.
+# 파이프라인 (fetch_data.kr_per_step · apply_div_basis) 이 모든 회사의 사업보고서 목록에서 규칙으로 고른 종목 (divCheck.per.T) 중 배당 종목의
+# 배당수익률을 비우고 dvLine 5 를 달아요. 관문은 그 줄을 기록 (divCheck.per.hid) 에 있는 종목에서만 받아요 ('배당 기준 증명 기록' 줄 · 안전 규칙
+# 변경: Jack 이 오늘 승인한 숨김만). 기록 자체는 경고 줄 하나 (A6: 발행을 막는 줄은 Jack 이 정해요). 값은 fetch_data.KR_PER_* 와 같아요 (테스트).
+PER_LINE = 5
+PER_LOOK = 15
+PER_GAP = 12
+PER_STALE = 7
+PER_SRC = ("dart", "prev", "prevT", "none", "off")
+PER_ROW = "짧은 회계기간 배당수익률 숨김 (divCheck.per · 줄 1a)"
+PER_SHOW = 12
 # 2026-11-23 (DART 배당 표 안의 어긋남 · 아래 DPS_CASH_FAR 설명): nodps — 총액은 있는데 올해 보통주 주당 배당 칸이 0 · '-' 라 '모름'으로 비운 회사
 # (div_raw_guard · 이 경우 하나만 새로 · 다른 경우와 줄은 그대로). 줄 4 의 말("회사 공시에 배당 계산에 필요한 자료가 빠져 있어서 …")이 그대로 맞아요:
 # 공시에 쓸 수 있는 주당 배당이 없어요. 있던 다섯 경우(nototal 총액 없음 · nostk · pref0 · nopfo · prefmix)는 저마다 빠진 조각을 이름으로 말해서, 총액이
@@ -2781,6 +2792,25 @@ def us_days_of(macro):
     return ds or None
 
 
+def us_idx_gap_days(data):
+    """data.json usSrc.idxGap.rows 의 날짜들 (파이프라인이 S&P 500 지수 이력의 빈 날에 직전 발행본의 값을 다시 넣은 날 · fetch_data.us_index_gap ·
+    2026-12-24) → set. 기록이 없거나 모양이 다르면 빈 set. (순수 함수)"""
+    src = data.get("usSrc") if isinstance(data, dict) else None
+    gap = src.get("idxGap") if isinstance(src, dict) else None
+    rows = gap.get("rows") if isinstance(gap, dict) else None
+    return {str(r[0]) for r in rows if isinstance(r, (list, tuple)) and r and is_day(r[0])} if isinstance(rows, list) else set()
+
+
+def us_age_days(data, macro):
+    """마지막 확인 종가의 나이를 세는 미국 거래일 (2026-12-24 · #292 리뷰 2차): macro.json idxHist.SP500 날짜에서 다시 넣은 날
+    (usSrc.idxGap.rows) 을 뺀 것 — 야후 그대로의 달력이라 main 과 같은 나이예요. 다시 넣은 날을 거래일로 세면 마지막 확인 종가가 한 발행 먼저
+    빠지고, 그러면 '미국 종목 수' · '미국 종목 수 변화' · '미국 필수 종목 d1' 이 한 발행 먼저 멈출 수 있어요 (발행을 멈추는 검사를 더 엄하게 —
+    Jack 의 결정 · claude/us-d1-gap-ages). 파이프라인 (fetch_data.us_age_days_of) 이 같은 규칙으로 세요. 없으면 None. (순수 함수)"""
+    ds = us_days_of(macro)
+    gap = us_idx_gap_days(data) if ds else set()
+    return [d for d in ds if d not in gap] if gap else ds
+
+
 def us_own_close_bad(data, pdata=None, days=None, max_days=US_OWN_CLOSE_MAX_DAYS):
     """마지막 확인 종가로 실린 미국 종목(pxc · usSrc.own.codes)과 같은 날 다시 쓴 종가(usSrc.own.same) 중 맞지 않는 것 → [(티커, 까닭)]
     (까닭은 US_OWN_WHY 의 키 · 한 종목에 여럿일 수 있어요). 파이프라인이 파일을 쓰기 전에 같은 함수로 거르고 (그 행은 빼고 크게 남겨요), 관문이
@@ -2926,7 +2956,7 @@ def check_us_own_close(rep, data, macro, pdata):
         else:
             rep.skip(name, "기록 없음 (data.json usSrc 가 없는 발행본 · 이 칸 전)")
         return
-    bad = us_own_close_bad(data, pdata, us_days_of(macro))
+    bad = us_own_close_bad(data, pdata, us_age_days(data, macro))
     hard = [(t, w) for t, w in bad if w in US_OWN_FAIL_WHY]
     soft = [(t, w) for t, w in bad if w not in US_OWN_FAIL_WHY]
 
@@ -3072,6 +3102,97 @@ def check_us_idx_src(rep, data, macro):
     rep.add(US_IDX_SRC_ROW, True, " · ".join(parts), rule, warn=True)
 
 
+US_D1_PREV_ROW = "미국 그 전 거래일 종가 (usSrc.d1Prev · idxGap · 경고만)"
+US_D1_PREV_KINDS = ("chk", "none")
+
+
+def us_prev_session_unknown(usd):
+    """관문 '미국 그 전 거래일 종가' 줄 (리뷰 N2): 휴장일 표(load_holidays)로 미국 기준일 usd 앞의 미국 거래일을 정할 수 없으면 그 까닭 (fetch_data
+    us_last_session 과 같은 규칙: 표가 덮는 날 안에서 주말 · 미국 휴장일을 건너요), 정할 수 있으면 None."""
+    try:
+        d = dt.date.fromisoformat(str(usd))
+    except Exception:
+        return f"미국 기준일 {usd} 를 읽을 수 없음"
+    try:
+        hol, end = load_holidays()
+    except Exception as e:
+        return f"휴장일 표를 읽지 못함 ({type(e).__name__})"
+    start, us = hol.get("start"), hol.get("US") or set()
+    x = d - dt.timedelta(days=1)
+    while isinstance(start, dt.date) and isinstance(end, dt.date) and start <= x <= end:
+        if x.weekday() < 5 and x not in us:
+            return None
+        x -= dt.timedelta(days=1)
+    return f"휴장일 표가 {usd} 앞을 덮지 않음"
+
+
+def check_us_d1_prev(rep, data, macro):
+    """2026-12-24 (12-24 아침 야후가 12-22 종가를 모든 미국 종목과 ^GSPC 에서 비움): 파이프라인(fetch_data.us_d1_pick)이 미국 d1 을 그 전 미국
+    거래일(P) 종가 대비로 내요 — 야후가 P 종가를 비운 종목은 직전 발행본의 P 종가로 (맞춰 본 뒤), 확인하지 못한 종목은 예전 방식 그대로 (야후의 그
+    전 봉 대비 · 여러 날 변화 · 이름은 usSrc.d1Prev.old). 그런 날 data.json usSrc.d1Prev 에 적어요. S&P 500 지수 이력의 빈 날에 직전 발행본의 값을 다시
+    넣은 날은 usSrc.idxGap (fetch_data.us_index_gap). 이 줄은 **경고만** 해요 — 실패하지 않아요 (발행 · 사이트 점검 모두): 둘 다 없으면 통과 (보통
+    날). 있으면 P · 수 · 예전 방식 그대로인 종목 · 다시 넣은 날을 적고 경고해요. 기록의 날이 usPxDate 가 아니거나, 다시 넣은 줄이 macro.json
+    idxHist.SP500 에 그 값으로 없거나, 모양이 틀린 것도 같은 줄에 적어요 (경고)."""
+    rule = ("야후가 그 전 미국 거래일 종가를 비운 날 경고 (직전 발행본의 종가로 d1 을 계산 · 확인하지 못한 종목은 예전 방식(여러 날 변화) 그대로 · S&P 500 "
+            "지수 이력의 빈 날은 직전 발행본의 값 · 실패 없음)")
+    src = data.get("usSrc") if isinstance(data, dict) else None
+    rec = src.get("d1Prev") if isinstance(src, dict) else None
+    gap = src.get("idxGap") if isinstance(src, dict) else None
+    if not isinstance(src, dict) or ("d1Prev" not in src and "idxGap" not in src):
+        why = us_prev_session_unknown(data.get("usPxDate") if isinstance(data, dict) else None)
+        if why:      # 리뷰 N2 (#292): 표로 그 전 거래일을 정하지 못한 날 — 파이프라인은 예전처럼 야후의 그 전 봉 대비라 '있어요' 라고 할 수 없어요
+            rep.add(US_D1_PREV_ROW, True, f"확인하지 못함 — {why} · 이 실행의 미국 d1 은 예전처럼 야후의 그 전 봉 대비예요 (야후가 그 전 거래일 "
+                    "종가를 비웠다면 여러 날 변화 · 실행 로그의 '미국 d1:' 줄)", rule, warn=True)
+        else:
+            rep.add(US_D1_PREV_ROW, True, "없음 (야후에 그 전 거래일 종가가 있어요)", rule)
+        return
+    parts, names = [], []
+    if isinstance(rec, dict) and isinstance(rec.get("err"), str):
+        # 리뷰 2차 N2 · N5 (#292): 파이프라인이 그 전 거래일 재료 · 맞춰 보기 · 기록을 만들다 멈춘 날 (fetch_data.us_d1_prev_done_safe) — 확인했다고 하지 않아요
+        parts.append(f"확인하지 못함 — 파이프라인이 그 전 거래일 단계에서 멈춤 ({rec['err'][:120]}) · 이 실행의 미국 d1 중 확인하지 못한 것은 예전처럼 "
+                     "야후의 그 전 봉 대비예요 (실행 로그의 '미국 d1:' 줄 · 같은 기준일 다시 돈 실행은 이 기록을 쓰지 않아요)")
+    elif "d1Prev" in src:
+        cnt = [rec.get(k) for k in ("n", "a", "b", "c")] if isinstance(rec, dict) else []
+        old = rec.get("old") if isinstance(rec, dict) else None
+        ok = (isinstance(rec, dict) and is_day(rec.get("P")) and is_day(rec.get("d")) and rec["P"] < rec["d"]
+              and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in cnt) and cnt[0] == cnt[1] + cnt[2] + cnt[3]
+              and isinstance(old, list) and len(old) == cnt[2] + cnt[3]
+              and all(isinstance(x, list) and len(x) == 3 and isinstance(x[0], str) and x[1] in US_D1_PREV_KINDS for x in old))
+        if not ok:
+            parts.append(f"usSrc.d1Prev 모양이 잘못됨 ({str(rec)[:80]})")
+        else:
+            names = [f"{t} ({k} · {w})" for t, k, w in old]
+            parts.append(f"그 전 거래일 {rec['P']} 야후 종가 빈 칸 {rec['n']:,} → "
+                         + ("같은 기준일 직전 발행본의 d1 그대로 " if rec.get("same") is True else "직전 발행본 종가로 계산 ")
+                         + f"{rec['a']:,} · 그 전 거래일 종가를 확인하지 못해 예전 방식(여러 날 변화) 그대로: {len(old):,}"
+                         + (f" — {', '.join(names[:US_D1_SHOW])}" + (f" 외 {len(names) - US_D1_SHOW:,}" if len(names) > US_D1_SHOW else "")
+                            if names else "")
+                         + f" (맞춰 보기 다름 {rec['b']:,} · 쓸 값이 없음 {rec['c']:,}) · 직전 발행본 {rec.get('from')} (미국 기준일 {rec.get('pd')})")
+            if rec["d"] != data.get("usPxDate"):
+                parts.append(f"그런데 기록의 미국 기준일 {rec['d']} 이 usPxDate ({data.get('usPxDate')}) 가 아님")
+    if "idxGap" in src:
+        grows = gap.get("rows") if isinstance(gap, dict) else None
+        left = gap.get("left") if isinstance(gap, dict) else None
+        ok = (isinstance(grows, list) and isinstance(left, list)
+              and all(isinstance(r, list) and len(r) == 2 and is_day(r[0]) and (num(r[1]) or 0) > 0 for r in grows)
+              and all(isinstance(r, list) and len(r) == 2 and is_day(r[0]) for r in left))
+        if not ok:
+            parts.append(f"usSrc.idxGap 모양이 잘못됨 ({str(gap)[:80]})")
+        else:
+            parts.append(f"S&P 500 지수 이력의 빈 날에 직전 발행본 값을 다시 넣음 {len(grows)}"
+                         + (f" ({', '.join(f'{d} {num(v):,.2f}' for d, v in grows[:5])})" if grows else "")
+                         + (f" · 넣지 못한 빈 날 {len(left)} ({', '.join(str(d) for d, _w in left[:5])})" if left else "")
+                         + f" · 직전 발행본 {gap.get('from')}")
+            hrows = (((macro or {}).get("idxHist") or {}).get("SP500") or {}).get("rows") if isinstance(macro, dict) else None
+            have = {r[0]: num(r[1]) for r in (hrows if isinstance(hrows, list) else []) if isinstance(r, list) and len(r) == 2}
+            miss = [d for d, v in grows if have.get(d) is None or abs(have[d] - num(v)) > 0.005]
+            if miss:
+                parts.append(f"그런데 macro.json idxHist.SP500 에 그 줄이 그 값으로 없음: {', '.join(miss[:5])}")
+    rep.add(US_D1_PREV_ROW, True, " · ".join(parts), rule, warn=True)
+    if names:
+        rep.detail("그 전 미국 거래일 종가를 확인하지 못해 예전 방식(여러 날 변화) 그대로인 미국 종목 (usSrc.d1Prev.old)", names)
+
+
 # ── v19.5b 후속 (Jack, 2026-11-13: "v19.5b's US minimum sizes (25억원 of quarterly revenue, 100억원 of equity, at the day's rate)
 # need a small data PR first") — 미국 회사의 최근 분기 매출 qrev · 자본 qeq (달러 · fetch_data.us_size_step). 경고만: 실패하지 않아요 ──
 US_SIZE_ROW = "미국 회사 크기 (qrev · qeq · 경고만)"
@@ -3160,7 +3281,12 @@ def _check_us_size(rep, data, pdata=None):
             if isinstance(pend, bool) or not isinstance(pend, int) or pend < 0:
                 warns.append(f"usSize.pending 이 개수가 아님 ({str(pend)[:20]}) — 앱은 미국 최소 크기를 켜지 않아요")
             else:
-                parts.insert(1, f"아직 받지 않음 {pend:,}" + (" (앱의 미국 최소 크기 꺼짐 · 다 받으면 켜져요)" if pend else " (앱의 미국 최소 크기 켜짐)"))
+                # #236 리뷰 1차 S1 (글만 바꿈 · 경고 · 통과는 그대로): 앱은 pending 0 이어도 달러 재무제표 회사의 채움이 US_SIZE_FILL_WARN 아래인 칸의
+                # 최소 크기를 켜지 않아요 (src/v2/ranks.js usMinFill · US_MIN_FILL_PCT: wait 를 빼지 않은 같은 회사 수로 세요 · 달러 회사가 없어도 꺼짐)
+                low = [ko for k, ko in (("qrev", "매출"), ("qeq", "자본")) if not usd or fill[k] * 100 < US_SIZE_FILL_WARN * len(usd)]
+                state = (" (앱의 미국 최소 크기 꺼짐 · 다 받으면 켜져요)" if pend else " (앱의 미국 최소 크기 켜짐)" if not low
+                         else f" (채움이 {US_SIZE_FILL_WARN:g}% 아래인 {' · '.join(low)} 칸은 앱의 미국 최소 크기 꺼짐)")
+                parts.insert(1, f"아직 받지 않음 {pend:,}" + state)
                 prec = pdata.get("usSize") if isinstance(pdata, dict) else None
                 ppend = prec.get("pending") if isinstance(prec, dict) else None
                 if pend > 0 and isinstance(ppend, int) and not isinstance(ppend, bool) and ppend == 0:
@@ -3179,7 +3305,7 @@ def _check_us_size(rep, data, pdata=None):
         for k, ko in (("qrev", "매출"), ("qeq", "자본")):
             w = why.get(k) if isinstance(why.get(k), dict) else {}
             if w:
-                parts.append(f"{ko} 빈 칸 (앱은 크기를 몰라 목록에 둬요) " + " · ".join(f"{r} {n}" for r, n in sorted(w.items(), key=lambda x: -(num(x[1]) or 0))))
+                parts.append(f"{ko} 빈 칸 (앱의 미국 최소 크기가 켜지면 목록에서 빠져요) " + " · ".join(f"{r} {n}" for r, n in sorted(w.items(), key=lambda x: -(num(x[1]) or 0))))
         if num(rec.get("asked")) is not None:
             parts.append(f"오늘 요청 {rec.get('req')} / 받을 곳 {rec.get('asked')} (상한 {rec.get('perRun')} · 받음 {rec.get('ok')} · 빈 답 {rec.get('empty')} · "
                          f"오류 {rec.get('err')} · 시간 상한 {rec.get('time')} · 보관본 값 {rec.get('kept')}) · 보관본 {rec.get('cached')} / {rec.get('usd')}")
@@ -3598,7 +3724,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     own_ok = kr_own_codes(data, pdata, kr_days_of(macro))
     # 2026-11-20 (Jack): 마지막 확인 종가(pxc · pxd)로 맞게 실린 미국 종목 (기록 · 나이 · 지난 발행본의 가격과 날짜까지 맞는 것만) — 오늘(usPxDate)
     # 가격을 보는 줄(미국 d1 채움의 빠진 수 · 미국 필수 종목 d1 · 미국 가격이 바뀌었는지)에서 빠져요
-    us_own = us_own_codes(data, pdata, us_days_of(macro))
+    us_own = us_own_codes(data, pdata, us_age_days(data, macro))
     use_alt, alt_how = (False, None) if alt is None else px_alt_confirms(data, alt, px, final, mode, today=today, now=now, special=special, own=own_ok)
     # 2026-11-20 (Jack: "a timeout skips the Daum spot-check with a loud warning; the deploy continues on the other checks"): 배포의 관문(live ·
     # 한도를 받았을 때만)의 확인이 시간 한도에 걸려 받은 종목 수가 모자라면, 시간 한도(와 네트워크 오류)로 설명되는 몫만 건너뛰고 경고해요 —
@@ -3858,6 +3984,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_v191b(rep, data, kr, us, by, comps, pdata, today)
     check_v191h(rep, data, kr, by, comps, pdata, today)
     check_v191i(rep, data, kr, by, comps, pdata, today, mode)   # Jack 2026-11-14 (item 5): 되살린 배당수익률 = 배당 총액 ÷ 시가총액
+    check_div_per(rep, data, kr)          # 2026-12-23 (Jack A2 · A6): 짧은 회계기간 배당수익률 숨김 (divCheck.per · 경고만 · 실패 없음)
     check_div_raw(rep, data, kr, comps)   # 2026-11-23: DART 배당 표 0원인데 총액이 있는 해 · 그럴듯하지 않은 주당 배당 · 배당수익률 (경고만 · 실패 없음)
     check_div_unknown_new(rep, data, pdata, ((prev or {}).get("corp") or {}).get("companies") if rel else None)   # Jack 2026-11-27 (#179): 한 실행에 새로
     #                                     모름이 된 배당이 DIV_UNKNOWN_NEW_FAIL 이상이면 실패 (그 아래는 경고 · 직전 발행본에 기록이 없으면 그 행으로 셈)
@@ -3869,6 +3996,10 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
         check_us_idx_src(rep, data, macro)
     except Exception as e:
         rep.add(US_IDX_SRC_ROW, True, f"확인하다 오류 ({type(e).__name__}: {str(e)[:120]}) — data.json usSrc.idx 를 보세요", "경고만", warn=True)
+    try:                                   # 2026-12-24: 야후가 그 전 미국 거래일 종가를 비운 날 (usSrc.d1Prev · idxGap) 경고만 · 실패 없음 · 멈춰도 경고
+        check_us_d1_prev(rep, data, macro)
+    except Exception as e:
+        rep.add(US_D1_PREV_ROW, True, f"확인하다 오류 ({type(e).__name__}: {str(e)[:120]}) — data.json usSrc.d1Prev · idxGap 을 보세요", "경고만", warn=True)
     check_us_size(rep, data, pdata)       # v19.5b 후속: 미국 회사 크기 qrev · qeq (종목 순위의 미국 최소 크기 · 경고만 · 실패 없음)
     check_us_split_pbr(rep, data)         # 2026-11-23 (감사 · #176): 최근 분할한 미국 회사의 PBR ↔ PER × ROE · usSrc.split (경고만 · 실패 없음 · 멈춰도 경고)
     check_factor_pool(rep, data)          # 2026-11-24 (#189): 팩터 점수를 다시 매겨 맞춰 봐요 — 회사끼리 순위 · 펀드는 회사 분포에 견줌 (경고만 · 실패 없음 · 멈춰도 경고)
@@ -9813,6 +9944,134 @@ def exact_bonus_set(data, kr, comps, today=None):
     return out
 
 
+def per_caught(ends, px):
+    """짧은 회계기간 규칙 (fetch_data.kr_per_caught 와 같은 규칙 · 관문이 따로 적어요): ends {'YYYY.MM': [코드]} · 종가일 px (date) →
+    {코드: [끝]} — 종가일이 든 달 앞 PER_LOOK 달 안에 끝난 서로 다른 회계기간 중 이웃한 두 끝이 PER_GAP 달보다 가까운 종목. (순수 함수)"""
+    now = px.year * 12 + px.month
+    by_t = collections.defaultdict(set)
+    for e, codes in (ends or {}).items():
+        if isinstance(e, str) and re.fullmatch(r"\d{4}\.(0[1-9]|1[0-2])", e) and isinstance(codes, list):
+            m = int(e[:4]) * 12 + int(e[5:7])
+            if 0 <= now - m <= PER_LOOK:
+                for t in codes:
+                    if isinstance(t, str):
+                        by_t[t].add(m)
+    return {t: sorted(ms) for t, ms in by_t.items() if any(b - a < PER_GAP for a, b in zip(sorted(ms), sorted(ms)[1:]))}
+
+
+def per_rec(dc):
+    """divCheck.per 기록 → (기록, 문제 [글]). 기록이 없으면 (None, []). 모양: v1 · src (PER_SRC) · T · hid · dy 는 겹치지 않는 코드 목록 · hid ⊆ T ·
+    kept {코드: line · proof · blank} ⊆ T · hid 와 겹치지 않음 · ends {'YYYY.MM': [코드]} · to · since 는 날짜 또는 없음. (순수 함수)"""
+    r = dc.get("per") if isinstance(dc, dict) else None
+    if r is None:
+        return None, []
+    if not isinstance(r, dict):
+        return None, ["기록 모양"]
+    probs = []
+    if r.get("v") != 1 or isinstance(r.get("v"), bool):
+        probs.append(f"v{r.get('v')}")
+    if r.get("src") not in PER_SRC:
+        probs.append(f"src {r.get('src')!r}")
+    lists = {}
+    for k in ("T", "hid", "dy"):
+        v = r.get(k)
+        if not isinstance(v, list) or not all(isinstance(t, str) for t in v) or len(set(v)) != len(v):
+            probs.append(f"{k} 모양")
+            lists[k] = set()
+        else:
+            lists[k] = set(v)
+    kept = r.get("kept")
+    if not isinstance(kept, dict) or any(v not in ("line", "proof", "blank") for v in kept.values()):
+        probs.append("kept 모양")
+        kept = {}
+    if not lists["hid"] <= lists["T"] or not set(kept) <= lists["T"] or lists["hid"] & set(kept):
+        probs.append("hid · kept 가 걸린 종목 (T) 밖이거나 서로 겹쳐요")
+    ends = r.get("ends")
+    if not isinstance(ends, dict) or any(not (isinstance(e, str) and re.fullmatch(r"\d{4}\.(0[1-9]|1[0-2])", e)) or not isinstance(v, list)
+                                         for e, v in ends.items()):
+        probs.append("ends 모양")
+    for k in ("to", "since"):
+        if r.get(k) is not None and not is_day(r.get(k)):
+            probs.append(f"{k} {r.get(k)!r}")
+    return r, probs
+
+
+def per_hid_set(dc):
+    """'배당 기준 증명 기록' 줄이 dvLine 5 를 받는 종목: 모양이 맞는 divCheck.per 기록의 hid (걸린 종목 T 안). 기록이 없거나 모양이 틀리면 빈 set
+    (예전처럼 dvLine 5 에 실패). (순수 함수)"""
+    r, probs = per_rec(dc)
+    if r is None or probs:
+        return set()
+    return set(r["hid"]) & set(r["T"])
+
+
+def check_div_per(rep, data, kr):
+    """2026-12-23 (새 줄 · 경고만 · Jack A6): 짧은 회계기간 배당수익률 숨김 (divCheck.per). 검사 코드가 멈춰도 경고예요."""
+    try:
+        _check_div_per(rep, data if isinstance(data, dict) else {}, kr or [])
+    except Exception as e:
+        if not any(r[0] == PER_ROW for r in rep.rows):
+            rep.add(PER_ROW, True, f"검사가 오류로 멈췄어요: {type(e).__name__}: {str(e)[:120]}", "오류 없이 끝나야 함 (경고만 · 발행을 막지 않아요)",
+                    warn=True)
+
+
+def _check_div_per(rep, data, kr):
+    want = ("걸린 종목 (사업보고서 회계기간 끝 두 개가 12달보다 가까움 · 종가일 앞 15달 안) = 기록의 규칙으로 다시 센 종목 · 그중 올해 배당한 종목은 "
+            "배당수익률 (dyt) · DART 배당수익률 (dy) 이 없고 dvPer 1 · dvLine 5 = hid · 이 실행에 목록을 읽음 · 읽은 끝이 "
+            f"{PER_STALE}일 안 — 어긋나면 경고 (발행을 막지 않아요)")
+    dc = data.get("divCheck")
+    if not isinstance(dc, dict):
+        return
+    r, probs = per_rec(dc)
+    if r is None and not probs:
+        rep.add(PER_ROW, True, "기록 없음 — 한 해에 여러 번 주는 배당을 한 번만 센 배당수익률을 숨기지 못했을 수 있어요", want, warn=True)
+        return
+    if r is None or probs:
+        rep.add(PER_ROW, True, "기록 모양이 틀려요: " + " · ".join(probs[:4]) + " (dvLine 5 는 '배당 기준 증명 기록' 줄이 받지 않아요)", want, warn=True)
+        return
+    px = day(data.get("pxDate")) if is_day(data.get("pxDate")) else None
+    by = {s.get("t"): s for s in kr}
+    nm = lambda ts: ", ".join(f"{t} {(by.get(t) or {}).get('nk') or ''}".strip() for t in sorted(ts)[:PER_SHOW]) \
+        + (f" 외 {len(ts) - PER_SHOW}" if len(ts) > PER_SHOW else "")      # noqa: E731
+    T, hid, dyb, kept = set(r["T"]), set(r["hid"]), set(r["dy"]), r["kept"]
+    notes = []
+    if r["src"] != "dart":
+        notes.append({"prev": "이 실행은 목록을 읽지 않아 지난 발행본의 상태 그대로", "prevT": "상태가 덜 읽혀 지난 발행본의 결과 그대로",
+                      "none": "쓸 상태가 없어 아무 종목도 숨기지 않았어요", "off": "스위치가 꺼져 있어요"}[r["src"]])
+    if r.get("note"):
+        notes.append(f"멈춤 {str(r['note'])[:80]}")
+    to = day(r["to"]) if r.get("to") else None
+    if px and (to is None or (px - to).days > PER_STALE):
+        notes.append(f"읽은 끝 {r.get('to') or '없음'} 이 {PER_STALE}일보다 오래예요")
+    if px and r.get("ready"):
+        again = {t for t in per_caught(r.get("ends") or {}, px) if t in by}
+        if again != T:
+            notes.append(f"규칙으로 다시 센 종목과 달라요 (더 {nm(again - T) or '없음'} · 덜 {nm(T - again) or '없음'})")
+    elif not r.get("ready"):
+        notes.append("상태가 아직 규칙에 쓸 만큼 읽히지 않았어요")
+    pay = {t for t in T if t in by and not is_pref(t)
+           and (((_nums3(by[t].get("dps3")) or [None])[0] or 0) > 0 or (num(by[t].get("dps")) or 0) > 0)}
+    five = {s.get("t") for s in kr if s.get("dvLine") == PER_LINE and not isinstance(s.get("dvLine"), bool)}
+    if five != hid:
+        notes.append(f"dvLine 5 와 기록 (hid) 이 달라요: {nm(five ^ hid)}")
+    shown = {t for t in pay if num(by[t].get("dyt")) is not None}
+    if shown:
+        notes.append(f"걸린 배당 종목인데 배당수익률 (dyt) 이 보여요: {nm(shown)}")
+    dyl = {t for t in pay if by[t].get("dy") is not None}
+    if dyl:
+        notes.append(f"걸린 배당 종목인데 DART 배당수익률 (dy) 이 남았어요: {nm(dyl)}")
+    pm = {s.get("t") for s in kr if s.get("dvPer") is not None}
+    if pm != pay or any(by[t].get("dvPer") != 1 for t in pm):
+        notes.append(f"dvPer 표시가 걸린 배당 종목과 달라요: {nm(pm ^ pay) or '값'}")
+    odd_k = {t for t, v in kept.items() if v != "line"}
+    if odd_k:
+        notes.append(f"다른 줄 없이 그대로 둔 걸린 배당 종목: {nm(odd_k)}")
+    rep.add(PER_ROW, True,
+            f"걸린 {len(T):,} (배당 {len(pay):,}) · 숨김 dvLine 5 {len(hid):,} · 다른 줄 그대로 {len(kept):,} · dy 비움 {len(dyb):,} · 읽은 끝 "
+            f"{r.get('to') or '없음'} · {r['src']}" + (f" · 걸린 종목: {nm(T)}" if T else "") + (" · " + " · ".join(notes) if notes else ""),
+            want, warn=bool(notes))
+
+
 def check_v191i(rep, data, kr, by, comps, pdata, today=None, mode="publish"):
     """v19.1i 새 줄 (Jack 2026-11-14 item 5): 배당 기준 증명 (dvProof · divCheck.proof).
     mode: Jack 의 상시 규칙 (2026-11-19) 의 '비운 줄이 N 을 넘음' 실패는 발행 때만 (사이트 점검 live 는 경고 · check_v191j_lines)."""
@@ -9869,8 +10128,12 @@ def check_v191i(rep, data, kr, by, comps, pdata, today=None, mode="publish"):
     # v19.1j: dvLine 2 · 3 · 4 (답 11 · 13 · Jack 2026-11-19 의 줄)은 divCheck.proofSub 가 있을 때만 — 그 맞춤은 아래 '숨긴 배당수익률의 줄' 줄이 봐요. 1 의 규칙은 그대로.
     sub_ok = isinstance(dc.get("proofSub"), dict)
     vals = (1, 2, 3, 4) if sub_ok else (1,)
+    # 2026-12-23 (안전 규칙 변경 · Jack A2 · 줄 1a): dvLine 5 는 짧은 회계기간 기록 (divCheck.per) 이 숨겼다고 적은 종목 (hid · 걸린 종목 T 안) 에서만.
+    # 그 밖의 dvLine 5 · 기록의 모양이 틀린 날의 dvLine 5 는 예전처럼 실패해요 (아래 조건들 — 우선주 · 배당수익률 · dvProof — 도 그대로)
+    per5 = per_hid_set(dc)
     marked = {s2["t"] for s2 in kr if s2.get("dvLine") == 1 and not isinstance(s2.get("dvLine"), bool)}
-    odd = [s2["t"] for s2 in kr if "dvLine" in s2 and (s2["dvLine"] not in vals or isinstance(s2["dvLine"], bool) or is_pref(s2["t"])
+    odd = [s2["t"] for s2 in kr if "dvLine" in s2 and ((s2["dvLine"] not in vals and not (s2["dvLine"] == PER_LINE and s2["t"] in per5))
+                                                         or isinstance(s2["dvLine"], bool) or is_pref(s2["t"])
                                                          or num(s2.get("dyt")) is not None or "dvProof" in s2
                                                          or (s2["dvLine"] == 1 and (s2.get("dvWhy") or {}).get("st") != "nc-unexplained"))]
     lst = pf.get("lineT") if isinstance(pf.get("lineT"), list) else []

@@ -10,7 +10,7 @@ import { ownCloses } from "./stocklist.js";
 import { deckState, deckDisplayName, cautionTexts } from "./deckcalc.js";
 import { objectParticle } from "./track.js";
 import { epsFixFor, nioNaFor } from "./fix.js";
-import { EpsFixNote, UnitChkNote, FcurTotNote } from "./fixnote.jsx";
+import { EpsFixNote, UnitChkNote, FcurTotNote, usDebtNoText } from "./fixnote.jsx";
 import { fcurTotOf } from "./fcur.js";
 import { priceMd } from "./cofmt.js";
 import { divHiddenLine, divSmallView } from "./company.js";
@@ -168,6 +168,9 @@ export function Receipts({ s, co, c, st, load }) {
   // Korean growth is labelled by how it was actually calculated (engine.growthBasis); no label = the row is hidden.
   const gb = s.cls === "kr" ? growthBasis(s, co) : null;
   const growth = num(s.g3), growthLabel = s.cls === "us" ? R.growthUs : gb === "y2" ? R.growthKr : gb === "y1" ? R.growthKr1y : null;
+  // Jack's 12-23 answers, question 4: a US 차입금 비율 row left out because Yahoo sent no value for it (company.js usDebtNoOf: never a
+  // financial company, never equity below 0, never a figure 뱁새 dropped itself) says why in the row's place, with the 실적 tab's line
+  const debtNo = debt == null && s.cls === "us" && R.debtUs ? usDebtNoText(s) : null;
   return (
     <div data-ui-v2="receipts">
       {c.total != null && CARDS.filter((x) => !x.pending && (st.points[x.id] || 0) > 0).map((x) => (
@@ -179,6 +182,7 @@ export function Receipts({ s, co, c, st, load }) {
       {roe != null && (s.cls === "us" || fy != null) && <Row k="ROE" v={`${p1(roe)}%`} />}
       {debt != null && s.cls === "kr" && fy != null && <Row k={R.debt} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}
       {debt != null && s.cls === "us" && R.debtUs && <Row id="debt-us" k={R.debtUs} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}
+      {debtNo && <div data-ui-v2="receipt-debt-us-yno" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{debtNo}</div>}
       {growth != null && growthLabel && <Row id="growth" basis={gb || undefined} k={growthLabel} v={`${p1(growth)}%`} />}
       {fy != null && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3, { marginTop: SPACE(1) })}>{fill(C.app.reportYear, { year: fy })}</div>}
       {/* 2026-11-08 (Jack): Korean ROE is total net income ÷ equity, the same net income as PER/EPS (fixnote.jsx) */}

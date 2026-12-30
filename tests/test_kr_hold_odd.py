@@ -188,14 +188,14 @@ def test_the_seed_numbers_check_is_the_rule_on_one_line():
 
 def test_the_seed_file_loads_whole_with_the_counts_its_header_names():
     kinds = collections.Counter(c["kind"] for c in SEED)
-    assert len(SEED) == 148 and len({c["t"] for c in SEED}) == 127                                 # 2026-12-14: + 090150 아이윈 (bonus) · 2026-12-15: − 156100 2020-05-06 unclear (Jack)
-    assert kinds == {"spin": 66, "restructure": 37, "reduce": 17, "merge": 8, "split": 7, "bonus": 10, "unclear": 3}
+    assert len(SEED) == 170 and len({c["t"] for c in SEED}) == 137                                 # 2026-12-14: + 090150 아이윈 (bonus) · 2026-12-15: − 156100 2020-05-06 unclear (Jack) · 2026-12-23: + 018620 우진비앤지 (bonus 3 · merge 1) · + 9종목 18줄 (#290)
+    assert kinds == {"spin": 66, "restructure": 37, "reduce": 24, "merge": 15, "split": 10, "bonus": 15, "unclear": 3}
     head = [ln for ln in seed_rows() if ln.startswith("# 줄 ")]
     assert head == [f"# 줄 {len(SEED)} · 종목 {len({c['t'] for c in SEED})} — " + " · ".join(f"{k} {kinds[k]}" for k in F.KR_HOLD_ODD_KINDS) + "."]
     # 빼는 날: 두 날 중 늦은 날 · bonus (무상증자 · 주식배당) 는 권리락 · 배당락의 날 (기준가의 날 — 그 전에 산 주식만 새 주식을 받아요)
     assert all(c["day"] == (c["dp"] if c["kind"] == "bonus" and c["dp"] else max(c["d"], c["dp"] or c["d"])) for c in SEED)
-    assert sum(1 for c in SEED if c["dp"]) == 15                                                    # 2026-12-15: − 156100 2020-05-06 (dp 2020-05-04)
-    assert sorted(c["t"] for c in SEED if c["day"] != max(c["d"], c["dp"] or c["d"])) == ["000670", "090150", "109610", "415380"]
+    assert sum(1 for c in SEED if c["dp"]) == 20                                                    # 2026-12-15: − 156100 2020-05-06 (dp 2020-05-04) · 2026-12-23: + 018620 bonus 셋 · + 009620 · 196700 (#290)
+    assert sorted(c["t"] for c in SEED if c["day"] != max(c["d"], c["dp"] or c["d"])) == ["000670", "009620", "018620", "018620", "018620", "090150", "109610", "196700", "415380"]
     assert all(F.kr_hold_odd_ok(c["close"], c["base"], c["sa"], c["sb"], c["kind"]) for c in SEED)
     flat = sorted(c["t"] for c in SEED if not F.kr_hold_odd_ok(c["close"], c["base"], c["sa"], c["sb"]))
     assert flat == ["005300", "008060", "035810", "036630"]                                         # 기준가가 그대로인 넷 (리뷰 2026-12-09)
@@ -230,6 +230,144 @@ def test_the_seed_does_not_repeat_another_list():
     # 견주는 날 (kr_hold_odd_keys) 밖의 겹침은 영풍 하나 — 주식배당 새 주식이 ×10 분할 (분할 시드) 과 같은 날 상장 (그 줄은 배당 몫을 몰라요)
     more = [(c["t"], c["d"], T.match(known, c["t"], [c["d"], c["dp"]])) for c in SEED if T.match(known, c["t"], [c["d"], c["dp"]])]
     assert more == [("000670", "2025-04-25", ["splitSeed"])]
+
+
+# 2026-12-23 (#286 의 표): 주식배당 시드 (kr_sdiv_seed) 와 어느 목록에도 없는 주식배당 11건 중 이 시드가 받을 수 있는 것은 우진비앤지 하나예요.
+WOOJIN = "018620,2017-04-21,2016-12-28,7150,6810,10725897,11262169,bonus,20161212900115"
+# 나머지 열 (#286 의 표 · 다음 일별 시세 2026-12-08 까지 받은 것): (코드, 새 주식 상장 날, 배당락, 배당락 앞 거래일 종가, 그날 KRX 기준가, 상장주식수 전, 후)
+NO_BASE_MOVE = [("145270", "2017-04-12", "2016-12-28", 2340, 2340, 41333150, 42145804), ("145270", "2018-04-04", "2017-12-27", 1045, 1045, 43345804, 44212673),
+                ("145270", "2019-04-12", "2018-12-27", 1150, 1150, 44212673, 45096847), ("145270", "2020-04-10", "2019-12-27", 970, 970, 45096847, 46224127),
+                ("145270", "2022-04-15", "2021-12-29", 1510, 1510, 46224127, 48060774), ("900110", "2017-06-01", "2016-12-28", 1145, 1145, 77879660, 85665330),
+                ("900110", "2018-05-21", "2017-12-27", 578, 578, 99746445, 109000686), ("900120", "2016-11-15", "2016-06-29", 3000, 3000, 105150173, 110404457),
+                ("900140", "2019-05-08", "2018-12-27", 2550, 2550, 47869508, 51120439), ("900250", "2017-05-24", "2016-12-28", 3720, 3720, 61622771, 67783852)]
+
+
+def test_woojin_bng_2016_stock_dividend_is_a_bonus_line_that_matches_its_filing():
+    """018620 우진비앤지 주식배당 (1주당 0.05주 · 주식배당결정 20161212900115 · 배당락 2016-12-28 · 새 주식 상장 2017-04-21): 12c 는 공시의 자기주식 457 (세
+    자리) 을 읽지 못해 'tie' 로 남겼어요 (#286). 숫자는 다음 일별 시세 그대로 — 새 주식 536,272 = 0.05 × (10,725,897 − 457) · 기준가 6,810 ≈ 7,150 ÷ 1.05
+    (10원 호가 단위). 빼는 날은 배당락 (그 전에 산 주식만 새 주식을 받아요) · 견주는 날도 그날 하나 (bonus)."""
+    assert WOOJIN in seed_rows()
+    c = [c for c in SEED if c["t"] == "018620" and c["day"] == "2016-12-28"]
+    assert c == [{"t": "018620", "d": "2017-04-21", "dp": "2016-12-28", "day": "2016-12-28", "close": 7150, "base": 6810, "sa": 10725897,
+                  "sb": 11262169, "kind": "bonus", "rc": "20161212900115"}]
+    c = c[0]
+    assert c["sb"] - c["sa"] == round(0.05 * (10725897 - 457)) == 536272
+    assert abs(c["close"] / 1.05 - c["base"]) <= 5 and F.kr_hold_odd_ok(c["close"], c["base"], c["sa"], c["sb"], "bonus")
+    assert (dt.date.fromisoformat(c["d"]) - dt.date.fromisoformat(c["dp"])).days == 114 <= F.KR_HOLD_ODD_BONUS_DAYS
+    assert F.kr_hold_odd_keys(c) == ["2016-12-28"]
+    assert not [x for x in F.load_kr_sdiv_seed() if x["t"] == "018620"]                     # 주식배당 시드에 없어요 (있으면 줄로 실려 이 줄은 빠져요)
+
+
+WOOJIN_MORE = ["018620,2018-02-28,2018-02-06,5120,4655,14389555,15828396,bonus,20171120000529",
+               "018620,2026-05-21,,746,3730,28889293,5777858,merge,20260311900646",
+               "018620,2026-07-06,2026-06-12,3135,2615,5777858,6932982,bonus,20260529000302"]
+
+
+def test_woojin_bng_other_three_events_match_their_filings_and_daum_rows():
+    """우진비앤지의 다른 셋 (리뷰 2026-12-23 · 12-09 의 감사는 12-09 발행본에 처음 들어온 이 종목을 보지 않았어요): 2018 유무상증자의 무상 몫 (1주당 0.1주 ·
+    20171120000529 · 권리락 2018-02-06 · 새 주식 상장 2018-02-28 — 2018-02-20 의 ×1.2 는 유상 몫이라 쓰지 않아요) · 2026 주식병합 5주 → 1주 (20260311900646 ·
+    거래 재개 2026-05-21 · 기준가 = 746 × 5) · 2026 무상증자 1주당 0.2주 (20260529000302 · 권리락 2026-06-12 · 상장 2026-07-06). 숫자는 다음 일별 시세 그대로.
+    넷 모두 있으니 2026-06-12 전에 산 우진비앤지는 빠져요."""
+    for ln in WOOJIN_MORE:
+        assert ln in seed_rows(), ln
+    c = {x["day"]: x for x in SEED if x["t"] == "018620"}
+    assert sorted(c) == ["2016-12-28", "2018-02-06", "2026-05-21", "2026-06-12"]
+    b18, m26, b26 = c["2018-02-06"], c["2026-05-21"], c["2026-06-12"]
+    assert (b18["kind"], b18["d"], b18["dp"], b18["rc"]) == ("bonus", "2018-02-28", "2018-02-06", "20171120000529")
+    assert abs(b18["close"] / 1.1 - b18["base"]) <= 5 and abs(b18["sb"] / b18["sa"] - 1.1) < 0.0005
+    assert (m26["kind"], m26["d"], m26["dp"], m26["rc"]) == ("merge", "2026-05-21", None, "20260311900646")
+    assert m26["base"] == m26["close"] * 5 and m26["sa"] == m26["sb"] * 5 + 3                      # 5주 → 1주 (단주 3주)
+    assert (b26["kind"], b26["d"], b26["dp"], b26["rc"]) == ("bonus", "2026-07-06", "2026-06-12", "20260529000302")
+    assert abs(b26["close"] / 1.2 - b26["base"]) <= 5 and abs(b26["sb"] / b26["sa"] - 1.2) < 0.0005
+    for x in (b18, m26, b26):
+        assert F.kr_hold_odd_ok(x["close"], x["base"], x["sa"], x["sb"], x["kind"])
+        assert not x["dp"] or (dt.date.fromisoformat(x["d"]) - dt.date.fromisoformat(x["dp"])).days <= F.KR_HOLD_ODD_BONUS_DAYS
+    assert F.kr_hold_odd_keys(b18) == ["2018-02-06"] and F.kr_hold_odd_keys(b26) == ["2026-06-12"] and F.kr_hold_odd_keys(m26) == ["2026-05-21"]
+
+
+JOINED_1209 = [  # 2026-12-23 (#290): 12-08 발행본에 없던 국내 종목 21 의 감사 — (줄, DART 처음 결정)
+    "009620,2018-01-08,2017-12-14,15500,10350,2750000,4125000,bonus,20170928000372",
+    "009620,2019-05-20,,7640,1530,4125000,20625000,split,20190227901325",
+    "009620,2024-12-06,,238,1309,73785902,14757180,reduce,20241004000282",
+    "009620,2026-09-17,,870,4350,17473048,3494609,merge,20260615900516",
+    "011090,2026-05-20,,428,2140,59991641,11998328,merge,20260305801188",
+    "018700,2026-05-12,,561,1686,35119757,11706586,reduce,20260312001173",
+    "032080,2026-10-13,,1010,2020,21491029,10745514,merge,20260708900804",
+    "065060,2025-05-20,,128,1403,108008044,10800804,reduce,20250314001363",
+    "065060,2026-05-07,,574,2870,23800804,4760160,merge,20260311901330",
+    "078860,2016-05-25,,5290,1060,16553475,82767375,split,20160315901347",
+    "078860,2018-05-25,,459,2295,132870070,26574014,merge,20180312900779",
+    "078860,2023-12-27,,197,4200,96126472,4806323,reduce,20231016000292",
+    "078860,2025-02-20,,7630,1526,10531054,52655270,split,20240920900312",
+    "078860,2026-04-30,,436,4800,59362257,5936225,reduce,20260312000814",
+    "118000,2026-05-18,,208,2080,171777364,17177736,reduce,20260306000577",
+    "123840,2024-12-20,,175,1750,292370108,29237010,merge,20241007900217",
+    "123840,2026-05-08,,555,6000,63654307,6365430,reduce,20260313000955",
+    "196700,2018-09-28,2018-09-10,6000,3000,6849238,13698476,bonus,20180827000119"]
+
+
+def test_the_stocks_that_joined_after_the_audit_have_their_events_on_the_hold_list():
+    """2026-12-23 (#290): 12-09 감사 (12-08 발행본의 종목) 뒤에 들어온 9종목의 사건 18 — 그 전에 산 2.0 보유 종목을 빼요 (그전에는 산 주식 수 그대로 · 줄 없이
+    · 예: 078860 2016-05-25 ~ 2018-05-24 에 산 100주는 지금 0주). 줄마다 숫자가 사건의 배율과 맞고 (분할 ×5 · 병합 · 감자 ÷2 ~ ÷20 · 무상증자 ×1.5 · ×2) · 접수번호가
+    있고 · 그날 오늘 목록의 종목이면 [코드, 날짜, odd] 로 실려요."""
+    rows = seed_rows()
+    for ln in JOINED_1209:
+        assert ln in rows, ln
+    got = [c for c in SEED if c["t"] in {ln[:6] for ln in JOINED_1209}]
+    assert len(got) == 18 and len({c["t"] for c in got}) == 9 and all(c["rc"] for c in got)
+    assert collections.Counter(c["kind"] for c in got) == {"reduce": 7, "merge": 6, "split": 3, "bonus": 2}
+    ratio = {(c["t"], c["day"]): round(c["sb"] / c["sa"], 2) for c in got}
+    assert ratio[("078860", "2016-05-25")] == 5.0 and ratio[("078860", "2023-12-27")] == 0.05 and ratio[("123840", "2024-12-20")] == 0.1
+    assert ratio[("009620", "2017-12-14")] == 1.5 and ratio[("196700", "2018-09-10")] == 2.0 and ratio[("032080", "2026-10-13")] == 0.5
+    for c in got:
+        assert F.kr_hold_odd_ok(c["close"], c["base"], c["sa"], c["sb"], c["kind"]), c
+    hold, err = F.kr_hold_odd_step([], None, {t: 1.0 for t in {c["t"] for c in got}}, [], [], SEED)
+    assert err is False and hold == sorted([c["t"], c["day"], "odd"] for c in got)
+    no = {(r["code"], r["date"]) for r in T.load_no(T.NO_PATH)}
+    assert {("154030", "2018-02-12"), ("019570", "2026-05-29")} <= no                          # 판정에서 사건이 아니었던 둘
+
+
+def test_the_loader_still_refuses_a_stock_dividend_line_whose_base_did_not_move():
+    """#286 의 표의 나머지 열 (케이탑리츠 다섯 · 딥커머스 둘 · 씨엑스아이 · 엘브이엠씨홀딩스 · 크리스탈신소재): 다음 일별 시세로는 배당락에 기준가가 그대로예요
+    (그날 전일 대비가 앞 거래일 종가에서 잰 값 · 등락 표시는 적어도 여섯 날에 기준가가 내려갔다고 해요 · 리뷰 2026-12-23). 로더의 확인 (kr_hold_odd_ok) 은 그대로라 그런 줄은 bonus 로도 받지 않고, 하나라도 넣으면 파일 전체를 받지 않아요 (이 PR 은
+    그 확인을 바꾸지 않아요 · 케이탑리츠의 넷은 상장주식수도 3% 아래)."""
+    for t, d, dp, close, base, sa, sb in NO_BASE_MOVE:
+        assert close == base and not F.kr_hold_odd_ok(close, base, sa, sb, "bonus") and not F.kr_hold_manual_ok(close, base, sa, sb), (t, dp)
+    assert sorted(t for t, _d, _dp, _c, _b, sa, sb in NO_BASE_MOVE if sb / sa < F.KR_HOLD_ODD_SHR) == ["145270"] * 4
+    assert not {t for t, *_ in NO_BASE_MOVE} & {c["t"] for c in SEED}
+
+
+def test_a_line_without_a_base_move_refuses_the_whole_seed_file(tmp_path):
+    t, d, dp, close, base, sa, sb = NO_BASE_MOVE[5]
+    p = tmp_path / "seed.csv"
+    p.write_text("\n".join(seed_rows() + [f"{t},{d},{dp},{close},{base},{sa},{sb},bonus,20161221900191"]) + "\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="900110,2017-06-01"):
+        F.load_kr_hold_odd(str(p), today=TODAY)
+
+
+def test_the_woojin_line_joins_the_hold_list_until_its_row_publishes(log):
+    """오늘 목록의 종목이면 [018620, 2016-12-28, odd] 와 다른 셋 (2018-02-06 · 2026-05-21 · 2026-06-12) 으로 실리고, 로그가 bonus 줄의 수와 이름을 남겨요.
+    같은 날의 줄이 실리면 (주식배당 줄 ×1.05) 빠지고 '!!' 줄에 이름이 남아요. 며칠 떨어진 줄 (2017-12-22 유상 권리락 같은 다른 날) 로는 빠지지 않아요."""
+    listed = {"018620": 1.0, "090150": 1.0, "003550": 1.0}
+    hold, err = F.kr_hold_odd_step([], None, listed, [], [], SEED)
+    assert err is False and hold == [["003550", "2021-05-27", "odd"], ["018620", "2016-12-28", "odd"], ["018620", "2018-02-06", "odd"],
+                                     ["018620", "2026-05-21", "odd"], ["018620", "2026-06-12", "odd"], ["090150", "2021-12-29", "odd"]]
+    assert log.has("· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) 170 중 6줄을 더했어요",
+                   "· 그중 bonus (무상증자 · 주식배당) 4: 018620 2016-12-28, 018620 2018-02-06, 018620 2026-06-12, 090150 2021-12-29")
+    hold, _c, n, gone = F.kr_hold_odd_add([], None, listed, [["018620", "2016-12-28", 1.05]], [], SEED)
+    assert ["018620", "2016-12-28", "odd"] not in hold and n["row"] == 1 and gone == ["018620 2016-12-28 (row)"]
+    hold, _c, n, gone = F.kr_hold_odd_add([], None, listed, [["018620", "2017-12-22", 1.1]], [], SEED)
+    assert ["018620", "2016-12-28", "odd"] in hold and ["018620", "2018-02-06", "odd"] in hold and gone == []
+
+
+def test_the_bonus_names_stop_at_the_show_limit(log):
+    """bonus 줄이 KR_SPLIT_SHOW 넘게 오늘 목록에 들면 이름은 그만큼만 · 모두 몇인지 적어요 (다른 '!!' 줄과 같아요)."""
+    bon = [c for c in SEED if c["kind"] == "bonus"]
+    assert len(bon) == 15 > F.KR_SPLIT_SHOW
+    hold, err = F.kr_hold_odd_step([], None, {c["t"]: 1.0 for c in bon}, [], [], SEED)
+    names = sorted(f"{c['t']} {c['day']}" for c in bon)
+    assert err is False and len(hold) == 19                                                        # bonus 15 + 같은 종목의 다른 줄: 018620 merge 1 · 009620 split · reduce · merge 3
+    assert log.has(f"· 그중 bonus (무상증자 · 주식배당) 15: {', '.join(names[:F.KR_SPLIT_SHOW])} … (모두 15)")
 
 
 def tampered(tmp_path, fn, name="seed.csv"):
@@ -439,7 +577,7 @@ def test_the_pipeline_adds_the_seed_entries_and_logs_the_count(log):
     _rows, info = F.kr_splits_fields(None, kr, [], None, TODAY, seed=[], px_date=PX, bseed=[], oseed=SEED)
     assert odd_of(info["hold"]) == [["00088K", "2026-08-25", "odd"], ["003550", "2021-05-27", "odd"], ["012450", "2024-09-27", "odd"]]
     assert [x for x in info["hold"] if x[2] == "manual"] == sorted([t, d, "manual"] for t, d in F.KR_HOLD_MANUAL) and "holdErr" not in info
-    assert log.has("· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) 148 중 3줄을 더했어요", "unlisted 145")
+    assert log.has("· 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd · data/kr_hold_seed.csv) 170 중 3줄을 더했어요", "unlisted 167")
     _rows, info = F.kr_splits_fields(None, kr, [], None, TODAY, seed=[], px_date=PX, bseed=[])
     assert odd_of(info["hold"]) == []
     sp = {"splits": [], "splitsFrom": V.SPLITS_FROM}
@@ -670,8 +808,8 @@ def test_the_tool_shows_only_new_candidates_without_the_network(tmp_path, capsys
         "(출처별: judgedNo 3 · manual 2 · noEffect 1 · oddSeed 2 · splitSeed 3)" in out, out
     assert "· 사람이 판정할 새 후보 (어느 목록에도 없고 규칙을 지남) 0" in out
     assert "!! 다음 줄이 시작일 2016-01-01 뒤에야 시작하는 종목 10" in out                                # 픽스처는 사건 앞뒤만
-    assert "시드 148줄을 다음 시세로 다시 봤어요 (규칙이 짝짓지 못하는 bonus 0줄은 두 날의 줄을 그대로 봤어요): 규칙이 다시 찾지 못함 0 · 숫자가 다름 0 · " \
-        "오늘 다음에서 읽지 않은 종목 125" in out, out
+    assert "시드 170줄을 다음 시세로 다시 봤어요 (규칙이 짝짓지 못하는 bonus 0줄은 두 날의 줄을 그대로 봤어요): 규칙이 다시 찾지 못함 0 · 숫자가 다름 0 · " \
+        "오늘 다음에서 읽지 않은 종목 135" in out, out
     # 발행본의 hold 중 odd 는 감사 다시 하기에서 · dq · reset 은 늘 목록으로 치지 않아요
     data["splitsKr"] = {"hold": [["003550", "2021-05-27", "odd"], ["004150", "2020-05-22", "dq"], ["035810", "2020-06-05", "reset"]]}
     code, out = run_tool(tmp_path, capsys, data, "--ignore-seed", "--all")

@@ -488,7 +488,7 @@ def test_an_unnamed_reason_without_a_line_only_warns(line_pair):
 
 
 @pytest.mark.parametrize("change", [
-    lambda d, a, b, c: a.update(dvLine=5),                                                        # 모르는 줄 값
+    lambda d, a, b, c: a.update(dvLine=5),                                                        # 줄 5 인데 짧은 회계기간 기록 (divCheck.per) 이 없어요 (2026-12-23 전에는 모르는 줄 값)
     lambda d, a, b, c: a.update(dvLine=True),
     lambda d, a, b, c: (a.update(dyt=1.0)),                                                       # 수익률이 보이는 종목에 줄
     lambda d, a, b, c: d["divCheck"].pop("proofSub"),                                             # 기록 없이 줄 2 · 3
