@@ -1,5 +1,5 @@
 """2026-12-30: KRX 가 기준가를 새로 정한 날의 국내 d1 (fetch_data.kr_d1_reset · kr_d1_reset_plan · kr_d1_reset_known · kr_d1_reset_apply ·
-kr_d1_reset_main · d1_reset_final · c1w_pub_rows).
+kr_d1_reset_main · d1_reset_final · d1_reset_publish · c1w_pub_rows).
 
 사고 (12-29 발행 · 12-30 에 찾음): 국내 d1 은 오늘 공식 종가 ÷ 직전 거래일 공식 종가 − 1 이었어요. 권리락 · 배당락 (주식배당 · 무상증자) 날에는
 KRX 가 기준가를 앞날 종가보다 낮게 정해요 — KRX · 네이버 · 증권사는 그 기준가 대비로 보여 줘서, 사이트는 거짓 하락을 보였어요
@@ -9,7 +9,8 @@ KRX 가 기준가를 앞날 종가보다 낮게 정해요 — KRX · 네이버 �
 splitsKr.sdiv.dec 의 배당락 날 · 작은 무상증자 결정 splitsKr.bonus.small.dec 의 권리락 날) 가 있는 종목만 기준가 대비 (KRX 의 등락률). 나머지
 (유상증자 권리락 · 감자 · 까닭을 모름 · 사건 기록이 없는 실행) 는 예전 그대로 — 관문의 '필수 종목 d1 (야후)' 는 야후 종가 (분할만 고친 값) 대비라,
 야후가 분할로 적지 않는 사건 (012450 한화에어로스페이스 2025-05-22 유상증자 권리락: 앞날 850,000 · 기준가 837,000 · 종가 833,000 → KRX −0.48% ·
-야후 −2.00%) 에 KRX 값을 실으면 그 줄이 실패해 발행이 멈춰요.
+야후 −2.00%) 에 KRX 값을 실으면 그 줄이 실패해 발행이 멈춰요. 같은 까닭으로 관문의 필수 종목 (validate_data.MUST) 은 사건이 있어도 언제나 예전
+그대로예요 (리뷰 1차 · 야후가 그날 아직 고치지 않았을 수 있어요). 싣는 값은 KRX 의 반올림 (kr_change_ratio) 이고 그 행의 ChagesRatio 와 0.01 안이에요.
 
 fixtures/d1_reset (FinanceData/fdr_krx_data_cache data/listing/krx/ 의 최종본에서 이 시험에 필요한 행만 그대로 옮겼어요 · 2026-12-30):
 - krx_2026-12-28.csv · krx_2026-12-29.csv: 12-29 에 기준가가 새로 정해진 10종목 (주식배당 9 · 고려제강 작은 무상증자) + 083660 CSA 코스믹 (병합 ·
@@ -78,19 +79,19 @@ def run(k_cur, k_prv, cur=None, prv=None, **kw):
     return {"cur": cur, "d1": d1, "why": why, "nt": ntm, "nd1": nd1, "nwhy": nwhy, "rec": rec, "ex": ex}
 
 
-def kr_rows(cur, d1, why, nt):
-    """fetch_korea 의 국내 행 (d1 · d1Why · noTrade · 값이 없는 칸은 빼요) — 이 시험에 필요한 칸만."""
+def kr_rows(cur, d1, why, nt, ntm=None):
+    """fetch_korea 의 국내 행 (d1 · d1Why · noTrade · ntD1 · 값이 없는 칸은 빼요) — 이 시험에 필요한 칸만."""
     names = dict(zip(cur["Code"].astype(str).str.strip(), cur["Name"].astype(str)))
     off = F._official_map(cur)
     out = []
     for c in names:
         r = {"t": c, "cls": "kr", "nk": names[c], "price": off.get(c), "d1": d1.get(c), "d1Why": why.get(c),
-             "noTrade": True if c in nt and c in why else None}
+             "noTrade": True if c in nt and c in why else None, "ntD1": (ntm or {}).get(c)}
         out.append({k: v for k, v in r.items() if v is not None})
     return out
 
 
-def apply_day(capsys, k_cur, k_prv, ev, cur=None, prv=None, hol=HOL, edit=None):
+def apply_day(capsys, k_cur, k_prv, ev, cur=None, prv=None, hol=HOL, edit=None, **kw):
     """fetch_korea 의 제안 (kr_d1_reset_plan) → main 의 kr_d1_reset_main (그날 발행본이 알던 사건 ev) 그대로. edit(kr) 은 그 사이 단계 흉내."""
     cur = csv_day(k_cur) if cur is None else cur
     prv = csv_day(k_prv) if prv is None else prv
@@ -98,14 +99,16 @@ def apply_day(capsys, k_cur, k_prv, ev, cur=None, prv=None, hol=HOL, edit=None):
     capsys.readouterr()
     plan = F.kr_d1_reset_plan(cur, sessions, True, D[k_cur], [D[k_prv], D[k_cur]], d1, why, nt)
     assert d1 == main_d1(cur, prv, D[k_prv])[1]                     # 제안은 d1 을 바꾸지 않아요
-    kr = kr_rows(cur, d1, why, nt)
+    kr = kr_rows(cur, d1, why, nt, ntm)
     if edit:
         edit(kr)
     before = copy.deepcopy(kr)
-    rec = F.kr_d1_reset_main(kr, plan, ev, D[k_cur], hol)
+    rec, undo = F.kr_d1_reset_main(kr, plan, ev, D[k_cur], hol, **kw)
     log = capsys.readouterr().out
     by = {s["t"]: s for s in kr}
-    return {"cur": cur, "d1": d1, "why": why, "plan": plan, "rec": rec, "log": log, "kr": kr, "by": by, "before": {s["t"]: s for s in before}}
+    assert set(undo) == {r[0] for r in (rec or {}).get("rows") or []}          # 실은 종목마다 바꾸기 앞의 값
+    return {"cur": cur, "d1": d1, "why": why, "plan": plan, "rec": rec, "undo": undo, "log": log, "kr": kr, "by": by,
+            "before": {s["t"]: s for s in before}}
 
 
 def krx_ratio(df):
@@ -188,28 +191,32 @@ def test_rights_issue_keeps_the_old_value_and_the_yahoo_row(capsys):
     cur, prv = _rights_issue()
     p = run("29", "28", cur=cur, prv=prv)
     assert p["d1"]["012450"] == -2.0 and p["nd1"]["012450"] == -0.48     # 제안 (KRX 값) — 실으면 야후 줄과 1.52%p
-    r = apply_day(capsys, "29", "28", events("29"), cur=cur, prv=prv)
-    assert r["by"]["012450"]["d1"] == -2.0 and "d1Why" not in r["by"]["012450"]
-    assert ["012450", "none"] in r["rec"]["keptT"] and "012450" not in {x[0] for x in r["rec"]["rows"]}
     yahoo = (833000 / 850000 - 1) * 100                                  # 야후는 분할로 적지 않았어요 (range=2y · events=split|div)
-    assert abs(r["by"]["012450"]["d1"] - yahoo) <= V.D1_YAHOO_TOL < abs(p["nd1"]["012450"] - yahoo)
-    assert "012450 한화에어로스페이스 850,000→837,000 알려진 주식 수 변화가 없음" in r["log"]
-    assert "기준가가 바뀌었지만 알려진 주식 수 변화가 없어 예전처럼 전일 종가 대비: 2종목" in r["log"]     # 012450 · 083660
-    assert all(r["by"][c]["d1"] == DEC29[c][4] for c in RESET10)       # 그날의 다른 종목은 그대로 고쳐요
+    # 필수 종목이라 먼저 'must' (크게) · 필수 종목 보호가 없어도 알려진 사건이 없어 'none' — 둘 다 예전 값 (야후 줄 그대로 통과)
+    for kw, why_, loud in (({}, "must", True), ({"must": ()}, "none", False)):
+        r = apply_day(capsys, "29", "28", events("29"), cur=cur, prv=prv, **kw)
+        assert r["by"]["012450"]["d1"] == -2.0 and "d1Why" not in r["by"]["012450"]
+        assert ["012450", why_] in r["rec"]["keptT"] and "012450" not in {x[0] for x in r["rec"]["rows"]}
+        assert abs(r["by"]["012450"]["d1"] - yahoo) <= V.D1_YAHOO_TOL < abs(p["nd1"]["012450"] - yahoo)
+        assert ("  !! " in r["log"]) is loud
+        assert all(r["by"][c]["d1"] == DEC29[c][4] for c in RESET10)   # 그날의 다른 종목은 그대로 고쳐요
+    assert "알려진 주식 수 변화가 없어 예전처럼 전일 종가 대비: 2종목 (012450 한화에어로스페이스 850,000→837,000, 083660" in r["log"]
 
 
 def test_must_stock_reset_with_only_a_price_guess_is_unchanged(capsys):
-    """필수 종목 005930 에 기준가 재설정 (앞날 ÷ 기준가 1.2 · 주식 수 그대로) + splitsKr.hold 의 'reset' 줄 (시세만으로 본 짝 없는 권리락 — 큰 유상증자도
-    그렇게 보여요) 만 있으면 알려진 주식 수 변화가 아니에요 — 예전 그대로."""
+    """005930 에 기준가 재설정 (앞날 ÷ 기준가 1.2 · 주식 수 그대로) + splitsKr.hold 의 'reset' 줄 (시세만으로 본 짝 없는 권리락 — 큰 유상증자도
+    그렇게 보여요) 만 있으면 알려진 주식 수 변화가 아니에요 — 예전 그대로 (필수 종목 보호를 빼고 봐도 'none')."""
     prv = csv_day("28")
     p0 = float(F._official_map(prv)["005930"])
     cur = _with(csv_day("29"), "005930", Changes=round(F._official_map(csv_day("29"))["005930"] - p0 / 1.2))
     ev = events("29")
     ev["splitsKr"]["hold"].append(["005930", "2026-12-29", "reset"])
-    r = apply_day(capsys, "29", "28", ev, cur=cur, prv=prv)
+    r = apply_day(capsys, "29", "28", ev, cur=cur, prv=prv, must=())
     assert ["005930", "none"] in r["rec"]["keptT"]
     assert r["by"]["005930"] == r["before"]["005930"] and r["by"]["005930"]["d1"] == r["d1"]["005930"]
     assert all(r["by"][c]["d1"] == DEC29[c][4] for c in RESET10)
+    r = apply_day(capsys, "29", "28", ev, cur=cur, prv=prv)                # 관문의 필수 종목 목록으로는 먼저 'must'
+    assert ["005930", "must"] in r["rec"]["keptT"] and r["by"]["005930"] == r["before"]["005930"]
 
 
 def test_event_source_missing_keeps_the_old_value_and_logs(capsys):
@@ -333,7 +340,7 @@ def test_step_only_on_days_with_the_previous_final_file():
     assert F.kr_d1_reset_plan(cur, [], True, D["29"], [], d1, why, set()) is None
     assert F.kr_d1_reset_plan(cur, [(D["28"], prv)], True, None, [], d1, why, set()) is None
     kr = [{"t": "094170", "cls": "kr", "price": 18450.0, "d1": -7.29}]
-    assert F.kr_d1_reset_main(kr, None, events("29"), D["29"], HOL) is None and kr[0]["d1"] == -7.29
+    assert F.kr_d1_reset_main(kr, None, events("29"), D["29"], HOL) == (None, {}) and kr[0]["d1"] == -7.29
 
 
 def test_missing_base_keeps_the_old_value(capsys):
@@ -349,8 +356,12 @@ def test_missing_base_keeps_the_old_value(capsys):
 
 def test_inconsistent_base_blanks_with_the_existing_reason(capsys):
     """알려진 사건의 종목인데 기준가 대비가 ±30% 밖이면 (KRX 의 하루 가격 제한폭은 기준가에서 정해져 종가가 그 밖일 수 없어요 — 기준가가 맞지 않아요)
-    빈 칸 · d1Why range (관문의 D1_WHY 그대로 · 앱의 '오늘 등락률은 받지 못했어요.'). 11-30 ~ 12-29 진짜 파일에서는 0번."""
-    cur = _with(csv_day("29"), "002240", Changes=14670 - 10000)         # 기준가 10,000 → +46.7%
+    — 그 행의 ChagesRatio 와 다르면 예전 그대로 ('ratio'), 그 칸이 없을 때만 빈 칸 · d1Why range (관문의 D1_WHY 그대로 · 앱의 '오늘 등락률은 받지
+    못했어요.'). 11-30 ~ 12-29 진짜 파일에서는 0번."""
+    cur = _with(csv_day("29"), "002240", Changes=14670 - 10000)         # 기준가 10,000 → +46.7% · 그 행의 ChagesRatio −1.81 은 그대로
+    r = apply_day(capsys, "29", "28", events("29"), cur=cur)
+    assert r["by"]["002240"]["d1"] == -11.63 and ["002240", "ratio"] in r["rec"]["keptT"] and "  !! " in r["log"]   # 같은 파일 안에서 맞지 않아요
+    cur = _with(cur.astype({"ChagesRatio": float}), "002240", ChagesRatio=np.nan)   # 등락률 칸이 없으면 (다음 행 · 코넥스) 맞춰 볼 수 없어요
     r = apply_day(capsys, "29", "28", events("29"), cur=cur)
     assert "d1" not in r["by"]["002240"] and r["by"]["002240"]["d1Why"] == "range"
     assert r["rec"]["range"] == 1 and ["002240", 16600.0, 10000.0, 14670.0, -11.63, None] in r["rec"]["rows"]
@@ -387,8 +398,8 @@ def test_too_many_resets_keeps_everything(capsys):
     plan = {"rec": r["rec"], "ex": r["ex"]}
     kr = kr_rows(r["cur"], r["d1"], r["why"], set())
     before = copy.deepcopy(kr)
-    rec = F.kr_d1_reset_main(kr, plan, events("29"), D["29"], HOL)
-    assert kr == before and rec["big"] == 11 and rec["rows"] == [] and "  !! " in capsys.readouterr().out
+    rec, undo = F.kr_d1_reset_main(kr, plan, events("29"), D["29"], HOL)
+    assert kr == before and rec["big"] == 11 and rec["rows"] == [] and undo == {} and "  !! " in capsys.readouterr().out
 
 
 def test_log_line_names_and_counts(capsys):
@@ -397,8 +408,10 @@ def test_log_line_names_and_counts(capsys):
     assert txt.startswith("· 한국 d1 (전일 대비): KRX 기준가가 새로 정해진 11종목 중 그날 알려진 주식 수 변화 (분할 · 병합 · 무상증자 · 주식배당) 가 있는 "
                           "10종목은 KRX 처럼 그 기준가 대비로 셌어요 (실음 10 · ")
     assert "094170 동운아나텍 19,900→18,130 -7.29%→+1.77% (sdiv)" in txt and "002240 고려제강 16,600→14,940 -11.63%→-1.81% (bonus)" in txt
-    assert "기준가가 바뀌었지만 알려진 주식 수 변화가 없어 예전처럼 전일 종가 대비: 1종목 (083660 CSA 코스믹 973→1,946 알려진 주식 수 변화가 없음)" in txt
+    assert "기준가가 바뀌었지만 알려진 주식 수 변화가 없어 예전처럼 전일 종가 대비: 1종목 (083660 CSA 코스믹 973→1,946)" in txt
     assert txt.count("\n") == 1 and "  !! " not in txt
+    for w, ko in F.D1_RESET_KEPT_KO.items():                           # 다른 까닭은 그날 없으면 글도 없어요
+        assert w == "none" or ko not in txt
 
 
 def test_step_survives_an_error(capsys, monkeypatch):
@@ -415,8 +428,8 @@ def test_step_survives_an_error(capsys, monkeypatch):
     assert "  !! 한국 d1 (전일 대비)" in capsys.readouterr().out
     kr = kr_rows(cur, d1, why, nt)
     before = copy.deepcopy(kr)
-    rec = F.kr_d1_reset_main(kr, plan, events("29"), D["29"], HOL)
-    assert kr == before and rec["rows"] == [] and rec["err"] == plan["err"]
+    rec, undo = F.kr_d1_reset_main(kr, plan, events("29"), D["29"], HOL)
+    assert kr == before and rec["rows"] == [] and rec["err"] == plan["err"] and undo == {}
     # 싣다가 멈추면 (반쯤 바꾼 행) 되돌려요
 
     def half(kr_, plan_, known_, **k):
@@ -425,8 +438,18 @@ def test_step_survives_an_error(capsys, monkeypatch):
                 s["d1"] = 1.77
         raise ValueError("x")
     monkeypatch.setattr(F, "kr_d1_reset_apply", half)
-    rec = F.kr_d1_reset_main(kr, good, events("29"), D["29"], HOL)
-    assert kr == before and rec["rows"] == [] and rec["err"].startswith("ValueError") and "  !! " in capsys.readouterr().out
+    rec, undo = F.kr_d1_reset_main(kr, good, events("29"), D["29"], HOL)
+    assert kr == before and rec["rows"] == [] and rec["err"].startswith("ValueError") and undo == {} and "  !! " in capsys.readouterr().out
+    # 로그 글을 만들다 멈춰도 (리뷰 1차 4) 되돌리고 크게 — main() 은 이어가요
+    monkeypatch.undo()
+
+    def bad_note(*a, **k):
+        raise TypeError("fmt")
+    monkeypatch.setattr(F, "kr_d1_reset_note", bad_note)
+    kr = kr_rows(cur, d1, why, nt)
+    before = copy.deepcopy(kr)
+    rec, undo = F.kr_d1_reset_main(kr, good, events("29"), D["29"], HOL)
+    assert kr == before and rec["err"].startswith("TypeError") and undo == {} and "  !! " in capsys.readouterr().out
 
 
 # ── data.json d1Reset · 같은 기준일 다시 발행 · c1w ────────────────────────────────────────────────────────────────────────────────────
@@ -453,6 +476,7 @@ def test_d1_reset_final_keeps_only_matching_rows(capsys):
     rows[1]["price"] = 14000.0
     rec2 = F.d1_reset_final(rows, rec0, None, D["29"])
     assert {r[0] for r in rec2["rows"]} == set(RESET10) - {rows[0]["t"], rows[1]["t"]} and rec2["dropped"] == 2
+    assert rec2["droppedT"] == sorted([rows[0]["t"], rows[1]["t"]])
     # 재료가 없고 (직전 거래일 최종본을 쓰지 않는 날) 이어 실을 줄도 없으면 칸 없음
     assert F.d1_reset_final(rows, None, None, D["29"]) is None
     assert F.d1_reset_final(rows, None, doc, D["28"] + dt.timedelta(days=2)) is None      # 다른 기준일 발행본은 잇지 않아요
@@ -504,18 +528,161 @@ def test_c1w_reads_the_old_value_from_the_record(capsys):
     assert F.d1_reset_rows(doc3) == {} and F.d1_reset_rows({"d1Reset": {"v": 1, "rows": [["x", 1]]}}) == {}
 
 
+# ── 리뷰 1차 (2026-12-30): 필수 종목 · 등락률 칸 · 우선주 · 발행하지 않는 종목 · 휴장일 표 끝 · 기록에서 빠진 종목 ─────────────────────────────
+
+def _must_event(cur, prv, code="005930", far=False):
+    """필수 종목에 알려진 사건 (주식배당 결정 · 앞날 종가 · 기준가가 오늘 파일과 같아요) — far: 기준가가 종가와 ±30% 넘게 떨어짐 (맞지 않는 기준가)."""
+    p0 = float(F._official_map(prv)[code])
+    close = float(F._official_map(cur)[code])
+    b = round(close / 1.5) if far else round(p0 / 1.1)
+    cur = _with(cur, code, Changes=close - b, ChagesRatio=F.kr_change_ratio(close - b, b))
+    ev = events("29")
+    ev["splitsKr"]["sdiv"]["dec"].append([code, "2026-12-29", "20261224000000", "2026-12-31", 0.1, 1.0, 10.0, 9.0, p0, float(b), None, None, None])
+    return cur, ev
+
+
+def test_must_stocks_stay_byte_identical_to_main(capsys):
+    """관문의 필수 종목 (validate_data.MUST 그대로) 은 알려진 사건이 있어도 · 기준가가 맞지 않아도 d1 · d1Why · ntD1 이 main 과 같아요 ('must' · 크게 ·
+    이름과 함께) — '필수 종목 d1 (야후)' 줄은 야후 종가 대비라, 야후가 그날 아직 고치지 않았으면 KRX 값이 그 줄을 실패시켜요."""
+    prv = csv_day("28")
+    for far in (False, True):
+        cur, ev = _must_event(csv_day("29"), prv, far=far)
+        r0 = apply_day(capsys, "29", "28", ev, cur=cur, prv=prv, must=())        # 보호가 없으면 바뀌어요 (이 시험이 진짜 경우를 보는지)
+        if far:
+            assert "d1" not in r0["by"]["005930"] and r0["by"]["005930"]["d1Why"] == "range"
+        else:
+            assert r0["by"]["005930"]["d1"] != r0["before"]["005930"]["d1"] and "005930" in {x[0] for x in r0["rec"]["rows"]}
+        r = apply_day(capsys, "29", "28", ev, cur=cur, prv=prv)
+        assert all(r["by"][c] == r["before"][c] for c in V.MUST)              # 행 전체 (d1 · d1Why · ntD1 · 가격) 가 main 과 같아요
+        assert ["005930", "must"] in r["rec"]["keptT"] and r["rec"]["keptWhy"]["must"] == 1 and "005930" not in r["undo"]
+        assert "  !! " in r["log"] and f"{F.D1_RESET_KEPT_KO['must']} — 예전처럼 전일 종가 대비: 1종목 (005930 삼성전자" in r["log"]
+        assert all(r["by"][c]["d1"] == DEC29[c][4] for c in RESET10)
+    # 진짜 날들 (사건 기록 그대로 · 없는 날도): 필수 종목은 언제나 main 과 같아요 · 기준가가 바뀌지 않은 날은 로그에 없어요
+    for k_cur, k_prv, ev in (("29", "28", events("29")), ("07", "04", events("07")), ("11", "10", events("11")), ("23", "22", {})):
+        r = apply_day(capsys, k_cur, k_prv, ev)
+        assert all(r["by"][c] == r["before"][c] for c in V.MUST if c in r["by"]) and "must" not in r["rec"]["keptWhy"]
+        assert F.D1_RESET_KEPT_KO["must"] not in r["log"]
+
+
+def test_value_must_match_the_rows_own_ratio(capsys):
+    """싣는 값은 그 행의 등락률 칸 ChagesRatio 와 0.01 안이어야 해요 (같은 파일 안의 맞춤 확인 · 12-08 캐시는 Close − Changes 가 그 칸과 1,858 / 2,316
+    에서 달랐어요) — 다르면 예전 그대로 · 크게 ('ratio'). 칸이 비면 맞춰 보지 않아요."""
+    base = csv_day("29").astype({"ChagesRatio": float})
+    for v, ok in ((1.79, False), (1.78, True), (1.76, True), (-7.29, False), (np.nan, True)):
+        r = apply_day(capsys, "29", "28", events("29"), cur=_with(base, "094170", ChagesRatio=v))
+        if ok:
+            assert r["by"]["094170"]["d1"] == 1.77 and "ratio" not in r["rec"]["keptWhy"]
+        else:
+            assert r["by"]["094170"] == r["before"]["094170"] and ["094170", "ratio"] in r["rec"]["keptT"]
+            assert "  !! " in r["log"] and F.D1_RESET_KEPT_KO["ratio"] + " — 예전처럼 전일 종가 대비: 1종목 (094170 동운아나텍" in r["log"]
+        assert all(r["by"][c]["d1"] == DEC29[c][4] for c in RESET10 if c != "094170")
+    # 12-29 진짜 파일: 열 종목 모두 KRX 의 반올림 그대로 그 칸과 같아요
+    r = apply_day(capsys, "29", "28", events("29"))
+    k = krx_ratio(r["cur"])
+    assert all(r["by"][c]["d1"] == F._fin(k[c]) for c in RESET10)
+
+
+def test_krx_rounding():
+    """값은 KRX 와 같은 반올림 (kr_change_ratio · 0.5 는 0 에서 먼 쪽): 기준가 800 · 종가 795 → −0.625 → −0.63 (파이썬 round 는 −0.62)."""
+    assert F.kr_change_ratio(795 - 800, 800) == -0.63 and round((795 / 800 - 1) * 100, 2) == -0.62
+    cur, prv = csv_day("29"), csv_day("28")
+    cur = _with(cur, "094170", Close=795, Changes=-5, ChagesRatio=-0.63, Marcap=795 * 20214445)
+    p = run("29", "28", cur=cur, prv=prv)
+    assert p["nd1"]["094170"] == -0.63
+
+
+def _pref_day():
+    """001530 DI동국 (12-29 주식배당) 의 우선주를 흉내 (001535 · 같은 날 기준가가 새로 정해짐 · 자기 사건 기록 없음)."""
+    cur, prv = csv_day("29"), csv_day("28")
+    cur = pd.concat([cur, cur[cur["Code"] == "001530"].assign(Code="001535", ISU_CD="KR7001531005", Name="DI동일우")], ignore_index=True)
+    prv = pd.concat([prv, prv[prv["Code"] == "001530"].assign(Code="001535", ISU_CD="KR7001531005", Name="DI동일우")], ignore_index=True)
+    return cur, prv
+
+
+def test_preferred_share_of_an_event_company_has_its_own_reason(capsys):
+    """보통주에 그날 사건이 있는 우선주는 (우선주 몫을 이 실행이 몰라요) 예전 그대로 · 'pref' (조용히 · 이름과 함께) — 'none' 이 아니에요."""
+    cur, prv = _pref_day()
+    r = apply_day(capsys, "29", "28", events("29"), cur=cur, prv=prv)
+    assert "001535" in {x[0] for x in r["plan"]["rec"]["rows"]}
+    assert r["by"]["001535"] == r["before"]["001535"] and ["001535", "pref"] in r["rec"]["keptT"] and r["by"]["001530"]["d1"] == 2.22
+    assert f"{F.D1_RESET_KEPT_KO['pref']} — 예전처럼 전일 종가 대비: 1종목 (001535 DI동일우" in r["log"] and "  !! " not in r["log"]
+    # 보통주에 사건이 없으면 우선주도 'none'
+    ev = events("29")
+    ev["splitsKr"]["sdiv"]["dec"] = [x for x in ev["splitsKr"]["sdiv"]["dec"] if x[0] != "001530"]
+    r = apply_day(capsys, "29", "28", ev, cur=cur, prv=prv)
+    assert ["001535", "none"] in r["rec"]["keptT"] and ["001530", "none"] in r["rec"]["keptT"]
+
+
+def test_stock_not_published_is_gone_and_quiet(capsys):
+    """제안의 종목이 국내 행에 없으면 (그 뒤 단계가 뺐어요) 'gone' — 조용히 ('row' 는 값이 바뀐 행만)."""
+    def edit(kr):
+        kr[:] = [s for s in kr if s["t"] != "094170"]
+    r = apply_day(capsys, "29", "28", events("29"), edit=edit)
+    assert ["094170", "gone"] in r["rec"]["keptT"] and "row" not in r["rec"]["keptWhy"] and "  !! " not in r["log"]
+    assert r["rec"]["n"] == 9 and f"{F.D1_RESET_KEPT_KO['gone']} — 예전처럼 전일 종가 대비: 1종목 (094170" in r["log"]
+
+
+def test_small_bonus_record_date_past_the_holiday_table_is_loud(capsys):
+    """작은 무상증자의 신주배정기준일 (002240: 2027-01-01) 이 휴장일 표 끝 뒤면 권리락 날을 알 수 없어요 — 예전 그대로 · 크게 ('hol')."""
+    short = {"KR": HOL["KR"], "US": HOL["US"], "start": HOL.get("start"), "end": dt.date(2026, 12, 31)}
+    r = apply_day(capsys, "29", "28", events("29"), hol=short)
+    assert r["by"]["002240"]["d1"] == -11.63 and ["002240", "hol"] in r["rec"]["keptT"] and r["rec"]["miss"] == []
+    assert "  !! " in r["log"] and F.D1_RESET_KEPT_KO["hol"] in r["log"]
+    assert all(r["by"][c]["d1"] == DEC29[c][4] for c in SDIV9)
+    k = F.kr_d1_reset_known(events("29"), D["29"], short)
+    assert k["hol"] == {"002240", "348210"} and "024850" not in k["hol"]          # 표 안의 기준일 (2026-12-18) 은 그대로 셀 수 있어요
+    assert F.kr_d1_reset_known(events("29"), D["29"], HOL)["hol"] == set()
+
+
+def test_publish_puts_back_rows_without_a_record(capsys, monkeypatch):
+    """d1_reset_publish: 실은 종목 중 발행하는 행과 맞지 않아 기록에서 빠진 종목은, d1 이 아직 기준가 대비 값이면 예전 값으로 되돌려요 (기록 없이 기준가
+    대비 d1 이 나가지 않게 · 크게) · d1_reset_final 이 멈추면 실은 종목을 모두 되돌려요 (크게)."""
+    r = apply_day(capsys, "29", "28", events("29"))
+    stocks = copy.deepcopy(r["kr"])
+    out = F.d1_reset_publish(stocks, r["rec"], r["undo"], None, D["29"])
+    assert out["n"] == 10 and "dropped" not in out and stocks == r["kr"] and capsys.readouterr().out == ""
+    by = {s["t"]: s for s in stocks}
+    by["094170"]["price"] = 18000.0           # 그 뒤 단계가 가격을 바꿈 (d1 은 기준가 대비 그대로) → 되돌려요
+    by["200780"]["d1"] = 5.0                  # 그 뒤 단계가 d1 을 다시 씀 → 그 값 그대로
+    out = F.d1_reset_publish(stocks, r["rec"], r["undo"], None, D["29"])
+    log = capsys.readouterr().out
+    assert out["dropped"] == 2 and out["droppedT"] == ["094170", "200780"] and out["n"] == 8
+    assert by["094170"]["d1"] == -7.29 and by["094170"] == {**r["before"]["094170"], "price": 18000.0} and by["200780"]["d1"] == 5.0
+    assert "  !! d1Reset: 이 실행이 기준가 대비로 실은 2종목이" in log and "그중 d1 이 아직 기준가 대비 값인 1종목은 예전 값으로 되돌렸어요" in log
+    # 기록을 만들다 멈추면 모두 되돌려요
+    stocks = copy.deepcopy(r["kr"])
+
+    def boom(*a, **k):
+        raise KeyError("x")
+    monkeypatch.setattr(F, "d1_reset_final", boom)
+    out = F.d1_reset_publish(stocks, r["rec"], r["undo"], None, D["29"])
+    assert out["rows"] == [] and out["err"].startswith("KeyError") and {s["t"]: s for s in stocks} == r["before"]
+    assert "  !! d1Reset 기록을 만들다 멈췄어요" in capsys.readouterr().out
+    monkeypatch.undo()
+    # 같은 기준일 다시 발행: 지난 발행본의 줄을 이어 실은 수를 남겨요
+    doc, _rec = _pub(capsys)
+    out = F.d1_reset_publish(doc["stocks"], None, {}, doc, D["29"])
+    assert out["carried"] == 10 and "· d1Reset: 같은 기준일 지난 발행본의 줄 10개를 이어 실었어요" in capsys.readouterr().out
+
+
 def test_wiring_and_record_text():
     src = inspect.getsource(F.fetch_korea)
     i, j = src.index("kr_d1_split(listing, sessions, ok_prev"), src.index("kr_d1_reset_plan(listing, sessions, ok_prev")
     assert i < j and 'meta["_d1Reset"] = d1_reset' in src and "kr_d1_reset_step" not in src
     assert "d1_map, d1_why, d1_reset = " not in src                      # 제안은 d1 을 바꾸지 않아요
     m = inspect.getsource(F.main)
-    a, b, c = (m.index("log(kr_sdiv_explained_line(sp_fields, prev))"), m.index('d1_reset = kr_d1_reset_main(kr, kmeta.get("_d1Reset"), sp_fields'),
+    a, b, c = (m.index("log(kr_sdiv_explained_line(sp_fields, prev))"), m.index('d1_reset, d1_undo = kr_d1_reset_main(kr, kmeta.get("_d1Reset"), sp_fields'),
                m.index("stocks = kr + us + bonds + funds"))
     assert m.index("sp_fields = kr_splits_step(") < m.index("kr_hold_add_resets(sp_fields") < a < b < c
-    assert m.index('"d1Blank": d1_blank_final(stocks') > c and "d1_reset_final(stocks, d1_reset, prev" in m and 'payload["d1Reset"] = d1r' in m
+    p = m.index("d1r = d1_reset_publish(stocks, d1_reset, d1_undo, prev")
+    assert c < m.index("c1w_meta = c1w_step(") < p < m.index('"d1Blank": d1_blank_final(stocks') and 'payload["d1Reset"] = d1r' in m
+    assert "d1_reset, d1_undo = kr_d1_reset_main(" in m and "d1_reset_final(" not in m
     assert "d1Reset" in F.UNITS and "d1Reset" in F.UNITS["d1"] and "d1Reset" in F.UNITS["d1Why"]
     assert [p for p, v in V.text_values(F.UNITS) if V.BAD_WORD.search(v)] == []
     assert V.D1_WHY == ("noTrade", "range", "new", "prev")               # 관문의 d1Why 목록은 그대로
     assert "rs = d1_reset_rows(pub)" in inspect.getsource(F.c1w_pub_rows)
     assert F.D1_RESET_KINDS == ("split", "merge", "bonus", "sdiv")
+    assert F.GATE_MUST is V.MUST                                           # 관문의 필수 종목 목록 그대로 (복사본이 아니에요)
+    assert inspect.signature(F.kr_d1_reset_apply).parameters["must"].default is V.MUST
+    assert inspect.signature(F.kr_d1_reset_main).parameters["must"].default is V.MUST
+    assert set(F.D1_RESET_LOUD) < set(F.D1_RESET_KEPT_KO) and "none" not in F.D1_RESET_LOUD
