@@ -1739,6 +1739,80 @@ KR_KNX_WORKERS = 4                # 네이버 일봉 동시 요청 수 (다음�
 KR_KNX_CHK_BUDGET_S = 120         # 1차 출처 날 코넥스 네이버 확인의 시간 한도 (초) — 평소 30종목 남짓 · 몇 초. 걸려도 확인만 줄어요 (가격은 최종본 그대로)
 _NAVER_LOCAL = threading.local()
 
+# 2026-12-30 밤 (KST): 네이버 일봉 주소 (fchart) 가 count 3,001 이상을 HTTP 403 으로 막기 시작했어요 (3,000 까지는 200).
+# FinanceDataReader 0.9.202 는 국내 종목 일봉 (fdr.DataReader("005930") · "069500" …) 을 늘 count=6,000 으로 물어서
+# 2,500종목이 모두 빈 표로 돌아왔어요 (dry run 52768704702: 「한국 시세 완료: 0 / 2,500개 · 빠짐 {'오류 KeyError': 2500}」).
+# 같은 주소 · 같은 열 · 같은 자르기로 읽되, 묻는 봉 수만 start 부터 오늘까지에 맞춰 줄여요 (NAVER_FCHART_MAX 이하).
+NAVER_FCHART_URL = "https://fchart.stock.naver.com/sise.nhn"
+NAVER_FCHART_MAX = 3000           # 네이버가 받아 주는 가장 큰 count (2026-12-30 확인: 3,000 → 200 · 3,001 → 403)
+NAVER_FCHART_PAD = 30             # 평일 수에 더하는 여유 봉 (휴장일이 있어 평일 수가 거래일보다 많아요 — 모자라지 않게)
+NAVER_FCHART_TIMEOUT = 30         # 요청 하나의 시간 한도 (초) — 그 라이브러리는 한도 없이 기다렸어요
+_FDR_NAVER = {"orig": None, "done": False, "long": 0}
+
+
+def naver_fchart_count(start, today=None):
+    """start (날짜 · 문자열 · Timestamp · None) 부터 오늘 (KST) 까지 담을 일봉 수 — 평일 수 + NAVER_FCHART_PAD, NAVER_FCHART_MAX 이하.
+    start 가 없으면 NAVER_FCHART_MAX. 순수 함수 (today 를 주면 시계를 보지 않아요)."""
+    today = today or dt.datetime.now(KST).date()
+    if start is None:
+        return NAVER_FCHART_MAX
+    s = pd.Timestamp(start).date()
+    days = max(0, (today - s).days)
+    weekdays = int(np.busday_count(s, s + dt.timedelta(days=days + 1)))      # s ~ 오늘 (둘 다 넣어) 의 평일 수
+    return max(1, min(NAVER_FCHART_MAX, weekdays + NAVER_FCHART_PAD))
+
+
+def _naver_fchart_reader(symbol, start, end):
+    """FinanceDataReader.naver.data._naver_data_reader 와 같은 결과 (같은 주소 · 같은 열 Open·High·Low·Close·Volume·Change ·
+    같은 날짜 자르기). 다른 점: count 를 naver_fchart_count(start) 로 줄이고, 시간 한도를 두고, HTTP 200 이 아니면 상태를 담아
+    예외를 내요 (예전엔 빈 표 → KeyError 'Close' 로만 보였어요). 200 인데 봉이 없으면 그 라이브러리처럼 빈 표."""
+    count = naver_fchart_count(start)
+    if count >= NAVER_FCHART_MAX and start is not None:
+        _FDR_NAVER["long"] += 1
+    r = requests.get(NAVER_FCHART_URL, params={"timeframe": "day", "count": count, "requestType": 0, "symbol": symbol},
+                     timeout=NAVER_FCHART_TIMEOUT)
+    if r.status_code != 200:
+        raise RuntimeError(f"네이버 일봉 HTTP {r.status_code} (count {count:,})")
+    data_list = re.findall(r'<item data=\"(.*?)\" />', r.text, re.DOTALL)
+    if len(data_list) == 0:
+        print(f'"{symbol}" invalid symbol or has no data')
+        return pd.DataFrame()
+    df = pd.read_csv(io.StringIO("\n".join(data_list)), delimiter="|", header=None, dtype={0: str})
+    df.columns = ["Date", "Open", "High", "Low", "Close", "Volume"]
+    df["Date"] = pd.to_datetime(df["Date"], format="%Y%m%d")
+    df.set_index("Date", inplace=True)
+    df.sort_index(inplace=True)
+    df["Change"] = df["Close"].pct_change()
+    return df.loc[start:end]
+
+
+def fdr_naver_cap():
+    """FinanceDataReader 의 국내 일봉 함수를 _naver_fchart_reader 로 바꿔 끼워요 (한 번만 · 몇 번 불러도 같아요).
+    True = 바꿔 끼움 (또는 이미 끼움). 끼우지 못하면 크게 남기고 False (그러면 국내 일봉이 비어 「받아온 종목이 너무 적습니다」로
+    멈춰요 — 지난 data.json 을 지켜요). 시험용 가짜 FinanceDataReader (하위 모듈 없음) 에서도 False."""
+    if _FDR_NAVER["done"]:
+        return True
+    try:
+        import importlib
+        m = importlib.import_module("FinanceDataReader.naver.data")
+        orig = getattr(m, "_naver_data_reader")
+    except Exception as e:
+        log(f"  !! 네이버 일봉 요청 크기를 줄이지 못했어요 ({type(e).__name__}: {str(e)[:80]}) — 국내 일봉이 비면 발행이 멈춰요")
+        return False
+    if orig is not _naver_fchart_reader:
+        _FDR_NAVER["orig"] = orig
+        m._naver_data_reader = _naver_fchart_reader
+    _FDR_NAVER["done"] = True
+    log(f"· 네이버 일봉: FinanceDataReader 의 요청 크기 6,000봉 대신 시작일부터 오늘까지 평일 + {NAVER_FCHART_PAD}봉 "
+        f"(최대 {NAVER_FCHART_MAX:,}봉 · 2026-12-30 부터 네이버가 3,001봉 이상을 막아요)")
+    return True
+
+
+def fdr_naver_cap_note():
+    """시작일이 너무 이르러 NAVER_FCHART_MAX 봉에서 잘린 요청 수 한 줄 (없으면 None) — 앞부분이 빠진 시계열이 있으면 크게."""
+    n = _FDR_NAVER["long"]
+    return f"  !! 네이버 일봉: 시작일부터 {NAVER_FCHART_MAX:,}봉이 넘어 앞부분이 잘린 요청 {n:,}건" if n else None
+
 
 def naver_rows_by_day(js):
     """네이버 일봉 응답 (목록 · localDate 'YYYYMMDD') → {날짜: 행}. 날짜를 읽을 수 없는 행은 빼고, 같은 날짜가 두 번이면 그 날은 통째로 빼요
@@ -9316,6 +9390,7 @@ def series_stats(px, bench, rf):
 def kr_fund_series(t, start, px_date):
     """국내 ETF 시계열을 기준일까지. 마지막 값이 기준일이 아니면 None (다른 날 가격이 섞이지 않게)."""
     import FinanceDataReader as fdr
+    fdr_naver_cap()
     px = cut_at(fdr.DataReader(t, start, px_date)["Close"].dropna(), px_date)
     if len(px) < 60:
         log(f"  !! {t} 시세 {len(px)}일뿐 — 제외")
@@ -11233,6 +11308,7 @@ def fetch_korea(start, today, rf, prev=None):
     """국내 주식: 최종본 목록 → 공식 종가 → pxDate 까지 자른 시계열로 위험·성과 지표.
     반환: (종목들, KOSPI 수익률, 시장 요약, 메타{pxDate, ksDate, listSrc})."""
     import FinanceDataReader as fdr
+    fdr_naver_cap()
 
     log("· KRX 종목 목록…")
     px_date, listing = load_kr_listing(today)
@@ -11760,6 +11836,8 @@ def fetch_korea(start, today, rf, prev=None):
 
     log(f"· 한국 시세 완료: {len(out):,} / {len(listing):,}개"
         + (f" · 빠짐 {dict(dropped)}" if dropped else ""))
+    if fdr_naver_cap_note():
+        log(fdr_naver_cap_note())
     # v19.6e 3차: 목록 파일끼리 기준가 연결을 확인 못 한 종목 → 장중 목록 파일 · 지난 발행본 · 다음 보관본 · 네이버 수정주가로 날마다 (kr_c1w_rescue)
     if px_date is not None:
         kr_wk = kr_c1w_rescue_step(kr_wk, px_date, list(ks_all.index), sessions, listing, c1w_nonfinal, prev, c1w_nv, knx=knx_codes,
