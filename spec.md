@@ -199,3 +199,24 @@ here changes a claim or a pass line.
 7. Proposed in the 12-23 update as "unless you say no", with no objection in Jack's reply: a share change explained only
    by the company buying or selling its own shares counts as matched, and the event table is refreshed from the data of
    the day the gate runs.
+
+## Changes before results (2026-12-30, Jack's yes via the design chat, before any outcome was read)
+
+Relayed by Jack on 12-30: "Companies whose reports cover 3 or 6 months have one period's profit counted as a year (wrong
+number 1). Does test 02 use those same figures? If so, leave out company-years whose fiscal period is under 12 months,
+report how many, and show the result with and without them. Write the rule into the spec before anyone reads a result."
+No outcome has been read: `results.md` does not exist, and no price after any start date has been read or computed.
+Nothing here changes a claim or a pass line.
+
+1. **Yes, test 02 can hit the same problem.** It reads each year's figures from that year's 사업보고서, and treats each one
+   as a full year. A company that changed its year-end files one 사업보고서 covering fewer than 12 months.
+2. **The rule.** A company-year is "under 12 months" when its 사업보고서 period ends less than 12 months after the period
+   end of the company's previous 사업보고서 (`step1/reports.csv`, the `period` column). Its figures (profit, owners'
+   profit, EPS, dividends, ROE and anything built on them) are left out of every measure, as a missing year, and the
+   measures that need that year follow the plan's existing rules for a missing year. A company's first 사업보고서 in the
+   pull has no earlier one to compare with: it is kept, and the report counts such first years separately.
+3. **Counted on the inputs already pulled (12-30, before any result):** 29 company-years in 26 companies, none of them a
+   REIT (REITs are not in test 02's list). By year: 2014 1, 2015 6, 2016 2, 2017 7, 2018 1, 2019 3, 2020 4, 2021 1,
+   2022 4. Examples: 티엔엔터테인먼트, 이큐셀 and 엔투텍 (2 each), 아시아종묘, 일양약품, 펄어비스.
+4. **Report.** `results.md` gives the count per start date, and the main tables twice: with these company-years left out
+   (the main result) and with them kept (one robustness table), so the size of the choice can be seen.
