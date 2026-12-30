@@ -25,6 +25,10 @@
 //   FundPbrLine 미국 ETF · 펀드의 PBR 과 가치 점수 (Jack 2026-11-27): 펀드에는 회사의 장부가가 없어 보이지 않아요 (data.js mergeStocks).
 //               "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요." — 종목 고르기에서 펼친 그 종목의 칸 밑 · 내 포트폴리오의 성향 막대 밑
 //               (담은 미국 펀드가 가치 평균에서 빠질 때), 화면마다 한 번 (한국어만 · 영어 글은 승인되지 않아 영어 화면은 "–" 만).
+//   NegEqLine   자본이 0 밑인 미국 회사의 ROE 와 PBR (Jack 2026-12-30, 12-30 answer 1: "Yes to all of it, including ... the old app's 45 pages"):
+//               파이프라인이 둘 다 비워요 (data.json qeq 가 0 밑 · fetch_data.us_neg_eq_blank). "주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지
+//               않았어요." (2.0 co.tiles.roePbrNeg 와 같은 글자) — 종목 고르기에서 펼친 그 종목의 칸 밑에 한 번 ("ROE" 칸이 "–" 이고 "PER / PBR"
+//               칸이 "… / –" 일 때 · data.js mergeStocks 의 negEq 표시), 한국어만 (영어 글은 승인되지 않아 영어 화면은 "–" 만).
 // 글자는 12px 이에요 (2.0 의 12px 바닥과 같게).
 import React, { useEffect, useState } from "react";
 import { C } from "./tokens.js";
@@ -58,6 +62,7 @@ export const FIX_YMD = "{y}년 {m}월 {d}일";   // 2.0 app.ymd 와 같은 글�
 // 2026-11-27 (Jack, answer 12: "Yes, hide them: …"): 미국 ETF · 펀드의 PBR 과 가치 점수는 보이지 않아요 (repair.js fundRow · data.js mergeStocks 가 빼요).
 // 2.0 co.fundPbr 와 같은 글자 (tests/test_fund_pbr_app.py 가 같은지 봐요) · 한국어 화면만 (영어 글은 승인되지 않아 영어 화면은 "–" 만, pxBad 줄처럼).
 export const FIX_FUND_PBR = "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요.";   // Jack 승인 2026-11-27 — 2.0 co.fundPbr (한국어만)
+export const FIX_NEG_EQ = "주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.";   // Jack 승인 2026-12-16 (answer H) · 2026-12-30 (answer 1: 예전 뱁새에도) — 2.0 co.tiles.roePbrNeg (한국어만)
 // 2026-11-19 (Jack): 오늘 종가를 두 출처로 확인하지 못해 마지막 확인 종가(pxd)로 실은 국내 종목 — 2.0 app.krOwnClose 와 같은 글자
 // (tests/test_kr_own_close.py 가 같은지 봐요). 그 줄의 영어 글은 승인되지 않아서, 영어 화면은 승인된 영어 문장 "{names}: priced at the {md} close."
 // (detail.jsx T_OWN_CLOSE.en · 리뷰 M4) 로 그 종목(코드)과 날짜를 말해요. 목록 · 합계에는 FIX_OWN_CLOSE (detail.jsx T_OWN_CLOSE.ko · 2.0
@@ -285,6 +290,13 @@ export const fundVzOut = (s) => !!s && s.fundNoBook === true && s.cls === "us" &
 export function FundPbrLine({ c, show, style, lang = "ko" }) {
   const on = show === undefined ? fundPbrRow(c) : !!show;
   return on && lang !== "en" ? <div data-fix="fund-pbr" style={{ ...LINE, ...style }}>{FIX_FUND_PBR}</div> : null;
+}
+// 2026-12-30 (Jack, 12-30 answer 1): 자본이 0 밑인 미국 회사 (합친 줄의 negEq · data.js mergeStocks: 파이프라인과 같은 규칙) 의 ROE 와 PBR 이
+// 둘 다 비어 있으면 종목 고르기의 펼친 그 종목 칸 밑에 한 번 (한국어 화면만). 사용자가 종목 데이터 수정에 PBR 을 적으면 그 숫자 옆에는 줄이 없어요.
+// 한국 회사 · 펀드 · PBR 이 0 보다 큰 회사 (HPQ: 야후의 더 새 자본이 0 위) 는 표시가 없어요.
+export const negEqRow = (s) => !!s && s.negEq === true && s.cls === "us" && s.pbr == null && !!s.x && s.x.roe == null;
+export function NegEqLine({ c, style, lang = "ko" }) {
+  return negEqRow(c) && lang !== "en" ? <div data-fix="neg-eq" style={{ ...LINE, ...style }}>{FIX_NEG_EQ}</div> : null;
 }
 // 리뷰 #118 N7: 공시 단위 확인에 걸린 회사(unitChk)면 통화 줄 대신 단위 줄(UnitChkLine)만 — 두 줄을 겹쳐 보이지 않아요.
 export function StmtCurLine({ c, style }) {

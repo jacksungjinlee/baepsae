@@ -3666,6 +3666,115 @@ def check_fund_book(rep, data, corp):
             + (f" 외 {len(left) - US_OWN_SHOW}칸" if len(left) > US_OWN_SHOW else ""), rule, warn=True)
 
 
+# 2026-12-23 (Jack, 12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8."):
+# 미국 회사의 최근 분기 보통주 자본 (data.json qeq · 야후 CommonStockEquity · fetch_data.us_size_step 이 붙여요) 이 0 밑이면 ROE (순이익 ÷ 자본)
+# 와 PBR (주가 ÷ 주당 자본) 은 뜻이 없어요 (12-22 발행본: COKE 90.0 · DVA 96.8 · FDXF 69.1 · HALO 216.4 · IT 365.8 · LVS 207.1 의 ROE 가
+# 화면에 있었어요). 파이프라인이 그 행의 roe · pbr (· pbrZero 표시) 를 비우고 순위를 다시 매겨요 (fetch_data.us_neg_eq_blank · data.json
+# usNegEq = {"v": 1, "n": 자본이 0 밑인 회사 수, "roe": [비운 티커], "pbr": [...], "pbr0": [...], "kept": [PBR 이 0 보다 커서 뺀 티커]}
+# · 2026-12-30 부터 차입금 비율을 비운 회사가 있으면 "debt": [...] 도).
+# 앱은 qeq 로 그 까닭 줄을 보여요. 관문 줄은 발행 파일에 남은 칸을 봐요 — **경고만** (발행을 멈추는 줄은 Jack 의 답이 있어야 해요).
+# #289 리뷰 B1: 야후의 분기 자본(qeq)은 한 분기 늦을 수 있어요. HPQ 는 qeq −0.92억 달러 (2026-07-31) 인데 2026-10-31 사업보고서(10-K)는 +5.27억
+# 달러이고, 야후의 PBR 53.59 가 그 새 자본과 맞아요. 그래서 PBR 이 0 보다 큰 행은 '자본이 0 밑' 으로 보지 않아요 (야후의 더 새 자본이 0 위라는
+# 뜻이에요) — 그 행은 건드리지 않고 이름을 남겨요 (us_neg_eq_pbr_kept · 기록 kept · 로그 · 이 줄의 값 칸). DELL · LOW 처럼 qeq 가 같은 분기여도
+# 야후가 PBR 을 보내지 않는 회사는 (그 뒤 분기에도 자본이 0 밑이에요) 그대로 '자본이 0 밑' 이에요.
+# 2026-12-30 (Jack, 12-30 answer 1: "Yes to all of it, including DVA's debt ratio"): 차입금 비율 (data.json debt · 야후 debtToEquity · 차입금 ÷
+# 자기자본) 도 자본이 0 밑이면 뜻이 없어요 (12-30 발행본: DVA 1189.6). 같은 규칙 (us_neg_eq_of) 으로 비워요 (US_NEG_EQ_ALSO · 기록의 "debt" 는
+# 비운 회사가 있을 때만 · 앱은 Jack 의 줄 10b 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」). 차입금 비율은 팩터 점수
+# (FACTOR_KEYS) 의 입력이 아니에요 (fetch_data.add_percentiles: cap · pbr · mom · roe · vol · dyt) — 그것만으로는 다시 매길 것이 없어요. 관문 줄은
+# 그대로 경고만이에요.
+US_NEG_EQ_KEYS = ("roe", "pbr")
+US_NEG_EQ_ALSO = ("debt",)
+US_NEG_EQ_REC = "usNegEq"
+US_NEG_EQ_ROW = "미국 자본이 0 밑인 회사에 ROE · PBR · 차입금 비율 없음 (data.json · 경고만)"
+
+
+def us_neg_eq_qeq(s):
+    """미국 회사 행 (cls us · 펀드 아님) 이고 qeq 가 0 밑의 유한한 숫자인지 (PBR 은 보지 않아요). (순수 함수)"""
+    if not isinstance(s, dict) or s.get("cls") != "us" or factor_fund(s):
+        return False
+    q = s.get("qeq")
+    return isinstance(q, (int, float)) and not isinstance(q, bool) and math.isfinite(q) and q < 0
+
+
+def us_neg_eq_pbr_kept(s):
+    """qeq 는 0 밑인데 야후의 PBR 이 0 보다 큰 미국 회사 행 (#289 리뷰 B1: qeq 가 낡았을 수 있어요 · 건드리지 않고 이름을 남겨요). (순수 함수)"""
+    if not us_neg_eq_qeq(s):
+        return False
+    p = num(s.get("pbr"))
+    return p is not None and p > 0
+
+
+def us_neg_eq_of(s):
+    """ROE · PBR 을 비울 '자본이 0 밑인' 미국 회사 행인지: qeq 가 0 밑의 유한한 숫자이고 PBR 이 0 보다 크지 않음 (파이프라인 · 관문 · 같은 정의).
+    (순수 함수)"""
+    return us_neg_eq_qeq(s) and not us_neg_eq_pbr_kept(s)
+
+
+def us_neg_eq_kept(data):
+    """us_neg_eq_pbr_kept 행의 티커 (정렬). (순수 함수)"""
+    rows = (data or {}).get("stocks") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("stocks 가 목록이 아님")
+    return sorted(str(s.get("t")) for s in rows if us_neg_eq_pbr_kept(s))
+
+
+def us_neg_eq_left(data):
+    """자본이 0 밑인 미국 회사 행에 남은 ROE · PBR · 차입금 비율 칸 → ["티커.칸", …] (순수 함수). 빈 값 (None) 만 '없음'."""
+    rows = (data or {}).get("stocks") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("stocks 가 목록이 아님")
+    return [f"{s.get('t')}.{k}" for s in rows if us_neg_eq_of(s) for k in (*US_NEG_EQ_KEYS, *US_NEG_EQ_ALSO) if s.get(k) is not None]
+
+
+def us_neg_eq_rec_text(data):
+    """data.json usNegEq (이번 실행이 비운 칸) 을 값 칸에 적을 글 (순수 함수) → (글, 모양이 맞는지). 없으면 '기록 없음'."""
+    rec = (data or {}).get(US_NEG_EQ_REC) if isinstance(data, dict) else None
+    if rec is None:
+        return "기록 없음 (usNegEq 전에 발행된 파일이거나 미국 회사 크기 단계가 끝나지 않음)", True
+    lists = ("roe", "pbr", "pbr0", "kept")
+
+    def tickers(v):
+        return isinstance(v, list) and all(isinstance(t, str) and t for t in v)
+    # 2026-12-30: "debt" (비운 차입금 비율) 는 비운 회사가 있을 때만 있어요 — 없으면 0곳, 있으면 빈 목록이 아닌 티커 목록
+    ok = (isinstance(rec, dict) and rec.get("v") == 1 and isinstance(rec.get("n"), int) and not isinstance(rec.get("n"), bool)
+          and rec["n"] >= 0 and all(tickers(rec.get(k)) for k in lists)
+          and ("debt" not in rec or (tickers(rec["debt"]) and len(rec["debt"]) > 0)))
+    if not ok:
+        return "기록 모양이 잘못됨 (usNegEq)", False
+
+    def names(ts):
+        return f" ({', '.join(ts[:US_OWN_SHOW])}{' 외 ' + str(len(ts) - US_OWN_SHOW) if len(ts) > US_OWN_SHOW else ''})" if ts else ""
+    debt = rec.get("debt") or []
+    return (f"이번 실행: 자본이 0 밑인 회사 {rec['n']}곳 · ROE 비움 {len(rec['roe'])}{names(rec['roe'])} · PBR 비움 {len(rec['pbr'])}{names(rec['pbr'])}"
+            + (f" · PBR 0 표시 지움 {len(rec['pbr0'])}{names(rec['pbr0'])}" if rec["pbr0"] else "")
+            + (f" · 차입금 비율 비움 {len(debt)}{names(debt)}" if debt else "")
+            + f" · PBR 이 0 보다 커서 뺀 회사 {len(rec['kept'])}{names(rec['kept'])}"), True
+
+
+def check_us_neg_eq(rep, data):
+    """2026-12-23 (Jack, 12-23): 자본(qeq)이 0 밑인 미국 회사 행에 ROE · PBR (2026-12-30 부터 차입금 비율도) 이 남지 않았는지. **경고만** — 어떤 모드에서도 실패하지 않아요 ·
+    검사가 멈춰도 경고. 남았으면 그 칸 수와 처음 몇 칸 · 기록 usNegEq 의 모양이 틀려도 경고. 값 칸에 이번 실행이 비운 회사의 이름을 적어요."""
+    rule = ("미국 회사 (cls us · 펀드 아님) 의 qeq 가 0 밑이면 roe · pbr · debt 가 없음 (남으면 경고 · 실패 없음 · 앱은 qeq 로 까닭 줄을 보여요) · "
+            "야후 PBR 이 0 보다 큰 행은 빼요 (qeq 가 낡았을 수 있어요 · 이름을 적어요) · qeq 가 없는 행은 보지 못해요 (미국 회사 크기 줄)")
+    try:
+        left = us_neg_eq_left(data)
+        rec, rec_ok = us_neg_eq_rec_text(data)
+        neg = sum(1 for s in data["stocks"] if us_neg_eq_of(s))
+        kept = us_neg_eq_kept(data)
+        has_q = sum(1 for s in data["stocks"] if isinstance(s, dict) and s.get("cls") == "us" and not factor_fund(s) and num(s.get("qeq")) is not None)
+    except Exception as e:
+        rep.add(US_NEG_EQ_ROW, True, f"검사가 멈췄어요: {type(e).__name__}: {str(e)[:120]}", rule + " (멈춰도 경고만)", warn=True)
+        return
+    kt = f" ({', '.join(kept[:US_OWN_SHOW])}{' 외 ' + str(len(kept) - US_OWN_SHOW) if len(kept) > US_OWN_SHOW else ''})" if kept else ""
+    seen = f"자본(qeq)이 있는 미국 회사 {has_q:,}곳 중 0 밑 {neg}곳 · 야후 PBR 이 0 보다 커서 뺀 곳 {len(kept)}{kt} · {rec}"
+    if not left:
+        rep.add(US_NEG_EQ_ROW, True, f"없음 ({seen})", rule, warn=not rec_ok)
+        return
+    nt = len({x.rsplit(".", 1)[0] for x in left})
+    rep.add(US_NEG_EQ_ROW, True, f"남은 칸 {len(left)} ({nt}곳 · {seen}): " + ", ".join(left[:US_OWN_SHOW])
+            + (f" 외 {len(left) - US_OWN_SHOW}칸" if len(left) > US_OWN_SHOW else ""), rule, warn=True)
+
+
 def coverage(arr, key):
     if not arr:
         return 0.0
@@ -4004,6 +4113,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_us_split_pbr(rep, data)         # 2026-11-23 (감사 · #176): 최근 분할한 미국 회사의 PBR ↔ PER × ROE · usSrc.split (경고만 · 실패 없음 · 멈춰도 경고)
     check_factor_pool(rep, data)          # 2026-11-24 (#189): 팩터 점수를 다시 매겨 맞춰 봐요 — 회사끼리 순위 · 펀드는 회사 분포에 견줌 (경고만 · 실패 없음 · 멈춰도 경고)
     check_fund_book(rep, data, corp)      # 2026-11-27 (Jack, answer 12): 펀드 행에 PBR · 가치 점수가 없는지 (경고만 · 실패 없음 · 멈춰도 경고)
+    check_us_neg_eq(rep, data)            # 2026-12-23 (Jack): 자본이 0 밑인 미국 회사에 ROE · PBR 이 없는지 (경고만 · 실패 없음 · 멈춰도 경고)
     check_v191f(rep, data, corp, kr, by, comps, pdata)
     check_nio_guard(rep, data, comps, pdata)   # 2026-12-15: 지배주주 순이익 검사 (nioChk · 경고만 · 실패 없음 · 멈춰도 경고)
     check_eps_line_left(rep, corp, comps)   # 2026-11-14 (Jack Q3 · 리뷰 S4): 다시 읽은 뒤에도 날짜가 지난 '고치는 중' 줄이 남을 회사 (경고)

@@ -122,6 +122,19 @@ export const usDebtNoOf = (s) => !!s && usDebtRule() && !isFin(s) && usYahooNoOf
 // engine universe, the list cardRanks ranks in) reads "–" on every row for that other reason, so it gets no line. stocks: data.json stocks.
 export const usDebtRowsBlank = (s, rows, stocks) => usDebtNoOf(s) && Array.isArray(stocks) && marketList(stocks, s.cls).some((x) => x.t === s.t)
   && (rows || []).some((r) => r && r.id === "stable" && r.blank === true);
+// Jack, 2026-12-30 (his answer 1, line 10b: "so DVA never shows a bare –"): a US company share whose equity is below zero has its 차입금
+// 비율 (data.json debt, Yahoo debtToEquity: debt ÷ equity) left blank by the daily run, with its ROE and PBR (fetch_data.us_neg_eq_blank,
+// validate_data.US_NEG_EQ_ALSO). Decided from the data, by the daily run's own rule (validate_data.us_neg_eq_of): latest-quarter common
+// equity (data.json qeq) a finite number below 0, and no Yahoo PBR above 0 (a PBR above 0 means Yahoo's newer book is positive: HPQ on
+// 12-22, #289 review B1; that row is left alone). Only where the figure is blank (a file from before that run that still carries one shows
+// it, with no line), never a financial company (engine.isFin: its 재무 안정 is 해당 없음 whatever its debt), never an ETF, a fund or a
+// Korean stock. Never with the question-4 line: that one is never for equity below zero (usYahooNoOf). -> true when Jack's line 10b
+// 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」 (co.tiles.debtNeg) is the reason for that blank.
+export const usDebtNegEqOf = (s) => !!s && s.cls === "us" && isStockLike(s) && !isFin(s) && num(s.qeq) != null && num(s.qeq) < 0
+  && !(num(s.pbr) > 0) && num(s.debt) == null;
+// The 8-card sheet, as usDebtRowsBlank: its 재무 안정 row is "–" because of this (and the company is in the market's ranked list).
+export const usDebtNegEqRowsBlank = (s, rows, stocks) => usDebtNegEqOf(s) && Array.isArray(stocks) && marketList(stocks, s.cls).some((x) => x.t === s.t)
+  && (rows || []).some((r) => r && r.id === "stable" && r.blank === true);
 
 // ---------------- 가치 tile ----------------
 // PBR vs the median PBR of the industry group (same market). The median is rounded to 2 decimals, the way it is shown,
@@ -926,10 +939,24 @@ export function pbrMissingOf(s, co, r) {
 // page says why already: a Korean page's own line (ownLine; PBR 0.00), a US PBR blanked for its statements' currency, for rounding to 0.00
 // or for a foreign company's figures (fcur · pbrZero · fgn: their tiles and lines come first). Partial 자본잠식 (equity still above 0)
 // usually keeps its PBR (036420 · 284620: no PBR on the owners' basis, and no line here, since the equity is above 0).
+// 2026-12-23 (Jack: "If equity is below 0, ROE should be blank with a reason"): a US company share whose latest-quarter common equity
+// (data.json qeq) is below 0. The daily run blanks its ROE and PBR then (fetch_data.us_neg_eq_blank, data.json usNegEq) and keeps qeq.
+// -> "both" when the ROE and the PBR are both blank (the 12-16 line co.tiles.roePbrNeg names both), "pbr" when only the PBR is (a file
+// from before that run, whose ROE is still there: pbrNeg, as before), null otherwise: equity at or above 0 or unknown, a PBR in the
+// data, a PBR the page already says why for (statements not in dollars, rounding to 0.00, a foreign company's figures: their own
+// lines), an ETF or fund, a Korean stock. One line per place: never pbrNeg where this is "both". A PBR in the data (Yahoo's newer book is
+// positive; qeq may be a quarter old, as HPQ's on 12-22, #289 review B1) is null too: the daily run leaves that row alone.
+export function usNegEqOf(s) {
+  if (!s || s.cls !== "us" || !isStockLike(s) || !(num(s.qeq) < 0) || num(s.pbr) != null) return null;
+  if (fcurBlankOf(s, "pbr") || pbrZeroOf(s) || fgnBlank(s, "pbr")) return null;
+  return num(s.roe) == null ? "both" : "pbr";
+}
+// The 12-16 line's places that hang on the 가치 tile's rule (r: valueTile; its "na" is "no PBR"): the tile and the 가치 tab.
+export const roePbrNegOf = (s, r) => !!r && r.rule === "na" && usNegEqOf(s) === "both";
 export function pbrNegOf(s, co, r) {
   if (!s || !r || r.rule !== "na" || num(s.pbr) > 0) return false;
   if (s.cls === "kr") return !!co && !ownLine(s, co) && !s.pbrZero && num(co.eq) != null && co.eq < 0 && !!(co.fl && co.fl.imp);
-  if (s.cls === "us") return !fcurBlankOf(s, "pbr") && !pbrZeroOf(s) && !fgnBlank(s, "pbr") && num(s.qeq) != null && s.qeq < 0;
+  if (s.cls === "us") return usNegEqOf(s) === "pbr";
   return false;
 }
 

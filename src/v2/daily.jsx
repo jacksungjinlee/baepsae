@@ -45,6 +45,8 @@ export function reasonView(r, x, names) {
       if (r.unit) return C.co.unitChk ? { pieces: [C.co.unitChk] } : null;
       // #262 review S2: ROE blanked by the owners' profit check (rules.js evalRoe na): Jack's line (2026-12-16 E1), never "자료를 받지 못해"
       if (r.na) return C.fix.nioNa ? { pieces: [C.fix.nioNa] } : null;
+      // 2026-12-23 (Jack, question 8): a US ROE blank because the equity is below zero (rules.js evalRoe negEq): his line
+      if (r.negEq) return C.daily.negEqRoe ? { pieces: [C.daily.negEqRoe] } : null;
       const item = itemOf(r, x, names); return item ? { pieces: [fill(C.daily.missing, { item })] } : null;
     }
     case "debtOver": return { pieces: [fill(C.daily.keepLine, { item: R().debt, x: won(r.now), limit: r.limit })], source: yearText(r.fy) };
@@ -139,6 +141,7 @@ export function HoldingRules({ x, names }) {
     const miss = r.result !== "missing" ? null
       : x.unit && UNIT_INPUTS.includes(r.input) ? (r === unitFirst ? C.co.unitChk || null : null)
       : r.na ? C.fix.nioNa || null                     // #262 review S2: ROE blanked by the owners' profit check
+      : r.negEq ? C.daily.negEqRoe || null             // 2026-12-23 (Jack, question 8): a US ROE blank because the equity is below zero
       : (() => { const item = itemOf(r, x, names); return item ? fill(C.daily.missing, { item }) : null; })();
     const label = r.result === "broken" ? C.daily.broken : null;
     // say-why 9 (Jack, 2026-12-13): why each pending rule is not checked, in place of the generic line (ui.jsx RuleLine why)

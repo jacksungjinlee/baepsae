@@ -26,7 +26,7 @@ import { C, fill, p1 } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, DateLine, Footer, Note, SIDE_W, tx, tap, useLayout, useHeld } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { num } from "./engine.js";
-import { riskTile, impliedGrowth, divKr, divUs, divHiddenLine, DIV_HIDDEN_UI, divSmallView, round } from "./company.js";
+import { riskTile, impliedGrowth, divKr, divUs, divHiddenLine, DIV_HIDDEN_UI, divSmallView, round, usNegEqOf } from "./company.js";
 import { criteriaPct } from "./fitpct.js";
 import { riskBandText, riskBandNote, timesText, yieldText, usOf, priceMd } from "./cofmt.js";
 import { subjectParticle } from "./track.js";
@@ -123,8 +123,12 @@ export function compareCells(s, co, ctx) {
     // none: 자료가 없어요, with the company page's reason when it has one (no statements yet; a 우선주: its header line)
     // #181 switch-on (2026-11-27): a PBR converted from whole-company totals (data.json fcurTot) carries its line in the cell
     const conv = pbr > 0 && fcurTotOf(s).includes("pbr") ? fcurTotNoteText(s, ctx.load ? priceMd(ctx.load, s) : null, ["pbr"]) : null;
+    // 2026-12-23 (Jack): a US company whose equity is below zero (company.js usNegEqOf): the company page's line for it, the 12-16 line
+    // when ROE and PBR are both blank, else pbrNeg (an older file whose ROE is still there)
+    const neg = pbr > 0 ? null : usNegEqOf(s);
+    const negNote = neg === "both" ? C.co.tiles.roePbrNeg || null : neg === "pbr" ? C.co.tiles.pbrNeg || null : null;
     out.pbr = pbr > 0 ? cell(timesText(pbr, 2), conv, conv ? { pbr, conv: "1" } : { pbr })
-      : cell(C.co.tiles.na, noStmtFor(s, co) ? C.co.noStmt || null : prefText(s), { pbr: "" });
+      : cell(C.co.tiles.na, noStmtFor(s, co) ? C.co.noStmt || null : prefText(s) || negNote, neg ? { pbr: "", neg } : { pbr: "" });
   }
   // 배당수익률: verified only (divKr / divUs, the 배당 tile's yield), else "–" with the line the company page gives that blank
   if (fcurDyBlank(s)) out.dy = cell(DASH, fcurNoteText(s), { blank: "fcur" });
