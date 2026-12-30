@@ -2355,9 +2355,11 @@ inflated several times over (신한알파리츠 PER 275.5배 on the 12-29 publis
   without blanks, in the numerator and the denominator, and the gate re-ranks the same way); corp.json the same five and `rev` for all
   three years (`build_corp`). The mark `perShort` 1 is on both rows. The EPS receipt moves from `epsIn` to `epsInHeld` (the gate wants no
   `epsIn` beside a blank EPS) and `roeIn` is dropped; the apps read `epsInHeld` (`src/repair.js epsInOf`) so the figures line 4a does
-  not name stay exactly as before: 영업이익, 순이익, EV/매출, EV/EBITDA, P/CF, the reverse DCF and 2.0's 배당성향, with no line inside
+  not name stay as they are: 영업이익, 순이익, EV/매출, EV/EBITDA, P/CF, the reverse DCF and 2.0's 배당성향, with no line inside
   their cards (#307 review B1: `src/v2/fix.js` epsFixFor is false for a perShort stock, so line 4a shows once per screen, only from
-  perShortFor's places). Those are also one-period figures for these stocks (listed in #307 for Jack); Jack, 2026-12-30 evening
+  perShortFor's places). Two exceptions: the old app's DcfCard now starts from 10% growth (`c.g3 ?? 10`) since g3 is blank, and if a
+  marked company's kept receipt were on total profit or had no share count, the DCF and 계산 cards' no-numbers version would show line 4a
+  a second time (no stock today; round 2 S-C). Both go into the line 4c follow-up. Those are also one-period figures for these stocks (listed in #307 for Jack); Jack, 2026-12-30 evening
   (answer 4, option b): a follow-up hides them too and line 4c replaces 4a on these stocks everywhere.
 - **Record:** data.json `perHide` {`v` 1, `src` (divCheck.per's), `hid` marked codes, `nil` caught with nothing to blank}, and
   `err` when the step stopped (then nothing is blanked, the log says `!!` and the gate warns). The log line is

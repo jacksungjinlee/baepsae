@@ -81,9 +81,9 @@ def test_a_reit_shaped_company_says_line_4a_once_and_never_inside_the_cards_buil
       const REIT = (o) => { SHORTC(o); o.nio3 = o.ni.slice(); o.cash3 = o.ni.slice(); o.dcfReady = true; };
       const L = LOAD('005930', SHORT, REIT); const s = L.byT.get('005930');
       const T = tabs(L, '005930'), vmore = page(L, '005930', 'value-more');
-      const card = (html, tag) => { const i = html.indexOf('data-ui-v2="' + tag + '"'); if (i < 0) return null;
-        const j = html.indexOf('data-ui-v2="co-', i + 20); return html.slice(i, j < 0 ? undefined : j); };
-      const dcf = card(T.value, 'co-dcf'), calc = card(vmore, 'co-calc'), pay = card(T.div, 'co-payout-of');
+      const card = (html, tag) => { const i = html.indexOf('data-ui-v2="' + tag + '"'); if (i < 0) return null;   // the whole card (#307 round 2 S-A)
+        const j = html.indexOf('</section>', i); return html.slice(i, j < 0 ? undefined : j); };
+      const dcf = card(T.value, 'co-dcf'), calc = card(vmore, 'co-calc'), pay = card(T.div, 'co-payout');
       out = { fix: FX.epsFixFor(s), forS: FX.perShortFor(s), value: count(T.value, L4), vmore: count(vmore, L4), div: count(T.div, L4),
         drawn: [dcf != null, calc != null, pay != null], inside: [dcf, calc, pay].map((x) => x == null ? null : count(x, L4)) };""")
     assert got["fix"] is False and got["forS"] is True, got

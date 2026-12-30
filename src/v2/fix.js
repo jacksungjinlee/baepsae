@@ -59,8 +59,11 @@ const naOn = (t) => na.has(t) && !!(C.fix && C.fix.nioNa);
 // under 12 months: C.fix.perShort where they would show (once per screen, from perShortFor), never the being-fixed line.
 const shortOn = (t) => short.has(t) && !!(C.fix && C.fix.perShort);
 const hasLine = (t) => total.has(t) || chkOn(t) || naOn(t) || shortOn(t);
-// (2026-12-30, #307 review B1) A perShort company never gets an EpsFixNote line: its own line 4a comes once per screen from perShortFor's
-// places, and EpsFixNote under a card built on the hidden profit (the reverse DCF, 직접 계산해 보기, 배당성향) would say it a second time.
+// (2026-12-30, #307 review B1) epsFixFor is false for a perShort company, so the EpsFixNote under a card built on the hidden profit (the
+// reverse DCF, 직접 계산해 보기, 배당성향) doesn't say line 4a a second time; line 4a comes once per screen from perShortFor's places.
+// Not covered (round 2 S-C, no stock today): if a marked company's kept receipt (epsInHeld) were on total profit or had no share count,
+// the DCF and 계산 cards' no-numbers version (cotabs.jsx, why "basis", <EpsFixNote show />) would still say it twice. The line 4c follow-up
+// hides those cards on these stocks.
 export const epsFixFor = (s) => !hidden && !!s && s.cls === "kr" && !notWon.has(s.t) && !units.has(s.t) && !unitHeld(s)
   && !(live && (fixed.has(s.t) || (tSide(s.t) && !hasLine(s.t)))) && !(live && (short.has(s.t) || perShort(s)));
 // "eps" (the being-fixed line) | "total" (after the marker, for that company) | "chk" (after the marker, the owners' profit check's
