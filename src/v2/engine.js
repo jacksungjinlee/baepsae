@@ -272,17 +272,28 @@ function divUnsureOf(d) {
   return new Set([...tickers(o("proof").failT), ...tickers(o("proof").dataT), ...tickers(o("why").failT),
     ...tickers(o("raw").contra), ...tickers(o("raw").prefOnly), ...tickers(o("raw").dpsBad)]);
 }
+// #291 review (2026-12-24): data.json usYNoDebt ({v, zero, unknown}, fetch_data.us_debt_rec) marks a file whose US debt marks (yNo
+// "debt") follow the 12-24 rule: none for a company Yahoo reports no debt for (total debt 0), none where the reason is not known yet
+// (Yahoo details saved before total debt was asked for). A file written before it may mark a company that has no debt at all, so the
+// US debt line (co.earn.usNo, named for 차입금 비율) shows only on a file with the record (company.js usDebtNoOf). Set with the shape.
+let US_DEBT_RULE = false;
+export const usDebtRuleOf = (d) => {
+  const r = d && typeof d === "object" && !Array.isArray(d) ? d.usYNoDebt : null;
+  return !!(r && typeof r === "object" && !Array.isArray(r) && Number.isInteger(r.v) && r.v >= 1);
+};
+export const usDebtRule = () => US_DEBT_RULE;
 export const hasDivCheck = (d) => !!(d && typeof d === "object" && !Array.isArray(d) && d.divCheck && typeof d.divCheck === "object"
   && !Array.isArray(d.divCheck));
-export function setDataShape(data) { EXACT_DATA = hasDivCheck(data); DIV_UNSURE = divUnsureOf(data); return EXACT_DATA; }
+export function setDataShape(data) { EXACT_DATA = hasDivCheck(data); DIV_UNSURE = divUnsureOf(data); US_DEBT_RULE = usDebtRuleOf(data); return EXACT_DATA; }
 export const exactData = () => EXACT_DATA;
 // fn() with the engine reading `data` its own way, then the shape it had before, even if fn throws (hold.js: a check run
 // on fetched data that is not on screen yet, 2026-11-08). -> what fn returns.
 export function withDataShape(data, fn) {
-  const prev = EXACT_DATA, prevUnsure = DIV_UNSURE;
+  const prev = EXACT_DATA, prevUnsure = DIV_UNSURE, prevDebt = US_DEBT_RULE;
   EXACT_DATA = hasDivCheck(data);
   DIV_UNSURE = divUnsureOf(data);
-  try { return fn(); } finally { EXACT_DATA = prev; DIV_UNSURE = prevUnsure; }
+  US_DEBT_RULE = usDebtRuleOf(data);
+  try { return fn(); } finally { EXACT_DATA = prev; DIV_UNSURE = prevUnsure; US_DEBT_RULE = prevDebt; }
 }
 
 // Exact data only. A Korean history is comparable year to year when the split check put every paying year on today's

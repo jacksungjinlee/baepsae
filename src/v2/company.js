@@ -8,7 +8,7 @@
 // Units: corp.json op / ni / rev are 억원; KR prices are 원; US prices are $ (data.json units).
 import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, NA, cardRaw, percentileScores, growthBasis, dividendStreak, dpsAgrees, okDy,
   krDivYield, DY_MAX, KR_DIV_TREND, SPLIT_GUARD, splitGuarded, krYieldToday, exactData, krDivHistory, krDivState, divStOf, betaBand,
-  divShareChanged, divNcYear, divTwoYears, isPreferred, noTradeOf, BETA_SE_MAX } from "./engine.js";
+  divShareChanged, divNcYear, divTwoYears, isPreferred, noTradeOf, BETA_SE_MAX, isFin, usDebtRule } from "./engine.js";
 import { noStmtFor, stmtNotWonFor, unitHeldFor } from "./fix.js";
 import { fcurBlankOf, pbrZeroOf, fgnBlank } from "./fcur.js";
 import { STALE_DAYS } from "../data.js";
@@ -100,11 +100,28 @@ export function earnUs(s) {
 // 두었어요.」, in the order ROE · 영업이익률 (US_YNO_SHOWN): a figure that is blank on the tab and listed in yNo. Never for a company whose
 // statements are not in dollars (data.json fcur: its own line on the tabs that need it), never a ROE whose equity is below 0 (qeq: Yahoo
 // sends no ROE then, so "받지 못해" would not be the reason), never an ETF or fund. 차입금 비율 is not on the tab, so it is never named.
+// fields: the figures a screen shows (default the 실적 tab's two). 차입금 비율 (debt) keeps the same equity rule as ROE: a ratio over equity,
+// which Yahoo leaves out when the equity is below 0, so "받지 못해" would not be the reason then either (usDebtNoOf).
 export const US_YNO_SHOWN = ["roe", "opm"];
-export function usYahooNoOf(s) {
+const OVER_EQUITY = ["roe", "debt"];
+export function usYahooNoOf(s, fields = US_YNO_SHOWN) {
   if (!s || s.cls !== "us" || !isStockLike(s) || !Array.isArray(s.yNo) || s.fcur) return [];
-  return US_YNO_SHOWN.filter((k) => s.yNo.includes(k) && num(s[k]) == null && !(k === "roe" && num(s.qeq) < 0));
+  return fields.filter((k) => s.yNo.includes(k) && num(s[k]) == null && !(OVER_EQUITY.includes(k) && num(s.qeq) < 0));
 }
+// Jack's 12-23 answers, question 4: the same line 「{names} 자료를 받지 못해 비워 두었어요.」 (names: 차입금 비율) where the US debt figure
+// (data.json debt, Yahoo debtToEquity) is blank because Yahoo sent no value for it: 포트폴리오 만들기's 후보 receipts (pick.jsx Receipts, in
+// the 차입금 비율 row's place) and the 8-card sheet (company.jsx Fit, under its rows when its 재무 안정 row reads "–"). Only where that is the
+// true reason (usYahooNoOf on "debt": listed in yNo, still blank; never with fcur, never with equity below 0) and never for a financial
+// company (engine.isFin): its 재무 안정 is 해당 없음 whatever its debt figure, so a missing one is not why nothing is shown. A figure
+// 뱁새 dropped itself (Yahoo's value at 0, 2,000 or more, or below 0: fetch_data.apply_us_info) is not in yNo, so it gets no line.
+// 종목 순위's 재무 안정 list is not one of these places: a company without the figure is left off that list, so nothing on it is blank.
+// #291 review: only on a file whose debt marks follow the 12-24 rule (data.json usYNoDebt, engine.usDebtRule): a file written before
+// it may mark a company with no debt at all (Yahoo leaves the ratio out then), so there no company gets the line.
+export const usDebtNoOf = (s) => !!s && usDebtRule() && !isFin(s) && usYahooNoOf(s, ["debt"]).length > 0;
+// The 8-card sheet: its 재무 안정 row (company.cardRanks rows) is "–" because of this. A company outside the ranked list (the market's
+// engine universe, the list cardRanks ranks in) reads "–" on every row for that other reason, so it gets no line. stocks: data.json stocks.
+export const usDebtRowsBlank = (s, rows, stocks) => usDebtNoOf(s) && Array.isArray(stocks) && marketList(stocks, s.cls).some((x) => x.t === s.t)
+  && (rows || []).some((r) => r && r.id === "stable" && r.blank === true);
 
 // ---------------- 가치 tile ----------------
 // PBR vs the median PBR of the industry group (same market). The median is rounded to 2 decimals, the way it is shown,
@@ -117,6 +134,30 @@ export function valueTile(s, group) {
   const med = round(median(vals), 2);
   const r = pbr / med;
   return { rule: r <= VALUE_CHEAP + EPS ? "cheap" : r >= VALUE_DEAR - EPS ? "dear" : "similar", pbr, med, n: vals.length };
+}
+// Jack's 12-23 answers, question 5: why the 가치 tile reads 「업종 비교 자료가 부족해요」 (and the 가치 tab 「업종과 비교할 자료가 부족해요」),
+// with the line for the true reason. -> null (no line) or
+//   { why: "fewCos", n }: the company has no industry group because the daily run dropped the group it would be in for size (data.json
+//     indSmall, smallGroupOf, read only where the data agrees and only when that list holds the company), and that group has only n
+//     companies of its market, the company itself included, n ≥ 2. n counts companies, not listings (engine.companyCount: two share
+//     classes of one company are one; Jack 2026-11-08, "one company = one"). n ≤ 1 (the one company is the company itself, DOW on 12-23):
+//     no line, by rule (Jack's 12-23 brief). Not for a US fine group under 5 (data.json indFine, fineGroupOf: APP · OMC · TTD · NTES ·
+//     TTWO on 12-23): their wider industry has more companies (#266 review B1, why their 가치 tab says 「세부 업종이 …」), so whether
+//     「같은 업종으로 묶을 회사가 …」 is true there waits for Jack (#291 review S2); they keep today's screen;
+//   { why: "fewData" }: the company has an industry group of at least VALUE_MIN companies, but fewer than VALUE_MIN of them have a PBR
+//     above 0 (the others' figures are missing, e.g. a peer whose equity is below 0).
+// Anything else (no group and no mark, a group of fewer than VALUE_MIN ranked companies, a 우선주): null. stocks: data.json stocks.
+// US companies only: Jack's question was about US pages (the 12-23 update); a Korean company keeps today's screen until he says so
+// (none reads "few" on 12-23).
+export function valueFewWhyOf(stocks, s) {
+  if (!s || s.cls !== "us" || isPreferred(s) || !Array.isArray(stocks)) return null;
+  const group = groupOf(stocks, s);
+  if (valueTile(s, group).rule !== "few") return null;
+  if (hasGroup(s)) return group.length >= VALUE_MIN ? { why: "fewData" } : null;
+  const list = smallGroupOf(stocks, s);
+  if (!list || !list.some((x) => x.t === s.t)) return null;
+  const n = companyCount(list);
+  return n >= 2 ? { why: "fewCos", n } : null;
 }
 
 // ---------------- 배당 tile ----------------
