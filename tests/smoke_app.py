@@ -672,40 +672,43 @@ def upgrade(files):
 ABOUT_HREF = "./app.html#about"
 GONE = ["INSEAD", "이성진", "황새 말고, 내 걸음으로", "개인 투자 연구소", "Not the stork's pace", "At my own pace"]
 # 2026-12-30: 공시 속 사람 이름이 GONE 의 말과 같을 수 있어요 (12-30 엠플러스 전무 '이성진' 의 내부자 거래 공시 — 만든 사람이 아닌 다른 사람).
-# 그날 검사하는 disc.json 의 내부자 거래 줄에서 그 이름 칸(예전 앱 disc.jsx · corp.jsx 가 그리는 '이름 · 직위' 한 칸)의 글자를 모아, 화면에
-# 그 글자 그대로인 칸이 보이는 만큼만 빼고 봐요. 다른 곳(푸터 · 만든 사람 줄 · 다른 글자와 붙은 이름)의 GONE 말은 예전처럼 걸려요.
+# 예전 앱은 내부자 거래의 '이름 · 직위' 한 칸에 data-insider-name 표시를 붙여요 (disc.jsx · corp.jsx, 화면에는 보이지 않는 표시). 검사는
+# 그 표시가 붙은, 화면에 보이는 칸 가운데 글자(빈칸을 하나로 줄인 것)가 그날 disc.json 내부자 거래 줄의 '이름 · 직위'(직위가 없으면 '이름')와
+# 똑같은 칸만 숨기고 페이지 글자를 다시 읽어요 (#306 리뷰 B1 · S1 · S2 · S3). 표시가 없는 곳(푸터 · 만든 사람 줄 · 다른 칸)의 GONE 말과
+# 그날 공시에 없는 이름 칸은 예전처럼 걸려요.
 DATA_NAME_CELLS = set()
 
 
+def _one_space(s):
+    return " ".join(str(s).split())
+
+
 def insider_name_cells(files):
-    """disc.json 내부자 거래 줄 중 이름(nm)에 GONE 의 말이 든 줄 → 예전 앱이 그리는 이름 칸의 글자 {'이름 · 직위' 또는 '이름'}. (순수 함수)"""
+    """disc.json 내부자 거래 줄 중 이름(nm)에 GONE 의 말이 든 줄 → 예전 앱이 그리는 이름 칸의 글자 {'이름 · 직위' 또는 '이름'},
+    빈칸은 하나로 줄여서 (DART 의 '상  무' 같은 두 칸 빈칸, 리뷰 S2). (순수 함수)"""
     rows = ((files or {}).get("disc.json") or {}).get("insider") or []
     out = set()
     for x in rows:
         nm = x.get("nm") if isinstance(x, dict) else None
         if isinstance(nm, str) and any(w in nm for w in GONE):
             pos = x.get("pos")
-            out.add(f"{nm} · {pos}" if pos else nm)
+            out.add(_one_space(f"{nm} · {pos}" if pos else nm))
     return out
 
 
-def strip_cells(body, counts):
-    """body 글자에서 칸 글자 s 를 화면에 보인 칸 수(counts[s])만큼만 지워요 — 남은 글자에서 GONE 을 찾아요. (순수 함수)"""
-    for s, n in sorted(counts.items()):
-        if n > 0:
-            body = body.replace(s, "", n)
-    return body
-
-
-_CELL_COUNT_JS = """(cells) => {
-  const out = {};
-  for (const s of cells) out[s] = 0;
-  for (const e of document.body.querySelectorAll('*')) {
-    if (e.children.length !== 0) continue;
-    const t = e.textContent;
-    if (Object.prototype.hasOwnProperty.call(out, t) && e.getClientRects().length > 0) out[t] += 1;
+# 표시가 붙고 화면에 보이며 글자가 그날 칸과 같은 칸만 잠깐 숨기고 body 의 글자를 읽은 뒤 되돌려요 (숨긴 칸 수도 돌려줘요).
+_TEXT_WITHOUT_CELLS_JS = """(cells) => {
+  const want = new Set(cells);
+  const hid = [];
+  for (const e of document.querySelectorAll('[data-insider-name]')) {
+    if (e.getClientRects().length === 0) continue;
+    if (!want.has(e.textContent.replace(/\\s+/g, ' ').trim())) continue;
+    hid.push([e, e.style.display]);
+    e.style.display = 'none';
   }
-  return out;
+  const text = document.body.innerText;
+  for (const [e, d] of hid) e.style.display = d;
+  return { text, hidden: hid.length };
 }"""
 # 고지문 (Jack, 2026-11-08 · CLAUDE.md Footer): 한국어 화면과 영어 화면의 푸터 줄. 뱁새를 '교육용'이라고 부르지 않아요.
 FOOTER_KO = "뱁새의 정보는 투자 자문이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 본인에게 있습니다. · 소개"
@@ -720,7 +723,7 @@ def about_footer(page, label="소개"):
         assert links.nth(i).inner_text() == label and links.nth(i).get_attribute("href") == ABOUT_HREF, (label, links.nth(i).inner_text())
     body = page.locator("body").inner_text()
     if DATA_NAME_CELLS and any(w in body for w in GONE):
-        body = strip_cells(body, page.evaluate(_CELL_COUNT_JS, sorted(DATA_NAME_CELLS)))
+        body = page.evaluate(_TEXT_WITHOUT_CELLS_JS, sorted(DATA_NAME_CELLS))["text"]
     found = [w for w in GONE if w in body]
     assert not found, found
 
@@ -4449,7 +4452,7 @@ def main():
     fresh = upgrade(json.loads(json.dumps(files, allow_nan=True)))
     DATA_NAME_CELLS.update(insider_name_cells(fresh))
     if DATA_NAME_CELLS:          # 크게: 어떤 칸을 빼고 보는지 (2026-12-30)
-        print(f"· 만든 사람 이름 검사: 공시 속 같은 이름 칸 {len(DATA_NAME_CELLS)}가지는 화면에 보인 그 칸만 빼고 봐요 — "
+        print(f"· 만든 사람 이름 검사: 공시 속 같은 이름 칸 {len(DATA_NAME_CELLS)}가지는 예전 앱의 내부자 이름 칸(표시가 붙은 칸)에 보일 때만 빼고 봐요 — "
               + ", ".join(sorted(DATA_NAME_CELLS)[:10]), flush=True)
     for name in DATA_FILES:
         fresh[name]["publishedAt"] = now_kst()

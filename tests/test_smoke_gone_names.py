@@ -2,8 +2,9 @@
 """2026-12-30: 만든 사람 이름 검사(smoke_app 의 GONE)와 공시 속 같은 이름.
 
 12-30 엠플러스(259630) 전무 '이성진' 의 내부자 거래 공시가 disc.json 에 들어오자, 예전 앱 공시·수급 탭의 '이름 · 직위' 칸에 그 이름이
-보여 smoke_app 의 '탭: 공시·수급' 이 실패했어요 (만든 사람 줄이 아니라 다른 사람의 공시). 검사는 그날 disc.json 내부자 거래 줄의 이름 칸과
-글자가 똑같은, 화면에 보이는 칸만 그 개수만큼 빼고 봐요. 아래는 그 밖의 경우가 예전처럼 걸리는지 확인해요."""
+보여 smoke_app 의 '탭: 공시·수급' 이 실패했어요 (만든 사람 줄이 아니라 다른 사람의 공시). 예전 앱은 그 칸에 data-insider-name 표시를
+붙이고(disc.jsx · corp.jsx), 검사는 표시가 붙고 화면에 보이며 글자가 그날 disc.json 내부자 거래 줄의 칸과 같은 칸만 숨기고 읽어요.
+아래는 smoke_app.about_footer 를 그대로 불러, 그 밖의 경우가 예전처럼 걸리는지 확인해요 (#306 리뷰 B1 · S1 · S2 · S4 · N1)."""
 import os
 import sys
 
@@ -24,21 +25,24 @@ def files_with(*rows):
 def test_only_insider_names_that_hold_a_gone_word_are_taken():
     other = {**ROW, "rc": "x2", "nm": "최형섭", "pos": "이 사"}
     nopos = {**ROW, "rc": "x3", "pos": None}
+    spaced = {**ROW, "rc": "x4", "pos": "상  무"}
     assert S.insider_name_cells(files_with(ROW, other)) == {"이성진 · 전무"}
     assert S.insider_name_cells(files_with(nopos)) == {"이성진"}
+    assert S.insider_name_cells(files_with(spaced)) == {"이성진 · 상 무"}      # 빈칸 두 개는 하나로 (리뷰 S2)
     assert S.insider_name_cells(files_with()) == set()
     assert S.insider_name_cells({}) == set()
     assert S.insider_name_cells({"disc.json": {"insider": [None, "x", {"nm": 3}]}}) == set()
 
 
-def test_strip_cells_removes_only_as_many_as_were_seen():
-    body = "푸터 이성진\n이성진 · 전무\n"
-    assert S.strip_cells(body, {"이성진 · 전무": 1}) == "푸터 이성진\n\n"
-    assert S.strip_cells(body, {"이성진 · 전무": 0}) == body
-    assert S.strip_cells("이성진\n이성진", {"이성진": 1}) == "\n이성진"      # 칸이 하나면 하나만 빼요: 다른 '이성진' 은 남아요
+def test_the_old_app_marks_both_insider_name_cells():
+    for rel in ("src/disc.jsx", "src/corp.jsx"):
+        src = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+        assert src.count('data-insider-name="1"') == 1, rel
+        assert src.count('<span data-insider-name="1" ') == 1 and "{x.nm}{x.pos ? ` · ${x.pos}` : \"\"}</span>" in src, rel
 
 
-PAGE_CELL = "<div><span>엠플러스</span><span style='display:block'>이성진 · 전무</span></div>"
+ABOUT = "<footer>뱁새의 정보는 투자 자문이나 투자 권유가 아닙니다. · <a data-about-link href='./app.html#about'>소개</a></footer>"
+CELL = "<div><span>엠플러스</span><span data-insider-name='1' style='display:block'>{t}</span></div>"
 
 
 @pytest.fixture(scope="module")
@@ -50,44 +54,71 @@ def page():
         b.close()
 
 
-def gone_found(page, html, cells):
-    """smoke_app.about_footer 의 이름 검사 부분을 그대로: 칸을 빼고 남은 글자에서 GONE 의 말을 찾아요."""
-    page.set_content(f"<html><body>{html}</body></html>")
+def gone_check(page, html, cells):
+    """smoke_app.about_footer 를 그대로 불러요: 통과하면 None, 걸리면 걸린 말의 목록."""
+    page.set_content(f"<html><body>{html}{ABOUT}</body></html>")
     saved = set(S.DATA_NAME_CELLS)
     S.DATA_NAME_CELLS.clear()
     S.DATA_NAME_CELLS.update(cells)
     try:
-        body = page.locator("body").inner_text()
-        if S.DATA_NAME_CELLS and any(w in body for w in S.GONE):
-            body = S.strip_cells(body, page.evaluate(S._CELL_COUNT_JS, sorted(S.DATA_NAME_CELLS)))
-        return [w for w in S.GONE if w in body]
+        S.about_footer(page)
+        return None
+    except AssertionError as e:
+        return e.args[0] if e.args else ["?"]
     finally:
         S.DATA_NAME_CELLS.clear()
         S.DATA_NAME_CELLS.update(saved)
 
 
-def test_the_insider_cell_alone_passes(page):
-    assert gone_found(page, PAGE_CELL, {"이성진 · 전무"}) == []
+def test_the_marked_insider_cell_alone_passes(page):
+    assert gone_check(page, CELL.format(t="이성진 · 전무"), {"이성진 · 전무"}) is None
 
 
 def test_without_that_days_rows_the_cell_still_fails(page):
-    assert gone_found(page, PAGE_CELL, set()) == ["이성진"]          # 그날 공시에 없는 이름이면 예전처럼 걸려요
+    assert gone_check(page, CELL.format(t="이성진 · 전무"), set()) == ["이성진"]       # 그날 공시에 없는 이름이면 예전처럼 걸려요
+
+
+def test_an_unmarked_cell_with_the_same_text_still_fails(page):
+    assert gone_check(page, "<span style='display:block'>이성진 · 전무</span>", {"이성진 · 전무"}) == ["이성진"]
 
 
 def test_a_maker_line_beside_the_cell_still_fails(page):
-    html = PAGE_CELL + "<footer>만든 사람 이성진 · INSEAD MBA</footer>"
-    assert gone_found(page, html, {"이성진 · 전무"}) == ["INSEAD", "이성진"]
+    html = CELL.format(t="이성진 · 전무") + "<p>만든 사람 이성진 · INSEAD MBA</p>"
+    assert gone_check(page, html, {"이성진 · 전무"}) == ["INSEAD", "이성진"]
 
 
-def test_the_bare_name_in_the_footer_still_fails_beside_the_cell(page):
-    assert gone_found(page, PAGE_CELL + "<footer>이성진</footer>", {"이성진 · 전무"}) == ["이성진"]
+def test_a_bare_name_credit_still_fails_when_a_filer_has_no_position(page):
+    # 리뷰 B1: 직위가 없는 공시면 칸 글자가 '이성진' 하나뿐 — 푸터의 <b>이성진</b> 은 표시가 없어 그대로 걸려요
+    assert gone_check(page, "<p>만든 사람 <b>이성진</b></p>", {"이성진"}) == ["이성진"]
+    assert gone_check(page, CELL.format(t="이성진") + "<p>만든 사람 <b>이성진</b></p>", {"이성진"}) == ["이성진"]
+    assert gone_check(page, CELL.format(t="이성진"), {"이성진"}) is None
 
 
-def test_a_hidden_cell_does_not_count(page):
-    html = "<span style='display:none'>이성진 · 전무</span><p>이성진 · 전무 님이 만들었어요</p>"
-    assert gone_found(page, html, {"이성진 · 전무"}) == ["이성진"]     # 숨은 칸은 세지 않아요: 보이는 줄의 이름은 그대로 걸려요
+def test_both_cells_on_screen_pass_in_any_order(page):
+    # 리뷰 S1: '이성진' 과 '이성진 · 전무' 두 칸이 함께 보여도 (긴 칸이 먼저 와도) 통과해요
+    html = CELL.format(t="이성진 · 전무") + CELL.format(t="이성진")
+    assert gone_check(page, html, {"이성진", "이성진 · 전무"}) is None
 
 
-def test_a_cell_joined_with_other_words_is_not_removed(page):
-    html = "<div>이성진 · 전무 님이 만들었어요</div>"
-    assert gone_found(page, html, {"이성진 · 전무"}) == ["이성진"]     # 다른 글자와 한 칸에 붙어 있으면 빼지 않아요
+def test_a_position_with_two_spaces_passes(page):
+    # 리뷰 S2: DART 의 '상  무' (빈칸 두 개). 화면 글자는 빈칸이 하나로 줄어요
+    cells = S.insider_name_cells(files_with({**ROW, "pos": "상  무"}))
+    assert gone_check(page, CELL.format(t="이성진 · 상  무"), cells) is None
+
+
+def test_hidden_cells_do_not_hide_anything_else(page):
+    html = ("<span data-insider-name='1' style='display:none'>이성진 · 전무</span>"
+            "<span data-insider-name='1' style='visibility:hidden'>이성진 · 전무</span><p>이성진 · 전무 님이 만들었어요</p>")
+    assert gone_check(page, html, {"이성진 · 전무"}) == ["이성진"]     # 리뷰 N1: 보이는 줄의 이름은 그대로 걸려요
+
+
+def test_a_marked_cell_joined_with_other_words_is_not_hidden(page):
+    assert gone_check(page, CELL.format(t="이성진 · 전무 님이 만들었어요"), {"이성진 · 전무"}) == ["이성진"]
+
+
+def test_the_page_is_left_as_it_was(page):
+    page.set_content(f"<html><body>{CELL.format(t='이성진 · 전무')}{ABOUT}</body></html>")
+    got = page.evaluate(S._TEXT_WITHOUT_CELLS_JS, ["이성진 · 전무"])
+    assert got["hidden"] == 1 and "이성진" not in got["text"]
+    assert page.locator("[data-insider-name]").evaluate("e => e.style.display") == "block"    # 숨긴 칸은 다시 보여요
+    assert "이성진 · 전무" in page.locator("body").inner_text()
