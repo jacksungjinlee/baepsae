@@ -671,6 +671,42 @@ def upgrade(files):
 # v19.0 (Jack, 2026-11-03): 푸터에는 만든 사람 줄 대신 2.0 의 소개 페이지로 가는 '소개' 링크 (src/links.js)
 ABOUT_HREF = "./app.html#about"
 GONE = ["INSEAD", "이성진", "황새 말고, 내 걸음으로", "개인 투자 연구소", "Not the stork's pace", "At my own pace"]
+# 2026-12-30: 공시 속 사람 이름이 GONE 의 말과 같을 수 있어요 (12-30 엠플러스 전무 '이성진' 의 내부자 거래 공시 — 만든 사람이 아닌 다른 사람).
+# 그날 검사하는 disc.json 의 내부자 거래 줄에서 그 이름 칸(예전 앱 disc.jsx · corp.jsx 가 그리는 '이름 · 직위' 한 칸)의 글자를 모아, 화면에
+# 그 글자 그대로인 칸이 보이는 만큼만 빼고 봐요. 다른 곳(푸터 · 만든 사람 줄 · 다른 글자와 붙은 이름)의 GONE 말은 예전처럼 걸려요.
+DATA_NAME_CELLS = set()
+
+
+def insider_name_cells(files):
+    """disc.json 내부자 거래 줄 중 이름(nm)에 GONE 의 말이 든 줄 → 예전 앱이 그리는 이름 칸의 글자 {'이름 · 직위' 또는 '이름'}. (순수 함수)"""
+    rows = ((files or {}).get("disc.json") or {}).get("insider") or []
+    out = set()
+    for x in rows:
+        nm = x.get("nm") if isinstance(x, dict) else None
+        if isinstance(nm, str) and any(w in nm for w in GONE):
+            pos = x.get("pos")
+            out.add(f"{nm} · {pos}" if pos else nm)
+    return out
+
+
+def strip_cells(body, counts):
+    """body 글자에서 칸 글자 s 를 화면에 보인 칸 수(counts[s])만큼만 지워요 — 남은 글자에서 GONE 을 찾아요. (순수 함수)"""
+    for s, n in sorted(counts.items()):
+        if n > 0:
+            body = body.replace(s, "", n)
+    return body
+
+
+_CELL_COUNT_JS = """(cells) => {
+  const out = {};
+  for (const s of cells) out[s] = 0;
+  for (const e of document.body.querySelectorAll('*')) {
+    if (e.children.length !== 0) continue;
+    const t = e.textContent;
+    if (Object.prototype.hasOwnProperty.call(out, t) && e.getClientRects().length > 0) out[t] += 1;
+  }
+  return out;
+}"""
 # 고지문 (Jack, 2026-11-08 · CLAUDE.md Footer): 한국어 화면과 영어 화면의 푸터 줄. 뱁새를 '교육용'이라고 부르지 않아요.
 FOOTER_KO = "뱁새의 정보는 투자 자문이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 본인에게 있습니다. · 소개"
 FOOTER_EN = "Not investment advice or a solicitation to invest. All investment decisions and responsibility are yours. · About"
@@ -683,6 +719,8 @@ def about_footer(page, label="소개"):
     for i in range(links.count()):
         assert links.nth(i).inner_text() == label and links.nth(i).get_attribute("href") == ABOUT_HREF, (label, links.nth(i).inner_text())
     body = page.locator("body").inner_text()
+    if DATA_NAME_CELLS and any(w in body for w in GONE):
+        body = strip_cells(body, page.evaluate(_CELL_COUNT_JS, sorted(DATA_NAME_CELLS)))
     found = [w for w in GONE if w in body]
     assert not found, found
 
@@ -4409,6 +4447,10 @@ def main():
         files, CLOCK = read_data(args.data), None               # 실제 파일: 시계를 시작하지 않아요 (진짜 지금)
     # 정상 장면은 '방금 발행된' 것으로 맞춰요 (원본이 며칠 지난 파일이어도 멈춤 경고가 끼지 않게)
     fresh = upgrade(json.loads(json.dumps(files, allow_nan=True)))
+    DATA_NAME_CELLS.update(insider_name_cells(fresh))
+    if DATA_NAME_CELLS:          # 크게: 어떤 칸을 빼고 보는지 (2026-12-30)
+        print(f"· 만든 사람 이름 검사: 공시 속 같은 이름 칸 {len(DATA_NAME_CELLS)}가지는 화면에 보인 그 칸만 빼고 봐요 — "
+              + ", ".join(sorted(DATA_NAME_CELLS)[:10]), flush=True)
     for name in DATA_FILES:
         fresh[name]["publishedAt"] = now_kst()
     # v19.1c: data.json 의 staleAfter(다음 발행이 와 있어야 하는 시각)도 '방금 발행'에 맞춰요. 원본 파일의 것이 이미 지났으면 정상 장면에
