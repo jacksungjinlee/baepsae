@@ -11,7 +11,7 @@ import { R2022 } from "./y2022.js";
 import { setEpsBasis } from "./fix.js";
 import { setNofile } from "./spheld.js";
 import { C, mdText } from "./format.js";
-import { fcurTotStrip, pxAdjHold, pxAdjMarked, pxAdjReadable, pxAdjLines } from "../repair.js";
+import { fcurTotStrip, pxAdjHold, pxAdjMarked, pxAdjReadable, pxAdjLines, perShortHold } from "../repair.js";
 import { fundBookOff } from "./fcur.js";
 
 // publishedAt must be a time we can read: without it we cannot tell whether the data is fresh, so the file is refused
@@ -430,6 +430,16 @@ export function resolveLoad({ data, corp, macro }, now, opts = {}) {
         + `them blank, as before the repair: ${h.held.slice(0, 30).join(", ")}`
         + (none.length ? `. ${none.length} of them can't have the line said (a mark that can't be read, or no approved words), so their `
           + `repaired numbers show nowhere: ${none.slice(0, 30).join(", ")}` : ""));
+    }
+  }
+  // 2026-12-30 (Jack's answer 4, line 4c): a corp.json published before line 4c (line 4a's, #307) still carries, for a company whose
+  // 사업보고서 covers under 12 months (perShort), the 영업이익 · 순이익 · EV/EBITDA · EV/매출 · P/CF · owners' profit and DCF start the next
+  // publish blanks: read it as that publish will write it (repair.js perShortHold), named in the console.
+  if (Array.isArray(c.companies)) {
+    const held = perShortHold(c.companies);
+    if (held.length && !opts.preview) {
+      console.warn(`[v2] ${held.length} companies whose report covers under 12 months (corp.json perShort) still carry figures built on that `
+        + `one period (a file published before line 4c): blanked as the next publish will: ${held.slice(0, 30).join(", ")}`);
     }
   }
   // v19.1b: data.json with divCheck carries the exact dividend fields and the beta error band (engine.setDataShape). The

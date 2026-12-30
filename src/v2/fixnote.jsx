@@ -32,7 +32,7 @@ export function epsFixText() {
 // s: the stock of this section (one company). After the marker, a company on total profit with minority shareholders gets
 // C.fix.total in the same place (fix.js epsLineKind, Jack 2026-11-08); one whose this-year owners' profit the pipeline's check
 // blanked gets C.fix.nioChk there (Jack, 2026-12-16 E1), or C.fix.nioNa when that check blanked PER · EPS · ROE instead; without s
-// the being-fixed line. A perShort company (Jack, 2026-12-30, answer 4: one 사업보고서 covers under 12 months) gets line 4a,
+// the being-fixed line. A perShort company (Jack, 2026-12-30, answer 4: one 사업보고서 covers under 12 months) gets line 4c,
 // C.fix.perShort (data-ui-v2 per-short), where its blanked PER · EPS · ROE · 매출 · 매출 growth would show (fix.js perShortFor).
 export function EpsFixNote({ show, s, style }) {
   const kind = show && !fixNotesHidden() ? epsLineKind(s) : null;

@@ -2398,8 +2398,8 @@ function StockRow({ s: row, lang, t, mode, settings, loaded, onAdd, open, onTogg
             </div>
           )}
           {/* 2026-11-08 (Jack): 한국 종목의 ROE · PER (칸 · 성적표 · 같은 업종 표) 밑에 한 줄 — 영어 화면은 영어 줄 (Jack 승인 2026-11-08) */}
-          {/* 2026-12-30 (Jack 답 4 · 줄 4a): 짧은 회계기간으로 PER · ROE · 매출 증가율을 비운 종목 — 이 종목의 칸 · 간단 점검 · 같은 업종 표에
-              '–' 로 보이면 그 밑에 줄 4a 한 번 (그 표에 보이는 다른 회사가 비운 회사여도). 영어 화면은 줄 없이 (다른 줄을 가리지 않게) */}
+          {/* 2026-12-30 (Jack 답 4 · 줄 4c): 짧은 회계기간으로 PER · ROE · 매출 증가율을 비운 종목 — 이 종목의 칸 · 간단 점검 · 같은 업종 표에
+              '–' 로 보이면 그 밑에 줄 4c 한 번 (그 표에 보이는 다른 회사가 비운 회사여도). 영어 화면은 줄 없이 (다른 줄을 가리지 않게) */}
           <EpsFixLineLoaded show={clsOf(s) === "kr" && !s.custom
             && (s.per != null || x.roe != null || peers.some((p) => p.per != null || (p.x && p.x.roe != null))
               || perShort(s) || (mode !== "simple" && peers.length > 1 && peers.some(perShort)))}

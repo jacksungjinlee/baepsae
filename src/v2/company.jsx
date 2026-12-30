@@ -41,7 +41,7 @@ import { CO_TABS } from "./routes.js";
 import { isCompany } from "./stocklist.js";
 import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
-import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, perShortRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
+import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, perShortRowsBlank, perShortFor, PER_SHORT_CARDS, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
 import { EpsFixNote, IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
   DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote, prefFitText, smallFitText, fcurNoteText,
   UsDebtFitNote, usDebtFitText, valueFewWhy } from "./fixnote.jsx";
@@ -253,6 +253,14 @@ export function logSplitGuard(load) {
 // are missing; they are left out and the currency line above the tiles says why (Jack's line, once). The same for a company
 // whose statement numbers the unit check blanked (unitChk, Jack 2026-11-13): its line, once, above the tiles.
 const AMOUNT_TILES = ["earn", "value"];
+// line 4c (Jack, 2026-12-30): a Korean company whose 사업보고서 covers under 12 months (fix.js perShortFor) has no 실적 tile (its 영업이익 is
+// blank, and 자료가 없어요 or the operating-profit-not-found line would not be why); line 4c once, before the tiles. The other tiles stay.
+// s · co -> true when the 실적 tile is left out for this. (pure; tests)
+const shortTiles = (s, co) => !(stmtNotWonFor(s, co) || unitHeldFor(s, co)) && perShortFor(s);
+const tilesShown = (views, s, co) => {
+  const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co), short = shortTiles(s, co);
+  return views.filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)) && !(short && x.topic === "earn"));
+};
 // US statements not in dollars (data.json fcur, #114 review): the 가치 and 배당 tiles show "–" with their label (tileViews
 // rule "fcur"); they go last (실적 · 출렁임, then 가치 · 배당), so the reason line sits right under them, once. Keyed on the
 // data: the same tiles while the currency's name waits for Jack, only without the line.
@@ -262,8 +270,8 @@ export function orderTiles(views) {
   return [...views.filter((x) => !held(x)), ...views.filter(held)];
 }
 function Tiles({ load, s, onTab, tabsOn }) {
-  const cur = stmtNotWonFor(s, load.coByT.get(s.t) || null) || unitHeldFor(s, load.coByT.get(s.t) || null);
-  const views = useMemo(() => orderTiles(tileViews(load, s).filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)))), [load, s, cur]);
+  const co = load.coByT.get(s.t) || null;
+  const views = useMemo(() => orderTiles(tilesShown(tileViews(load, s), s, co)), [load, s, co]);
   if (!views.length) return <span data-ui-v2="co-tiles" data-pending="1" hidden />;
   const md = priceMd(load, s);
   const src = usOf(s) && C.why.srcPriceUs && md ? fill(C.why.srcPriceUs, { md }) : null;     // US: the source of every tile number
@@ -277,6 +285,8 @@ function Tiles({ load, s, onTab, tabsOn }) {
       <StmtCurNote s={s} co={load.coByT.get(s.t) || null} style={{ margin: `0 ${SPACE(1)}px ${SPACE(2)}px` }} />
       {/* no statements at all (fix.js noStmtFor, Jack 2026-11-14): why 실적 · 가치 · 배당 say 자료가 없어요, once before them */}
       <NoStmtNote s={s} co={load.coByT.get(s.t) || null} style={{ margin: `0 ${SPACE(1)}px ${SPACE(2)}px` }} />
+      {/* line 4c (Jack, 2026-12-30): one 사업보고서 covers under 12 months, so no 실적 tile; the line once, before the tiles */}
+      <EpsFixNote s={s} show={shortTiles(s, co)} style={{ margin: `0 ${SPACE(1)}px ${SPACE(2)}px` }} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: SPACE(3) }}>
         {views.map((v) => <Tile key={v.topic} v={v} onOpen={tabsOn ? () => onTab(tabOf[v.topic]) : undefined} />)}
       </div>
@@ -610,10 +620,11 @@ export function pageSaidRows(load, s) {
   const ids = new Set();
   if (!load || !s) return ids;
   const co = load.coByT.get(s.t) || null;
-  const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co);
-  const views = tileViews(load, s).filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)));
+  const views = tilesShown(tileViews(load, s), s, co);
   if (!views.length) return ids;                               // no tiles: Tiles draws nothing, the no-statements line included
   if (noStmtFor(s, co) && C.co.noStmt) STMT_ROWS.forEach((id) => ids.add(id));
+  // line 4c before the tiles (a 사업보고서 under 12 months): it names why the 수익성 · 성장 rows read "–" (fix.js PER_SHORT_CARDS)
+  if (shortTiles(s, co)) PER_SHORT_CARDS.forEach((id) => ids.add(id));
   for (const v of views) if (v.note && (TILE_SAYS[v.topic] || []).includes(v.noteUi)) ids.add(v.topic);
   return ids;
 }
@@ -657,8 +668,9 @@ function Fit({ load, s, store, wide }) {
       {pbrZeroRowsBlank(s, mine.ids.map((id) => m.get(id))) && <PbrZeroNote s={s} />}
       {fgnRowsBlank(s, mine.ids.map((id) => m.get(id))) && <FgnCutNote s={s} fields={["pbr", "dy"]} />}
       {!pref && unitRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <UnitChkNote s={s} co={co} />}
-      {/* 2026-12-30 (Jack's answer 4, line 4a): a 수익성 · 성장 row blank because one 사업보고서 covers under 12 months: line 4a, once */}
-      {!pref && perShortRowsBlank(s, mine.ids.map((id) => m.get(id))) && <EpsFixNote s={s} show />}
+      {/* 2026-12-30 (Jack's answer 4): a 수익성 · 성장 row blank because one 사업보고서 covers under 12 months: line 4c, once on the page.
+          Since line 4c the line before the summary tiles says it on 요약 (pageSaidRows), so the card says it only when the tiles do not */}
+      {!pref && perShortRowsBlank(s, mine.ids.map((id) => m.get(id))) && !PER_SHORT_CARDS.some((id) => page.has(id)) && <EpsFixNote s={s} show />}
       {/* 2026-11-14 evening (Jack): a 낮은 변동성 · 추세 row blank because of an old bad day (the 52주 range shows): the short line, once */}
       {!pref && pxBadRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
       {F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id)), page) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}

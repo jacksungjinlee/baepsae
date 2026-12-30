@@ -415,7 +415,7 @@ function evalRoe(r, h, s, co) {
   const v = s ? num(s.roe) : null;
   // #262 review S2: ROE blanked on purpose by the owners' profit check (repair.js nioNa): its own line, never "자료를 받지 못해"
   if (v == null && !us && nioNa(co)) return { ...out, result: "missing", fy, na: true };
-  // 2026-12-30 (Jack's answer 4, line 4a): ROE blanked because one 사업보고서 covers under 12 months (repair.js perShort): line 4a
+  // 2026-12-30 (Jack's answer 4, line 4c): ROE blanked because one 사업보고서 covers under 12 months (repair.js perShort): line 4c
   if (v == null && !us && (perShort(co) || perShort(s))) return { ...out, result: "missing", fy, short: true };
   if (v == null || (!us && (fy == null || fy < r.since))) return { ...out, result: "missing", fy };
   return { ...out, result: v < r.floor ? "fail" : "ok", fy, now: v, newer: us ? null : fy > r.since };
@@ -429,6 +429,9 @@ function evalOp(r, h, s, co) {
   const out = { id: "opDecline", kind: "keep", check: "checked", input: "op", since: r.since };
   const fy = s ? fyOf(s, co) : co ? num(co.fy) : null;
   const op = co && Array.isArray(co.op) ? [0, 1, 2].map((i) => num(co.op[i])) : [null, null, null];
+  // 2026-12-30 (Jack's answer 4, option b, line 4c): 영업이익 blanked because one 사업보고서 covers under 12 months (repair.js perShort):
+  // line 4c, never "자료를 받지 못해" (the three short periods are not the three years this rule reads)
+  if (op[0] == null && (perShort(co) || perShort(s))) return { ...out, result: "missing", fy, short: true };
   if (fy == null || fy < r.since || op[0] == null) return { ...out, result: "missing", fy };
   if (fy === r.since) return { ...out, result: "ok", fy, now: op, newer: false };   // the purchase report: nothing new
   if (op[1] == null || op[2] == null) return { ...out, result: "missing", fy, now: op };
@@ -484,12 +487,16 @@ export function evalRule(r, h, s, co, deck, weights, trend = KR_DIV_TREND) {
 // Dividend reasons carry `confirm` (the item to answer) and the current `answer`, so the screen can change it.
 function reasonsOf(results, unit = false) {
   const out = [];
-  let unitSaid = false;
+  let unitSaid = false, shortSaid = false;
   for (const x of results) {
     if ((x.result === "missing" || x.missing) && unit && UNIT_INPUTS.includes(x.input)) {
       // the unit check blanked this input: one reason for all of them (the line says why once), still 확인 필요
       if (!unitSaid) out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, unit: true });
       unitSaid = true;
+    } else if ((x.result === "missing" || x.missing) && x.short) {
+      // line 4c (a 사업보고서 under 12 months blanked ROE and 영업이익): one reason for both rules, the line once, still 확인 필요
+      if (!shortSaid) out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, short: true });
+      shortSaid = true;
     } else if (x.result === "missing" || x.missing) {
       out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, ...(x.missingPrice ? { missingPrice: x.missingPrice } : {}),
         ...(x.na ? { na: true } : {}), ...(x.short ? { short: true } : {}) });

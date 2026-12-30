@@ -758,7 +758,7 @@ export const C = {
     // (2026-12-30) 사업보고서 하나에 담긴 기간이 12개월보다 짧은 회사 (리츠 대부분 · 사업보고서 목록의 규칙 #287 divCheck.per 로 고른 종목만 ·
     // fetch_data.py kr_short_hide · data.json · corp.json perShort 1): 파이프라인이 PER · EPS · ROE · 매출 · 매출 증가율 · 수익성 점수를 비웠을 때,
     // 그 숫자가 보일 자리에 화면마다 한 번 (src/v2/fix.js epsLineKind "short" · perShortFor). 예전 앱은 src/fixnote.jsx FIX_PER_SHORT (같은 글자).
-    perShort: "보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로 계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요.",   // chat (Jack, 2026-12-30, answer 4, line 4a)
+    perShort: "보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로 계산하고 있었어요. 고치는 동안 매출과 이익, 그리고 이 숫자로 계산하는 지표를 비워 두었어요.",   // chat (Jack, 2026-12-30, answer 4, line 4c)
   },
 
   // 시장 (v19.0c): 네 칸(각자 내용 날짜) + 예전 뱁새의 두 화면으로 가는 버튼. 국고채 · 원/달러는 하루 변화가 데이터에 없어 수준만.

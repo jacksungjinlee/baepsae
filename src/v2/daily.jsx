@@ -45,7 +45,8 @@ export function reasonView(r, x, names) {
       if (r.unit) return C.co.unitChk ? { pieces: [C.co.unitChk] } : null;
       // #262 review S2: ROE blanked by the owners' profit check (rules.js evalRoe na): Jack's line (2026-12-16 E1), never "자료를 받지 못해"
       if (r.na) return C.fix.nioNa ? { pieces: [C.fix.nioNa] } : null;
-      // 2026-12-30 (Jack's answer 4, line 4a): ROE blanked because one 사업보고서 covers under 12 months (rules.js evalRoe short)
+      // 2026-12-30 (Jack's answer 4, line 4c): ROE or 영업이익 blanked because one 사업보고서 covers under 12 months (rules.js evalRoe ·
+      // evalOp short; reasonsOf keeps one such reason)
       if (r.short) return C.fix.perShort ? { pieces: [C.fix.perShort] } : null;
       const item = itemOf(r, x, names); return item ? { pieces: [fill(C.daily.missing, { item })] } : null;
     }
@@ -135,13 +136,15 @@ export function HoldingRules({ x, names }) {
   // 공시 단위 확인 (Jack, 2026-11-13): the rules whose input the unit check blanked say why once (the first of them), with the
   // approved line, never "자료를 받지 못해"
   const unitFirst = x.unit ? x.rules.find((r) => r.result === "missing" && UNIT_INPUTS.includes(r.input)) : null;
+  // line 4c likewise once: the first rule whose input a 사업보고서 under 12 months blanked (rules.js evalRoe · evalOp short)
+  const shortFirst = x.rules.find((r) => r.result === "missing" && r.short) || null;
   const line = (r) => {
     const src = yearText(r.fy);
     const st = stateOf(r);
     const miss = r.result !== "missing" ? null
       : x.unit && UNIT_INPUTS.includes(r.input) ? (r === unitFirst ? C.co.unitChk || null : null)
       : r.na ? C.fix.nioNa || null                     // #262 review S2: ROE blanked by the owners' profit check
-      : r.short ? C.fix.perShort || null               // 2026-12-30 (Jack's answer 4, line 4a): one 사업보고서 covers under 12 months
+      : r.short ? (r === shortFirst ? C.fix.perShort || null : null)   // 2026-12-30 (Jack's answer 4, line 4c): a 사업보고서 under 12 months
       : (() => { const item = itemOf(r, x, names); return item ? fill(C.daily.missing, { item }) : null; })();
     const label = r.result === "broken" ? C.daily.broken : null;
     // say-why 9 (Jack, 2026-12-13): why each pending rule is not checked, in place of the generic line (ui.jsx RuleLine why)

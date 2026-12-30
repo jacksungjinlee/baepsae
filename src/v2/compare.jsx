@@ -78,8 +78,8 @@ export function compareCells(s, co, ctx) {
   // 내 기준: the one number (criteriaPct), "–" when it cannot be scored (우선주: the company page's line)
   const mk = s && s.cls === "us" ? "us" : "kr";
   const pct = s && (s.cls === "kr" || s.cls === "us") && ctx.points ? criteriaPct(ctx.stocks, mk, ctx.points).get(s.t) : undefined;
-  // 2026-12-30 (Jack's answer 4, line 4a): not scored because the 수익성 or 성장 기준 it needs is blank (one 사업보고서 covers under 12 months,
-  // fix.js perShortFor): "–" with line 4a
+  // 2026-12-30 (Jack's answer 4, line 4c): not scored because the 수익성 or 성장 기준 it needs is blank (one 사업보고서 covers under 12 months,
+  // fix.js perShortFor): "–" with line 4c
   const shortFit = typeof pct !== "number" && !!s && !prefFitText(s) && perShortFor(s) && !!ctx.points
     && PER_SHORT_CARDS.some((id) => (ctx.points[id] || 0) > 0);
   out.fit = typeof pct === "number" ? cell(fill(C.rank.mineX, { x: pct }), null, { pct })
@@ -155,6 +155,9 @@ export function compareCells(s, co, ctx) {
   if (ig.g != null) out.growth = cell(fill(D.perYear, { g: rateText(round(ig.g, 1)) }), null, { g: round(ig.g, 1) });
   else if (ig.edge === "low" || ig.edge === "high") out.growth = cell(D[ig.edge], null, { edge: ig.edge, long: "1" });
   else if (ig.why === "loss") out.growth = cell(D.loss, null, { edge: "loss", long: "1" });
+  // line 4c (Jack, 2026-12-30: "hide ... the reverse DCF"): one 사업보고서 covers under 12 months (impliedGrowth "short") -> "–" with line 4c,
+  // unless this column's 내 기준 cell already says it (once per column; oneShortLine makes it once per table)
+  else if (ig.why === "short") out.growth = cell(DASH, perShortFor(s) && out.fit.note !== C.fix.perShort ? C.fix.perShort || null : null, { edge: "short", blank: "perShort" });
   else out.growth = cell(DASH, ig.why === "basis" ? epsBasisLine(s) : null, { edge: ig.why || "" });
   // 재무 경고 신호: the 담기 sheet's rule (the company page's): a count when every check ran, "확인한 …" when only some did, Jack's
   // line when none could; the lines that say what could not be checked under it. US stocks: no Korean filings to check -> "–".
@@ -171,6 +174,22 @@ export const ROWS = ["fit", "ind", "vol", "beta", "pbr", "dy", "growth", "warn"]
 export function oneFundLine(a, b) {
   const once = (k) => a && b && a.pbr.data.blank === k && b.pbr.data.blank === k && a.pbr.note && b.pbr.note === a.pbr.note;
   if (once("fund") || once("infra")) b.pbr = { ...b.pbr, note: null };     // the infra line (answer 17) likewise, once per table
+  return [a, b];
+}
+// Line 4c (Jack, 2026-12-30: once per screen) once per table: when both columns are companies whose 사업보고서 covers under 12 months, the
+// first cell in reading order (row by row, the holding's column first) keeps it and the others keep their "–". a · b: the two
+// compareCells results, changed in place. (pure; tests)
+export function oneShortLine(a, b) {
+  const line = C.fix && C.fix.perShort;
+  if (!line || !a || !b) return [a, b];
+  let said = false;
+  for (const k of ROWS) {
+    for (const x of [a, b]) {
+      if (!x[k] || x[k].note !== line) continue;
+      if (said) x[k] = { ...x[k], note: null };
+      said = true;
+    }
+  }
   return [a, b];
 }
 
@@ -279,6 +298,7 @@ export function Compare({ deck, draft, load, pad, candT, holdT, setHoldT, xOf, o
   const A = compareCells(hsV, hs ? load.coByT.get(h.t) || null : null, { ...ctxBase, groups: null, row: h, betaShort: sameBench(hs) });
   const B = compareCells(candV, load.coByT.get(cand.t) || null, { ...ctxBase, groups, row: null, betaShort: sameBench(cand) });
   oneFundLine(A, B);
+  oneShortLine(A, B);
   const vd = F.verdictOf({ pct: A.fit.data.pct === "" ? null : A.fit.data.pct, vol: A.vol.data.vol === "" ? null : A.vol.data.vol },
     { pct: B.fit.data.pct === "" ? null : B.fit.data.pct, vol: B.vol.data.vol === "" ? null : B.vol.data.vol });
   const verdict = verdictText(vd.kind, cand.nk);
