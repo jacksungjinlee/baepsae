@@ -19186,15 +19186,16 @@ def scene_home_day_after(R, files, width):
     srv.shutdown()
 
 
-# ── 2026-12-30 (Jack 답 4 · 줄 4a): 사업보고서 하나가 12개월보다 짧은 한국 회사 (fetch_data.kr_short_hide · perShort 1) ──
+# ── 2026-12-30 (Jack 답 4 · 줄 4a → 안 b 줄 4c): 사업보고서 하나가 12개월보다 짧은 한국 회사 (fetch_data.kr_short_hide · perShort 1) ──
 def scene_per_short(R, files, width, dark=False):
-    """파이프라인이 PER · EPS · ROE · 매출 · 매출 증가율 · 수익성 점수를 비우고 perShort 1 을 단 회사 (시험 데이터에서 규칙으로 골라요: PER · EPS ·
-    ROE · 매출 증가율 · 매출이 있는 한국 보통주 중 삼성전자가 아닌 첫 회사 · corp.json epsBasis owners): 가치 탭 PER "–" 밑 · 실적 탭에 줄 4a
-    「보고서 하나에 담긴 기간이 …비워 두었어요.」 가 한 번씩 · '고치는 중' 줄 없음 · 요약 탭 (가치 · 배당 카드) 에는 없음 · 삼성전자에는 없음 ·
-    12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    """파이프라인이 PER · EPS · ROE · 매출 증가율 · 수익성 점수와 corp.json 매출 · 영업이익 · 순이익 · EV 배수 · P/CF · DCF 시작값을 비우고
+    perShort 1 을 단 회사 (줄 4c 의 모양 · 시험 데이터에서 규칙으로 골라요: PER · EPS · ROE · 매출 증가율 · 매출이 있는 한국 보통주 중 삼성전자가
+    아닌 첫 회사 · corp.json epsBasis owners): 가치 탭 PER "–" 밑 (지금 가격이 가정하는 것 없음) · 실적 탭 (차트 · 큰 숫자 없음) · 요약 탭 (타일 앞 ·
+    실적 타일 없음) 에 줄 4c 「보고서 하나에 담긴 기간이 …비워 두었어요.」 가 한 번씩 · '고치는 중' 줄 없음 · 삼성전자에는 없음 · 12px 이상 · 대비 ·
+    가로 스크롤 없음 · 뱁이 없음."""
     S = f"짧은 회계기간 {width}{' 어두운' if dark else ''}"
     line = C["fix"]["perShort"]
-    assert line == "보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로 계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요."
+    assert line == "보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로 계산하고 있었어요. 고치는 동안 매출과 이익, 그리고 이 숫자로 계산하는 지표를 비워 두었어요."
     f = clone(files)
     d, cp = f["data.json"], f["corp.json"]
     cp["epsBasis"] = "owners"
@@ -19210,9 +19211,12 @@ def scene_per_short(R, files, width, dark=False):
     o = coby[t]
     for k in ("per", "eps", "roe", "g3", "qz"):
         o[k] = None
-    o.update(rev=[None, None, None], perShort=1, epsInHeld={"ni": o["ni"][0], "b": "o", "p": "fy", "sh": round(o["shm"] * 1e6)})
-    for k in ("epsIn", "roeIn"):
+    o.update(rev=[None, None, None], op=[None, None, None], ni=[None, None, None], perShort=1, dcfReady=False)
+    for k in ("epsIn", "roeIn", "epsInHeld", "nio3", "nio3Hyb", "evE", "evR", "pcf"):          # fetch_data.KR_SHORT_CORP 와 영수증
         o.pop(k, None)
+    if isinstance(o.get("fl"), dict) and o["fl"].get("l3"):
+        o["fl"] = {k: v for k, v in o["fl"].items() if k != "l3"}
+        o["flRan"] = [k for k in o.get("flRan") or [] if k != "l3"]
     for s in d["stocks"]:
         if s["t"] == t:
             for k in ("per", "eps", "roe", "g3", "qz"):
@@ -19240,6 +19244,7 @@ def scene_per_short(R, files, width, dark=False):
         main = page.locator("main").inner_text()
         assert one.count() == 1 and one.first.inner_text().strip() == line and main.count(line) == 1, main[:300]
         assert page.locator('[data-blank="perShort"]').count() == 1 and fixing not in main
+        assert page.locator('[data-ui-v2="co-dcf"]').count() == 0, "가치 탭에 지금 가격이 가정하는 것"
         look(one.first, "가치 탭 PER 밑")
         floor_ok(page, "가치 탭")
         no_hscroll(page, width)
@@ -19249,16 +19254,24 @@ def scene_per_short(R, files, width, dark=False):
         page.wait_for_timeout(200)
         main = page.locator("main").inner_text()
         assert main.count(line) == 1 and fixing not in main, main[:300]
+        assert page.locator('[data-ui-v2="co-earn-big"]').count() == 0 and page.locator('[data-ui-v2="co-decomp"]').count() == 0, "실적 탭에 그 기간의 숫자"
+        look(page.locator('[data-ui-v2="per-short"]').first, "실적 탭")
         floor_ok(page, "실적 탭")
         no_hscroll(page, width)
         go(f"#stocks/{t}")
         page.wait_for_timeout(200)
-        assert line not in page.locator("main").inner_text(), "요약 탭에 그 줄"
+        main = page.locator("main").inner_text()
+        assert main.count(line) == 1, ("요약 탭에 줄 4c 한 번 (타일 앞)", main[:300])
+        assert page.locator('[data-ui-v2="co-tile"][data-topic="earn"]').count() == 0, "요약 탭에 실적 타일"
+        assert page.locator('[data-ui-v2="co-tile"]').count() >= 1, "요약 탭의 다른 타일"
+        look(page.locator('[data-ui-v2="per-short"]').first, "요약 탭 타일 앞")
+        floor_ok(page, "요약 탭")
+        no_hscroll(page, width)
         go("#stocks/005930/value")
         page.wait_for_timeout(200)
         assert line not in page.locator("main").inner_text(), "삼성전자에 그 줄"
         assert not R.errors, R.errors[:2]
-    R.check(page, S, "짧은 회계기간으로 비운 회사: 가치 탭 PER 밑 · 실적 탭에 줄 4a 한 번씩 · 요약 · 삼성전자에는 없음", tabs)
+    R.check(page, S, "짧은 회계기간으로 비운 회사: 가치 탭 PER 밑 · 실적 탭 · 요약 탭 타일 앞에 줄 4c 한 번씩 · 삼성전자에는 없음", tabs)
     ctx.close()
     srv.shutdown()
 
@@ -19433,7 +19446,7 @@ def main():
                    lambda: scene_rec_compact(R, files, 390), lambda: scene_rec_compact(R, files, 390, dark=True),   # 기록 시트 짧은 줄 (Jack 12-17)
                    lambda: scene_rec_compact(R, files, 320),
                    lambda: scene_rec_unheld(R, files, 390), lambda: scene_rec_unheld(R, files, 320),   # 0주 날의 무상증자 줄 없음 (#276 리뷰 S1 의 뒤)
-                   lambda: scene_per_short(R, files, 390), lambda: scene_per_short(R, files, 320),     # 짧은 회계기간 줄 4a (Jack 12-30, 답 4)
+                   lambda: scene_per_short(R, files, 390), lambda: scene_per_short(R, files, 320),     # 짧은 회계기간 줄 4c (Jack 12-30, 답 4 · 안 b)
                    lambda: scene_per_short(R, files, 390, dark=True)):
             try:
                 fn()

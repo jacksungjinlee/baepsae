@@ -486,3 +486,19 @@ def test_a_nil_stock_that_still_shows_a_profit_is_a_warning():
     rep = check(files, prev)
     r = rows_of(rep)[V.SHORT_ROW]
     assert r[3] == "WARN" and "nil" in r[1], r
+
+
+def test_the_no_income_row_still_warns_and_names_the_unread_companies_first():
+    """줄 4c 로 일부러 비운 회사도 '손익 줄을 하나도 못 읽은 회사' 줄에 그대로 들어가요 (경고는 그대로) — 다만 뒤로 가고 몇 곳인지 적어요."""
+    from test_v191f_income import with_income          # 이 줄은 손익 영수증이 실린 파일에서만 돌아요 (check_v191f)
+    cur, prev, _ = good_pair()
+    files, hid, kept = with_per(with_income(cur), n=2, kept=1)
+    T = files["data"]["divCheck"]["per"]["T"]
+    files = with_short(files, T[:-1], nil=T[-1:])
+    plain = next(c for c in files["corp"]["companies"] if c["t"] not in T and c["t"][0] != "9" and isinstance(c.get("fy"), int)
+                 and (c.get("eq") is not None or c.get("debt") is not None))
+    plain.update(rev=[None] * 3, op=[None] * 3, ni=[None] * 3)
+    rep = check(files, prev)
+    r = rows_of(rep)["재무제표는 있는데 손익 줄을 하나도 못 읽은 회사"]
+    n_short = len(T) - 1
+    assert r[3] == "WARN" and f"{n_short + 1}곳 (그중 짧은 회계기간으로 비운 곳 {n_short} · perShort): {plain['t']} " in r[1], r

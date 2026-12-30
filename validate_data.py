@@ -8444,11 +8444,17 @@ def check_v191f(rep, data, corp, kr, by, comps, pdata):
             ",".join(must_kr) + " (금융회사는 매출 빼고)")
 
     # 3. 재무제표(자본·부채)는 있는데 매출·영업이익·순이익이 모두 빈 회사 — 경고 (이름과 함께)
-    noinc = [f"{c.get('t')} {c.get('nk', '')}" for c in comps if not is_foreign(c.get("t")) and isinstance(c.get("fy"), int)
-             and (num(c.get("eq")) is not None or num(c.get("debt")) is not None)
-             and all(_first(c.get(k)) is None for k in ("rev", "op", "ni"))]
-    rep.add("재무제표는 있는데 손익 줄을 하나도 못 읽은 회사", True, f"{len(noinc)}곳" + (f": {', '.join(noinc[:6])}…" if len(noinc) > 6
-            else f": {', '.join(noinc)}" if noinc else ""), "0 (있으면 경고)", warn=bool(noinc))
+    noinc_c = [c for c in comps if not is_foreign(c.get("t")) and isinstance(c.get("fy"), int)
+               and (num(c.get("eq")) is not None or num(c.get("debt")) is not None)
+               and all(_first(c.get(k)) is None for k in ("rev", "op", "ni"))]
+    # 2026-12-30 (줄 4c): 짧은 회계기간으로 일부러 비운 회사 (perShort 1 · 그 줄이 따로 봐요) 는 뒤로 보내고 몇 곳인지 적어요 — 경고는 그대로
+    # (이 줄이 거르는 회사는 같아요 · 읽지 못한 회사가 이름 여섯 안에 보이게)
+    noinc_c.sort(key=lambda c: c.get("perShort") == 1)
+    noinc = [f"{c.get('t')} {c.get('nk', '')}" for c in noinc_c]
+    n_short_inc = sum(1 for c in noinc_c if c.get("perShort") == 1)
+    rep.add("재무제표는 있는데 손익 줄을 하나도 못 읽은 회사", True, f"{len(noinc)}곳"
+            + (f" (그중 짧은 회계기간으로 비운 곳 {n_short_inc} · perShort)" if n_short_inc else "")
+            + (f": {', '.join(noinc[:6])}…" if len(noinc) > 6 else f": {', '.join(noinc)}" if noinc else ""), "0 (있으면 경고)", warn=bool(noinc))
     if noinc:
         rep.detail("재무제표는 있는데 손익 줄을 못 읽은 회사", noinc)
 
