@@ -1,0 +1,8 @@
+start_date,reports used,re-read needed,latest report L(D): re-read needed,not read,read,"changed > 1% (any key value, any column)","changed > 1% (nio or eqo, this year)",latest report L(D): changed > 1% (any key value),company-dates with a re-read report,company-dates with a change > 1%
+2017-04-03,3554,403,320,333,70,33,28,22,327,23
+2018-04-02,4494,345,262,280,65,24,18,16,269,17
+2019-04-01,6025,297,181,251,46,18,17,9,194,9
+2020-04-01,9339,522,291,426,96,47,43,28,314,31
+2021-04-01,11385,618,385,494,124,45,41,16,417,23
+2022-04-01,13390,709,509,566,143,38,35,15,542,22
+2023-04-03,15495,460,320,346,114,44,41,18,343,23
