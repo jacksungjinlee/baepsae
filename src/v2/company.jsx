@@ -41,8 +41,8 @@ import { CO_TABS } from "./routes.js";
 import { isCompany } from "./stocklist.js";
 import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
-import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
-import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
+import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, perShortRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
+import { EpsFixNote, IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
   DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote, prefFitText, smallFitText, fcurNoteText,
   UsDebtFitNote, usDebtFitText, valueFewWhy } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
@@ -595,7 +595,7 @@ function RankRow({ id, r, mine, basis }) {
 export function fitDashShown(s, co, rows, page = null) {
   if (!s || prefFitText(s)) return false;
   const said = (r) => !!smallFitText(s, co, [r]) || (fcurRowsBlank(s, [r]) && !!fcurNoteText(s)) || pbrZeroRowsBlank(s, [r]) || fgnRowsBlank(s, [r])
-    || unitRowsBlank(s, co, [r]) || pxBadRowsBlank(s, co, [r]) || !!(page && page.has(r.id));
+    || unitRowsBlank(s, co, [r]) || perShortRowsBlank(s, [r]) || pxBadRowsBlank(s, co, [r]) || !!(page && page.has(r.id));
   return (rows || []).some((r) => r && r.blank === true && !said(r));
 }
 // say-why 23 (Jack, 2026-12-15, answer 9e: "show it only where nothing else explains the '–'"): the 내 기준 card sits on 요약 under the
@@ -657,6 +657,8 @@ function Fit({ load, s, store, wide }) {
       {pbrZeroRowsBlank(s, mine.ids.map((id) => m.get(id))) && <PbrZeroNote s={s} />}
       {fgnRowsBlank(s, mine.ids.map((id) => m.get(id))) && <FgnCutNote s={s} fields={["pbr", "dy"]} />}
       {!pref && unitRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <UnitChkNote s={s} co={co} />}
+      {/* 2026-12-30 (Jack's answer 4, line 4a): a 수익성 · 성장 row blank because one 사업보고서 covers under 12 months: line 4a, once */}
+      {!pref && perShortRowsBlank(s, mine.ids.map((id) => m.get(id))) && <EpsFixNote s={s} show />}
       {/* 2026-11-14 evening (Jack): a 낮은 변동성 · 추세 row blank because of an old bad day (the 52주 range shows): the short line, once */}
       {!pref && pxBadRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
       {F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id)), page) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}
@@ -688,6 +690,7 @@ function Fit({ load, s, store, wide }) {
           {pbrZeroRowsBlank(s, cur.rows) && <PbrZeroNote s={s} />}
           {fgnRowsBlank(s, cur.rows) && <FgnCutNote s={s} fields={["pbr", "dy"]} />}
           {!pref && unitRowsBlank(s, co, cur.rows) && <UnitChkNote s={s} co={co} />}
+          {!pref && perShortRowsBlank(s, cur.rows) && <EpsFixNote s={s} show />}
           {!pref && pxBadRowsBlank(s, co, cur.rows) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
           {/* Jack's 12-23 answers, question 4: its 재무 안정 row reads "–" because Yahoo sent no 차입금 비율 (company.js usDebtRowsBlank):
               the 실적 tab's line, once; that row then counts as explained for the general dash line below */}

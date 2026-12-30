@@ -9,7 +9,7 @@ import { Page, AppBar, ScreenTitle, DateLine, Footer, Note, OwnCloseNote, Card, 
 import { ownCloses } from "./stocklist.js";
 import { deckState, deckDisplayName, cautionTexts } from "./deckcalc.js";
 import { objectParticle } from "./track.js";
-import { epsFixFor, nioNaFor } from "./fix.js";
+import { epsFixFor, nioNaFor, perShortFor } from "./fix.js";
 import { EpsFixNote, UnitChkNote, FcurTotNote, usDebtNoText } from "./fixnote.jsx";
 import { fcurTotOf } from "./fcur.js";
 import { priceMd } from "./cofmt.js";
@@ -189,6 +189,8 @@ export function Receipts({ s, co, c, st, load }) {
       {/* 2026-11-08 (Jack): Korean ROE is total net income ÷ equity, the same net income as PER/EPS (fixnote.jsx) */}
       {/* #262 (Jack, 2026-12-16 E1): ROE blanked by the owners' profit check (no row above): his line says why */}
       <EpsFixNote s={s} show={epsFixFor(s) && fy != null && (roe != null || nioNaFor(s))} />
+      {/* 2026-12-30 (Jack's answer 4, line 4a): no ROE or 매출 증가율 row because one 사업보고서 covers under 12 months: line 4a, once */}
+      <EpsFixNote s={s} show={perShortFor(s) && fy != null} />
       {/* 공시 단위 확인 (Jack, 2026-11-13): PBR · ROE · 부채비율 · 매출 증가율 were blanked (unitChk); the reason once */}
       <UnitChkNote s={s} co={co} />
       {/* #181 switch-on (review round 1 S2): a PBR converted from whole-company totals (data.json fcurTot) shown above: its line once */}

@@ -30,7 +30,7 @@ import { riskTile, impliedGrowth, divKr, divUs, divHiddenLine, DIV_HIDDEN_UI, di
 import { criteriaPct } from "./fitpct.js";
 import { riskBandText, riskBandNote, timesText, yieldText, usOf, priceMd } from "./cofmt.js";
 import { subjectParticle } from "./track.js";
-import { stmtNotWonFor, unitHeldFor, pxBadFor, pxBadHidesFor, noStmtFor, fixNotesHidden, epsLineKind, epsBasisCardGone } from "./fix.js";
+import { stmtNotWonFor, unitHeldFor, pxBadFor, pxBadHidesFor, noStmtFor, fixNotesHidden, epsLineKind, epsBasisCardGone, perShortFor, PER_SHORT_CARDS } from "./fix.js";
 import { pxBadText, pxBadOneText, unitChkText, stmtCurText, fcurNoteText, fcurTotNoteText, prefText, prefFitText, epsFixText, fundPbrText, pxAdjTexts } from "./fixnote.jsx";
 import { fcurBlankOf, fcurDyBlank, fcurTotOf, pbrZeroOf, fgnBlank, fgnKindOf, FGN_LINE_KEYS, fundPbrOf, infraPbrOf } from "./fcur.js";
 import { IndBar, pctText, addWarnView } from "./editparts.jsx";
@@ -65,7 +65,8 @@ function epsBasisLine(s) {
   if (epsBasisCardGone(s) || fixNotesHidden()) return null;
   const k = epsLineKind(s);
   // #262 (Jack, 2026-12-16 E1): "na" = PER · EPS · ROE blanked by the owners' profit check -> its line, never the being-fixed one
-  return k === "total" ? C.fix.total || null : k === "chk" ? C.fix.nioChk || null : k === "na" ? C.fix.nioNa || null : epsFixText();
+  return k === "total" ? C.fix.total || null : k === "chk" ? C.fix.nioChk || null : k === "na" ? C.fix.nioNa || null
+    : k === "short" ? C.fix.perShort || null : epsFixText();
 }
 
 // The eight cells of one stock (pure; tests). s: its data.json row (null: not in today's data, every number "–") · co: its corp.json
@@ -77,7 +78,12 @@ export function compareCells(s, co, ctx) {
   // 내 기준: the one number (criteriaPct), "–" when it cannot be scored (우선주: the company page's line)
   const mk = s && s.cls === "us" ? "us" : "kr";
   const pct = s && (s.cls === "kr" || s.cls === "us") && ctx.points ? criteriaPct(ctx.stocks, mk, ctx.points).get(s.t) : undefined;
-  out.fit = typeof pct === "number" ? cell(fill(C.rank.mineX, { x: pct }), null, { pct }) : cell(DASH, s ? prefFitText(s) : null, { pct: "" });
+  // 2026-12-30 (Jack's answer 4, line 4a): not scored because the 수익성 or 성장 기준 it needs is blank (one 사업보고서 covers under 12 months,
+  // fix.js perShortFor): "–" with line 4a
+  const shortFit = typeof pct !== "number" && !!s && !prefFitText(s) && perShortFor(s) && !!ctx.points
+    && PER_SHORT_CARDS.some((id) => (ctx.points[id] || 0) > 0);
+  out.fit = typeof pct === "number" ? cell(fill(C.rank.mineX, { x: pct }), null, { pct })
+    : cell(DASH, s ? prefFitText(s) || (shortFit ? C.fix.perShort : null) : null, { pct: "", ...(shortFit ? { blank: "perShort" } : {}) });
   // 업종: the group's name (안전자산 for a 채권·금 holding); a candidate whose group is new to the portfolio adds 새 업종
   const row = ctx.row || (s ? { t: s.t, add: { ind: s.ind || null } } : null);
   const g = row ? E.indOf(row, ctx.load.byT, ctx.names) : null;

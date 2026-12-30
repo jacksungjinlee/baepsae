@@ -51,7 +51,7 @@ import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
 import { OLD_LINKS, dartFilingUrl } from "./routes.js";
 import { usOf, priceMd, priceDate, lineDate, timesText, pctText, yieldText, manWon, bigWon, usGrowthText, dcfHeadText, riskBandText, riskBandNote } from "./cofmt.js";
-import { epsFixFor, epsBasisCardGone, nioNaFor, stmtNotWonFor, unitHeldFor, pxBadFor, pxBadFullFor, pxBadPartFor } from "./fix.js";
+import { epsFixFor, epsBasisCardGone, nioNaFor, perShortFor, stmtNotWonFor, unitHeldFor, pxBadFor, pxBadFullFor, pxBadPartFor } from "./fix.js";
 import { epsPeriod, bpsPeriod, nioYear } from "../repair.js";
 import { EpsFixNote, StmtCurNote, FcurNote, FcurTotNote, FcurNiNote, PbrZeroNote, FgnCutNote, UnitChkNote, unitChkText, NoStmtNote, PxBadOneNote, pxBadOneText, valueFewWhy } from "./fixnote.jsx";
 import { fcurBlank, fcurBlankOf, fcurDyBlank, fcurNiOf, fcurTotOf, FCUR_TOT_CONV, pbrZeroOf, fgnBlank } from "./fcur.js";
@@ -122,7 +122,8 @@ function Bars({ rows, fmt, aria, latest = COLOR.ink, earlier = COLOR.border }) {
 }
 
 // ================= 실적 =================
-function Decomp({ co, s }) {
+// shortSaid: line 4a already shows on this tab (the 매출 view of EarnTab): not a second time here (once per screen).
+function Decomp({ co, s, shortSaid = false }) {
   const D = C.co.decomp;
   if (!D.title) return null;
   // 2026-11-14 evening (Jack): its 3-year price change (r36) was blanked for a bad day in the series while the 52주 range shows (a stock
@@ -135,8 +136,9 @@ function Decomp({ co, s }) {
   // say-why 18 (Jack, 2026-12-13): under 자료가 없어요, which input is missing (company.js decompWhyOf: the 3-year price, or the report data)
   const why = d.why === "missing" ? decompWhyOf(s, cIn, d) : null;
   // #262 (Jack, 2026-12-16 E2): the year two back was blanked by the owners' profit check — his line with that year
+  // 2026-12-30 (Jack's answer 4, line 4a): EPS and PER blanked because one 사업보고서 covers under 12 months (company.js decompWhyOf "short")
   const whyText = why === "price" ? D.noPrice : why === "report" ? D.noReport
-    : why === "nio" && C.fix.nioYear ? fill(C.fix.nioYear, { year: nioYear(cIn, 2) }) : null;
+    : why === "nio" && C.fix.nioYear ? fill(C.fix.nioYear, { year: nioYear(cIn, 2) }) : why === "short" && !shortSaid ? C.fix.perShort || null : null;
   if (pxPart && d.head) {
     if (!D.price) return null;                 // never the numbers made with the stand-in r36
     return (
@@ -267,6 +269,7 @@ export function EarnTab({ load, s, onMore }) {
   const okSeries = series && series.every((x) => x.v != null) && series.every((x) => eokText(x.v));
   const last = okSeries ? series[2].v : null, prev = okSeries ? series[1].v : null;
   const ch = okSeries ? yoy(last, prev) : null;
+  const shortRev = !cur && m === "rev" && !okSeries && perShortFor(s);     // line 4a in the 매출 chart's place (once on this tab)
   return (
     <div data-ui-v2="co-earn" data-cls="kr" data-rule={r.rule}>
       <Card>
@@ -282,6 +285,8 @@ export function EarnTab({ load, s, onMore }) {
         {m === "op" && r.rule === "na" && C.co.tiles.opMissing && opMissingOf(s, co, r) && (
           <Note data-ui-v2="co-earn-op-missing" style={{ marginTop: SPACE(3) }}>{C.co.tiles.opMissing}</Note>
         )}
+        {/* 2026-12-30 (Jack's answer 4, line 4a): 매출 blanked because one 사업보고서 covers under 12 months: line 4a where its chart would be */}
+        <EpsFixNote s={s} show={shortRev} style={{ marginTop: SPACE(3) }} />
         {okSeries && (
           <>
             <div data-ui-v2="co-earn-big" data-metric={m} style={{ display: "flex", alignItems: "baseline", gap: SPACE(2), flexWrap: "wrap", marginTop: SPACE(3) }}>
@@ -295,7 +300,7 @@ export function EarnTab({ load, s, onMore }) {
       </Card>
       {!cur && <GrowthVs load={load} s={s} co={co} />}
       {/* 과거 주가 기록 오류 (data.json pxBad, Jack 2026-11-14): its 3-year price change was blanked, so no 주가 분해 (the header says why) */}
-      {!cur && !pxBadFullFor(s, co) && <Decomp co={co} s={s} />}
+      {!cur && !pxBadFullFor(s, co) && <Decomp co={co} s={s} shortSaid={shortRev} />}
       {!cur && rows && E.moreTitle && <MoreLink id="co-earn-more" label={E.more} onClick={onMore} />}
     </div>
   );
@@ -336,6 +341,8 @@ export function EarnMore({ load, s, pad, onBack, backLabel }) {
             </div>
             {/* say-why 15 (Jack, 2026-12-13): the 영업이익 row's "–" because the 사업보고서's operating profit was not found */}
             {C.co.tiles.opMissing && opMissingOf(s, co, earnKr(co)) && <Note data-ui-v2="co-earn-more-op-missing">{C.co.tiles.opMissing}</Note>}
+            {/* 2026-12-30 (Jack's answer 4, line 4a): the 매출 row's "–" (and the margins built on it), once under the table */}
+            <EpsFixNote s={s} show={perShortFor(s) && rows.every((x) => num(x.rev) == null)} />
             {E.marginNote && <Note>{E.marginNote}</Note>}
             <Src>{yearText(co && co.fy)}</Src>
             </>)}
@@ -538,7 +545,9 @@ export function ValueTab({ load, s, store, onMore }) {
   // The same with the unit check (unitChk).
   const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co);
   // #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check (fix.js nioNaFor): PER "–" with his line
-  const naV = per == null && !cur && !fcurBlank(s) && nioNaFor(s);
+  // 2026-12-30 (Jack's answer 4, line 4a): PER blanked because one 사업보고서 covers under 12 months (fix.js perShortFor): the same "–" with line 4a
+  const shortV = per == null && !cur && !fcurBlank(s) && perShortFor(s);
+  const naV = (per == null && !cur && !fcurBlank(s) && nioNaFor(s)) || shortV;
   // US statements not in dollars (data.json fcur): PBR · PER as "–" under their labels, the reason under them, no date or 자세히
   const fc = fcurBlank(s);
   // a PBR that rounds to 0.00 (data.json pbrZero, Jack 2026-11-13): PBR – with its line under it; PER as usual (and its date)
@@ -599,7 +608,7 @@ export function ValueTab({ load, s, store, onMore }) {
             {gP && <Stat data-ui-v2="co-pbr" data-blank="fgn" label="PBR" value="–" />}
             {cP && <Stat data-ui-v2="co-pbr" data-blank="fcur" label="PBR" value="–" />}
             {per != null && <Stat data-ui-v2="co-per" label="PER" value={timesText(per, 1)} sub={perSub} />}
-            {naV && <Stat data-ui-v2="co-per" data-blank="nioNa" label="PER" value="–" />}
+            {naV && <Stat data-ui-v2="co-per" data-blank={shortV ? "perShort" : "nioNa"} label="PER" value="–" />}
             {gE && <Stat data-ui-v2="co-per" data-blank="fgn" label="PER" value="–" />}
             {(cE || nE) && <Stat data-ui-v2="co-per" data-blank={nE ? "fcurNi" : "fcur"} label="PER" value="–" />}
           </Stats>
@@ -608,7 +617,7 @@ export function ValueTab({ load, s, store, onMore }) {
         {/* with an industry to compare, PER sits in the compare card; when it was blanked, its "–" stays here */}
         {compare && gE && <Stats><Stat data-ui-v2="co-per" data-blank="fgn" label="PER" value="–" /></Stats>}
         {/* #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check: PER's "–" here, his line under it */}
-        {compare && naV && <Stats><Stat data-ui-v2="co-per" data-blank="nioNa" label="PER" value="–" /></Stats>}
+        {compare && naV && <Stats><Stat data-ui-v2="co-per" data-blank={shortV ? "perShort" : "nioNa"} label="PER" value="–" /></Stats>}
         {compare && (cE || nE) && <Stats><Stat data-ui-v2="co-per" data-blank={nE ? "fcurNi" : "fcur"} label="PER" value="–" /></Stats>}
         {(gP || gE) && !cur && <FgnCutNote s={s} fields={["pbr", "per"]} />}
         {/* #181 switch-on: the blank one's own line (currency · Sony), and the converted line when no compare card holds the numbers */}
@@ -865,11 +874,11 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
             <CardHead icon="tag" tone="value" title={V.ratios} />
             <div style={{ marginTop: SPACE(2) }}>{rows.map((x, i) => <RatioRow key={x.label} {...x} first={i === 0} />)}</div>
             {/* #262 review N3: not when the owners' profit check blanked PER (its line below says so) */}
-            {!usOf(s) && !(num(s.per) == null && nioNaFor(s)) && valueBasis(co) && <Src>{valueBasis(co)}</Src>}
+            {!usOf(s) && !(num(s.per) == null && (nioNaFor(s) || perShortFor(s))) && valueBasis(co) && <Src>{valueBasis(co)}</Src>}
             {/* 공시 단위 고침 (corp.json unitFix): the receipts above use a quarterly report read in the right unit; Jack's approved
                 line (co.unitFix, 2026-11-13), here on 가치 자세히 only */}
             {!usOf(s) && co && Array.isArray(co.unitFix) && co.unitFix.length > 0 && C.co.unitFix && <Note data-ui-v2="unit-fix">{C.co.unitFix}</Note>}
-            <EpsFixNote s={s} show={(epsFixFor(s) && rows.some((x) => x.label === "PER")) || (num(s.per) == null && nioNaFor(s))} />
+            <EpsFixNote s={s} show={(epsFixFor(s) && rows.some((x) => x.label === "PER")) || (num(s.per) == null && (nioNaFor(s) || perShortFor(s)))} />
             {p0 && <PbrZeroNote s={s} />}
             {(gP || gE) && <FgnCutNote s={s} fields={["pbr", "per"]} />}
             {(cP || cE) && <FcurNote s={s} />}
