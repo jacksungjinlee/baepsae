@@ -1,5 +1,5 @@
 // 후보 고르기: top 2 x N candidates per market, N pre-selected; max 2 per industry group; 회사 단계 hidden (v18.0).
-// 주의할 점 always shown when a check finds something; receipts show the inputs with their report year.
+// 주의할 점 always shown when a check finds something; receipts show the inputs (no report-year label since 2026-12-30).
 import React, { useMemo, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH } from "../ui/tokens.js";
 import { StatusChip, Collapsible } from "../ui/components.jsx";
@@ -184,7 +184,8 @@ export function Receipts({ s, co, c, st, load }) {
       {debt != null && s.cls === "us" && R.debtUs && <Row id="debt-us" k={R.debtUs} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}
       {debtNo && <div data-ui-v2="receipt-debt-us-yno" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{debtNo}</div>}
       {growth != null && growthLabel && <Row id="growth" basis={gb || undefined} k={growthLabel} v={`${p1(growth)}%`} />}
-      {fy != null && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3, { marginTop: SPACE(1) })}>{fill(C.app.reportYear, { year: fy })}</div>}
+      {/* Jack, 2026-12-30 (answer 5b): the receipt's one report-year label (C.app.reportYear) is gone. It was true for ROE but not for PBR,
+          which uses the latest quarter's equity; the period line he approved (answer 5) replaces it in a later change */}
       {/* 2026-11-08 (Jack): Korean ROE is total net income ÷ equity, the same net income as PER/EPS (fixnote.jsx) */}
       {/* #262 (Jack, 2026-12-16 E1): ROE blanked by the owners' profit check (no row above): his line says why */}
       <EpsFixNote s={s} show={epsFixFor(s) && fy != null && (roe != null || nioNaFor(s))} />
