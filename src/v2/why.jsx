@@ -18,7 +18,7 @@ import { priceMdSaid, lineDate } from "./cofmt.js";
 import { C, fill, priceText } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, Footer, Note, DateLine, KrOwnCloseLine, tx } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
-import { StatusLines, HoldingRules } from "./daily.jsx";
+import { StatusLines, HoldingRules, shortLineIn } from "./daily.jsx";
 import { signedPct } from "./deckcalc.js";
 import { peerGroup, keptCount } from "./track.js";
 import { useDaily, confirmer, brokenTitle } from "./today.jsx";
@@ -32,6 +32,9 @@ const BAND = ["low", "high", "trim"];
 const kept = (x) => keptCount(x, { roe: !!R().roeLimit, op: !!R().opLimit });
 
 const pendingCount = (x) => (x.rules || []).filter((r) => r.result === "pending").length;
+// The verdict band shows the holding's status lines (StatusLines) for every status but 할 일 없음 ("none"); #310 review S1: then the rule
+// book below leaves line 4c out (daily.jsx shortLineIn), so the screen says it once.
+const linesShown = (x) => x.status !== "none";
 
 function Verdict({ x, g, names, onConfirm }) {
   const nc = pendingCount(x);
@@ -48,7 +51,7 @@ function Verdict({ x, g, names, onConfirm }) {
       <div style={{ marginTop: SPACE(4) }} data-ui-v2="why-verdict" data-status={x.status}>
         <HeroBand tone={x.status === "trim" ? "alert" : "calm"} level="watch" eyebrow={eyebrow} title={title}
           body={together && k ? <><span style={{ display: "block" }}>{fill(C.why.keptBody, { n: k })}</span>{ncLine}</> : ncLine}
-          inset={calm ? null : <StatusLines x={x} names={names} />} />
+          inset={linesShown(x) ? <StatusLines x={x} names={names} /> : null} />
       </div>
     );
   }
@@ -180,7 +183,7 @@ export function Why({ load, store, setStoreData, target, onBack, pad }) {
       )}
       <Check n={g.ok ? 2 : 1} title={kept(x) ? fill(C.why.keptTitle, { n: kept(x) }) : R().title} data-ui-v2="why-rules">
         {C.why.alertLine && <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1) })}>{C.why.alertLine}</p>}
-        <HoldingRules x={x} names={names} />
+        <HoldingRules x={x} names={names} shortSaid={linesShown(x) && shortLineIn(x)} />
         {de.rebased && C.daily.rebasedNote && (                       // the same note as under the deck on 포트폴리오
           <p data-ui-v2="why-rebased" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2) })}>
             {fill(C.daily.rebasedNote, { n: de.bandPlanned, m: de.bandHeld })}</p>

@@ -6,7 +6,8 @@
 목록 없음) 으로 걸린 종목의 PER · EPS · ROE · 매출 (corp.json rev 세 해) · 매출 증가율 (g3) · 수익성 점수 (qz) 를 점수 매기기 전에 비우고
 perShort 1 을 달아요 (fetch_data.kr_short_hide · build_corp). 기록은 data.json perHide, 관문은 경고 줄 하나 (발행을 막는 줄은 Jack 이 정해요).
 줄 4c (같은 날 저녁, 안 b): corp.json 의 영업이익 · 순이익 세 기간 (op · ni) · 지배주주 순이익 (nio3) · EV/EBITDA · EV/매출 · P/CF 와 DCF 자동 채움
-(dcfReady) 도 비우고, 켜진 3년 연속 순손실 경고 (fl.l3) 는 돌리지 않은 것으로 둬요. EPS · ROE 영수증은 빼요 (줄 4a 때의 epsInHeld 도 없어요).
+(dcfReady) 도 비우고, 3년 연속 순손실 검사 (fl.l3 · flRan 의 l3) 는 켜졌든 꺼졌든 돌리지 않은 것으로 둬요 (#310 리뷰 S4). EPS · ROE 영수증은 빼요
+(줄 4a 때의 epsInHeld 도 없어요).
 같은 기간끼리 나눈 비율 (영업이익률 · 이자보상배율) 과 재무상태표 숫자 (부채비율 · PBR · BPS · 유동비율 · 자본잠식) 는 그대로예요.
 """
 import copy
@@ -228,7 +229,7 @@ def test_the_line_is_jacks_line_byte_for_byte():
 
 def with_short(files, ts, nil=(), src="dart"):
     """좋은 픽스처의 종목 ts 를 파이프라인처럼 숨겨요 (data.json 칸 없음 · corp.json 칸 null · 매출 · 영업이익 · 순이익 세 기간 null · perShort 1 ·
-    줄 4c: epsIn · roeIn · KR_SHORT_CORP 칸 없음 · dcfReady false · 켜진 fl.l3 없음)."""
+    줄 4c: epsIn · roeIn · KR_SHORT_CORP 칸 없음 · dcfReady false · 3년 연속 순손실 검사 (fl.l3 · flRan 의 l3) 없음 — 켜졌든 꺼졌든, #310 리뷰 S4)."""
     kr = [s for s in files["data"]["stocks"] if s.get("cls") == "kr"]
     by = {s["t"]: s for s in kr}
     cby = {c["t"]: c for c in files["corp"]["companies"]}
@@ -247,7 +248,8 @@ def with_short(files, ts, nil=(), src="dart"):
             c["fl"] = {k: v for k, v in c["fl"].items() if k != "l3"}
             if not c["fl"]:
                 c.pop("fl")
-            c["flRan"] = [k for k in c.get("flRan") or [] if k != "l3"]
+        if isinstance(c.get("flRan"), list):
+            c["flRan"] = [k for k in c["flRan"] if k != "l3"]
     files["data"]["perHide"] = {"v": 1, "src": src, "hid": sorted(ts), "nil": sorted(nil)}
     return files
 
@@ -405,18 +407,25 @@ def test_the_ratios_of_one_period_and_the_balance_sheet_checks_stay():
     assert "imp" in a["flRan"]
 
 
-def test_a_fired_three_year_loss_flag_is_left_unchecked_and_an_unfired_one_stays(capsys):
+def test_the_three_year_loss_check_is_left_out_fired_or_not(capsys):
+    # 세 기간은 3년이 아니에요 (6개월 보고서 셋이면 약 18개월): 켜진 경고도, 꺼진 검사도 맞는지 알 수 없어 돌리지 않은 것으로 둬요 (#310 리뷰 S4 —
+    # 꺼진 검사를 남기면 2.0 이 「3년 연속 적자 아님」 칩을 달 수 있는데, 18개월 안의 한 반기 이익은 3년의 나머지를 말해 주지 않아요)
     kr, extra, fin = _rich()
-    fin["100001"]["ni"] = [-1.0, -2.0, -3.0]                  # 세 기간 모두 손실: 세 기간은 3년이 아니라 그 경고는 맞는지 알 수 없어요
+    fin["100001"]["ni"] = [-1.0, -2.0, -3.0]                  # 세 기간 모두 손실
     fin["100003"]["ni"] = [-1.0, -2.0, -3.0]                  # 걸리지 않은 회사는 예전 그대로 경고
     rec, c = _corp(kr, extra, fin)
     a, b = c["100001"], c["100003"]
     assert "l3" not in (a.get("fl") or {}) and "l3" not in a["flRan"] and a["fl"].get("cr") == 50
+    assert [k for k in ("cr", "imp") if k in a["flRan"]] == ["cr", "imp"], a["flRan"]        # 다른 검사는 그대로 돌아요
     assert b["fl"].get("l3") == 1 and "l3" in b["flRan"]
-    assert "3년 연속 순손실 경고를 확인할 수 없어 돌리지 않은 것으로 둔 곳 1 (100001)" in capsys.readouterr().out
-    kr, extra, fin = _rich()                                  # 이익이 난 기간이 있으면 3년 연속 적자가 아니에요: 돌린 검사로 남아요
+    assert "3년 연속 순손실 검사를 확인할 수 없어 돌리지 않은 것으로 둔 곳 1 (그중 경고가 켜져 있던 곳 1: 100001)" in capsys.readouterr().out
+    kr, extra, fin = _rich()
+    fin["100001"]["ni"] = [-60.9, 13.3, -7.7]                 # 한 반기만 이익 (396690 의 모양): 그래도 3년을 말해 주지 않아요
     rec, c = _corp(kr, extra, fin)
-    assert "l3" not in (c["100001"].get("fl") or {}) and "l3" in c["100001"]["flRan"]
+    a, b = c["100001"], c["100003"]
+    assert "l3" not in (a.get("fl") or {}) and "l3" not in a["flRan"], a
+    assert "l3" in b["flRan"] and "l3" not in (b.get("fl") or {})                            # 걸리지 않은 회사: 돌린 검사 · 경고 없음
+    assert "3년 연속 순손실 검사를 확인할 수 없어 돌리지 않은 것으로 둔 곳 1 (그중 경고가 켜져 있던 곳 0)" in capsys.readouterr().out
 
 
 def test_a_caught_stock_with_only_profit_is_marked_now():
@@ -442,12 +451,12 @@ def test_a_corp_json_published_before_line_4c_is_read_as_the_next_publish_writes
     r = subprocess.run([node, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=60, cwd=ROOT)
     assert r.returncode == 0, r.stderr[-2000:]
     got = json.loads(r.stdout.strip().splitlines()[-1])
-    assert got["held"] == ["1"]                                # 이미 다음 발행의 모양인 회사 (3) 는 세지 않아요
+    assert got["held"] == ["1", "3"]                           # 3: 꺼진 3년 연속 순손실 검사 (flRan 의 l3) 도 빼요 (#310 리뷰 S4)
     a, b, c = got["cos"]
     assert a == {"t": "1", "perShort": 1, "rev": [None] * 3, "op": [None] * 3, "ni": [None] * 3, "dcfReady": False, "fl": {"cr": 50},
                  "flRan": ["cr"], "opm": 61.7, "debt": 120, "pbr": 1.07}
     assert b["evE"] == 9 and b["fl"] == {"l3": 1} and b["dcfReady"] is True     # 표시가 없는 회사는 그대로
-    assert c["flRan"] == ["l3"]                                                # 켜지지 않은 경고는 돌린 검사로 남아요
+    assert c["flRan"] == []                                                    # 켜지지 않은 검사도 돌리지 않은 것으로 둬요
 
 
 @pytest.mark.parametrize("change, says", [
@@ -462,7 +471,8 @@ def test_a_corp_json_published_before_line_4c_is_read_as_the_next_publish_writes
     (lambda f, T: _co(f, T[0]).update(epsInHeld={"ni": 25.2, "b": "o", "p": "ttm", "sh": 1}), "중 남은 칸이 있어요"),
     (lambda f, T: _co(f, T[0]).update(dcfReady=True), "DCF 자동 채움"),
     (lambda f, T: _co(f, T[0]).update(dcfReady=1), "DCF 자동 채움"),
-    (lambda f, T: _co(f, T[0]).update(fl={"l3": 1}), "3년 연속 순손실 경고"),
+    (lambda f, T: _co(f, T[0]).update(fl={"l3": 1}), "3년 연속 순손실 검사"),
+    (lambda f, T: _co(f, T[0]).update(flRan=["cr", "l3", "imp"]), "3년 연속 순손실 검사"),     # #310 리뷰 S4: 꺼진 검사도 남으면 안 돼요
 ])
 def test_line_4c_leftovers_are_warnings_never_failures(short_pair, change, says):
     cur, prev, T = short_pair

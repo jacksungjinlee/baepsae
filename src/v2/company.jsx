@@ -32,7 +32,7 @@ import { pfRows, isImported, limitsOf } from "./pf.js";
 import { limitPct } from "./pfview.jsx";
 import { signedPct, eokText } from "./deckcalc.js";
 import { useDaily } from "./today.jsx";
-import { statusChips, HoldingRules, StatusLines } from "./daily.jsx";
+import { statusChips, HoldingRules, StatusLines, shortLineIn, shortRuleOf } from "./daily.jsx";
 import { peerGroup, keptCount } from "./track.js";
 import { BIG_MOVE } from "./rules.js";
 import { shownName } from "./legacy.js";
@@ -638,6 +638,29 @@ export function pageSaidRows(load, s) {
   }
   return ids;
 }
+// #310 review S1: line 4c once on 요약. It says it before the tiles (Tiles · shortTiles) or, when the tiles don't, on the 내 기준 card (Fit's
+// card rule, not its sheet, which covers the page). -> true when one of them does. Pure: the same tiles, cards and rows they draw.
+export function summarySaysShort(load, s, decks) {
+  if (!load || !s || !perShortFor(s)) return false;          // neither place says it without this (fix.js)
+  const co = load.coByT.get(s.t) || null;
+  if (tilesShown(tileViews(load, s), s, co).length && shortTiles(s, co)) return true;
+  if (!C.co.fit.title || isPreferred(s)) return false;
+  const mk = cardRanks(s, load.data.stocks, "market");
+  if (!mk.rows.length || PER_SHORT_CARDS.some((id) => pageSaidRows(load, s).has(id))) return false;   // Fit's own test, as on the card
+  const m = new Map(mk.rows.map((r) => [r.id, r]));
+  return perShortRowsBlank(s, myCards(decks).ids.map((id) => m.get(id)));
+}
+// Where line 4c goes on 요약 among the holding blocks, so the page says it once: null when the line before the tiles or the 내 기준 card says
+// it (or no block would), else the first block that would: a sold-out kept row's lines in 내 보유 (Holdings, heldAll order), then a
+// portfolio's rules in 다시 볼 조건 (Memo, held order). -> null | { where: "held" | "memo", deckId }. Pure.
+export function summaryShortAt(load, s, decks, heldAll, held) {
+  if (summarySaysShort(load, s, decks)) return null;
+  const sold = (heldAll || []).find(({ x, imported }) => !imported && x && x.qty === 0 && x.soldOutFails && shortLineIn(x));
+  if (sold) return { where: "held", deckId: sold.deckId };
+  const M = C.co.memo;
+  const memo = M.title && M.rules ? (held || []).find((h) => h.x && Array.isArray(h.x.rules) && h.x.rules.length && shortRuleOf(h.x)) : null;
+  return memo ? { where: "memo", deckId: memo.deckId } : null;
+}
 function Fit({ load, s, store, wide }) {
   const F = C.co.fit;
   const [open, setOpen] = useState(false);
@@ -772,7 +795,8 @@ export function holdLine(h, single) {
 }
 // action (v19.6a): the 기록 button, under the rows.
 // onRemove (Jack 2026-11-13, J4): (deckId, t) opens 종목 바꾸기 of that portfolio with the stock's 빼기 sheet (the sold-out line)
-function Holdings({ held, single, action = null, onRemove = null }) {
+// shortAt (#310 review S1): summaryShortAt, the one block on 요약 that says line 4c (null: another place does, or none)
+function Holdings({ held, single, action = null, onRemove = null, shortAt = null }) {
   if (!held.length) return action ? <Card data-ui-v2="co-held" data-empty="1" style={{ padding: `${SPACE(3)}px ${SPACE(4)}px` }}>{action}</Card> : null;
   return (
     <Card data-ui-v2="co-held" style={{ padding: `${SPACE(2)}px ${SPACE(4)}px` }}>
@@ -807,7 +831,8 @@ function Holdings({ held, single, action = null, onRemove = null }) {
             {/* Jack, 2026-11-14: a sold-out kept holding that fails any of its rules shows them (the held stock's wording), never blank */}
             {!imported && x.qty === 0 && x.soldOutFails && (
               <div data-ui-v2="sold-out-fails" style={{ paddingLeft: 36 + SPACE(3) }}>
-                <StatusLines x={x} names={new Map(((held.find((h) => h.deckId === deckId) || {}).deck || { holdings: [] }).holdings.map((y) => [y.t, y.nk]))} />
+                <StatusLines x={x} names={new Map(((held.find((h) => h.deckId === deckId) || {}).deck || { holdings: [] }).holdings.map((y) => [y.t, y.nk]))}
+                  shortSaid={!(shortAt && shortAt.where === "held" && shortAt.deckId === deckId)} />
               </div>
             )}
             {/* Jack, 2026-11-13: this portfolio sold the stock out and kept it in the plan (0 shares, rules.SOLD_OUT_BANDS) */}
@@ -827,7 +852,7 @@ function Holdings({ held, single, action = null, onRemove = null }) {
 }
 
 // ---------------- 내 메모 (Part E) ----------------
-function Memo({ s, store, setStoreData, held }) {
+function Memo({ s, store, setStoreData, held, shortAt = null }) {
   const M = C.co.memo;
   const note = noteOf(store.data, s.t);
   const [editing, setEditing] = useState(false);
@@ -881,7 +906,8 @@ function Memo({ s, store, setStoreData, held }) {
           {rules.map((h) => (
             <div key={h.deckId} data-deck-id={h.deckId}>
               {rules.length > 1 && <div style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { marginTop: SPACE(2) })}>{shownName(h.name)}</div>}
-              <HoldingRules x={h.x} names={new Map((h.deck.holdings || []).map((y) => [y.t, y.nk]))} />
+              <HoldingRules x={h.x} names={new Map((h.deck.holdings || []).map((y) => [y.t, y.nk]))}
+                shortSaid={!(shortAt && shortAt.where === "memo" && shortAt.deckId === h.deckId)} />
             </div>
           ))}
         </div>
@@ -961,6 +987,8 @@ function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held,
   const [flow, setFlow] = useState(null);
   const canRecord = store.writable && !store.locked && decksFor(store.data, s.t).length > 0;
   const labels = tabLabels(s, discShown);
+  // #310 review S1: line 4c once on 요약 (before the tiles, else on the 내 기준 card, else in the first holding block that would say it)
+  const shortAt = useMemo(() => summaryShortAt(load, s, store.data.decks, heldAll, held), [load, s, store.data.decks, heldAll, held]);
   // A tab opens from its address even while its name waits for Jack (no tab bar then, so nothing links to it); 공시 only
   // where it exists (Korea, live page).
   const tab = CO_TABS.includes(ctab) && (ctab !== "disc" || discShown) ? ctab : null;
@@ -1001,8 +1029,8 @@ function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held,
             <Fit load={load} s={s} store={store} wide={wide} />
             <Holdings held={heldAll} single={store.data.decks.length === 1}
               action={canRecord ? <div data-ui-v2="co-record"><RecordButton name={s.nk} onClick={() => setFlow(companyFlow(store.data, s.t, s.nk))} /></div> : null}
-              onRemove={nav.removeFrom && store.writable && !store.locked ? nav.removeFrom : null} />
-            <Memo s={s} store={store} setStoreData={setStoreData} held={held} />
+              onRemove={nav.removeFrom && store.writable && !store.locked ? nav.removeFrom : null} shortAt={shortAt} />
+            <Memo s={s} store={store} setStoreData={setStoreData} held={held} shortAt={shortAt} />
           </div>
         )}
         {tab === "earn" && <EarnTab load={load} s={s} onMore={() => nav.more("earn-more")} />}

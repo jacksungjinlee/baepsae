@@ -10194,7 +10194,8 @@ def _check_div_per(rep, data, kr):
 # 을 비우고 perShort 1 을 달아요 (기록 data.json perHide {v · src · hid 표시한 종목 · nil 걸렸지만 비울 숫자가 없던 종목}). EPS · ROE 영수증 (epsIn ·
 # roeIn) 은 빼요. 어긋나면 이 줄 하나가 경고해요 (발행을 막는 줄은 Jack 이 정해요). SHORT_DATA 는 fetch_data.KR_SHORT_DATA 와 같아요 (테스트).
 # 같은 날 저녁 (Jack 답 4 · 안 b · 줄 4c): corp.json 의 영업이익 · 순이익 세 기간 (op · ni), SHORT_CORP 칸 (지배주주 순이익 · EV 배수 · P/CF · 예전
-# 영수증 epsInHeld) 과 DCF 자동 채움 (dcfReady) 도 비워요 · 켜진 3년 연속 순손실 경고 (fl.l3) 는 빼요 — 같은 줄이 그것도 봐요 (더 엄격하게만 · 경고만).
+# 영수증 epsInHeld) 과 DCF 자동 채움 (dcfReady) 도 비워요 · 3년 연속 순손실 검사 (fl.l3 · flRan 의 l3) 는 켜졌든 꺼졌든 빼요 (#310 리뷰 S4) — 같은 줄이
+# 그것도 봐요 (더 엄격하게만 · 경고만).
 # SHORT_CORP 는 fetch_data.KR_SHORT_CORP 와 같아요 (테스트).
 SHORT_ROW = "짧은 회계기간 실적 숨김 (perHide · perShort · 줄 4c · 경고만)"
 SHORT_DATA = ("per", "eps", "roe", "g3", "qz")
@@ -10214,7 +10215,7 @@ def check_per_short(rep, data, kr, comps):
 def _check_per_short(rep, data, kr, comps):
     want = ("기록 (perHide) 의 hid = perShort 1 인 국내 종목 · hid · nil ⊆ 걸린 종목 (divCheck.per.T) · 걸린 국내 종목 = hid + nil · hid 의 PER · EPS · ROE · "
             "매출 증가율 · 수익성 점수 (data.json · corp.json) 와 corp.json 매출 · 영업이익 · 순이익 (rev · op · ni) 이 비었고 epsIn · roeIn · "
-            + " · ".join(SHORT_CORP) + " 이 없고 dcfReady 가 true 가 아니고 3년 연속 순손실 경고 (fl.l3) 가 없음 · nil 에는 비울 숫자가 없음 · "
+            + " · ".join(SHORT_CORP) + " 이 없고 dcfReady 가 true 가 아니고 3년 연속 순손실 검사 (fl.l3 · flRan 의 l3) 가 없음 · nil 에는 비울 숫자가 없음 · "
             "epsInHeld 는 perShort 회사에만 — 어긋나면 경고 (발행을 막지 않아요)")
     by = {s.get("t"): s for s in kr if isinstance(s, dict)}
     cby = {c.get("t"): c for c in comps if isinstance(c, dict)}
@@ -10285,7 +10286,7 @@ def _check_per_short(rep, data, kr, comps):
                 corp_c.add(t)
             if c.get("dcfReady") is not False and c.get("dcfReady") is not None:
                 dcf_c.add(t)
-            if isinstance(c.get("fl"), dict) and c["fl"].get("l3"):
+            if (isinstance(c.get("fl"), dict) and c["fl"].get("l3")) or (isinstance(c.get("flRan"), list) and "l3" in c["flRan"]):
                 l3_c.add(t)
     if shown:
         notes.append(f"표시한 종목인데 PER · EPS · ROE · 매출 증가율 · 수익성 점수가 보여요 (data.json): {nm(shown)}")
@@ -10302,7 +10303,7 @@ def _check_per_short(rep, data, kr, comps):
     if dcf_c:
         notes.append(f"표시한 종목인데 DCF 자동 채움 (corp.json dcfReady) 이 false 가 아니에요: {nm(dcf_c)}")
     if l3_c:
-        notes.append(f"표시한 종목인데 3년 연속 순손실 경고 (corp.json fl.l3) 가 남았어요: {nm(l3_c)}")
+        notes.append(f"표시한 종목인데 3년 연속 순손실 검사 (corp.json fl.l3 · flRan 의 l3) 가 남았어요: {nm(l3_c)}")
     left = {t for t in nil if any(num((by.get(t) or {}).get(k)) is not None for k in SHORT_DATA) or any(num(x) is not None for x in rev_of(t))
             or any(num(x) is not None for k in ("op", "ni") for x in amt_of(t, k))}
     if left:

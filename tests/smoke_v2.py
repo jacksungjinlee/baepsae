@@ -19216,7 +19216,8 @@ def scene_per_short(R, files, width, dark=False):
         o.pop(k, None)
     if isinstance(o.get("fl"), dict) and o["fl"].get("l3"):
         o["fl"] = {k: v for k, v in o["fl"].items() if k != "l3"}
-        o["flRan"] = [k for k in o.get("flRan") or [] if k != "l3"]
+    if isinstance(o.get("flRan"), list):                                    # 3년 연속 순손실 검사: 켜졌든 꺼졌든 빼요 (#310 리뷰 S4)
+        o["flRan"] = [k for k in o["flRan"] if k != "l3"]
     for s in d["stocks"]:
         if s["t"] == t:
             for k in ("per", "eps", "roe", "g3", "qz"):
@@ -19272,6 +19273,108 @@ def scene_per_short(R, files, width, dark=False):
         assert line not in page.locator("main").inner_text(), "삼성전자에 그 줄"
         assert not R.errors, R.errors[:2]
     R.check(page, S, "짧은 회계기간으로 비운 회사: 가치 탭 PER 밑 · 실적 탭 · 요약 탭 타일 앞에 줄 4c 한 번씩 · 삼성전자에는 없음", tabs)
+    ctx.close()
+    srv.shutdown()
+
+
+def per_short_files(files):
+    """scene_per_short 와 같은 규칙으로 고른 회사 하나를 파이프라인이 쓰는 줄 4c 의 모양으로 바꾼 사본. -> (files, 코드, 이름)"""
+    f = clone(files)
+    d, cp = f["data.json"], f["corp.json"]
+    cp["epsBasis"] = "owners"
+    d["epsBasis"] = "owners"
+    coby = {c["t"]: c for c in cp["companies"]}
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)          # noqa: E731
+    pick = sorted(s["t"] for s in d["stocks"] if s.get("cls") == "kr" and s["t"] != "005930" and s["t"].isdigit() and s["t"][5] == "0"
+                  and s["t"][0] != "9" and all(num(s.get(k)) for k in ("per", "eps", "roe", "g3")) and s["t"] in coby
+                  and isinstance(coby[s["t"]].get("rev"), list) and num(coby[s["t"]]["rev"][0]) and isinstance(coby[s["t"]].get("ni"), list)
+                  and num(coby[s["t"]]["ni"][0]) and num(coby[s["t"]].get("shm")))
+    assert pick, "PER · EPS · ROE · 매출이 있는 한국 회사가 없어요"
+    t = pick[0]
+    o = coby[t]
+    for k in ("per", "eps", "roe", "g3", "qz"):
+        o[k] = None
+    o.update(rev=[None, None, None], op=[None, None, None], ni=[None, None, None], perShort=1, dcfReady=False)
+    for k in ("epsIn", "roeIn", "epsInHeld", "nio3", "nio3Hyb", "evE", "evR", "pcf"):          # fetch_data.KR_SHORT_CORP 와 영수증
+        o.pop(k, None)
+    if isinstance(o.get("fl"), dict) and o["fl"].get("l3"):
+        o["fl"] = {k: v for k, v in o["fl"].items() if k != "l3"}
+    if isinstance(o.get("flRan"), list):
+        o["flRan"] = [k for k in o["flRan"] if k != "l3"]
+    nk = None
+    for s in d["stocks"]:
+        if s["t"] == t:
+            for k in ("per", "eps", "roe", "g3", "qz"):
+                s.pop(k, None)
+            s["perShort"] = 1
+            nk = s["nk"]
+    return f, t, nk
+
+
+def scene_per_short_held(R, files, width):
+    """#310 리뷰 S1: 짧은 회계기간 종목 (줄 4c) 을 영업이익 · ROE 규칙과 함께 가진 포트폴리오 — 줄 4c 가 화면마다 한 번: 포트폴리오의 그 종목 줄
+    (닫힌 채 · 규칙을 펼친 뒤 · 펼친 규칙에는 영업이익 · ROE 줄이 그대로), 회사 요약 (타일 앞 · 다시 볼 조건의 규칙에는 없음), 왜 움직였나 (판정 띠 ·
+    내 규칙에는 없음), 홈 (오늘 확인할 일). 12px 이상 · 가로 스크롤 없음."""
+    S = f"짧은 회계기간 보유 {width}"
+    line = C["fix"]["perShort"]
+    f, t, nk = per_short_files(files)
+    for n in DATA_FILES:
+        f[n]["publishedAt"] = now_kst()                                           # 오늘 점검하는 데이터
+    by = {x["t"]: x for x in f["data.json"]["stocks"]}
+    by[t]["d1"] = -6.2                                                            # 크게 움직인 종목: 회사 페이지에서 왜 움직였나로
+    by["005930"]["d1"] = 0.5
+    roe = {"id": "roeFloor", "kind": "keep", "check": "checked", "input": "roe", "since": 2024, "floor": 5}
+    deck = _deck("dshort", "짧은 기간 포트폴리오", [(t, nk, 0.5, [_op(2024, [100.0, 90.0, 80.0]), roe], 1), (*SAMSUNG, 0.5, [], 1)])
+    srv, ctx, page, base = R.open(build_site(f), width, init=e_store([deck]), path="/app.html?dev=1#portfolio")
+    RL = C["plan"]["rules"]
+
+    def screens():
+        wait_ready(page)
+        at(page, "portfolio")
+        row = page.locator(f'[data-deck-id="dshort"] [data-holding="{t}"]')
+        row.first.wait_for(state="visible")
+        assert row.get_attribute("data-status") == "check", row.get_attribute("data-status")
+        assert row.inner_text().count(line) == 1, ("포트폴리오 줄 (닫힌 채)", row.inner_text()[:300])
+        row.locator('[data-ui="collapsible"] > button').first.click()
+        row.locator(f'[data-rules-today="{t}"]').wait_for(state="visible")
+        txt = row.inner_text()
+        assert txt.count(line) == 1, ("포트폴리오 줄 (규칙을 펼친 뒤)", txt[:500])
+        rules = row.locator(f'[data-rules-today="{t}"]').inner_text()
+        assert RL["opProfit"] in rules and RL["roe"] in rules and line not in rules, rules[:300]
+        assert page.locator("main").inner_text().count(line) == 1
+        floor_ok(page, "포트폴리오")
+        no_hscroll(page, width)
+        R.collect(page)
+        co_hash(page, f"#stocks/{t}")
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"]'); return !!e && e.dataset.t === t; }", arg=t)
+        page.locator('[data-ui-v2="co-memo-rules"]').wait_for(state="visible")
+        main = page.locator("main").inner_text()
+        assert main.count(line) == 1, ("회사 요약", main[:400])
+        memo = page.locator('[data-ui-v2="co-memo-rules"]').inner_text()
+        assert RL["opProfit"] in memo and line not in memo, memo[:300]
+        assert page.locator('[data-ui-v2="per-short"]').count() == 1                     # 타일 앞의 그 줄
+        floor_ok(page, "회사 요약")
+        no_hscroll(page, width)
+        R.collect(page)
+        page.locator('[data-ui-v2="co-why"]').click()
+        at(page, "home/why")
+        page.locator('[data-ui-v2="why-verdict"]').wait_for(state="visible")
+        main = page.locator("main").inner_text()
+        assert main.count(line) == 1, ("왜 움직였나", main[:400])
+        assert page.locator('[data-ui-v2="why-verdict"]').inner_text().count(line) == 1
+        why = page.locator('[data-ui-v2="why-rules"]').inner_text()
+        assert RL["opProfit"] in why and line not in why, why[:300]
+        floor_ok(page, "왜 움직였나")
+        no_hscroll(page, width)
+        R.collect(page)
+        page.evaluate("location.hash = '#home'")
+        at(page, "home")
+        page.locator('[data-ui-v2="today-hero"]').wait_for(state="visible")
+        page.wait_for_timeout(150)
+        main = page.locator("main").inner_text()
+        assert main.count(line) == 1, ("홈", main[:400])
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "짧은 회계기간 종목을 가진 포트폴리오: 포트폴리오 줄 (펼쳐도) · 회사 요약 · 왜 움직였나 · 홈에 줄 4c 한 번씩", screens)
     ctx.close()
     srv.shutdown()
 
@@ -19447,7 +19550,8 @@ def main():
                    lambda: scene_rec_compact(R, files, 320),
                    lambda: scene_rec_unheld(R, files, 390), lambda: scene_rec_unheld(R, files, 320),   # 0주 날의 무상증자 줄 없음 (#276 리뷰 S1 의 뒤)
                    lambda: scene_per_short(R, files, 390), lambda: scene_per_short(R, files, 320),     # 짧은 회계기간 줄 4c (Jack 12-30, 답 4 · 안 b)
-                   lambda: scene_per_short(R, files, 390, dark=True)):
+                   lambda: scene_per_short(R, files, 390, dark=True),
+                   lambda: scene_per_short_held(R, files, 390)):                                          # #310 리뷰 S1: 보유 종목의 줄 4c 한 번
             try:
                 fn()
             except Exception as e:

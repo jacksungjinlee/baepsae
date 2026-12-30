@@ -10692,7 +10692,8 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
     nci_miss = []                                   # v19.1f: 연결인데 지배주주 자본이 없어 EV 에 비지배지분을 못 더한 회사
     imp_how = collections.Counter()                 # (#294 리뷰 S3) 자본잠식 검사에 쓴 자본총계: q 최신 분기 · qbal 그 분기의 표준 코드 줄 · fy 사업보고서
     imp_qbal = []                                   # (#294 리뷰 S3) 최신 분기의 표준 코드 줄(bs2.bal)로 자본잠식을 확인한 회사
-    short_l3 = []                                   # 2026-12-30 (줄 4c): 짧은 회계기간 종목 중 3년 연속 순손실 경고를 돌리지 않은 것으로 둔 회사
+    short_l3 = []                                   # 2026-12-30 (줄 4c): 짧은 회계기간 종목 중 3년 연속 순손실 검사를 돌리지 않은 것으로 둔 회사
+    short_l3_on = []                                # 그중 경고가 켜져 있던 회사 (#310 리뷰 S4: 켜졌든 꺼졌든 빼요)
     # v19.1f: 같은 회사 상장 우선주의 시가총액 (COMPANY_CAP_WITH_PREF 면 EV·P/CF 의 회사 시가총액에 더해요). EPS·BPS 주식 수와 같은
     # 목록(파일 전체)을 써요
     if pref_caps is not None:
@@ -10905,8 +10906,10 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
         if s.get("perShort"):
             # 2026-12-30 (Jack 답 4 · 안 b · 줄 4c): 짧은 회계기간 종목 (kr_short_hide) — 그 한 기간의 금액으로 만든 숫자를 모두 비워요: 매출 · 영업이익 ·
             # 순이익 세 기간, 지배주주 순이익 (nio3 · nio3Hyb), EV/EBITDA · EV/매출 · P/CF (KR_SHORT_CORP), DCF 자동 채움 (dcfReady). PER · EPS · ROE ·
-            # 매출 증가율 · 수익성 점수는 종목에서 이미 비었어요 (업종 통계는 이 행으로 세니 그 종목 없이). 3년 연속 순손실 경고 (fl.l3): 세 기간이 3년이
-            # 아니라 켜진 경고는 확인할 수 없어 돌리지 않은 것으로 둬요 (꺼진 경고는 그대로 — 최근 세 기간 안에 이익이 있으면 3년 연속 적자가 아니에요).
+            # 매출 증가율 · 수익성 점수는 종목에서 이미 비었어요 (업종 통계는 이 행으로 세니 그 종목 없이). 3년 연속 순손실 검사 (fl.l3): 세 기간이 3년이
+            # 아니라 (6개월 보고서 셋이면 약 18개월) 켜졌든 꺼졌든 맞는지 알 수 없어요 — 경고도 flRan 의 l3 도 빼서 돌리지 않은 것으로 둬요 (#310 리뷰 S4).
+            # 꺼진 검사를 남기면 앱이 「3년 연속 적자 아님」 칩을 달 수 있는데, 18개월 안의 한 반기 이익은 3년의 나머지를 말해 주지 않아요 (396690:
+            # 반기 순이익 −60.9 · 13.3 · −7.7억, 최근 12개월 −47.6억). 앱은 다른 검사처럼 「4가지 중 1가지는 필요한 자료가 없어서 확인하지 못했어요.」 로 말해요.
             # 그대로인 것 (같은 기간끼리 나눈 비율이거나 한 날짜의 재무상태표): 영업이익률 · 부채비율 · PBR · BPS · 자본 · 유동비율 · 자본잠식 · 이자보상배율
             # (같은 기간의 영업이익 ÷ 이자) · 배당 (#287 이 따로 다뤄요).
             for k in ("rev", "op", "ni"):
@@ -10915,12 +10918,15 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
             for k in KR_SHORT_CORP + ("epsIn", "roeIn"):        # 영수증은 kr_short_hide 가 이미 뺐어요 (한 번 더)
                 row.pop(k, None)
             fl0 = row.get("fl")
-            if isinstance(fl0, dict) and fl0.get("l3"):
+            l3_on = isinstance(fl0, dict) and bool(fl0.get("l3"))
+            if l3_on:
                 rest = {k: v for k, v in fl0.items() if k != "l3"}
                 if rest:
                     row["fl"] = rest
                 else:
                     row.pop("fl", None)
+                short_l3_on.append(s["t"])
+            if l3_on or "l3" in (row.get("flRan") or []):
                 row["flRan"] = [k for k in (row.get("flRan") or []) if k != "l3"]
                 short_l3.append(s["t"])
             row["perShort"] = 1
@@ -10930,8 +10936,8 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
     n_short = sum(1 for c in comps if c.get("perShort") == 1)
     if n_short:
         log(f"  !! 짧은 회계기간 종목 {n_short:,}곳: corp.json 의 매출 · 영업이익 · 순이익 · 지배주주 순이익 · EV/EBITDA · EV/매출 · P/CF · DCF 자동 채움을 "
-            f"비웠어요 (줄 4c) · 3년 연속 순손실 경고를 확인할 수 없어 돌리지 않은 것으로 둔 곳 {len(short_l3):,}"
-            + (f" ({', '.join(short_l3)})" if short_l3 else ""))
+            f"비웠어요 (줄 4c) · 3년 연속 순손실 검사를 확인할 수 없어 돌리지 않은 것으로 둔 곳 {len(short_l3):,} (그중 경고가 켜져 있던 곳 "
+            f"{len(short_l3_on):,}" + (f": {', '.join(short_l3_on)}" if short_l3_on else "") + ")")
     log(f"· 이자보상배율에 쓴 이자: 손익계산서 이자비용 {src_n['is']:,}곳 · 현금흐름표 이자 지급액 {src_n['cf']:,}곳 (기간: TTM "
         f"{src_n['ttm']:,} · 연간 {src_n['fy']:,}, 그중 TTM 이자가 없어 연간 영업이익·이자끼리 {src_n['fyBack']:,}) · 경고 "
         f"{sum(1 for c in comps if 'icr' in (c.get('fl') or {})):,}곳 (그중 영업손실 "

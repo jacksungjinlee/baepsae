@@ -26,7 +26,7 @@ SHAPE = """
 const SHORT = (s) => { for (const k of ['per', 'eps', 'roe', 'g3', 'qz']) delete s[k]; s.perShort = 1; };
 const SHORTC = (o) => { for (const k of ['per', 'eps', 'roe', 'g3', 'qz']) o[k] = null; o.rev = [null, null, null]; o.op = [null, null, null];
   o.ni = [null, null, null]; o.perShort = 1; o.dcfReady = false; for (const k of ['epsIn', 'roeIn', ...RP.PER_SHORT_CORP]) delete o[k];
-  if (o.fl && o.fl.l3) { delete o.fl.l3; o.flRan = (o.flRan || []).filter((x) => x !== 'l3'); } };
+  if (o.fl && o.fl.l3) delete o.fl.l3; if (Array.isArray(o.flRan)) o.flRan = o.flRan.filter((x) => x !== 'l3'); };   // l3: fired or not (#310 review S4)
 // line 4a's file (#307: profit, the owners' profit, EV/CF multiples, the DCF start and the EPS receipt kept aside): the screens read it by the mark
 const SHORT4A = (o) => { const ni = o.ni.slice(); for (const k of ['per', 'eps', 'roe', 'g3', 'qz']) o[k] = null; o.rev = [null, null, null];
   o.perShort = 1; o.epsInHeld = { ni: ni[0], b: 'o', p: 'fy', sh: Math.round(o.shm * 1e6) }; delete o.epsIn; delete o.roeIn;
@@ -411,3 +411,147 @@ def test_both_loaders_read_a_line_4a_corp_json_as_the_next_publish_writes_it():
       out = d.companies;""")
     assert got[0] == {"t": "1", "perShort": 1, "rev": [None] * 3, "op": [None] * 3, "ni": [None] * 3, "dcfReady": False, "opm": 10}, got
     assert got[1] == {"t": "2", "op": [1, 2, 3], "evE": 3}, got
+
+
+# ── #310 리뷰 S1: 줄 4c 는 화면마다 한 번 — 그 종목을 가진 사람의 회사 요약 · 왜 움직였나 · 포트폴리오 줄 (상태 줄 + 펼친 규칙) ──
+# 요약: 타일 앞 (또는 내 기준 카드) 이 말하면 다시 볼 조건의 규칙 · 다 판 종목의 줄은 말하지 않아요. 그 둘이 말하지 않을 때만 첫 덩어리 하나가 말해요.
+# 왜 움직였나: 판정 띠의 상태 줄이 말하면 내 규칙은 말하지 않아요. 포트폴리오 줄: 상태 줄이 말하니 펼친 규칙은 말하지 않아요 (펼친 화면은
+# smoke_v2 scene_per_short_held). 규칙 줄 (영업이익 · ROE) 은 그대로 확인 못함으로 남아요.
+HELD = """
+const OP = { id: 'opDecline', kind: 'keep', check: 'checked', input: 'op', baseline: 100, since: 2024, op: [100, 90, 80], fy: 2024, fellBefore: false };
+const ROE = { id: 'roeFloor', kind: 'keep', check: 'checked', input: 'roe', since: 2024, floor: 5 };
+const BAND = { id: 'band', kind: 'band', check: 'checked', target: 1, bands: [0.75, 1.25, 1.4] };
+const deckOf = (id, sold = false, keep = [OP, ROE]) => ({ id, name: '포트폴리오 ' + id, createdAt: '2026-10-01',
+  holdings: [{ t: '005930', nk: '삼성전자', cls: 'kr', ind: null, kind: 'core', target: 1, plannedQty: 1,
+    rules: [...keep, { id: 'audit', kind: 'sell', check: 'pending' }, BAND] }],
+  purchases: [{ t: '005930', date: '2026-10-01', qty: 1, price: 1000, ccy: 'KRW' }],
+  sales: sold ? [{ t: '005930', date: '2026-10-02', qty: 1, price: 1000, ccy: 'KRW' }] : [] });
+const storeOf = (decks) => ({ data: { v: 1, decks, notes: {}, assume: {} }, writable: false });
+const fresh = (L) => { L.corp.publishedAt = new Date().toISOString(); L.data.publishedAt = L.corp.publishedAt; return L; };
+const sec = (html, tag) => { const i = html.indexOf('data-ui-v2="' + tag + '"'); return i < 0 ? '' : html.slice(i); };
+const inMemo = (html) => count(sec(html, 'co-memo-rules'), L4);
+"""
+
+
+def test_2_0_summary_says_line_4c_once_for_a_holder():
+    got = run(HELD + """
+      const one = (L, decks) => { fresh(L); const ST = storeOf(decks); const ev = RU.evaluateAll(ST.data.decks, RU.todayCtx(L));
+        const html = pageWith(L, '005930', ST);
+        return { ok: ev.ok, status: ev.ok ? ev.decks.map((d) => d.holdings.map((x) => x.status + ':' + x.qty).join(',')).join('|') : null,
+          line: count(html, L4), tiles: ui(html, 'per-short'), memo: inMemo(html), memoRules: raw(html, 'data-ui-v2="co-memo-rules"'),
+          op: count(sec(html, 'co-memo-rules'), C2.plan.rules.opProfit), sold: raw(html, 'data-ui-v2="sold-out-fails"') }; };
+      const raw = (html, s) => html.split(s).length - 1;
+      const SH = () => LOAD('005930', SHORT, SHORTC);
+      out = { one: one(SH(), [deckOf('d1')]), two: one(SH(), [deckOf('d1'), deckOf('d2')]), sold: one(SH(), [deckOf('d1', true), deckOf('d2')]),
+        soldOnly: one(SH(), [deckOf('d1', true)]),
+        cur: one(LOAD('005930', SHORT, (o) => { SHORTC(o); o.stmtCur = 'USD'; }), [deckOf('d1'), deckOf('d2')]),
+        roe: one(SH(), [deckOf('d1', false, [ROE])]),                                   // #307 의 ROE 규칙만 (같은 길)
+        roeCur: one(LOAD('005930', SHORT, (o) => { SHORTC(o); o.stmtCur = 'USD'; }), [deckOf('d1', false, [ROE]), deckOf('d2', false, [ROE])]),
+        plain: one(LOAD('005930', () => {}, PLAIN), [deckOf('d1')]) };""")
+    one, two, sold, so, cur, plain, roe, rc = (got[k] for k in ("one", "two", "sold", "soldOnly", "cur", "plain", "roe", "roeCur"))
+    assert one["ok"] and one["status"] == "check:1", got
+    # 타일 앞에 한 번 · 다시 볼 조건의 규칙 (영업이익 줄은 그대로) 에는 없어요 (고치기 전: 2 · 두 포트폴리오면 3)
+    assert one["line"] == 1 and one["tiles"] == 1 and one["memo"] == 0 and one["memoRules"] == 1 and one["op"] >= 1, got
+    assert two["line"] == 1 and two["tiles"] == 1 and two["memo"] == 0 and two["op"] >= 2, got
+    # 다 판 종목 (0주) 의 줄도 말하지 않아요 (그 줄의 규칙은 다시 볼 조건에 그대로)
+    assert sold["status"] == "none:0|check:1" and sold["sold"] == 1 and sold["line"] == 1 and sold["memo"] == 0, got
+    assert so["status"] == "none:0" and so["sold"] == 1 and so["line"] == 1 and so["tiles"] == 1, got
+    # 타일 앞 · 내 기준 카드가 말하지 않는 회사 (재무제표가 원화가 아니에요: 그 줄이 먼저) — 첫 포트폴리오의 규칙 하나가 한 번 말해요 (빠지지 않아요)
+    assert cur["tiles"] == 0 and cur["line"] == 1 and cur["memo"] == 1, got
+    assert roe["status"] == "check:1" and roe["line"] == 1 and roe["memo"] == 0 and rc["tiles"] == 0 and rc["line"] == 1 and rc["memo"] == 1, got
+    assert plain["line"] == 0, got
+
+
+def test_the_holding_blocks_leave_line_4c_out_only_where_the_screen_says_it():
+    got = run(HELD + """
+      const L = fresh(LOAD('005930', SHORT, SHORTC)); const ST = storeOf([deckOf('d1')]);
+      const ev = RU.evaluateAll(ST.data.decks, RU.todayCtx(L)); const x = ev.decks[0].holdings[0]; const names = new Map();
+      const n = (el) => count(renderToStaticMarkup(el), L4);
+      const P = fresh(LOAD('005930', () => {}, PLAIN)); const px = RU.evaluateAll(ST.data.decks, RU.todayCtx(P)).decks[0].holdings[0];
+      out = { said: DY.shortLineIn(x), rule: (DY.shortRuleOf(x) || {}).id || null, plainSaid: DY.shortLineIn(px), plainRule: DY.shortRuleOf(px),
+        rules: n(h(DY.HoldingRules, { x, names })), rulesSaid: n(h(DY.HoldingRules, { x, names, shortSaid: true })),
+        lines: n(h(DY.StatusLines, { x, names })), linesSaid: n(h(DY.StatusLines, { x, names, shortSaid: true })),
+        row: n(h(DY.HoldingRow, { title: '삼성전자', x, names, onConfirm() {} })),
+        roeRules: (() => { const ev2 = RU.evaluateAll([deckOf('d1', false, [ROE])], RU.todayCtx(L)); const y = ev2.decks[0].holdings[0];
+          return { said: DY.shortLineIn(y), rule: (DY.shortRuleOf(y) || {}).id || null, open: n(h(DY.HoldingRules, { x: y, names, shortSaid: DY.shortLineIn(y) })),
+            alone: n(h(DY.HoldingRules, { x: y, names })) }; })(),
+        rowsLeft: count(renderToStaticMarkup(h(DY.HoldingRules, { x, names, shortSaid: true })), C2.plan.rules.opProfit) };""")
+    assert got["said"] is True and got["rule"] == "opDecline" and got["plainSaid"] is False and got["plainRule"] is None, got
+    assert got["rules"] == 1 and got["rulesSaid"] == 0 and got["rowsLeft"] >= 1, got      # 줄은 빠져도 영업이익 규칙 줄은 남아요
+    assert got["lines"] == 1 and got["linesSaid"] == 0, got
+    assert got["row"] == 1, got                                                              # 닫힌 줄: 상태 줄의 한 번
+    r = got["roeRules"]                                                                      # #307 의 ROE 규칙만: 같은 길
+    assert r["said"] is True and r["rule"] == "roeFloor" and r["open"] == 0 and r["alone"] == 1, got
+
+
+# 왜 움직였나 (why.jsx) 는 위 묶음에 없어서, 같은 모듈에 why.jsx 를 더한 묶음을 따로 만들어요.
+_WB = {}
+
+
+def why_bundle_dir():
+    if "p" not in _WB:
+        tmp = tempfile.mkdtemp(prefix="baepsae-shortwhy-")
+        entry = os.path.join(tmp, "entry.js")
+        mods = {**NG.MODS, "W": "src/v2/why.jsx"}
+        with open(entry, "w", encoding="utf-8") as f:
+            f.write("".join(f"export * as {k} from {json.dumps(os.path.join(NG.ROOT, v))};\n" for k, v in mods.items()))
+        exe = os.path.join(NG.ROOT, "node_modules", ".bin", "esbuild")
+        r = subprocess.run([exe, entry, "--bundle", "--format=esm", "--platform=node", "--jsx=automatic", "--loader:.js=jsx",
+                            "--charset=utf8", f"--outfile={tmp}/b.mjs", "--log-level=error",
+                            "--external:react", "--external:react-dom"], cwd=NG.ROOT, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        os.symlink(os.path.join(NG.ROOT, "node_modules"), os.path.join(tmp, "node_modules"))
+        _WB["p"] = tmp
+    return _WB["p"]
+
+
+@pytest.fixture(autouse=True, scope="module")
+def cleanup_why():
+    yield
+    if "p" in _WB:
+        shutil.rmtree(_WB.pop("p"), ignore_errors=True)
+
+
+def run_why(body):
+    code = NG.HARNESS + "const { W } = B;\n" + SHAPE + HELD + "let out;\n" + body + "\nconsole.log(JSON.stringify(out));"
+    fd, path = tempfile.mkstemp(suffix=".mjs", dir=why_bundle_dir())
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(code)
+    r = subprocess.run([NODE, path], cwd=why_bundle_dir(), capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[-3000:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def test_why_it_moved_says_line_4c_once():
+    got = run_why("""
+      const one = (L, decks, deckId = 'd1') => { fresh(L); L.byT.get('005930').d1 = -6.2;
+        const html = renderToStaticMarkup(h(W.Why, { load: L, store: storeOf(decks), setStoreData() {}, target: { deckId, t: '005930' }, onBack() {}, pad: 0 }));
+        return { line: count(html, L4), verdict: count(sec(html, 'why-verdict').split('data-ui-v2="why-rules"')[0], L4), rules: count(sec(html, 'why-rules'), L4),
+          op: count(sec(html, 'why-rules'), C2.plan.rules.opProfit), rendered: html.includes('data-ui-v2="why-verdict"') }; };
+      out = { held: one(LOAD('005930', SHORT, SHORTC), [deckOf('d1')]), plain: one(LOAD('005930', () => {}, PLAIN), [deckOf('d1')]) };""")
+    held, plain = got["held"], got["plain"]
+    # 판정 띠 (확인 필요) 의 상태 줄에 한 번 · 내 규칙 (영업이익 줄은 그대로) 에는 없어요 (고치기 전: 2)
+    assert held["rendered"] and held["line"] == 1 and held["verdict"] == 1 and held["rules"] == 0 and held["op"] >= 1, got
+    assert plain["rendered"] and plain["line"] == 0, got
+
+
+# ── #310 리뷰 S4: 짧은 회계기간 회사의 3년 연속 순손실 검사는 켜졌든 꺼졌든 돌리지 않은 것 — 2.0 재무 경고에 「3년 연속 적자 아님」 칩이 없고
+# 「4가지 중 1가지는 필요한 자료가 없어서 확인하지 못했어요.」 (다른 검사가 못 돌았을 때와 같은 줄) 가 나와요. 줄 4a 때의 파일은 읽을 때 같게 (perShortHold).
+def test_the_warn_card_of_a_short_period_company_claims_no_three_year_check():
+    got = run("""
+      const RAN = (o) => { delete o.fl; o.flRan = ['cr', 'icr', 'l3', 'imp']; o.flSrc = { icr: 'is' }; };
+      const one = (L) => { const html = page(L, '005930'); const w = sec0(html);
+        return { l3chip: count(w, C2.co.warn.chips.l3), crChip: count(w, C2.co.warn.chips.cr), none: count(w, C2.co.warn.none),
+          partial: count(w, C2.co.warn.nonePartial), cnt: count(w, C2.co.warn.uncheckedN.replace('{k}', '1')), dash: count(w, '–') }; };
+      const sec0 = (html) => { const i = html.indexOf('data-ui-v2="co-warn"'); if (i < 0) return ''; const j = html.indexOf('data-ui-v2="co-fit"', i);
+        return html.slice(i, j < 0 ? undefined : j); };
+      const old = LOAD('005930', SHORT, (o) => { SHORT4A(o); RAN(o); }); const held = RP.perShortHold(old.corp.companies);
+      out = { short: one(LOAD('005930', SHORT, (o) => { RAN(o); SHORTC(o); })), old: one(old), held,
+        plain: one(LOAD('005930', () => {}, (o) => { PLAIN(o); RAN(o); })) };""")
+    p = got["plain"]
+    assert p["l3chip"] == 1 and p["none"] == 1 and p["partial"] == 0 and p["cnt"] == 0, got      # 표시가 없으면 네 검사가 다 돌았어요
+    assert got["held"] == ["005930"], got
+    for k in ("short", "old"):
+        g = got[k]
+        # 「3년 연속 적자 아님」 칩 없음 · '확인한 재무 경고 신호는 없어요' 와 다른 칩 · 못 돈 검사 한 가지를 그 줄로 · '–' 만 남은 칸 없음
+        assert g["l3chip"] == 0 and g["partial"] == 1 and g["none"] == g["partial"] and g["crChip"] == 1 and g["cnt"] == 1 and g["dash"] == 0, (k, got)

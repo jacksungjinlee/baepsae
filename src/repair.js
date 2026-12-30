@@ -78,10 +78,12 @@ export function nioNaNeeded(corp, co) {
 // (data.json · corp.json perShort 1: fetch_data.py kr_short_hide, the same rule as #287's divCheck.per, no hand list). The pipeline blanked
 // every figure built on that one period: PER, EPS, ROE, 매출 growth (g3) and the 수익성 score (qz) in both files, and in corp.json 매출 ·
 // 영업이익 · 순이익 (rev · op · ni), the owners' profit (nio3 · nio3Hyb), EV/EBITDA · EV/매출 · P/CF (evE · evR · pcf), the reverse DCF's
-// start (dcfReady false) and a fired 3-years-of-losses flag (fl.l3: three short periods are not three years). Its line (2.0
-// C.fix.perShort, the old app FIX_PER_SHORT: line 4c) says so once per screen where they would show; the cards built on them (the reverse
-// DCF, 직접 계산해 보기, 주가는 무엇으로 움직였나, 2.0's 배당성향) are left out. Ratios of two figures from the same period (영업이익률,
-// 이자보상배율) and balance-sheet figures at one date (부채비율, PBR, BPS, 유동비율, 자본잠식) stay.
+// start (dcfReady false) and the 3-years-of-losses check, fired or not (fl.l3 and flRan's l3: three short periods are about 18 months,
+// not three years, so the check cannot say either way; #310 review S4: an unfired one would put a 3년 연속 적자 아님 chip on a company
+// whose latest 12 months were a loss). Its line (2.0 C.fix.perShort, the old app FIX_PER_SHORT: line 4c) says so once per screen where
+// they would show; the cards built on them (the reverse DCF, 직접 계산해 보기, 주가는 무엇으로 움직였나, 2.0's 배당성향) are left out.
+// Ratios of two figures from the same period (영업이익률, 이자보상배율) and balance-sheet figures at one date (부채비율, PBR, BPS, 유동비율,
+// 자본잠식) stay.
 export const perShort = (row) => !!row && typeof row === "object" && row.perShort === 1;
 // The receipt of line 4a's version (#307 kept the EPS receipt aside as epsInHeld): nothing reads it since line 4c, which leaves out every card
 // that used it; perShortHold drops it from a file published before line 4c.
@@ -108,9 +110,9 @@ export function perShortHold(companies) {
     if (co.fl && typeof co.fl === "object" && co.fl.l3) {
       const { l3, ...rest } = co.fl;
       if (Object.keys(rest).length) co.fl = rest; else delete co.fl;
-      if (Array.isArray(co.flRan)) co.flRan = co.flRan.filter((k) => k !== "l3");
       changed = true;
     }
+    if (Array.isArray(co.flRan) && co.flRan.includes("l3")) { co.flRan = co.flRan.filter((k) => k !== "l3"); changed = true; }
     if (changed) out.push(co.t);
   }
   return out;

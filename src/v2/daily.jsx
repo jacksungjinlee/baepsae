@@ -111,8 +111,19 @@ export function DividendAnswers({ x, onConfirm, sellSaid }) {
   });
 }
 
-export function StatusLines({ x, names, onConfirm }) {
-  const views = x.reasons.filter((r) => r.code !== "divCut" && r.code !== "divDrop").map((r) => [r, reasonView(r, x, names)]).filter(([, v]) => v);
+// line 4c (Jack, 2026-12-30, answer 4) once per screen (#310 review S1): StatusLines says it for this holding (its 확인 필요 reason; reasonsOf
+// keeps one for the ROE and 영업이익 rules together). A screen that also draws the holding's HoldingRules passes shortSaid there.
+export const shortLineIn = (x) => !!C.fix.perShort && !!x && (x.reasons || []).some((r) => r.code === "missing" && r.short && !r.unit);
+// The rule row of HoldingRules that says line 4c: the first rule whose input a 사업보고서 under 12 months blanked (rules.js evalRoe · evalOp
+// short) among the rows it draws (the ROE and 영업이익 rows need their limit's words), not one the unit check holds (its own line). null: none.
+const ruleRowDrawn = (r) => r.check !== "pending" && (r.id === "roeFloor" ? !!R().roeLimit : r.id === "opDecline" ? !!R().opLimit : true);
+export const shortRuleOf = (x) => (!x || !C.fix.perShort ? null
+  : (x.rules || []).find((r) => r.result === "missing" && r.short && !(x.unit && UNIT_INPUTS.includes(r.input)) && ruleRowDrawn(r)) || null);
+
+// shortSaid (#310 review S1): line 4c is already on this screen (the company page's 요약 says it before the tiles), so its reason is left out.
+export function StatusLines({ x, names, onConfirm, shortSaid = false }) {
+  const views = x.reasons.filter((r) => r.code !== "divCut" && r.code !== "divDrop" && !(shortSaid && r.code === "missing" && r.short))
+    .map((r) => [r, reasonView(r, x, names)]).filter(([, v]) => v);
   if (!views.length && !x.divDrops.length) return null;
   return (
     <div data-ui-v2="status-lines" style={{ padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
@@ -134,12 +145,15 @@ function stateOf(r) {
   return undefined;
 }
 
-export function HoldingRules({ x, names }) {
+// shortSaid (#310 review S1): line 4c is already on this screen (the holding's StatusLines, or the company page's 요약 before the tiles), so
+// no rule row says it again; the rows still show as not checked.
+export function HoldingRules({ x, names, shortSaid = false }) {
   // 공시 단위 확인 (Jack, 2026-11-13): the rules whose input the unit check blanked say why once (the first of them), with the
   // approved line, never "자료를 받지 못해"
   const unitFirst = x.unit ? x.rules.find((r) => r.result === "missing" && UNIT_INPUTS.includes(r.input)) : null;
-  // line 4c likewise once: the first rule whose input a 사업보고서 under 12 months blanked (rules.js evalRoe · evalOp short)
-  const shortFirst = x.rules.find((r) => r.result === "missing" && r.short) || null;
+  // line 4c likewise once: the first rule row whose input a 사업보고서 under 12 months blanked (rules.js evalRoe · evalOp short), unless the
+  // screen already says it (shortSaid)
+  const shortFirst = shortSaid ? null : shortRuleOf(x);
   const line = (r) => {
     const src = yearText(r.fy);
     const st = stateOf(r);
@@ -217,7 +231,8 @@ export function HoldingRow({ title, sub, x, names, onConfirm, change, extra, act
       {action}
       {x && (
         <Collapsible title={fill(R().open, { name: title })}>
-          <HoldingRules x={x} names={names} />
+          {/* #310 review S1: the status lines above already say line 4c for this holding, so its opened rules don't repeat it */}
+          <HoldingRules x={x} names={names} shortSaid={shortLineIn(x)} />
         </Collapsible>
       )}
     </div>
