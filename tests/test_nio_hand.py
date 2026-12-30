@@ -198,17 +198,29 @@ def test_this_year_without_evidence_is_left_to_the_blank_line():
     assert s["eps"] is None and s["per"] is None and s["roe"] is None
 
 
-@pytest.mark.parametrize("t", ["080520", "182400"])
-def test_this_year_with_no_minority_profit_line_and_no_comprehensive_share_is_blanked(t):
-    # 오디텍 2025 (13.2억 · 당기순이익 8.9억) · 엔케이젠바이오텍코리아 2025 (−99.9억 · −73.4억): 비지배지분 순이익 줄이 없어 검사는 못 잡아요 ·
-    # 포괄손익의 비지배지분 몫이 없어 잴 수 없어요 → 비움 줄 (새로 읽은 사업보고서여도)
-    f = fin_of(t)
+# (2026-12-30 · Jack 12-23 답 2) 오디텍(080520)의 최신 분기 (2026 3분기) 모양 — 2026-12-18 발행부터 corp.json nioMin nci 6.0 · base 38.5 · big
+# (픽스처는 2025 사업보고서뿐이라 분기 자료가 없어요 · tests/test_nio_wide.py ODT_Q3 와 같아요)
+ODT_Q3 = {"ttm": {"ni": 38.5}, "bs2": {"eq": 1244.3, "eqo": 1238.3}}
+
+
+@pytest.mark.parametrize("t, q, e1", [("080520", ODT_Q3, False), ("182400", None, True)])
+def test_this_year_with_no_written_minority_profit_is_e1_unless_a_minority_shows(t, q, e1):
+    # 예전 이름 test_this_year_with_no_minority_profit_line_and_no_comprehensive_share_is_blanked — 오디텍 2025 (13.2억 · 당기순이익 8.9억) ·
+    # 엔케이젠바이오텍코리아 2025 (−99.9억 · −73.4억): 비지배지분 순이익 줄이 없거나 칸이 비어 #262 의 합계 검사는 못 잡아요 (더 넓은 검사는
+    # 잡아요 · 손 목록 줄은 self) · 포괄손익의 비지배지분 몫이 없어요. (2026-12-30 · Jack 12-23 답 2) 사업보고서가 그해 소수주주를 하나도 보이지
+    # 않으면 그 칸을 0 으로 봐 E1 (엔케이젠바이오텍코리아) · 최신 분기 비지배지분이 2% 선을 넘으면 그대로 비움 줄 (오디텍 6.0억 ÷ 38.5억 = 15.6%)
+    f = fin_of(t) if q is None else {**fin_of(t), **copy.deepcopy(q)}
     shown = f["nio3"][0]
     assert F.nio_check(f, SH[t])["bad"].get(0) is None
     mark, rec, hand = guard([stock(t)], {t: f}, [row(t, 2025, shown)])
     assert f["nio3"][0] is None and 0 in f["nioBad"] and f["nio"] is None     # 오디텍은 증거가 있으면 2023·2024 를 검사가 스스로 잡아요
-    assert f["nioMin"]["ok"] is False and f["nioMin"]["why"] == "noCi" and f["nioNa"] is True
-    assert hand["na"] == [f"{t} 2025"]
+    if e1:
+        assert f["nioMin"]["ok"] is True and f["nioMin"]["plBlank"] is True and not f.get("nioNa")
+        assert F.eps_source(f)[1] == "t" and F.eps_source(f)[3] == "chk"
+        assert hand["e1"] == [f"{t} 2025"] and hand["na"] == []
+    else:
+        assert f["nioMin"]["ok"] is False and f["nioMin"]["why"] == "big" and f["nioNa"] is True
+        assert hand["na"] == [f"{t} 2025"]
 
 
 def test_this_year_e1_for_the_three_continuing_operations_companies():
