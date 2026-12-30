@@ -2342,7 +2342,7 @@ full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily ru
   from the record, or a caught payer left as it was.
 - **To switch it off:** `KR_PER_ON = False` in `fetch_data.py` (a PR; the wrong one-period yields come back and the gate warns).
 
-## Short fiscal periods: hidden PER, EPS, ROE and 매출 (짧은 회계기간, since #TBD — Jack 2026-12-30 answer 4, option a, line 4a)
+## Short fiscal periods: hidden PER, EPS, ROE and 매출 (짧은 회계기간, since #307 — Jack 2026-12-30 answer 4, option a, line 4a)
 
 The same stocks have the same problem in their profit and sales: one 사업보고서's 순이익 and 매출 were counted as a year, so PER was
 inflated several times over (신한알파리츠 PER 275.5배 on the 12-29 publish; about 48배 on a full year) and 매출 was one period (SK리츠
@@ -2355,8 +2355,10 @@ inflated several times over (신한알파리츠 PER 275.5배 on the 12-29 publis
   without blanks, in the numerator and the denominator, and the gate re-ranks the same way); corp.json the same five and `rev` for all
   three years (`build_corp`). The mark `perShort` 1 is on both rows. The EPS receipt moves from `epsIn` to `epsInHeld` (the gate wants no
   `epsIn` beside a blank EPS) and `roeIn` is dropped; the apps read `epsInHeld` (`src/repair.js epsInOf`) so the figures line 4a does
-  not name stay exactly as before: 영업이익, 순이익, EV/매출, EV/EBITDA, P/CF, the reverse DCF and 2.0's 배당성향. Those are also
-  one-period figures for these stocks (listed in the PR for Jack); they wait for line 4b.
+  not name stay exactly as before: 영업이익, 순이익, EV/매출, EV/EBITDA, P/CF, the reverse DCF and 2.0's 배당성향, with no line inside
+  their cards (#307 review B1: `src/v2/fix.js` epsFixFor is false for a perShort stock, so line 4a shows once per screen, only from
+  perShortFor's places). Those are also one-period figures for these stocks (listed in #307 for Jack); Jack, 2026-12-30 evening
+  (answer 4, option b): a follow-up hides them too and line 4c replaces 4a on these stocks everywhere.
 - **Record:** data.json `perHide` {`v` 1, `src` (divCheck.per's), `hid` marked codes, `nil` caught with nothing to blank}, and
   `err` when the step stopped (then nothing is blanked, the log says `!!` and the gate warns). The log line is
   "· 짧은 회계기간 실적 숨김: n종목 (…)".

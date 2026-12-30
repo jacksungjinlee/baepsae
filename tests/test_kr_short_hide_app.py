@@ -73,6 +73,25 @@ def test_2_0_company_page_says_line_4a_once_per_screen_where_the_figures_are_bla
     assert got["report"] == 0 and got["perRow"] == 0 and got["revDash"] >= 3, got          # '자료가 모자라' 가 아니에요 · PER 계산 줄 없음
 
 
+def test_a_reit_shaped_company_says_line_4a_once_and_never_inside_the_cards_built_on_the_hidden_profit():
+    # #307 review B1: a REIT as the next publish has it (owners' profit nio3 and cash3 kept, dcfReady, a payout), so the reverse DCF
+    # (지금 가격이 가정하는 것), 직접 계산해 보기 and 배당성향 cards draw. Line 4a stays once per screen where PER · EPS · ROE · 매출 read
+    # "–" (가치 · 가치 자세히), never a second time inside those cards, and not at all on the 배당 tab (no figure there reads "–").
+    got = run("""
+      const REIT = (o) => { SHORTC(o); o.nio3 = o.ni.slice(); o.cash3 = o.ni.slice(); o.dcfReady = true; };
+      const L = LOAD('005930', SHORT, REIT); const s = L.byT.get('005930');
+      const T = tabs(L, '005930'), vmore = page(L, '005930', 'value-more');
+      const card = (html, tag) => { const i = html.indexOf('data-ui-v2="' + tag + '"'); if (i < 0) return null;
+        const j = html.indexOf('data-ui-v2="co-', i + 20); return html.slice(i, j < 0 ? undefined : j); };
+      const dcf = card(T.value, 'co-dcf'), calc = card(vmore, 'co-calc'), pay = card(T.div, 'co-payout-of');
+      out = { fix: FX.epsFixFor(s), forS: FX.perShortFor(s), value: count(T.value, L4), vmore: count(vmore, L4), div: count(T.div, L4),
+        drawn: [dcf != null, calc != null, pay != null], inside: [dcf, calc, pay].map((x) => x == null ? null : count(x, L4)) };""")
+    assert got["fix"] is False and got["forS"] is True, got
+    assert got["drawn"] == [True, True, True], got                    # the stand-in really draws the three cards (the blind spot B1 found)
+    assert got["value"] == 1 and got["vmore"] == 1 and got["div"] == 0, got
+    assert got["inside"] == [0, 0, 0], got
+
+
 def test_the_same_company_without_the_mark_is_as_before():
     got = run("""
       const L = LOAD('005930', () => {}, PLAIN); const s = L.byT.get('005930');

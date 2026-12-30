@@ -320,15 +320,20 @@ def test_a_nil_stock_that_still_shows_a_number_is_a_warning():
     assert r[3] == "WARN" and "nil" in r[1], r
 
 
-def test_a_crashing_check_is_a_warning():
+def test_a_crashing_check_is_a_warning(monkeypatch):
     class Rep:
         rows = []
 
         def add(self, name, ok, val, want, warn=False):
             self.rows.append((name, ok, val, warn))
+
+    def boom(*a, **k):
+        raise RuntimeError("테스트로 일부러 멈춤")
+    monkeypatch.setattr(V, "_check_per_short", boom)          # #307 review S3: really reach the error branch
     rep = Rep()
     V.check_per_short(rep, {"perHide": {"v": 1, "src": "dart", "hid": ["1"], "nil": []}, "divCheck": {"per": {"v": 1}}}, [None], [None])
-    assert rep.rows and rep.rows[0][0] == V.SHORT_ROW and rep.rows[0][1] is True and rep.rows[0][3] is True
+    assert len(rep.rows) == 1 and rep.rows[0][0] == V.SHORT_ROW and rep.rows[0][1] is True and rep.rows[0][3] is True, rep.rows
+    assert "오류로 멈췄어요" in rep.rows[0][2] and "RuntimeError" in rep.rows[0][2], rep.rows
 
 
 def test_the_gate_row_runs_in_the_checks():

@@ -56,11 +56,13 @@ const chkOn = (t) => chk.has(t) && !!(C.fix && C.fix.nioChk);
 // would show (cotabs ValueTab, pick receipts).
 const naOn = (t) => na.has(t) && !!(C.fix && C.fix.nioNa);
 // (2026-12-30, Jack's answer 4, line 4a; repair.js perShort) PER · EPS · ROE · 매출 · 매출 growth blanked because one 사업보고서 covers
-// under 12 months: C.fix.perShort where they would show (and on the cards built on them), never the being-fixed line.
+// under 12 months: C.fix.perShort where they would show (once per screen, from perShortFor), never the being-fixed line.
 const shortOn = (t) => short.has(t) && !!(C.fix && C.fix.perShort);
 const hasLine = (t) => total.has(t) || chkOn(t) || naOn(t) || shortOn(t);
+// (2026-12-30, #307 review B1) A perShort company never gets an EpsFixNote line: its own line 4a comes once per screen from perShortFor's
+// places, and EpsFixNote under a card built on the hidden profit (the reverse DCF, 직접 계산해 보기, 배당성향) would say it a second time.
 export const epsFixFor = (s) => !hidden && !!s && s.cls === "kr" && !notWon.has(s.t) && !units.has(s.t) && !unitHeld(s)
-  && !(live && (fixed.has(s.t) || (tSide(s.t) && !hasLine(s.t))));
+  && !(live && (fixed.has(s.t) || (tSide(s.t) && !hasLine(s.t)))) && !(live && (short.has(s.t) || perShort(s)));
 // "eps" (the being-fixed line) | "total" (after the marker, for that company) | "chk" (after the marker, the owners' profit check's
 // line, only while C.fix.nioChk has text) | "na" (that check blanked PER · EPS · ROE: C.fix.nioNa) — which words EpsFixNote shows.
 // "short": a perShort company (C.fix.perShort, line 4a), ahead of the others (its PER and EPS are blank, so no line about how they are made).
