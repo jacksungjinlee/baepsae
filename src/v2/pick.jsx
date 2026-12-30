@@ -1,5 +1,5 @@
 // 후보 고르기: top 2 x N candidates per market, N pre-selected; max 2 per industry group; 회사 단계 hidden (v18.0).
-// 주의할 점 always shown when a check finds something; receipts show the inputs with their report year.
+// 주의할 점 always shown when a check finds something; receipts show the inputs (no report-year label since 2026-12-30).
 import React, { useMemo, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH } from "../ui/tokens.js";
 import { StatusChip, Collapsible } from "../ui/components.jsx";
