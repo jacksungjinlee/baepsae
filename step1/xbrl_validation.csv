@@ -1,0 +1,41 @@
+corp_code,period,bsns_year,fs,rcept_no,xbrl_status,how,report_key_match,report_more_match,report_diffs,report_status,report_unplaced,cache_key_match,cache_more_match,cache_diffs,cache_status,cache_unplaced,fin_csv_same,result
+00159023,2015.12,2015,CFS,20160516003078,000-zip,call,1,1,,ok,1,1,1,,ok,1,1,compared
+00206039,2015.12,2015,OFS,20160330003159,000-zip,call,1,1,,ok,2,1,1,,ok,2,1,compared
+00153393,2016.12,2016,CFS,20190417000543,000-zip,call,1,1,,ok,6,1,1,,ok,6,1,compared
+00479787,2016.12,2016,OFS,20170331002939,000-zip,call,1,1,,ok,3,1,1,,ok,3,1,compared
+00156488,2017.12,2017,CFS,20180402005126,000-zip,call,1,1,,ok,2,1,1,,ok,2,1,compared
+00664048,2017.12,2017,OFS,20180329000691,000-zip,call,1,1,,ok,2,1,1,,ok,2,1,compared
+01144569,2018.12,2018,CFS,20190402001523,000-zip,call,1,1,,ok,5,1,1,,ok,5,1,compared
+00257732,2018.12,2018,OFS,20190911000414,000-zip,call,1,1,,ok,4,1,1,,ok,4,1,compared
+00141671,2019.12,2019,CFS,20200330002734,000-zip,call,1,1,,ok,7,1,1,,ok,7,1,compared
+00137058,2019.12,2019,OFS,20200330003251,000-zip,call,1,1,,ok,3,1,1,,ok,3,1,compared
+00136378,2020.12,2020,CFS,20210316000687,000-zip,call,1,1,,ok,6,1,1,,ok,6,1,compared
+01412725,2020.12,2020,OFS,20210319001290,000-zip,call,0,1,ni[1] 11870980021.0 vs None | nio[1] 11870980021.0 vs None | eps[1] 165.0 vs None,ok,1,0,1,ni[1] 11870980021.0 vs None | nio[1] 11870980021.0 vs None | eps[1] 165.0 vs None,ok,1,1,compared
+00253985,2021.12,2021,CFS,20220323000785,000-zip,call,1,1,,ok,5,1,1,,ok,5,1,compared
+00765851,2021.12,2021,OFS,20220317000281,000-zip,call,0,0,ni[1] 1867397657.0 vs None | nio[1] 1867397657.0 vs None | ni[2] 8038596924.0 vs None | nio[2] 8038596924.0 vs None | eqo[2] 76759470385.0 vs None | eq[2] 76759470385.0 vs None | div_paid[1] 1802445075.0 vs None | share_issue[1] 0.0 vs None | div_paid[2] 0.0 vs None | share_issue[2] 16054091835.0 vs None,ok,7,0,0,ni[1] 1867397657.0 vs None | nio[1] 1867397657.0 vs None | ni[2] 8038596924.0 vs None | nio[2] 8038596924.0 vs None | eqo[2] 76759470385.0 vs None | eq[2] 76759470385.0 vs None | div_paid[1] 1802445075.0 vs None | share_issue[1] 0.0 vs None | div_paid[2] 0.0 vs None | share_issue[2] 16054091835.0 vs None,ok,7,1,compared
+00126478,2022.12,2022,CFS,20230309000699,000-zip,call,1,1,,ok,6,1,1,,ok,6,1,compared
+00297934,2022.12,2022,OFS,20230331001688,000-zip,call,1,1,,ok,4,1,1,,ok,4,1,compared
+00264547,2015.12,2015,CFS,20170209000430,000-zip,call,1,1,,ok,1,1,1,,ok,1,1,compared
+00124151,2015.12,2015,OFS,20180515001669,000-zip,call,1,1,,ok,7,1,1,,ok,7,1,compared
+00112165,2016.12,2016,CFS,20170331000607,000-zip,call,1,1,,ok,1,1,1,,ok,1,1,compared
+00369569,2016.12,2016,OFS,20170330000748,000-zip,call,1,1,,ok,1,1,1,,ok,1,1,compared
+00591441,2017.12,2017,CFS,20180330001464,000-zip,call,1,1,,ok,6,1,1,,ok,6,1,compared
+00219486,2017.12,2017,OFS,20180402004024,000-zip,call,1,1,,ok,6,1,1,,ok,6,1,compared
+00442145,2018.12,2018,CFS,20190401003151,000-zip,call,1,1,,ok,7,1,1,,ok,7,1,compared
+00219440,2018.12,2018,OFS,20190401002009,000-zip,call,1,1,,ok,9,1,1,,ok,9,1,compared
+00149266,2019.12,2019,CFS,20200330002881,000-zip,call,1,1,,ok,6,1,1,,ok,6,1,compared
+00862853,2019.12,2019,OFS,20200330003242,000-zip,call,1,1,,ok,3,1,1,,ok,3,1,compared
+00241209,2020.03,2020,CFS,20200626000191,000-zip,call,1,1,,ok,4,1,1,,ok,4,1,compared
+00295547,2020.12,2020,OFS,20210316000129,000-zip,call,1,1,,ok,6,1,1,,ok,6,1,compared
+00108940,2021.12,2021,CFS,20220323000894,000-zip,call,1,1,,ok,3,1,1,,ok,3,1,compared
+01082348,2021.12,2021,OFS,20220712000609,000-zip,call,1,1,,ok,4,1,1,,ok,4,1,compared
+00877059,2022.12,2022,CFS,20230309000835,000-zip,call,1,1,,ok,6,1,1,,ok,6,1,compared
+00520610,2022.12,2022,OFS,20230321000754,000-zip,call,1,1,,ok,3,1,1,,ok,3,1,compared
+00148595,2015.12,2015,CFS,20160511002001,000-zip,call,1,1,,ok,1,1,1,,ok,1,1,compared
+00441650,2015.12,2015,OFS,20160330001800,000-zip,call,1,1,,ok,3,1,1,,ok,3,1,compared
+00146454,2016.12,2016,CFS,20170331002362,000-zip,call,0,0,ni[1] 8303620219.0 vs None | nio[1] 3617616231.0 vs None | nci_pl[1] 4686003988.0 vs None | eps[1] 203.0 vs None | ni[2] -5656850552.0 vs None | nio[2] -10961991078.0 vs None | nci_pl[2] 5305140526.0 vs None | eqo[2] 173423921638.0 vs None | eq[2] 183462853943.0 vs None | nci_bs[2] 10038932305.0 vs None | eps[2] -644.0 vs None | div_paid[1] 2071587749.0 vs None | div_paid[2] 6563549981.0 vs None,ok,4,0,0,ni[1] 8303620219.0 vs None | nio[1] 3617616231.0 vs None | nci_pl[1] 4686003988.0 vs None | eps[1] 203.0 vs None | ni[2] -5656850552.0 vs None | nio[2] -10961991078.0 vs None | nci_pl[2] 5305140526.0 vs None | eqo[2] 173423921638.0 vs None | eq[2] 183462853943.0 vs None | nci_bs[2] 10038932305.0 vs None | eps[2] -644.0 vs None | div_paid[1] 2071587749.0 vs None | div_paid[2] 6563549981.0 vs None,ok,4,1,compared
+01010642,2016.12,2016,OFS,20170331000415,000-zip,call,1,1,,ok,7,1,1,,ok,7,1,compared
+00152437,2017.12,2017,CFS,20180402000833,000-zip,call,1,1,,ok,4,1,1,,ok,4,1,compared
+00852087,2017.12,2017,OFS,20180605000288,000-zip,call,1,1,,ok,2,1,1,,ok,2,1,compared
+00158219,2018.12,2018,CFS,20190401003284,000-zip,call,1,1,,ok,3,1,1,,ok,3,1,compared
+00378220,2018.12,2018,OFS,20191219000414,000-zip,call,1,1,,ok,6,1,1,,ok,6,1,compared
