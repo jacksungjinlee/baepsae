@@ -1440,10 +1440,13 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
         </button>
       )}
       {guideOpen && <GuideReader id={c.s} onClose={() => setGuideOpen(false)} />}
+      {/* 2026-12-30 (Jack 답 4 · 줄 4c: "hide ... the reverse DCF"): 짧은 회계기간 회사는 주가 분해 (04) 와 DCF (05) 칸이 없어요 — 둘 다 그 한
+          기간의 순이익으로 계산해요 (이유는 투자지표 칸의 줄 4c). 주가 분해 줄의 조건은 tests/test_screen_check.py 가 그대로 확인해요 */}
+      {!shortC && (<>
       {/* 과거 주가 기록 오류 (pxBad): 3년 주가 변화가 비어요 — '적자 구간이 있어서…' 같은 맞지 않는 이유 대신 칸이 없어요 (이유는 머리의 줄) */}
-      {!cur && !shortC && !pxBadFull(c) && !spNoFull(c) && <DecompCard c={c} setExplain={setExplain} corp={data} />}
-      {/* 2026-12-30 (Jack 답 4 · 줄 4c: "hide ... the reverse DCF"): 짧은 회계기간 회사는 DCF 칸이 없어요 (이유는 투자지표 칸의 줄 4c) */}
-      {!shortC && <DcfCard c={c} sharesM={sharesM} setExplain={setExplain} corp={data} />}
+      {!cur && !pxBadFull(c) && !spNoFull(c) && <DecompCard c={c} setExplain={setExplain} corp={data} />}
+      <DcfCard c={c} sharesM={sharesM} setExplain={setExplain} corp={data} />
+      </>)}
 
       <div style={{ fontSize: 10.5, color: C.faint, textAlign: "center", lineHeight: 1.7, padding: "6px 0 20px" }}>
         <SiteFooterLine />
