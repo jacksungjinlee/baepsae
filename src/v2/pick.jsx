@@ -77,13 +77,11 @@ export function Pick({ load, builder, setBuilder }) {
 
 // One candidate. pinned = a 꼭 담을 종목: no score (it skipped screening), labelled 직접 추가 only, cautions still shown,
 // and its 근거 수치 open with the sentence that it skipped the score criteria (Jack, 2026-11-01).
-function Candidate({ c, picked, onToggle, load, st, ctx, pinned }) {
+export function Candidate({ c, picked, onToggle, load, st, ctx, pinned }) {
   const s = c.s;
   const co = load.coByT.get(s.t) || null;
   const cau = cautions(s, co, ctx);
   const lines = cau.items.flatMap((x) => cautionTexts(x, s).map((t, i) => ({ t, body: i > 0 })));
-  // debt, revenue and dividends come from the annual report: say which year (KR, DART)
-  const annualFy = s.cls === "kr" && cau.items.some((x) => ["debtHigh", "revFall", "divDrop", "opFall"].includes(x.code)) ? fyOf(s, co) : null;
   const ranked = Object.entries(c.scores).filter(([, v]) => v !== NA).sort((a, b) => (st.points[b[0]] || 0) * b[1] - (st.points[a[0]] || 0) * a[1]).slice(0, 2);
   const indLine = s.cls === "us" ? (s.indName ? fill(C.pick.usInd, { ind: s.indName }) : null) : s.indName || null;
   return (
@@ -114,7 +112,9 @@ function Candidate({ c, picked, onToggle, load, st, ctx, pinned }) {
           {lines.map((l, i) => (
             <div key={i} style={tx(SIZE.xs, l.body ? WEIGHT.regular : WEIGHT.semi, COLOR.watch)}>{l.body ? l.t : fill(C.pick.worry, { worry: l.t })}</div>
           ))}
-          {annualFy != null && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.watch)}>{fill(C.app.reportYear, { year: annualFy })}</div>}
+          {/* Jack, 2026-12-30 evening (answer 3, option a): the box no longer ends with C.app.reportYear. It was true for the debt,
+              revenue, dividend and profit lines but sat beside lines that aren't from the 사업보고서 (PBR uses the latest quarter,
+              the price swing uses prices) */}
         </div>
       )}
       {!lines.length && C.pick.caution.checksRun && checkNames(cau.ran).length > 0 && (
