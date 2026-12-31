@@ -640,6 +640,24 @@ def rank_expect(stocks, cls, chip, crit=None, coby=None):
     return out
 
 
+def rank_stable_out(stocks, cls):
+    """재무 안정 목록이 빼는 회사 수 (Jack, 2026-12-30, 줄 5-4): 목록의 바탕(rank_base) 중 금융회사이거나 부채 숫자가 없는 종목, 한 회사의
+    두 종류 주식은 하나로, 다른 종류 주식으로 순위에 든 회사는 세지 않아요 (Jack 12-30 답 12: "those companies are ranked")."""
+    base = rank_base(stocks, cls)
+    fin = lambda s: has_group(s) and s.get("ind") in FIN_INDS                 # noqa: E731  (rank_expect 와 같은 금융회사 규칙)
+    ranked = [s for s in base if isnum(s.get("debt")) and not fin(s)]
+    out, kept = [], []
+    for s in base:
+        if isnum(s.get("debt")) and not fin(s):
+            continue
+        if cls == "us" and any(_same_co(s, k) for k in ranked):
+            continue
+        if not any(_same_co(s, k) for k in kept):
+            out.append(s["t"])
+        kept.append(s)
+    return len(out)
+
+
 def ind_expect(stocks, cls):
     """업종별 등락: 그 시장의 회사 주식 중 오늘 변화가 있는 것을 업종마다 (5곳 이상), 평균은 단순 평균 (왜 움직였나와 같은 셈)."""
     groups = {}
@@ -4017,7 +4035,11 @@ def rank_check_list(page, stocks, coby, mk, chip, crit=None):
             else C["build"]["cards"][crit]["basis"]
         if mk == "kr" and crit in ("growth", "profit"):
             basis += " · " + C["rank"]["floor"][crit]
-        assert line == fillp(L["crit"], card=C["build"]["cards"][crit]["name"], basis=basis), line
+        want_line = fillp(L["crit"], card=C["build"]["cards"][crit]["name"], basis=basis)
+        n_out = rank_stable_out(stocks, mk) if crit == "stable" and rows else 0  # Jack 2026-12-30 (줄 5-4): 목록이 보일 때 뺀 회사 수 한 줄
+        if n_out:
+            want_line += "\n" + fillp(L["stableOutUs" if mk == "us" else "stableOut"], n=f"{n_out:,}")
+        assert line == want_line, line
     empty = page.locator('[data-ui-v2="rank-empty"]')
     if empty.count():                                                                  # 빈 목록: 이유 한 줄 (데이터 없음 · 들어갈 종목 없음), 칩은 그대로
         assert not rows and page.locator('[data-ui-v2="rank-window"], [data-ui-v2="rank-foot"]').count() == 0, rows

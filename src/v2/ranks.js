@@ -13,7 +13,7 @@
 // 업종별 등락 is the exception to the floor: its average must be exactly 왜 움직였나's 업종 평균 (track.peerGroup), so it
 // uses peerGroup's own set (the universe with a change today) and never a second calculation.
 import { CARDS, NA, num, universe, liquidity, LIQ_FLOOR_EOK, isFin, hasGroup, todayD1, dytOf, okDy, exactData,
-  screen, percentileScores, cardRaw, activeCards, sameCompany, exclusionsHit, fyOf, growthBasis } from "./engine.js";
+  screen, percentileScores, cardRaw, activeCards, sameCompany, companyCount, exclusionsHit, fyOf, growthBasis } from "./engine.js";
 import { peerGroup, GROUP_MIN } from "./track.js";
 import { warnings } from "./warn.js";
 
@@ -309,6 +309,35 @@ export function critList(stocks, mk, id, coByT = null, file = null) {
   const um = usMinOf(stocks, mk, id, file);
   if (Array.isArray(stocks)) noteCrit(stocks, mk, c, coByT, um);
   return oneEach(ranked(rankBase(stocks, mk).map((s) => ({ s, v: critValue(c, s, mk, coByT, um) })), c.dir));
+}
+// 재무 안정 (Jack, 2026-12-30, line 5-4: "금융회사이거나 부채비율을 / 차입금 비율을 계산할 수 없는 회사 {n}곳은 이 순위에서 뺐어요."): how many
+// companies of the list's base (rankBase: the universe over the trading-value floor) the 재무 안정 list leaves out because they are a
+// financial company (critOut "fin", 해당 없음) or their debt figure is blank (critOut "blank": no figure arrived, or the daily run
+// blanked it, e.g. a US company whose equity is below zero). The listings of one company count once (engine.companyCount), and a
+// listing whose company is ranked through another share class is not counted (Jack, 12-30 answer 12: "Leave the second share
+// classes out of {n}, since those companies are ranked"). The console names the count once per loaded file and market.
+const stableMemo = new WeakMap();
+export function stableOutCount(stocks, mk) {
+  if (!Array.isArray(stocks)) return 0;
+  let m = stableMemo.get(stocks);
+  if (!m) { m = {}; stableMemo.set(stocks, m); }
+  if (m[mk] == null) {
+    const c = critOf("stable");
+    const base = rankBase(stocks, mk);
+    const inList = base.filter((s) => !critOut(c, s, mk, null));
+    const why = { fin: 0, blank: 0, ranked: 0 };
+    const out = base.filter((s) => {
+      const r = critOut(c, s, mk, null);
+      if (r !== "fin" && r !== "blank") return false;
+      if (mk === "us" && inList.some((x) => sameCompany(x, s))) { why.ranked++; return false; }      // Korean listings are never merged (oneEach)
+      why[r]++;
+      return true;
+    });
+    m[mk] = companyCount(out);
+    console.info(`[v2] rank lists (${mk}): the stable list leaves out ${m[mk]} companies (${why.fin} financial, ${why.blank} with no debt figure; `
+      + `${out.length} listings), not counting ${why.ranked} listings of a company ranked through another share class`);
+  }
+  return m[mk];
 }
 // "rows" (a row), "none" (the card's figure is there but no stock qualifies) or "nodata" (no stock of the base has the figure, or
 // a Korean 성장 · 수익성 list has no corp.json to check its basis and size against).
