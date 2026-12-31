@@ -410,3 +410,23 @@ def test_a_refused_candidate_loses_its_line_and_a_waiting_one_keeps_it(log):
                      "wait": [{"pxDate": "2025-07-25", "splits": [], "splitsKr": {"rows": [], "bonus": bonus(info_w, F.kr_bonus_small_out(kept, None, day))}},
                               "068270", "2025-06-05"]})
     assert got == {"px": [], "wait": [["bonus", "2025-06-09", 0.04, 4]]}
+
+
+def test_when_writing_the_entries_stops_a_judged_event_still_loses_its_entry(log, monkeypatch):
+    """#316 2차 리뷰 N1: ex 를 적는 단계 (kr_bonus_small_ex) 가 오류로 멈춘 날에도, 이 실행의 무상증자 확인이 돌았으면 (_smallWait 가 있으면) 이어 온 ex
+    는 적어 둔 결정과 판정 없이 기다린 후보의 것만 남아요 — 상장 뒤 'tau' 로 사람에게 남긴 유한양행 2023 의 ex 는 버려요 (크게) · 아직 상장 전인 결정의
+    ex 는 그대로 (고정 값의 두 번째 결정)."""
+    rc2 = "20240110000999"
+    prev = {"pxDate": "2024-01-19", "splitsKr": {"bonus": {"small": {"to": "2024-01-19", "since": "2023-11-20", "seen": [rc2],
+                                                                     "dec": [["000100", SM.YH_RC, "2024-01-01", "2024-01-19"],
+                                                                             ["000100", rc2, "2024-02-01", "2024-02-20"]],
+                                                                     "ex": [["000100", SM.YH_RC, 0.05, "2023-12-27"], ["000100", rc2, 0.03, "2024-01-30"]]}}}}
+
+    def boom(*a, **k):
+        raise RuntimeError("시험: ex 를 적다 멈춤")
+    monkeypatch.setattr(F, "kr_bonus_small_ex", boom)
+    out = run_yh(prev, dt.date(2024, 1, 22), "2024-01-19", SM.Dart(corp=SM.real_corp("000100")))
+    b = out["splitsKr"]["bonus"]
+    assert ["000100", "2023-12-27", 1.05, "tau"] in b["held"]
+    assert [x[1] for x in b["small"]["dec"]] == [rc2] and b["small"]["ex"] == [["000100", rc2, 0.03, "2024-01-30"]] and "_smallWait" not in b
+    assert log.has("!!", "1주당 신주 수 · 권리락 날을 적다 멈췄어요", "RuntimeError", "적어 둔 결정이나 기다리는 후보에 있는 것만")
