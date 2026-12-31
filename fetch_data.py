@@ -6346,6 +6346,7 @@ class DartClient:
     def __init__(self, key, mode="cache", today=None, path=DART_CACHE_PATH):
         self.key, self.mode, self.path = key, mode, path
         self.today = today or today_kst()
+        self.px_date = None                       # (2027-01-01) 이 실행의 국내 가격 기준일 (main 이 넣어요) — enrich_with_dart 가 사업보고서 연도를 정해요
         self.lock = threading.Lock()
         self.save_lock = threading.Lock()     # 중간 저장이 겹치지 않게
         self.status = collections.Counter()
@@ -9043,6 +9044,13 @@ def bs_totals_log(bs_by):
     return cnt
 
 
+def dart_annual_year(today, px_date=None):
+    """(2027-01-01) enrich_with_dart 가 먼저 묻는 사업보고서 연도 = 가격 기준일의 해 − 1 (기준일이 없으면 오늘의 해 − 1). 기준일이 오늘보다 앞선
+    해이면 기준일의 해를 따라요 — 관문(validate_data.py)의 '사업보고서 연도 범위' 가 기준일의 해로 재요. (순수 함수)"""
+    y = today.year if px_date is None else min(today.year, px_date.year)
+    return y - 1
+
+
 def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=None):
     """사업보고서·배당·분기보고서(TTM)를 붙입니다. 기업마다 분기를 따로 확인해요 (3Q → 2Q → 1Q).
     (2026-12-30) nondec: 12월 결산이 아닌 종목 코드 (kr_q_nondec(직전 발행본)) — 최신 분기가 시장 분기보다 앞서도 늦었는지 따지지 않고 ('fy' · 확인
@@ -9064,7 +9072,14 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
     if old:
         log(f"· DART 캐시: 옛 배당 항목 {len(old):,}건을 지웠어요 (새 해석 DIV2 로 다시 받아요)")
     cmap = dart_corp_map(client)
-    year = today.year - 1
+    # (2027-01-01) 사업보고서 연도는 가격 기준일(pxDate)의 해를 따라요 — 관문의 '사업보고서 연도 범위' 줄 (기준일의 해 − 2 ~ − 1) 과 같게. 새해 첫날부터
+    # 새해 첫 종가가 나올 때까지는 달력이 새해여도 자료는 지난해예요. 달력의 해로 고르면 12월 결산이 아닌 회사의 새 사업보고서가 섞이고 분기 판단이
+    # 아직 없는 새해 분기를 찾아 TTM 이 바뀌어요 (2027-01-01 06:40 실행이 관문의 그 줄에서 멈춘 까닭 · 발행본은 그대로였어요).
+    px_d = getattr(client, "px_date", None)
+    year = dart_annual_year(today, px_d)
+    if year != today.year - 1:
+        log(f"· 사업보고서 연도: 가격 기준일 {px_d.isoformat()} 의 해를 따라 {year}년 사업보고서부터 물어요 (달력은 {today.year}년 · "
+            f"관문의 '사업보고서 연도 범위' {year - 1}–{year} 와 같게)")
     hand_want = sorted({t for t, y in hand_ev if y == year and t in cmap})   # (2026-12-16) 올해 줄이 있는 손 목록 회사 (로그용)
     if any(t in cmap for t, _ in hand_ev):    # dart_financials 가 읽어요 — 손 목록의 (기업코드, 해)
         client.nio_hand_ev = frozenset((cmap[t], y) for t, y in hand_ev if t in cmap)
@@ -29907,6 +29922,7 @@ def main():
         log("  !! 시험 실행: DART 를 끄고 진행해요 (재무지표·공시 없음 → 검증에서 실패 처리돼요)")
     elif DART_KEY:
         client = DartClient(DART_KEY, mode=dart_mode, today=today)
+        client.px_date = px_date            # (2027-01-01) 사업보고서 연도는 이 날의 해를 따라요 (dart_annual_year · 관문과 같게)
         same_day, why_sd = kr_same_day_rerun(prev, kmeta.get("pxSrc"), kmeta.get("pxDate") and dt.date.fromisoformat(kmeta["pxDate"]))
         if same_day and dart_mode == "cache":           # 2026-11-21 (#161 리뷰): DART 하루 한도 — 같은 기준일을 다시 도는 실행은 보관본 값만
             # #161 리뷰 3차 A-S3: 빈 보관본으로 DART 를 부르면 전체 DART 실행이에요 (하루 한 번 · 수동 · CLAUDE.md) — 같은 날 다시 하는 실행은 그러지
