@@ -7097,10 +7097,16 @@ def nio_minority(fin, why0=None):
     (2026-12-17 · Jack 12-17 낮 답 3) 2 에서 포괄손익 줄이 없어도, 더 넓은 검사가 잡은 올해(why0 에 NIO_WIDE_WHY)이고 3년 증거의 비지배지분
     순이익 줄이 올해 0 이면 작아요 (pl0 True 를 남겨요 — 삼익제약 · 티케이지애강: 1.7–4.5% 틀림에 셋을 비우지 않게 · 리뷰 #274 B1: 그 검사가
     잡지 않은 해는 예전처럼).
+    (2026-12-30 · Jack 12-23 답 2) 그 줄이 0 으로 적히지 않고 빈 칸이거나 아예 없어도, 더 넓은 검사가 잡은 올해(why0 에 NIO_WIDE_WHY)이고 같은
+    사업보고서가 그해 소수주주를 하나도 보이지 않으면 (nio_nomin 의 올해: 손익 · 포괄손익의 비지배지분 칸이 빈 칸 · 0 · 줄 없음, 재무상태표
+    비지배지분이 올해 말 · 지난해 말 0 이거나 없음, 자본총계 = 지배기업 소유주지분 ±0.1억) 그 칸을 0 으로 봐요 (plBlank True — 아진전자부품 ·
+    큐리오시스 · 엔케이젠바이오텍코리아). 1 · 3 과 2% 선은 그대로예요: 최신 분기 재무상태표에 비지배지분이 있으면 1 에서 큼 (오디텍 2026 3분기 6.0억
+    ÷ 최근 4개 분기 38.5억 = 15.6%).
     모두 NIO_CHK_NCI_MAX(2%) 미만이어야 작아요. 잴 값이 없으면 작다고 보지 않아요. 실제로는 소수주주가 거의 없는 회사만 작아요 (비지배지분은
     보통 한 해 그 몫 순이익의 몇 배라서 — 리뷰 S3).
     (순수 함수) → {"ok": bool, "nci": 억원|None, "base": 억원|None, "pct": %|None, "why": "small" | "big" | "ci" | "pl" | "noNci" |
-    "noNi" | "noEq" | "noCi", "pl0": True (위 12-17 규칙으로 작을 때만)} (nci · base · pct 는 1 에서 비율이 큰 쪽의 값)"""
+    "noNi" | "noEq" | "noCi", "pl0": True (위 12-17 규칙으로 작을 때만), "plBlank": True (위 12-23 규칙으로 작을 때만)} (nci · base · pct 는
+    1 에서 비율이 큰 쪽의 값)"""
     def nci_of(src):
         eq, eqo = _fin(src.get("eq")), _fin(src.get("eqo"))
         c = [abs(v) for v in (_fin(src.get("nciBs")), abs(eq - eqo) if eq is not None and eqo is not None else None) if v is not None]
@@ -7132,7 +7138,7 @@ def nio_minority(fin, why0=None):
     if nci >= base * NIO_CHK_NCI_MAX:
         return {**out, "why": "big"}
     ci = _fin(ev["c"][0]) if isinstance(ev.get("c"), list) and ev["c"] else None
-    pl0 = False
+    pl0 = pl_blank = False
     if ci is not None:
         if abs(ci) >= abs(ni0) * NIO_CHK_NCI_MAX:
             return {**out, "why": "ci"}
@@ -7146,13 +7152,17 @@ def nio_minority(fin, why0=None):
         m3 = ev.get("m") if isinstance(ev.get("m"), list) else None
         by_wide = bool(why0) and NIO_WIDE_WHY in str(why0).split("+")
         pl0 = by_wide and bool(m3) and _fin(m3[0]) is not None and _fin(m3[0]) == 0
-        if not pl0:
+        # (2026-12-30 · Jack 12-23 답 2 · "The 2% line does not move") 그 칸이 0 으로 적히지 않고 빈 칸이거나 줄이 없어도 (큐리오시스 · 엔케이젠바이오텍
+        # 코리아: 칸이 빈 줄 · 아진전자부품: 손익 쪽 줄이 없고 재무상태표 비지배지분 줄만 0), 같은 사업보고서가 그해 소수주주를 하나도 보이지 않으면
+        # (nio_nomin 의 올해) 그 칸은 0 이에요. 더 넓은 검사가 잡은 올해만 (리뷰 #274 B1 그대로) · 1 (재무상태표 · 최신 분기도)과 3 은 그대로 봐요.
+        pl_blank = not pl0 and by_wide and nio_nomin(fin)[0]
+        if not (pl0 or pl_blank):
             return {**out, "why": "noCi"}
     if why0 and "sum" in why0.split("+"):
         m = _fin(ev["m"][0]) if isinstance(ev.get("m"), list) and ev["m"] else _fin(fin.get("nciPl"))
         if m is not None and abs(m) >= abs(ni0) * NIO_CHK_NCI_MAX:
             return {**out, "why": "pl"}
-    return {**out, "ok": True, "why": "small", **({"pl0": True} if pl0 else {})}
+    return {**out, "ok": True, "why": "small", **({"pl0": True} if pl0 else {}), **({"plBlank": True} if pl_blank else {})}
 
 
 # (2026-12-17 · Jack 12-16 저녁 답 4 "also run the sum check when a filing has no minority line, and on separate-statement filers" · 12-17
@@ -13350,10 +13360,12 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
            "min": {t: mm["pct"] for t, mm in sorted(mins.items())}, "na": sorted(t for t, mm in mins.items() if not mm["ok"]),
            "nciMax": NIO_CHK_NCI_MAX,
            # (2026-12-17) 더 넓은 검사: 본 해 · 잡은 해 (연결 · 별도 · 올해 · 지난 해) · #262 규칙은 못 잡은 해 · 이 검사로만 새로 걸린 회사 · 한도 ·
-           # 증거가 없어 못 본 곳 · 소수주주 순이익 줄이 0 이라 E1 인 곳 (pl0)
+           # 증거가 없어 못 본 곳 · 소수주주 순이익 줄이 0 이라 E1 인 곳 (pl0) · (2026-12-30 · Jack 12-23 답 2) 그 칸이 비었거나 줄이 없지만 그
+           # 사업보고서가 소수주주를 보이지 않아 E1 인 곳 (plBlank)
            "wide": {"v": 1, "seen": wcnt["seen"], "hit": wcnt["hit"], "cfs": wcnt["hitCfs"], "ofs": wcnt["hitOfs"], "fy": wcnt["hit0"],
                     "old": wcnt["hitOld"], "only": wcnt["only"], "new": n_wide, "max": NIO_WIDE_MAX, "capped": wide_capped,
                     "noEv": len(wide_noev), "pl0": sorted(t for t, mm in mins.items() if mm.get("pl0")),
+                    "plBlank": sorted(t for t, mm in mins.items() if mm.get("plBlank")),
                     # 한도에 걸려 비우지 않은 해 (다음 실행의 nio_known 이 '이미 걸림'으로 세지 않게 — #262 의 한도처럼 걸린 채로 남아요)
                     "held": {t: sorted(h["fy"] - i for i in h["wonly"]) for t, h in sorted(hits.items()) if wide_capped and h["wonly"] and blank}}}
     log(f"{'  !! ' if hits else '· '}지배주주 순이익 검사: {cnt['co']:,}곳 중 어긋남 {len(hits)}"
@@ -13366,11 +13378,14 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
         log(f"  !! 지배주주 순이익 검사: 사업연도(fy)를 몰라 보지 않은 곳 {len(nofy)} ({', '.join(nofy[:20])}{'…' if len(nofy) > 20 else ''})")
     # (2026-12-17) 더 넓은 검사 — 늘 한 줄 (잡은 해가 있으면 크게) · 길마다 센 수
     pl0 = sorted(t for t, mm in mins.items() if mm.get("pl0"))
+    pl_blank = sorted(t for t, mm in mins.items() if mm.get("plBlank"))
     log(f"{'  !! ' if wcnt['hit'] else '· '}더 넓은 지배주주 순이익 검사 (소수주주를 보이지 않는 해의 지배주주 순이익 = 당기순이익 · 연결 · 별도): "
         f"본 해 {wcnt['seen']:,} · 잡은 해 {wcnt['hit']} (연결 {wcnt['hitCfs']} · 별도 {wcnt['hitOfs']} · 올해 {wcnt['hit0']} · 지난 해 "
         f"{wcnt['hitOld']}) · 그중 #262 규칙(합계 · 주당이익 부호)은 못 잡은 해 {wcnt['only']} · 이 검사로만 새로 걸린 회사 {n_wide} "
         f"(한도 {NIO_WIDE_MAX}) · 어디 몫인지 모르는 신종자본증권이 있어 안 본 해 {wcnt['skip']} · 소수주주 순이익 줄이 0 이라 회사 전체 순이익으로 "
-        f"(12-17 규칙) {len(pl0)}" + (f" ({', '.join(pl0)})" if pl0 else ""))
+        f"(12-17 규칙) {len(pl0)}" + (f" ({', '.join(pl0)})" if pl0 else "")
+        + f" · 그 칸이 비었거나 줄이 없지만 그 사업보고서가 소수주주를 보이지 않아 회사 전체 순이익으로 (12-23 규칙) {len(pl_blank)}"
+        + (f" ({', '.join(pl_blank)})" if pl_blank else ""))
     if wide_noev:
         log(f"  !! 더 넓은 지배주주 순이익 검사: 볼 만한데 3년 증거(nioEv)가 없어 보지 못한 곳 {len(wide_noev)} (다시 받기 전이거나 다시 받지 못했어요 · "
             f"다음 실행에서 이어서 받아요): {', '.join(wide_noev[:20])}{'…' if len(wide_noev) > 20 else ''}")
@@ -13400,7 +13415,8 @@ def nio_guard(kr_stocks, fin_map, pref_shares=None, must=None, blank=None, prev=
             + ", ".join(f"{t} " + (f"{mm['pct']:g}%" if mm["pct"] is not None else "–")
                         + f" (비지배지분 {'–' if mm['nci'] is None else format(mm['nci'], 'g') + '억'} ÷ "
                         + f"{'–' if mm['base'] is None else format(mm['base'], 'g') + '억'} · {why_ko.get(mm['why'], mm['why'])}"
-                        + (" · 소수주주 순이익 줄이 0 (12-17)" if mm.get("pl0") else "") + ")"
+                        + (" · 소수주주 순이익 줄이 0 (12-17)" if mm.get("pl0") else "")
+                        + (" · 소수주주 순이익 칸이 비었거나 줄이 없고 소수주주가 보이지 않음 (12-23)" if mm.get("plBlank") else "") + ")"
                         for t, mm in sorted(mins.items())))
     if no_blank:
         log(f"  !! 별도 재무제표 회사라 지배주주 순이익을 비우지 못한 곳 {len(no_blank)} (지배주주 순이익이 회사 전체 순이익 그대로라 비워도 "
@@ -28703,7 +28719,8 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "wide (2026-12-17) 더 넓은 검사(소수주주를 보이지 않는 해의 지배주주 순이익 = 당기순이익 · 연결 · 별도) {v · seen 본 해 · hit 잡은 해 · "
                     "cfs · ofs 연결 · 별도 · fy · old 올해 · 지난 해 · only #262 규칙(합계 · 주당이익 부호)은 못 잡은 해 · new 이 검사로만 새로 걸린 회사 · "
                     "max 그 한도 · capped 한도를 넘어 이 검사로만 잡은 해를 비우지 않음 · held 그렇게 비우지 않은 해 {종목: [해]} · noEv 볼 만한데 3년 증거가 "
-                    "없어 못 본 회사 · pl0 소수주주 순이익 줄이 0 이라 회사 전체 순이익으로 계산한 회사}} · "
+                    "없어 못 본 회사 · pl0 소수주주 순이익 줄이 0 이라 회사 전체 순이익으로 계산한 회사 · plBlank (2026-12-30 · Jack 12-23 답 2) "
+                    "그 칸이 비었거나 줄이 없지만 같은 사업보고서가 그해 소수주주를 보이지 않아 회사 전체 순이익으로 계산한 회사}} · "
                     "corp.json: 그 회사의 비운 해 목록 (그 해의 nio3 가 빈 칸 · 올해를 비웠으면 소수주주 몫이 작을 때(nioMin.ok) EPS 는 회사 전체 순이익 "
                     "epsIn.b t · how chk, ROE 는 전체 ÷ 전체 · 아니면 EPS · PER · ROE 빈 칸) · 같은 사업보고서의 비지배지분 순이익 · 기본주당이익과 맞지 "
                     "않은 해예요"),
@@ -28712,7 +28729,10 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                     "base 억원 (올해 회사 전체 순이익 · 최근 4개 분기 회사 전체 순이익 · 자본총계 중 작은 값) · pct nci ÷ base % · why small · big · "
                     "ci (포괄손익 중 비지배지분 몫이 올해 회사 전체 순이익의 2% 이상) · pl (합계가 어긋난 해의 비지배지분 순이익 줄이 큼) · noNci · noNi · "
                     "noEq (자본총계 0) · noCi (포괄손익 중 비지배지분 몫 줄이 없고 소수주주가 없다고도 할 수 없음) · pl0 (2026-12-17 · Jack 12-17 낮 답 3) "
-                    "포괄손익 줄이 없지만 더 넓은 검사가 잡은 올해이고 3년 증거의 비지배지분 순이익 줄이 올해 0 이라 작음} — ok false 면 EPS · PER · ROE 가 빈 칸이에요"),
+                    "포괄손익 줄이 없지만 더 넓은 검사가 잡은 올해이고 3년 증거의 비지배지분 순이익 줄이 올해 0 이라 작음 · plBlank (2026-12-30 · "
+                    "Jack 12-23 답 2) 그 칸이 빈 칸이거나 줄이 없지만 더 넓은 검사가 잡은 올해이고 같은 사업보고서가 그해 소수주주를 하나도 보이지 않아 "
+                    "(비지배지분 칸이 빈 칸 · 0 · 줄 없음 · 재무상태표 비지배지분이 올해 말 · 지난해 말 0 이거나 없음 · 자본총계 = 지배기업 소유주지분) "
+                    "작음} — ok false 면 EPS · PER · ROE 가 빈 칸이에요"),
          "unitChkCover": ("공시 단위 확인이 본 한국 회사 수: companies · checked 모든 재무제표에서 자산 = 부채 + 자본 · unchecked 자산총계 없이 "
                           "저장된 재무제표가 있음 · noScale 분기 보고서가 없음 · eps · cap · anchor 기준값으로 봄 · flows 지난해 칸으로 봄 · notWon 원화가 "
                           "아닌 재무제표라 기준값을 보지 않음 · parLow 액면가가 100원 미만이라 자본금 ÷ 액면가를 보지 않음 · hit 걸린 곳 "

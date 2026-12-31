@@ -66,6 +66,18 @@ def nomin_fin(nio3, ni, fs=None, hyb=None, x=0, b=0.0, m=None, c=None):
     return f
 
 
+# (2026-12-30 · Jack 12-23 답 2) 오디텍(080520)의 최신 분기 (2026 3분기 · corp.json bq) 모양: 2026-12-18 발행부터 corp.json nioMin 이 nci 6.0 ·
+# base 38.5 · pct 15.58 · big 이고 bpsIn.eq (지배기업 소유주지분 줄 · 최신 분기) 이 1238.3억이에요. 픽스처는 2025 사업보고서뿐이라 분기 자료가
+# 없어요. 6.0억이 비지배지분 줄인지 자본총계 − 지배기업 소유주지분인지는 발행본에 없어서 두 모양 다 봐요 (nio_minority 1 은 둘 중 큰 값을 써요).
+ODT_Q3 = [{"ttm": {"ni": 38.5}, "bs2": {"eq": 1244.3, "eqo": 1238.3}},
+          {"ttm": {"ni": 38.5}, "bs2": {"eq": 1244.3, "eqo": 1238.3, "nciBs": 6.0}}]
+
+
+def with_q(f, q):
+    """사업보고서 fin 에 최신 분기 (최근 4개 분기 순이익 ttm · 그 분기 재무상태표 bs2) 를 붙여요"""
+    return {**f, **copy.deepcopy(q)}
+
+
 # ── 1. 실제 사업보고서: 소수주주가 없는 해의 지배주주 순이익 = 당기순이익 ─────────────────────
 @pytest.mark.parametrize("t, bad", [
     ("0007C0", {2}),          # 아크릴 2023: 자릿수 실수 (−496.3 · 전체 −49.6)
@@ -232,8 +244,13 @@ def test_the_zero_rule_does_not_change_companies_with_a_comprehensive_income_lin
     assert F.nio_minority(f, "sum+nomin") == {"ok": True, "nci": 0.0, "base": 109.1, "pct": 0.0, "why": "small"}
     f = fin_of("302430")                                                       # 비지배지분 줄이 아예 없어요 (x 0): 예전처럼 작아요
     assert F.nio_minority(f, "nomin") == {"ok": True, "nci": 0.0, "base": 43.0, "pct": 0.0, "why": "small"}
-    for t in ("080520", "182400", "494120"):                                    # 0 이 적힌 줄이 없어요: 예전처럼 잴 수 없어요 → 비움
-        assert F.nio_minority(fin_of(t), "nomin")["why"] == "noCi", t
+    # 0 이 적힌 줄이 없어요 (칸이 비었거나 줄이 없어요): 12-17 규칙(pl0)은 닿지 않아요. (2026-12-30 · Jack 12-23 답 2) 같은 사업보고서가 그해
+    # 소수주주를 하나도 보이지 않으면 그 칸을 0 으로 봐요 (plBlank) — 예전에는 잴 수 없어 비움 (noCi) 이었어요. 오디텍은 이 사업보고서만으로는
+    # 작지만 최신 분기에 비지배지분이 있어 실제 발행에서는 큼 (test_odt_stays_blank_because_its_latest_quarter_shows_a_minority)
+    for t, base in (("080520", 8.9), ("182400", 71.0), ("494120", 78.6), ("009320", 43.5)):
+        mm = F.nio_minority(fin_of(t), "nomin")
+        assert mm == {"ok": True, "nci": 0.0, "base": base, "pct": 0.0, "why": "small", "plBlank": True}, t
+        assert "pl0" not in mm, t
 
 
 def test_the_zero_rule_is_only_for_years_the_wider_check_caught():
@@ -306,13 +323,21 @@ def test_guard_joins_the_reasons_and_gives_e1_for_a_zero_minority_line(capsys):
     assert corp["014950"]["nioMin"]["ok"] is True and corp["014950"]["nioChk"] == [2023, 2024, 2025]
 
 
-@pytest.mark.parametrize("t", ["080520", "182400"])
-def test_this_year_without_a_measure_of_the_minority_still_gets_the_blank(t):
-    # 오디텍 · 엔케이젠바이오텍코리아: #268 의 손 목록과 같은 결과 (비움 줄) — 이제 더 넓은 검사가 스스로 잡아요
-    kr, fm, rec = guard([t])
+@pytest.mark.parametrize("t, q, e1", [("080520", 0, False), ("080520", 1, False), ("182400", None, True)])
+def test_this_year_without_a_written_minority_profit_gets_e1_only_where_no_minority_shows(t, q, e1):
+    # (2026-12-30 · Jack 12-23 답 2) 예전 이름 test_this_year_without_a_measure_of_the_minority_still_gets_the_blank — 오디텍 · 엔케이젠바이오텍
+    # 코리아는 #268 의 손 목록과 같은 결과 (비움 줄) 였어요. 이제 엔케이젠바이오텍코리아는 그 칸이 비었지만 사업보고서가 소수주주를 보이지 않아
+    # E1 (회사 전체 순이익) · 오디텍은 최신 분기 비지배지분 6.0억 (15.6%) 이 2% 선을 넘어 그대로 비움 줄이에요 (big)
+    f = fin_of(t) if q is None else with_q(fin_of(t), ODT_Q3[q])
+    kr, fm, rec = guard([t], {t: f})
     f = fm[t]
-    assert f["nio3"][0] is None and 0 in f["nioBad"] and f["nioNa"] is True and f["nioMin"]["why"] == "noCi"
-    assert rec["na"] == [t] and F.eps_source(f) is None
+    assert f["nio3"][0] is None and 0 in f["nioBad"]
+    if e1:
+        assert f["nioMin"]["ok"] is True and f["nioMin"]["plBlank"] is True and not f.get("nioNa")
+        assert F.eps_source(f)[1] == "t" and F.eps_source(f)[3] == "chk" and rec["na"] == [] and rec["wide"]["plBlank"] == [t]
+    else:
+        assert f["nioNa"] is True and f["nioMin"] == {"ok": False, "nci": 6.0, "base": 38.5, "pct": 15.58, "why": "big"}
+        assert rec["na"] == [t] and F.eps_source(f) is None and rec["wide"]["plBlank"] == []
 
 
 def test_separate_statement_hits_are_counted_but_not_blanked():
@@ -562,7 +587,10 @@ def test_the_six_small_filing_errors_are_caught_and_shown_with_the_right_line(t,
 CAUGHT_OFF = [("0007C0", 2023, "e2"), ("001260", 2024, "e2"), ("014950", 2023, "e2"), ("014950", 2024, "e2"), ("019990", 2025, "e1"),
               ("022220", 2024, "e2"), ("025560", 2023, "e2"), ("025560", 2024, "e2"), ("049630", 2023, "e2"), ("049630", 2024, "e2"),
               ("049630", 2025, "e1"), ("075180", 2023, "e2"), ("075180", 2024, "e2"), ("080520", 2023, "e2"), ("080520", 2024, "e2"),
-              ("080520", 2025, "na"), ("182400", 2025, "na"), ("302430", 2024, "e2")]
+              ("080520", 2025, "na"), ("182400", 2025, "e1"), ("302430", 2024, "e2")]
+# (2026-12-30 · Jack 12-23 답 2) 엔케이젠바이오텍코리아 2025 는 목록이 하던 비움 줄 (na) 대신 E1 이에요: 비지배지분 순이익 칸이 비었지만 사업보고서가
+# 소수주주를 보이지 않아요. 오디텍 2025 는 최신 분기 비지배지분 (ODT_Q3) 때문에 그대로 비움 줄이라 그 분기 모양으로 봐요
+LIVE_Q = {"080520": ODT_Q3[0]}
 # 남긴 4줄 — 소수주주가 있는 회사라 더 넓은 검사가 보지 않아요 (#262 의 합계 검사가 증거로 잡을 때까지 손 목록이 맡아요)
 KEPT = [("080160", 2023), ("080160", 2024), ("080160", 2025), ("347860", 2023)]
 
@@ -576,7 +604,8 @@ def test_the_18_rows_taken_off_the_hand_list_are_blanked_by_the_checks_themselve
         i = 2025 - y
         caught = set(F.nio_check_wide(f)["bad"]) | set(F.nio_check(f, SH.get(t))["bad"])
         assert i in caught, (t, y)
-        kr, fm, rec = guard([t])                                               # 손 목록의 표시 없이 검사만으로
+        f = with_q(f, LIVE_Q[t]) if t in LIVE_Q else f
+        kr, fm, rec = guard([t], {t: f})                                       # 손 목록의 표시 없이 검사만으로
         g = fm[t]
         assert F.NIO_HAND_KEY not in g and y in rec["bad"][t] and g["nio3"][i] is None and i in g["nioBad"], (t, y)
         if kind == "e1":                                                       # Jack 의 E1 줄 (회사 전체 순이익)
@@ -587,3 +616,138 @@ def test_the_18_rows_taken_off_the_hand_list_are_blanked_by_the_checks_themselve
             assert kind == "e2" and i > 0, (t, y)
     for t, y in KEPT:                                                          # 더 넓은 검사는 보지 않아요 (소수주주가 있어요)
         assert 2025 - y not in F.nio_check_wide(fin_of(t))["bad"], (t, y)
+
+
+# ── 8. (2026-12-30 · Jack 12-23 답 2) 비지배지분 순이익 칸이 비었거나 줄이 없지만 사업보고서가 소수주주를 보이지 않으면 E1 ──────────
+# Jack: "yes, with conditions. The 2% line does not move. The line shown is the existing whole-profit line. No new wording." 12-17 규칙(pl0)은
+# 0 이 적힌 칸만 봐요. 칸이 비었거나 (큐리오시스 · 엔케이젠바이오텍코리아) 손익 쪽 줄이 없고 재무상태표 비지배지분 줄만 0 인 (아진전자부품) 회사는
+# 잴 수 없어 셋을 비웠어요 (noCi). 이제 더 넓은 검사가 잡은 올해이고 nio_nomin 의 올해가 참이면 (같은 사업보고서가 그해 소수주주를 하나도 보이지
+# 않음) 그 칸을 0 으로 봐요 (plBlank). 1 (재무상태표 · 최신 분기) · 3 과 2% 선은 그대로예요.
+def test_the_three_companies_get_the_whole_profit_line(capsys):
+    # 2026-12-29 발행본 (pxDate) 의 corp.json nioMin: 셋 다 noCi · nci 0.0 · 올해 회사 전체 순이익 43.5 · 78.6 · 71.0 (엔케이젠은 자본총계 71.0 이
+    # 작은 값)
+    ts = ["009320", "494120", "182400"]
+    kr, fm, rec = guard(ts)
+    for t, base, nchk in (("009320", 43.5, [0, 1, 2]), ("494120", 78.6, [0, 1]), ("182400", 71.0, [0])):
+        f = fm[t]
+        assert f["nio3"][0] is None and f["nioBad"] == nchk and f["nio"] is None, t
+        assert f["nioMin"] == {"ok": True, "nci": 0.0, "base": base, "pct": 0.0, "why": "small", "plBlank": True}, t
+        assert not f.get("nioNa"), t
+        es = F.eps_source(f)                                                   # Jack 의 E1 줄 (회사 전체 순이익 · how chk)
+        assert es[:2] == (f["ni"][0], "t") and es[3] == "chk", t
+        assert F.roe_source(f) is None, t                                      # ROE 는 예전처럼 전체 ÷ 전체 (같은 사업보고서)
+    assert rec["na"] == [] and rec["wide"]["plBlank"] == ["009320", "182400", "494120"] and rec["wide"]["pl0"] == []
+    assert rec["bad"] == {"009320": [2023, 2024, 2025], "182400": [2025], "494120": [2024, 2025]}
+    out = capsys.readouterr().out
+    assert "그 칸이 비었거나 줄이 없지만 그 사업보고서가 소수주주를 보이지 않아 회사 전체 순이익으로 (12-23 규칙) 3 (009320, 182400, 494120)" in out
+    assert "회사 전체 순이익으로 계산 3 · PER·EPS·ROE 비움 0" in out
+    assert out.count("소수주주 순이익 칸이 비었거나 줄이 없고 소수주주가 보이지 않음 (12-23)") == 3
+    corp = {c["t"]: c for c in F.build_corp(kr, fm, "2026-12-30")["companies"]}
+    for t in ts:
+        assert corp[t]["nioMin"]["ok"] is True and corp[t]["nioMin"]["plBlank"] is True, t
+    # fill_multiples: EPS 는 회사 전체 순이익 ÷ 주식 수 (how chk) · 셋을 비우지 않아요
+    s = stock("009320")
+    extra = F.fill_multiples([s], {"009320": fm["009320"]}, {})
+    eps = 43.5 * 1e8 / SH["009320"]
+    assert s["eps"] == round(eps, 0) == 88.0 and s["per"] == round(5000.0 / eps, 1) == 56.7
+    assert extra["009320"]["epsIn"]["b"] == "t" and extra["009320"]["epsIn"]["how"] == "chk"
+    json.dumps(rec, allow_nan=False)
+
+
+@pytest.mark.parametrize("q", [0, 1])
+def test_odt_stays_blank_because_its_latest_quarter_shows_a_minority(q):
+    # 오디텍 (080520): 2025 사업보고서만 보면 소수주주가 없어요 (재무상태표 비지배지분 줄 0 · 손익 쪽 줄 없음) — 픽스처만으로는 이 규칙에서 E1 이
+    # 돼요. 실제 발행의 최신 분기 (2026 3분기) 재무상태표에는 비지배지분 6.0억이 있어 최근 4개 분기 회사 전체 순이익 38.5억의 15.6% — 2% 선을
+    # 넘어 1 에서 큼 (2026-12-18 발행부터 corp.json nioMin 그대로). 2% 선을 옮기지 않으니 그대로 비움 줄이고 배당 탭의 배당성향 줄도 그대로예요.
+    f = fin_of("080520")
+    assert F.nio_minority(f, "nomin")["plBlank"] is True                      # 픽스처 (분기 자료 없음)
+    live = with_q(f, ODT_Q3[q])
+    assert F.nio_minority(live, "nomin") == {"ok": False, "nci": 6.0, "base": 38.5, "pct": 15.58, "why": "big"}
+    kr, fm, rec = guard(["080520"], {"080520": live})
+    g = fm["080520"]
+    assert g["nioNa"] is True and g["nioMin"]["why"] == "big" and rec["na"] == ["080520"] and rec["wide"]["plBlank"] == []
+    assert F.eps_source(g) is None
+    s = stock("080520")
+    s.update({"eps": 1.0, "per": 2.0, "roe": 3.0})
+    F.fill_multiples([s], fm, {})
+    assert s["eps"] is None and s["per"] is None and s["roe"] is None
+
+
+def test_a_blank_entry_still_gets_the_blank_when_the_report_shows_a_minority_anywhere():
+    # 칸이 비어도 같은 사업보고서 어딘가에 그해 소수주주가 보이면 0 으로 보지 않아요 (noCi · 비움 줄) — 더 넓은 검사가 잡았다고 적혀 와도 (why0
+    # nomin) 이 함수가 다시 봐요. 비지배지분이 작아 1 은 지나가는 크기 (2% 미만) 로만 바꿔요
+    f = fin_of("494120")                                                       # 큐리오시스: 칸이 빈 비지배지분 줄 둘 (x 2) · 2023 −1.1
+    ev = f[F.NIO_EV_KEY]
+    assert F.nio_minority(f, "nomin")["plBlank"] is True
+    cases = {
+        "올해 말 재무상태표 비지배지분 줄": {**f, "nciBs": 0.5},
+        "자본총계 ≠ 지배기업 소유주지분": {**f, "eqo": 281.5},
+        "지난해 말 비지배지분": {**f, F.NIO_EV_KEY: {**ev, "b": 0.5}},
+        "올해 손익의 비지배지분 순이익": {**f, F.NIO_EV_KEY: {**ev, "m": [0.3, None, -1.1]}},
+    }
+    for name, g in cases.items():
+        assert F.nio_nomin(g)[0] is False, name
+        mm = F.nio_minority(g, "nomin")
+        assert mm["ok"] is False and mm["why"] == "noCi" and "plBlank" not in mm and mm["pct"] < 2, name
+    # 줄을 읽지 못했을 때 (m 없음 · x 2) 는 캐시의 올해 nciPl 을 봐요 — 엔케이젠바이오텍코리아에 소수주주 순이익 0.4억이 적혀 있었다면 비움
+    g = fin_of("182400")
+    assert g[F.NIO_EV_KEY]["m"] is None and F.nio_minority(g, "nomin")["plBlank"] is True
+    mm = F.nio_minority({**g, "nciPl": 0.4}, "nomin")
+    assert mm["ok"] is False and mm["why"] == "noCi" and "plBlank" not in mm
+    # 아진전자부품: 재무상태표 비지배지분 줄이 0 이 아니면 (1 은 지나가는 0.4억) 비움
+    a = fin_of("009320")
+    mm = F.nio_minority({**a, "nciBs": 0.4, "eq": 333.6}, "nomin")
+    assert mm["ok"] is False and mm["why"] == "noCi" and "plBlank" not in mm
+
+
+@pytest.mark.parametrize("t, base", [("014950", 7.5), ("022220", 115.3)])
+def test_an_exactly_zero_entry_is_unchanged(t, base):
+    # 12-17 규칙 (pl0): 0 이 적힌 칸은 예전과 똑같아요 — 2026-12-29 발행본의 corp.json nioMin 그대로 (plBlank 없음)
+    mm = F.nio_minority(fin_of(t), "sum+nomin")
+    assert mm == {"ok": True, "nci": 0.0, "base": base, "pct": 0.0, "why": "small", "pl0": True}
+    kr, fm, rec = guard([t])
+    assert fm[t]["nioMin"] == mm and rec["wide"]["pl0"] == [t] and rec["wide"]["plBlank"] == []
+    # 0 이 적혔어도 더 넓은 검사가 잡지 않은 해는 예전처럼 비움 (리뷰 #274 B1)
+    assert F.nio_minority(fin_of(t), "sum") == {"ok": False, "nci": 0.0, "base": base, "pct": 0.0, "why": "noCi"}
+
+
+@pytest.mark.parametrize("t", ["009320", "494120", "182400"])
+def test_a_year_the_wider_check_did_not_catch_is_unchanged(t):
+    # 더 넓은 검사가 잡지 않은 올해 (#262 의 합계 · 주당이익 부호 · 손 목록으로만 · 까닭 없음) 는 칸이 비어도 예전처럼 잴 수 없어 비워요
+    f = fin_of(t)
+    for why in ("sum", "eps", "sum+eps", F.NIO_HAND_WHY, None):
+        mm = F.nio_minority(f, why)
+        assert mm["ok"] is False and mm["why"] == "noCi" and "plBlank" not in mm and "pl0" not in mm, (t, why)
+    for why in ("nomin", "sum+nomin", "eps+nomin", "nomin+" + F.NIO_HAND_WHY):
+        assert F.nio_minority(f, why)["plBlank"] is True, (t, why)
+
+
+def test_an_eps_only_catch_with_a_blank_minority_entry_keeps_the_blank_as_on_main():
+    # 리뷰 #274 B1 의 꼴을 칸이 빈 줄로: 기본주당이익(−300원)과 지배주주 순이익(+30억)의 부호가 달라 #262 의 주당이익 부호 검사만 잡아요 ·
+    # 지배주주 = 회사 전체 (더 넓은 검사는 맞아요) · 비지배지분 순이익 칸이 비었어요 (x 2 · m 없음). main 처럼 셋을 비워요 (noCi)
+    f = {"nio3": [30.0, 20.0, 10.0], "ni": [30.0, 20.0, 10.0], "nio": 30.0, "eq": 500.0, "eqo": 500.0, "nciBs": None, "nciPl": None,
+         "fs": "CFS", F.NIO_EV_KEY: {"m": None, "e": [-300.0, 200.0, 100.0], "c": None, "b": 0.0, "x": 2}}
+    assert F.nio_check(f, 1_000_000)["bad"] == {0: "eps"}
+    assert F.nio_check_wide(f)["bad"] == {} and F.nio_nomin(f)[0] is True
+    kr = [{"t": "123450", "nk": "가", "cls": "kr", "fy": 2025, "shr": 1_000_000, "price": 5000.0}]
+    fm = {"123450": copy.deepcopy(f)}
+    rec = F.nio_guard(kr, fm, {}, must=())
+    g = fm["123450"]
+    assert g["nioMin"] == {"ok": False, "nci": 0.0, "base": 30.0, "pct": 0.0, "why": "noCi"} and g["nioNa"] is True
+    assert rec["na"] == ["123450"] and rec["wide"]["plBlank"] == [] and F.eps_source(g) is None
+
+
+def test_the_two_percent_line_does_not_move_on_the_new_path():
+    # Jack 12-23: "The 2% line does not move." 칸이 빈 회사도 1 (재무상태표 · 최신 분기) 을 그대로 봐요: 최신 분기 비지배지분 ÷ 최근 4개 분기
+    # 회사 전체 순이익이 2% 미만이면 E1 · 이상이면 비움
+    assert F.NIO_CHK_NCI_MAX == 0.02
+    f = fin_of("494120")
+    small = F.nio_minority(with_q(f, {"ttm": {"ni": -80.0}, "bs2": {"eq": 300.0, "eqo": 298.5}}), "nomin")
+    assert small == {"ok": True, "nci": 1.5, "base": 80.0, "pct": 1.88, "why": "small", "plBlank": True}
+    big = F.nio_minority(with_q(f, {"ttm": {"ni": -80.0}, "bs2": {"eq": 300.0, "eqo": 298.3}}), "nomin")
+    assert big == {"ok": False, "nci": 1.7, "base": 80.0, "pct": 2.12, "why": "big"}
+    # 합계가 어긋난 해: 비지배지분 순이익 칸이 0 이면 새 길(plBlank)을 타요. 칸에 0 이 아닌 값이 있으면 (0.4억) 새 길을 타지 않고
+    # (nio_nomin 이 소수주주가 있다고 봐요) 예전처럼 잴 수 없어 비워요 (#304 리뷰 N3: 막는 것은 3단계가 아니라 nio_nomin 이에요)
+    g = fin_of("182400")
+    assert F.nio_minority({**g, "nciPl": 0.0}, "sum+nomin")["plBlank"] is True
+    assert F.nio_minority({**g, "nciPl": 0.4}, "sum+nomin")["why"] == "noCi"
