@@ -466,6 +466,14 @@ export function payoutNioOf(s, co) {
   const { cash, fy0, pays } = payoutIn(s, co);
   return !!pays && cash > 0 && fy0 != null;
 }
+// 2026-12-30 (Jack's answer 4, option b, line 4c): a payer (the same rule as payoutNioOf) whose 배당성향 is left out because its
+// 사업보고서 covers under 12 months (repair.js perShort: the profit of that one period is blanked) -> true: line 4c goes where the card
+// would be (cotabs DivTab, with fix.js perShortFor for the line). Never the whole company's profit or a ratio in its place.
+export function payoutShortOf(s, co) {
+  if (!s || s.cls !== "kr" || !co || !exactData() || ownLine(s, co) || !(perShort(co) || perShort(s))) return false;
+  const { cash, fy0, pays } = payoutIn(s, co);
+  return !!pays && cash > 0 && fy0 != null;
+}
 
 // 2026-11-08 (data review of the DART re-read): for a group company the payout ratio is dividends ÷ the OWNERS' net income.
 // After the re-read (corp.json epsIn, nio3 in 억원): epsIn.b "o" -> cash3[0] / nio3[0] (basis "o"; no nio3[0] -> no ratio,
@@ -477,6 +485,8 @@ export function payout(s, co) {
   // #262 review S1: PER · EPS · ROE blanked by the owners' profit check (repair.js nioNa) -> no payout either: never the whole
   // company's profit in the owners' place (a payer says why in the card's place: payoutNioOf, Jack's line of 2026-12-17)
   if (nioNa(co)) return null;
+  // line 4c (Jack, 2026-12-30): one 사업보고서 covers under 12 months, so its profit is blanked: no payout (payoutShortOf says why)
+  if (perShort(co) || perShort(s)) return null;
   if (exactData()) {
     const { e, basis, cash, ni0, fy0, pays } = payoutIn(s, co);
     if (!pays || !(cash > 0) || !(ni0 > 0) || fy0 == null) return null;
@@ -497,8 +507,6 @@ export function payout(s, co) {
 // payout's inputs on exact data (shared with payoutWhyOf, so the reason line reads the very numbers the ratio would).
 function payoutIn(s, co) {
   const st = krDivState(s, co);
-  // 2026-12-30 (Jack's answer 4, line 4a): a perShort company's receipt kept aside (repair.js epsInOf): 배당성향 stays as it was (line 4a
-  // does not name it)
   const ei = epsInOf(co);
   const e = ei && typeof ei === "object" ? ei : null;
   const basis = !e ? "today" : e.b === "o" || e.b === "s" ? e.b : "total";
@@ -849,6 +857,9 @@ export function roePbrMapFewSmall(s, small) {
 // after it owners' profit nio3[0] (separate statements: ni[0]) ÷ epsIn.sh (common + listed preferred).
 export function impliedGrowth(s, co, { disc = DCF.disc, term = DCF.term } = {}) {
   if (!s || s.cls !== "kr") return { why: "us" };
+  // line 4c (Jack, 2026-12-30: "hide ... the reverse DCF"): one 사업보고서 covers under 12 months, so there is no start profit (repair.js
+  // perShort). The 가치 tab's card and 직접 계산해 보기 are left out (the tab says line 4c once); 두 종목 비교's cell says it.
+  if (perShort(co) || perShort(s)) return { why: "short" };
   if (!co || co.dcfReady !== true) return { why: "notReady" };
   const base = epsBase(co, 0);
   if (base.bad) return { why: "basis" };
@@ -918,6 +929,7 @@ export function riskWhyOf(s, r) {
 // a company younger than three reports (a spin-off, a new listing) — "찾지 못했어요" would blame a report that does not exist.
 export function opMissingOf(s, co, r) {
   if (!s || s.cls !== "kr" || !co || !r || r.rule !== "na" || ownLine(s, co) || !reportYear(s, co)) return false;
+  if (perShort(co) || perShort(s)) return false;     // line 4c (a 사업보고서 under 12 months): the pipeline blanked it, not "not found"
   const blank = [0, 1, 2].map((i) => !Array.isArray(r.op) || num(r.op[i]) == null);
   return blank.every(Boolean) || blank.some((b, i) => b && blank.slice(i + 1).some((x) => !x));
 }
@@ -979,7 +991,7 @@ export function dpsMissingOf(s, co, r) {
 export function decompWhyOf(s, co, d) {
   if (!s || s.cls !== "kr" || !co || !d || d.why !== "missing" || ownLine(s, co)) return null;
   if (num(co.r36) == null) return "price";
-  // 2026-12-30 (Jack's answer 4, line 4a): EPS (and so PER) blanked because one 사업보고서 covers under 12 months (repair.js perShort)
+  // 2026-12-30 (Jack's answer 4, line 4c): EPS (and so PER) blanked because one 사업보고서 covers under 12 months (repair.js perShort)
   if (perShort(co) && num(co.eps) == null) return "short";
   const b = epsBase(co, 2);
   if (b && !b.bad && b.sharesM && num(co.eps) != null && b.ni == null && nioYear(co, 2) != null) return "nio";
@@ -1026,6 +1038,7 @@ export function dcfNoPastNioOf(co, r) {
 // line; a whole-company loss is the other story — no line).
 export function payoutWhyOf(s, co) {
   if (!s || s.cls !== "kr" || !co || !exactData() || ownLine(s, co) || nioNa(co)) return null;   // #262 S1: no reason line either
+  if (perShort(co) || perShort(s)) return null;    // line 4c: its own line (payoutShortOf), never 「배당금이 순이익보다 많아…」
   const po = payout(s, co);
   if (po && po.pct != null) return null;
   const { cash, ni0, fy0, pays } = payoutIn(s, co);

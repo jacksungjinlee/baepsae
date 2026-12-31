@@ -2345,36 +2345,58 @@ full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily ru
   from the record, or a caught payer left as it was.
 - **To switch it off:** `KR_PER_ON = False` in `fetch_data.py` (a PR; the wrong one-period yields come back and the gate warns).
 
-## Short fiscal periods: hidden PER, EPS, ROE and 매출 (짧은 회계기간, since #307 — Jack 2026-12-30 answer 4, option a, line 4a)
+## Short fiscal periods: hidden one-period figures (짧은 회계기간, since #307 line 4a; widened by line 4c — Jack 2026-12-30 answer 4, option b)
 
 The same stocks have the same problem in their profit and sales: one 사업보고서's 순이익 and 매출 were counted as a year, so PER was
 inflated several times over (신한알파리츠 PER 275.5배 on the 12-29 publish; about 48배 on a full year) and 매출 was one period (SK리츠
-703.6억 = one quarter). Until the full-year figures ship (line 4b, a later PR), the daily run hides them by #287's rule, with no hand list:
+703.6억 = one quarter). Until the full-year figures ship (line 4b, a later PR), the daily run hides them by #287's rule, with no hand list.
+#307 hid PER, EPS, ROE and 매출 with line 4a; Jack, 2026-12-30 evening (answer 4, option b): "Hide 영업이익, 순이익, their growth, EV/매출,
+P/CF, the reverse DCF, 배당성향, and anything else that compares one period's figure with a price, a balance sheet or a year. Don't hide
+figures the short period doesn't distort, such as 영업이익률 … or 부채비율." Line 4c replaces 4a everywhere on these stocks.
 
 - **Who** (`fetch_data.kr_short_hide`, called in `main` right after `apply_div_basis`, before the income check, the scores and corp.json):
   every Korean stock in that run's `divCheck.per.T` (same switch `KR_PER_ON`, whatever `src` is). On the 12-29 publish: 20 REITs.
   A caught stock with nothing to blank (이엠티 232530: no statements) stays as it is and is listed under `nil`.
 - **What is blanked:** data.json `per`, `eps`, `roe`, `g3` (매출 growth) and `qz` (the 수익성 score, so it is not ranked: pandas ranks
-  without blanks, in the numerator and the denominator, and the gate re-ranks the same way); corp.json the same five and `rev` for all
-  three years (`build_corp`). The mark `perShort` 1 is on both rows. The EPS receipt moves from `epsIn` to `epsInHeld` (the gate wants no
-  `epsIn` beside a blank EPS) and `roeIn` is dropped; the apps read `epsInHeld` (`src/repair.js epsInOf`) so the figures line 4a does
-  not name stay as they are: 영업이익, 순이익, EV/매출, EV/EBITDA, P/CF, the reverse DCF and 2.0's 배당성향, with no line inside
-  their cards (#307 review B1: `src/v2/fix.js` epsFixFor is false for a perShort stock, so line 4a shows once per screen, only from
-  perShortFor's places). Two exceptions: the old app's DcfCard now starts from 10% growth (`c.g3 ?? 10`) since g3 is blank, and if a
-  marked company's kept receipt were on total profit or had no share count, the DCF and 계산 cards' no-numbers version would show line 4a
-  a second time (no stock today; round 2 S-C). Both go into the line 4c follow-up. Those are also one-period figures for these stocks (listed in #307 for Jack); Jack, 2026-12-30 evening
-  (answer 4, option b): a follow-up hides them too and line 4c replaces 4a on these stocks everywhere.
+  without blanks, in the numerator and the denominator, and the gate re-ranks the same way). corp.json (`build_corp`): the same five;
+  `rev`, `op` and `ni` for all three periods (`KR_SHORT_FIN`); `nio3`, `nio3Hyb`, `evE`, `evR`, `pcf` are left out (`KR_SHORT_CORP`, the
+  same list as `validate_data.SHORT_CORP` and `src/repair.js PER_SHORT_CORP`); the EPS and ROE receipts (`epsIn`, `roeIn`) are dropped
+  (line 4a's `epsInHeld` is gone too); `dcfReady` is false (no reverse DCF start); and the 3-years-of-losses check (`l3`) is taken out
+  of `fl` and `flRan`, fired or not (three short periods are about 18 months, not three years, so the check cannot say either way: on
+  the 12-29 data it fired for SK리츠 481850 only, and 396690 and 432320 lost money over their latest 12 months although one half-year
+  was profitable; #310 review S4). 2.0 then counts it among the checks that could not run (「4가지 중 1가지는 필요한 자료가 없어서
+  확인하지 못했어요.」, no 「3년 연속 적자 아님」 chip; a 가진 종목 portfolio's 재무 경고 0개 rule reads 확인하지 못했어요 for a holding with
+  no flag). The mark `perShort` 1 is on both rows. **Kept:** 영업이익률 (`opm`: profit and sales of the same period), 부채비율, PBR,
+  BPS, equity and its receipt, 유동비율, 자본잠식 and 이자보상배율 (`fl.cr` · `fl.imp` · `fl.icr`: a balance sheet, or two figures of the
+  same period), the dividend figures (#287's own rule) and every price-based figure.
+- **Files published before line 4c:** both apps read a marked company in a line 4a corp.json as the next publish writes it
+  (`src/repair.js perShortHold`: 2.0 `load.js resolveLoad`, the old app `data.js loadCorpOnce` and 기업분석 `corpPerShortHold`), with
+  one console warning naming the codes. The old app's corp.json sector quartiles (`evEQ`, `pcfQ`) in such a file still count those
+  companies until the next publish recomputes them.
 - **Record:** data.json `perHide` {`v` 1, `src` (divCheck.per's), `hid` marked codes, `nil` caught with nothing to blank}, and
-  `err` when the step stopped (then nothing is blanked, the log says `!!` and the gate warns). The log line is
-  "· 짧은 회계기간 실적 숨김: n종목 (…)".
-- **Screens:** line 4a (2.0 `C.fix.perShort`, the old app `FIX_PER_SHORT`: 「보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로
-  계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요.」) once per screen where a blanked figure shows "–". In the
-  old app: 기업분석 투자지표, under the 기업 비교 table, the 조건 검색 and 기업 찾기 lists, and the portfolio's opened stock row (its tiles,
-  간단 점검 and 같은 업종 table; `data.js mergeStocks` carries `perShort` for it; Korean screen only). The stocks drop out of 수익성,
-  성장, PER and 매출 lists like any blank, and out of the old portfolio's PER and 퀄리티 averages as any blank does (no line there).
-- **Gate:** one new row, warning only: "짧은 회계기간 실적 숨김 (perHide · perShort · 줄 4a · 경고만)". It warns on no record, a
-  misshapen record, a stopped step, a mark that differs from `hid`, a marked stock that still shows one of the figures or 매출 or
-  keeps `epsIn`/`roeIn`, a caught stock missing from the record, `epsInHeld` without the mark, or a list not read this run.
+  `err` when the step stopped (then nothing is blanked, the log says `!!` and the gate warns). The log lines are
+  "· 짧은 회계기간 실적 숨김: n종목 (…)" and, from `build_corp`, "!! 짧은 회계기간 종목 n곳: corp.json 의 매출 · 영업이익 · …".
+- **Screens:** line 4c (2.0 `C.fix.perShort`, the old app `FIX_PER_SHORT`: 「보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로
+  계산하고 있었어요. 고치는 동안 매출과 이익, 그리고 이 숫자로 계산하는 지표를 비워 두었어요.」) once per screen. 2.0: before the
+  요약 tiles (no 실적 tile), the 실적 tab (no headline, chart, industry comparison, 주가는 무엇으로 움직였나 or 자세히) and 실적 자세히 (no
+  table), under PER's "–" on 가치 (no 지금 가격이 가정하는 것) and 가치 자세히 (no EV/EBITDA, P/CF or 직접 계산해 보기; the industry
+  medians leave out marked peers), the 배당 tab of a payer in its 배당성향 card's place, 내 기준과 맞는 정도, 종목 고르기's receipts,
+  두 종목 비교 (내 기준 점수 or 지금 가격이 가정하는 성장, once per table) and a held stock's ROE or 영업이익 rule (once per holding). A
+  screen that shows a holding's status lines and its rules says it once (#310 review S1, `daily.jsx shortLineIn` · `shortRuleOf`): the
+  status line (확인 필요) says it and the rules below leave it out (왜 움직였나, an opened 포트폴리오 row); 요약 says it before the tiles (or
+  on 내 기준과 맞는 정도), else in the first holding block that would (a sold-out row, then 다시 볼 조건; `company.jsx summaryShortAt`). In the
+  old app: 기업분석 투자지표 (no 02 3개년 실적 흐름, 04 주가는 무엇으로 움직였나 or 05 DCF card; no EPS period after the heading; the
+  EV/EBITDA and P/영업현금흐름 tiles show "—" without a no-data caption), under the 기업 비교 table, the 조건 검색 (also when EV/EBITDA or
+  P/CF is a shown column) and 기업 찾기 lists, and the portfolio's opened stock row (its tiles, 간단 점검 and 같은 업종 table;
+  `data.js mergeStocks` carries `perShort` for it; Korean screen only). The stocks drop out of 수익성, 성장, PER and 매출 lists like any
+  blank, and out of the old portfolio's PER and 퀄리티 averages as any blank does (no line there). 2.0's 실적 tab shows no 영업이익률 for
+  these stocks (its per-year margins sit in the table that is left out; showing the latest `opm` there is a possible follow-up).
+- **Gate:** one row, warning only: "짧은 회계기간 실적 숨김 (perHide · perShort · 줄 4c · 경고만)". It warns on no record, a
+  misshapen record, a stopped step, a mark that differs from `hid`, a marked stock that still shows one of the figures, 매출, 영업이익
+  or 순이익, keeps `epsIn`/`roeIn` or any `SHORT_CORP` field, has `dcfReady` true or `l3` in `fl` or `flRan`, a caught stock missing from the
+  record, `epsInHeld` without the mark, or a list not read this run. The older warning row 「재무제표는 있는데 손익 줄을 하나도 못
+  읽은 회사」 still names these companies (their 매출 · 영업이익 · 순이익 are all blank now), after the others and with their count
+  (「… (그중 짧은 회계기간으로 비운 곳 20 · perShort)」), so a company whose statements really were not read stays among the first names.
 - **To switch it off:** `KR_PER_ON = False` switches off #287 and this together (a PR). To keep #287 and stop this one only, take the
   `kr_short_hide` call out of `main` (a PR; the inflated figures come back and the gate row warns 기록 없음).
 
