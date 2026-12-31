@@ -96,9 +96,12 @@ export function readSdivWait(data) {
 const bonusR = (x) => Number((1 + x).toFixed(7));
 const RCPT = /^\d{14}$/;
 // One splitsKr.bonus.small.ex entry as the daily run writes it (fetch_data.py kr_bonus_small_ex_ok): [code, receipt, x | null, day | null], or
-// [code, receipt, null, day | null, why] (why: fetch_data.py KR_BONUS_SMALL_X_WHY; "tau" and "diff": the row will not publish by itself).
-const EX_WHY = ["nodoc", "tau", "diff", "unread"];
-const okBonusEx = (e) => Array.isArray(e) && (e.length === 4 || (e.length === 5 && e[2] === null && EX_WHY.includes(e[4]))) && typeof e[0] === "string"
+// [code, receipt, null, day | null, why] (why: fetch_data.py KR_BONUS_SMALL_X_WHY; "tau" and "diff": the row will not publish by itself), or
+// [code, receipt, x, day | null, src] (src: fetch_data.py KR_BONUS_SMALL_X_SRC; "doc": x was read from the filing itself because DART's table
+// lacked the decision, kr_bonus_small_doc_fill — read like a four-cell entry).
+const EX_WHY = ["nodoc", "tau", "diff", "unread", "docno", "docdate"];
+const EX_SRC = ["doc"];
+const okBonusEx = (e) => Array.isArray(e) && (e.length === 4 || (e.length === 5 && (e[2] === null ? EX_WHY : EX_SRC).includes(e[4]))) && typeof e[0] === "string"
   && e[0].trim() !== "" && typeof e[1] === "string" && RCPT.test(e[1])
   && (e[2] === null || (isNum(e[2]) && e[2] > 0 && e[2] <= SDIV_X_MAX)) && (e[3] === null || okDay(e[3]));
 
