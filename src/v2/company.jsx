@@ -43,7 +43,7 @@ import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
 import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, perShortRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
 import { EpsFixNote, IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote, prefFitText, smallFitText, fcurNoteText,
+  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, SdivWaitNote, PxAdjNote, prefFitText, smallFitText, fcurNoteText,
   UsDebtFitNote, usDebtFitText, usDebtNegEqText, valueFewWhy } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
@@ -760,11 +760,12 @@ export function holdLine(h, single) {
 }
 // action (v19.6a): the 기록 button, under the rows.
 // onRemove (Jack 2026-11-13, J4): (deckId, t) opens 종목 바꾸기 of that portfolio with the stock's 빼기 sheet (the sold-out line)
-function Holdings({ held, single, action = null, onRemove = null }) {
+// s · co (Jack, 2026-12-30, answer 18): today's data.json and corp.json rows of the stock, for the 주식배당 waiting line (sdivwait.js)
+function Holdings({ held, single, action = null, onRemove = null, s = null, co = null }) {
   if (!held.length) return action ? <Card data-ui-v2="co-held" data-empty="1" style={{ padding: `${SPACE(3)}px ${SPACE(4)}px` }}>{action}</Card> : null;
   return (
     <Card data-ui-v2="co-held" style={{ padding: `${SPACE(2)}px ${SPACE(4)}px` }}>
-      {held.map(({ deckId, name, x, imported }) => {
+      {held.map(({ deckId, name, x, imported, deck }) => {
         // a 0-share kept holding (v19.6a): no "규칙 n개가 모두 지켜지고 있어요" (its rules are not read for it; review N5)
         const k = imported || x.qty === 0 ? 0 : keptCount(x, { roe: !!C.plan.rules.roeLimit, op: !!C.plan.rules.opLimit });
         const chips = imported ? null : statusChips(x);
@@ -787,6 +788,9 @@ function Holdings({ held, single, action = null, onRemove = null }) {
               {x.spl && !(x.value > 0) && <SpDash t={x.t} style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink, { whiteSpace: "nowrap" })} />}
             </div>
             <SpHeldNote show={!!x.spl} t={x.t} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />
+            {/* Jack, 2026-12-30 (answer 18): bought before a 주식배당's 배당락, its new shares not listed yet (sdivwait.js): the value and weight read
+                the old number of shares at the price that already shows the 주식배당, said under them (not for a holding left out) */}
+            {!x.spl && deck && s && <SdivWaitNote recs={deck} t={x.t} s={s} co={co} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />}
             {(chips || k > 0) && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE(1), marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }}>
                 {chips || <span style={tx(SIZE.xs, WEIGHT.semi, COLOR.ok)}>{fill(C.why.keptTitle, { n: k })}</span>}
@@ -987,7 +991,7 @@ function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held,
             <Tiles load={load} s={s} onTab={setTab} tabsOn={!!labels} />
             <Warnings load={load} s={s} wide={wide} />
             <Fit load={load} s={s} store={store} wide={wide} />
-            <Holdings held={heldAll} single={store.data.decks.length === 1}
+            <Holdings held={heldAll} single={store.data.decks.length === 1} s={s} co={load.coByT ? load.coByT.get(s.t) || null : null}
               action={canRecord ? <div data-ui-v2="co-record"><RecordButton name={s.nk} onClick={() => setFlow(companyFlow(store.data, s.t, s.nk))} /></div> : null}
               onRemove={nav.removeFrom && store.writable && !store.locked ? nav.removeFrom : null} />
             <Memo s={s} store={store} setStoreData={setStoreData} held={held} />

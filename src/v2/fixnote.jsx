@@ -21,6 +21,8 @@ import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, 
 import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
 import { isPreferred, prefCommonOf, noTradeOf, d1MissingOf } from "./engine.js";
 import { smallRowsBlank, usDebtNoOf, usDebtRowsBlank, usDebtNegEqOf, usDebtNegEqRowsBlank, valueFewWhyOf } from "./company.js";
+import { sdivWaitFor } from "./sdivwait.js";
+import { sdivWaitLine } from "./splitline.js";
 
 // The line with its date ("11월 10일"), or null when a word or the date is missing (never a line with an empty slot).
 export function epsFixText() {
@@ -128,6 +130,21 @@ export function SpHeldNote({ show = true, t = null, block = true, style }) {
   if (!text) return null;
   if (block) return <Note data-ui-v2="sp-no-held" data-t={t || undefined} style={style}>{text}</Note>;
   return <span data-ui-v2="sp-no-held" data-t={t || undefined} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>;
+}
+
+// Jack, 2026-12-30 (answer 18): a holding bought before a 주식배당's 배당락 whose new shares are not listed yet (sdivwait.js sdivWaitFor: its
+// records still count the old shares at the price that already shows the 주식배당) gets C.rec.sdivWait, one line per such event, oldest first,
+// under its numbers (data-ui-v2 sdiv-wait). recs: the portfolio as the screens read it · t: the code · s: today's data.json row · co: its
+// corp.json row (or null) · block: false inside phrasing content (a span), as SpHeldNote. The same quiet 13 px line. Never with SpHeldNote:
+// sdivWaitFor says nothing for a holding spheld.js leaves out, and every place also skips the rows it already leaves out.
+export function SdivWaitNote({ recs, t, s, co = null, block = true, style }) {
+  const today = todayKst();
+  const rows = sdivWaitFor(recs, t, s, co).map((e) => ({ e, text: sdivWaitLine(e, today) })).filter((r) => r.text);
+  if (!rows.length) return null;
+  return <>{rows.map(({ e, text }) => (block
+    ? <Note key={e.date} data-ui-v2="sdiv-wait" data-t={t} data-date={e.date} data-n={e.n} style={style}>{text}</Note>
+    : <span key={e.date} data-ui-v2="sdiv-wait" data-t={t} data-date={e.date} data-n={e.n}
+      style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>))}</>;
 }
 
 // The unit-check line inside a rule tile (phrasing content): the reason 재무 경고 0개 could not be checked for a holding the
