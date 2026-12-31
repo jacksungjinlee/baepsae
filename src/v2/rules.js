@@ -614,8 +614,12 @@ export function evaluateHolding(h, deck, ctx, weights, qty) {
   // No rule that could be checked at all (an empty or malformed book, only possible in a hand-made file): nothing was
   // checked, so never 할 일 없음. #318 review S2: a rule line 4c leaves not checked (shortUnchecked) was not checked either, so a book of
   // only those (and 준비 중 rules) is 확인 필요 too: then their one reason, line 4c, says why at level "check" (as it read before option b),
-  // in place of the general noRules line.
-  if (!soldOutFails && !rules.some((x) => x.check === "checked" && !shortUnchecked(x, unit))) {
+  // in place of the general noRules line. Round 2 S-B: while the bands are paused (another holding is missing from today's
+  // data or has an unconfirmed split), a holding with such a rule does not count its paused band as checked either, so it
+  // reads 확인 필요 with line 4c (as it does on main), never 이상 없어요 on 홈 with nothing checked. A plain holding is unchanged.
+  const hasShort = rules.some((x) => shortUnchecked(x, unit));
+  const counted = (x) => x.check === "checked" && !shortUnchecked(x, unit) && !(hasShort && x.id === "band" && x.result === "paused");
+  if (!soldOutFails && !rules.some(counted)) {
     const short = reasons.find((y) => y.short && y.level === "none");
     if (short) { short.level = "check"; reasons.sort((p, q) => LEVEL[p.level] - LEVEL[q.level]); } else reasons.unshift({ level: "check", code: "noRules" });
   }

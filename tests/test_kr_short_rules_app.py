@@ -320,6 +320,32 @@ def test_a_book_of_only_not_checked_rules_is_check_needed_never_nothing_to_do():
     assert got["withDebt"]["codes"] == ["missing:none:s"] and got["withDebt"]["noNew"] is False and got["withDebt"]["todoTs"] == [], got
 
 
+# #318 round 2 S-B: while the bands are paused (another held stock is missing from today's data), a held marked stock with no
+# other rule that can be checked does not count its paused band as checked: 확인 필요 with line 4c, a to-do, never counted on 홈 as
+# 이상 없어요. A plain holding on the same day, and a marked one with a rule that was checked (부채비율), read as before.
+def test_a_paused_band_does_not_count_as_checked_for_a_holding_with_line_4c():
+    got = run(SOLD_TWO + r"""
+      const drop = (L, t) => { L.byT.delete(t); L.data.stocks = L.data.stocks.filter((s) => s.t !== t); return L; };
+      const DEBT = { id: 'debtCeiling', kind: 'keep', check: 'checked', input: 'debt', since: 2024, limit: 1000 };
+      const D = { ...SOLD_TWO, sales: [] };
+      const one = (L, keep) => { const deck = { ...D, holdings: D.holdings.map((x) => x.t === '005930' ? { ...x, rules: [...keep, { id: 'audit', kind: 'sell', check: 'pending' }, B5] } : x) };
+        const ev = RU.evaluateAll([deck], ctxOf(L)); const d = ev.decks[0]; const x = d.holdings.find((y) => y.t === '005930');
+        const tc = TR.todayCounts([d]);
+        return { status: x.status, band: (x.rules.find((r) => r.id === 'band') || {}).result, codes: x.reasons.map((r) => r.code + ':' + r.level + (r.short ? ':s' : '')),
+          todoTs: [...tc.todoTs].sort(), restCalm: tc.restCalm, nc: d.notChecked, paused: !!d.weights.paused, noNew: x.noNewMoney,
+          l4: count(renderToStaticMarkup(h(DY.StatusLines, { x, names: new Map() })), L4) }; };
+      out = { marked: one(drop(SH_L(), '000660'), [OP, ROE]), withDebt: one(drop(SH_L(), '000660'), [OP, ROE, DEBT]),
+              plain: one(drop(LOAD('005930', () => {}, PLAIN), '000660'), [OP, ROE]) };""")
+    m = got["marked"]
+    assert m["paused"] is True and m["band"] == "paused", got
+    assert m["status"] == "check" and m["codes"] == ["missing:check:s"] and m["noNew"] is True and m["l4"] == 1, got
+    assert m["todoTs"] == ["000660", "005930"] and m["restCalm"] is False and m["nc"] == 3, got
+    w = got["withDebt"]
+    assert w["status"] == "none" and w["codes"] == ["missing:none:s"] and "005930" not in w["todoTs"], got
+    p = got["plain"]
+    assert p["paused"] is True and p["band"] == "paused" and p["status"] == "none" and "005930" not in p["todoTs"], got
+
+
 # ── #318 리뷰 N2: 줄 4c 로 저장한 ROE 자리도 소수주주 몫 확인 (repair.js nioNa) 을 먼저 읽어요 — 두 표시가 다 있는 회사는 저장한 ROE 규칙과 같아요 ──
 def test_a_saved_roe_slot_reads_the_owners_profit_check_first_as_a_saved_roe_rule_does():
     got = run("""
