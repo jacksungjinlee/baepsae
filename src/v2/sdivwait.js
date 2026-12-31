@@ -16,8 +16,14 @@
 //     off, no line (said in the console);
 //   - the stock: Korean, in today's data, priced on D or later (its own last confirmed close pxd when it carries one, else data.json pxDate):
 //     "{date}부터 주가에는 … 미리 반영됐어요" is about the price shown;
-//   - not counted yet: no 주식배당 or 무상증자 (sdiv.js wholeList) and no split (held.js splitsOf) of the stock within SAME_DAYS days of D in this
-//     portfolio's records (stored, or data.json's on the screens' copy). Once the row is published, rec.sdiv takes over;
+//   - not counted yet: this very event is not in the portfolio's records (stored, or data.json's on the screens' copy) — neither as the same
+//     주식배당 (sdiv.js sameSdiv: the same x, within SAME_DAYS days; once its row is published, rec.sdiv takes over) nor as a split of ratio
+//     1 + x that held.js would read as the same event (sdiv.js isSdivSplit: a stored split within SAME_DAYS days, a data.json row on the
+//     same day; its × r already holds the new shares). Another split, 무상증자 or 주식배당 of the stock near D does not count it (review of
+//     #314, S3): the line stays, and its n counts on the basis they give;
+//   - it will be counted: no other data.json row of the stock is dated on D (with another ratio or kind) or after it. The daily run holds the
+//     row back then (fetch_data.py _kr_sdiv_fields 'dup', 'near': a row of the stock between D and the listing), so the new shares would
+//     never be added and "상장되면 주식 수에 넣을게요" would not be true: no line (review of #314, N2);
 //   - not left out: a holding over a split no filing confirms (spheld.js spHeld) has no value at all, and co.spNo says why;
 //   - the portfolio's own records held shares before D and get at least one whole new share: n = floor(S × x) >= 1 by sdiv.js sdivAdds on a
 //     copy of the records with the event added (the very count the published row will give). A holding whose part comes to less than one
@@ -26,7 +32,7 @@
 // 무상증자 (Jack's second line) is not built: see the report of 2026-12-31 (a small 무상증자's decision in splitsKr.bonus.small.dec carries
 // neither its ratio nor its 권리락 day, and a large one is on the hold list, left out with co.spNo).
 import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf } from "./held.js";
-import { VIEW_SDIVS, SAME_DAYS, SDIV_X_MAX, sdivAdds, wholeList } from "./sdiv.js";
+import { VIEW_SDIVS, VIEW_SPLITS, SAME_DAYS, SDIV_X_MAX, sdivAdds, sdivList, sameSdiv, isSdivSplit, bonusSplits } from "./sdiv.js";
 import { spHeld } from "./spheld.js";
 
 const H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
@@ -92,20 +98,37 @@ const pricedOn = (s) => (s && okDay(s.pxd) ? s.pxd : pxDay);
 
 // The 주식배당 a holding of stock t waits for (the rules above), oldest first. recs: the portfolio as the screens read it (its records with
 // data.json's splits and 주식배당 on the in-memory copy: app.jsx) · s: today's data.json row · co: its corp.json row (null: the row's own
-// mark only; the screens also skip a row they already leave out). -> [{ date, x, n (the whole new shares the row will add) }]
+// mark only; the screens also skip a row they already leave out). Two waiting events of one stock (review of #314, N1) are read together:
+// the later one's S counts the new shares the earlier one will add. -> [{ date, x, n (the whole new shares the row will add) }]
 export function sdivWaitFor(recs, t, s, co = null) {
   if (!recs || typeof recs !== "object" || typeof t !== "string" || !s || s.cls !== "kr" || s.t !== t) return [];
   const evs = waitBy.get(t);
   if (!evs || !evs.length) return [];
   const on = pricedOn(s);
   if (!on || spHeld(recs, t, s, co)) return [];
-  const near = (d, e) => okDay(d) && Math.abs(dayNo(d) - dayNo(e.date)) <= SAME_DAYS;
-  const counted = (e) => wholeList(recs).some((w) => w.t === t && near(w.date, e)) || (splitsOf(recs).get(t) || []).some((sp) => near(sp.date, e));
+  const stored = Array.isArray(recs.splits) ? recs.splits : [];
+  const view = Array.isArray(recs[VIEW_SPLITS]) ? recs[VIEW_SPLITS] : [];
+  const bon = bonusSplits(recs);
+  const sds = sdivList(recs);
+  const viewSd = Array.isArray(recs[VIEW_SDIVS]) ? recs[VIEW_SDIVS] : [];
+  // this very event, counted already: the same 주식배당 stored or published, or a split held.js reads as it (r = 1 + x)
+  const counted = (e) => {
+    const me = { t, date: e.date, x: e.x };
+    return sds.some((w) => sameSdiv(w, me))
+      || stored.some((sp) => sp && sp.t === t && !bon.includes(sp) && isSdivSplit([me], sp, SAME_DAYS))
+      || view.some((sp) => sp && sp.t === t && sp.bonus !== true && isSdivSplit([me], sp, 0));
+  };
+  // another data.json row of the stock on D (another ratio or kind) or after it: the daily run will hold this row back ('dup', 'near')
+  const sameR = (r, e) => typeof r === "number" && Number.isFinite(r) && Math.abs(r - (1 + e.x)) <= 1e-9 * Math.max(1, r);
+  const blocked = (e) => view.some((sp) => sp && sp.t === t && okDay(sp.date) && (sp.date > e.date || (sp.date === e.date && (sp.bonus === true || !sameR(sp.r, e)))))
+    || viewSd.some((w) => w && w.t === t && okDay(w.date) && (w.date > e.date || (w.date === e.date && !(isNum(w.x) && Math.abs(w.x - e.x) < 1e-12))));
+  const want = evs.filter((e) => e.date <= on && !counted(e) && !blocked(e));
+  if (!want.length) return [];
+  const trial = { ...recs, [VIEW_SDIVS]: [...viewSd, ...want.map((e) => ({ t, date: e.date, x: e.x }))] };
+  const adds = sdivAdds(trial, t, H);
   const out = [];
-  for (const e of evs) {
-    if (!(e.date <= on) || counted(e)) continue;
-    const trial = { ...recs, [VIEW_SDIVS]: [...(Array.isArray(recs[VIEW_SDIVS]) ? recs[VIEW_SDIVS] : []), { t, date: e.date, x: e.x }] };
-    const a = sdivAdds(trial, t, H).find((y) => !y.bonus && y.date === e.date && Math.abs(y.x - e.x) < 1e-12);
+  for (const e of want) {
+    const a = adds.find((y) => !y.bonus && y.date === e.date && Math.abs(y.x - e.x) < 1e-12);
     if (a && a.held > 0 && a.n >= 1) out.push({ date: e.date, x: e.x, n: a.n });
   }
   return out;

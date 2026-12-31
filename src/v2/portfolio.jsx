@@ -246,10 +246,15 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               // rules.SOLD_OUT_BANDS "own" (what ships) · "spec": the band rules read it with 0 shares, so its chips and weight
               // line show; "off": no status, the approved sold-out line only
               const zx = de.holdings.find((y) => y.t === t) || null;
+              // Jack, 2026-12-30 (answer 18; review of #314, N4): sold out on or after a 주식배당's 배당락, so its records held shares that day and
+              // get the new shares once they are listed: its 0 shares and the weight line read from them (0%, 먼저 사요) change then, so his
+              // line shows here too (sdivwait.js decides; not for a row left out)
+              const zwait = !(zx && zx.spl) && load.status === "ok"
+                ? <SdivWaitNote recs={d} t={t} s={ctx.byT.get(t)} co={ctx.coByT ? ctx.coByT.get(t) || null : null} style={{ marginTop: SPACE(1) }} /> : null;
               return (
                 <div key={t} data-sold-out={t}>
                   <HoldingRow t={t} title={nk} sub={C.daily.soldOut} x={zx} names={names} onConfirm={(item, answer) => onConfirm(d.id, item, answer)}
-                    extra={zx && m.ok ? <WeightLine x={zx} /> : null}
+                    extra={zx && m.ok ? <>{zwait}<WeightLine x={zx} /></> : zwait}
                     action={rec ? <div data-ui-v2="row-actions" style={{ padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}><RecordButton name={nk} onClick={rec} /></div> : null} />
                   {/* Jack, 2026-11-13: a stock sold out and kept is still in the plan; one line says what to do about it. Where
                       종목 바꾸기 opens (J4), the line itself opens it with this stock's 빼기 sheet */}

@@ -225,8 +225,8 @@ def test_no_line_for_us_missing_sold_out_or_taken_out_stocks():
 
 
 def test_an_imported_portfolio_counts_from_the_day_it_was_made():
-    """가진 종목 넣기: 날짜 없는 줄은 포트폴리오를 만든 날 기준 (held.splitDateOf) — D 전에 만들었으면 줄 · D 날이나 그 뒤에 만들었으면 줄 없음 (새 주식이 이미 든
-    수일 수도 있어요)."""
+    """가진 종목 넣기: 날짜 없는 줄은 포트폴리오를 만든 날 기준 (held.splitDateOf) — D 전에 만들었으면 줄 · D 날이나 그 뒤에 만들었으면 줄 없음 (sdiv.js 는 그 날
+    뒤에 만든 줄에 새 주식을 더하지 않아요: 아래 test_an_imported_portfolio_made_while_waiting_never_gets_the_line)."""
     got = run("""
       W.setSdivWait(fileOf([dec(T, D, 0.1)]));
       const imp = (createdAt) => ({ id: 'di', name: 'i', createdAt, kind: 'imported', settings: { points: {} }, holdings: [{ t: T, nk: T, cls: 'kr' }],
@@ -238,8 +238,8 @@ def test_an_imported_portfolio_counts_from_the_day_it_was_made():
 
 def test_bonus_issues_get_no_waiting_line():
     """무상증자 (Jack 의 둘째 줄): 2.0 에 만들지 않았어요. 작은 무상증자의 결정 (splitsKr.bonus.small.dec [코드, 접수번호, 신주배정기준일, 상장예정일]) 에는 비율 {x}
-    도 권리락 날 {date} 도 없어 줄을 채울 수 없어요 — 그 결정만 있는 종목은 줄 없음. 큰 무상증자는 hold 목록 ('reset') 으로 빠져요 (co.spNo). 이미 실린 무상증자 (bonus
-    영수증) 가 같은 날 근처에 있으면 그 종목의 주식배당 줄도 세어진 것으로 봐요."""
+    도 권리락 날 {date} 도 없어 줄을 채울 수 없어요 — 그 결정만 있는 종목은 줄 없음. 큰 무상증자는 hold 목록 ('reset') 으로 빠져요 (co.spNo). D 닷새 전에 실린
+    무상증자 (bonus 영수증 · 다른 사건) 는 이 주식배당을 센 것이 아니에요 (#314 리뷰 S3): 줄은 남고, n 은 그 무상증자의 새 주식까지 센 S 로 (110 × 0.1 = 11주)."""
     got = run("""
       const bonus = { v: 1, on: true, small: { dec: [['024850', '20261203000107', '2026-12-18', '2027-01-08']] } };
       W.setSdivWait(fileOf([], { bonus }));
@@ -252,7 +252,75 @@ def test_bonus_issues_get_no_waiting_line():
       W.setSdivWait(fileOf([], { bonus }));
       out.small = waits(b, '024850', row('024850'));
     """)
-    assert got == {"small": [], "bonusNear": [], "bonusLines": 1}
+    assert got == {"small": [], "bonusNear": [[D, 0.1, 11]], "bonusLines": 1}
+
+
+def test_only_this_event_counted_takes_the_line_away():
+    """#314 리뷰 S3: 이 주식배당 자체가 세어졌을 때만 줄이 없어요 (같은 x · 10일 안의 저장한 주식배당 · 같은 날 실린 1 + x 의 분할 줄). 그 종목의 다른 분할 ·
+    주식배당이 D 근처에 있어도 줄은 남고, n 은 그것들을 센 S 로: D−5 의 5:1 분할 (실린 줄 · 저장한 줄) 이면 500 × 0.1 = 50주, D−3 의 다른 주식배당 (x 0.05,
+    저장) 이면 105 × 0.1 = 10주. 다른 x 의 주식배당은 같은 사건이 아니에요."""
+    got = run("""
+      W.setSdivWait(fileOf([dec(T, D, 0.1)]));
+      const base = () => deckOf(T, [buy(T, '2026-12-01', 100, 19000)]);
+      const store = { v: 2, decks: [base()] };
+      const split5 = appView(store, { splits: [[T, '2026-12-24', 5]], splitsKr: { rows: [] } }, TODAY).decks[0];
+      const stored5 = deckOf(T, [buy(T, '2026-12-01', 100, 19000)], [], { splits: [{ t: T, date: '2026-12-24', r: 5 }] });
+      const otherSdiv = deckOf(T, [buy(T, '2026-12-01', 100, 19000)], [], { sdivs: [{ t: T, date: '2026-12-26', x: 0.05 }] });
+      const sameStored = deckOf(T, [buy(T, '2026-12-01', 100, 19000)], [], { sdivs: [{ t: T, date: '2026-12-22', x: 0.1 }] });
+      const asSplitSameDay = appView(store, { splits: [[T, D, 1.1]], splitsKr: { rows: [] } }, TODAY).decks[0];
+      out = { split5: waits(split5, T, row(T)), count5: (H.heldUnits(split5).get(T) || 0) / UNIT, stored5: waits(stored5, T, row(T)),
+              otherSdiv: waits(otherSdiv, T, row(T)), sameStored: waits(sameStored, T, row(T)),
+              asSplitSameDay: waits(asSplitSameDay, T, row(T)), countAsSplit: (H.heldUnits(asSplitSameDay).get(T) || 0) / UNIT };
+    """)
+    assert got["split5"] == [[D, 0.1, 50]] and got["count5"] == 500
+    assert got["stored5"] == [[D, 0.1, 50]]
+    assert got["otherSdiv"] == [[D, 0.1, 10]]
+    assert got["sameStored"] == []
+    assert got["asSplitSameDay"] == [] and got["countAsSplit"] == 110
+
+
+def test_no_line_when_the_daily_run_will_hold_the_row_back():
+    """#314 리뷰 N2: data.json 에 그 종목의 다른 줄이 D 뒤에 있거나 (파이프라인의 'near') D 날에 다른 배율 · 다른 종류로 있으면 ('dup') 그 주식배당 줄은 실리지 않아
+    새 주식이 들어오지 않아요 — 「상장되면 주식 수에 넣을게요」 가 참이 아니니 줄 없음. 그 보유 종목은 그 줄을 읽은 주식 수 그대로 (D 뒤 2:1 분할이면 200주)."""
+    got = run("""
+      W.setSdivWait(fileOf([dec(T, D, 0.1)]));
+      const store = { v: 2, decks: [deckOf(T, [buy(T, '2026-12-01', 100, 19000)])] };
+      const later = appView(store, { splits: [[T, '2026-12-30', 2]], splitsKr: { rows: [] } }, TODAY).decks[0];
+      const laterBonus = appView(store, { splits: [[T, '2026-12-30', 1.05]], splitsKr: { rows: [[T, '2026-12-30', 1.05, 'bonus', '20261203000107', 'doc', { rule: 'bonus', dx: '2026-12-30', x: 0.05 }]] } }, TODAY).decks[0];
+      const sameDayOther = appView(store, { splits: [[T, D, 2]], splitsKr: { rows: [] } }, TODAY).decks[0];
+      const before = appView(store, { splits: [[T, '2026-12-28', 2]], splitsKr: { rows: [] } }, TODAY).decks[0];
+      out = { later: waits(later, T, row(T)), countLater: (H.heldUnits(later).get(T) || 0) / UNIT, laterBonus: waits(laterBonus, T, row(T)),
+              sameDayOther: waits(sameDayOther, T, row(T)), before: waits(before, T, row(T)) };
+    """)
+    assert got["later"] == [] and got["countLater"] == 200
+    assert got["laterBonus"] == [] and got["sameDayOther"] == []
+    assert got["before"] == [[D, 0.1, 20]]                                        # D 전의 줄은 막지 않아요 (200주 × 0.1)
+
+
+def test_two_waiting_events_of_one_stock_each_get_their_line():
+    """#314 리뷰 N1: 한 종목에 기다리는 주식배당이 둘이면 둘을 함께 읽어요 — 뒤의 것의 S 는 앞의 것이 더할 새 주식까지 (9주: 12-20 의 0.12 → 1주, 12-29 의
+    0.1 → 10주 × 0.1 = 1주). 하나씩 읽으면 뒤의 것이 빠졌어요."""
+    got = run("""
+      W.setSdivWait(fileOf([dec(T, '2026-12-20', 0.12), dec(T, D, 0.1)]));
+      out = waits(deckOf(T, [buy(T, '2026-12-01', 9, 19000)]), T, row(T));
+    """)
+    assert got == [["2026-12-20", 0.12, 1], [D, 0.1, 1]]
+
+
+def test_an_imported_portfolio_made_while_waiting_never_gets_the_line():
+    """#314 리뷰 N6 (확인): 배당락과 상장 사이에 만든 가진 종목 넣기 포트폴리오는 증권 계좌의 (옛) 주식 수를 적어요. sdiv.js 는 그 날짜 뒤에 만든 줄에 새 주식을
+    더하지 않으니, 상장 뒤에도 그 수 그대로예요 — 「상장되면 주식 수에 넣을게요」 가 참이 아니라 줄 없음 (기다리는 동안도 · 줄이 실린 뒤에도). 기록 시트의 rec.sdiv 도
+    없어요 (새 주식 0)."""
+    got = run("""
+      W.setSdivWait(fileOf([dec(T, D, 0.1)]));
+      const imp = { id: 'di', name: 'i', createdAt: '2026-12-30', kind: 'imported', settings: { points: {} }, holdings: [{ t: T, nk: T, cls: 'kr' }],
+        purchases: [], imported: [{ t: T, nk: T, ccy: 'KRW', qty: 100 }] };
+      const data = { splits: [[T, D, 1.1]], splitsKr: { rows: [[T, D, 1.1, 'sdiv', '20261224900211', 'doc', { rule: 'sdiv', dx: D, x: 0.1 }]] } };
+      const after = appView({ v: 2, decks: [imp] }, data, '2027-01-20').decks[0];
+      out = { waiting: waits(imp, T, row(T)), after: waits(after, T, row(T)), count: (H.heldUnits(after).get(T) || 0) / UNIT,
+              recSdiv: L.sdivsFor(after, T).filter((e) => e.n > 0).length };
+    """)
+    assert got == {"waiting": [], "after": [], "count": 100, "recSdiv": 0}
 
 
 def test_the_line_text_date_and_ratio():
@@ -275,10 +343,12 @@ def test_the_load_sets_the_list_for_every_load_and_the_screen_on_load():
 
 
 def test_every_screen_that_shows_the_holding_renders_the_line():
-    """홈 가진 종목 · 포트폴리오 (만든 것 · 가진 종목 넣기) · 회사 페이지의 내 포트폴리오 줄 · 기록 시트: SdivWaitNote (data-ui-v2 sdiv-wait). 빠진 줄 (absent ·
-    spl) 에는 없어요."""
+    """홈 가진 종목 · 포트폴리오 (만든 것 · 가진 종목 넣기 · 다 판 줄) · 회사 페이지의 내 포트폴리오 줄 · 기록 시트 · 왜 움직였나 (비중을 보이는 곳 하나 옆:
+    #314 리뷰 S1): SdivWaitNote (data-ui-v2 sdiv-wait). 빠진 줄 (absent · spl) 에는 없어요."""
     for f, needle in (("src/v2/home2.jsx", "!r.absent && !r.spl && r.t && block.byT && ("), ("src/v2/portfolio.jsx", "const wait = !gone && !(x && x.spl)"),
                       ("src/v2/pfview.jsx", "!r.absent && !r.spl && r.t && r.s && <SdivWaitNote"), ("src/v2/company.jsx", "!x.spl && deck && s && <SdivWaitNote"),
-                      ("src/v2/records.jsx", "<SdivWaitNote recs={deck} t={t}")):
+                      ("src/v2/records.jsx", "<SdivWaitNote recs={deck} t={t}"),
+                      ("src/v2/why.jsx", "<SdivWaitNote recs={deck} t={x.t} s={s}"), ("src/v2/why.jsx", "wait={bandInVerdict ? waitNote : null}"),
+                      ("src/v2/why.jsx", "{!bandInVerdict && bandInRules && waitNote}"), ("src/v2/portfolio.jsx", "const zwait = !(zx && zx.spl)")):
         assert needle in read(f), f
     assert 'data-ui-v2="sdiv-wait"' in read("src/v2/fixnote.jsx")
