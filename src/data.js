@@ -578,6 +578,39 @@ export const OLD_DIV_BARS_ADJ = "주식 수가 달라지기 전인 {years}년 �
 // 칸 밑에 2.0 과 같은 줄 (2.0 C.co.div.periodHidden · 테스트가 같은지 봐요). dy 가 비었을 때만
 export const OLD_DIV_PER_HIDDEN = "한 해에 여러 번 주는 배당을 한 번만 세고 있어, 고치는 동안 배당수익률을 비워 두었어요.";
 export const oldDivPerHidden = (c) => (!!c && c.dvPer === 1 && finNum(c.dy) == null ? OLD_DIV_PER_HIDDEN : null);
+// 2026-12-24 (Jack A3 · A4 · 줄 1b · 1c): 그중 1년 치를 셈한 회사 (corp.json dvPer 2 · dyt = 배당기준일이 종가일까지 12달 안에 든 1주당 현금배당의 합
+// dpsY ÷ 오늘 종가 · dvYn 그 수) 는 배당수익률 칸에 dyt 와 줄 1b, 상장한 지 12달이 안 돼 비운 회사 (dvPer 3) 는 빈 칸과 줄 1c — 2.0 의
+// C.co.div.periodYear · periodShort 와 같은 글자 (테스트가 봐요). 막대와 증가 · 감소 · 유지는 #287 그대로 그리지 않아요 (한 기간씩이라).
+// 2026-12-31 (Jack 12-30 답 6a · 6c · 6d): 줄 1b 는 새 글자 · 12달 안 배당이 모자란 까닭이 아직 공시되지 않은 배당결정뿐인 회사 (corp.json dvWait 1 ·
+// dvPer 1) 는 줄 1a 대신 줄 6c · 1년 치 배당수익률 옆에는 가장 최근 배당이 그 전 배당의 절반이 안 될 때 (corp.json dvCut [가장 최근, 그 전]) 줄 6d —
+// 2.0 의 C.co.div.periodWait · periodCut 과 같은 글자 (테스트가 봐요).
+export const OLD_DIV_PER_YEAR = "최근 1년 배당 {n}번을 합쳐서 계산했어요.";
+export const OLD_DIV_PER_SHORT = "배당을 주기 시작한 지 1년이 안 돼 1년 치를 합칠 수 없어 비워 두었어요.";
+export const OLD_DIV_PER_WAIT = "1년 치 배당 공시가 아직 다 나오지 않아 배당수익률을 비워 두었어요.";
+export const OLD_DIV_PER_CUT = "가장 최근 배당은 1주당 {latest}원으로, 그 전 배당 {prev}원의 절반이 안 돼요.";
+// 줄 6d 의 두 금액 (corp.json dvCut): 둘 다 0 보다 큰 유한한 숫자이고 가장 최근이 그 전의 절반이 안 될 때만 → [가장 최근, 그 전] 또는 null
+export const oldDivCut = (c) => {
+  const v = c && Array.isArray(c.dvCut) && c.dvCut.length === 2 ? c.dvCut.map(finNum) : null;
+  return v && v[0] != null && v[1] != null && v[0] > 0 && v[1] > 0 && v[0] * 2 < v[1] ? v : null;
+};
+const wonText = (x) => Math.round(x).toLocaleString();   // 예전 앱의 원 숫자 (corp.jsx fmtWon) 처럼 쉼표
+// c: corp.json 회사 하나 → { y: 보일 배당수익률 (없으면 null), line, ui, cut (줄 6d 또는 없음) } 또는 null (짧은 회계기간 회사가 아님 · 줄을 쓸 수 없음)
+export function oldDivPer(c) {
+  if (!c || typeof c.dvPer !== "number") return null;
+  if (c.dvPer === 2) {
+    const y = finNum(c.dyt), sum = finNum(c.dpsY), p = finNum(c.price), n = c.dvYn;
+    const ok = y != null && y >= 0 && y <= DIV_Y_MAX && sum != null && sum > 0 && Number.isInteger(n) && n >= 2
+      && (p == null || Math.abs((sum / p) * 100 - y) <= 0.011);
+    if (!ok) return null;
+    const k = oldDivCut(c);
+    return { y, line: OLD_DIV_PER_YEAR.replace("{n}", String(n)), ui: "perYear",
+      ...(k ? { cut: OLD_DIV_PER_CUT.replace("{latest}", wonText(k[0])).replace("{prev}", wonText(k[1])) } : {}) };
+  }
+  if (c.dvPer === 3 && finNum(c.dy) == null) return { y: null, line: OLD_DIV_PER_SHORT, ui: "perShort" };
+  if (c.dvPer === 1 && c.dvWait === 1 && finNum(c.dy) == null && finNum(c.dyt) == null) return { y: null, line: OLD_DIV_PER_WAIT, ui: "perWait" };
+  const line = oldDivPerHidden(c);
+  return line ? { y: null, line, ui: "perHidden" } : null;
+}
 const DIV_Y_MAX = 30;                                     // 2.0 engine.DY_MAX: 30% 넘는 배당수익률은 믿지 않아요
 const finNum = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 // c: corp.json 회사 하나 → null (예전 그대로) 또는 { d3, line }

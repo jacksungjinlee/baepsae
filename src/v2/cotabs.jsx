@@ -40,7 +40,7 @@ import React, { useMemo, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH, HOLDING_SHADES, CHART } from "../ui/tokens.js";
 import { Icon, IconChip } from "../ui/icons.jsx";
 import { StatusChip, Segmented, Amount, Button } from "../ui/components.jsx";
-import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
+import { C, fill, nf, p1, mdText, priceText, todayKst, wonText, divCutText } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOwnCloseLine, tx, tap, useMode } from "./ui.jsx";
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
@@ -944,7 +944,8 @@ export function payoutWon(pct) {
 }
 const warnedPayout = new Set();
 const HID_UI = { shareHidden: "co-div-share-hidden", rightsHidden: "co-div-rights-hidden", dataHidden: "co-div-data-hidden",
-  missingHidden: "co-div-missing-hidden", periodHidden: "co-div-period-hidden", shareChanged: "co-div-nc-hidden" };
+  missingHidden: "co-div-missing-hidden", periodHidden: "co-div-period-hidden", periodShort: "co-div-period-short", periodWait: "co-div-period-wait",
+  shareChanged: "co-div-nc-hidden" };
 export function DivTab({ load, s }) {
   const Dv = C.co.div;
   const co = load.coByT.get(s.t) || null;
@@ -971,13 +972,18 @@ export function DivTab({ load, s }) {
   // (v19.1b data: perMillionKr can also read corp.json's dps3a, but a verified dyt only exists with data.json's own dps3a,
   // so this call needs no corp row; tests/test_v2_company.py pins this line.)
   const pm = r.rule === "none" ? null : us ? perMillionView(r.yieldPct) : perMillionKr(s);
-  const basis = us ? Dv.basisUs : Dv.basisKr && fy ? fill(Dv.basisKr, { fy }) : null;
+  // 2026-12-24 (#293 review N2): a short-period payer's full-year yield (divKr year): the card says how its dividend was made with line 1b
+  // (co.div.periodYear), not a report year (the figure is the past 12 months' dividends, not one 사업보고서's)
+  const basis = us ? Dv.basisUs : r.year ? (Dv.periodYear ? fill(Dv.periodYear, { n: r.year.n }) : null) : Dv.basisKr && fy ? fill(Dv.basisKr, { fy }) : null;  // #293 round-2 N4: never the 사업보고서 line under a 12-month figure
   const po = us ? null : payout(s, co);
   if (po && po.out != null && !warnedPayout.has(s.t)) {
     warnedPayout.add(s.t);
     console.warn(`[v2] payout ratio not shown for ${s.t}: ${po.out.toFixed(1)}% is outside 0-100% (${exactData() ? "cash dividends" : "dividend x shares"} / net income, ${po.fy})`);
   }
   const showDps = !us && r.dpsOk && r.dps != null && r.dps > 0;
+  // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield (divKr year): the dividends of the past 12 months it
+  // adds, per share, as 1주당 1년 배당 with line 1b under it (no report year: the figure is not one 사업보고서's), never bars or a trend
+  const yr = !us && r.year && r.year.sum > 0 && Dv.dps && Dv.periodYear ? r.year : null;
   const years = showDps && r.d3 && fy ? [2, 1, 0].filter((i) => r.d3[i] != null).map((i) => ({ year: fy - i, v: r.d3[i] })) : [];
   const bars = years.length >= 2 ? years : null;
   const adjYears = bars && r.adjYears ? r.adjYears.filter((y) => bars.some((b) => b.year === y)) : [];   // earlier bars recalculated
@@ -999,7 +1005,7 @@ export function DivTab({ load, s }) {
   const payShort = !us && !ring && perShortFor(s) && payoutShortOf(s, co);
   return (
     <div data-ui-v2="co-div" data-cls={s.cls} data-rule={r.rule}>
-      {(head || (showDps && Dv.dps) || us || small) && <Card data-ui-v2="co-div-head">
+      {(head || (showDps && Dv.dps) || us || small || yr) && <Card data-ui-v2="co-div-head">
         {head && <H>{head}</H>}
         {/* 자료가 없어요 for a company with no statements at all (fix.js noStmtFor, Jack 2026-11-14): why, under it */}
         <NoStmtNote s={s} co={co} show={!us && r.rule === "na"} />
@@ -1016,6 +1022,13 @@ export function DivTab({ load, s }) {
           </div>
         )}
         {small && Dv.dps && <Src>{yearText(fy)}</Src>}
+        {yr && (
+          <div data-ui-v2="co-dps-year" data-dps={yr.sum} data-n={yr.n} style={{ display: "flex", alignItems: "baseline", gap: SPACE(2), flexWrap: "wrap", marginTop: SPACE(3) }}>
+            <span style={tx(SIZE.h1, WEIGHT.heavy, COLOR.ink)}><Amount text={fill(C.app.won, { n: nf(yr.sum) })} /></span>
+            <span style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{Dv.dps}</span>
+          </div>
+        )}
+        {yr && <Note data-ui-v2="co-div-period-year">{fill(Dv.periodYear, { n: yr.n })}</Note>}
         {showDps && Dv.dps && (
           <div data-ui-v2="co-dps" style={{ display: "flex", alignItems: "baseline", gap: SPACE(2), flexWrap: "wrap", marginTop: SPACE(3) }}>
             <span style={tx(SIZE.h1, WEIGHT.heavy, COLOR.ink)}><Amount text={fill(C.app.won, { n: nf(r.dps) })} /></span>
@@ -1085,13 +1098,15 @@ export function DivTab({ load, s }) {
       {(r.yieldPct != null || small || fc || fg || (!ring && po && po.pct != null && all(Dv.payout, Dv.payoutSub))) && <Card data-ui-v2="co-div-stats">
         <Stats>
           {r.yieldPct != null && <Stat data-ui-v2="co-yield" data-y={r.yieldPct} label={C.pick.receipt.yield} value={yieldText(r.yieldPct)}
-            sub={us ? Dv.yieldSubUs : fy ? fill(Dv.basisKr, { fy }) : null} />}
+            sub={us ? Dv.yieldSubUs : fy && !r.year ? fill(Dv.basisKr, { fy }) : null} />}
           {small && <Stat data-ui-v2="co-yield-small" data-y={small.y} label={`${C.pick.receipt.yield} · ${Dv.smallBasis}`} value={yieldText(small.y)}
             sub={fy ? fill(Dv.basisKr, { fy }) : null} />}
           {fc && <Stat data-ui-v2="co-yield" data-blank="fcur" label={C.pick.receipt.yield} value="–" />}
           {fg && <Stat data-ui-v2="co-yield" data-blank="fgn" label={C.pick.receipt.yield} value="–" />}
           {!ring && po && po.pct != null && all(Dv.payout, Dv.payoutSub) && <Stat data-ui-v2="co-payout" data-pct={po.pct} label={Dv.payout} value={pctText(po.pct)} sub={Dv.payoutSub} />}
         </Stats>
+        {/* 2026-12-31 (Jack, 12-30, line 6d): a full-year yield whose latest dividend is under half of the one before it: line 6d under it */}
+        {r.yieldPct != null && !us && r.year && divCutText(r.year) && <Note data-ui-v2="co-div-period-cut">{divCutText(r.year)}</Note>}
         {/* US statements not in dollars (data.json fcur): the reason right under 배당수익률 – */}
         {fc && <FcurNote s={s} />}
         {fg && <FgnCutNote s={s} fields={["dy"]} />}

@@ -2317,7 +2317,8 @@ as unknown (line 4); taking such a mislabelled row would be a separate parser ch
 
 Most REITs file a 사업보고서 two or four times a year (6- or 3-month fiscal periods). DART's dividend table holds one period's
 dividend per share, so that ÷ today's close is not a yearly yield (신한알파리츠 showed 3.07%; a full year is about 6.5%). Until the
-full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily run hides it, by rule, not by a hand list (A5):
+full-year figure is worked out (Jack A3 · A4, lines 1b · 1c: the next section, since 2026-12-24), the daily run hides it, by
+rule, not by a hand list (A5):
 
 - **The rule** (`fetch_data.kr_per_step` · `kr_per_caught`; the gate re-counts it with its own copy, `validate_data.per_caught`): every
   company's 사업보고서 list (OpenDART `list.json`, `pblntf_detail_ty=A001`, `last_reprt_at=Y`, no corp code, 90-day windows). Each
@@ -2344,6 +2345,88 @@ full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily ru
   yet covering 15 months, a re-count that differs, a caught payer whose `dyt` or `dy` still shows, `dvPer` or `dvLine` 5 that differs
   from the record, or a caught payer left as it was.
 - **To switch it off:** `KR_PER_ON = False` in `fetch_data.py` (a PR; the wrong one-period yields come back and the gate warns).
+
+### The full-year yield (#293 — Jack 2026-12-23 A1 · A3 · A4 · A5 · A6 · lines 1b · 1c; Jack 2026-12-30 answers 6a · 6b · 6c · 6d)
+
+Right after the hide and the split checks (`fetch_data.kr_per_year_step`, after `mark_split_nofile`), every stock the rule hid
+(`divCheck.per.hid`) is worked out again, by rule (no hand list):
+
+- **The rule (A3):** add the per-share cash dividends whose 배당기준일 falls in the 12 months up to `pxDate` (window start = `pxDate`
+  minus 12 months, exclusive; `pxDate` inclusive), divide by today's close. Dividends and record dates come from the company's own
+  dividend decisions (거래소 공시 「부동산투자회사금전배당결정」: OpenDART `list.json` `pblntf_ty=I`, `last_reprt_at=Y`, 640 days back; each
+  decision's `document.xml`, the last form in a 정정 document; fields 「2. 1주당 배당금(원) 보통주식」 and 「4. 배당기준일」). Not
+  DART's 사업보고서 table (alotMatter): that holds one period.
+- **Shows (line 1b):** `dyt` (and `dz` from it), `dpsY` the sum, `dvYn` the number added, `dvPer` 2, no `dvLine` (data.json; corp.json
+  mirrors `dvPer` · `dpsY` · `dvYn` · `dyt` · `dvWait` · `dvCut`). 2.0 shows the yield where line 1a was (요약 tile, 배당 tab with 「1주당 1년
+  배당」, 후보 receipts, 관심 종목, 두 종목 비교) with 「최근 1년 배당 {n}번을 합쳐서 계산했어요.」 (Jack 2026-12-30, 6a: it replaced the
+  12-23 wording everywhere); the old app's 배당수익률 tile shows the same yield and line.
+- **A cut (line 6d, Jack 2026-12-30):** on a stock with line 1b, when the latest dividend in the record is under half of the one before
+  (`fetch_data.per_yr_cut`, the gate's `per_yr_cut` the same), `dvCut` [latest, previous] (원, from the record) and the screens add
+  「가장 최근 배당은 1주당 {latest}원으로, 그 전 배당 {prev}원의 절반이 안 돼요.」 next to the yield (요약 tile under line 1b, 배당 tab under the
+  yield, receipts, 관심 종목, 두 종목 비교 after line 1b, the old app's tile after line 1b). Exactly half is not a cut. Never without a yield.
+  12-23 and 12-30: 미래에셋글로벌리츠 (56 · 130) and 신한글로벌액티브리츠 (34 · 130). Per-period bars, 증가·감소·유지, 오늘 기준 1주 배당 and the daily 배당 삭감 check stay as #287 left them.
+  매수 계획's 연 배당금 uses `dpsY` × shares, and the 배당 tab's 100만원어치 card uses `dpsY` ÷ close with line 1b as its basis line
+  (#293 review N2): `dpsY` is on today's share basis because the rule takes it only with no share-count event in the window and each
+  decision's 배당금총액 ÷ 1주당 배당금 within 0.9–1.1 × today's listed shares.
+- **Under 12 months (A4, line 1c):** listed inside the window (the price series' first bar after the window start) and no dividend
+  before the window: `dvPer` 3, `dvLine` 5 stays, yield blank, 「배당을 주기 시작한 지 1년이 안 돼 1년 치를 합칠 수 없어 비워 두었어요.」
+- **Anything in doubt stays on line 1a** (`dvPer` 1, `dvLine` 5, logged with `!!` and its reason, `divCheck.per.yr.no`): list or a
+  decision near the window not read (`list` · `doc`), a decision whose record date or per-share dividend can't be read (`read`), a
+  share-count event inside the window (`share`: published `splits`, every list in `splitsKr`, `spNo`; no `splitsKr` at all = every
+  stock), uneven periods or a length that doesn't divide 12 (`len`), a 사업보고서 past its deadline (period end + 90 days) missing
+  (`gap`), dividends that don't map one per period (`map`), a count other than 12 ÷ period length (`count`), the first period's length
+  unknown (`first`), 배당금총액 ÷ 1주당 배당금 outside 0.9–1.1 × today's
+  listed shares (`tot`, named in the warning row: 0.9 so a 2:1 split the share-event lists missed can't pass; 12-23's eleven sit at
+  0.959–1.075; the upper edge stays 1.1 for 신한알파리츠's 1.074, whose total includes its 종류주식. What is left: a missed 무상증자 of
+  about 10% or less (0.909) still passes this check, so it relies on the share-event lists (`splitsKr`), the first guard, alone. Both
+  would have to miss it, and the yield would then be about 10% too high), a decision with
+  no 배당금총액 or no listed share count today so that check can't be made (`totna`, named in the warning row), a per-share figure,
+  total or record date that is not a finite number (`read`), no price (`price`), over 30% (`max`), no corp code (`corp`).
+- **Waiting for a decision (line 6c, Jack 2026-12-30; `fetch_data.per_yr_wait`, decided per stock each run):** when the window is
+  short of 12 ÷ period length only because the decision for the period(s) after the last dividend in the window isn't filed yet, the
+  stock stays blank but says 「1년 치 배당 공시가 아직 다 나오지 않아 배당수익률을 비워 두었어요.」 instead of line 1a (`divCheck.per.yr.no`
+  reason `wait`; the stock `dvWait` 1 with `dvPer` 1 and `dvLine` 5 as before). All of these must hold, otherwise it is `count` and
+  line 1a: at least one dividend in the window; the missing periods follow it with no gap and make up the count exactly; no decision
+  read has a record date after `pxDate` (a decision filed with its record date still ahead is not "not filed"); at the company's own
+  record-date offset (its last dividend in the window: record date minus period end) each missing record date is already past (a company
+  that moved its record date past the window, like 코람코라이프인프라리츠 in 2026, is not waiting); and each missing period ended at most
+  `KR_PER_YR_WAIT` = 90 days ago (the 사업보고서 deadline: after it, no decision is not "not filed yet", like 제이알글로벌리츠's 2026.06
+  period on 12-30). The same checks as a full year (`first`, `totna`, `tot`, `price`) still come first. The line goes the day a check
+  stops holding. 12-30 (filings cached to 12-24): 6c on NH프라임리츠, 미래에셋맵스리츠, ESR켄달스퀘어리츠 (2026.11 period, 30 days); 1a on
+  제이알글로벌리츠 and 코람코라이프인프라리츠.
+- **It comes and goes with the calendar (#293 review S2):** a stock whose next decision is not filed yet has one dividend in the window
+  where two are due and is blank until it is filed: 이리츠코크렙 (088260), 이지스레지던스리츠 (350520), SK리츠 (395400), NH올원리츠
+  (400760) and 신한서부티엔디리츠 (404990) pay on 6-30 and 12-31 record dates: from about 2027-01-04 (the 2025-12-31 dividend leaves the
+  window) until their 12-31 decision is filed (February–March) they show line 6c, and the same each July–September before the 6-30
+  decision. Replaying the rule day by day on the real 2026 filings, the yield is blank about 48–146 days a year per REIT from filing
+  timing alone (most of it line 6c). The 배당 rank (`dz`), the finder and 관심 종목 conditions follow the yield: while it is blank the
+  stock has no 배당 rank and a 배당수익률 condition reads 정보 없음 (never met). Expected, not a fault: the log names each with `wait` or
+  `count`.
+- **DART calls:** per hidden stock one list call a day (cached as `{corp}|perYr1|list`, reused on a same-day rerun) and one
+  `document.xml` per decision never seen before (cached for good as `{corp}|perYr1|{rcept_no}`; entries older than the list's window are
+  dropped). Caps per run: 80 list calls, 120 documents. The first DART-on run after this ships reads every decision once (2026-12-24
+  test: 18 list + 56 document calls for 16 stocks); a normal day is about 16–20 list calls. A run that may not call DART (`dart=cache`
+  rerun, DART down) uses the cache whatever its age; a stock with nothing cached stays on line 1a and the log says why.
+- **Gate:** row "국내 오늘 배당수익률 dyt = dps3a[0] ÷ 종가 · dz" takes `dyt` = the record's sum ÷ close only on stocks listed under
+  `divCheck.per.yr.ok` that are in `hid`, with `dvPer` 2, no `dvLine` and `dvYn`/`dpsY` equal to the record (안전 규칙 변경 that needs
+  Jack's yes, category 2: the row now accepts a value it used to reject, and it can stop the publish over the new record). "짧은 회계기간 배당수익률 숨김" expects line 1a only on `hid` minus those. The new row
+  "짧은 회계기간 1년 치 배당수익률 (divCheck.per.yr · 줄 1b · 1c)" only warns (A6): no record, a bad shape, a run that used only the cache,
+  stocks left unread, a record that disagrees with the stocks, a `dvWait` or `dvCut` that disagrees with the record (6c · 6d), a stock the
+  check before writing blanked (6b).
+- **The check before writing (6b, Jack 2026-12-30: "If a REIT's record doesn't match its own figures, blank that REIT's yield before
+  the check runs, log it, and let the publish go on. The check still fails if a yield that doesn't match its record would be shown."):**
+  `fetch_data.kr_per_year_recheck` runs in `main` after every later step that can touch these stocks (just before the percentiles and
+  the files are written). It uses the gate's own functions (`validate_data.per_yr_rec`, `per_yr_ok`, the same 0.011 tolerance): a stock
+  marked 1b whose record is missing or malformed, whose `dpsY` · `dvYn` · `dvPer` · `dvLine` differ from the record, whose `dyt` is blank
+  or differs from the record's sum ÷ close, or whose record's own yield differs, is put back on line 1a (`dvPer` 1, `dvLine` 5, no
+  `dyt` · `dz` · `dpsY` · `dvYn` · `dvCut`; the record moves it to `no` with reason `match`) and named with its reason in one `!!` log line;
+  the publish goes on and the gate's year row warns. `dvCut` is put back to what the record says; `dvWait` stays only on a stock whose
+  record says `wait` and that is on line 1a. The gate's dyt row is unchanged: a full-year `dyt` that doesn't match its record still
+  fails the publish. If the check itself crashes, `kr_per_year_fail` puts every hidden stock back on line 1a.
+- **A crash in the step:** the step works everything out (record, cache pruning, log lines) before it writes to a stock, and undoes
+  its own writes if anything after them fails; main's `kr_per_year_fail` then records every hidden stock as `err` and puts any stock
+  still marked 1b, 1c, 6c or 6d back on line 1a (#293 review S3), so the dyt row passes and the new row warns 「단계가 오류로 멈췄어요」.
+- **To switch it off:** `KR_PER_YR_ON = False` (a PR): every hidden stock goes back to line 1a and the gate's new row warns.
 
 ## Short fiscal periods: hidden one-period figures (짧은 회계기간, since #307 line 4a; widened by line 4c — Jack 2026-12-30 answer 4, option b)
 
