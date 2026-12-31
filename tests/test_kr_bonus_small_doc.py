@@ -18,6 +18,10 @@ tests/fixtures/kr_bonus_small_doc/ — 표지 (회사 주소 · 임원 이름 ·
  7. 실행당 6건 (KR_BONUS_SMALL_DOC_MAX) · 무상증자 한도 · 시간 상한 · DART 가 멈추면 멈춰요 (남은 것은 'nodoc' 그대로 다음 실행에)
  8. 한 번 읽은 원문은 다시 읽지 않아요 (ex 가 그 판정을 이어요)
  9. ex 칸의 모양 (파이프라인 = 2.0): x 가 있는 다섯 칸은 'doc' 만 · 'docno' · 'docdate' 는 x 가 null 인 칸만
+10. 상장 뒤: DART 의 표에 아직 그 결정이 없으면 ex 'doc' 의 후보는 그 공시의 원문을 한 번 더 읽어 그 수로 같은 세 확인 (날짜 · 수 · 기준가 · 상장일 주식
+    수 · τ · 관문의 영수증 확인 그대로) — 맞으면 새 줄 (2.0 의 줄이 사라지고 주식 수가 세어져요) · 기준가가 다르면 'px' (예전과 같은 거절 · 그 줄만) ·
+    접수번호 · 권리락 날 · 상장일 · 1주당 수가 다르거나 공시 목록에 그 결정이 없거나 철회됐거나 표에 있으면 쓰지 않아요 (예전 그대로) · 원문을 받지 못하면
+    판정이 아니에요 (ex 를 이어 다음 실행에) · 후보마다 호출 KR_BONUS_ONE_MAX + 1 · 원문은 실행당 모두 6건
 """
 import datetime as dt
 import io
@@ -32,6 +36,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch_data as F  # noqa: E402
+import validate_data as V  # noqa: E402  (관문의 영수증 확인 · 상장 뒤 시험)
 import test_kr_splits as K  # noqa: E402  (Log · kr_rows)
 import test_kr_bonus_small as SM  # noqa: E402  (가짜 DART · 결정 줄)
 import test_v2_bonus_wait as BW  # noqa: E402  (2.0 의 sdivwait.js 를 Node 로)
@@ -405,3 +410,290 @@ def test_the_doc_marker_is_read_the_same_by_the_pipeline_and_by_2_0():
         assert got[k]["w"] == [] and "without the filing's ratio (123450)" in got[k]["warn"] and "cannot be read" not in got[k]["warn"], k
     for k in ("nullDoc", "xNodoc", "xDocno"):
         assert got[k]["w"] == [] and "cannot be read" in got[k]["warn"], k
+
+
+# ── 10. 상장 뒤: DART 의 표에 아직 결정이 없으면 원문의 수로 같은 세 확인 ─────────────────────────────────────────────────
+# 2.0 의 줄 「새 주식은 상장되면 주식 수에 넣을게요」 는 상장 뒤 그 줄 (splits · bonus 영수증) 이 실려야 참이에요. 상장 뒤 확인 (kr_bonus_dart) 은 예전에
+# DART 의 표만 읽어서, 표에 그 결정이 아직 없으면 ('unread') 줄을 거절했어요. 이제 상장 전에 원문에서 x 를 읽은 후보 (ex 'doc') 는 그 공시의 원문을 한 번
+# 더 읽어 그 수로 세 확인 (그대로) 을 해요 — 다음 일별 시세는 이 파일의 고정 값 (HLB이노베이션의 진짜 시세가 아니에요 · 공시의 수에 맞춘 값).
+
+HLB_CORP = CMAP[HLB]
+A_HLB, DL_HLB = "2026-12-17", "2027-01-08"
+LIST_DAY, LIST_PX = dt.date(2027, 1, 8), "2027-01-08"
+
+
+def daum_of(a, b, n, before, base, listed, until):
+    """다음 일별 시세 (고정 값 · 2026-10-01 ~ until 평일 · 12-25 · 12-31 · 01-01 휴장): 권리락 날 a 앞날 종가 before · 그날 기준가 base (뒤로는 base) ·
+    상장주식수는 증자 전 b → 상장일 listed 부터 + 새 주식 n (원문의 수 그대로)."""
+    off = {"2026-12-25", "2026-12-31", "2027-01-01"}
+    d, rows = dt.date(2026, 10, 1), []
+    while d.isoformat() <= until:
+        s = d.isoformat()
+        if d.weekday() < 5 and s not in off:
+            px = before if s < a else base
+            rows.append({"date": f"{s} 00:00:00", "tradePrice": px, "prevClosingPrice": base if s == a else px, "changePrice": 0.0,
+                         "listedSharesCount": b + (n if s >= listed else 0)})
+        d += dt.timedelta(days=1)
+    return {"data": rows[::-1]}
+
+
+def hlb_daum(before=10500.0, base=10000.0):
+    """HLB이노베이션 (권리락 12-17 · 상장 01-08 · 증자 전 34,645,068 · 새 주식 1,731,906 · m 1.04999)."""
+    return daum_of(A_HLB, 34645068, 1731906, before, base, DL_HLB, LIST_PX)
+
+
+NXT_CORP = CMAP[NXT]
+A_NXT, DL_NXT = "2026-12-30", "2027-01-27"
+
+
+def nxt_daum(before=11000.0, base=10023.0):
+    """넥스틴 (권리락 12-30 · 상장 01-27 · 증자 전 10,477,005 · 새 주식 1,021,597 · m 1.09751)."""
+    return daum_of(A_NXT, 10477005, 1021597, before, base, DL_NXT, DL_NXT)
+
+
+def dart_after(filings, table=None, docs=None, said=None):
+    """상장 뒤 실행의 가짜 DART: 회사별 공시 목록 (B001 · 최종 정정본) filings {기업코드: [줄]} — 그 창 (접수일) 안의 것만 (없으면 013) · 표 (fricDecsn)
+    는 table {기업코드: 답} (없으면 013 = 표에 없음) · 원문 docs (없으면 두 진짜 원문)."""
+    cl = Doc(docs={HLB_RC: raw(HLB_RC), NXT_RC: raw(NXT_RC)} if docs is None else docs, said=said,
+             corp={k: {"fricDecsn.json": v} for k, v in (table or {}).items()})
+    cl.meta["corpMap"] = {**SM.CMAP, **CMAP}
+    base = cl.get
+
+    def get(ep, params):
+        if ep == "list.json" and params.get("corp_code") in filings:
+            cl.calls.append((ep, dict(params)))
+            got = [r for r in filings[params["corp_code"]] if params["bgn_de"] <= r["rcept_no"][:8] <= params["end_de"]]
+            return cl._ret({"status": "000", "total_page": 1, "list": got} if got else None)
+        if ep == "fricDecsn.json" and params.get("corp_code") not in cl.corp:
+            cl.calls.append((ep, dict(params)))
+            return cl._ret(None)
+        return base(ep, params)
+    cl.get = get
+    return cl
+
+
+def hlb_dart(table=None, listing=True, extra=(), docs=None, said=None):
+    """HLB 의 공시 목록에 그 무상증자결정 (listing) 과 extra · 표는 table (없으면 013)."""
+    rows = ([SM.filing(HLB_RC, HLB_CORP, "주요사항보고서(무상증자결정)")] if listing else []) + list(extra)
+    return dart_after({HLB_CORP: rows}, table={HLB_CORP: table} if table is not None else None, docs=docs, said=said)
+
+
+def step(prev, today, px, client, daum_js=None):
+    sp = {"splits": [], "splitsFrom": F.SPLITS_FROM}
+    return F.kr_splits_step(dict(sp), prev, K.kr_rows(HLB, cap=30.0), client, today, [], px_date=px, daum=lambda c, n: (daum_js or hlb_daum()) if c == HLB else 1 / 0,
+                            bonus=True, bseed=[], oseed=[], sdseed=[])
+
+
+def before_listing():
+    """12-31 (#316 의 시험 실행 그대로): 표 다시 읽기가 'nodoc' 로 남긴 HLB 결정 → 원문 → ex [HLB, 접수번호, 0.05, 12-17, 'doc']."""
+    cl = hlb_dart(listing=False)
+    out = step({"pxDate": PX, "splitsKr": {"bonus": {"small": nodoc(HLB_DEC)}}}, TODAY, PX, cl)
+    assert out["splitsKr"]["bonus"]["small"]["ex"] == [[HLB, HLB_RC, 0.05, A_HLB, "doc"]] and cl.zips() == [HLB_RC]
+    return {"pxDate": PX, "splits": out["splits"], "splitsKr": out["splitsKr"]}
+
+
+def app(cases):
+    """2.0: {이름: data.json} → {이름: [12-01 에 산 100주의 기다리는 줄 [kind, date, x, n], 세어진 주식 수]}."""
+    return BW.run("const cases = " + json.dumps(cases, ensure_ascii=False) + """;
+      out = {};
+      for (const [k, data] of Object.entries(cases)) {
+        W.setSdivWait(data, { quiet: true }); Sp.setNofile(data, { quiet: true });
+        const pub = appView({ v: 2, decks: [at('024850', 100)] }, data, TODAY).decks[0];
+        out[k] = [waits(pub, '024850', row('024850')), (H.heldUnits(pub).get('024850') || 0) / UNIT];
+      }
+    """)
+
+
+def test_after_listing_with_the_table_still_empty_the_document_confirms_the_row_and_the_holding_is_counted(log):
+    """두 실행 (매일 단계 그대로 · kr_splits_step): 12-31 원문에서 x → 2027-01-08 (상장일) 다음 일별 시세로 후보 → DART 의 표에 그 결정이 아직 없어요 (013) →
+    같은 공시의 원문을 한 번 더 읽어 그 수로 세 확인 (날짜 · 수 · 기준가 · 상장일 주식 수 · τ · 관문의 영수증 확인 · 스위치 그대로) → 새 줄 ×1.05 · 영수증
+    (접수번호 · fric · 원문의 x · 기준일) 이 관문의 세 확인과 '주식 분할 목록' 의 정확한 배율 · '한국 주식 분할' 줄 (PASS) 을 지나요 · 크게 남겨요 (접수번호와
+    함께) · ex 는 버려요. 2.0: 12-01 에 산 100주 — 상장 전에는 줄 (5주) · 100주, 상장 뒤에는 줄 없음 · 105주."""
+    prev = before_listing()
+    cl = hlb_dart()
+    out = step(prev, LIST_DAY, LIST_PX, cl)
+    sk = out["splitsKr"]
+    b = sk["bonus"]
+    assert b["new"] == [[HLB, A_HLB, 1.05]] and [HLB, A_HLB, 1.05] in out["splits"] and b["held"] == [] and b["out"] == []
+    rec = [x for x in sk["rows"] if x[0] == HLB]
+    assert len(rec) == 1 and rec[0][:6] == [HLB, A_HLB, 1.05, "bonus", HLB_RC, "fric"]
+    assert rec[0][6]["x"] == 0.05 and rec[0][6]["dr"] == "2026-12-18" and rec[0][6]["dl"] == DL_HLB and rec[0][6]["m"] == round(1 + 1731906 / 34645068, 6)
+    assert V.kr_bonus_receipt_ok(rec[0]) and V.kr_split_receipt_ok(rec[0]) and F.kr_bonus_rc_pass(rec[0])
+    data = {"pxDate": LIST_PX, "splits": out["splits"], "splitsKr": sk}
+    assert V.kr_bonus_exact(data) == {(HLB, A_HLB): 1.05}
+    rep = V.Report()
+    V.check_kr_splits(rep, data, LIST_DAY)
+    row = [r for r in rep.rows if r[0] == V.KR_SPLITS_ROW][0]
+    assert row[3] == "PASS", row
+    # 이 후보의 호출 (권리락 200일 앞 ~ 오늘): 공시 목록 · 표 · 원문 1회씩 (그 밖의 호출은 공시 찾기 · 분할 시드의 024850 2026-05-04 병합 확인)
+    mine = [ep for ep, p in cl.calls if p.get("rcept_no") or (p.get("corp_code") == HLB_CORP and p.get("bgn_de") == "20260531")]
+    assert mine == ["list.json", "fricDecsn.json", "document.xml"]
+    assert cl.zips() == [HLB_RC] and b["calls"] + sk["calls"] == sum(cl.status.values()) and b["calls"] <= b["cap"]     # 원문도 무상증자 한도에서 세요
+    assert "ex" not in b["small"] and b["small"]["dec"] == [] and "_smallWait" not in b
+    assert log.has("!!", "상장 뒤 · 공시 원문", "DART 의 표에 결정이 없어 공시 원문의 수로 세 확인 1 → 맞음 1 (새 줄 1", HLB_RC, "새 줄 · ×1.05",
+                   "새 주식 1,731,906 ÷ 증자 전 34,645,068", "원문 읽음 1")
+    v = [e["d"] for k, e in cl.entries.items() if "|krbonus|v1|" in k]
+    assert len(v) == 1 and v[0]["v"] == "ok" and v[0]["src"] == "doc" and v[0]["rc"] == HLB_RC
+    assert json.loads(json.dumps(out["splitsKr"], allow_nan=False)) == out["splitsKr"]
+    got = app({"before": prev, "after": data})
+    assert got == {"before": [[["bonus", A_HLB, 0.05, 5]], 100], "after": [[], 105]}
+
+
+def test_after_listing_a_price_that_does_not_match_the_document_is_refused_as_today(log):
+    """같은 두 실행인데 권리락 날 기준가가 원문의 배율과 1% 넘게 달라요 (앞날 종가 10,650 ÷ 기준가 10,000 = 1.065 · m 1.04999) → 'px' 로 싣지 않아요
+    (표의 결정이 맞지 않을 때와 같은 부호 · out · 줄 없음) · ex 는 버려요 (2.0 의 줄도 없어요 · 주식 수 100 그대로). 크게 (접수번호 · 'px')."""
+    prev = before_listing()
+    cl = hlb_dart()
+    out = step(prev, LIST_DAY, LIST_PX, cl, hlb_daum(before=10650.0))
+    b = out["splitsKr"]["bonus"]
+    assert b["new"] == [] and [x for x in out["splits"] if x[0] == HLB] == [] and [HLB, A_HLB, "px", DL_HLB] in b["out"]
+    assert not [x for x in out["splitsKr"]["rows"] if x[0] == HLB] and cl.zips() == [HLB_RC]
+    assert "ex" not in b["small"]
+    assert log.has("!!", "상장 뒤 · 공시 원문", "세 확인 1 → 맞음 0", "맞지 않아 싣지 않음 1", HLB_RC, "'px'")
+    v = [e["d"] for k, e in cl.entries.items() if "|krbonus|v1|" in k]
+    assert v == [{"v": "no", "code": "px", "note": v[0]["note"]}] and "공시 원문과 다름 (px" in v[0]["note"]
+    data = {"pxDate": LIST_PX, "splits": out["splits"], "splitsKr": out["splitsKr"]}
+    assert app({"after": data}) == {"after": [[], 100]}
+
+
+def cand_of(daum_js=None):
+    seq = [(r["date"][:10], r["tradePrice"], r["prevClosingPrice"], r["listedSharesCount"]) for r in (daum_js or hlb_daum())["data"]][::-1]
+    c = F.kr_bonus_small_at(HLB, seq, A_HLB, (daum_js or {}).get("dl") or DL_HLB, HLB_RC, "daum")
+    assert c is not None
+    return c
+
+
+def fields(cl, cands, ex, doc_left=None, today=LIST_DAY, per_run=100):
+    return F._kr_bonus_fields(cands, [], cl, CMAP, today, True, per_run, 0, {HLB: today.isoformat()}, lambda x: f"{x[0]} {x[1]}", "2026-01-01",
+                              small_ex=ex, doc_left=doc_left)
+
+
+def test_a_doc_entry_for_another_receipt_or_other_dates_is_not_used(log):
+    """원문의 수를 쓰는 것은 ex 의 종목 · 접수번호 · 권리락 날이 후보와 같고, 원문의 기준일 · 상장일이 후보의 날과 맞을 때만 — 아니면 예전 그대로 (표의 판정
+    'unread' · 줄 없음): 다른 접수번호의 ex (원문을 읽지 않아요) · 권리락 날이 다른 ex (읽지 않아요 · 크게) · 상장일이 원문과 다른 후보 (01-11 · 읽었지만
+    쓰지 않아요 · 크게) · 1주당 수가 다른 ex (쓰지 않아요). 공시 목록에 그 접수번호의 무상증자결정이 없거나 (정정 · 다른 공시) · 철회됐거나 · 표의 답에 그
+    접수번호가 있으면 (그 칸이 '-' 여도) 쓰지 않아요."""
+    c = cand_of()
+    doc = [HLB, HLB_RC, 0.05, A_HLB, "doc"]
+
+    def one(ex, cl=None, cand=None, today=LIST_DAY):
+        cl = cl or hlb_dart()
+        _u, new, _r, info, _c = fields(cl, [dict(cand or c)], ex, today=today)
+        return cl, new, info
+    cl, new, info = one([doc])
+    assert new == [[HLB, A_HLB, 1.05]] and cl.zips() == [HLB_RC]                     # 같은 것이면 써요 (아래의 비교)
+    cl, new, info = one([[HLB, "20261203000999", 0.05, A_HLB, "doc"]])
+    assert new == [] and info["out"] == [[HLB, A_HLB, "unread", DL_HLB]] and cl.zips() == []
+    cl, new, info = one([[HLB, HLB_RC, 0.05, "2026-12-16", "doc"]])
+    assert new == [] and info["out"] == [[HLB, A_HLB, "unread", DL_HLB]] and cl.zips() == []
+    assert log.has("!!", "ex 의 권리락 날이 후보와 달라 원문을 쓰지 않음 1", HLB_RC)
+    c11 = {**c, "dl": "2027-01-11"}                                         # 새 주식이 원문의 상장예정일 (01-08) 뒤에 상장된 후보
+    cl, new, info = one([doc], cand=c11, today=dt.date(2027, 1, 11))
+    assert new == [] and info["out"] == [[HLB, A_HLB, "unread", "2027-01-11"]] and cl.zips() == [HLB_RC]
+    assert log.has("!!", "원문을 쓰지 않음 1", "원문의 기준일 · 상장일이 후보의 날과 달라요", HLB_RC)
+    cl, new, info = one([[HLB, HLB_RC, 0.04, A_HLB, "doc"]])
+    assert new == [] and info["out"] == [[HLB, A_HLB, "unread", DL_HLB]] and log.has("원문의 1주당 신주 수가 적어 둔 수와 달라요")
+    cl, new, info = one([doc], cl=hlb_dart(listing=False))
+    assert new == [] and info["out"] == [[HLB, A_HLB, "nodoc", DL_HLB]] and cl.zips() == []
+    fixed = SM.filing("20261210000300", HLB_CORP, "[기재정정]주요사항보고서(무상증자결정)")
+    cl, new, info = one([doc], cl=hlb_dart(listing=False, extra=[fixed]))
+    assert new == [] and info["out"] == [[HLB, A_HLB, "unread", DL_HLB]] and cl.zips() == [] and log.has("공시 목록 (최종 정정본) 에 그 접수번호의")
+    gone = SM.filing("20261220000400", HLB_CORP, "주요사항보고서(무상증자결정)철회")
+    cl, new, info = one([doc], cl=hlb_dart(extra=[gone]))
+    assert new == [] and info["out"] == [[HLB, A_HLB, "unread", DL_HLB]] and log.has("그 결정이 철회됐어요")
+    cl, new, info = one([doc], cl=hlb_dart(listing=False, extra=[SM.filing(HLB_RC, HLB_CORP, "주요사항보고서(무상증자결정)", rm="철")]))
+    assert new == [] and info["out"] == [[HLB, A_HLB, "nodoc", DL_HLB]] and cl.zips() == []          # 비고 '철': 그 공시는 철회됐어요
+    dash = {"status": "000", "list": [{"rcept_no": HLB_RC, "corp_code": HLB_CORP, "nstk_ascnt_ps_ostk": "-", "nstk_ostk_cnt": "-", "bfic_tisstk_ostk": "-",
+                                       "nstk_asstd": "2026년 12월 18일", "nstk_lstprd": "2027년 01월 08일"}]}
+    cl, new, info = one([doc], cl=hlb_dart(table=dash))
+    assert new == [] and cl.zips() == [] and info["out"][0][2] == "nodoc" and log.has("DART 의 표에 그 결정이 있어요")
+
+
+def nxt_cand(daum_js=None):
+    seq = [(r["date"][:10], r["tradePrice"], r["prevClosingPrice"], r["listedSharesCount"]) for r in (daum_js or nxt_daum())["data"]][::-1]
+    c = F.kr_bonus_small_at(NXT, seq, A_NXT, DL_NXT, NXT_RC, "daum")
+    assert c is not None
+    return c
+
+
+def test_one_row_the_checks_refuse_rejects_only_that_row(log):
+    """한 실행에 원문의 수로 보는 후보 둘 (2027-01-27): 넥스틴 (정정 공시 · 세 확인이 맞음) → 새 줄 ×1.1 · HLB (기준가가 원문과 1% 넘게 다름) → 'px' 로
+    그 줄만 싣지 않아요. 원문은 후보마다 1회 · 크게 (둘 다 접수번호와 함께)."""
+    nxt_filing = SM.filing(NXT_RC, NXT_CORP, "[기재정정]주요사항보고서(무상증자결정)")
+    cl = dart_after({HLB_CORP: [SM.filing(HLB_RC, HLB_CORP, "주요사항보고서(무상증자결정)")], NXT_CORP: [nxt_filing]})
+    ex = [[HLB, HLB_RC, 0.05, A_HLB, "doc"], [NXT, NXT_RC, 0.1, A_NXT, "doc"]]
+    c_bad = cand_of(hlb_daum(before=10650.0))
+    used, new, recs, info, _c = F._kr_bonus_fields([c_bad, nxt_cand()], [], cl, CMAP, dt.date(2027, 1, 27), True, 100, 0, {HLB: DL_NXT, NXT: DL_NXT},
+                                                  lambda x: f"{x[0]} {x[1]}", "2026-01-01", small_ex=ex)
+    assert new == [[NXT, A_NXT, 1.1]] and info["out"] == [[HLB, A_HLB, "px", DL_HLB]] and [r[4] for r in recs] == [NXT_RC]
+    assert F.kr_bonus_rc_pass(recs[0]) and V.kr_bonus_receipt_ok(recs[0]) and recs[0][6]["x"] == 0.1 and recs[0][6]["dr"] == "2027-01-04"
+    assert cl.zips() == [HLB_RC, NXT_RC] and used == sum(cl.status.values()) == 6
+    assert log.has("!!", "상장 뒤 · 공시 원문", "세 확인 2 → 맞음 1 (새 줄 1", "맞지 않아 싣지 않음 1", f"{HLB} {A_HLB} ({HLB_RC} · 'px'",
+                   f"{NXT} {A_NXT} ({NXT_RC} · 새 줄", "원문 읽음 2")
+
+
+def test_a_document_that_could_not_be_fetched_after_listing_is_no_verdict_and_is_tried_again(log):
+    """상장일에 원문을 받지 못함 (연결 실패) → 판정이 아니에요: '조회 실패' (pend 에 이어 둬요) · ex 도 이어요 (버리면 다음 실행에 원문의 수가 없어 표의 판정으로
+    거절돼요) · 2.0 의 줄도 그대로 (100주). 다음 실행 (01-11) 에 다시 물어 원문의 수로 맞음 → 새 줄 · 105주."""
+    prev = before_listing()
+    cl = hlb_dart(docs={})
+    out = step(prev, LIST_DAY, LIST_PX, cl)
+    b = out["splitsKr"]["bonus"]
+    assert b["new"] == [] and [HLB, A_HLB, "net"] in b["fail"] and [x for x in b["pend"] if x[0] == HLB and len(x) == 10 and x[9] == HLB_RC]
+    assert b["small"]["ex"] == [[HLB, HLB_RC, 0.05, A_HLB, "doc"]] and cl.zips() == [HLB_RC]
+    assert not [k for k in cl.entries if "|krbonus|v1|" in k]                     # 판정이 아니에요 (보관하지 않아요)
+    assert log.has("!!", "상장 뒤 · 공시 원문", "원문을 쓰지 않음 1", "원문을 받지 못함 (판정이 아니에요 · 다음 실행에 다시)", HLB_RC)
+    mid = {"pxDate": LIST_PX, "splits": out["splits"], "splitsKr": out["splitsKr"]}
+    cl2 = hlb_dart()
+    out2 = step(mid, dt.date(2027, 1, 11), "2027-01-11", cl2)
+    b2 = out2["splitsKr"]["bonus"]
+    assert b2["new"] == [[HLB, A_HLB, 1.05]] and cl2.zips() == [HLB_RC] and "ex" not in b2["small"]
+    got = app({"mid": mid, "after": {"pxDate": "2027-01-11", "splits": out2["splits"], "splitsKr": out2["splitsKr"]}})
+    assert got == {"mid": [[["bonus", A_HLB, 0.05, 5]], 100], "after": [[], 105]}
+
+
+def test_the_document_read_after_listing_stays_inside_the_limits(log):
+    """원문의 수로 볼 후보는 호출을 KR_BONUS_ONE_MAX + 1 회 남겨 두고 물어요 (한도가 그보다 적으면 묻지 않고 기다림 · 원문이 없는 후보는 예전처럼
+    KR_BONUS_ONE_MAX) · 원문은 이 실행에 doc_left 건까지 (적어 둔 결정의 원문 읽기와 합쳐 KR_BONUS_SMALL_DOC_MAX · 넘으면 묻지 않고 기다림 · ex 를 이어요 ·
+    크게) · 보관본의 판정이 있는 후보는 원문을 읽지 않아요."""
+    c = cand_of()
+    doc = [[HLB, HLB_RC, 0.05, A_HLB, "doc"]]
+    for per_run, asked in ((F.KR_BONUS_ONE_MAX, False), (F.KR_BONUS_ONE_MAX + 1, True)):
+        cl = hlb_dart()
+        _u, new, _r, info, _c = fields(cl, [dict(c)], doc, per_run=per_run)
+        assert (new == [[HLB, A_HLB, 1.05]]) is asked and (info["wait"] == 1) is not asked and (cl.zips() == [HLB_RC]) is asked
+        assert (("024850", HLB_RC) in info["_smallWait"]) is not asked
+    cl = hlb_dart()
+    _u, new, _r, info, _c = fields(cl, [dict(c)], [], per_run=F.KR_BONUS_ONE_MAX)              # 원문이 없는 후보: 예전 그대로 물어요 (표 → 'unread')
+    assert info["out"] == [[HLB, A_HLB, "unread", DL_HLB]] and cl.zips() == []
+    cl = hlb_dart()
+    _u, new, _r, info, _c = fields(cl, [dict(c)], doc, doc_left=0)
+    assert new == [] and info["wait"] == 1 and cl.calls == [] and info["_smallWait"] == [(HLB, HLB_RC)]
+    assert log.has("!!", "상장 뒤 · 공시 원문", "이 실행의 원문 읽기를 다 써 기다림 1 (다음 실행에)", HLB_RC)
+    # 원문 1건까지: 앞의 후보 (HLB) 만 읽고 넥스틴은 기다림 (ex 를 이어요)
+    cl = dart_after({HLB_CORP: [SM.filing(HLB_RC, HLB_CORP, "주요사항보고서(무상증자결정)")],
+                     NXT_CORP: [SM.filing(NXT_RC, NXT_CORP, "[기재정정]주요사항보고서(무상증자결정)")]})
+    _u, new, _r, info, _c = F._kr_bonus_fields([dict(c), nxt_cand()], [], cl, CMAP, dt.date(2027, 1, 27), True, 100, 0, {HLB: DL_NXT, NXT: DL_NXT},
+                                               lambda x: f"{x[0]} {x[1]}", "2026-01-01", small_ex=doc + [[NXT, NXT_RC, 0.1, A_NXT, "doc"]], doc_left=1)
+    assert new == [[HLB, A_HLB, 1.05]] and cl.zips() == [HLB_RC] and info["wait"] == 1 and info["_smallWait"] == [(NXT, NXT_RC)]
+    assert not [p for ep, p in cl.calls if p.get("corp_code") == NXT_CORP]
+    # 보관본의 판정 (원문으로 맞음) 이 있으면 다시 묻지 않아요 — 세 확인은 그대로 다시 (#186 과 같아요)
+    cl2 = hlb_dart()
+    cl2.entries = dict(cl.entries)
+    _u, new, _r, info, _c = fields(cl2, [dict(c)], doc, doc_left=0)
+    assert new == [[HLB, A_HLB, 1.05]] and cl2.calls == []
+
+
+def test_the_daily_fields_give_the_listing_check_what_the_document_step_left(log, monkeypatch):
+    """_kr_splits_fields: 상장 뒤 원문 읽기는 이 실행에 KR_BONUS_SMALL_DOC_MAX 에서 적어 둔 결정의 원문 읽기 (xDocAsk) 를 뺀 수까지."""
+    seen = {}
+    real = F._kr_bonus_fields
+
+    def spy(*a, **kw):
+        seen.update(kw)
+        return real(*a, **kw)
+    monkeypatch.setattr(F, "_kr_bonus_fields", spy)
+    cl = hlb_dart(listing=False)
+    step({"pxDate": PX, "splitsKr": {"bonus": {"small": nodoc(HLB_DEC, NXT_DEC)}}}, TODAY, PX, cl)
+    assert cl.zips() == [HLB_RC, NXT_RC] and seen["doc_left"] == F.KR_BONUS_SMALL_DOC_MAX - 2
+    assert seen["small_ex"] == [[HLB, HLB_RC, 0.05, None, "doc"], [NXT, NXT_RC, 0.1, None, "doc"]]
