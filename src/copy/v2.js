@@ -155,6 +155,11 @@ export const C = {
       mine: "내 포트폴리오에 준 기준 점수로 고른 순서예요.",
       div: "오늘 주가로 계산한 배당수익률이 높은 순서예요.",
       ind: "업종마다 오늘 평균 등락률이에요. 많이 오른 업종부터 보여 드려요.",
+      // 재무 안정 (Jack, 2026-12-30, 12-30e line 5-4): the second line under the crit line, when the list shows rows and leaves out at
+      // least one company of its base because it is a financial company or its debt figure is blank (ranks.stableOutCount: the
+      // listings of one company count once, and a company ranked through another share class is not counted, Jack 12-30 answer 12)
+      stableOut: "금융회사이거나 부채비율을 계산할 수 없는 회사 {n}곳은 이 순위에서 뺐어요.",     // chat (Jack, 2026-12-30, line 5-4, Korean list)
+      stableOutUs: "금융회사이거나 차입금 비율을 계산할 수 없는 회사 {n}곳은 이 순위에서 뺐어요.",  // chat (Jack, 2026-12-30, line 5-4, US list)
     },
     surgeX: "평소의 {x}배",                                         // 거래 급증 줄의 숫자
     surgeNone: "오늘은 거래가 크게 늘어난 종목이 없어요.",
@@ -1107,7 +1112,9 @@ export const C = {
       inc: "{card} 점수 더하기, 지금 {n}",                           // 235
       dec: "{card} 점수 빼기",                                      // 237
       finNA: "금융회사는 해당 없음",                                  // new
-      blanks: "자료가 없어 빠진 종목 {n}개",                          // new
+      // 2026-12-30 (Jack, 12-30e line 5-3: replaces 「자료가 없어 빠진 종목 {n}개」): screen() counts a stock with no trading value or with a
+      // blank number on a chosen card, and a blank can be data that did not arrive or a figure 뱁새 does not calculate (DVA's 재무 안정)
+      blanks: "자료가 없거나 계산할 수 없어 빠진 종목 {n}개",              // chat (Jack, 2026-12-30, line 5-3)
       preview: "지금 기준 상위 3종목",                                // 206
       previewNone: "기준선을 모두 통과한 종목이 없어요",               // 411
       score: "{score}점",                                          // 427

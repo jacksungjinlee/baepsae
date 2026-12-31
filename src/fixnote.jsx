@@ -29,6 +29,13 @@
 //               파이프라인이 둘 다 비워요 (data.json qeq 가 0 밑 · fetch_data.us_neg_eq_blank). "주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지
 //               않았어요." (2.0 co.tiles.roePbrNeg 와 같은 글자) — 종목 고르기에서 펼친 그 종목의 칸 밑에 한 번 ("ROE" 칸이 "–" 이고 "PER / PBR"
 //               칸이 "… / –" 일 때 · data.js mergeStocks 의 negEq 표시), 한국어만 (영어 글은 승인되지 않아 영어 화면은 "–" 만).
+//   NegEqDebtLine 같은 회사의 부채비율 칸 (Jack 2026-12-30, 12-30e 줄 5-1): 파이프라인이 차입금 비율(data.json debt)도 비워요. "주주 몫의 순자산이
+//               마이너스라 부채비율을 계산하지 않았어요." — 종목 고르기에서 펼친 그 종목의 "부채비율" 칸이 "–" 일 때 칸 밑에 한 번 (negEq 표시 ·
+//               사용자가 적은 부채비율 옆에는 없어요), 한국어만. 한국 회사는 없어요 (한국 부채비율은 자본총계로 계산해서 이 줄의 말과 다를 수 있어요).
+//   AvgOutLine  내 포트폴리오의 평균 (Jack 2026-12-30, 12-30e 줄 5-5): 뱁새가 계산할 수 없어 평균에서 뺀 종목 (자본이 0 밑인 미국 회사의 가치 ·
+//               퀄리티 점수 · 짧은 회계기간으로 비운 회사의 PER · 퀄리티 점수: avgOut) 을 그 평균 밑에 "이 지표를 계산할 수 없는 종목 {n}개({종목명})는
+//               평균에서 뺐어요." 로 한 번. 성향 막대 여럿에서 같은 종목들이 빠지면 막대들 밑에 한 번, 「이 지표를」 을 뺀 줄로 (Jack 의 규칙).
+//               자료가 오지 않아 빠진 종목 · 적자 회사 (PER) 는 이 줄에 넣지 않아요 (그 까닭은 이 줄의 말이 아니에요). 한국어만.
 // 글자는 12px 이에요 (2.0 의 12px 바닥과 같게).
 import React, { useEffect, useState } from "react";
 import { C } from "./tokens.js";
@@ -67,6 +74,10 @@ export const FIX_YMD = "{y}년 {m}월 {d}일";   // 2.0 app.ymd 와 같은 글�
 // 2.0 co.fundPbr 와 같은 글자 (tests/test_fund_pbr_app.py 가 같은지 봐요) · 한국어 화면만 (영어 글은 승인되지 않아 영어 화면은 "–" 만, pxBad 줄처럼).
 export const FIX_FUND_PBR = "ETF는 회사가 아니어서 PBR과 가치 점수를 계산하지 않아요.";   // Jack 승인 2026-11-27 — 2.0 co.fundPbr (한국어만)
 export const FIX_NEG_EQ = "주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.";   // Jack 승인 2026-12-16 (answer H) · 2026-12-30 (answer 1: 예전 뱁새에도) — 2.0 co.tiles.roePbrNeg (한국어만)
+export const FIX_NEG_EQ_DEBT = "주주 몫의 순자산이 마이너스라 부채비율을 계산하지 않았어요.";   // Jack 승인 2026-12-30 (12-30e 줄 5-1 · 예전 뱁새 부채비율 칸) (한국어만)
+// 2026-12-30 (Jack, 12-30e 줄 5-5 와 그 아래 규칙): 평균 하나 밑 (AVG_OUT) · 같은 종목들이 빠진 평균 여럿 밑에 한 번 (AVG_OUT_ALL: 「이 지표를」 을 뺀 줄)
+export const FIX_AVG_OUT = "이 지표를 계산할 수 없는 종목 {n}개({종목명})는 평균에서 뺐어요.";   // Jack 승인 2026-12-30 (12-30e 줄 5-5) (한국어만)
+export const FIX_AVG_OUT_ALL = "계산할 수 없는 종목 {n}개({종목명})는 평균에서 뺐어요.";   // Jack 승인 2026-12-30 (12-30e 줄 5-5 아래 규칙: 「이 지표를」 을 뺀 줄) (한국어만)
 // 2026-11-19 (Jack): 오늘 종가를 두 출처로 확인하지 못해 마지막 확인 종가(pxd)로 실은 국내 종목 — 2.0 app.krOwnClose 와 같은 글자
 // (tests/test_kr_own_close.py 가 같은지 봐요). 그 줄의 영어 글은 승인되지 않아서, 영어 화면은 승인된 영어 문장 "{names}: priced at the {md} close."
 // (detail.jsx T_OWN_CLOSE.en · 리뷰 M4) 로 그 종목(코드)과 날짜를 말해요. 목록 · 합계에는 FIX_OWN_CLOSE (detail.jsx T_OWN_CLOSE.ko · 2.0
@@ -322,6 +333,29 @@ export function FundPbrLine({ c, show, style, lang = "ko" }) {
 export const negEqRow = (s) => !!s && s.negEq === true && s.cls === "us" && s.pbr == null && !!s.x && s.x.roe == null;
 export function NegEqLine({ c, style, lang = "ko" }) {
   return negEqRow(c) && lang !== "en" ? <div data-fix="neg-eq" style={{ ...LINE, ...style }}>{FIX_NEG_EQ}</div> : null;
+}
+// 2026-12-30 (Jack, 12-30e 줄 5-1): 같은 표시 (negEq) 의 회사에서 "부채비율" 칸이 "–" 이면 (파이프라인이 비웠어요 · 사용자가 적은 숫자가 없어요) 그 칸
+// 밑에 한 번 (한국어 화면만). HPQ 처럼 표시가 없는 회사 · 한국 회사 · 펀드 · 부채비율이 있는 회사에는 없어요.
+export const negEqDebtRow = (s) => !!s && s.negEq === true && s.cls === "us" && !!s.x && s.x.debt == null;
+export function NegEqDebtLine({ c, style, lang = "ko" }) {
+  return negEqDebtRow(c) && lang !== "en" ? <div data-fix="neg-eq-debt" style={{ ...LINE, ...style }}>{FIX_NEG_EQ_DEBT}</div> : null;
+}
+// 2026-12-30 (Jack, 12-30e 줄 5-5): 내 포트폴리오의 평균 k (가중 PER "per" · 성향 막대 "vz" 가치 · "qz" 퀄리티) 에서 뱁새가 계산할 수 없어 빠지는
+// 종목인지: 자본이 0 밑인 미국 회사 (negEq: 파이프라인이 PBR · ROE 와 함께 가치 · 퀄리티 점수를 비워요) 의 가치 · 퀄리티, 짧은 회계기간으로 비운
+// 회사 (perShort 1: PER · ROE 를 비워요) 의 PER · 퀄리티. 그 숫자가 있으면 (사용자가 적은 PER 도) 평균에 들어가니 아니에요. 자료가 오지 않아
+// 빠진 종목 · 적자 회사 · 펀드 (FundPbrLine) 는 이 줄의 까닭이 아니라서 false.
+export function avgOut(s, k) {
+  if (!s) return false;
+  if (k === "per") return s.perShort === 1 && !(typeof s.per === "number" && s.per > 0);
+  if ((k !== "vz" && k !== "qz") || typeof s[k] === "number") return false;
+  return (s.negEq === true && s.cls === "us") || (k === "qz" && s.perShort === 1);
+}
+// stocks: 그 평균에서 빠진 종목 (합친 줄 · 담은 순서) · all: 같은 종목들이 빠진 평균 여럿 밑에 한 번 (「이 지표를」 을 뺀 줄)
+export const avgOutText = (stocks, all = false) => (stocks && stocks.length
+  ? (all ? FIX_AVG_OUT_ALL : FIX_AVG_OUT).replace("{n}", String(stocks.length)).replace("{종목명}", stocks.map((x) => x.nk || x.t).join(", ")) : null);
+export function AvgOutLine({ stocks, all = false, k, style, lang = "ko" }) {
+  const text = lang === "en" ? null : avgOutText(stocks, all);
+  return text ? <div data-fix="avg-out" data-k={k} data-all={all ? "1" : undefined} style={{ ...LINE, ...style }}>{text}</div> : null;
 }
 // 리뷰 #118 N7: 공시 단위 확인에 걸린 회사(unitChk)면 통화 줄 대신 단위 줄(UnitChkLine)만 — 두 줄을 겹쳐 보이지 않아요.
 export function StmtCurLine({ c, style }) {
