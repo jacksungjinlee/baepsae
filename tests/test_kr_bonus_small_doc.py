@@ -22,6 +22,9 @@ tests/fixtures/kr_bonus_small_doc/ — 표지 (회사 주소 · 임원 이름 ·
     수 · τ · 관문의 영수증 확인 그대로) — 맞으면 새 줄 (2.0 의 줄이 사라지고 주식 수가 세어져요) · 기준가가 다르면 'px' (예전과 같은 거절 · 그 줄만) ·
     접수번호 · 권리락 날 · 상장일 · 1주당 수가 다르거나 공시 목록에 그 결정이 없거나 철회됐거나 표에 있으면 쓰지 않아요 (예전 그대로) · 원문을 받지 못하면
     판정이 아니에요 (ex 를 이어 다음 실행에) · 후보마다 호출 KR_BONUS_ONE_MAX + 1 · 원문은 실행당 모두 6건
+11. #317 1차 리뷰: 원문을 계속 받지 못한 후보의 ex 는 상장예정일 뒤 KR_BONUS_SMALL_KEEP 일까지만 (그 뒤 줄 없음 · 실행마다 크게 · 보유 종목 빼기 목록에는
+    넣지 않아요 · S1) · 같은 회사의 더 늦은 결정 공시를 표가 주지 않으면 앞 결정의 원문 x 를 쓰지 않아요 ('docno' · S2) · 표가 결정을 주지 않으면 물은
+    그대로 크게 (S3) · 문서 이름이 없는 원문은 읽지 않아요 (N2) · 소수점 쉼표는 x 로 적히지 않아요 (N4)
 """
 import datetime as dt
 import io
@@ -697,3 +700,150 @@ def test_the_daily_fields_give_the_listing_check_what_the_document_step_left(log
     step({"pxDate": PX, "splitsKr": {"bonus": {"small": nodoc(HLB_DEC, NXT_DEC)}}}, TODAY, PX, cl)
     assert cl.zips() == [HLB_RC, NXT_RC] and seen["doc_left"] == F.KR_BONUS_SMALL_DOC_MAX - 2
     assert seen["small_ex"] == [[HLB, HLB_RC, 0.05, None, "doc"], [NXT, NXT_RC, 0.1, None, "doc"]]
+
+
+# ── 11. #317 1차 리뷰 (S1 · S2 · S3 · N2 · N4) ────────────────────────────────────────────────────────────────────────────
+
+def data_of(out, px):
+    return {"pxDate": px, "splits": out["splits"], "splitsKr": out["splitsKr"]}
+
+
+def test_after_listing_a_document_that_keeps_failing_keeps_its_line_only_for_the_keep_days(log):
+    """S1: 상장 뒤 원문을 계속 받지 못하면 (DART 가 원문 대신 013 · 판정이 아니에요) 후보는 '조회 실패' 로 이어 두고 ex 도 이어요 — 상장예정일 뒤
+    KR_BONUS_SMALL_KEEP 일 (#316 이 상장 뒤 두 날을 찾지 못한 결정을 버리는 그 날수) 까지만. 40일째 (02-17): ex · 2.0 의 줄 그대로 (100주). 41일째 (02-18):
+    ex 를 버려요 (줄 없음 · 100주 · 크게: 종목 · 접수번호 · 'ex 를 버림'). 그다음 실행 (02-19): 원문은 읽지 않고 표의 판정 ('unread') — 그 줄이 또 크게
+    (실행마다). 보유 종목 빼기 목록 (splitsKr.hold) 에는 어느 날도 넣지 않아요 (Jack 답 12a · 사용자가 보는 것을 바꾸지 않아요)."""
+    assert F.KR_BONUS_SMALL_KEEP == 40
+    prev = before_listing()
+    cur = data_of(step(prev, LIST_DAY, LIST_PX, hlb_dart(said={HLB_RC: "013"})), LIST_PX)
+    seen = {}
+    for days in (F.KR_BONUS_SMALL_KEEP, F.KR_BONUS_SMALL_KEEP + 1, F.KR_BONUS_SMALL_KEEP + 2):
+        day = LIST_DAY + dt.timedelta(days=days)
+        log.lines.clear()
+        cl = hlb_dart(said={HLB_RC: "013"})
+        out = step(cur, day, day.isoformat(), cl)
+        b = out["splitsKr"]["bonus"]
+        assert b["new"] == [] and not [h for h in out["splitsKr"].get("hold") or [] if h[0] == HLB or (len(h) > 1 and h[1] == HLB)], days
+        seen[days] = (b, cl, [ln for ln in log.lines if "실리지 않은 것" in ln])
+        cur = data_of(out, day.isoformat())
+        seen[days] += (cur,)
+    b, cl, lines, d40 = seen[40]
+    assert [HLB, A_HLB, "net"] in b["fail"] and b["small"]["ex"] == [[HLB, HLB_RC, 0.05, A_HLB, "doc"]] and cl.zips() == [HLB_RC] and lines == []
+    b, cl, lines, d41 = seen[41]
+    assert [HLB, A_HLB, "net"] in b["fail"] and "ex" not in b["small"] and cl.zips() == [HLB_RC]
+    assert len(lines) == 1 and all(w in lines[0] for w in ("!!", "상장예정일 뒤 40일이 지나도 실리지 않은 것 1", "이 실행에 ex 를 버림 1", HLB_RC,
+                                                          f"상장 {DL_HLB} · 조회 실패 · ex 를 버림", "보유 종목 빼기 목록에는 넣지 않아요"))
+    b, cl, lines, d42 = seen[42]
+    assert b["fail"] == [] and [HLB, A_HLB, "unread", DL_HLB] in b["out"] and cl.zips() == [] and "ex" not in b["small"]
+    assert len(lines) == 1 and HLB_RC in lines[0] and "결정을 읽지 못함" in lines[0] and "ex 를 버림" not in lines[0]
+    assert app({"d40": d40, "d41": d41, "d42": d42}) == {"d40": [[["bonus", A_HLB, 0.05, 5]], 100], "d41": [[], 100], "d42": [[], 100]}
+
+
+def test_the_keep_days_after_listing_count_from_the_candidates_listing_day(log):
+    """S1 (함수 하나로): 원문을 받지 못한 'doc' 후보의 ex 는 오늘이 상장일 + 40일 이하면 이어요 (_smallWait) · 41일부터는 버려요 · 그 줄은 40일 안에는
+    없어요. 원문이 없는 후보 (표로만 보는 것) 는 #316 그대로 조회 실패에 ex 를 버려요 (40일 안에도)."""
+    c = cand_of()
+    doc = [[HLB, HLB_RC, 0.05, A_HLB, "doc"]]
+    for days, kept in ((0, True), (F.KR_BONUS_SMALL_KEEP, True), (F.KR_BONUS_SMALL_KEEP + 1, False)):
+        log.lines.clear()
+        today = LIST_DAY + dt.timedelta(days=days)
+        cl = hlb_dart(docs={})
+        _u, new, _r, info, _c = fields(cl, [dict(c)], doc, today=today)
+        assert new == [] and info["fail"] == [[HLB, A_HLB, "net"]] and cl.zips() == [HLB_RC], days
+        assert (info["_smallWait"] == [(HLB, HLB_RC)]) is kept and (info["_smallWait"] == []) is not kept, days
+        assert log.has("!!", "상장예정일 뒤 40일이 지나도 실리지 않은 것", HLB_RC) is not kept, days
+    cl = hlb_dart()
+    base = cl.get
+
+    def net(ep, params):                                        # 표를 받지 못함 (연결 실패)
+        if ep == "fricDecsn.json":
+            cl.calls.append((ep, dict(params)))
+            cl.status["예외"] += 1
+            return None
+        return base(ep, params)
+    cl.get = net
+    _u, new, _r, info, _c = fields(cl, [dict(c)], [])
+    assert info["fail"] and info["fail"][0][:2] == [HLB, A_HLB] and info["_smallWait"] == [] and cl.zips() == []
+
+
+def scan_of(st, filings, today=TODAY):
+    cl = Doc(filings=filings)
+    return F.kr_bonus_scan(cl, {HLB_CORP: [HLB]}, today, st, 100), cl
+
+
+def test_a_later_filing_the_table_cannot_read_takes_the_document_ratio_off(log):
+    """S2: 같은 회사의 더 늦은 무상증자 결정 공시 ([기재정정] 이 비율을 바꿨을 수 있어요) 를 DART 의 표가 주지 않으면 (013) 공시 찾기가 앞 결정의 x 를
+    원문으로 쓰지 않아요 — 원문에서 읽은 x ('doc') · 앞으로 원문을 읽을 결정 ('nodoc' · 'unread' · ex 없음) 모두 [코드, 접수번호, null, 권리락 날, 'docno']
+    (2.0 의 줄 없음 · 표도 원문도 다시 읽지 않아요 · 크게: 두 접수번호). 상장 뒤 확인을 기다리는 후보의 'doc' 도 같아요. 표에서 읽은 x 는 그대로 (예전
+    그대로) · 더 이른 공시 · 다른 회사의 공시는 아무것도 바꾸지 않아요."""
+    fixed = SM.filing("20261231000500", HLB_CORP, "[기재정정]주요사항보고서(무상증자결정)")
+    for e0, want in (([HLB, HLB_RC, 0.05, A_HLB, "doc"], [HLB, HLB_RC, None, A_HLB, "docno"]),
+                     ([HLB, HLB_RC, None, None, "nodoc"], [HLB, HLB_RC, None, None, "docno"]),
+                     ([HLB, HLB_RC, None, None, "unread"], [HLB, HLB_RC, None, None, "docno"]),
+                     (None, [HLB, HLB_RC, None, None, "docno"]),
+                     ([HLB, HLB_RC, 0.05, None], [HLB, HLB_RC, 0.05, None])):
+        log.lines.clear()
+        st = small([HLB_DEC], [e0] if e0 else None)
+        (used, st2, rec), cl = scan_of(st, [fixed])
+        assert st2["dec"] == [HLB_DEC] and st2["ex"] == [want] and rec["unread"] == 1 and "20261231000500" in st2["seen"], e0
+        assert log.has("!!", "더 늦은 결정 공시를 DART 의 표가 주지 않아", f"{HLB} {HLB_RC}", "→ 20261231000500") is (want[4:] == ["docno"]), e0
+        if want[4:] == ["docno"]:
+            cl2 = Doc(docs={HLB_RC: raw(HLB_RC)})
+            assert F.kr_bonus_small_x_fill(cl2, CMAP, st2, 100)[0] == 0 and F.kr_bonus_small_doc_fill(cl2, st2, 100)[0] == 0 and cl2.calls == [], e0
+    # 상장 뒤 확인을 기다리는 후보 (적어 둔 결정은 없어요) 의 'doc' 도
+    log.lines.clear()
+    st = {**small([]), "ex": [[HLB, HLB_RC, 0.05, A_HLB, "doc"]]}
+    (used, st2, rec), cl = scan_of(st, [fixed])
+    assert st2["ex"] == [[HLB, HLB_RC, None, A_HLB, "docno"]] and log.has("!!", f"{HLB} {HLB_RC} (상장 뒤 · 원문의 x 0.05) → 20261231000500")
+    # 더 이른 공시 · 다른 회사 · 표가 읽은 늦은 결정이 아닌 공시 종류 (유상증자) 는 그대로
+    for other in (SM.filing("20261231000500", "C999990", "[기재정정]주요사항보고서(무상증자결정)"),
+                  SM.filing("20261231000500", HLB_CORP, "주요사항보고서(유상증자결정)")):
+        st = small([HLB_DEC], [[HLB, HLB_RC, 0.05, A_HLB, "doc"]])
+        (used, st2, rec), cl = scan_of(st, [other])
+        assert st2["ex"] == [[HLB, HLB_RC, 0.05, A_HLB, "doc"]] and rec["unread"] == 0
+    early = {**small([[HLB, "20261231000100", "2027-01-20", "2027-02-10"]]), "to": "2026-12-30"}
+    early["ex"] = [[HLB, "20261231000100", 0.05, None, "doc"]]
+    (used, st2, rec), cl = scan_of(early, [SM.filing("20261231000050", HLB_CORP, "주요사항보고서(무상증자결정)")])
+    assert st2["ex"] == [[HLB, "20261231000100", 0.05, None, "doc"]] and rec["unread"] == 1
+    # 2.0: 그 앞에는 줄 · 그 뒤에는 줄 없음
+    prev = before_listing()
+    st = prev["splitsKr"]["bonus"]["small"]
+    (used, st2, rec), cl = scan_of({**st, "to": PX}, [fixed])
+    after = {**prev, "splitsKr": {**prev["splitsKr"], "bonus": {**prev["splitsKr"]["bonus"], "small": st2}}}
+    assert app({"before": prev, "after": after}) == {"before": [[["bonus", A_HLB, 0.05, 5]], 100], "after": [[], 100]}
+
+
+def test_the_re_read_says_what_it_asked_when_the_table_does_not_give_the_decision(log):
+    """S3: 표 다시 읽기가 그 결정을 찾지 못하면 결정마다 물은 그대로 크게 — 종목 · 오늘 기업코드 표의 기업코드 · 접수번호 · 두 날 · 그 접수일 하루 · 표마다
+    상태와 받은 줄 수 (받은 줄의 접수번호 · 읽은 결정의 두 날). 찾으면 그 줄은 없어요."""
+    other = {"20261203000999": ("fricDecsn.json", SM.dec_row("20261203000999", HLB_CORP, 0.05, 1731906, 34645068, "2026-12-21", "2027-01-08"))}
+    _u, st2, _n = F.kr_bonus_small_x_fill(Doc(decs=other), CMAP, small([HLB_DEC]), 100)
+    assert st2["ex"] == [[HLB, HLB_RC, None, None, "nodoc"]]
+    assert log.has("!!", "DART 의 표가 그 결정을 주지 않은 1", f"{HLB} (기업코드 {HLB_CORP} · 접수 {HLB_RC} · 기준일 2026-12-18 · 상장 2027-01-08 · 그 접수일 하루 "
+                   "20261203", "fricDecsn.json 000 1줄 [20261203000999] 읽은 결정 20261203000999 기준일 2026-12-21 상장 2027-01-08",
+                   "pifricDecsn.json 013 0줄")
+    log.lines.clear()
+    mine = {HLB_RC: ("fricDecsn.json", SM.dec_row(HLB_RC, HLB_CORP, 0.05, 1731906, 34645068, "2026-12-18", "2027-01-08"))}
+    _u, st3, _n = F.kr_bonus_small_x_fill(Doc(decs=mine), CMAP, small([HLB_DEC]), 100)
+    assert st3["ex"] == [[HLB, HLB_RC, 0.05, None]] and not log.has("DART 의 표가 그 결정을 주지 않은")
+
+
+def test_a_document_without_its_name_or_with_a_decimal_comma_gets_no_ratio(log):
+    """N2: 문서 이름 (DOCUMENT-NAME) 이 없는 원문은 양식을 알 수 없어 (유무상증자일 수 있어요) 읽지 않아요 → 'docno' (줄 없음 · 다시 묻지 않아요 · 크게).
+    N4: 1주당 신주 수 칸의 소수점이 쉼표 ('0,05') 면 수가 5 로 읽혀 공시의 수만으로 보는 확인이 거절해요 → x null ('diff' · 줄 없음 · 크게) · 상장 뒤에도 그
+    원문의 수는 적어 둔 x 와 달라 쓰지 않아요."""
+    nameless = edit(HLB_RC, ('<DOCUMENT-NAME ACODE="11307">주요사항보고서(무상증자결정)</DOCUMENT-NAME>', ""))
+    assert F.parse_kr_bonus_doc(text_of(HLB_RC, nameless), HLB_RC) == (None, "원문에 문서 이름 (DOCUMENT-NAME) 이 없어 무상증자결정 원문인지 알 수 없어요")
+    used, st2, n = F.kr_bonus_small_doc_fill(Doc(docs={HLB_RC: nameless}), nodoc(HLB_DEC), 100)
+    assert used == 1 and st2["ex"] == [[HLB, HLB_RC, None, None, "docno"]] and log.has("!!", "원문에서도 결정을 읽지 못함 1", "문서 이름 (DOCUMENT-NAME) 이 없어")
+    comma = edit(HLB_RC, ('ACODE="NEW_ASN_CST">0.05<', 'ACODE="NEW_ASN_CST">0,05<'))
+    p, _bad = F.parse_kr_bonus_doc(text_of(HLB_RC, comma), HLB_RC)
+    assert p is None or p["x"] != 0.05
+    log.lines.clear()
+    used, st3, n = F.kr_bonus_small_doc_fill(Doc(docs={HLB_RC: comma}), nodoc(HLB_DEC), 100)
+    assert used == 1 and st3["ex"][0][2] is None and st3["ex"][0][4] in F.KR_BONUS_SMALL_X_WHY and n.get("xDoc", 0) == 0
+    assert log.has("!!", "x 를 적지 않음 1", HLB_RC)
+    log.lines.clear()
+    cl = hlb_dart(docs={HLB_RC: comma})
+    _u, new, _r, info, _c = fields(cl, [cand_of()], [[HLB, HLB_RC, 0.05, A_HLB, "doc"]])
+    assert new == [] and info["out"] == [[HLB, A_HLB, "unread", DL_HLB]] and cl.zips() == [HLB_RC] and log.has("원문의 1주당 신주 수가 적어 둔 수와 달라요")

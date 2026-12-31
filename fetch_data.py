@@ -23788,7 +23788,8 @@ KR_BONUS_SMALL_X_WHY = {"nodoc": "DART 의 표에 그 결정이 없음 · 표는
                         "tau": "자기주식 몫 τ 가 0 ~ 5% 밖이라 상장 뒤 줄이 자동으로 실리지 않아요 ('tau' · 사람이 봐요)",
                         "diff": "공시의 수가 서로 맞지 않아 상장 뒤 줄이 자동으로 실리지 않아요 ('diff')",
                         "unread": "결정의 칸 · 공시 원문을 읽지 못함 · 다음 실행에 다시 읽어요",
-                        "docno": "DART 의 표에도 공시 원문에도 읽을 수 있는 그 결정이 없음 · 다시 묻지 않아요 (공시를 사람이 보세요)",
+                        "docno": "DART 의 표에도 공시 원문에도 읽을 수 있는 그 결정이 없음 · 또는 같은 회사의 더 늦은 결정 공시를 표가 주지 않아 (정정일 수 "
+                                 "있어요) 원문의 x 를 쓰지 않아요 (#317 리뷰 S2) · 다시 묻지 않아요 (공시를 사람이 보세요)",
                         "docdate": "공시 원문의 신주배정기준일 · 상장예정일이 적어 둔 결정과 달라요 · 다시 묻지 않아요 (공시를 사람이 보세요)"}
 KR_BONUS_SMALL_X_SRC = ("doc",)       # x 가 있는 칸의 다섯째 칸: 그 x 를 공시 원문에서 읽었어요 (DART 의 표에 결정이 없어서 · kr_bonus_small_doc_fill)
 
@@ -23856,13 +23857,16 @@ _KR_BONUS_DOC_KO = {"n": "신주의 종류와 수", "b": "증자전 발행주식
 def parse_kr_bonus_doc(text, rc, pref=False):
     """무상증자결정 공시 원문 (document.xml 의 본 파일 글 · issue_doc_main) → (결정 {k: bonus, src: doc, rc, x, xp, r, n, b, dr, dl} · parse_kr_bonus 와 같은
     꼴, None) 또는 (None, 읽지 못한 까닭). (순수 함수 · 2026-12-31) 보통주 칸 (pref 면 기타주식 칸 · 우선주). 유무상증자결정 원문 · 그 주식에 주는 신주가
-    '-' 인 결정 · 칸이 없거나 숫자 · 날짜가 아닌 것 · 같은 칸이 여럿인데 값이 다른 것 · 양식의 표시 칸 (ACODE · AUNIT) 과 글이 다른 것은 읽지 못한 것."""
+    '-' 인 결정 · 칸이 없거나 숫자 · 날짜가 아닌 것 · 같은 칸이 여럿인데 값이 다른 것 · 양식의 표시 칸 (ACODE · AUNIT) 과 글이 다른 것 · 문서 이름
+    (DOCUMENT-NAME) 이 없는 것 (#317 리뷰 N2) 은 읽지 못한 것."""
     if not text:
         return None, "원문 없음"
     raw = str(text)
     m = re.search(r"<document-name\b[^>]*>([\s\S]*?)</document-name\s*>", raw, re.I)
     name = re.sub(r"\s+", "", _issue_cell_text(m.group(1))) if m else ""
-    if name and ("무상증자결정" not in name or "유무상" in name):
+    if not name:                                               # #317 리뷰 N2: 문서 이름이 없으면 양식을 알 수 없어요 (유무상증자일 수 있어요) — 읽지 않아요
+        return None, "원문에 문서 이름 (DOCUMENT-NAME) 이 없어 무상증자결정 원문인지 알 수 없어요"
+    if "무상증자결정" not in name or "유무상" in name:
         return None, f"무상증자결정 원문이 아니에요 ({name[:30]})"
     body = re.sub(r"<correction\b[\s\S]*?</correction\s*>", " ", raw, flags=re.I)     # 정정 전 · 후 표는 빼요 (고친 양식만)
     t = _kr_sdiv_plain(body)
@@ -24001,7 +24005,7 @@ def kr_bonus_small_x_fill(client, cmap, st, cap, clock=None, t0=None, max_sec=No
     limit = max(0, int(cap))
     n0 = sum(client.status.values())
     used = lambda: sum(client.status.values()) - n0          # noqa: E731
-    note, got, no, no_corp, held, unread = None, [], [], [], [], []
+    note, got, no, no_corp, held, unread, asked_as = None, [], [], [], [], [], []
     done = 0
     for x in todo[:KR_BONUS_SMALL_X_MAX]:
         code, rc, dr, dl = x
@@ -24009,7 +24013,7 @@ def kr_bonus_small_x_fill(client, cmap, st, cap, clock=None, t0=None, max_sec=No
         if not corp:                                           # 오늘 기업코드 표에 없어요: 다음 실행에 다시 (호출 없음)
             no_corp.append(code)
             continue
-        hit, answered, bad_seen = None, 0, []
+        hit, answered, bad_seen, said = None, 0, [], []
         for kind in ("fric", "pifric"):
             if used() + 1 > limit:
                 note = "limit"
@@ -24027,6 +24031,10 @@ def kr_bonus_small_x_fill(client, cmap, st, cap, clock=None, t0=None, max_sec=No
             answered += 1
             evs, bad = parse_kr_bonus(j.get("list") if st_ == "000" else [], pre="fric_" if kind == "pifric" else "", pref=is_preferred(code))
             bad_seen += [f"{ep} {b_}" for b_ in bad]
+            rows_ = j.get("list") if st_ == "000" and isinstance(j.get("list"), list) else []
+            said.append(f"{ep} {st_} {len(rows_):,}줄" + (" [" + "; ".join(str(r.get("rcept_no")) if isinstance(r, dict) else "?" for r in rows_[:3])
+                                                          + ("…" if len(rows_) > 3 else "") + "]" if rows_ else "")
+                        + (" 읽은 결정 " + "; ".join(f"{e['rc']} 기준일 {e['dr']} 상장 {e['dl']}" for e in evs[:3]) if evs else ""))
             m = [e for e in evs if e["rc"] == rc and e["dr"] == dr and e["dl"] == dl]
             if m:
                 hit = m[-1]
@@ -24051,6 +24059,8 @@ def kr_bonus_small_x_fill(client, cmap, st, cap, clock=None, t0=None, max_sec=No
             no.append(f"{code} ({rc} · 두 곳 모두 그 결정이 없음)")
             rec["xNo"] += 1
             done += 1
+        if hit is None and answered == 2:                      # #317 리뷰 S3: 물은 그대로 (기업코드 · 접수번호 · 그 접수일 하루 · 표마다 받은 줄 수 · 접수번호)
+            asked_as.append(f"{code} (기업코드 {corp} · 접수 {rc} · 기준일 {dr} · 상장 {dl} · 그 접수일 하루 {rc[:8]} · {' · '.join(said)})")
         if note:
             break
     left = len(todo) - done
@@ -24063,6 +24073,9 @@ def kr_bonus_small_x_fill(client, cmap, st, cap, clock=None, t0=None, max_sec=No
         + (f" · 결정의 칸을 읽지 못함 {len(unread):,} (줄 없음 · 다음 실행에 다시 — 읽는 코드를 보세요): " + ", ".join(unread[:KR_SPLIT_SHOW]) if unread else "")
         + (f" · 다음 실행에 {left:,}" if left else "") + (f" (그중 오늘 DART 기업코드가 없는 것 {len(no_corp)}: {', '.join(no_corp[:KR_SPLIT_SHOW])})" if no_corp else "")
         + (f" · 멈춤: {({'limit': f'이 실행의 한도 {limit}회', 'time': f'무상증자 시간 상한 {max_sec}초'}).get(note, note)}" if note else ""))
+    if asked_as:
+        log(f"  !! 한국 무상증자 (작은 · 1주당 신주 수 다시 읽기): DART 의 표가 그 결정을 주지 않은 {len(asked_as):,} — 물은 그대로 (공시 찾기는 공시 목록의 기업코드로 "
+            "물어요 · 여기는 오늘 기업코드 표의 것): " + " · ".join(asked_as))
     out = {k: v for k, v in st.items() if k != "ex"}
     if ex:
         out["ex"] = list(ex.values())
@@ -24074,10 +24087,12 @@ KR_BONUS_SMALL_DOC_MAX = 6            # 실행당 공시 원문 (document.xml) �
 
 def kr_bonus_doc_get(client, rc, pref=False):
     """무상증자 결정 공시 하나의 원문 (document.xml · 그 접수번호 그대로) 을 받아 읽어요 (DART 호출 1회) → (parse_kr_bonus_doc 의 결정, None) 또는
-    (None, (까닭, 글)): 'net' 원문을 받지 못함 (연결 실패 · DART 가 멈춤 · 그 밖의 상태 — 판정이 아니에요) · 'unread' DART 가 답했는데 읽을 수 없음 (원문을
-    주지 않음 014 · zip 을 풀지 못함 · 글자로 바꾸지 못함 · 해석 오류) · 'docno' 원문에서 그 결정을 읽지 못함 (zip 에 본 파일 '{접수번호}.xml' 이 없음 · 칸이
-    없거나 읽지 못함 · 유무상증자 원문 · 그 주식에 주는 신주가 '-'). 적어 둔 결정의 원문 읽기 (kr_bonus_small_doc_fill · 'net' 도 'unread') 와 상장 뒤 확인
-    (kr_bonus_dart 의 doc) 이 함께 써요. 예외를 내지 않아요 (이상한 원문 하나가 실행을 멈추지 않게)."""
+    (None, (까닭, 글)): 'net' 원문을 받지 못함 (연결 실패 · DART 가 멈춤 · 014 가 아닌 상태 · 풀지 못한 zip 이나 zip 도 오류 답도 아닌 것 — get_zip 이 '예외'
+    로 세고 None · 판정이 아니에요: 받다 끊긴 zip 일 수 있어 다음 실행에 다시 받아요 · 상장 뒤에는 상장예정일 뒤 KR_BONUS_SMALL_KEEP 일까지) · 'unread' DART 가
+    답했는데 읽을 수 없음 (원문을 주지 않음 014 · 빈 zip · 본 파일이 비었거나 글자로 바꾸지 못함 · 해석 오류) · 'docno' 원문에서 그 결정을 읽지 못함 (zip 에 본
+    파일 '{접수번호}.xml' 이 없음 · 문서 이름이 없거나 무상증자결정이 아님 · 칸이 없거나 읽지 못함 · 그 주식에 주는 신주가 '-'). 적어 둔 결정의 원문 읽기
+    (kr_bonus_small_doc_fill · 'net' 도 'unread') 와 상장 뒤 확인 (kr_bonus_dart 의 doc) 이 함께 써요. 예외를 내지 않아요 (이상한 원문 하나가 실행을
+    멈추지 않게)."""
     st0 = dict(client.status)
     try:
         files = client.get_zip("document.xml", {"rcept_no": rc})
@@ -24109,9 +24124,9 @@ def kr_bonus_small_doc_fill(client, st, cap, clock=None, t0=None, max_sec=None):
       x 'doc'   읽은 결정의 신주배정기준일 · 상장예정일이 적어 둔 결정과 같고, 회사 배율 m 이 작은 무상증자 (1 + KR_BONUS_SMALL_TOP 이하) 이고, 공시의 수만으로 보는
                 확인 (kr_bonus_small_self: 자기주식 몫 τ 0 ~ 5% · 수가 서로 맞음) 을 지남 → [코드, 접수번호, x, 권리락 날, 'doc'] (다섯째 칸 = 원문에서 읽음)
       'tau' · 'diff'  그 확인을 지나지 않음 (상장 뒤 줄이 스스로 실리지 않아요 · #316 리뷰 B1)
-      'docdate' 원문의 두 날이 적어 둔 결정과 달라요 · 'docno' 원문에서도 그 결정을 읽지 못함 (zip 에 본 파일이 없음 · 칸이 없거나 읽지 못함 · 유무상증자 원문 ·
-                작은 무상증자가 아님) — 다시 묻지 않아요 (크게)
-      'unread'  원문을 받지 못함 (연결 실패 · 오류 상태 · DART 가 원문을 주지 않음 014 · 빈 zip · 글자로 바꾸지 못함 · 해석 오류) — 다음 실행에 표부터 다시
+      'docdate' 원문의 두 날이 적어 둔 결정과 달라요 · 'docno' 원문에서도 그 결정을 읽지 못함 (zip 에 본 파일이 없음 · 문서 이름이 없음 · 칸이 없거나 읽지
+                못함 · 유무상증자 원문 · 작은 무상증자가 아님) — 다시 묻지 않아요 (크게)
+      'unread'  원문을 받지 못함 (연결 실패 · 오류 상태 · 풀지 못한 zip · DART 가 원문을 주지 않음 014 · 빈 zip · 글자로 바꾸지 못함 · 해석 오류) — 다음 실행에 표부터 다시
                 (kr_bonus_small_x_fill 이 'unread' 를 다시 읽어요)
     한도: 실행당 KR_BONUS_SMALL_DOC_MAX 건 · 이 실행의 무상증자 한도 cap 안 (공시 찾기 · 표 다시 읽기가 쓴 다음) · 시간 상한 (t0 부터 max_sec 초) · DART 가
     멈추면 멈춰요 — 남은 것은 'nodoc' 그대로 다음 실행에 (크게). 원문은 DART 의 표가 없을 때의 대신이라 읽는 실행마다 크게 남겨요 (조용한 대신이 없게)."""
@@ -24243,6 +24258,26 @@ def kr_bonus_scan(client, corp_of, today, st, cap, clock=None, t0=None, max_sec=
             dec = [x for x in dec if x not in old]
             swapped.extend(f"{code} {x[1]} → {rc}{why}" for x in old)
 
+    later = []
+
+    def later_unread(code, rc):
+        # #317 리뷰 S2: 같은 회사의 더 늦은 무상증자 · 유무상증자 결정 공시 (정정 공시일 수 있어요) 를 DART 의 표가 주지 않았어요 — 그 앞 결정의 x 를 공시
+        # 원문에서 읽었거나 앞으로 읽을 수 있으면 ('doc' · 'nodoc' · 'unread' · ex 가 없음: 표 다시 읽기 → 원문 읽기로 이어질 수 있어요) 그 x 는 고쳐진 수일
+        # 수 있어요 → [코드, 접수번호, null, 권리락 날, 'docno'] (2.0 의 줄 없음 · 다시 읽지 않아요 · 아래 크게). 상장 뒤 확인을 기다리는 후보의 'doc' 도 같아요.
+        # 표에서 읽은 x (네 칸) 는 그대로예요 (예전 그대로 · 상장 뒤 확인이 표로 봐요)
+        for x in dec:
+            k = (x[0], x[1])
+            if x[0] != code or x[1] >= rc or k in ex_new:
+                continue
+            e0 = ex_dec.get(k)
+            if e0 is None or kr_bonus_small_ex_why(e0) in ("nodoc", "unread") or (len(e0) == 5 and e0[4] == "doc" and e0[2] is not None):
+                ex_dec[k] = [code, x[1], None, e0[3] if e0 else None, "docno"]
+                later.append(f"{code} {x[1]} ({'원문의 x ' + format(e0[2], 'g') if e0 and e0[2] is not None else 'x 없음'}) → {rc}")
+        for i, e0 in enumerate(ex_keep):
+            if e0[0] == code and e0[1] < rc and len(e0) == 5 and e0[4] == "doc" and e0[2] is not None:
+                ex_keep[i] = [code, e0[1], None, e0[3], "docno"]
+                later.append(f"{code} {e0[1]} (상장 뒤 · 원문의 x {e0[2]:g}) → {rc}")
+
     while a <= today and note is None:
         b = min(a + dt.timedelta(days=KR_BONUS_SCAN_DAYS - 1), today)
         rows = []
@@ -24337,6 +24372,8 @@ def kr_bonus_scan(client, corp_of, today, st, cap, clock=None, t0=None, max_sec=
                     found.append(f"{code} ×{m:.4f} 기준일 {e['dr']} 상장 {e['dl']} ({e['rc']})")
             if not got:
                 unread.append(f"{corp} {rc} ({'013' if st_ == '013' else '이 공시의 결정을 읽지 못함'})")
+                for code in corp_of[corp]:
+                    later_unread(code, rc)
         if note:
             break
         to = min(b, today - dt.timedelta(days=1)).isoformat()
@@ -24357,6 +24394,9 @@ def kr_bonus_scan(client, corp_of, today, st, cap, clock=None, t0=None, max_sec=
         + (f" · 적어 둔 결정 {len(dec):,}" if dec else "") + (": " + ", ".join(found[:KR_SPLIT_SHOW]) if found else "")
         + (f" · 결정을 읽지 못한 공시 {len(unread)} (사람이 보세요): " + ", ".join(unread[:KR_SPLIT_SHOW]) if unread else "")
         + (f" · 읽은 끝이 {KR_BONUS_SCAN_STALE}일보다 오래예요 — 새 작은 무상증자를 놓칠 수 있어요" if stale else ""))
+    if later:
+        log(f"  !! 한국 무상증자 (작은 · 공시 찾기): 같은 회사의 더 늦은 결정 공시를 DART 의 표가 주지 않아 (정정일 수 있어요) 앞 결정의 1주당 신주 수를 공시 "
+            f"원문으로 쓰지 않음 {len(later):,} (2.0 의 기다리는 줄 없음 · 다시 읽지 않아요 · 'docno' — 두 공시를 사람이 보세요): " + ", ".join(later[:KR_SPLIT_SHOW]))
     if self_no:
         log(f"  !! 한국 무상증자 (작은 · 공시 찾기): 적은 결정 중 공시의 수만으로도 상장 뒤 줄이 자동으로 실리지 않는 것 {len(self_no):,} — 1주당 신주 수를 "
             "적지 않아요 (2.0 의 기다리는 줄 없음 · 상장 뒤 확인이 사람에게 남겨요): " + ", ".join(self_no[:KR_SPLIT_SHOW]))
@@ -24444,7 +24484,9 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
     상태) — 공시 접수번호 (sm) 가 있는 후보의 ex 가 'doc' (상장 전에 그 공시 원문에서 x 를 읽음 · kr_bonus_small_doc_fill) 이고 그 칸의 종목 · 접수번호 ·
     권리락 날이 후보와 같으면 kr_bonus_dart 에 doc 을 줘요 (DART 의 표에 결정이 없으면 원문의 수로 같은 세 확인 · 그 뒤 τ · 영수증 · 스위치 확인도 그대로).
     그런 후보는 호출을 KR_BONUS_ONE_MAX + 1 회 남겨 두고 묻고, 원문은 이 실행에 doc_left 건까지 (None = KR_BONUS_SMALL_DOC_MAX · 부르는 쪽은 적어 둔 결정의
-    원문 읽기가 쓴 만큼 뺀 수) — 넘으면 묻지 않고 기다림 (ex 를 이어요 · 다음 실행에). 무엇을 했는지 후보마다 크게 남겨요 (접수번호와 함께)."""
+    원문 읽기가 쓴 만큼 뺀 수) — 넘으면 묻지 않고 기다림 (ex 를 이어요 · 다음 실행에). 무엇을 했는지 후보마다 크게 남겨요 (접수번호와 함께).
+    원문을 받지 못한 그런 후보 (조회 실패 · 판정이 아니에요) 의 ex 도 이어요 — 상장예정일 뒤 KR_BONUS_SMALL_KEEP 일까지 (#317 리뷰 S1 · 그 뒤는 버려요 ·
+    2.0 의 줄 없음). 공시 접수번호가 있는 작은 무상증자 후보가 그날수가 지나도 표에 없거나 받지 못해 실리지 않으면 실행마다 크게 (접수번호와 함께)."""
     clock = clock or time.monotonic
     max_sec = KR_BONUS_DART_MAX_SEC if max_sec is None else max_sec
     doc_left = KR_BONUS_SMALL_DOC_MAX if doc_left is None else max(0, int(doc_left))
@@ -24651,7 +24693,13 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
     # 싣지 않아요
     # 2026-12-31: 'doc' 후보 (상장 뒤 원문의 수로 볼 후보) 는 조회 실패 (판정이 아니에요 · 다음 실행에 다시) 에도 ex 를 이어요 — 버리면 다음 실행에 원문의 수가
     # 없어 표의 판정 ('unread') 으로 줄이 거절돼요 (2.0 의 줄이 약속을 지키지 못해요). 판정이 나면 (새 줄 · 사람에게 · 맞지 않음) 예전처럼 버려요
-    w_l = {(x[0], x[1]) for x in wait + late} | {(x[0], x[1]) for x in fail if (x[0], x[1]) in doc_cands}
+    # #317 리뷰 S1: 그 예외에도 끝이 있어요 — 상장예정일 뒤 KR_BONUS_SMALL_KEEP 일 (#316 이 상장 뒤 두 날을 찾지 못한 결정을 버리는 날수 · kr_bonus_small_cands)
+    # 이 지나면 ex 를 버려요 (2.0 의 줄 「…새 주식은 상장되면 주식 수에 넣을게요」 가 더는 참이 아니에요 · 예전처럼 옛 주식 수 · 줄 없음). 보유 종목 빼기 목록
+    # (splitsKr.hold) 에는 넣지 않아요 (사용자가 보는 것이 바뀌어요 — Jack 이 정해요 · Jack 답 12a 그대로) · 아래 크게 (실행마다 · 접수번호와 함께)
+    c_of = {(c["t"], c["d"]): c for c in btodo if isinstance(c, dict)}
+    past = lambda k: (today - dt.date.fromisoformat(c_of[k]["dl"])).days > KR_BONUS_SMALL_KEEP      # noqa: E731
+    doc_old = [x for x in fail if (x[0], x[1]) in doc_cands and past((x[0], x[1]))]
+    w_l = {(x[0], x[1]) for x in wait + late} | {(x[0], x[1]) for x in fail if (x[0], x[1]) in doc_cands and not past((x[0], x[1]))}
     info["_smallWait"] = sorted({(c["t"], c["sm"]) for c in btodo if isinstance(c, dict) and isinstance(c.get("sm"), str) and (c["t"], c["d"]) in w_l})
     if late:
         info["late"] = _kr_recent(late)
@@ -24707,6 +24755,20 @@ def _kr_bonus_fields(btodo, away, client, cmap, today, can_call, per_run, used, 
                + " · ".join(one(k, dd) for k, dd in list(other.items())[:KR_SPLIT_SHOW]) if other else "")
             + (f" · ex 의 권리락 날이 후보와 달라 원문을 쓰지 않음 {len(doc_skip):,}: " + " · ".join(doc_skip[:KR_SPLIT_SHOW]) if doc_skip else "")
             + (f" · 이 실행의 원문 읽기를 다 써 기다림 {len(doc_wait):,} (다음 실행에): " + " · ".join(doc_wait[:KR_SPLIT_SHOW]) if doc_wait else ""))
+    # #317 리뷰 S1: 공시 접수번호가 있는 작은 무상증자 후보 (시드가 아닌 것) 가 상장예정일 뒤 KR_BONUS_SMALL_KEEP 일이 지나도 판정 없이 (조회 실패) 또는 표에
+    # 결정이 없어 ('unread' · 'nodoc') 실리지 않았으면 실행마다 크게 — 그 보유 종목은 옛 주식 수 (줄 없음) 라 틀린 숫자 목록에 올릴 것 (접수번호와 함께 ·
+    # 이 실행에 ex 를 버린 'doc' 후보는 그렇다고 · 글만 · 판정 · pend 는 그대로)
+    o_l = [x for x in out if x[2] in ("unread", "nodoc")]
+    stuck = [x for x in fail + o_l if (x[0], x[1]) in c_of and kr_bonus_is_small(c_of[(x[0], x[1])]) and c_of[(x[0], x[1])].get("src") != "seed"
+             and isinstance(c_of[(x[0], x[1])].get("sm"), str) and past((x[0], x[1]))]
+    if stuck:
+        gone_k = {(x[0], x[1]) for x in doc_old}
+        log(f"  !! 한국 무상증자 (작은 · 상장 뒤): 상장예정일 뒤 {KR_BONUS_SMALL_KEEP}일이 지나도 실리지 않은 것 {len(stuck):,} (DART 의 표에 결정이 없거나 원문 · "
+            "표를 받지 못함 · 그 보유 종목은 예전처럼 옛 주식 수 · 2.0 의 기다리는 줄 없음 · 보유 종목 빼기 목록에는 넣지 않아요 (Jack 답 12a) — 틀린 숫자 목록에 "
+            f"올리고 공시와 시세를 사람이 보세요){' · 이 실행에 ex 를 버림 ' + format(len(gone_k), ',') if gone_k else ''}: "
+            + " · ".join(f"{show(x)} ({c_of[(x[0], x[1])]['sm']} · 상장 {c_of[(x[0], x[1])]['dl']} · "
+                         f"{'조회 실패' if x in fail else KR_BONUS_OUT_WHY.get(x[2], x[2])}{' · ex 를 버림' if (x[0], x[1]) in gone_k else ''})"
+                         for x in stuck[:KR_SPLIT_SHOW]) + ("…" if len(stuck) > KR_SPLIT_SHOW else ""))
     doc_n = sum(1 for x in out if x[2] in KR_SPLIT_DOC_RETRY)
     if doc_n or doc_again:
         log(f"  !! 한국 무상증자 — 결정을 읽지 못한 판정 {doc_n:,} ({KR_SPLIT_DOC_RETRY_DAYS}일마다, 한 번도 묻지 않은 후보를 모두 물은 뒤 남은 한도로 다시 · 이번 실행에 "
