@@ -304,8 +304,9 @@ function ByStock({ st }) {
       </div>
       {/* Line 10b (Jack, 2026-12-30, 12-30e line 5-2): a 재무 안정 cell reads "–" because the US company's equity is below zero (the
           daily run blanks its 차입금 비율: company.js usDebtNegEqOf, as on the company page): his line once under the legend, however many
-          holdings it is true for; those cells then count as explained for the general dash line (company.jsx's rule for the same line) */}
-      {debtNeg && <Note data-ui-v2="rpt-debt-negeq">{debtNeg}</Note>}
+          holdings it is true for; those cells then count as explained for the general dash line (company.jsx's rule for the same line).
+          Screen readers already hear it as each such cell's label (Dot why), so the note is hidden from them (#313 review N1: not twice) */}
+      {debtNeg && <Note data-ui-v2="rpt-debt-negeq" aria-hidden="true">{debtNeg}</Note>}
       {/* say-why 35: a cell without a number (dotOf "blank") shows "–": his line, under the dots' legend */}
       <DashNote show={rows.some((r) => s.cards.some((c) => dotOf(s.per.get(r.key).cells[c.id]) === "blank" && !(c.id === "stable" && negEqCell(r))))} sec="bystock" />
     </Section>

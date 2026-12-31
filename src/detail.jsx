@@ -4205,11 +4205,13 @@ function FactorTiltCard({ lang, t, metrics }) {
   }
   const strongest = [...tilts].sort((a, b) => Math.abs(b.tilt) - Math.abs(a.tilt))[0];
   // 2026-12-30 (Jack, 12-30e 줄 5-5): 막대마다 뱁새가 계산할 수 없어 평균에서 뺀 종목 (fixnote.jsx avgOut: 자본이 0 밑인 미국 회사의 가치 · 퀄리티,
-  // 짧은 회계기간으로 비운 회사의 퀄리티). 그런 막대가 둘 이상이고 빠진 종목이 모두 같으면 막대들 밑에 한 번 「이 지표를」 을 뺀 줄로 (Jack 의 규칙),
-  // 아니면 그 막대마다 바로 밑에 한 줄. 보이는 막대만 (평균이 보이지 않는 막대에는 줄도 없어요).
+  // 짧은 회계기간으로 비운 회사의 퀄리티). 막대들 밑에 한 번 「이 지표를」 을 뺀 줄은 보이는 막대 모두 (둘 이상) 에서 같은 종목들이 빠질 때만이에요
+  // (Jack: "only if the same stocks are missing from all of them" — #313 리뷰 B1: 규모 · 모멘텀 평균에는 그 종목이 들어 있으니 그 밑에 한 줄이면
+  // 거짓이에요). 아니면 종목이 빠진 막대마다 바로 밑에 한 줄. 보이는 막대만 (평균이 보이지 않는 막대에는 줄도 없어요).
   const outOf = Object.fromEntries(tilts.map((f) => [f.k, rows.filter((r) => avgOut(r.stock, f.k)).map((r) => r.stock)]));
   const outKs = tilts.map((f) => f.k).filter((k) => outOf[k].length > 0);
-  const sameOut = outKs.length > 1 && outKs.every((k) => outOf[k].map((x) => x.t).join("|") === outOf[outKs[0]].map((x) => x.t).join("|"));
+  const sameOut = tilts.length > 1 && outKs.length === tilts.length
+    && outKs.every((k) => outOf[k].map((x) => x.t).join("|") === outOf[outKs[0]].map((x) => x.t).join("|"));
   return (
     <Card style={{ padding: 16 }}>
       <H3>{t("ftTitle")}</H3>

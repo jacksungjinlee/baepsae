@@ -252,7 +252,8 @@ REPORT = """
     const i = html.indexOf('data-ui-v2="report-bystock"'), j = html.indexOf('data-ui-v2="report-', i + 1), sec = html.slice(i, j < 0 ? undefined : j);
     return { ten: [ui(sec, 'rpt-debt-negeq'), count(sec, L10B), count(html, L10B)], dash: ui(sec, 'rpt-dash'),
       blank: (sec.match(/data-dot="blank"/g) || []).length, cell: (sec.match(new RegExp('data-report-row="' + DU + '"[\\\\s\\\\S]*?data-cell="stable"[^>]*>(<span[^>]*>)')) || [])[1] || '',
-      order: sec.indexOf('data-ui-v2="dot-legend"') < sec.indexOf('data-ui-v2="rpt-debt-negeq"'), nan: /NaN/.test(html) }; };
+      order: sec.indexOf('data-ui-v2="dot-legend"') < sec.indexOf('data-ui-v2="rpt-debt-negeq"'), nan: /NaN/.test(html),
+      hidden: /data-ui-v2="rpt-debt-negeq" aria-hidden="true"/.test(sec) }; };
 """
 
 
@@ -273,6 +274,7 @@ def test_the_by_stock_table_says_10b_once_under_its_legend():
     n = got["neg"]
     assert n["ten"] == [1, 1, 1] and n["blank"] == 1 and n["dash"] == 0 and n["order"] and not n["nan"], n   # its one "–" is said by 10b
     assert 'data-dot="blank"' in n["cell"] and f'aria-label="{L10B}"' in n["cell"], n["cell"]   # the cell reads the reason aloud
+    assert n["hidden"], n                    # #313 review N1: so the note under the legend is hidden from screen readers (not heard twice)
     assert got["twice"]["ten"] == [1, 1, 1] and got["twice"]["blank"] == 2 and got["twice"]["dash"] == 0, got["twice"]   # once for both
     o = got["other"]
     assert o["ten"] == [1, 1, 1] and o["blank"] == 2 and o["dash"] == 1, o        # a "–" with no data still gets the dash line
@@ -333,8 +335,13 @@ STK = """
     metrics: { empty: false, rows: rows.map(([s, w]) => ({ t: s.t, mw: w * 100, wInv: w, stock: s })) } }));
     const lines = [...html.matchAll(/<div data-fix="avg-out" data-k="([^"]*)"( data-all="1")?[^>]*>([^<]*)<\\/div>/g)].map((m) => [m[1], !!m[2], ent(m[3])]);
     const bars = ['규모', '가치', '모멘텀', '퀄리티'].filter((x) => text(html).split('\\n').map((y) => y.trim()).includes(x));
-    return { lines, bars, n: (html.match(/data-fix="avg-out"/g) || []).length, nan: /NaN/.test(html),
-      under: lines.length ? html.indexOf('data-fix="avg-out"') > html.lastIndexOf('position:absolute') : null }; };
+    // bar: the bar whose label comes last before each line (a line inside that bar's block, under its track)
+    const at = [...html.matchAll(/data-fix="avg-out"/g)].map((m) => m.index);
+    const lab = ['규모', '가치', '모멘텀', '퀄리티'].map((x) => [x, html.indexOf('>' + x + '</span>')]).filter(([, i]) => i >= 0);
+    const barOf = (i) => { const b = lab.filter(([, j]) => j < i); return b.length ? b[b.length - 1][0] : null; };
+    return { lines, bars, n: at.length, nan: /NaN/.test(html), barsOf: at.map(barOf),
+      under: lines.length ? html.indexOf('data-fix="avg-out"') > html.lastIndexOf('position:absolute') : null,
+      afterBars: lines.length ? at[0] > html.lastIndexOf('position:absolute') && /<\\/div><\\/div><\\/div>/.test(html.slice(html.lastIndexOf('position:absolute'), at[0])) : null }; };
   const met = (hs, lang = 'ko', mode = 'pro') => { const m = DT.computeMetrics(hs.map(([s, mw]) => ({ t: s.t, mw, won: mw * 10000, stock: s })), 0, DT.DEFAULT_SETTINGS);
     const html = renderToStaticMarkup(h(DT.MetricsPanel, { lang, t: (k) => k, metrics: m, profile: { ready: false }, setExplain() {}, mode }));
     return { lines: [...html.matchAll(/<div data-fix="avg-out" data-k="([^"]*)"[^>]*>([^<]*)<\\/div>/g)].map((x) => [x[1], ent(x[2])]), per: m.per, nan: /NaN/.test(html),
@@ -344,20 +351,81 @@ STK = """
 
 @node
 def test_the_tilt_card_says_it_under_each_average_or_once_below_them():
-    got = run(STK + """out = {
+    got = run(STK + """const vQ = st('VQ', { pz: undefined, mz: undefined }), vNEG2 = { ...vNEG, t: 'NEG2', nk: 'NEG2사', pz: undefined, mz: undefined };
+    out = {
       same: tilt([[vNEG, 0.5], [vPLAIN, 0.5]]), short: tilt([[vSHORT, 0.5], [vPLAIN, 0.5]]), mixed: tilt([[vNEG, 0.3], [vSHORT, 0.3], [vPLAIN, 0.4]]),
+      all: tilt([[vNEG2, 0.4], [vQ, 0.6]]), one: tilt([[{ ...vNEG2, qz: 40 }, 0.4], [{ ...vQ, qz: undefined }, 0.6]]),
       loss: tilt([[vLOSS, 0.5], [vPLAIN, 0.5]]), en: tilt([[vNEG, 0.5], [vPLAIN, 0.5]], 'en'), hidden: tilt([[vNEG, 0.8], [vPLAIN, 0.2]]),
       zero: tilt([[vNEG, 0], [vPLAIN, 1]]), kr: tilt([[st('KRN', { cls: 'kr', negEq: true, vz: undefined, qz: undefined }), 0.5], [vPLAIN, 0.5]]),
       typed: tilt([[{ ...vNEG, vz: 40, qz: 30 }, 0.5], [vPLAIN, 0.5]]) };""")
     s = got["same"]
+    # #313 review B1: the stock is in the 규모 and 모멘텀 averages, so the combined line would not be true below all four bars.
+    # Jack: "only if the same stocks are missing from all of them" — a line under 가치 and one under 퀄리티, none under 규모 or 모멘텀.
     assert s["bars"] == ["규모", "가치", "모멘텀", "퀄리티"] and not s["nan"], s
-    assert s["lines"] == [["vz,qz", True, fill(L55ALL, n=1, 종목명="NEG사")]] and s["under"], s   # the same stock out of 가치 and 퀄리티: once
-    assert got["short"]["lines"] == [["qz", False, fill(L55, n=1, 종목명="SHORT사")]], got["short"]   # 퀄리티 only: its own line
+    assert s["lines"] == [["vz", False, fill(L55, n=1, 종목명="NEG사")], ["qz", False, fill(L55, n=1, 종목명="NEG사")]], s
+    assert s["barsOf"] == ["가치", "퀄리티"], s
+    a = got["all"]                                                               # every bar shown leaves out the same stock: once, below them
+    assert a["bars"] == ["가치", "퀄리티"] and not a["nan"], a
+    assert a["lines"] == [["vz,qz", True, fill(L55ALL, n=1, 종목명="NEG2사")]] and a["afterBars"], a
+    assert got["one"]["bars"] == ["가치", "퀄리티"] and got["one"]["lines"] == [["vz", False, fill(L55, n=1, 종목명="NEG2사")]], got["one"]
+    assert got["short"]["lines"] == [["qz", False, fill(L55, n=1, 종목명="SHORT사")]] and got["short"]["barsOf"] == ["퀄리티"], got["short"]
     assert got["mixed"]["lines"] == [["vz", False, fill(L55, n=1, 종목명="NEG사")], ["qz", False, fill(L55, n=2, 종목명="NEG사, SHORT사")]], got["mixed"]
     for k in ("loss", "en", "zero", "kr", "typed"):
         assert got[k]["n"] == 0, (k, got[k])                                     # out for another reason · English · no money · Korean · there
     h = got["hidden"]
     assert "가치" not in h["bars"] and "퀄리티" not in h["bars"] and h["n"] == 0, h  # an average not shown has no line
+
+
+# The reviewer's case on fixture rows put through the old app's own merge (mergeStocks with its built-in list): a US company whose
+# equity is below zero (DaVita-like: 규모 and 모멘텀 scores there, 가치 and 퀄리티 blanked) 40% and 삼성전자 60%.
+TILT_LIVE = [
+    {"t": "DVA", "nk": "DaVita Inc.", "ne": "DaVita Inc.", "cls": "us", "ccy": "USD", "fxu": True, "s": "health", "etf": False, "price": 150.0,
+     "beta": 1.0, "vol": 30, "per": 12.0, "pbr": None, "roe": None, "debt": None, "dy": 0.0, "qeq": -5e8, "pz": 83, "mz": 86},
+    {"t": "FDXF", "nk": "FedEx Freight Holding Company, ", "ne": "FedEx Freight Holding Company, ", "cls": "us", "ccy": "USD", "fxu": True,
+     "s": "indu", "etf": False, "price": 90.0, "beta": 1.0, "vol": 30, "per": 15.0, "pbr": None, "roe": None, "debt": None, "dy": 0.0,
+     "qeq": -2e8, "pz": 70},
+    {"t": "IRM", "nk": "Iron Mountain Incorporated (Del", "ne": "Iron Mountain Incorporated (Del", "cls": "us", "ccy": "USD", "fxu": True,
+     "s": "re", "etf": False, "price": 100.0, "beta": 1.0, "vol": 30, "per": 30.0, "pbr": None, "roe": None, "debt": None, "dy": 3.0,
+     "qeq": -1e8, "pz": 75, "mz": 60},
+    {"t": "005930", "cls": "kr", "s": "semi", "etf": False, "price": 70000, "beta": 1.0, "vol": 30, "per": 12.0, "pbr": 1.2, "roe": 9.0,
+     "debt": 30.0, "dy": 2.0, "pz": 99, "vz": 45, "mz": 90, "qz": 80},
+]
+TILT = (STK + f"const TL = {json.dumps(TILT_LIVE, ensure_ascii=False)};\n"
+        "const TM = D.mergeStocks(DT.BASE_STOCKS, TL); const tb = Object.fromEntries(TM.map((s) => [s.t, s]));\n")
+
+
+@node
+def test_the_tilt_card_with_davita_and_samsung_says_it_under_value_and_quality_only():
+    got = run(TILT + """out = { dva: tilt([[tb.DVA, 0.4], [tb['005930'], 0.6]]), neg: !!tb.DVA.negEq, ss: tb['005930'].nk,
+      fdxf: tilt([[tb.FDXF, 0.5], [tb['005930'], 0.5]]), two: tilt([[tb.IRM, 0.2], [tb.DVA, 0.2], [tb['005930'], 0.6]]) };""")
+    assert got["neg"] and got["ss"] == "삼성전자", got
+    d = got["dva"]
+    assert d["bars"] == ["규모", "가치", "모멘텀", "퀄리티"] and not d["nan"], d
+    assert d["lines"] == [["vz", False, fill(L55, n=1, 종목명="DaVita Inc.")], ["qz", False, fill(L55, n=1, 종목명="DaVita Inc.")]], d
+    assert d["barsOf"] == ["가치", "퀄리티"], d                                     # none under 규모 or 모멘텀 (DaVita is in those averages)
+    f = got["fdxf"]                                                              # #313 review S1: Yahoo's cut-off tail is trimmed
+    assert f["lines"] == [["vz", False, fill(L55, n=1, 종목명="FedEx Freight Holding Company")],
+                          ["qz", False, fill(L55, n=1, 종목명="FedEx Freight Holding Company")]], f
+    t = got["two"]
+    assert t["lines"][0] == ["vz", False, fill(L55, n=2, 종목명="Iron Mountain Incorporated, DaVita Inc.")], t
+
+
+@node
+def test_the_names_in_the_line_lose_yahoos_cut_off_tail_only():
+    got = run(STK + """const nm = (nk, t = 'TCK') => OF.avgOutName({ t, nk });
+    out = { fdxf: nm('FedEx Freight Holding Company, '), irm: nm('Iron Mountain Incorporated (Del'), clx: nm('Clorox Company (The)'),
+      br: nm('Broadridge Financial Solutions,'), apo: nm('Apollo Global Management, Inc. '), el: nm('Estee Lauder Companies, Inc. (T'),
+      ss: nm('삼성전자'), dva: nm('DaVita Inc.'), cytk: nm('Cytokinetics, Incorporated'), open: nm('('), none: OF.avgOutName({ t: 'TCK' }),
+      blank: nm('  '), num: OF.avgOutName({ t: 5930, nk: undefined }),
+      line: OF.avgOutText([{ t: 'FDXF', nk: 'FedEx Freight Holding Company, ' }, { t: 'IRM', nk: 'Iron Mountain Incorporated (Del' }]) };""")
+    assert got["fdxf"] == "FedEx Freight Holding Company" and got["irm"] == "Iron Mountain Incorporated", got
+    assert got["br"] == "Broadridge Financial Solutions" and got["apo"] == "Apollo Global Management, Inc.", got
+    assert got["el"] == "Estee Lauder Companies, Inc.", got
+    for k, want in (("clx", "Clorox Company (The)"), ("ss", "삼성전자"), ("dva", "DaVita Inc."), ("cytk", "Cytokinetics, Incorporated")):
+        assert got[k] == want, (k, got[k])                                       # a whole name is never changed
+    assert got["open"] == "TCK" and got["none"] == "TCK" and got["blank"] == "TCK" and got["num"] == "5930", got   # nothing left: the code
+    assert got["line"] == fill(L55, n=2, 종목명="FedEx Freight Holding Company, Iron Mountain Incorporated"), got["line"]
+    assert "(" not in got["line"].split("(", 1)[1].rsplit(")", 1)[0], got["line"]   # no bracket left open inside the line's own brackets
 
 
 @node

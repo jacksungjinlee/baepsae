@@ -34,7 +34,8 @@
 //               사용자가 적은 부채비율 옆에는 없어요), 한국어만. 한국 회사는 없어요 (한국 부채비율은 자본총계로 계산해서 이 줄의 말과 다를 수 있어요).
 //   AvgOutLine  내 포트폴리오의 평균 (Jack 2026-12-30, 12-30e 줄 5-5): 뱁새가 계산할 수 없어 평균에서 뺀 종목 (자본이 0 밑인 미국 회사의 가치 ·
 //               퀄리티 점수 · 짧은 회계기간으로 비운 회사의 PER · 퀄리티 점수: avgOut) 을 그 평균 밑에 "이 지표를 계산할 수 없는 종목 {n}개({종목명})는
-//               평균에서 뺐어요." 로 한 번. 성향 막대 여럿에서 같은 종목들이 빠지면 막대들 밑에 한 번, 「이 지표를」 을 뺀 줄로 (Jack 의 규칙).
+//               평균에서 뺐어요." 로 한 번. 보이는 성향 막대 모두 (둘 이상) 에서 같은 종목들이 빠질 때만 막대들 밑에 한 번, 「이 지표를」 을 뺀 줄로
+//               (Jack 의 규칙: "only if the same stocks are missing from all of them"), 아니면 종목이 빠진 막대마다 그 밑에. {종목명} 은 avgOutName.
 //               자료가 오지 않아 빠진 종목 · 적자 회사 (PER) 는 이 줄에 넣지 않아요 (그 까닭은 이 줄의 말이 아니에요). 한국어만.
 // 글자는 12px 이에요 (2.0 의 12px 바닥과 같게).
 import React, { useEffect, useState } from "react";
@@ -350,9 +351,20 @@ export function avgOut(s, k) {
   if ((k !== "vz" && k !== "qz") || typeof s[k] === "number") return false;
   return (s.negEq === true && s.cls === "us") || (k === "qz" && s.perShort === 1);
 }
+// {종목명} 의 이름 하나: 예전 뱁새가 쓰는 이름 (nk: 내장 목록의 이름, 아니면 야후의 짧은 이름) 에서, 야후가 31자에서 자른 꼬리만 떼요 (#313 리뷰 S1):
+// 닫히지 않은 괄호 꼬리 ('Iron Mountain Incorporated (Del' → 'Iron Mountain Incorporated'), 끝의 쉼표 · 빈칸 ('FedEx Freight Holding
+// Company, ' → 'FedEx Freight Holding Company'). 글자를 더하거나 바꾸지 않아요. 남는 것이 없으면 종목 코드.
+export function avgOutName(x) {
+  const t = x && x.t != null ? String(x.t) : "";
+  let nm = x && typeof x.nk === "string" ? x.nk.trim() : "";
+  const open = nm.lastIndexOf("(");
+  if (open >= 0 && nm.indexOf(")", open) < 0) nm = nm.slice(0, open);
+  nm = nm.replace(/[\s,]+$/, "");
+  return nm || t;
+}
 // stocks: 그 평균에서 빠진 종목 (합친 줄 · 담은 순서) · all: 같은 종목들이 빠진 평균 여럿 밑에 한 번 (「이 지표를」 을 뺀 줄)
 export const avgOutText = (stocks, all = false) => (stocks && stocks.length
-  ? (all ? FIX_AVG_OUT_ALL : FIX_AVG_OUT).replace("{n}", String(stocks.length)).replace("{종목명}", stocks.map((x) => x.nk || x.t).join(", ")) : null);
+  ? (all ? FIX_AVG_OUT_ALL : FIX_AVG_OUT).replace("{n}", String(stocks.length)).replace("{종목명}", stocks.map(avgOutName).join(", ")) : null);
 export function AvgOutLine({ stocks, all = false, k, style, lang = "ko" }) {
   const text = lang === "en" ? null : avgOutText(stocks, all);
   return text ? <div data-fix="avg-out" data-k={k} data-all={all ? "1" : undefined} style={{ ...LINE, ...style }}>{text}</div> : null;
