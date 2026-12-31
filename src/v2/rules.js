@@ -40,7 +40,9 @@
 //   never clears new ones).
 // - Only reports NEWER than the rule's `since` can fire an annual rule: a fall that happened before purchase never
 //   counts. A report OLDER than at purchase (the pipeline fell back a year) is not used: the input counts as missing.
-// - A rule input that existed at purchase and is blank today -> "check" (missing), never 괜찮아요.
+// - A rule input that existed at purchase and is blank today -> "check" (missing), never 괜찮아요. One exception (line 4c, option b of
+//   question 4 of the 12-31 morning update, built on the 12-hour rule): a ROE or 영업이익 the pipeline blanked because one 사업보고서
+//   covers under 12 months is not checked today (shortUnchecked below): no status, no to-do, still never 괜찮아요.
 // - A held stock missing from today's data altogether (not in data.json any more, v19.0c, Jack's design): its own rules
 //   read nothing (each input "missing" -> 확인 필요, as before) and its row stays; the other stocks keep their own checks.
 //   Today's weights cannot be known without its value, so every other band is "paused" (no status from it, never a
@@ -78,6 +80,14 @@ export const RULE_INPUT = { divCut: "dps", debtCeiling: "debt", roeFloor: "roe",
 // read in the wrong unit. Such a rule is "missing" (확인 필요), never kept or broken; its reason says why with the approved line
 // (co.unitChk) instead of "{item} 자료를 받지 못해 확인이 필요해요", once per holding.
 export const UNIT_INPUTS = ["debt", "roe", "op"];
+// Line 4c (option b of question 4 of the 12-31 morning update; built on the 12-hour rule): a ROE or 영업이익 rule whose input the pipeline
+// blanked because one 사업보고서 covers under 12 months (repair.js perShort; evalRoe · evalOp short) is not checked today: 확인하지 못했어요
+// with line 4c as the reason, never 확인 필요. Its reason (reasonsOf) gives the holding no status, so no to-do on 홈 and no skip in 추가로
+// 넣을 돈 (NO_NEW_MONEY), and it counts with the rules that have no data to check yet (notCheckedRule). Only this path: a rule the unit
+// check holds (unit, UNIT_INPUTS) and every other missing input stay 확인 필요 as before. r: a rule result · unit: the holding's x.unit.
+export const shortUnchecked = (r, unit = false) => !!r && r.result === "missing" && r.short === true && !(unit && UNIT_INPUTS.includes(r.input));
+// A rule counted in "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" (evaluateDeck notChecked · why.jsx): 준비 중, or not checked as above.
+export const notCheckedRule = (r, unit = false) => !!r && (r.result === "pending" || shortUnchecked(r, unit));
 
 // ---------------- can the check run today? ----------------
 // load: the state from load.js (status, fresh, data, corp, preview). -> { ok: true } | { ok: false, why, days }
@@ -443,6 +453,23 @@ function evalOp(r, h, s, co) {
   return { ...out, result: fellTwice(op) ? "fail" : "ok", fy, now: op, newer: true };
 }
 
+// Line 4c (option b of question 4 of the 12-31 morning update): a purchase of a stock carrying the short-period mark gets its ROE and
+// 영업이익 rules as "not checked yet" (engine.ruleBook: check "pending" like the 부채비율 rule without its figure, perShort 1, since = the
+// purchase report year), never left out. -> true for such a saved rule.
+const shortSlot = (r) => !!r && typeof r === "object" && r.check === "pending" && r.perShort === 1 && (r.id === "roeFloor" || r.id === "opDecline")
+  && isYear(r.since);
+// While the stock still carries the mark: not checked, line 4c (the same result as a rule saved before the mark, evalRoe · evalOp short).
+// After it: the 영업이익 rule reads only its purchase report year (since), so it runs as one saved with figures; the ROE rule's floor is half
+// the ROE at purchase, which was blank, so it stays 준비 중 (slot: true, the rule book shows it).
+function evalSlot(r, h, s, co) {
+  if (r.id === "opDecline") return evalOp({ ...r, check: "checked" }, h, s, co);
+  const v = s ? num(s.roe) : null;
+  if (v == null && (perShort(co) || perShort(s))) {
+    return { id: "roeFloor", kind: "keep", check: "checked", input: "roe", since: r.since, limit: null, result: "missing", fy: s ? fyOf(s, co) : null, short: true };
+  }
+  return { ...pendingOf(r), slot: true };
+}
+
 // Weight band (portfolio arithmetic, not a price rule). The stored target and bands ([0.75, 1.25, 1.4] x target) are
 // shares of the plan's whole amount; they are rebased over the targets of the held stocks (ref = planTarget /
 // targetSum), so target, bands and now are all shares of the held value. bands are the edges used today: the rebased
@@ -477,6 +504,7 @@ function evalBand(r, h, weights) {
 
 // trend: the Korean dividend-trend switch (engine.js KR_DIV_TREND unless a test passes another state).
 export function evalRule(r, h, s, co, deck, weights, trend = KR_DIV_TREND) {
+  if (shortSlot(r)) return evalSlot(r, h, s, co);
   if (!r || typeof r !== "object" || r.check !== "checked") return pendingOf(r);
   switch (r.id) {
     case "divCut": return evalDiv(r, h, s, co, deck, trend);
@@ -499,8 +527,9 @@ function reasonsOf(results, unit = false) {
       if (!unitSaid) out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, unit: true });
       unitSaid = true;
     } else if ((x.result === "missing" || x.missing) && x.short) {
-      // line 4c (a 사업보고서 under 12 months blanked ROE and 영업이익): one reason for both rules, the line once, still 확인 필요
-      if (!shortSaid) out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, short: true });
+      // line 4c (a 사업보고서 under 12 months blanked ROE and 영업이익): one reason for both rules, the line once. Not checked, never 확인 필요
+      // (shortUnchecked; option b of question 4 of the 12-31 morning update): level "none" gives the holding no status of its own
+      if (!shortSaid) out.push({ level: "none", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, short: true });
       shortSaid = true;
     } else if (x.result === "missing" || x.missing) {
       out.push({ level: "check", code: "missing", rule: x.id, input: x.input, fy: x.fy ?? null, ...(x.missingPrice ? { missingPrice: x.missingPrice } : {}),
@@ -560,7 +589,8 @@ export function evaluateHolding(h, deck, ctx, weights, qty) {
   const full = Array.isArray(h.rules) ? h.rules : [];
   // 공시 단위 확인: a Korean stock whose statement numbers the pipeline blanked (data.json or corp.json unitChk)
   const unit = !!s && s.cls === "kr" && (unitHeld(s) || unitHeld(co));
-  const fails = (x) => reasonsOf([x]).some((y) => NO_NEW_MONEY.includes(y.level));
+  // unit: a rule the unit check holds reads as it does in the holding's own reasons (its 확인 필요, never line 4c's not checked)
+  const fails = (x) => reasonsOf([x], unit).some((y) => NO_NEW_MONEY.includes(y.level));
   const failing = zero ? full.filter((r) => !(r && r.id === "band")).map((r) => evalRule(r, h, s, co, deck, weights, trend)).filter(fails) : [];
   const soldOutFails = failing.length > 0;
   const book = zero ? (soldOutFails ? [] : [bandRuleOf(h)].filter(Boolean)) : full;
@@ -603,7 +633,8 @@ const zeroCounts = () => Object.fromEntries(STATUS_ORDER.map((s) => [s, 0]));
 //   spl: held stocks bought before a split no filing confirms (spheld.js; #186 follow-up): the same, their holding marked spl (only when
 //   there is one: otherwise main's shape, key for key)
 //   counts: holdings per status · todo: 규칙 깨짐 + 확인 필요 (오늘 확인할 일) · notChecked: 준비 중 rules of the held
-//   stocks (the "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" line), notCheckedIds: which kinds of rule
+//   stocks and those line 4c leaves not checked (notCheckedRule; the "자동으로 확인할 자료가 아직 없는 규칙이 {n}개 있어요" line),
+//   notCheckedIds: which kinds of rule
 export function evaluateDeck(deck, ctx) {
   if (!ctx.state.ok) return { ok: false, why: ctx.state.why, days: ctx.state.days ?? null, id: deck && deck.id };
   const held = heldQty(deck);
@@ -681,7 +712,7 @@ export function evaluateDeck(deck, ctx) {
   const ids = new Set();
   for (const x of holdings) {
     counts[x.status]++;
-    for (const r of x.rules) if (r.result === "pending") { notChecked++; if (r.id) ids.add(r.id); }
+    for (const r of x.rules) if (notCheckedRule(r, x.unit)) { notChecked++; if (r.id) ids.add(r.id); }
   }
   return { ok: true, id: deck.id, name: deck.name, pxDate: ctx.pxDate, holdings, counts, todo: counts.broken + counts.check,
     notChecked, notCheckedIds: [...ids], bigMoves: holdings.filter((x) => x.bigMove).map((x) => x.t),

@@ -11,6 +11,7 @@
 // - No estimates for missing inputs: features whose data is missing are switched off by the screens.
 
 import { R2022 } from "./y2022.js";
+import { perShort } from "../repair.js";
 
 export const NA = "na";                                        // card does not apply to this stock (not a blank)
 // Financial companies (stability card "해당 없음", no debt-ratio rules). The data contract (v17.5.1) fixes this set;
@@ -1408,14 +1409,21 @@ export function ruleBook(s, co, points, targetW) {
     rules.push(debt != null && dated ? { id: "debtCeiling", kind: "keep", check: "checked", input: "debt", baseline: debt, since: fy, debt, limit: debtLimitFor(debt), fy }
       : { id: "debtCeiling", kind: "keep", check: "pending" });
   }
+  // Line 4c (option b of question 4 of the 12-31 morning update): a Korean stock whose ROE and 영업이익 the pipeline blanked because one
+  // 사업보고서 covers under 12 months (repair.js perShort) gets both rules as "not checked yet", the way the 부채비율 rule is added
+  // without its figure (check "pending"), never left out. perShort 1 and since (the purchase report year) let the daily check read them
+  // (rules.js evalSlot): not checked with line 4c while the mark is on; after it, the 영업이익 rule runs from since. Only the mark does this:
+  // a negative ROE or a blank 영업이익 for any other reason gets no rule, as before.
+  const shortKr = s.cls === "kr" && dated && (perShort(s) || perShort(co));
   if ((points.profit || 0) > 0) {
     const roe = num(s.roe);
     if (roe != null && roe > 0 && dated) rules.push({ id: "roeFloor", kind: "keep", check: "checked", input: "roe", baseline: roe, since: s.cls === "kr" ? fy : null, roe, floor: roeFloorFor(roe), fy: s.cls === "kr" ? fy : null });
+    else if (roe == null && shortKr) rules.push({ id: "roeFloor", kind: "keep", check: "pending", since: fy, perShort: 1 });
   }
   if (s.cls === "kr" && dated && co && Array.isArray(co.op) && num(co.op[0]) != null) {
     rules.push({ id: "opDecline", kind: "keep", check: "checked", input: "op", baseline: num(co.op[0]), since: fy, op: co.op.map(num), fy,
       fellBefore: opFell2(co) });
-  }
+  } else if (shortKr) rules.push({ id: "opDecline", kind: "keep", check: "pending", since: fy, perShort: 1 });
   if (s.ind === "bank") rules.push({ id: "cet1", kind: "keep", check: "pending" });
   if (s.ind === "insurance") rules.push({ id: "kics", kind: "keep", check: "pending" });
   // 3. weight bands (portfolio arithmetic, not a price rule)

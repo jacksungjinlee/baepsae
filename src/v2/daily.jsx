@@ -13,7 +13,7 @@ import { opPieces, opAmounts, divDropBody } from "./deckcalc.js";
 import { CoMark } from "./logo.jsx";
 import { epsFixFor } from "./fix.js";
 import { EpsFixNote } from "./fixnote.jsx";
-import { UNIT_INPUTS } from "./rules.js";
+import { UNIT_INPUTS, shortUnchecked } from "./rules.js";
 
 const R = () => C.plan.rules;
 const yearText = (fy) => (fy ? fill(C.app.reportYear, { year: fy }) : null);
@@ -111,8 +111,9 @@ export function DividendAnswers({ x, onConfirm, sellSaid }) {
   });
 }
 
-// line 4c (Jack, 2026-12-30, answer 4) once per screen (#310 review S1): StatusLines says it for this holding (its 확인 필요 reason; reasonsOf
-// keeps one for the ROE and 영업이익 rules together). A screen that also draws the holding's HoldingRules passes shortSaid there.
+// line 4c (Jack, 2026-12-30, answer 4) once per screen (#310 review S1): StatusLines says it for this holding (its reason; reasonsOf keeps
+// one for the ROE and 영업이익 rules together, not checked and no status since option b of question 4 of the 12-31 morning update). A screen
+// that also draws the holding's HoldingRules passes shortSaid there.
 export const shortLineIn = (x) => !!C.fix.perShort && !!x && (x.reasons || []).some((r) => r.code === "missing" && r.short && !r.unit);
 // The rule row of HoldingRules that says line 4c: the first rule whose input a 사업보고서 under 12 months blanked (rules.js evalRoe · evalOp
 // short) among the rows it draws (the ROE and 영업이익 rows need their limit's words), not one the unit check holds (its own line). null: none.
@@ -138,6 +139,7 @@ export function StatusLines({ x, names, onConfirm, shortSaid = false }) {
 
 // Today's result -> the RuleLine state: ok (check) · watch (alert: fails, needs a check, or input missing) · broken.
 // An annual rule whose report is still the purchase report shows the plain rule icon: nothing new to compare yet.
+// A rule line 4c leaves not checked (rules.js shortUnchecked) is "unknown" instead (HoldingRules): 확인하지 못했어요, never watch.
 function stateOf(r) {
   if (r.result === "broken") return "broken";
   if (r.result === "fail" || r.result === "check" || r.result === "missing" || r.result === "band") return "watch";
@@ -146,7 +148,9 @@ function stateOf(r) {
 }
 
 // shortSaid (#310 review S1): line 4c is already on this screen (the holding's StatusLines, or the company page's 요약 before the tiles), so
-// no rule row says it again; the rows still show as not checked.
+// no rule row says it again; the rows still show as not checked. Since option b of question 4 of the 12-31 morning update such a row is
+// 확인하지 못했어요 (state "unknown", pfr.unknown) with line 4c as its reason on the first of them, the way the portfolio rules put a reason in
+// place of 확인하지 못했어요 (pfview.jsx RuleTile).
 export function HoldingRules({ x, names, shortSaid = false }) {
   // 공시 단위 확인 (Jack, 2026-11-13): the rules whose input the unit check blanked say why once (the first of them), with the
   // approved line, never "자료를 받지 못해"
@@ -156,11 +160,13 @@ export function HoldingRules({ x, names, shortSaid = false }) {
   const shortFirst = shortSaid ? null : shortRuleOf(x);
   const line = (r) => {
     const src = yearText(r.fy);
-    const st = stateOf(r);
+    const unk = shortUnchecked(r, x.unit);
+    const st = unk ? "unknown" : stateOf(r);
     const miss = r.result !== "missing" ? null
       : x.unit && UNIT_INPUTS.includes(r.input) ? (r === unitFirst ? C.co.unitChk || null : null)
       : r.na ? C.fix.nioNa || null                     // #262 review S2: ROE blanked by the owners' profit check
-      : r.short ? (r === shortFirst ? C.fix.perShort || null : null)   // 2026-12-30 (Jack's answer 4, line 4c): a 사업보고서 under 12 months
+      // 2026-12-30 (Jack's answer 4, line 4c): a 사업보고서 under 12 months; the other rows (and every row when the screen says it) 확인하지 못했어요
+      : r.short ? (r === shortFirst ? C.fix.perShort || C.pfr.unknown || null : C.pfr.unknown || null)
       : r.negEq ? C.daily.negEqRoe || null             // 2026-12-23 (Jack, question 8): a US ROE blank because the equity is below zero
       : (() => { const item = itemOf(r, x, names); return item ? fill(C.daily.missing, { item }) : null; })();
     const label = r.result === "broken" ? C.daily.broken : null;
@@ -180,9 +186,10 @@ export function HoldingRules({ x, names, shortSaid = false }) {
         if (r.result === "na") return <RuleLine key={r.id} name={R().debt} now={C.daily.finNA} />;
         return <RuleLine key={r.id} name={R().debt} now={r.now != null ? fill(R().now, { x: won(r.now) }) : null} limit={fill(R().over, { x: r.limit })}
           source={src} state={st} note={miss} />;
-      case "roeFloor": return R().roeLimit && r.check !== "pending"
-        ? <RuleLine key={r.id} name={R().roe} now={r.now != null ? fill(R().now, { x: p1(r.now) }) : null} limit={fill(R().roeLimit, { x: r.limit })} source={src} state={st} note={miss} />
-        : null;
+      // a ROE rule saved as not checked yet because of line 4c (rules.js evalSlot slot): 준비 중 once the mark is gone, its floor unknown
+      case "roeFloor": return !R().roeLimit ? null : r.check === "pending" ? (r.slot ? pend(R().roe) : null)
+        : <RuleLine key={r.id} name={R().roe} now={r.now != null ? fill(R().now, { x: p1(r.now) }) : null} limit={r.limit != null ? fill(R().roeLimit, { x: r.limit }) : null}
+            source={src} state={st} note={miss} />;
       case "opDecline": return R().opLimit && r.check !== "pending"
         ? <RuleLine key={r.id} name={R().opProfit} now={r.now ? opAmounts(r.now) : null} limit={R().opLimit} source={src} state={st} note={miss} /> : null;
       default: return null;
