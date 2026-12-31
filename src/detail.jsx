@@ -18,7 +18,7 @@ import { loadJson, freshness, mergeStocks, mdOf, loadCorpOnce, krGrowthBasis, st
 import { SHOW_VERDICTS, SHOW_SCORE, SHOW_ER } from "./flags.js";
 import { ABOUT_URL } from "./links.js";
 // 2026-11-08 (Jack): 한국 PER · ROE 가 보이는 칸마다 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, PxAdjLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut, FIX_PER_SHORT, NegEqLine } from "./fixnote.jsx";
+import { EpsFixLineLoaded, PxBadLine, PxBadOneLine, PxAdjLine, krOwnCloseListLine, usOwnCloseAllLine, FundPbrLine, fundVzOut, FIX_PER_SHORT, NegEqLine, NegEqDebtLine, AvgOutLine, avgOut } from "./fixnote.jsx";
 import { pxBadFull, pxBadHides, fcurTotStrip, perShort } from "./repair.js";   // 2026-11-14 저녁: 52주는 보이는 종목의 비운 칸
 
 // 오늘 날짜 (YYYY-MM-DD) — 한국 날짜예요. 2026-11-12 (Jack): 예전에는 new Date().toISOString() 의 UTC 날짜를 써서, 한국 시간 00:00~09:00 에는
@@ -2359,6 +2359,8 @@ function StockRow({ s: row, lang, t, mode, settings, loaded, onAdd, open, onTogg
                 <FundPbrLine c={s} lang={lang} style={{ marginTop: 6 }} />
                 {/* 2026-12-30 (Jack, 12-30 answer 1): 자본이 0 밑인 미국 회사 — "ROE" 칸이 "–" 이고 "PER / PBR" 칸이 "… / –" 일 때 칸 밑에 한 번 (한국어 화면만) */}
                 <NegEqLine c={s} lang={lang} style={{ marginTop: 6 }} />
+                {/* 2026-12-30 (Jack, 12-30e 줄 5-1): 같은 회사의 "부채비율" 칸이 "–" 일 때 칸 밑에 한 번 (한국어 화면만) */}
+                <NegEqDebtLine c={s} lang={lang} style={{ marginTop: 6 }} />
               </>
             );
           })()}
@@ -2683,6 +2685,9 @@ function MetricsPanel({ lang, t, metrics, profile, setExplain, mode }) {
         ))}
       </div>
       <EpsFixLineLoaded show={!!metrics.perKr && metrics.perKr.length > 0 && shown.some(([id]) => id === "per")} codes={metrics.perKr} lang={lang} />
+      {/* 2026-12-30 (Jack, 12-30e 줄 5-5): 가중 PER 에서 뱁새가 계산할 수 없어 뺀 종목 (짧은 회계기간으로 PER 을 비운 회사) — PER 칸 (마지막 줄)
+          밑에 한 번 (한국어 화면만 · 간단 모드에는 PER 칸이 없어요) */}
+      {shown.some(([id]) => id === "per") && <AvgOutLine k="per" stocks={metrics.rows.filter((r) => r.won > 0 && avgOut(r.stock, "per")).map((r) => r.stock)} lang={lang} />}
       <div style={{ marginTop: 9, background: C.blueSoft, borderRadius: 12, padding: "9px 12px", fontSize: 12, fontWeight: 700, color: C.blueDeep, lineHeight: 1.6 }}>
         {lang === "ko"
           ? <>지금 예산 기준: 보통 해 <b>±{fmtMw(metrics.total * metrics.volP / 100, lang)}</b> 출렁{SHOW_ER && <> · 기대 <b>+{fmtMw(metrics.total * metrics.expRet / 100, lang)}/년</b></>}</>
@@ -4199,6 +4204,14 @@ function FactorTiltCard({ lang, t, metrics }) {
     );
   }
   const strongest = [...tilts].sort((a, b) => Math.abs(b.tilt) - Math.abs(a.tilt))[0];
+  // 2026-12-30 (Jack, 12-30e 줄 5-5): 막대마다 뱁새가 계산할 수 없어 평균에서 뺀 종목 (fixnote.jsx avgOut: 자본이 0 밑인 미국 회사의 가치 · 퀄리티,
+  // 짧은 회계기간으로 비운 회사의 퀄리티). 막대들 밑에 한 번 「이 지표를」 을 뺀 줄은 보이는 막대 모두 (둘 이상) 에서 같은 종목들이 빠질 때만이에요
+  // (Jack: "only if the same stocks are missing from all of them" — #313 리뷰 B1: 규모 · 모멘텀 평균에는 그 종목이 들어 있으니 그 밑에 한 줄이면
+  // 거짓이에요). 아니면 종목이 빠진 막대마다 바로 밑에 한 줄. 보이는 막대만 (평균이 보이지 않는 막대에는 줄도 없어요).
+  const outOf = Object.fromEntries(tilts.map((f) => [f.k, rows.filter((r) => avgOut(r.stock, f.k)).map((r) => r.stock)]));
+  const outKs = tilts.map((f) => f.k).filter((k) => outOf[k].length > 0);
+  const sameOut = tilts.length > 1 && outKs.length === tilts.length
+    && outKs.every((k) => outOf[k].map((x) => x.t).join("|") === outOf[outKs[0]].map((x) => x.t).join("|"));
   return (
     <Card style={{ padding: 16 }}>
       <H3>{t("ftTitle")}</H3>
@@ -4218,10 +4231,12 @@ function FactorTiltCard({ lang, t, metrics }) {
                 <div style={{ position: "absolute", left: "50%", top: -2, bottom: -2, width: 1.5, background: C.faint }} />
                 <div style={{ position: "absolute", top: 0, height: 12, borderRadius: 6, background: Math.abs(f.tilt) < 6 ? C.faint : C.violet, left: right ? "50%" : (50 - w) + "%", width: Math.max(w, 1.5) + "%", transition: "width .3s ease" }} />
               </div>
+              {!sameOut && <AvgOutLine k={f.k} stocks={outOf[f.k]} lang={lang} style={{ marginTop: 4 }} />}
             </div>
           );
         })}
       </div>
+      {sameOut && <AvgOutLine k={outKs.join(",")} stocks={outOf[outKs[0]]} all lang={lang} />}
       <FundPbrLine show={fundLeft} lang={lang} />
       <Verdict>
         {Math.abs(strongest.tilt) < 6
@@ -5368,4 +5383,6 @@ export { Bird, DEFAULT_SETTINGS, store, normCdf, SECTORS, SEC, KEY_SLOTS, KEY_SL
   // 2026-11-22: 마지막 확인 종가의 목록 줄 · 영어 화면 (tests/test_oldapp_en_carry.py)
   ownCloseLines,
   // 2026-11-27: ETF · 펀드의 PBR 줄 — 종목 고르기의 줄 · 내 포트폴리오의 성향 (tests/test_fund_pbr_app.py)
-  StockRow, FactorTiltCard };
+  StockRow, FactorTiltCard,
+  // 2026-12-30: 평균에서 뺀 종목 줄 — 가중 PER (tests/test_q5_lines.py)
+  MetricsPanel };

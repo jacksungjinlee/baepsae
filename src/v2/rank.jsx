@@ -33,7 +33,7 @@ import { eokText, signedPct } from "./deckcalc.js";
 import { yieldText } from "./cofmt.js";
 import { num, todayD1, sameCompany } from "./engine.js";
 import { RANK_TOP, RANK_FULL, CRIT, rankRows, pointsDeck, chipsFor, shownChip, groupWord, groupList, indParts,
-  chipState, dateBasis, oneReportYear, quarterBasis, readPick, savePick, RANK_KEY, PREVIEW_RANK_KEY, usMinOf } from "./ranks.js";
+  chipState, dateBasis, oneReportYear, quarterBasis, readPick, savePick, RANK_KEY, PREVIEW_RANK_KEY, usMinOf, stableOutCount } from "./ranks.js";
 
 export const ROW_H = 58;                 // px per row (board)
 const PART_H = 34;                       // px: the label over each part of 업종별 등락 (많이 오른 업종 · 많이 내린 업종)
@@ -449,9 +449,14 @@ export function RankCard({ load, store, full = false, go = null, tapper = null }
   const quarter = !!(qb && qb.quarter);
   if (qb && !qb.quarter) noteQuarter(mk, chip, qb);
   const md = dated ? mdText(dateIso) : null;
+  // 재무 안정 (Jack, 2026-12-30, line 5-4): the companies the list leaves out (financial, or no debt figure) once it shows rows; the
+  // Korean list says 부채비율, the US one 차입금 비율 (the figure each market's list ranks by)
+  const outN = chip === "crit" && crit === "stable" && state === "rows" && !opened ? stableOutCount(load.data.stocks, mk) : 0;
+  const stableOut = outN > 0 ? fill(mk === "us" ? C.rank.line.stableOutUs : C.rank.line.stableOut, { n: nf(outN) }) : null;
   const lines = !chip ? [] : opened ? [C.rank.groupLine]
     : chip === "val" ? [mk === "us" ? C.rank.line.valUs : C.rank.line.val]
-      : chip === "crit" ? [fill(C.rank.line.crit, { card: C.build.cards[crit].name, basis: critBasis(crit, mk, load.data.stocks, load.data) })]
+      : chip === "crit" ? [fill(C.rank.line.crit, { card: C.build.cards[crit].name, basis: critBasis(crit, mk, load.data.stocks, load.data) }),
+        stableOut].filter(Boolean)
         : chip === "div" ? [C.rank.line.div, mk === "us" ? C.rpt.divUs : null].filter(Boolean)
           : [C.rank.line[chip]].filter(Boolean);
   // the line in place of an empty list (Jack, 2026-11-12): the data is missing, or nothing qualifies (거래 급증: its own approved
