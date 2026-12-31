@@ -43,7 +43,8 @@ validate_data.py 를 통과해야만 커밋(발행)돼요. 파일은 write_json(
            proof · blank} 이미 다른 이유로 숨겼거나 되살려 그대로 둔 걸린 배당 종목 · dy DART 배당수익률을 비운 종목)
            · 2026-12-24 divCheck.per.yr(1년 치 배당수익률: v · on · src dart · cache · none · off · err · ws 창의 시작 (그날은 빼요) · lists · docs ·
            calls DART · note · ok {코드: n · s 1주당 배당 합 · y 수익률 · L 기간 달수 · d [[배당기준일, 1주당 배당금, 접수번호, 시가배당률]]} 줄 1b ·
-           short {코드: s0 시세 첫 봉 · d} 줄 1c · no {코드: [까닭, 글]} 줄 1a 그대로) · dpsY(1년 치 1주당 배당 합) · dvYn(더한 수) · dvPer 2 · 3
+           short {코드: s0 시세 첫 봉 · d} 줄 1c · no {코드: [까닭, 글]} 줄 1a 그대로 · 까닭 wait 는 줄 6c · match 는 쓰기 앞 다시 보기로 비움) · dpsY(1년 치
+           1주당 배당 합) · dvYn(더한 수) · dvPer 2 · 3 · 2026-12-31 dvWait(1 = 줄 6c) · dvCut([가장 최근, 그 전] 줄 6d)
            · divCheck.proof(결과마다 수 · 되살리지 않은 이유 line · ratio · basis · rights · uncounted · data · fail 마다 종목 이름)
            · v19.1j divCheck.proofSub(rights · data 로 숨긴 종목마다 그 안의 경우 — rights sh · shnew · unk, data div · pref0 · neg · nototal ·
            prefmix · nopfo · nostk · noshr · other · nodps: 줄은 sh → 2 · div → 3 · nototal · nostk · pref0 · nopfo · prefmix · nodps → 4 ·
@@ -102,6 +103,8 @@ from validate_data import US_FCUR_TOT_ON, US_FCUR_TOT_FIELDS
 from validate_data import US_SIZE_FILL_WARN   # 미국 최소 크기 로그 · UNITS 글의 90% (#284 리뷰 1차 m2)
 from validate_data import US_NEG_EQ_KEYS, US_NEG_EQ_REC, us_neg_eq_of, us_neg_eq_pbr_kept   # 2026-12-23 (Jack): 자본이 0 밑인 미국 회사의 ROE · PBR (관문 줄과 같은 정의)
 from validate_data import US_NEG_EQ_ALSO   # 2026-12-30 (Jack, 12-30 answer 1): 같은 회사의 차입금 비율 (debt) 도
+# 2026-12-31 (Jack 12-30 답 6b): 쓰기 앞 1년 치 배당수익률 다시 보기 (kr_per_year_recheck) — 관문의 'dyt' 줄이 받는 종목을 관문과 같은 함수로 셈해요
+from validate_data import per_yr_ok as gate_per_yr_ok, per_yr_rec as gate_per_yr_rec, DIV_TOL as GATE_DIV_TOL
 # 2026-11-28 (#181 켜기 리뷰 2차 S1): 회사 합계 단계는 반올림한 값을 관문(us_fcur_tot_ok)과 같은 범위로 봐요 — 범위 끝의 회사는 빈 칸(range)이지
 # 발행을 막지 않아요
 from validate_data import US_FCUR_TOT_PER_MAX, US_FCUR_TOT_PBR_RANGE, US_FCUR_TOT_DY_MAX
@@ -11001,7 +11004,7 @@ def fl_financial(s):
     return (s.get("s") or "etc") in FL_FIN_SECS
 
 
-CORP_DIV_KEYS = ("dps3a", "dpsF", "divSt", "dyt", "dz", "betaSE", "betaN", "dvWhy", "dvPer", "dpsY", "dvYn")   # v19.1b: data.json 종목에서 그대로 옮기는 칸 (v19.1h dvWhy · 2026-12-23 dvPer · 2026-12-24 dpsY · dvYn 줄 1b)
+CORP_DIV_KEYS = ("dps3a", "dpsF", "divSt", "dyt", "dz", "betaSE", "betaN", "dvWhy", "dvPer", "dpsY", "dvYn", "dvWait", "dvCut")   # v19.1b: data.json 종목에서 그대로 옮기는 칸 (v19.1h dvWhy · 2026-12-23 dvPer · 2026-12-24 dpsY · dvYn 줄 1b · 2026-12-31 dvWait 줄 6c · dvCut 줄 6d)
 
 
 def icr_inputs(fin):
@@ -16085,6 +16088,8 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None, per=None):
         s.pop("dvPer", None)          # 2026-12-23: 짧은 회계기간 표시도 이번 실행에서 정한 것만
         s.pop("dpsY", None)           # 2026-12-24 (줄 1b): 1년 치 합 · 그 수도 이번 실행에서 정한 것만 (kr_per_year_step)
         s.pop("dvYn", None)
+        s.pop("dvWait", None)         # 2026-12-31 (줄 6c · 6d): 공시를 기다림 · 크게 줄어든 배당 표시도 이번 실행에서 정한 것만
+        s.pop("dvCut", None)
         if s.get("cls") != "kr":
             continue
         t = s["t"]
@@ -16222,7 +16227,8 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None, per=None):
 # ────────────────────────────────────────────────────────────
 # 위 규칙 (kr_per_*) 이 숨긴 배당 종목 (divCheck.per.hid) 마다 Jack 의 규칙 (A3) 으로 1년 치 배당수익률을 셈해요: 배당기준일이 종가일까지 12달
 # (종가일 포함 · 창의 시작 = 종가일의 12달 앞, 그날은 빼요) 안에 든 1주당 현금배당을 더해 오늘 종가로 나눠요 → dyt (배당 순위 dz 도 이 값으로) ·
-# dpsY (더한 1주당 배당) · dvYn (더한 수 n) · dvPer 2 · dvLine 없음 (2.0 · 예전 앱의 줄 1b 「최근 1년 동안 준 배당 {n}번을 합쳐서 계산했어요.」).
+# dpsY (더한 1주당 배당) · dvYn (더한 수 n) · dvPer 2 · dvLine 없음 (2.0 · 예전 앱의 줄 1b · 2026-12-31 Jack 12-30 답 6a 의 새 글자
+# 「최근 1년 배당 {n}번을 합쳐서 계산했어요.」). 가장 최근 배당이 그 전 배당의 절반이 안 되면 dvCut [가장 최근, 그 전] (줄 6d · 12-31).
 # 배당과 기준일은 그 회사의 배당결정 공시 (거래소 공시 '부동산투자회사금전배당결정' · 정정이 있으면 마지막 판 · 원문의 '1주당 배당금 보통주식' 과
 # '배당기준일') 에서 읽어요 — DART 사업보고서 배당 표 (alotMatter) 는 한 기간의 것이라 쓰지 않아요.
 # A4: 상장한 지 12달이 안 되고 (시세의 첫 봉이 창 안) 창 앞 배당이 없으면 늘려 잡지 않고 비워요 → dvPer 3 · dvLine 5 그대로 (줄 1c).
@@ -16230,10 +16236,15 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None, per=None):
 #   목록이나 창 근처 원문을 읽지 못함 (list · doc) · 기준일이나 보통주 1주당 배당금을 읽지 못한 배당결정 (read) · 창 안에 주식 수가 바뀐 사건
 #   (발행할 splits 의 한국 줄 · splitsKr 의 모든 목록 · 공시로 확인하지 못한 분할 spNo — 목록이 없으면 모두) (share) · 사업보고서 회계기간 끝
 #   (divCheck.per.ends) 사이가 고르지 않거나 12달을 나누지 않음 (len) · 마감 (기간 끝 뒤 KR_PER_YR_DUE 일) 이 지난 사업보고서가 빠짐 (gap) ·
-#   창 안 배당의 기간이 겹치거나 이어지지 않음 (map) · 창 안 배당 수가 12달의 기간 수와 다름 (count · 다음 기간의 결정이 아직 없을 때도) · 창의
+#   창 안 배당의 기간이 겹치거나 이어지지 않음 (map) · 창 안 배당 수가 12달의 기간 수와 다름 (count) · 창의
 #   첫 기간 앞 기간이 목록에 없어 그 기간이 몇 달인지 모름 (first · 결산월을 바꾼 회사) · 배당금총액 ÷ 1주당 배당금이 오늘 상장 주식 수의
 #   KR_PER_YR_SHR 배 밖 (tot) · 창 안 배당결정의 배당금총액이나 오늘 상장 주식 수가 없어 그것을 확인하지 못함 (totna) · 종가 없음 (price) ·
 #   30% 넘음 (max) · 기업코드 없음 (corp).
+# 2026-12-31 (Jack 12-30 답 6c · 줄 6c): 창 안 배당이 모자란 까닭이 아직 공시되지 않은 배당결정뿐이면 (per_yr_wait: 마지막 창 안 배당의 기간 뒤 끝난 기간을
+# 더하면 꼭 12달 · 그 기간의 결정이 하나도 없음 · 그 회사의 기준일이 종가일까지 옴 · 그 기간이 끝난 지 KR_PER_YR_WAIT 일 안 · 다른 검사도 지나요) 까닭 wait —
+# 줄 1a 대신 줄 6c (dvLine 5 · dvPer 1 그대로 + dvWait 1). 실행마다 규칙으로 정해요 (맞지 않게 된 날 바로 빠져요).
+# 2026-12-31 (Jack 12-30 답 6b): main 이 쓰기 앞 (배당 순위 앞) 에 kr_per_year_recheck 로 관문과 같은 셈을 다시 해요 — 기록과 맞지 않는 종목은 배당수익률을
+# 비우고 줄 1a · 크게 · 발행은 그대로 (관문의 dyt 줄은 그대로 틀린 1년 치 dyt 에 실패해요).
 # 종목에는 모두 셈하고 (보관본 정리 · 기록 · 로그 글까지) 맨 끝에 적어요. 적는 중이나 뒤 (기록 · 로그) 에 멈추면 적은 칸을 그대로 되돌려요 —
 # main 의 kr_per_year_fail 이 남은 표시도 줄 1a 로 되돌려요 (#293 리뷰 S3: 기록 없이 새 수익률만 남으면 관문의 dyt 줄이 실패해요).
 # 실행당 DART: 종목마다 목록 1 ~ 2회 (KR_PER_YR_BACK 일 · 같은 날 다시 도는 실행은 보관본) · 처음 보는 배당결정 원문 1회씩 (보관본에 영구 ·
@@ -16249,6 +16260,8 @@ KR_PER_YR_DUE = 90            # 사업보고서 마감 (회계기간 끝 뒤 날
 KR_PER_YR_SHR = (0.9, 1.1)    # 배당금총액 ÷ 1주당 배당금 ÷ 오늘 상장 주식 수 가 이 안 (읽은 1주당 배당금이 오늘 1주의 금액인지 · #293 리뷰 S1:
                               # 0.5 는 목록이 놓친 2:1 분할도 받았어요. 12-23 의 11종목은 0.959 ~ 1.075 · 총액이나 주식 수가 없으면 totna, 줄 1a)
 KR_PER_YR_LEN = (1, 2, 3, 4, 6)
+KR_PER_YR_WAIT = 90           # 2026-12-31 (Jack 12-30 답 6c · 줄 6c): 아직 배당결정이 없는 기간이 끝난 지 이 날수 안이면 '공시를 기다려요' (사업보고서
+                              # 마감 KR_PER_YR_DUE 와 같아요 · 그 뒤에도 없으면 기다리는 것이 아니라 줄 1a — 제이알글로벌리츠 2026.06 기 183일)
 KR_PER_YR_TAG = "perYr1"      # 보관본 키 '{기업코드}|perYr1|list' · '{기업코드}|perYr1|{접수번호}'
 KR_PER_YR_NO = {"list": "배당결정 공시 목록을 읽지 못함", "doc": "창 근처 배당결정 원문을 읽지 못함",
                 "read": "배당결정에서 기준일이나 보통주 1주당 배당금을 읽지 못함", "share": "창 안에 주식 수가 바뀐 사건",
@@ -16256,7 +16269,9 @@ KR_PER_YR_NO = {"list": "배당결정 공시 목록을 읽지 못함", "doc": "�
                 "map": "창 안 배당의 기간이 겹치거나 이어지지 않음", "count": "창 안 배당 수가 12달의 기간 수와 다름",
                 "first": "창의 첫 기간 앞 기간을 몰라 그 기간의 길이를 모름", "tot": "배당금총액 ÷ 1주당 배당금이 상장 주식 수와 맞지 않음",
                 "totna": "배당금총액이나 상장 주식 수가 없어 1주당 금액인지 확인하지 못함",
-                "price": "종가 없음", "max": f"1년 치가 {DYT_MAX:g}% 넘음", "corp": "DART 기업코드 없음", "err": "단계가 오류로 멈춤"}
+                "price": "종가 없음", "max": f"1년 치가 {DYT_MAX:g}% 넘음", "corp": "DART 기업코드 없음", "err": "단계가 오류로 멈춤",
+                "wait": "12달 안 기간의 배당결정이 아직 공시되지 않음 (줄 6c)",
+                "match": "쓰기 앞 다시 본 기록이 종목 칸과 맞지 않아 비움 (Jack 12-30 답 6b)"}
 _PER_YR_FORM = re.compile(r"금전배당\s*결정\s*1\.\s*배당금총액")
 _PER_YR_NUM = r"([\d,]+(?:\.\d+)?|-)"
 
@@ -16425,10 +16440,53 @@ def per_yr_share_dates(sp_fields):
     return dict(out)
 
 
+def _per_lab(e):
+    return f"{(e - 1) // 12}.{(e - 1) % 12 + 1:02d}"
+
+
+def per_yr_wait(W, ps, grid, got, px, L, E):
+    """2026-12-31 (Jack 12-30 답 6c · 줄 6c 「1년 치 배당 공시가 아직 다 나오지 않아 배당수익률을 비워 두었어요.」): 창 안 배당이 12달의 기간 수
+    (E) 보다 적은 까닭이 아직 공시되지 않은 배당결정뿐인지 (순수 함수). W: 창 안 배당 (기준일 차례) · ps: 그 기간 (달 번호) · grid: 종가일까지 끝난
+    기간 · got: 읽은 배당결정 모두. 맞으면 글 (로그 · 기록), 아니면 None (줄 1a 그대로 · 까닭 count). 모두 맞아야 해요:
+    · 창 안 배당이 하나 이상이고, 마지막 창 안 배당의 기간 뒤 종가일까지 끝난 기간 (M) 을 더하면 꼭 E 개 (빈 기간 없이 이어져요);
+    · 그 기간들의 배당결정이 하나도 없어요 — 기준일이 종가일 뒤인 결정이 하나라도 있으면 아니에요 (결정은 나왔고 기준일이 아직 · 기준일을 옮긴 회사);
+    · 그 회사의 마지막 창 안 배당처럼 기간 끝 뒤 같은 날수에 기준일이 오면 그 기준일이 종가일까지예요 (아니면 창 밖으로 밀린 것 · 코람코라이프인프라리츠
+      2026-12-30: 기간 끝 2026-05-31 → 기준일 2026-08-31 이라 다음은 2027-02 말 · 줄 1a);
+    · 그 기간이 끝난 지 KR_PER_YR_WAIT 일 안이에요 (사업보고서 마감 · 그 뒤에도 결정이 없으면 기다리는 것이 아니에요)."""
+    if not W or len(W) >= E:
+        return None
+    if any(x["f"]["r"] > px.isoformat() for x in got):
+        return None
+    last = ps[-1]
+    lag = (dt.date.fromisoformat(W[-1]["f"]["r"]) - per_yr_last_day(last)).days
+    M = sorted(e for e in set(grid) if e > last)
+    if len(W) + len(M) != E or any(b - a != L for a, b in zip([last] + M, M)):
+        return None
+    for e in M:
+        end = per_yr_last_day(e)
+        if end + dt.timedelta(days=lag) > px or (px - end).days > KR_PER_YR_WAIT:
+            return None
+    return (f"{len(W)} / {E} · " + " · ".join(f"{_per_lab(e)} 기 (끝 {per_yr_last_day(e).isoformat()} · {(px - per_yr_last_day(e)).days}일 전)" for e in M)
+            + f" 배당결정이 아직 없어요 (그 회사의 기준일은 기간 끝 뒤 {lag}일)")
+
+
+def per_yr_cut(d):
+    """2026-12-31 (Jack 12-30 · 줄 6d): 1년 치 기록의 배당 줄 d ([[기준일, 1주당 배당금, …]] 기준일 차례) 에서 가장 최근 배당이 그 전 배당의 절반이
+    안 되면 [가장 최근, 그 전] (원 · 기록 그대로), 아니면 None (순수 함수)."""
+    if not isinstance(d, list) or len(d) < 2:
+        return None
+    a, b = _fin(d[-1][1]), _fin(d[-2][1])
+    if a is None or b is None or a <= 0 or b <= 0 or not a * 2 < b:
+        return None
+    return [a, b]
+
+
 def per_yr_rule(ends_m, decs, px, price, shr, s0, ev):
     """한 종목의 1년 치 규칙 (순수 함수). ends_m: 그 종목의 사업보고서 회계기간 끝 (달 번호) · decs: [{rc, at 접수일, f 사실 또는 None, why}] ·
     px 종가일 (date) · price 종가 · shr 상장 주식 수 · s0 시세의 첫 봉 ('YYYY-MM-DD' 또는 None) · ev 주식 수가 바뀐 날짜들 (None = 목록 없음) →
-    ("ok", {n, s 합, y 수익률, L 기간 달수, d [[기준일, 1주당 배당금, 접수번호, 시가배당률]]}) · ("short", {s0, d}) · ("no", [까닭, 글])."""
+    ("ok", {n, s 합, y 수익률, L 기간 달수, d [[기준일, 1주당 배당금, 접수번호, 시가배당률]]}) · ("short", {s0, d}) · ("no", [까닭, 글]).
+    2026-12-31 (줄 6c): 창 안 배당이 모자란 까닭이 아직 공시되지 않은 배당결정뿐이고 (per_yr_wait) 다른 검사 (first · totna · tot · price) 도 지나면
+    ("no", ["wait", 글]) — 그 밖에 모자라면 예전 그대로 count."""
     ws = per_yr_ws(px)
     near = (ws - dt.timedelta(days=KR_PER_YR_NEAR)).isoformat()
     for x in decs:
@@ -16466,8 +16524,11 @@ def per_yr_rule(ends_m, decs, px, price, shr, s0, ev):
     E = 12 // L
     if len(set(ps)) != len(ps) or any(b - a != L for a, b in zip(ps, ps[1:])):
         return "no", ["map", "기준일 " + " · ".join(r[0] for r in rows)]
+    wait = None
     if len(W) != E:
-        return "no", ["count", f"{len(W)} / {E} (기준일 {' · '.join(r[0] for r in rows) or '없음'})"]
+        wait = per_yr_wait(W, ps, grid, got, px, L, E)
+        if wait is None:
+            return "no", ["count", f"{len(W)} / {E} (기준일 {' · '.join(r[0] for r in rows) or '없음'})"]
     if ps[0] - L not in m:
         return "no", ["first", f"{(ps[0] - 1) // 12}.{(ps[0] - 1) % 12 + 1:02d} 앞 기간"]
     lo, hi = KR_PER_YR_SHR
@@ -16482,6 +16543,8 @@ def per_yr_rule(ends_m, decs, px, price, shr, s0, ev):
             return "no", ["tot", f"{x['rc']} {tot / x['f']['d']:,.0f}주 · 상장 {shr:,.0f}주 ({tot / x['f']['d'] / shr:.3f}배)"]
     if not price or price <= 0:
         return "no", ["price", ""]
+    if wait is not None:              # 줄 6c: 빠진 결정 말고는 1년 치를 막을 것이 없어요 (그 결정이 나오면 셀 수 있어요)
+        return "no", ["wait", wait]
     s = sum(x["f"]["d"] for x in W)
     y = s / price * 100
     if y > DYT_MAX:
@@ -16564,17 +16627,21 @@ def kr_per_year_step(kr, client, counts, sp_fields, win_all, px, today):
         rec["calls"] = sum(client.status.values()) - n0
     rec["lists"] = KR_PER_YR_LIST_MAX - budget["list"]
     rec["docs"] = KR_PER_YR_DOC_MAX - budget["doc"]
-    ok = ", ".join(f"{nm(t)} {v['y']:.2f}% ({v['n']}번)" for t, v in sorted(rec["ok"].items()))
-    why_n = collections.Counter(v[0] for v in rec["no"].values())
-    lines = [f"{'  !! ' if rec['no'] or rec['src'] != 'dart' else '· '}짧은 회계기간 1년 치 배당수익률 (배당결정 공시 · 창 {ws.isoformat()} 뒤 ~ {px.isoformat()}): "
+    ok = ", ".join(f"{nm(t)} {v['y']:.2f}% ({v['n']}번)" + (" · 최근 배당이 그 전의 절반이 안 됨 (줄 6d)" if per_yr_cut(v["d"]) else "")
+                   for t, v in sorted(rec["ok"].items()))
+    wt = {t: v for t, v in rec["no"].items() if v[0] == "wait"}          # 줄 6c: 공시를 기다리는 종목 (의심이 아니에요 · 크게 적지 않아요)
+    no1a = {t: v for t, v in rec["no"].items() if v[0] != "wait"}
+    why_n = collections.Counter(v[0] for v in no1a.values())
+    lines = [f"{'  !! ' if no1a or rec['src'] != 'dart' else '· '}짧은 회계기간 1년 치 배당수익률 (배당결정 공시 · 창 {ws.isoformat()} 뒤 ~ {px.isoformat()}): "
              f"숨긴 {len(hid):,}종목 중 1년 치 (줄 1b) {len(rec['ok']):,}" + (f": {ok}" if ok else "")
              + f" · 1년이 안 됨 (줄 1c) {len(rec['short']):,}" + (f": {', '.join(nm(t) for t in sorted(rec['short']))}" if rec["short"] else "")
-             + f" · 줄 1a 그대로 {len(rec['no']):,}" + (f" ({', '.join(f'{k} {v}' for k, v in sorted(why_n.items()))})" if why_n else "")
+             + f" · 공시를 기다림 (줄 6c) {len(wt):,}" + (f": {' · '.join(f'{nm(t)} ({v[1]})' for t, v in sorted(wt.items()))}" if wt else "")
+             + f" · 줄 1a 그대로 {len(no1a):,}" + (f" ({', '.join(f'{k} {v}' for k, v in sorted(why_n.items()))})" if why_n else "")
              + f" · DART {rec['calls']:,}회 (목록 {rec['lists']:,} · 원문 {rec['docs']:,} · 상한 {KR_PER_YR_LIST_MAX} · {KR_PER_YR_DOC_MAX})"
              + (f" · 목록 보관본 {dict(how_n)}" if how_n else "") + (f" · {rec['note']}" if rec["note"] else "")]
-    if rec["no"]:
-        lines.append(f"  !! 짧은 회계기간 1년 치: 줄 1a 그대로 둔 {len(rec['no']):,}종목 (까닭별 {dict(sorted(why_n.items()))}) — "
-                     + " · ".join(f"{nm(t)}: {KR_PER_YR_NO.get(v[0], v[0])}" + (f" ({v[1]})" if v[1] else "") for t, v in sorted(rec["no"].items())))
+    if no1a:
+        lines.append(f"  !! 짧은 회계기간 1년 치: 줄 1a 그대로 둔 {len(no1a):,}종목 (까닭별 {dict(sorted(why_n.items()))}) — "
+                     + " · ".join(f"{nm(t)}: {KR_PER_YR_NO.get(v[0], v[0])}" + (f" ({v[1]})" if v[1] else "") for t, v in sorted(no1a.items())))
     # 종목에 적기 (맨 끝) — 적는 중이나 그 뒤 (기록 · 로그) 에 멈추면 적은 칸을 그대로 되돌리고 다시 올려요 (main → kr_per_year_fail)
     undo = []
     try:
@@ -16584,6 +16651,12 @@ def kr_per_year_step(kr, client, counts, sp_fields, win_all, px, today):
             had = _fin(s.get("dyt")) is not None              # 숨긴 종목이라 늘 없어요 (kr_per_hide) — 집계 divCheck.dyt 를 종목과 맞게
             s["dyt"], s["dpsY"], s["dvYn"], s["dvPer"] = out["y"], out["s"], out["n"], 2
             s.pop("dvLine", None)
+            s.pop("dvWait", None)
+            cut = per_yr_cut(out["d"])                       # 2026-12-31 (줄 6d): 가장 최근 배당이 그 전 배당의 절반이 안 되면 그 두 금액 (기록 그대로)
+            if cut:
+                s["dvCut"] = cut
+            else:
+                s.pop("dvCut", None)
             if not had and isinstance(counts.get("dyt"), int):
                 counts["dyt"] += 1
                 undo[-1] = (s, undo[-1][1], True)
@@ -16591,6 +16664,12 @@ def kr_per_year_step(kr, client, counts, sp_fields, win_all, px, today):
             s = by[t]
             undo.append((s, {k: s[k] for k in PER_YR_KEYS if k in s}, False))
             s["dvPer"] = 3
+        for t in sorted(wt):                                  # 2026-12-31 (줄 6c): dvLine 5 · dvPer 1 그대로 + dvWait 1 (화면이 줄 1a 대신 줄 6c)
+            s = by.get(t)
+            if s is None or s.get("dvLine") != KR_PER_LINE or s.get("dvPer") != 1 or _fin(s.get("dyt")) is not None:
+                continue                                      # 줄 1a 가 아닌 종목에는 달지 않아요 (쓰기 앞 다시 보기 · 관문 경고 줄이 봐요)
+            undo.append((s, {k: s[k] for k in PER_YR_KEYS if k in s}, False))
+            s["dvWait"] = 1
         per["yr"] = rec
         for x in lines:
             log(x)
@@ -16607,7 +16686,7 @@ def kr_per_year_step(kr, client, counts, sp_fields, win_all, px, today):
     return rec
 
 
-PER_YR_KEYS = ("dyt", "dpsY", "dvYn", "dvPer", "dvLine")     # kr_per_year_step 이 종목에 적는 칸 (되돌릴 때도 이것만)
+PER_YR_KEYS = ("dyt", "dpsY", "dvYn", "dvPer", "dvLine", "dvWait", "dvCut")     # kr_per_year_step 이 종목에 적는 칸 (되돌릴 때도 이것만 · 12-31 dvWait 줄 6c · dvCut 줄 6d)
 
 
 def kr_per_year_fail(counts, e, kr=None):
@@ -16622,6 +16701,8 @@ def kr_per_year_fail(counts, e, kr=None):
     for s in kr or ():
         if not (isinstance(s, dict) and s.get("cls") == "kr" and s.get("t") in hid):
             continue
+        s.pop("dvWait", None)                                  # 2026-12-31: 줄 6c · 6d 표시도 기록 (모두 err) 과 맞게
+        s.pop("dvCut", None)
         if s.get("dvPer") in (2, 3) or "dpsY" in s or "dvYn" in s:
             if _fin(s.get("dyt")) is not None and isinstance(counts.get("dyt"), int):
                 counts["dyt"] -= 1                             # 지우는 dyt 마다 (집계 divCheck.dyt = dyt 있는 종목 수)
@@ -16634,6 +16715,110 @@ def kr_per_year_fail(counts, e, kr=None):
     per["yr"] = {"v": 1, "on": KR_PER_YR_ON, "src": "err", "ws": None, "lists": 0, "docs": 0, "calls": 0, "note": f"오류 {type(e).__name__}",
                  "ok": {}, "short": {}, "no": {t: ["err", ""] for t in hid}}
     return per["yr"]
+
+
+def _per_v(x):
+    """다시 보기 글의 값 하나: 없으면 '없음' · 숫자는 그대로 · 그 밖은 글자 (None · nan 같은 글자 없이)."""
+    if x is None:
+        return "없음"
+    if isinstance(x, (int, float)) and not isinstance(x, bool):
+        return f"{x:g}" if _fin(x) is not None else "숫자 아님"
+    return str(x)[:40]
+
+
+def _per_yr_to_1a(s, counts, short=False):
+    """1년 치 종목 하나를 줄 1a (short 면 줄 1c) 자리로: dyt · dz · dpsY · dvYn · dvCut · dvWait 를 빼고 dvPer 1 (3) · dvLine 5 · 집계 divCheck.dyt 도."""
+    if _fin(s.get("dyt")) is not None and isinstance(counts.get("dyt"), int):
+        counts["dyt"] -= 1
+    for k in ("dyt", "dz", "dpsY", "dvYn", "dvCut", "dvWait"):
+        s.pop(k, None)
+    s["dvPer"], s["dvLine"] = (3 if short else 1), KR_PER_LINE
+
+
+def kr_per_year_recheck(kr, counts, px):
+    """2026-12-31 (Jack 12-30 답 6b, 그대로: "If a REIT's record doesn't match its own figures, blank that REIT's yield before the check runs, log it, and
+    let the publish go on. The check still fails if a yield that doesn't match its record would be shown."): 쓰기 앞 (모든 단계가 종목 칸을 바꾼 뒤 ·
+    배당 순위 add_percentiles 앞) 관문과 같은 함수 (validate_data.per_yr_ok · per_yr_rec · DIV_TOL) 로 1년 치 종목을 다시 봐요.
+    · 기록 (divCheck.per.yr.ok) 의 종목인데 관문의 'dyt = dps3a[0] ÷ 종가' 줄이 그 1년 치 dyt 를 받지 않을 종목 (기록 · 종목 칸 (dvPer · dvLine · dpsY ·
+      dvYn · 종가) 이 다름 · 기록 모양이 틀림 · dyt 가 기록의 합 ÷ 종가나 기록의 수익률과 다름) 과, 기록 밖인데 1년 치 표시 (dvPer 2 · dpsY · dvYn) 가
+      있는 숨긴 종목: 배당수익률을 비우고 줄 1a (dvLine 5 · dvPer 1 · 기록이 short 면 dvPer 3 줄 1c) — 배당결정을 모두 읽은 종목이라 줄 6c (공시를
+      기다려요) 는 맞지 않아요. 기록에서는 ok → no ["match", 까닭].
+    · 줄 6c 표시 (dvWait) 는 기록이 wait 라 하고 줄 1a 자리 (dvLine 5 · dvPer 1 · dyt 없음) 인 숨긴 종목에만 남겨요 · 줄 6d 표시 (dvCut) 는 기록의 배당 줄로
+      다시 셈한 것만 (per_yr_cut).
+    · 숨기지 않은 종목의 1년 치 표시 (dpsY · dvYn · dvCut · dvWait) 는 지워요 (그 종목의 dyt 는 예전 규칙 그대로라 손대지 않아요 · 관문 경고 줄이 봐요).
+    비운 종목마다 까닭을 적은 큰 줄 하나. 관문은 바꾸지 않아요: 이 단계가 놓친 틀린 1년 치 dyt 는 그대로 실패해요. → [(코드, 까닭)]."""
+    per = counts.get("per") if isinstance(counts, dict) else None
+    if not isinstance(per, dict):
+        return []
+    rec = per.get("yr")
+    krs = [s for s in kr if isinstance(s, dict) and s.get("cls") == "kr"]
+    by = {s.get("t"): s for s in krs}
+    nm = lambda t: f"{t} {(by.get(t) or {}).get('nk') or ''}".strip()      # noqa: E731
+    hid = {t for t in per.get("hid") or () if isinstance(t, str)} & {t for t in per.get("T") or () if isinstance(t, str)}
+    _r, probs = gate_per_yr_rec(counts, px)
+    yok = gate_per_yr_ok({"divCheck": counts, "pxDate": px.isoformat()}, krs)
+    ok = rec.get("ok") if isinstance(rec, dict) and isinstance(rec.get("ok"), dict) else {}
+    short = rec.get("short") if isinstance(rec, dict) and isinstance(rec.get("short"), dict) else {}
+    no = rec.get("no") if isinstance(rec, dict) and isinstance(rec.get("no"), dict) else None
+    bad, marks = [], []
+    for t in sorted({t for t in ok if isinstance(t, str)} | {s.get("t") for s in krs if s.get("t") in hid and (
+            s.get("dvPer") == 2 or "dpsY" in s or "dvYn" in s)}):
+        s = by.get(t)
+        if s is None:
+            continue
+        v = ok.get(t)
+        y, want = _fin(s.get("dyt")), yok.get(t)
+        if v is None:
+            why = "기록의 1년 치 (ok) 에 없는 종목에 1년 치 표시가 있어요"
+        elif probs:
+            why = "기록 모양이 틀려요 (" + " · ".join(probs[:3]) + ")"
+        elif want is None:
+            why = (f"기록과 종목 칸이 달라요 (dvPer {_per_v(s.get('dvPer'))} · dvLine {_per_v(s.get('dvLine'))} · dpsY {_per_v(s.get('dpsY'))} / 기록 "
+                   f"{_per_v(v.get('s'))} · dvYn {_per_v(s.get('dvYn'))} / 기록 {_per_v(v.get('n'))} · 종가 {_per_v(s.get('price'))})")
+        elif y is None:
+            why = f"배당수익률 (dyt) 이 비었어요 (기록의 합 ÷ 종가 {want:.2f}%)"
+        elif not 0 <= y <= DYT_MAX or abs(y - want) > GATE_DIV_TOL:
+            why = f"배당수익률 {y:.2f}% 가 기록의 합 ÷ 종가 {want:.2f}% 와 달라요"
+        elif _fin(v.get("y")) is None or abs(v["y"] - want) > GATE_DIV_TOL:
+            why = f"기록의 수익률 {_per_v(v.get('y'))} 가 합 ÷ 종가 {want:.2f}% 와 달라요"
+        else:
+            cut = per_yr_cut(v.get("d"))
+            if s.get("dvCut") != cut:
+                marks.append(f"{nm(t)} dvCut {s.get('dvCut')!r} → {cut!r}")
+                if cut:
+                    s["dvCut"] = cut
+                else:
+                    s.pop("dvCut", None)
+            if "dvWait" in s:
+                s.pop("dvWait", None)
+                marks.append(f"{nm(t)} dvWait 뺌 (1년 치 종목)")
+            continue
+        why = GATE_BAD_WORD.sub("없음", why)[:300]       # 기록 · 로그 글에 None · nan 같은 글자가 들어가지 않게 (관문의 글자 검사)
+        _per_yr_to_1a(s, counts, short=t in short and t not in ok)
+        if t in ok and no is not None:
+            ok.pop(t, None)
+            no[t] = ["match", why]
+        elif t not in short and no is not None and t not in no:
+            no[t] = ["match", why]
+        bad.append((t, why))
+    for s in krs:                                      # 줄 6c 표시 (dvWait) 는 기록이 wait 라 하고 줄 1a 자리인 숨긴 종목에만
+        t = s.get("t")
+        if "dvWait" in s and not (t in hid and isinstance(no, dict) and isinstance(no.get(t), list) and no[t][:1] == ["wait"]
+                                  and s.get("dvLine") == KR_PER_LINE and s.get("dvPer") == 1 and _fin(s.get("dyt")) is None):
+            s.pop("dvWait", None)
+            marks.append(f"{nm(t)} dvWait 뺌 (기록이 wait 가 아니거나 줄 1a 자리가 아니에요)")
+        if t not in hid and any(k in s for k in ("dpsY", "dvYn", "dvCut")):
+            for k in ("dpsY", "dvYn", "dvCut"):
+                s.pop(k, None)
+            marks.append(f"{nm(t)} 숨기지 않은 종목의 1년 치 표시를 뺌")
+    if bad:
+        log(f"  !! 짧은 회계기간 1년 치 — 쓰기 앞 다시 보기 (Jack 12-30 답 6b): 기록과 맞지 않아 배당수익률을 비운 {len(bad)}종목 (줄 1a · 발행은 그대로) — "
+            + " · ".join(f"{nm(t)}: {why}" for t, why in bad))
+    else:
+        log(f"· 짧은 회계기간 1년 치 — 쓰기 앞 다시 보기 (Jack 12-30 답 6b): 1년 치 {len(ok):,}종목 모두 기록과 맞아요 (관문의 'dyt' 줄과 같은 셈)")
+    if marks:
+        log("  !! 짧은 회계기간 1년 치 — 쓰기 앞 다시 보기: 기록과 맞게 고친 표시 " + " · ".join(marks))
+    return bad
 
 
 # ────────────────────────────────────────────────────────────
@@ -29134,6 +29319,11 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
          "dpsY": ("원 (한국 · 2026-12-24 · dvPer 2 인 회사만: 배당기준일이 종가일까지 12달 (12달 앞 그날은 빼요) 안에 든 1주당 현금배당의 합 — 그 회사의 "
                   "배당결정 공시 (부동산투자회사금전배당결정 · 보통주) 그대로 더한 값 · dyt = dpsY ÷ price) · corp.json 에도"),
          "dvYn": "더한 배당 수 (한국 · dvPer 2 인 회사만 · 2 이상 · 줄 1b 의 {n}) · corp.json 에도",
+         "dvWait": ("1 (한국 · 2026-12-31 Jack 12-30 답 6c · 줄 6c: dvPer 1 · dvLine 5 인 회사 중 12달 안 배당이 모자란 까닭이 아직 공시되지 않은 배당결정뿐인 "
+                    "회사 — divCheck.per.yr.no 의 까닭 wait · 마지막 배당처럼 기간 끝 뒤 같은 날수에 기준일이 오면 종가일까지이고 그 기간이 끝난 지 90일 안 · "
+                    "칸이 없으면 해당 없음) · corp.json 에도"),
+         "dvCut": ("[가장 최근 · 그 전] 1주당 배당금 원 (한국 · 2026-12-31 Jack 12-30 · 줄 6d: dvPer 2 인 회사 중 1년 치 기록의 가장 최근 배당이 그 전 배당의 "
+                   "절반이 안 되는 회사만 · 기록 divCheck.per.yr.ok 의 d 그대로) · corp.json 에도"),
          "dytSmall": "% (한국 · dpsSmall 그 값 ÷ price · 0.005 아래는 싣지 않아요 · 소액주주 기준 배당수익률 · dyt · dz 와 따로 — 배당 순위는 dyt 로만) · corp.json 에도",
          "divSmall": ("소액주주 배당 단계의 기록 {v · cand 대상 (배당 기준 증명이 data/div 로 숨긴 종목 수) · on {코드: nk · d dpsSmall · y dytSmall · "
                       "how won (원문이 소액주주 몫 'N원'을 적음) · cnt (원문의 소액주주 몫 'N주' × 1주 배당 = 총액) · rc 사업보고서 접수번호 · q 근거 문장} · "
@@ -30000,6 +30190,12 @@ def main():
     # 2026-11-27 (Jack, answer 12): 펀드의 PBR 과 그 PBR 로 매긴 가치 점수는 싣지 않아요 — 점수를 매기기 앞에 비워요 (data.json fundPb · 관문 경고 줄)
     fund_pb = fund_book_blank(kr + us + bonds + funds)
     log(fund_book_line(fund_pb, kr + us + bonds + funds))
+    # 2026-12-31 (Jack 12-30 답 6b): 짧은 회계기간 1년 치 배당수익률을 쓰기 앞에 관문과 같은 셈으로 다시 봐요 — 기록과 맞지 않는 종목은 비우고 크게 남기고
+    # 발행은 그대로 (배당 순위 앞이라 dz 도 그 종목 없이). 다시 보기가 멈추면 숨긴 종목 모두 줄 1a 로 (kr_per_year_fail · 관문 경고)
+    try:
+        kr_per_year_recheck(kr, div_counts, px_date)
+    except Exception as e:
+        kr_per_year_fail(div_counts, e, kr)
     # 팩터 백분위는 시장 안에서만 (한국은 한국끼리, 미국은 미국끼리) · #189: 순위는 회사끼리만 · 펀드는 회사 분포에 견준 자리 (관문이 다시 매겨 맞춰 봐요)
     add_percentiles(kr)
     add_percentiles(us)

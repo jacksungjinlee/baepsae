@@ -10218,6 +10218,17 @@ def per_yr_rec(dc, px):
     return r, probs
 
 
+def per_yr_cut(d):
+    """2026-12-31 (Jack 12-30 · 줄 6d): fetch_data.per_yr_cut 과 같은 셈 (테스트가 봐요) — 1년 치 기록의 배당 줄 d 에서 가장 최근 배당이 그 전 배당의
+    절반이 안 되면 [가장 최근, 그 전], 아니면 None. (순수 함수)"""
+    if not isinstance(d, list) or len(d) < 2 or not all(isinstance(x, list) and len(x) >= 2 for x in d[-2:]):
+        return None
+    a, b = num(d[-1][1]), num(d[-2][1])
+    if a is None or b is None or a <= 0 or b <= 0 or not a * 2 < b:
+        return None
+    return [a, b]
+
+
 def per_yr_ok(data, kr):
     """'dyt = dps3a[0] ÷ 종가' 줄이 1년 치 dyt 를 받는 종목 → {코드: 기록의 합 ÷ 종가 × 100}: 모양이 맞는 divCheck.per 와 그 yr 기록의 ok 에 있고
     숨긴 종목 (hid · T 안) 이며 종목에 dvPer 2 · dvLine 없음 · dvYn = n · dpsY = 기록의 합 · 종가가 있는 종목만. 그 밖은 빈 dict (예전처럼
@@ -10328,8 +10339,9 @@ def check_div_per_year(rep, data, kr):
 
 def _check_div_per_year(rep, data, kr):
     want = ("숨긴 종목 (divCheck.per.hid) = 1년 치 (ok · 줄 1b) + 1년이 안 됨 (short · 줄 1c) + 그대로 (no · 줄 1a) · ok 는 dyt = 창 안 배당의 합 ÷ 종가 · "
-            "dpsY · dvYn · dvPer 2 · dvLine 없음 · 배당 수 = 12 ÷ 기간 달수 = 회계기간 끝의 간격 · short 는 dvPer 3 · dvLine 5 · no 는 dvPer 1 · dvLine 5 · "
-            "읽지 못한 종목 없음 — 어긋나면 경고 (발행을 막지 않아요)")
+            "dpsY · dvYn · dvPer 2 · dvLine 없음 · 배당 수 = 12 ÷ 기간 달수 = 회계기간 끝의 간격 · dvCut 은 기록으로 센 줄 6d 와 같음 · short 는 dvPer 3 · "
+            "dvLine 5 · no 는 dvPer 1 · dvLine 5 · 그중 공시를 기다리는 종목 (wait) 만 dvWait 1 (줄 6c) · 읽지 못한 종목 · 쓰기 앞 다시 보기로 비운 종목 없음 "
+            "— 어긋나면 경고 (발행을 막지 않아요)")
     dc = data.get("divCheck")
     pr, pp = per_rec(dc) if isinstance(dc, dict) else (None, [])
     if pr is None or pp:
@@ -10373,21 +10385,37 @@ def _check_div_per_year(rep, data, kr):
             bad_l.add(t)
     if bad_l:
         notes.append(f"기간 달수가 회계기간 끝의 간격과 달라요: {nm(bad_l)}")
+    # 2026-12-31 (Jack 12-30 답 6c · 줄 6c · 더 엄격하게만 · 경고): 공시를 기다리는 종목 (no 의 까닭 wait) 만 dvWait 1 · 그 밖의 1a · 1c 종목은 dvWait 없음
+    wait = {t for t, v in r["no"].items() if v[0] == "wait"}
     off = {t for t in sh | no if t in by and (by[t].get("dvLine") != PER_LINE or num(by[t].get("dyt")) is not None
-                                              or by[t].get("dvPer") != (3 if t in sh else 1) or "dpsY" in by[t] or "dvYn" in by[t])}
+                                              or by[t].get("dvPer") != (3 if t in sh else 1) or "dpsY" in by[t] or "dvYn" in by[t]
+                                              or (by[t].get("dvWait") == 1 and not isinstance(by[t].get("dvWait"), bool)) != (t in wait)
+                                              or ("dvWait" in by[t] and t not in wait) or "dvCut" in by[t])}
     if off:
-        notes.append(f"1년이 안 됨 · 그대로 둔 종목의 표시가 기록과 달라요: {nm(off)}")
+        notes.append(f"1년이 안 됨 · 공시를 기다림 · 그대로 둔 종목의 표시가 기록과 달라요: {nm(off)}")
+    # 줄 6d (더 엄격하게만 · 경고): 1년 치 종목의 dvCut 은 기록의 배당 줄로 다시 센 것 (per_yr_cut) 과 같고 dvWait 는 없어요
+    bad_cut = {t for t in ok if t in by and (by[t].get("dvCut") != per_yr_cut(r["ok"][t].get("d")) or "dvWait" in by[t])}
+    if bad_cut:
+        notes.append(f"1년 치 종목의 dvCut (줄 6d) · dvWait 가 기록과 달라요: {nm(bad_cut)}")
     stray = {s.get("t") for s in kr if ("dpsY" in s or "dvYn" in s or s.get("dvPer") in (2, 3)) and s.get("t") not in ok | sh}
+    stray |= {s.get("t") for s in kr if ("dvWait" in s and s.get("t") not in wait) or ("dvCut" in s and s.get("t") not in ok)}
     if stray:
         notes.append(f"기록 밖 종목에 1년 치 표시가 있어요: {nm(stray)}")
     why = collections.Counter(v[0] for v in r["no"].values())
     failed = {t for t, v in r["no"].items() if v[0] in PER_YR_FAIL}
     if failed:
         notes.append(f"읽지 못해 줄 1a 로 둔 종목: {nm(failed)}")
+    # 2026-12-31 (Jack 12-30 답 6b): 쓰기 앞 다시 보기 (fetch_data.kr_per_year_recheck) 가 기록과 맞지 않아 배당수익률을 비운 종목 — 발행은 그대로 · 경고
+    matched = {t for t, v in r["no"].items() if v[0] == "match"}
+    if matched:
+        notes.append(f"쓰기 앞 다시 보기에서 기록과 맞지 않아 배당수익률을 비운 종목: {nm(matched)}")
     ys = ", ".join(f"{t} {r['ok'][t]['y']:.2f}%" for t in sorted(ok)[:PER_SHOW])
     rep.add(PER_YR_ROW, True,
             f"숨긴 {len(hid):,} · 1년 치 {len(ok):,}" + (f" ({ys})" if ok else "")
             + f" · 1년이 안 됨 {len(sh):,} · 그대로 {len(no):,}" + (f" ({', '.join(f'{k} {v}' for k, v in sorted(why.items()))})" if why else "")
+            + (f" · 공시를 기다림 (줄 6c) {len(wait):,}: {nm(wait)}" if wait else "")
+            + (f" · 최근 배당이 그 전의 절반이 안 됨 (줄 6d) {nm({t for t in ok if per_yr_cut(r['ok'][t].get('d'))})}"
+               if any(per_yr_cut(r["ok"][t].get("d")) for t in ok) else "")
             + f" · {r['src']}" + (" · " + " · ".join(notes) if notes else ""),
             want, warn=bool(notes))
 

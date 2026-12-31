@@ -22,7 +22,7 @@ import React, { useMemo, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH } from "../ui/tokens.js";
 import { Icon } from "../ui/icons.jsx";
 import { Button, BottomSheet } from "../ui/components.jsx";
-import { C, fill, p1 } from "./format.js";
+import { C, fill, p1, divCutText } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, DateLine, Footer, Note, SIDE_W, tx, tap, useLayout, useHeld } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { num } from "./engine.js";
@@ -151,7 +151,9 @@ export function compareCells(s, co, ctx) {
     const small = r.yieldPct == null && !usOf(s) && Dv.smallBasis && Dv.smallLine ? divSmallView(s, co) : null;
     // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield (divKr year) carries line 1b in its cell
     const yr = r.yieldPct != null && r.year && Dv.periodYear ? fill(Dv.periodYear, { n: r.year.n }) : null;
-    out.dy = r.yieldPct != null ? cell(yieldText(r.yieldPct), yr, yr ? { y: r.yieldPct, year: r.year.n } : { y: r.yieldPct })
+    // 2026-12-31 (Jack, 12-30, line 6d): the latest dividend added is under half of the one before it — line 6d after line 1b, in the same note
+    const cut = yr ? divCutText(r.year) : null;
+    out.dy = r.yieldPct != null ? cell(yieldText(r.yieldPct), cut ? `${yr} ${cut}` : yr, yr ? { y: r.yieldPct, year: r.year.n, ...(cut ? { cut: "1" } : {}) } : { y: r.yieldPct })
       : small ? cell(`${yieldText(small.y)} · ${Dv.smallBasis}`, Dv.smallLine, { y: "", ysmall: small.y, long: "1" })
       : cell(DASH, hidText || (noStmtFor(s, co) ? C.co.noStmt || null : null), { y: "", ...(hidText ? { blank: DIV_HIDDEN_UI[hid] } : {}) });
   }

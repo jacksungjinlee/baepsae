@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH } from "../ui/tokens.js";
 import { StatusChip, Collapsible } from "../ui/components.jsx";
 import { NA, canAdd, cautionContext, cautions, fyOf, isFin, num, marketsOf, CARDS, growthBasis, krDivYield, krYieldToday } from "./engine.js";
-import { C, fill, nf, p1, mdText } from "./format.js";
+import { C, fill, nf, p1, mdText, divCutText } from "./format.js";
 import { Page, AppBar, ScreenTitle, DateLine, Footer, Note, OwnCloseNote, Card, ActionBar, CardPic, CardScores, tx, tap } from "./ui.jsx";
 import { ownCloses } from "./stocklist.js";
 import { deckState, deckDisplayName, cautionTexts } from "./deckcalc.js";
@@ -168,6 +168,7 @@ export function Receipts({ s, co, c, st, load }) {
   // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): the yield above is a short-period payer's full-year yield (engine.krDivYear): line 1b under it
   const yr = s.cls === "kr" && y != null && fy != null ? divYearOf(s) : null;
   const yrText = yr && C.co.div.periodYear ? fill(C.co.div.periodYear, { n: yr.n }) : null;
+  const cutText = yrText ? divCutText(yr) : null;          // 2026-12-31 (Jack, 12-30, line 6d): the latest dividend under half of the one before
   // Korean growth is labelled by how it was actually calculated (engine.growthBasis); no label = the row is hidden.
   const gb = s.cls === "kr" ? growthBasis(s, co) : null;
   const growth = num(s.g3), growthLabel = s.cls === "us" ? R.growthUs : gb === "y2" ? R.growthKr : gb === "y1" ? R.growthKr1y : null;
@@ -190,6 +191,7 @@ export function Receipts({ s, co, c, st, load }) {
       {negText && <div data-ui-v2="receipt-negeq" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{negText}</div>}
       {y != null && (s.cls === "us" || fy != null) && <Row k={R.yield} v={`${p1(y)}%`} />}
       {yrText && <div data-ui-v2="receipt-div-year" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{yrText}</div>}
+      {cutText && <div data-ui-v2="receipt-div-cut" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{cutText}</div>}
       {hidText && <div data-ui-v2="receipt-div-hidden" data-key={hidKey} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{hidText}</div>}
       {roe != null && (s.cls === "us" || fy != null) && <Row k="ROE" v={`${p1(roe)}%`} />}
       {debt != null && s.cls === "kr" && fy != null && <Row k={R.debt} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}

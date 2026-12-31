@@ -40,7 +40,7 @@ import React, { useMemo, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH, HOLDING_SHADES, CHART } from "../ui/tokens.js";
 import { Icon, IconChip } from "../ui/icons.jsx";
 import { StatusChip, Segmented, Amount, Button } from "../ui/components.jsx";
-import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
+import { C, fill, nf, p1, mdText, priceText, todayKst, wonText, divCutText } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOwnCloseLine, tx, tap, useMode } from "./ui.jsx";
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
@@ -944,7 +944,8 @@ export function payoutWon(pct) {
 }
 const warnedPayout = new Set();
 const HID_UI = { shareHidden: "co-div-share-hidden", rightsHidden: "co-div-rights-hidden", dataHidden: "co-div-data-hidden",
-  missingHidden: "co-div-missing-hidden", periodHidden: "co-div-period-hidden", periodShort: "co-div-period-short", shareChanged: "co-div-nc-hidden" };
+  missingHidden: "co-div-missing-hidden", periodHidden: "co-div-period-hidden", periodShort: "co-div-period-short", periodWait: "co-div-period-wait",
+  shareChanged: "co-div-nc-hidden" };
 export function DivTab({ load, s }) {
   const Dv = C.co.div;
   const co = load.coByT.get(s.t) || null;
@@ -1104,6 +1105,8 @@ export function DivTab({ load, s }) {
           {fg && <Stat data-ui-v2="co-yield" data-blank="fgn" label={C.pick.receipt.yield} value="–" />}
           {!ring && po && po.pct != null && all(Dv.payout, Dv.payoutSub) && <Stat data-ui-v2="co-payout" data-pct={po.pct} label={Dv.payout} value={pctText(po.pct)} sub={Dv.payoutSub} />}
         </Stats>
+        {/* 2026-12-31 (Jack, 12-30, line 6d): a full-year yield whose latest dividend is under half of the one before it: line 6d under it */}
+        {r.yieldPct != null && !us && r.year && divCutText(r.year) && <Note data-ui-v2="co-div-period-cut">{divCutText(r.year)}</Note>}
         {/* US statements not in dollars (data.json fcur): the reason right under 배당수익률 – */}
         {fc && <FcurNote s={s} />}
         {fg && <FgnCutNote s={s} fields={["dy"]} />}

@@ -22,7 +22,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH, TOPIC_ART } from "../ui/tokens.js";
 import { Icon, IconChip } from "../ui/icons.jsx";
 import { StatusChip, Segmented, BottomSheet, Amount, Button } from "../ui/components.jsx";
-import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
+import { C, fill, nf, p1, mdText, priceText, todayKst, wonText, divCutText } from "./format.js";
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, roePbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
@@ -158,6 +158,9 @@ export function tileViews(load, s) {
       // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield says how it was made, under the number
       last.note = fill(C.co.div.periodYear, { n: r.year.n });
       last.noteUi = "div-period-year";
+      // 2026-12-31 (Jack, 12-30, line 6d): the latest dividend added is under half of the one before it — line 6d next to that yield
+      const cut = divCutText(r.year);
+      if (cut) { last.note2 = cut; last.note2Ui = "div-period-cut"; }
     } else if (hid && C.co.div[divTileKey(hid)]) {
       last.note = C.co.div[divTileKey(hid)];
       last.noteUi = DIV_HIDDEN_UI[hid];
@@ -222,6 +225,7 @@ function Tile({ v, onOpen }) {
       <TileArt art={v.art} />
       {v.number && <div data-ui-v2="tile-number" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1) })}>{v.number}</div>}
       {v.note && <div data-ui-v2={v.noteUi || "px-bad-one"} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{v.note}</div>}
+      {v.note && v.note2 && <div data-ui-v2={v.note2Ui} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{v.note2}</div>}
       {v.basis && <div data-ui-v2="tile-basis" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3, { marginTop: 2 })}>{v.basis}</div>}
     </>
   );

@@ -493,12 +493,17 @@ export function dytOf(s) {
 // dvYn the number added (2 or more) and dvPer 2, and no dvLine (the gate takes that dyt only on the stocks its record divCheck.per.yr
 // names). -> { y, n, sum } or null (not that case, an older file, or the three fields do not agree with the price). The screens show
 // it with line 1b, co.div.periodYear ({n}).
+// 2026-12-31 (Jack, 12-30, line 6d): with year.cut = [latest, previous] (won per share, data.json dvCut, from the pipeline's record) when the
+// latest dividend added is under half of the one before it: the screens put line 6d (co.div.periodCut) next to that yield. Only two positive
+// finite numbers with latest × 2 < previous; else no cut (and the yield shows as before).
 const DIV_YEAR_TOL = 0.011;          // validate_data.DIV_TOL: dyt is rounded to 2 decimals
 export function krDivYear(s) {
   if (!EXACT_DATA || !s || s.cls !== "kr" || s.dvPer !== 2 || typeof s.dvLine === "number") return null;
   const y = dytOf(s), sum = num(s.dpsY), p = num(s.price), n = s.dvYn;
   if (y == null || !(sum > 0) || !(p > 0) || !Number.isInteger(n) || n < 2) return null;
-  return Math.abs((sum / p) * 100 - y) <= DIV_YEAR_TOL ? { y, n, sum } : null;
+  if (Math.abs((sum / p) * 100 - y) > DIV_YEAR_TOL) return null;
+  const c = Array.isArray(s.dvCut) && s.dvCut.length === 2 ? s.dvCut.map(num) : null;
+  return c && c[0] > 0 && c[1] > 0 && c[0] * 2 < c[1] ? { y, n, sum, cut: c } : { y, n, sum };
 }
 // Exact data: THE rule for "this Korean stock's dividend is checked", used by every reader (the company page's 배당 tile and
 // tab, the 배당 card's rank, 후보 고르기's receipts, the plan's 연 배당금, 100만원어치, 배당성향 needs a payer). The split

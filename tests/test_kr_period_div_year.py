@@ -29,13 +29,17 @@ from test_kr_period_div import with_per, PROOF_ROW  # noqa: E402
 from fixture_data import good_pair  # noqa: E402
 
 FIXDIR = os.path.join(ROOT, "tests", "fixtures", "kr_period")
-LINE_1B = "최근 1년 동안 준 배당 {n}번을 합쳐서 계산했어요."                          # Jack, 2026-12-23 (A 1b), 글자 그대로
+LINE_1B = "최근 1년 배당 {n}번을 합쳐서 계산했어요."                                  # Jack, 2026-12-30 (6a · 줄 1b 새 글자), 글자 그대로
+LINE_6C = "1년 치 배당 공시가 아직 다 나오지 않아 배당수익률을 비워 두었어요."            # Jack, 2026-12-30 (6c), 글자 그대로
+LINE_6D = "가장 최근 배당은 1주당 {latest}원으로, 그 전 배당 {prev}원의 절반이 안 돼요."   # Jack, 2026-12-30 (6d · 표의 {56} · {130} 은 예시), 글자 그대로
 LINE_1C = "배당을 주기 시작한 지 1년이 안 돼 1년 치를 합칠 수 없어 비워 두었어요."     # Jack, 2026-12-23 (A 1c), 글자 그대로
 DYT_ROW = "국내 오늘 배당수익률 dyt = dps3a[0] ÷ 종가 · dz"
 PX = dt.date(2026, 12, 23)
 OK_11 = {"088260": (13.12, 2), "293940": (6.43, 2), "330590": (7.82, 2), "350520": (9.55, 2), "377190": (19.05, 2), "395400": (5.18, 4),
          "396690": (26.27, 2), "400760": (12.42, 2), "404990": (6.98, 2), "451800": (6.32, 2), "481850": (22.01, 2)}
 ONE_5 = {"338100", "348950", "357120", "357250", "365550"}      # 창 안 배당이 하나뿐 (다음 기간의 결정이 아직 없어요 · 회생 중인 제이알글로벌리츠)
+WAIT_3 = {"338100", "357250", "365550"}     # 2026-12-31 (줄 6c): 그중 11월 기 (2026-11-30 끝 · 23일 전) 의 배당결정만 아직 없는 세 리츠
+ONE_2 = {"348950", "357120"}                # 줄 1a 그대로: 제이알글로벌리츠 (2026.06 기 결정이 마감 뒤에도 없음) · 코람코라이프인프라리츠 (기준일을 옮겨 다음 것이 창 밖)
 
 
 def fx():
@@ -156,7 +160,8 @@ def test_the_window_edges():
     kind, out = rule(ends=ends, decs=d, price=4000.0)
     assert kind == "ok" and out["s"] == 250.0                                         # 창의 첫날 (12달 앞 다음 날) 은 들어가요
     d[0]["f"]["r"] = "2025-12-23"                                                       # 창의 시작 그날은 빼요
-    assert rule(ends=ends, decs=d, price=4000.0)[1][0] == "count"
+    # 2026-12-31 (줄 6c): 그러면 창 안 배당은 2026.05 기 하나 · 2026.11 기 (23일 전 끝 · 기준일은 기간 끝 그날) 의 결정이 아직 없어요 — 공시를 기다려요
+    assert rule(ends=ends, decs=d, price=4000.0)[1][0] == "wait"
     d = [dec("20260701000001", "2026-07-01", "2026-05-31", 130.0), dec("20261220000001", "2026-12-20", "2026-12-23", 120.0)]
     kind, out = rule(ends=ends, decs=d, price=4000.0)
     assert kind == "ok" and out["d"][-1][0] == "2026-12-23"                             # 종가일 그날은 들어가요 (기간 2026.11 · 보고서 마감 전)
@@ -280,13 +285,16 @@ def real_rule(t, s):
     return F.per_yr_rule([m(e) for e in s["ends"]], decs, PX, s["price"], s["shr"], "2020-01-02", set())
 
 
-def test_on_the_real_filings_eleven_reits_get_a_year_and_five_stay_on_line_1a():
+def test_on_the_real_filings_eleven_reits_get_a_year_three_wait_and_two_stay_on_line_1a():
     f = fx()
     assert f["pxDate"] == PX.isoformat() and len(f["stocks"]) == 16
     got = {t: real_rule(t, s) for t, s in f["stocks"].items()}
     ok = {t: (v["y"], v["n"]) for t, (k, v) in got.items() if k == "ok"}
     assert ok == OK_11
-    assert {t for t, (k, v) in got.items() if k == "no" and v[0] == "count"} == ONE_5
+    # 2026-12-31 (Jack 12-30 답 6c): 창 안 배당이 하나뿐인 다섯 (ONE_5) 중 공시를 기다리는 셋은 줄 6c · 둘은 줄 1a 그대로 (count)
+    assert WAIT_3 | ONE_2 == ONE_5
+    assert {t for t, (k, v) in got.items() if k == "no" and v[0] == "wait"} == WAIT_3
+    assert {t for t, (k, v) in got.items() if k == "no" and v[0] == "count"} == ONE_2
     # 신한글로벌액티브리츠 · 미래에셋글로벌리츠: 17.12% · 20.06% 는 주식 수 문제가 아니에요 — 한 기간 배당 (127 · 142원) ÷ 반 넘게 떨어진 오늘
     # 종가였고, 총액 ÷ 1주당 배당은 상장 주식 수와 맞아요. 1년 치는 그 두 기간의 합 ÷ 오늘 종가
     for t, n0 in (("481850", 127.0), ("396690", 142.0)):
@@ -363,13 +371,15 @@ def test_the_step_writes_the_year_on_every_stock_it_can_and_logs_the_rest(capsys
     rec = F.kr_per_year_step(kr, c, counts, sp, {}, PX, dt.date(2026, 12, 24))
     a, b = kr[0], kr[1]
     assert a["dyt"] == round(366 / 5690 * 100, 2) and a["dpsY"] == 366.0 and a["dvYn"] == 2 and a["dvPer"] == 2 and "dvLine" not in a
-    assert b.get("dyt") is None and b["dvLine"] == 5 and b["dvPer"] == 1 and "dpsY" not in b                  # 하나뿐 → 줄 1a 그대로
+    assert b.get("dyt") is None and b["dvLine"] == 5 and b["dvPer"] == 1 and "dpsY" not in b                  # 하나뿐 → 배당수익률은 빈 칸 그대로
+    assert b["dvWait"] == 1 and "dvWait" not in a and "dvCut" not in a          # 2026-12-31: 2026.11 기 결정이 아직 없어요 → 줄 6c (줄 1a 대신)
     assert counts["dyt"] == 2 and counts["per"]["yr"] is rec
-    assert set(rec["ok"]) == {"293940"} and rec["no"] == {"338100": ["count", "1 / 2 (기준일 2026-05-31)"]} and rec["src"] == "dart"
+    assert set(rec["ok"]) == {"293940"} and set(rec["no"]) == {"338100"} and rec["src"] == "dart"
+    assert rec["no"]["338100"][0] == "wait" and "2026.11 기" in rec["no"]["338100"][1] and "23일 전" in rec["no"]["338100"][1]
     assert ("doc", "20260601000009") not in c.calls                                                           # 기준일 설정은 배당결정이 아니에요
     assert rec["calls"] == len(c.calls) and rec["lists"] == 2 and rec["docs"] == 4
     out = capsys.readouterr().out
-    assert "짧은 회계기간 1년 치 배당수익률" in out and "줄 1a 그대로 1" in out and "338100 NH프라임리츠" in out
+    assert "짧은 회계기간 1년 치 배당수익률" in out and "공시를 기다림 (줄 6c) 1: 338100 NH프라임리츠" in out and "줄 1a 그대로 0" in out
     r, probs = V.per_yr_rec({"per": counts["per"]}, PX)
     assert not probs, probs
     json.dumps(rec, allow_nan=False)
@@ -678,9 +688,14 @@ def test_a_crashing_year_check_is_a_warning():
 
 def test_the_lines_are_jacks_lines_byte_for_byte():
     src = open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8").read()
-    assert f'periodYear: "{LINE_1B}"' in src and "chat (Jack, 2026-12-23, A 1b)" in src
+    assert f'periodYear: "{LINE_1B}"' in src and "chat (Jack, 2026-12-30, 6a · line 1b, new" in src
     assert f'periodShort: "{LINE_1C}"' in src and "chat (Jack, 2026-12-23, A 1c)" in src
+    assert f'periodWait: "{LINE_6C}"' in src and "chat (Jack, 2026-12-30, 6c)" in src
+    assert f'periodCut: "{LINE_6D}"' in src and "chat (Jack, 2026-12-30, 6d" in src
     old = open(os.path.join(ROOT, "src", "data.js"), encoding="utf-8").read()
     assert f'export const OLD_DIV_PER_YEAR = "{LINE_1B}";' in old and f'export const OLD_DIV_PER_SHORT = "{LINE_1C}";' in old
+    assert f'export const OLD_DIV_PER_WAIT = "{LINE_6C}";' in old and f'export const OLD_DIV_PER_CUT = "{LINE_6D}";' in old
     table = open(os.path.join(ROOT, "docs", "tasks", "v18.3-approved-in-chat.md"), encoding="utf-8").read()
     assert f"| `co.div.periodYear` | {LINE_1B} |" in table and f"| `co.div.periodShort` | {LINE_1C} |" in table
+    assert f"| `co.div.periodWait` | {LINE_6C} |" in table
+    assert f"| `co.div.periodCut` | {LINE_6D} |" in table and "{56} and {130}" in table          # Jack 의 표는 금액을 {56} · {130} 으로 적었어요 (예시)

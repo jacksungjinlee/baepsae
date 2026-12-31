@@ -1175,6 +1175,8 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
   // 2026-12-23 (Jack A 1a): 회계기간이 12개월보다 짧은 배당 회사 (corp.json dvPer · 파이프라인이 dy 를 비웠어요) — 배당수익률 칸 밑 줄은 2.0 과 같은 줄 하나
   // 2026-12-24 (Jack A3 · A4): 1년 치를 셈한 회사 (dvPer 2) 는 그 배당수익률 (dyt) 과 줄 1b, 1년이 안 된 회사 (dvPer 3) 는 줄 1c (data.js oldDivPer).
   // 막대 · 증가 · 감소 · 유지는 짧은 회계기간 회사 모두 그리지 않아요 (perBars)
+  // 2026-12-31 (Jack 12-30 답 6c · 6d): 공시를 기다리는 회사 (dvWait) 는 줄 1a 대신 줄 6c · 1년 치 수익률 옆에 가장 최근 배당이 그 전의 절반이 안 되면
+  // 줄 6d (per.cut · data-div-cut)
   const per = oldDivPer(c);
   const perLine = per ? per.line : null;
   const perBars = typeof c.dvPer === "number";
@@ -1323,7 +1325,7 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
               </div>
               {divAdj && divAdj.line && <div data-div-line="barsAdj" style={{ fontSize: 10.5, color: C.sub, lineHeight: 1.5 }}>{divAdj.line}</div>}
             </>) : perBars ? <div data-div-bars="perHidden" style={{ height: 16 }} /> : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
-            cap={perLine ? <span data-div-line={per.ui}>{perLine}</span> : perBars ? null : payout == null ? (cur || naC || shortC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
+            cap={perLine ? <><span data-div-line={per.ui}>{perLine}</span>{per.cut ? <span data-div-cut="1">{" "}{per.cut}</span> : null}</> : perBars ? null : payout == null ? (cur || naC || shortC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
         </div>
         {/* #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check (nioNa): the tiles' "—" without a cap, his line here */}
         {/* 2026-12-30 (Jack 답 4 · 줄 4c): 짧은 회계기간으로 비운 회사 (shortC) — 타일의 "—" 밑 이유 없이, 이 줄 (shortLine) 한 번 */}

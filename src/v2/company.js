@@ -283,7 +283,7 @@ function divKrExact(s, co) {
   // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield (engine.krDivYear) — 배당을 줘요 with that yield
   // and year { n, sum } (line 1b, co.div.periodYear, says how it was made), never a report year (it is not the 사업보고서's dividend),
   // never a per-share figure on today's share basis, bars or a trend
-  if (st.year) return { rule: "pays", dps: null, yieldPct: st.y, fy, dpsOk: false, year: { n: st.year.n, sum: st.year.sum } };
+  if (st.year) return { rule: "pays", dps: null, yieldPct: st.y, fy, dpsOk: false, year: { n: st.year.n, sum: st.year.sum, ...(st.year.cut ? { cut: st.year.cut } : {}) } };
   const yieldPct = fy != null ? st.y : null;
   if (st.zero) return { rule: "none", dps: 0, yieldPct, fy, dpsOk: true };
   // adjFrom (Jack, PR #68 B3): the report's own figure (won) when the per-share figure shown was recalculated for a share
@@ -336,12 +336,16 @@ export function divShareHidden(s, co = null) {
 // a single value.
 // 2026-12-24 (Jack, 2026-12-23, A4 · line 1c): 5 with data.json dvPer 3 -> co.div.periodShort (the company listed less than 12 months
 // ago, so there is no full year to add; the pipeline's divCheck.per.yr.short, checked by the gate's warning row).
+// 2026-12-31 (Jack, 12-30, 6c · line 6c): 5 with data.json dvPer 1 and dvWait 1 -> co.div.periodWait (the year's dividends can't be added
+// up yet because a dividend decision of the 12 months isn't filed yet: the pipeline's divCheck.per.yr.no reason "wait", by rule each run), in
+// line 1a's places instead of line 1a.
 const DIV_HIDDEN_LINE = { 1: "shareHidden", 2: "rightsHidden", 3: "dataHidden", 4: "missingHidden", 5: "periodHidden" };
 // The line's data-ui-v2 mark where it stands in the number's place: the 요약 배당 tile (company.jsx), 관심 종목's card (watch.jsx)
 // and 두 종목 비교's 배당수익률 cell (compare.jsx data-blank) share these (say-why N-01 · N-02, 2026-11-22). The 배당 tab keeps its
 // own co- marks (cotabs.jsx HID_UI).
 export const DIV_HIDDEN_UI = { shareHidden: "div-share-hidden", rightsHidden: "div-rights-hidden", dataHidden: "div-data-hidden",
-  missingHidden: "div-missing-hidden", periodHidden: "div-period-hidden", periodShort: "div-period-short", shareChanged: "div-nc-hidden" };
+  missingHidden: "div-missing-hidden", periodHidden: "div-period-hidden", periodShort: "div-period-short", periodWait: "div-period-wait",
+  shareChanged: "div-nc-hidden" };
 // say-why 10 (Jack, 2026-12-13): the 요약 배당 tile's short form of a hidden-yield line, where Jack gave one (company.jsx tileViews).
 // Every other place uses the long line, co.div[key]: the 배당 tab, 후보 고르기 근거 수치, 관심 종목 (watch.jsx) and 두 종목 비교
 // (compare.jsx). -> the copy key under C.co.div.
@@ -368,7 +372,7 @@ export const divYearOf = (s) => (exactData() ? krDivYear(s) : null);
 export function divHiddenLine(s, co = null) {
   if (!exactData() || !s || s.cls !== "kr") return null;
   if (typeof s.dvLine !== "number") return divNcHidden(s, co) ? "shareChanged" : null;
-  const key = s.dvLine === 5 && s.dvPer === 3 ? "periodShort" : DIV_HIDDEN_LINE[s.dvLine];
+  const key = s.dvLine === 5 && s.dvPer === 3 ? "periodShort" : s.dvLine === 5 && s.dvPer === 1 && s.dvWait === 1 ? "periodWait" : DIV_HIDDEN_LINE[s.dvLine];
   if (!key) return null;
   const st = krDivState(s, co);
   if (!st) return divBlankKind(s, co) ? key : null;          // 2026-11-23: no dps, but the pipeline said why (divBlankKind)

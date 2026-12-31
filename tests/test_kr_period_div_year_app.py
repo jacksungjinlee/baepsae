@@ -23,8 +23,8 @@ MODS = {"OLD": "src/corp.jsx", "D": "src/data.js", "TK": "src/tokens.js", "E": "
         "Ed": "src/v2/edit.js", "R": "src/v2/rules.js", "CP": "src/copy/v2.js"}
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 LINE_1A = "한 해에 여러 번 주는 배당을 한 번만 세고 있어, 고치는 동안 배당수익률을 비워 두었어요."
-LINE_1B2 = "최근 1년 동안 준 배당 2번을 합쳐서 계산했어요."
-LINE_1B4 = "최근 1년 동안 준 배당 4번을 합쳐서 계산했어요."
+LINE_1B2 = "최근 1년 배당 2번을 합쳐서 계산했어요."          # 2026-12-31: Jack 12-30 답 6a 의 새 줄 1b
+LINE_1B4 = "최근 1년 배당 4번을 합쳐서 계산했어요."
 LINE_1C = "배당을 주기 시작한 지 1년이 안 돼 1년 치를 합칠 수 없어 비워 두었어요."
 HID = dict(dps3a=[None, None, None], dpsF=[None, None, None], divSt="nd")
 CASES = {   # 2026-12-23 발행본의 칸을 파이프라인이 1년 치로 적은 모양 (12-24 에 읽은 배당결정)
@@ -117,7 +117,7 @@ def run(body):
 def test_the_lines_are_jacks_lines_in_both_apps():
     got = run("out = { y: C2.co.div.periodYear, s: C2.co.div.periodShort, oy: D.OLD_DIV_PER_YEAR, os: D.OLD_DIV_PER_SHORT,"
               " ui: K.DIV_HIDDEN_UI.periodShort };")
-    assert got == {"y": "최근 1년 동안 준 배당 {n}번을 합쳐서 계산했어요.", "s": LINE_1C, "oy": "최근 1년 동안 준 배당 {n}번을 합쳐서 계산했어요.",
+    assert got == {"y": "최근 1년 배당 {n}번을 합쳐서 계산했어요.", "s": LINE_1C, "oy": "최근 1년 배당 {n}번을 합쳐서 계산했어요.",
                    "os": LINE_1C, "ui": "div-period-short"}
 
 
@@ -176,7 +176,7 @@ def test_receipts_compare_and_watch_say_line_1b_under_the_year():
     assert got["cmp"] == {"text": "6.4%", "note": LINE_1B2, "blank": None}
     assert got["cmp1c"]["note"] == LINE_1C and got["cmp1c"]["blank"] == "div-period-short"
     assert got["w"].count(LINE_1B2) == 1 and LINE_1C in got["w1c"]
-    assert "최근 1년 동안" not in got["w0"]
+    assert "최근 1년 배당" not in got["w0"]
 
 
 def test_the_plan_counts_the_twelve_months_and_still_leaves_out_line_1a():
