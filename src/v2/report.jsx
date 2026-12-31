@@ -26,6 +26,7 @@ import { Slot } from "./build.jsx";
 import { RuleTile, groupName, unknownWhy } from "./pfview.jsx";
 import { pfState, range2022, noRecord2022, dividendYear, reportDates, dotOf, averages, moveWeight, squarify, unscoredAllPref, unscoredPrefEtfOnly } from "./pf.js";
 import { missingPct } from "./deckcalc.js";
+import { usDebtNegEqText } from "./fixnote.jsx";
 
 const cardName = (id) => C.build.cards[id].name;
 const pct0 = (w) => Math.round(w * 100);
@@ -214,8 +215,9 @@ export function wholeDashShown(st, late = false) {
 }
 
 // ---------------- 3 ----------------
-function Dot({ id, kind }) {
-  const label = kind === "full" ? C.rpt.dots[0] : kind === "half" ? C.rpt.dots[1] : kind === "empty" ? C.rpt.dots[2] : kind === "na" ? C.rpt.na : C.rpt.noData;
+// why: the reason a "–" cell reads aloud in place of 데이터 없음 when another line says it (line 10b for a 재무 안정 cell, ByStock)
+function Dot({ id, kind, why = null }) {
+  const label = kind === "full" ? C.rpt.dots[0] : kind === "half" ? C.rpt.dots[1] : kind === "empty" ? C.rpt.dots[2] : kind === "na" ? C.rpt.na : why || C.rpt.noData;
   if (kind === "blank") return <span role="img" aria-label={label} data-dot="blank" style={tx(SIZE.sm, WEIGHT.bold, COLOR.text2)}>–</span>;
   if (kind === "na") return <span data-dot="na" style={tx(SIZE.xs, WEIGHT.semi, COLOR.text2, { whiteSpace: "nowrap" })}>{label}</span>;
   const c = id ? dotColor(id) : COLOR.text2;
@@ -253,6 +255,9 @@ function ByStock({ st }) {
     return () => { if (ro) ro.disconnect(); window.removeEventListener("resize", measure); el.removeEventListener("scroll", measure); };
   }, [cols]);
   const nameMin = NAME_MIN + (fit.logo ? LOGO : 0);
+  // the holdings whose 재무 안정 cell is "–" because their equity is below zero (line 10b below the legend)
+  const negEqCell = (r) => dotOf(s.per.get(r.key).cells.stable) === "blank" && !!usDebtNegEqText(r.s);
+  const debtNeg = s.cards.some((c) => c.id === "stable") && rows.some(negEqCell) ? usDebtNegEqText(rows.find(negEqCell).s) : null;
   const grid = { display: "grid", gridTemplateColumns: `minmax(${nameMin}px, 1fr) repeat(${cols}, 52px)`, alignItems: "center", columnGap: SPACE(1) };
   return (
     <Section id="report-bystock" icon="list" title={C.rpt.byStock}>
@@ -280,7 +285,8 @@ function ByStock({ st }) {
                 </span>
               </span>
               {s.cards.map((c) => (
-                <span key={c.id} data-cell={c.id} style={{ display: "flex", justifyContent: "center" }}><Dot id={c.id} kind={dotOf(s.per.get(r.key).cells[c.id])} /></span>
+                <span key={c.id} data-cell={c.id} style={{ display: "flex", justifyContent: "center" }}><Dot id={c.id} kind={dotOf(s.per.get(r.key).cells[c.id])}
+                  why={c.id === "stable" && negEqCell(r) ? debtNeg : null} /></span>
               ))}
             </div>
           ))}
@@ -296,8 +302,13 @@ function ByStock({ st }) {
           </span>
         ))}
       </div>
+      {/* Line 10b (Jack, 2026-12-30, 12-30e line 5-2): a 재무 안정 cell reads "–" because the US company's equity is below zero (the
+          daily run blanks its 차입금 비율: company.js usDebtNegEqOf, as on the company page): his line once under the legend, however many
+          holdings it is true for; those cells then count as explained for the general dash line (company.jsx's rule for the same line).
+          Screen readers already hear it as each such cell's label (Dot why), so the note is hidden from them (#313 review N1: not twice) */}
+      {debtNeg && <Note data-ui-v2="rpt-debt-negeq" aria-hidden="true">{debtNeg}</Note>}
       {/* say-why 35: a cell without a number (dotOf "blank") shows "–": his line, under the dots' legend */}
-      <DashNote show={rows.some((r) => s.cards.some((c) => dotOf(s.per.get(r.key).cells[c.id]) === "blank"))} sec="bystock" />
+      <DashNote show={rows.some((r) => s.cards.some((c) => dotOf(s.per.get(r.key).cells[c.id]) === "blank" && !(c.id === "stable" && negEqCell(r))))} sec="bystock" />
     </Section>
   );
 }

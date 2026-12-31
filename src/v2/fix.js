@@ -3,7 +3,7 @@
 // whole app reads that one way: load.js resolveLoad calls setEpsBasis(corp) once per load (the way engine.setDataShape
 // works), so a screen that only has a held stock (daily.jsx) knows it too. Until a file is loaded the line is on (a fix is
 // never assumed). Pure; no Korean (src/copy/v2.js C.fix).
-import { EPS_FIX_DATE, epsBasisLive, epsInFixed, epsTotalNci, epsChk, nioNa, epsTotalSide, isForeignIssuer, icrOff, warnEpsFixLate, epsNoticeOn, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides, spNo, spNoFull, spNoHides, pxAdj, pxAdjShows, pxAdjLines, PX_BAD_ALL } from "../repair.js";
+import { EPS_FIX_DATE, epsBasisLive, epsInFixed, epsTotalNci, epsChk, nioNa, perShort, epsTotalSide, isForeignIssuer, icrOff, warnEpsFixLate, epsNoticeOn, stmtCurOf, stmtNotWon, warnStmtCur, unitHeld, pxBad, pxBadFull, pxBadHides, spNo, spNoFull, spNoHides, pxAdj, pxAdjShows, pxAdjLines, PX_BAD_ALL } from "../repair.js";
 import { kstDate } from "../data.js";
 import { C } from "../copy/v2.js";
 
@@ -17,6 +17,7 @@ let total = new Set();        // codes on total profit with minority shareholder
 let side = new Set();         // codes on total profit ("t") of any kind (only read when live; foreign issuers by their code)
 let chk = new Set();          // codes on total profit because the owners' profit check blanked this year (epsIn.how "chk"; only read when live)
 let na = new Set();           // codes whose PER · EPS · ROE that check blanked (corp.json nioMin.ok false, repair.js nioNa; only read when live)
+let short = new Set();        // codes whose 사업보고서 covers under 12 months (corp.json perShort 1, repair.js perShort; only read when live)
 let hidden = false;           // the example page (app-preview.html, fictional data): neither line (PR #89 review)
 // corp: the loaded corp.json (null when it failed). now: ms (tests). preview: the example page (no lines, no warning).
 export function setEpsBasis(corp, { now, preview = false } = {}) {
@@ -29,6 +30,7 @@ export function setEpsBasis(corp, { now, preview = false } = {}) {
   side = new Set(live && Array.isArray(corp.companies) ? corp.companies.filter(epsTotalSide).map((c) => c.t) : []);
   chk = new Set(live && Array.isArray(corp.companies) ? corp.companies.filter(epsChk).map((c) => c.t) : []);
   na = new Set(live && Array.isArray(corp.companies) ? corp.companies.filter(nioNa).map((c) => c.t) : []);
+  short = new Set(live && Array.isArray(corp.companies) ? corp.companies.filter(perShort).map((c) => c.t) : []);
   if (!preview && corp) warnEpsFixLate(corp, kstDate(now == null ? Date.now() : now), "v2");
   return live;
 }
@@ -53,14 +55,31 @@ const chkOn = (t) => chk.has(t) && !!(C.fix && C.fix.nioChk);
 // (2026-12-16, Jack E1) PER · EPS · ROE blanked by that check (repair.js nioNa): C.fix.nioNa in the same places, and where the three
 // would show (cotabs ValueTab, pick receipts).
 const naOn = (t) => na.has(t) && !!(C.fix && C.fix.nioNa);
-const hasLine = (t) => total.has(t) || chkOn(t) || naOn(t);
+// (2026-12-30, Jack's answer 4, line 4c; repair.js perShort) 매출 · 이익 and every figure built on them blanked because one 사업보고서
+// covers under 12 months: C.fix.perShort where they would show (once per screen, from perShortFor), never the being-fixed line.
+const shortOn = (t) => short.has(t) && !!(C.fix && C.fix.perShort);
+const hasLine = (t) => total.has(t) || chkOn(t) || naOn(t) || shortOn(t);
+// (2026-12-30, #307 review B1) epsFixFor is false for a perShort company, so no EpsFixNote says the line a second time; it comes once
+// per screen from perShortFor's places. Since line 4c the cards built on the hidden profit (the reverse DCF, 직접 계산해 보기, 배당성향,
+// 주가는 무엇으로 움직였나) are left out for these companies (company.js impliedGrowth "short", payout; cotabs.jsx).
 export const epsFixFor = (s) => !hidden && !!s && s.cls === "kr" && !notWon.has(s.t) && !units.has(s.t) && !unitHeld(s)
-  && !(live && (fixed.has(s.t) || (tSide(s.t) && !hasLine(s.t))));
+  && !(live && (fixed.has(s.t) || (tSide(s.t) && !hasLine(s.t)))) && !(live && (short.has(s.t) || perShort(s)));
 // "eps" (the being-fixed line) | "total" (after the marker, for that company) | "chk" (after the marker, the owners' profit check's
 // line, only while C.fix.nioChk has text) | "na" (that check blanked PER · EPS · ROE: C.fix.nioNa) — which words EpsFixNote shows.
-export const epsLineKind = (s) => (live && !!s && total.has(s.t) ? "total" : live && !!s && chkOn(s.t) ? "chk" : live && !!s && naOn(s.t) ? "na" : "eps");
+// "short": a perShort company (C.fix.perShort, line 4c), ahead of the others (its PER and EPS are blank, so no line about how they are made).
+export const epsLineKind = (s) => (live && !!s && (shortOn(s.t) || (perShort(s) && !!(C.fix && C.fix.perShort))) ? "short" : live && !!s && total.has(s.t) ? "total" : live && !!s && chkOn(s.t) ? "chk"
+  : live && !!s && naOn(s.t) ? "na" : "eps");
 // A Korean stock whose PER · EPS · ROE the owners' profit check blanked, with its line to show (not on the example page).
 export const nioNaFor = (s) => !hidden && live && !!s && s.cls === "kr" && naOn(s.t) && !notWon.has(s.t) && !units.has(s.t) && !unitHeld(s);
+// A Korean stock whose 사업보고서 covers under 12 months, with line 4c to show (Jack, 2026-12-30, answer 4): corp.json perShort (read once
+// per load, setEpsBasis) or its data.json row's. Not for statements not in won or the unit check (their own line says why), and not on
+// the example page (fictional data never carries the mark; EpsFixNote, which shows the line, is off there).
+export const perShortFor = (s) => !hidden && live && !!s && s.cls === "kr" && (short.has(s.t) || perShort(s)) && !!(C.fix && C.fix.perShort)
+  && !notWon.has(s.t) && !units.has(s.t) && !unitHeld(s);
+// The 기준 cards whose numbers it blanks (engine.js CARDS: 수익성 roe · 성장 g3).
+export const PER_SHORT_CARDS = ["profit", "growth"];
+// A section of 내 기준과 맞는 정도 shows line 4c when one of its rows is blank because of this. rows: company.cardRanks(...).rows.
+export const perShortRowsBlank = (s, rows) => perShortFor(s) && (rows || []).some((r) => r && PER_SHORT_CARDS.includes(r.id) && r.blank);
 // A card whose numbers are left out for lack of one basis (repair.js epsBase bad): after the marker, a "t" company without
 // the total-profit line (or a foreign issuer) has no line to put in their place, so the card is left out (not a bare title).
 export const epsBasisCardGone = (s) => live && !!s && tSide(s.t) && !hasLine(s.t);
@@ -145,6 +164,7 @@ const allBlank = (a) => !Array.isArray(a) || a.every((v) => v == null);
 export function noStmtFor(s, co) {
   if (!s || s.cls !== "kr" || !co || s.etf === true || s.fund || typeof s.t !== "string" || !s.t.endsWith("0") || isForeignIssuer(s.t)) return false;
   if (stmtNotWon(co) || unitHeld(co) || unitHeld(s)) return false;
+  if (perShort(co) || perShort(s)) return false;                // line 4c: a 사업보고서 under 12 months was filed; the pipeline blanked it
   if (co.fy != null || s.fy != null) return false;              // a report year: a 사업보고서 was filed
   return allBlank(co.rev) && allBlank(co.op) && allBlank(co.ni);
 }

@@ -28,7 +28,7 @@ import { isCompany, ownCloses } from "./stocklist.js";
 import { heldQty } from "./held.js";
 import { pfState, isImported, usHeld, avgOf, usdOf } from "./pf.js";
 import { ImportedDeck, qtyText } from "./pfview.jsx";
-import { EpsOwnersNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+import { EpsOwnersNote, SpHeldNote, SpDash, SdivWaitNote } from "./fixnote.jsx";
 import { RecordButton, RecordFlow, startFlow } from "./records.jsx";
 import { hasTempRate } from "./records.js";
 import { Icon } from "../ui/icons.jsx";
@@ -221,12 +221,17 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               // (also on an older close: the paused line and Jack's line both show then, and neither speaks of today's data)
               const spOut = !gone && !!(x && x.spl) && paused;
               const rec = record(d.id, t, h.nk);
+              // Jack, 2026-12-30 (answer 18): bought before a 주식배당's 배당락, its new shares not listed yet (sdivwait.js): the share count, value and
+              // return read the old number of shares at the price that already shows the 주식배당, said right under them, above the weight line
+              // (not for a row left out)
+              const wait = !gone && !(x && x.spl) && load.status === "ok"
+                ? <SdivWaitNote recs={d} t={t} s={ctx.byT.get(t)} co={ctx.coByT ? ctx.coByT.get(t) || null : null} style={{ marginTop: SPACE(1) }} /> : null;
               return <HoldingRow key={t} t={t} title={h.nk} sub={a ? fill(C.deck.holding, { qty: qtyText(a.qty), price: money(a.avg, a.ccy) }) : null}
                 onOpen={!gone && openStock && load.status === "ok" && isCompany(load.byT.get(t)) ? () => openStock(t) : undefined}
                 x={x} names={names} onConfirm={(item, answer) => onConfirm(d.id, item, answer)} change={ret}
                 value={!gone && x && x.spl && ret == null ? <SpDash t={t} style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2)} /> : null}
                 extra={!gone && x && x.spl ? <SpHeldNote t={t} style={{ marginTop: SPACE(1) }} />
-                  : !gone && m.ok && x ? <WeightLine x={x} /> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : null}
+                  : !gone && m.ok && x ? <>{wait}<WeightLine x={x} /></> : gone ? <KrAgedLine aged={ctx.aged} t={t} style={{ marginTop: SPACE(1) }} /> : wait}
                 action={(gone && !late) || spOut || rec ? (
                   <div data-ui-v2="row-actions" style={{ display: "flex", gap: SPACE(2), flexWrap: "wrap", padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}>
                     {rec && <RecordButton name={h.nk} onClick={rec} />}
@@ -241,10 +246,15 @@ export function Portfolio({ load, store, setStoreData, pad, go, onImport: openIm
               // rules.SOLD_OUT_BANDS "own" (what ships) · "spec": the band rules read it with 0 shares, so its chips and weight
               // line show; "off": no status, the approved sold-out line only
               const zx = de.holdings.find((y) => y.t === t) || null;
+              // Jack, 2026-12-30 (answer 18; review of #314, N4): sold out on or after a 주식배당's 배당락, so its records held shares that day and
+              // get the new shares once they are listed: its 0 shares and the weight line read from them (0%, 먼저 사요) change then, so his
+              // line shows here too (sdivwait.js decides; not for a row left out)
+              const zwait = !(zx && zx.spl) && load.status === "ok"
+                ? <SdivWaitNote recs={d} t={t} s={ctx.byT.get(t)} co={ctx.coByT ? ctx.coByT.get(t) || null : null} style={{ marginTop: SPACE(1) }} /> : null;
               return (
                 <div key={t} data-sold-out={t}>
                   <HoldingRow t={t} title={nk} sub={C.daily.soldOut} x={zx} names={names} onConfirm={(item, answer) => onConfirm(d.id, item, answer)}
-                    extra={zx && m.ok ? <WeightLine x={zx} /> : null}
+                    extra={zx && m.ok ? <>{zwait}<WeightLine x={zx} /></> : zwait}
                     action={rec ? <div data-ui-v2="row-actions" style={{ padding: `${SPACE(1)}px 0 ${SPACE(2)}px` }}><RecordButton name={nk} onClick={rec} /></div> : null} />
                   {/* Jack, 2026-11-13: a stock sold out and kept is still in the plan; one line says what to do about it. Where
                       종목 바꾸기 opens (J4), the line itself opens it with this stock's 빼기 sheet */}

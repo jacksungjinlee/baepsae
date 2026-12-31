@@ -210,7 +210,8 @@ def test_the_fit_sheet_wires_the_dash_and_the_few_line():
     # the card also counts the rows 요약's tiles already explain (Jack 2026-12-15, answer 9e: company.jsx pageSaidRows); the sheet does not
     assert '{F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id)), page) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}' in fit
     # Jack's 12-23 answers, question 4 (tests/test_us_saywhy_45.py): the sheet's 재무 안정 row also counts as explained when the line
-    # 「차입금 비율 자료를 받지 못해 비워 두었어요.」 shows above (UsDebtFitNote), and only then
+    # 「차입금 비율 자료를 받지 못해 비워 두었어요.」 shows above (UsDebtFitNote), or, since #289 (Jack 12-30, line 10b), the line
+    # 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」 — usDebtFitText returns whichever line shows, and only then
     assert ('{F.dash && fitDashShown(s, co, cur.rows, usDebtFitText(s, cur.rows, load.data.stocks) ? new Set(["stable"]) : null)'
             ' && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}') in fit
     assert ('{ind.few && hasGroup(s) && !pref && F.indFew && <Note data-ui-v2="co-fit-ind-few" style={{ marginTop: 0 }}>{F.indFew}</Note>}'

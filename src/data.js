@@ -3,7 +3,7 @@
 // 실패하면 { ok:false } 를 돌려주고, 화면은 '불러오지 못했어요'를 보여줘요.
 // 빈 결과나 내장 예시 데이터를 실제 시세처럼 보여주지 않기 위해서예요.
 
-import { pxBad, spNo, fundRow, pxAdj, pxAdjMarked, pxAdjHeld, pxAdjReadable, pxAdjHold } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
+import { pxBad, spNo, fundRow, pxAdj, pxAdjMarked, pxAdjHeld, pxAdjReadable, pxAdjHold, perShortHold } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
 
 // JSON 에 NaN·Infinity 가 끼면 브라우저는 파일 전체를 거부해요. 따옴표 밖에 있는 것만 null 로 고쳐요
 // (미국 기업 설명 글에는 'NaN' 같은 낱말이 들어갈 수 있어서 따옴표 안은 건드리지 않아요).
@@ -361,9 +361,30 @@ export function corpPxAdjHold(d, where) {
   return h.held;
 }
 
+// 2026-12-30 (Jack 답 4 · 줄 4c): 줄 4c 전에 발행한 corp.json (줄 4a 때 · #307) 은 짧은 회계기간 회사 (perShort) 의 영업이익 · 순이익 · EV/EBITDA ·
+// EV/매출 · P/CF · 지배주주 순이익 · DCF 시작값을 아직 담고 있어요. 받은 곳마다 한 번 다음 발행처럼 비우고 (repair.js perShortHold) 콘솔에 수를 남겨요.
+export function corpPerShortHold(d, where) {
+  if (!d || !Array.isArray(d.companies)) return [];
+  const held = perShortHold(d.companies);
+  if (held.length) {
+    console.warn("[뱁새] 짧은 회계기간 회사 " + held.length + "곳 (corp.json perShort · " + where + "): 줄 4c 전에 발행한 파일이라 매출 · 이익과 그 숫자로 "
+      + "계산하는 지표를 다음 발행처럼 비워요: " + held.slice(0, 30).join(", "));
+  }
+  return held;
+}
+
 // ---- 오늘 데이터(data.json)와 앱 내장 목록 합치기 ----
 // 금현물을 KRX 에서 못 받아 국제 금값으로 환산했을 때: KRX 가격처럼 보이지 않게 이름부터 바꿔요
 export const EST_NAME = { ko: "금현물 · 국제 금값 환산", en: "Gold · converted from world price" };
+// #300 (2026-12-29): a US company with no debt has data.json debt 0 (차입금 비율 0%). The old app labels that figure 부채비율, which in
+// Korean means total liabilities ÷ equity and is never 0 for these companies, so the old app keeps "–" for them, as before #300.
+const oldDebt = (cls, d) => (cls === "us" && d === 0 ? null : d);
+// 2026-12-30 (Jack, 12-30 answer 1: "the old app's 45 pages"): a US company share whose latest-quarter common equity (data.json qeq) is a
+// finite number below 0 and whose Yahoo PBR is not above 0: the daily run's rule for blanking its ROE and PBR (validate_data.us_neg_eq_of).
+// The merged row carries only the mark (negEq), not qeq; fixnote.jsx NegEqLine shows the line where both are blank.
+export const usNegEqLive = (L) => !!L && L.cls === "us" && !fundRow(L) && typeof L.qeq === "number" && Number.isFinite(L.qeq) && L.qeq < 0
+  && !(typeof L.pbr === "number" && Number.isFinite(L.pbr) && L.pbr > 0);
+
 export function mergeStocks(base, live) {
   if (!live) return base.map((b) => ({ ...b, live: false }));
   // 미국 티커는 표기가 갈려요(BRK.B / BRK-B). 점·하이픈을 무시하고 맞춰봅니다.
@@ -401,13 +422,15 @@ export function mergeStocks(base, live) {
         vol: riskOff ? null : L.vol != null ? L.vol : b.vol, ...(bad ? { noRisk: true, pxBad: L.pxBad, pxBadF: L.pxBadF } : riskOff ? { noRisk: true } : {}), per: v("per"), pbr: fund ? null : v("pbr"), dy: v("dy"), al: v("al"),
         sh: g("sh"), mdd: g("mdd"), hit: g("hit"), mom: g("mom"), cap: L.cap, val: L.val,
         pz: L.pz, vz: fund ? null : L.vz, mz: g("mz"), qz: L.qz, ...(fund ? { fundNoBook: true } : {}),
-        x: { ...(b.x || {}), roe: v("roe"), debt: v("debt"), opm: v("opm"), g3: v("g3"), frn: v("frn"),
+        x: { ...(b.x || {}), roe: v("roe"), debt: oldDebt(L.cls || b.cls, v("debt")), opm: v("opm"), g3: v("g3"), frn: v("frn"),
              mcap: v("cap"), lo: v("lo"), hi: v("hi"), g3Q: (L.cls || b.cls) === "us", g3Kr: (L.cls || b.cls) === "kr" },   // 미국 g3 = 최근 분기 · 1년 전 대비
         ...(L.est ? { nk: EST_NAME.ko, ne: EST_NAME.en, est: true } : {}),
         ...(L.pxd != null ? { pxd: L.pxd } : {}),   // v19.1c: 미국 종목의 자기 가격 날짜 (그 종목이 들어간 화면이 안내해요)
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08 (#182 켜는 PR): 고친 과거 주가 — 펼친 종목에 그 줄 (detail.jsx StockRow)
         ...(A.v && (L.cls || b.cls) === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 줄을 말하는 펼친 종목 (한국어 화면) 만 다시 읽는 값
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20 (Jack): 야후 종가가 없어 마지막 확인 종가로 실은 미국 종목 (Jack 의 줄)
+        ...(L.perShort === 1 ? { perShort: 1 } : {}),   // 2026-12-30 (Jack 답 4 · 줄 4c): 짧은 회계기간으로 비운 종목 — 펼친 종목에 그 줄 (detail.jsx StockRow)
+        ...(usNegEqLive({ ...L, cls: L.cls || b.cls }) ? { negEq: true } : {}),   // 2026-12-30: 자본이 0 밑인 미국 회사 (fixnote.jsx NegEqLine)
         live: !L.est && !partial });
       delete byT[b.t]; delete byNorm[norm(b.t)];
     } else {
@@ -432,7 +455,9 @@ export function mergeStocks(base, live) {
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08: 위와 같아요
         ...(A.v && (L.cls || "kr") === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 위와 같아요
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20: 위와 같아요
-        x: { dk: L.dk, de: L.de, roe: L.roe, debt: L.debt, opm: L.opm, g3: L.g3, frn: L.frn,
+        ...(L.perShort === 1 ? { perShort: 1 } : {}),   // 2026-12-30: 위와 같아요
+        ...(usNegEqLive({ ...L, cls: L.cls || "kr" }) ? { negEq: true } : {}),   // 2026-12-30: 위와 같아요
+        x: { dk: L.dk, de: L.de, roe: L.roe, debt: oldDebt(L.cls, L.debt), opm: L.opm, g3: L.g3, frn: L.frn,
              mcap: L.cap, lo: g("lo"), hi: g("hi"), g3Q: L.cls === "us", g3Kr: L.cls === "kr" } });
     }
   });
@@ -599,6 +624,7 @@ export async function loadCorpOnce() {
       CORP_PENDING = null;
       if (!r.ok) return { failed: true, companies: [], sectors: {} };
       corpPxAdjHold(r.data, "포트폴리오 · 첫 화면");      // #224 리뷰 B1: 이 corp.json 을 읽는 곳 (첫 화면 기업 카드 · PER 줄 · 성장 기준) 은 줄을 말하지 않아요
+      corpPerShortHold(r.data, "포트폴리오 · 첫 화면");   // 줄 4c: 짧은 회계기간 회사는 다음 발행처럼 읽어요
       CORP_DATA = r.data;
       return CORP_DATA;
     });
