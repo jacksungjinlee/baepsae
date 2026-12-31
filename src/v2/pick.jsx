@@ -198,7 +198,7 @@ export function Receipts({ s, co, c, st, load }) {
       {/* 2026-11-08 (Jack): Korean ROE is total net income ÷ equity, the same net income as PER/EPS (fixnote.jsx) */}
       {/* #262 (Jack, 2026-12-16 E1): ROE blanked by the owners' profit check (no row above): his line says why */}
       <EpsFixNote s={s} show={epsFixFor(s) && fy != null && (roe != null || nioNaFor(s))} />
-      {/* 2026-12-30 (Jack's answer 4, line 4a): no ROE or 매출 증가율 row because one 사업보고서 covers under 12 months: line 4a, once */}
+      {/* 2026-12-30 (Jack's answer 4, line 4c): no ROE or 매출 증가율 row because one 사업보고서 covers under 12 months: line 4c, once */}
       <EpsFixNote s={s} show={perShortFor(s) && fy != null} />
       {/* 공시 단위 확인 (Jack, 2026-11-13): PBR · ROE · 부채비율 · 매출 증가율 were blanked (unitChk); the reason once */}
       <UnitChkNote s={s} co={co} />

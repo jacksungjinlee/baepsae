@@ -32,7 +32,7 @@ import { pfRows, isImported, limitsOf } from "./pf.js";
 import { limitPct } from "./pfview.jsx";
 import { signedPct, eokText } from "./deckcalc.js";
 import { useDaily } from "./today.jsx";
-import { statusChips, HoldingRules, StatusLines } from "./daily.jsx";
+import { statusChips, HoldingRules, StatusLines, shortLineIn, shortRuleOf } from "./daily.jsx";
 import { peerGroup, keptCount } from "./track.js";
 import { BIG_MOVE } from "./rules.js";
 import { shownName } from "./legacy.js";
@@ -41,7 +41,7 @@ import { CO_TABS } from "./routes.js";
 import { isCompany } from "./stocklist.js";
 import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
-import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, perShortRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
+import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, perShortRowsBlank, perShortFor, PER_SHORT_CARDS, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
 import { EpsFixNote, IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
   DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, SdivWaitNote, PxAdjNote, prefFitText, smallFitText, fcurNoteText,
   UsDebtFitNote, usDebtFitText, usDebtNegEqText, valueFewWhy } from "./fixnote.jsx";
@@ -256,6 +256,14 @@ export function logSplitGuard(load) {
 // are missing; they are left out and the currency line above the tiles says why (Jack's line, once). The same for a company
 // whose statement numbers the unit check blanked (unitChk, Jack 2026-11-13): its line, once, above the tiles.
 const AMOUNT_TILES = ["earn", "value"];
+// line 4c (Jack, 2026-12-30): a Korean company whose 사업보고서 covers under 12 months (fix.js perShortFor) has no 실적 tile (its 영업이익 is
+// blank, and 자료가 없어요 or the operating-profit-not-found line would not be why); line 4c once, before the tiles. The other tiles stay.
+// s · co -> true when the 실적 tile is left out for this. (pure; tests)
+const shortTiles = (s, co) => !(stmtNotWonFor(s, co) || unitHeldFor(s, co)) && perShortFor(s);
+const tilesShown = (views, s, co) => {
+  const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co), short = shortTiles(s, co);
+  return views.filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)) && !(short && x.topic === "earn"));
+};
 // US statements not in dollars (data.json fcur, #114 review): the 가치 and 배당 tiles show "–" with their label (tileViews
 // rule "fcur"); they go last (실적 · 출렁임, then 가치 · 배당), so the reason line sits right under them, once. Keyed on the
 // data: the same tiles while the currency's name waits for Jack, only without the line.
@@ -265,8 +273,8 @@ export function orderTiles(views) {
   return [...views.filter((x) => !held(x)), ...views.filter(held)];
 }
 function Tiles({ load, s, onTab, tabsOn }) {
-  const cur = stmtNotWonFor(s, load.coByT.get(s.t) || null) || unitHeldFor(s, load.coByT.get(s.t) || null);
-  const views = useMemo(() => orderTiles(tileViews(load, s).filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)))), [load, s, cur]);
+  const co = load.coByT.get(s.t) || null;
+  const views = useMemo(() => orderTiles(tilesShown(tileViews(load, s), s, co)), [load, s, co]);
   if (!views.length) return <span data-ui-v2="co-tiles" data-pending="1" hidden />;
   const md = priceMd(load, s);
   const src = usOf(s) && C.why.srcPriceUs && md ? fill(C.why.srcPriceUs, { md }) : null;     // US: the source of every tile number
@@ -280,6 +288,8 @@ function Tiles({ load, s, onTab, tabsOn }) {
       <StmtCurNote s={s} co={load.coByT.get(s.t) || null} style={{ margin: `0 ${SPACE(1)}px ${SPACE(2)}px` }} />
       {/* no statements at all (fix.js noStmtFor, Jack 2026-11-14): why 실적 · 가치 · 배당 say 자료가 없어요, once before them */}
       <NoStmtNote s={s} co={load.coByT.get(s.t) || null} style={{ margin: `0 ${SPACE(1)}px ${SPACE(2)}px` }} />
+      {/* line 4c (Jack, 2026-12-30): one 사업보고서 covers under 12 months, so no 실적 tile; the line once, before the tiles */}
+      <EpsFixNote s={s} show={shortTiles(s, co)} style={{ margin: `0 ${SPACE(1)}px ${SPACE(2)}px` }} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: SPACE(3) }}>
         {views.map((v) => <Tile key={v.topic} v={v} onOpen={tabsOn ? () => onTab(tabOf[v.topic]) : undefined} />)}
       </div>
@@ -616,16 +626,40 @@ export function pageSaidRows(load, s) {
   const ids = new Set();
   if (!load || !s) return ids;
   const co = load.coByT.get(s.t) || null;
-  const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co);
-  const views = tileViews(load, s).filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)));
+  const views = tilesShown(tileViews(load, s), s, co);
   if (!views.length) return ids;                               // no tiles: Tiles draws nothing, the no-statements line included
   if (noStmtFor(s, co) && C.co.noStmt) STMT_ROWS.forEach((id) => ids.add(id));
+  // line 4c before the tiles (a 사업보고서 under 12 months): it names why the 수익성 · 성장 rows read "–" (fix.js PER_SHORT_CARDS)
+  if (shortTiles(s, co)) PER_SHORT_CARDS.forEach((id) => ids.add(id));
   for (const v of views) {
     if (!v.note || !(TILE_SAYS[v.topic] || []).includes(v.noteUi)) continue;
     ids.add(v.topic);
     (TILE_ALSO[v.noteUi] || []).forEach((id) => ids.add(id));
   }
   return ids;
+}
+// #310 review S1: line 4c once on 요약. It says it before the tiles (Tiles · shortTiles) or, when the tiles don't, on the 내 기준 card (Fit's
+// card rule, not its sheet, which covers the page). -> true when one of them does. Pure: the same tiles, cards and rows they draw.
+export function summarySaysShort(load, s, decks) {
+  if (!load || !s || !perShortFor(s)) return false;          // neither place says it without this (fix.js)
+  const co = load.coByT.get(s.t) || null;
+  if (tilesShown(tileViews(load, s), s, co).length && shortTiles(s, co)) return true;
+  if (!C.co.fit.title || isPreferred(s)) return false;
+  const mk = cardRanks(s, load.data.stocks, "market");
+  if (!mk.rows.length || PER_SHORT_CARDS.some((id) => pageSaidRows(load, s).has(id))) return false;   // Fit's own test, as on the card
+  const m = new Map(mk.rows.map((r) => [r.id, r]));
+  return perShortRowsBlank(s, myCards(decks).ids.map((id) => m.get(id)));
+}
+// Where line 4c goes on 요약 among the holding blocks, so the page says it once: null when the line before the tiles or the 내 기준 card says
+// it (or no block would), else the first block that would: a sold-out kept row's lines in 내 보유 (Holdings, heldAll order), then a
+// portfolio's rules in 다시 볼 조건 (Memo, held order). -> null | { where: "held" | "memo", deckId }. Pure.
+export function summaryShortAt(load, s, decks, heldAll, held) {
+  if (summarySaysShort(load, s, decks)) return null;
+  const sold = (heldAll || []).find(({ x, imported }) => !imported && x && x.qty === 0 && x.soldOutFails && shortLineIn(x));
+  if (sold) return { where: "held", deckId: sold.deckId };
+  const M = C.co.memo;
+  const memo = M.title && M.rules ? (held || []).find((h) => h.x && Array.isArray(h.x.rules) && h.x.rules.length && shortRuleOf(h.x)) : null;
+  return memo ? { where: "memo", deckId: memo.deckId } : null;
 }
 function Fit({ load, s, store, wide }) {
   const F = C.co.fit;
@@ -676,8 +710,9 @@ function Fit({ load, s, store, wide }) {
       {pbrZeroRowsBlank(s, mine.ids.map((id) => m.get(id))) && <PbrZeroNote s={s} />}
       {fgnRowsBlank(s, mine.ids.map((id) => m.get(id))) && <FgnCutNote s={s} fields={["pbr", "dy"]} />}
       {!pref && unitRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <UnitChkNote s={s} co={co} />}
-      {/* 2026-12-30 (Jack's answer 4, line 4a): a 수익성 · 성장 row blank because one 사업보고서 covers under 12 months: line 4a, once */}
-      {!pref && perShortRowsBlank(s, mine.ids.map((id) => m.get(id))) && <EpsFixNote s={s} show />}
+      {/* 2026-12-30 (Jack's answer 4): a 수익성 · 성장 row blank because one 사업보고서 covers under 12 months: line 4c, once on the page.
+          Since line 4c the line before the summary tiles says it on 요약 (pageSaidRows), so the card says it only when the tiles do not */}
+      {!pref && perShortRowsBlank(s, mine.ids.map((id) => m.get(id))) && !PER_SHORT_CARDS.some((id) => page.has(id)) && <EpsFixNote s={s} show />}
       {/* 2026-11-14 evening (Jack): a 낮은 변동성 · 추세 row blank because of an old bad day (the 52주 range shows): the short line, once */}
       {!pref && pxBadRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
       {debtNegCard && <Note data-ui-v2="co-fit-debt-negeq">{debtNegCard}</Note>}
@@ -760,8 +795,9 @@ export function holdLine(h, single) {
 }
 // action (v19.6a): the 기록 button, under the rows.
 // onRemove (Jack 2026-11-13, J4): (deckId, t) opens 종목 바꾸기 of that portfolio with the stock's 빼기 sheet (the sold-out line)
+// shortAt (#310 review S1): summaryShortAt, the one block on 요약 that says line 4c (null: another place does, or none)
 // s · co (Jack, 2026-12-30, answer 18): today's data.json and corp.json rows of the stock, for the 주식배당 waiting line (sdivwait.js)
-function Holdings({ held, single, action = null, onRemove = null, s = null, co = null }) {
+function Holdings({ held, single, action = null, onRemove = null, shortAt = null, s = null, co = null }) {
   if (!held.length) return action ? <Card data-ui-v2="co-held" data-empty="1" style={{ padding: `${SPACE(3)}px ${SPACE(4)}px` }}>{action}</Card> : null;
   return (
     <Card data-ui-v2="co-held" style={{ padding: `${SPACE(2)}px ${SPACE(4)}px` }}>
@@ -799,7 +835,8 @@ function Holdings({ held, single, action = null, onRemove = null, s = null, co =
             {/* Jack, 2026-11-14: a sold-out kept holding that fails any of its rules shows them (the held stock's wording), never blank */}
             {!imported && x.qty === 0 && x.soldOutFails && (
               <div data-ui-v2="sold-out-fails" style={{ paddingLeft: 36 + SPACE(3) }}>
-                <StatusLines x={x} names={new Map(((held.find((h) => h.deckId === deckId) || {}).deck || { holdings: [] }).holdings.map((y) => [y.t, y.nk]))} />
+                <StatusLines x={x} names={new Map(((held.find((h) => h.deckId === deckId) || {}).deck || { holdings: [] }).holdings.map((y) => [y.t, y.nk]))}
+                  shortSaid={!(shortAt && shortAt.where === "held" && shortAt.deckId === deckId)} />
               </div>
             )}
             {/* Jack, 2026-11-13: this portfolio sold the stock out and kept it in the plan (0 shares, rules.SOLD_OUT_BANDS) */}
@@ -819,7 +856,7 @@ function Holdings({ held, single, action = null, onRemove = null, s = null, co =
 }
 
 // ---------------- 내 메모 (Part E) ----------------
-function Memo({ s, store, setStoreData, held }) {
+function Memo({ s, store, setStoreData, held, shortAt = null }) {
   const M = C.co.memo;
   const note = noteOf(store.data, s.t);
   const [editing, setEditing] = useState(false);
@@ -873,7 +910,8 @@ function Memo({ s, store, setStoreData, held }) {
           {rules.map((h) => (
             <div key={h.deckId} data-deck-id={h.deckId}>
               {rules.length > 1 && <div style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { marginTop: SPACE(2) })}>{shownName(h.name)}</div>}
-              <HoldingRules x={h.x} names={new Map((h.deck.holdings || []).map((y) => [y.t, y.nk]))} />
+              <HoldingRules x={h.x} names={new Map((h.deck.holdings || []).map((y) => [y.t, y.nk]))}
+                shortSaid={!(shortAt && shortAt.where === "memo" && shortAt.deckId === h.deckId)} />
             </div>
           ))}
         </div>
@@ -953,6 +991,8 @@ function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held,
   const [flow, setFlow] = useState(null);
   const canRecord = store.writable && !store.locked && decksFor(store.data, s.t).length > 0;
   const labels = tabLabels(s, discShown);
+  // #310 review S1: line 4c once on 요약 (before the tiles, else on the 내 기준 card, else in the first holding block that would say it)
+  const shortAt = useMemo(() => summaryShortAt(load, s, store.data.decks, heldAll, held), [load, s, store.data.decks, heldAll, held]);
   // A tab opens from its address even while its name waits for Jack (no tab bar then, so nothing links to it); 공시 only
   // where it exists (Korea, live page).
   const tab = CO_TABS.includes(ctab) && (ctab !== "disc" || discShown) ? ctab : null;
@@ -993,8 +1033,8 @@ function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held,
             <Fit load={load} s={s} store={store} wide={wide} />
             <Holdings held={heldAll} single={store.data.decks.length === 1} s={s} co={load.coByT ? load.coByT.get(s.t) || null : null}
               action={canRecord ? <div data-ui-v2="co-record"><RecordButton name={s.nk} onClick={() => setFlow(companyFlow(store.data, s.t, s.nk))} /></div> : null}
-              onRemove={nav.removeFrom && store.writable && !store.locked ? nav.removeFrom : null} />
-            <Memo s={s} store={store} setStoreData={setStoreData} held={held} />
+              onRemove={nav.removeFrom && store.writable && !store.locked ? nav.removeFrom : null} shortAt={shortAt} />
+            <Memo s={s} store={store} setStoreData={setStoreData} held={held} shortAt={shortAt} />
           </div>
         )}
         {tab === "earn" && <EarnTab load={load} s={s} onMore={() => nav.more("earn-more")} />}

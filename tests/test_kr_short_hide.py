@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-"""12개월보다 짧은 회계기간 종목의 실적 숨김 (Jack, 2026-12-30 답 4 · 옵션 a · 줄 4a).
+"""12개월보다 짧은 회계기간 종목의 실적 숨김 (Jack, 2026-12-30 답 4 · 옵션 a 줄 4a → 옵션 b 줄 4c).
 
 리츠 대부분은 한 해에 사업보고서를 두 번 넘게 내요 (6개월 · 3개월 회계기간). 보고서 하나의 순이익 · 매출을 1년 치로 계산해서 PER 이 몇 배로
 부풀었어요 (신한알파리츠 PER 275.5배 · 1년 치로는 약 48배 · SK리츠 매출 703.6억 = 한 분기). #287 과 같은 규칙 (divCheck.per.T · 손으로 고른
 목록 없음) 으로 걸린 종목의 PER · EPS · ROE · 매출 (corp.json rev 세 해) · 매출 증가율 (g3) · 수익성 점수 (qz) 를 점수 매기기 전에 비우고
 perShort 1 을 달아요 (fetch_data.kr_short_hide · build_corp). 기록은 data.json perHide, 관문은 경고 줄 하나 (발행을 막는 줄은 Jack 이 정해요).
-줄 4a 가 말하지 않는 숫자 (영업이익 · 순이익 · EV/매출 · P/CF · DCF · 배당성향) 는 그대로예요 — EPS 영수증은 epsInHeld 로 옮겨 그 숫자들이 같은
-기준으로 남아요.
+줄 4c (같은 날 저녁, 안 b): corp.json 의 영업이익 · 순이익 세 기간 (op · ni) · 지배주주 순이익 (nio3) · EV/EBITDA · EV/매출 · P/CF 와 DCF 자동 채움
+(dcfReady) 도 비우고, 3년 연속 순손실 검사 (fl.l3 · flRan 의 l3) 는 켜졌든 꺼졌든 돌리지 않은 것으로 둬요 (#310 리뷰 S4). EPS · ROE 영수증은 빼요
+(줄 4a 때의 epsInHeld 도 없어요).
+같은 기간끼리 나눈 비율 (영업이익률 · 이자보상배율) 과 재무상태표 숫자 (부채비율 · PBR · BPS · 유동비율 · 자본잠식) 는 그대로예요.
 """
 import copy
 import inspect
@@ -26,7 +28,7 @@ from test_v191b_data import check, rows_of  # noqa: E402
 from test_kr_period_div import with_per  # noqa: E402
 from fixture_data import good_pair  # noqa: E402
 
-LINE_4A = "보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로 계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요."   # Jack, 2026-12-30 (답 4 · 줄 4a), 글자 그대로
+LINE_4C = "보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로 계산하고 있었어요. 고치는 동안 매출과 이익, 그리고 이 숫자로 계산하는 지표를 비워 두었어요."   # Jack, 2026-12-30 (답 4 · 안 b · 줄 4c), 글자 그대로
 NAMED = ("per", "eps", "roe", "g3", "qz")
 PER = {"v": 1, "on": True, "src": "dart", "T": ["100001", "100002", "100009"]}     # 100009: 걸렸지만 이 실행의 종목이 아니에요 (154030 처럼)
 
@@ -78,18 +80,19 @@ def test_a_caught_stock_loses_exactly_the_named_figures_and_gets_one_mark(capsys
     a = by["100001"]
     assert rec == {"v": 1, "src": "dart", "hid": ["100001"], "nil": ["100002"]}
     assert all(k not in a for k in NAMED) and a["perShort"] == 1
-    # 나머지 칸은 그대로 (PBR · BPS · 영업이익률 · 부채비율 · 다른 점수 — 줄 4a 가 말하지 않아요)
+    # 나머지 칸은 그대로 (PBR · BPS · 영업이익률 · 부채비율 · 다른 점수 — 기간 길이가 바꾸지 않는 숫자예요)
     assert {k: v for k, v in a.items() if k != "perShort"} == {k: v for k, v in before["100001"].items() if k not in NAMED}
     out = capsys.readouterr().out
     assert "!! 짧은 회계기간 실적 숨김: 1종목 (100001 가짜알파리츠)" in out and "그대로 1: 100002 가짜이엠티" in out
 
 
-def test_the_eps_receipt_is_kept_aside_and_the_roe_receipt_dropped():
+def test_the_eps_and_roe_receipts_are_dropped():
+    # 줄 4c: 그 영수증으로 읽던 DCF · 배당성향도 비워요 — 줄 4a 때처럼 epsInHeld 로 옮기지 않아요
     kr, extra, fin = rows()
     was = copy.deepcopy(extra["100001"])
     rec, by, extra, fin = hide(kr=kr, extra=extra, fin=fin)
     e = extra["100001"]
-    assert "epsIn" not in e and e["epsInHeld"] == was["epsIn"] and "roeIn" not in e
+    assert "epsIn" not in e and "epsInHeld" not in e and "roeIn" not in e
     assert e["bpsIn"] == was["bpsIn"] and e["cash3"] == was["cash3"]          # BPS (PBR) 와 배당 원값은 그대로
 
 
@@ -173,8 +176,8 @@ def test_corp_json_blanks_every_year_of_sales_and_carries_the_mark():
     a = c["100001"]
     assert a["rev"] == [None, None, None] and a["perShort"] == 1
     assert all(a.get(k) is None for k in NAMED)
-    assert a["op"] == [510.9, 450.9, 337.8] and a["ni"] == [113.1, 124.3, 46.5]          # 줄 4a 가 말하지 않는 숫자는 그대로
-    assert a["epsInHeld"] == {"ni": 25.2, "b": "o", "p": "ttm", "sh": 120940123} and "epsIn" not in a and "roeIn" not in a
+    assert a["op"] == [None, None, None] and a["ni"] == [None, None, None]                # 줄 4c: 영업이익 · 순이익 세 기간도
+    assert "epsInHeld" not in a and "epsIn" not in a and "roeIn" not in a and a["dcfReady"] is False
     assert fin["100001"]["rev"] == [828.5, 686.3, 583.1]                                  # 재무제표의 목록은 그대로 (새 목록)
     for t in ("100002", "100003", "100004"):
         assert "perShort" not in c[t] and "epsInHeld" not in c[t]
@@ -215,17 +218,18 @@ def test_units_describe_the_new_fields_without_banned_words():
 
 def test_the_line_is_jacks_line_byte_for_byte():
     src = open(os.path.join(ROOT, "src", "copy", "v2.js"), encoding="utf-8").read()
-    assert f'perShort: "{LINE_4A}",   // chat (Jack, 2026-12-30, answer 4, line 4a)' in src
+    assert f'perShort: "{LINE_4C}",   // chat (Jack, 2026-12-30, answer 4, line 4c)' in src
     old = open(os.path.join(ROOT, "src", "fixnote.jsx"), encoding="utf-8").read()
-    assert f'export const FIX_PER_SHORT = "{LINE_4A}";' in old
+    assert f'export const FIX_PER_SHORT = "{LINE_4C}";' in old
     doc = open(os.path.join(ROOT, "docs", "tasks", "v18.3-approved-in-chat.md"), encoding="utf-8").read()
-    assert f"| `fix.perShort` | {LINE_4A} |" in doc
+    assert f"| `fix.perShort` | {LINE_4C} |" in doc
 
 
 # ── 관문 (경고만) ──
 
 def with_short(files, ts, nil=(), src="dart"):
-    """좋은 픽스처의 종목 ts 를 파이프라인처럼 숨겨요 (data.json 칸 없음 · corp.json 칸 null · 매출 세 해 null · perShort 1 · epsIn → epsInHeld)."""
+    """좋은 픽스처의 종목 ts 를 파이프라인처럼 숨겨요 (data.json 칸 없음 · corp.json 칸 null · 매출 · 영업이익 · 순이익 세 기간 null · perShort 1 ·
+    줄 4c: epsIn · roeIn · KR_SHORT_CORP 칸 없음 · dcfReady false · 3년 연속 순손실 검사 (fl.l3 · flRan 의 l3) 없음 — 켜졌든 꺼졌든, #310 리뷰 S4)."""
     kr = [s for s in files["data"]["stocks"] if s.get("cls") == "kr"]
     by = {s["t"]: s for s in kr}
     cby = {c["t"]: c for c in files["corp"]["companies"]}
@@ -236,10 +240,16 @@ def with_short(files, ts, nil=(), src="dart"):
             c[k] = None
         s["perShort"] = 1
         c["perShort"] = 1
-        c["rev"] = [None, None, None]
-        if c.get("epsIn") is not None:
-            c["epsInHeld"] = c.pop("epsIn")
-        c.pop("roeIn", None)
+        c["rev"], c["op"], c["ni"] = [None, None, None], [None, None, None], [None, None, None]
+        for k in ("epsIn", "roeIn") + F.KR_SHORT_CORP:
+            c.pop(k, None)
+        c["dcfReady"] = False
+        if isinstance(c.get("fl"), dict) and c["fl"].get("l3"):
+            c["fl"] = {k: v for k, v in c["fl"].items() if k != "l3"}
+            if not c["fl"]:
+                c.pop("fl")
+        if isinstance(c.get("flRan"), list):
+            c["flRan"] = [k for k in c["flRan"] if k != "l3"]
     files["data"]["perHide"] = {"v": 1, "src": src, "hid": sorted(ts), "nil": sorted(nil)}
     return files
 
@@ -340,3 +350,165 @@ def test_the_gate_row_runs_in_the_checks():
     src = inspect.getsource(V.run_checks)
     assert src.count("check_per_short(rep, data, kr, comps)") == 1
     assert src.index("check_div_per(rep, data, kr)") < src.index("check_per_short(rep, data, kr, comps)")
+
+
+# ── 줄 4c (Jack, 2026-12-30 답 4 · 안 b): 그 한 기간의 숫자로 만든 것을 모두 비워요 · 같은 기간끼리의 비율과 재무상태표 숫자는 그대로 ──
+
+def _rich():
+    """rows() 에 EV · P/CF · 지배주주 순이익 · 이자보상배율 · 유동비율을 만들 재료를 더해요 (걸린 100001 과 걸리지 않은 100003 에 같은 모양)."""
+    kr, extra, fin = rows()
+    for t, ocf in (("100001", 300.0), ("100003", 400000.0)):
+        f = fin[t]
+        f.update(nio3=[x * 0.9 for x in f["ni"]], dep=50.0, ocf=ocf, bor=100.0, cash=20.0, eq=6353.8, cs=1000.0, ca=50.0, cl=100.0,
+                 ie=600.0)
+        extra.setdefault(t, {})["nio3Hyb"] = {"y": [1.0, 1.0, 1.0]}
+    return kr, extra, fin
+
+
+def _corp(kr, extra, fin):
+    rec = F.kr_short_hide(kr, extra, fin, copy.deepcopy(PER))
+    return rec, {x["t"]: x for x in F.build_corp(kr, fin, "2026-12-30", extra=extra)["companies"]}
+
+
+def test_the_pipeline_the_gate_and_both_apps_leave_out_the_same_corp_fields():
+    assert F.KR_SHORT_CORP == V.SHORT_CORP
+    src = open(os.path.join(ROOT, "src", "repair.js"), encoding="utf-8").read()
+    i = src.index("export const PER_SHORT_CORP = [")
+    js = json.loads(src[src.index("[", i):src.index("]", i) + 1])
+    assert tuple(js) == F.KR_SHORT_CORP
+    assert F.KR_SHORT_FIN == ("rev", "op", "ni")
+
+
+def test_corp_json_blanks_every_figure_built_on_the_one_period(capsys):
+    kr, extra, fin = _rich()
+    rec, c = _corp(kr, extra, fin)
+    a, b = c["100001"], c["100003"]
+    # 걸리지 않은 회사는 같은 재료로 그 숫자들이 생겨요 (이 시험이 정말 그 칸을 만드는지)
+    assert all(k in b for k in ("nio3", "nio3Hyb", "evE", "evR", "pcf")) and b["dcfReady"] is True, b
+    assert b["rev"] == fin["100003"]["rev"] and b["op"] == fin["100003"]["op"] and b["ni"] == fin["100003"]["ni"]
+    # 걸린 회사: 세 기간의 매출 · 영업이익 · 순이익 · 지배주주 순이익 · EV 배수 · P/CF · DCF 자동 채움이 없어요
+    assert a["rev"] == a["op"] == a["ni"] == [None, None, None] and a["dcfReady"] is False and a["perShort"] == 1
+    assert [k for k in F.KR_SHORT_CORP + ("epsIn", "roeIn") if k in a] == []
+    # 그대로: 영업이익률 · 부채비율 (같은 기간 · 재무상태표) · PBR · BPS · 자본 · BPS 영수증 · 배당 원값
+    for k in ("opm", "debt", "pbr", "bps", "eq", "bpsIn", "cash3"):
+        assert a.get(k) is not None and a[k] == (kr[0].get(k) if k in kr[0] else a[k]), k
+    assert a["eq"] == fin["100001"]["eq"] and a["bpsIn"] == extra["100001"]["bpsIn"]
+    out = capsys.readouterr().out
+    assert "!! 짧은 회계기간 종목 1곳: corp.json 의 매출 · 영업이익 · 순이익" in out and "(줄 4c)" in out
+
+
+def test_the_ratios_of_one_period_and_the_balance_sheet_checks_stay():
+    kr, extra, fin = _rich()
+    rec, c = _corp(kr, extra, fin)
+    a = c["100001"]
+    # 유동비율 50% (재무상태표) · 이자보상배율 = 같은 기간의 영업이익 ÷ 이자 (510.9 ÷ 600 → 0.8) 는 그대로 돌고 남아요
+    assert a["fl"].get("cr") == 50 and "cr" in a["flRan"]
+    assert F.ICR_OFF or (a["fl"].get("icr") == 0.8 and "icr" in a["flRan"]), a
+    assert "imp" in a["flRan"]
+
+
+def test_the_three_year_loss_check_is_left_out_fired_or_not(capsys):
+    # 세 기간은 3년이 아니에요 (6개월 보고서 셋이면 약 18개월): 켜진 경고도, 꺼진 검사도 맞는지 알 수 없어 돌리지 않은 것으로 둬요 (#310 리뷰 S4 —
+    # 꺼진 검사를 남기면 2.0 이 「3년 연속 적자 아님」 칩을 달 수 있는데, 18개월 안의 한 반기 이익은 3년의 나머지를 말해 주지 않아요)
+    kr, extra, fin = _rich()
+    fin["100001"]["ni"] = [-1.0, -2.0, -3.0]                  # 세 기간 모두 손실
+    fin["100003"]["ni"] = [-1.0, -2.0, -3.0]                  # 걸리지 않은 회사는 예전 그대로 경고
+    rec, c = _corp(kr, extra, fin)
+    a, b = c["100001"], c["100003"]
+    assert "l3" not in (a.get("fl") or {}) and "l3" not in a["flRan"] and a["fl"].get("cr") == 50
+    assert [k for k in ("cr", "imp") if k in a["flRan"]] == ["cr", "imp"], a["flRan"]        # 다른 검사는 그대로 돌아요
+    assert b["fl"].get("l3") == 1 and "l3" in b["flRan"]
+    assert "3년 연속 순손실 검사를 확인할 수 없어 돌리지 않은 것으로 둔 곳 1 (그중 경고가 켜져 있던 곳 1: 100001)" in capsys.readouterr().out
+    kr, extra, fin = _rich()
+    fin["100001"]["ni"] = [-60.9, 13.3, -7.7]                 # 한 반기만 이익 (396690 의 모양): 그래도 3년을 말해 주지 않아요
+    rec, c = _corp(kr, extra, fin)
+    a, b = c["100001"], c["100003"]
+    assert "l3" not in (a.get("fl") or {}) and "l3" not in a["flRan"], a
+    assert "l3" in b["flRan"] and "l3" not in (b.get("fl") or {})                            # 걸리지 않은 회사: 돌린 검사 · 경고 없음
+    assert "3년 연속 순손실 검사를 확인할 수 없어 돌리지 않은 것으로 둔 곳 1 (그중 경고가 켜져 있던 곳 0)" in capsys.readouterr().out
+
+
+def test_a_caught_stock_with_only_profit_is_marked_now():
+    kr, extra, fin = rows()
+    fin["100002"]["op"] = [3.0, None, None]                    # 줄 4c: 영업이익 · 순이익도 비울 숫자예요
+    rec, by, extra, fin = hide(kr=kr, extra=extra, fin=fin)
+    assert rec["hid"] == ["100001", "100002"] and rec["nil"] == [] and by["100002"]["perShort"] == 1
+
+
+def test_a_corp_json_published_before_line_4c_is_read_as_the_next_publish_writes_it():
+    """앱 (repair.js perShortHold) 은 줄 4a 때 발행한 corp.json 의 짧은 회계기간 회사를 다음 발행처럼 비워 읽어요 — 같은 칸, 같은 규칙."""
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    code = ("import('" + os.path.join(ROOT, "src", "repair.js").replace("\\", "/") + "').then((R) => {"
+            " const cos = [{ t: '1', perShort: 1, rev: [1, 2, 3], op: [1, null, 3], ni: [1, 2, 3], nio3: [1, 2, 3], nio3Hyb: {}, evE: 9, evR: 2, pcf: 8,"
+            " epsInHeld: { ni: 1 }, dcfReady: true, fl: { cr: 50, l3: 1 }, flRan: ['cr', 'l3'], opm: 61.7, debt: 120, pbr: 1.07 },"
+            " { t: '2', rev: [1, 2, 3], op: [1, 2, 3], ni: [1, 2, 3], evE: 9, dcfReady: true, fl: { l3: 1 }, flRan: ['l3'] },"
+            " { t: '3', perShort: 1, rev: [null, null, null], op: [null, null, null], ni: [null, null, null], dcfReady: false, flRan: ['l3'] }];"
+            " const held = R.perShortHold(cos); console.log(JSON.stringify({ held, cos })); });")
+    r = subprocess.run([node, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=60, cwd=ROOT)
+    assert r.returncode == 0, r.stderr[-2000:]
+    got = json.loads(r.stdout.strip().splitlines()[-1])
+    assert got["held"] == ["1", "3"]                           # 3: 꺼진 3년 연속 순손실 검사 (flRan 의 l3) 도 빼요 (#310 리뷰 S4)
+    a, b, c = got["cos"]
+    assert a == {"t": "1", "perShort": 1, "rev": [None] * 3, "op": [None] * 3, "ni": [None] * 3, "dcfReady": False, "fl": {"cr": 50},
+                 "flRan": ["cr"], "opm": 61.7, "debt": 120, "pbr": 1.07}
+    assert b["evE"] == 9 and b["fl"] == {"l3": 1} and b["dcfReady"] is True     # 표시가 없는 회사는 그대로
+    assert c["flRan"] == []                                                    # 켜지지 않은 검사도 돌리지 않은 것으로 둬요
+
+
+@pytest.mark.parametrize("change, says", [
+    (lambda f, T: _co(f, T[0]).update(op=[510.9, None, None]), "영업이익 · 순이익 (corp.json op · ni)"),
+    (lambda f, T: _co(f, T[0]).update(ni=[None, 124.3, None]), "영업이익 · 순이익 (corp.json op · ni)"),
+    (lambda f, T: _co(f, T[0]).update(op=7.0), "영업이익 · 순이익 (corp.json op · ni)"),
+    (lambda f, T: _co(f, T[0]).update(nio3=[67.5, 97.8, 31.2]), "중 남은 칸이 있어요"),
+    (lambda f, T: _co(f, T[0]).update(evE=37.8), "중 남은 칸이 있어요"),
+    (lambda f, T: _co(f, T[0]).update(evR=25.82), "중 남은 칸이 있어요"),
+    (lambda f, T: _co(f, T[0]).update(pcf=24.5), "중 남은 칸이 있어요"),
+    (lambda f, T: _co(f, T[0]).update(nio3Hyb={"y": [1.0]}), "중 남은 칸이 있어요"),
+    (lambda f, T: _co(f, T[0]).update(epsInHeld={"ni": 25.2, "b": "o", "p": "ttm", "sh": 1}), "중 남은 칸이 있어요"),
+    (lambda f, T: _co(f, T[0]).update(dcfReady=True), "DCF 자동 채움"),
+    (lambda f, T: _co(f, T[0]).update(dcfReady=1), "DCF 자동 채움"),
+    (lambda f, T: _co(f, T[0]).update(fl={"l3": 1}), "3년 연속 순손실 검사"),
+    (lambda f, T: _co(f, T[0]).update(flRan=["cr", "l3", "imp"]), "3년 연속 순손실 검사"),     # #310 리뷰 S4: 꺼진 검사도 남으면 안 돼요
+])
+def test_line_4c_leftovers_are_warnings_never_failures(short_pair, change, says):
+    cur, prev, T = short_pair
+    change(cur, T)
+    rep = check(cur, prev)
+    r = rows_of(rep)[V.SHORT_ROW]
+    assert r[3] == "WARN" and says in r[1], r
+    assert not [x for x in rep.rows if x[0] == V.SHORT_ROW and x[3] == "FAIL"]
+
+
+def test_a_nil_stock_that_still_shows_a_profit_is_a_warning():
+    cur, prev, _ = good_pair()
+    files, hid, kept = with_per(cur, n=2, kept=1)
+    T = files["data"]["divCheck"]["per"]["T"]
+    files = with_short(files, T[:-1], nil=T[-1:])
+    last = _co(files, T[-1])
+    for k in V.SHORT_DATA:                       # 마지막 종목은 PER · 매출이 정말 없고 영업이익만 남았어요
+        last[k] = None
+        _stock(files, T[-1]).pop(k, None)
+    last["rev"], last["ni"], last["op"] = [None] * 3, [None] * 3, [12.0, None, None]
+    rep = check(files, prev)
+    r = rows_of(rep)[V.SHORT_ROW]
+    assert r[3] == "WARN" and "nil" in r[1], r
+
+
+def test_the_no_income_row_still_warns_and_names_the_unread_companies_first():
+    """줄 4c 로 일부러 비운 회사도 '손익 줄을 하나도 못 읽은 회사' 줄에 그대로 들어가요 (경고는 그대로) — 다만 뒤로 가고 몇 곳인지 적어요."""
+    from test_v191f_income import with_income          # 이 줄은 손익 영수증이 실린 파일에서만 돌아요 (check_v191f)
+    cur, prev, _ = good_pair()
+    files, hid, kept = with_per(with_income(cur), n=2, kept=1)
+    T = files["data"]["divCheck"]["per"]["T"]
+    files = with_short(files, T[:-1], nil=T[-1:])
+    plain = next(c for c in files["corp"]["companies"] if c["t"] not in T and c["t"][0] != "9" and isinstance(c.get("fy"), int)
+                 and (c.get("eq") is not None or c.get("debt") is not None))
+    plain.update(rev=[None] * 3, op=[None] * 3, ni=[None] * 3)
+    rep = check(files, prev)
+    r = rows_of(rep)["재무제표는 있는데 손익 줄을 하나도 못 읽은 회사"]
+    n_short = len(T) - 1
+    assert r[3] == "WARN" and f"{n_short + 1}곳 (그중 짧은 회계기간으로 비운 곳 {n_short} · perShort): {plain['t']} " in r[1], r

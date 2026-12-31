@@ -11081,6 +11081,8 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
     nci_miss = []                                   # v19.1f: 연결인데 지배주주 자본이 없어 EV 에 비지배지분을 못 더한 회사
     imp_how = collections.Counter()                 # (#294 리뷰 S3) 자본잠식 검사에 쓴 자본총계: q 최신 분기 · qbal 그 분기의 표준 코드 줄 · fy 사업보고서
     imp_qbal = []                                   # (#294 리뷰 S3) 최신 분기의 표준 코드 줄(bs2.bal)로 자본잠식을 확인한 회사
+    short_l3 = []                                   # 2026-12-30 (줄 4c): 짧은 회계기간 종목 중 3년 연속 순손실 검사를 돌리지 않은 것으로 둔 회사
+    short_l3_on = []                                # 그중 경고가 켜져 있던 회사 (#310 리뷰 S4: 켜졌든 꺼졌든 빼요)
     # v19.1f: 같은 회사 상장 우선주의 시가총액 (COMPANY_CAP_WITH_PREF 면 EV·P/CF 의 회사 시가총액에 더해요). EPS·BPS 주식 수와 같은
     # 목록(파일 전체)을 써요
     if pref_caps is not None:
@@ -11298,15 +11300,40 @@ def build_corp(kr_stocks, fin_map, as_of, market=None, extra=None, pref_caps=Non
                 row["flRan"] = []                    # (2026-11-09) 돌린 검사 없음 — 관문의 '재무 경고 검사 기록' 줄은 목록을 바라요
                 row.update(roe=None, qz=None)        # 리뷰 4: ROE 와 그 점수도 보여 주지 않아요 (blank_non_won 이 data.json 쪽을 비워요)
         if s.get("perShort"):
-            # 2026-12-30 (Jack 답 4 · 줄 4a): 짧은 회계기간 종목 (kr_short_hide) — 매출 세 해도 비워요 (PER · EPS · ROE · 매출 증가율 · 수익성 점수는
-            # 종목에서 이미 비었어요 · 업종 통계는 이 행으로 세니 그 종목 없이). 영업이익 · 순이익 · EV 배수 · DCF 는 그대로 (줄 4a 가 말하지 않아요)
-            row["rev"] = [None] * len(row["rev"]) if isinstance(row.get("rev"), list) else [None, None, None]
+            # 2026-12-30 (Jack 답 4 · 안 b · 줄 4c): 짧은 회계기간 종목 (kr_short_hide) — 그 한 기간의 금액으로 만든 숫자를 모두 비워요: 매출 · 영업이익 ·
+            # 순이익 세 기간, 지배주주 순이익 (nio3 · nio3Hyb), EV/EBITDA · EV/매출 · P/CF (KR_SHORT_CORP), DCF 자동 채움 (dcfReady). PER · EPS · ROE ·
+            # 매출 증가율 · 수익성 점수는 종목에서 이미 비었어요 (업종 통계는 이 행으로 세니 그 종목 없이). 3년 연속 순손실 검사 (fl.l3): 세 기간이 3년이
+            # 아니라 (6개월 보고서 셋이면 약 18개월) 켜졌든 꺼졌든 맞는지 알 수 없어요 — 경고도 flRan 의 l3 도 빼서 돌리지 않은 것으로 둬요 (#310 리뷰 S4).
+            # 꺼진 검사를 남기면 앱이 「3년 연속 적자 아님」 칩을 달 수 있는데, 18개월 안의 한 반기 이익은 3년의 나머지를 말해 주지 않아요 (396690:
+            # 반기 순이익 −60.9 · 13.3 · −7.7억, 최근 12개월 −47.6억). 앱은 다른 검사처럼 「4가지 중 1가지는 필요한 자료가 없어서 확인하지 못했어요.」 로 말해요.
+            # 그대로인 것 (같은 기간끼리 나눈 비율이거나 한 날짜의 재무상태표): 영업이익률 · 부채비율 · PBR · BPS · 자본 · 유동비율 · 자본잠식 · 이자보상배율
+            # (같은 기간의 영업이익 ÷ 이자) · 배당 (#287 이 따로 다뤄요).
+            for k in ("rev", "op", "ni"):
+                row[k] = [None] * len(row[k]) if isinstance(row.get(k), list) else [None, None, None]
+            row["dcfReady"] = False
+            for k in KR_SHORT_CORP + ("epsIn", "roeIn"):        # 영수증은 kr_short_hide 가 이미 뺐어요 (한 번 더)
+                row.pop(k, None)
+            fl0 = row.get("fl")
+            l3_on = isinstance(fl0, dict) and bool(fl0.get("l3"))
+            if l3_on:
+                rest = {k: v for k, v in fl0.items() if k != "l3"}
+                if rest:
+                    row["fl"] = rest
+                else:
+                    row.pop("fl", None)
+                short_l3_on.append(s["t"])
+            if l3_on or "l3" in (row.get("flRan") or []):
+                row["flRan"] = [k for k in (row.get("flRan") or []) if k != "l3"]
+                short_l3.append(s["t"])
             row["perShort"] = 1
-            if s.get("unitChk") or not_won(s, fin):
-                row.pop("epsInHeld", None)              # 금액을 모두 비운 회사에는 영수증도 없어요 (위 두 블록과 같게)
         comps.append(row)
 
     sectors = corp_sector_stats(comps)
+    n_short = sum(1 for c in comps if c.get("perShort") == 1)
+    if n_short:
+        log(f"  !! 짧은 회계기간 종목 {n_short:,}곳: corp.json 의 매출 · 영업이익 · 순이익 · 지배주주 순이익 · EV/EBITDA · EV/매출 · P/CF · DCF 자동 채움을 "
+            f"비웠어요 (줄 4c) · 3년 연속 순손실 검사를 확인할 수 없어 돌리지 않은 것으로 둔 곳 {len(short_l3):,} (그중 경고가 켜져 있던 곳 "
+            f"{len(short_l3_on):,}" + (f": {', '.join(short_l3_on)}" if short_l3_on else "") + ")")
     log(f"· 이자보상배율에 쓴 이자: 손익계산서 이자비용 {src_n['is']:,}곳 · 현금흐름표 이자 지급액 {src_n['cf']:,}곳 (기간: TTM "
         f"{src_n['ttm']:,} · 연간 {src_n['fy']:,}, 그중 TTM 이자가 없어 연간 영업이익·이자끼리 {src_n['fyBack']:,}) · 경고 "
         f"{sum(1 for c in comps if 'icr' in (c.get('fl') or {})):,}곳 (그중 영업손실 "
@@ -16186,23 +16213,29 @@ def apply_div_basis(kr_stocks, fin_map, pref_shares, why=None, per=None):
 
 
 # ────────────────────────────────────────────────────────────
-# 짧은 회계기간 종목의 실적 숫자 (Jack, 2026-12-30 답 4 · 안 a · 줄 4a)
+# 짧은 회계기간 종목의 실적 숫자 (Jack, 2026-12-30 답 4 · 안 a 줄 4a → 안 b 줄 4c)
 # ────────────────────────────────────────────────────────────
 # 위 규칙 (divCheck.per 의 걸린 종목 T · 손으로 고른 목록 없이) 에 걸린 종목의 사업보고서 한 개는 3 · 6개월 치인데, 뱁새는 그것을 1년 치로 읽어요
-# (신한알파리츠 PER 275.5배 · 1년 치면 약 48배 · SK리츠 매출 703.6억 = 한 분기). Jack 의 답 (안 a): 지금은 줄 4a 와 함께 비우고, 12개월 치를
-# 더하는 것은 나중에 (줄 4b). 비우는 것: PER · EPS · ROE · 매출 (corp.json rev 세 해 · build_corp) · 매출 증가율 (g3) · 수익성 점수 (qz). 점수
-# (add_percentiles) 를 매기기 앞이라 qz 는 그 종목 없이 다시 매겨요 (빈 ROE 는 순위에도 분모에도 들어가지 않아요). 줄 4a 가 말하는 것만 비워요:
-# 영업이익 · 순이익 · EV/매출 · P/CF · DCF · 배당성향은 그대로예요 (Jack 에게 물을 목록). 그래서 EPS 영수증 (epsIn) 은 epsInHeld 로 옮겨 두어요 —
-# 앱의 DCF 와 2.0 배당성향이 오늘과 같은 순이익 기준으로 읽어요 (관문은 EPS 가 비면 epsIn 이 없기를 바라요). ROE 영수증 (roeIn) 은 빼요.
-# 비울 것이 하나도 없는 걸린 종목 (이엠티 232530: 재무 숫자가 이미 없어요) 은 표시도 없어요 (줄 4a 가 맞지 않아요). 우선주는 숫자가 없어 저절로 그래요.
+# (신한알파리츠 PER 275.5배 · 1년 치면 약 48배 · SK리츠 매출 703.6억 = 한 분기). Jack 의 답 (안 a): 줄 4a 와 함께 PER · EPS · ROE · 매출 ·
+# 매출 증가율 · 수익성 점수를 비웠어요 (#307). 그 다음 답 (안 b, 같은 날 저녁): 줄 4c 로 넓혀 그 한 기간의 숫자로 만든 것을 모두 비워요 —
+# 영업이익 · 순이익과 그 증가 · EV/EBITDA · EV/매출 · P/CF · 지금 가격이 가정하는 것 (DCF) · 배당성향, 그리고 한 기간의 숫자를 가격 · 재무상태표 ·
+# 1년과 견주는 것 모두 (corp.json 쪽은 build_corp 가 perShort 표시로 비워요 · KR_SHORT_CORP). 같은 기간끼리 나눈 비율 (영업이익률 · 이자보상배율)
+# 과 한 날짜의 재무상태표 숫자 (부채비율 · PBR · BPS · 유동비율 · 자본잠식) 는 그대로예요 (기간 길이가 바꾸지 않아요). 점수 (add_percentiles) 를
+# 매기기 앞이라 qz 는 그 종목 없이 다시 매겨요 (빈 ROE 는 순위에도 분모에도 들어가지 않아요). EPS 영수증 (epsIn) 과 ROE 영수증 (roeIn) 은 빼요 —
+# 그 영수증으로 읽던 DCF 와 2.0 배당성향도 비웠어요 (줄 4a 때는 epsInHeld 로 옮겨 두었어요).
+# 비울 것이 하나도 없는 걸린 종목 (이엠티 232530: 재무 숫자가 이미 없어요) 은 표시도 없어요 (줄 4c 가 맞지 않아요). 우선주는 숫자가 없어 저절로 그래요.
 # 걸린 종목이 아닌 종목은 손대지 않아요 (qz 만 다시 매겨요 · corp.json 업종 통계는 이 종목들 없이).
 KR_SHORT_DATA = ("per", "eps", "roe", "g3", "qz")     # data.json 종목에서 비우는 칸 (corp.json 의 같은 칸은 build_corp 가 종목에서 읽어요)
+# corp.json 회사에서 빼는 칸 (build_corp · perShort): 지배주주 순이익 · 신종자본증권 영수증 · EV 배수 · P/CF · 예전 EPS 영수증. rev · op · ni 세 기간은
+# null 로, dcfReady 는 false 로 둬요 (칸이 있어야 하는 줄들이 있어요)
+KR_SHORT_CORP = ("nio3", "nio3Hyb", "evE", "evR", "pcf", "epsInHeld")
+KR_SHORT_FIN = ("rev", "op", "ni")                    # fin_map 에서 비울 것이 있는지 볼 칸 (세 기간)
 
 
 def kr_short_hide(kr_stocks, mult_extra, fin_map, per):
-    """2026-12-30 (Jack 답 4 · 줄 4a): 짧은 회계기간 종목 (per = kr_per_step 의 기록 · 스위치 KR_PER_ON · src 와 상관없이 T) 의 PER · EPS · ROE ·
-    매출 증가율 · 수익성 점수를 비우고 표시 perShort 1 을 달아요 (매출 rev 는 build_corp 가 이 표시로 비워요). mult_extra (fill_multiples 의
-    {코드: corp.json 영수증}) 의 epsIn 은 epsInHeld 로 옮기고 roeIn 은 빼요. 비울 것이 없는 종목은 그대로 (표시 없음).
+    """2026-12-30 (Jack 답 4 · 줄 4a → 줄 4c): 짧은 회계기간 종목 (per = kr_per_step 의 기록 · 스위치 KR_PER_ON · src 와 상관없이 T) 의 PER · EPS ·
+    ROE · 매출 증가율 · 수익성 점수를 비우고 표시 perShort 1 을 달아요 (매출 · 영업이익 · 순이익 · EV 배수 · P/CF · DCF 는 build_corp 가 이 표시로
+    비워요). mult_extra (fill_multiples 의 {코드: corp.json 영수증}) 의 epsIn · roeIn 은 빼요. 비울 것이 없는 종목은 그대로 (표시 없음).
     반환: 기록 {v 1 · src · hid [표시한 코드] · nil [걸렸지만 비울 것이 없던 코드]} — data.json perHide."""
     on = isinstance(per, dict) and bool(per.get("on"))
     per_t = set(per.get("T") or ()) if on else set()
@@ -16212,9 +16245,10 @@ def kr_short_hide(kr_stocks, mult_extra, fin_map, per):
         if s.get("cls") != "kr" or t not in per_t:
             continue
         ex = mult_extra.get(t) or {}
-        rev = (fin_map.get(t) or {}).get("rev") or []
-        has = (any(_fin(s.get(k)) is not None for k in KR_SHORT_DATA) or any(_fin(x) is not None for x in rev)
-               or "epsIn" in ex or "roeIn" in ex)
+        fin = fin_map.get(t) or {}
+        has = (any(_fin(s.get(k)) is not None for k in KR_SHORT_DATA)
+               or any(_fin(x) is not None for k in KR_SHORT_FIN for x in (fin.get(k) or []))
+               or any(k in ex for k in ("epsIn", "roeIn", "nio3", "nio3Hyb")))
         (todo if has else nil).append(s)
     for s in kr_stocks:
         if s.get("cls") == "kr":
@@ -16225,9 +16259,8 @@ def kr_short_hide(kr_stocks, mult_extra, fin_map, per):
             s.pop(k, None)
         ex = mult_extra.get(t)
         if isinstance(ex, dict):
-            if "epsIn" in ex:
-                ex["epsInHeld"] = ex.pop("epsIn")
-            ex.pop("roeIn", None)
+            for k in ("epsIn", "roeIn"):
+                ex.pop(k, None)
         s["perShort"] = 1
         hid.append(t)
     nil = [s["t"] for s in nil]
@@ -16237,7 +16270,7 @@ def kr_short_hide(kr_stocks, mult_extra, fin_map, per):
     src = per.get("src") if isinstance(per, dict) else None
     loud = bool(hid) or not on or src != "dart"
     log(f"{'  !! ' if loud else '· '}짧은 회계기간 실적 숨김: {len(hid):,}종목" + (f" ({nm(hid)})" if hid else "")
-        + " — PER · EPS · ROE · 매출 · 매출 증가율 · 수익성 점수를 비워요 (줄 4a)"
+        + " — PER · EPS · ROE · 매출 · 영업이익 · 순이익 · 매출 증가율 · 수익성 점수 · EV 배수 · P/CF · DCF · 배당성향을 비워요 (줄 4c)"
         + (f" · 걸렸지만 비울 숫자가 없어 그대로 {len(nil):,}: {nm(nil)}" if nil else "")
         + ("" if on else " · 기록이 꺼져 있거나 없어 아무것도 비우지 않았어요") + (f" · 걸린 종목 출처 {src}" if on and src != "dart" else ""))
     return {"v": 1, "src": src if isinstance(src, str) else None, "hid": sorted(hid), "nil": sorted(nil)}
@@ -29058,9 +29091,9 @@ UNITS = {"cap": "조원 (한국·미국 모두 · 미국은 그날 환율로 환
                       "12월 결산 원문 '배당에 관한 사항'의 한 문장(또는 주석)이 차등배당이라고 적고 (부정 · 지난해 · 다른 해 없이) 그 금액 하나(또는 받은 주식 "
                       "수 하나 × 그 금액 = 현금배당금총액)를 소액주주 · 기타주주 · 일반주주 몫이라고 적을 때만 · 오늘 주식 수가 그해 말과 같은 기준일 때만 · "
                       "칸이 없으면 해당 없음) · corp.json 에도"),
-         "perShort": ("1 (한국 · 2026-12-30 Jack 답 4 · 줄 4a · 회계기간이 12개월보다 짧은 회사 — divCheck.per 의 걸린 종목 T 중 비울 숫자가 있던 "
-                      "종목: per · eps · roe · g3 · qz 를 비웠어요 · corp.json 은 rev 세 해도 비우고 같은 표시 · EPS 영수증은 epsInHeld · 칸이 없으면 "
-                      "해당 없음)"),
+         "perShort": ("1 (한국 · 2026-12-30 Jack 답 4 · 줄 4c · 회계기간이 12개월보다 짧은 회사 — divCheck.per 의 걸린 종목 T 중 비울 숫자가 있던 "
+                      "종목: per · eps · roe · g3 · qz 를 비웠어요 · corp.json 은 rev · op · ni 세 기간도 빈 칸으로 두고 nio3 · nio3Hyb · evE · evR · pcf "
+                      "와 EPS · ROE 영수증을 빼고 dcfReady false · 켜진 3년 연속 순손실 경고는 fl · flRan 에서 빼요 · 같은 표시 · 칸이 없으면 해당 없음)"),
          "perHide": ("짧은 회계기간 실적 숨김 기록 {v · src (divCheck.per 의 src) · hid [perShort 를 단 코드] · nil [걸렸지만 비울 숫자가 없던 코드] · "
                      "err (멈췄을 때)} (2026-12-30 Jack 답 4)"),
          "dvPer": ("1 (한국 · 2026-12-23 Jack A 1a · 회계기간이 12개월보다 짧은 배당 회사 — 사업보고서 목록의 규칙 divCheck.per · DART 배당수익률 dy 를 "
@@ -29717,8 +29750,8 @@ def main():
     except Exception as e:
         per_rec = kr_per_fail(prev, e)
     div_counts, corp_extra = apply_div_basis(kr, fin_map, kmeta.get("_prefShares") or {}, why=why, per=per_rec)
-    # 2026-12-30 (Jack 답 4 · 줄 4a): 같은 걸린 종목의 PER · EPS · ROE · 매출 증가율 · 수익성 점수를 비워요 (incCheck · epsBasis · 점수 ·
-    # corp.json 앞). 멈추면 크게 남기고 이어가요 — 기록 perHide 에 err (관문 경고 · 정하는 동안 멈추면 아무것도 비우지 않았어요)
+    # 2026-12-30 (Jack 답 4 · 줄 4a → 줄 4c): 같은 걸린 종목의 PER · EPS · ROE · 매출 증가율 · 수익성 점수를 비워요 (incCheck · epsBasis · 점수 ·
+    # corp.json 앞 · 매출 · 영업이익 · 순이익 · EV 배수 · P/CF · DCF 는 build_corp 가 perShort 표시로). 멈추면 크게 남기고 이어가요 — 기록 perHide 에 err (관문 경고 · 정하는 동안 멈추면 아무것도 비우지 않았어요)
     try:
         per_hide = kr_short_hide(kr, mult_extra, fin_map, per_rec)
     except Exception as e:
@@ -30006,7 +30039,7 @@ def main():
         # 2026-11-19 (Jack 의 상시 규칙): 우리 처리 검사가 빼거나 비운 행 — 관문이 수(N)와 남은 값을 봐요 (이 칸이 없는 예전 파일은 예전 규칙)
         "ownDrop": {US_CLASS_DROP_KEY: own_us, DIV_LINE_DROP_KEY: own_div},
         "divCheck": div_counts,              # v19.1b: 배당 분할 확인 집계 (관문이 종목과 맞춰 봐요 · 이 칸이 있으면 새 검사가 다 돌아요)
-        "perHide": per_hide,                 # 2026-12-30 (Jack 답 4 · 줄 4a): 짧은 회계기간 종목의 실적 숨김 기록 (관문의 경고 줄이 종목과 맞춰 봐요)
+        "perHide": per_hide,                 # 2026-12-30 (Jack 답 4 · 줄 4c): 짧은 회계기간 종목의 실적 숨김 기록 (관문의 경고 줄이 종목과 맞춰 봐요)
         "divSmall": div_small,               # 2026-11-23: 차등배당 회사의 소액주주 1주 배당 기록 (관문의 '소액주주 배당수익률' 경고 줄이 종목과 맞춰 봐요)
         "incCheck": inc_check,               # v19.1f: 손익 줄 집계 (관문이 corp.json 과 맞춰 봐요 · 이 칸이 있으면 손익 줄 검사가 다 돌아요)
         **({"nioChk": nio_chk} if nio_chk else {}),   # (2026-12-15) 지배주주 순이익 검사 기록 (관문의 경고 줄이 보여 줘요)
