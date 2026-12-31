@@ -11976,12 +11976,15 @@ BW_RC = "20261013000001"   # 그 결정의 접수번호 (지어낸 값)
 
 def bonus_wait_files(files, published=False):
     """시험 데이터에 새 주식을 기다리는 작은 무상증자 둘 (splitsKr.bonus.small.dec · 그 옆 ex · bonus.on 켬 · 지어낸 값): 삼성전자 BW_A 에 1주당 0.05주 ·
-    현대차는 ex 의 x 가 null (DART 에 그 결정이 없음 → 줄 없음). published: 삼성전자의 새 주식이 상장되어 그 줄이 실린 뒤 (splits [t, BW_A, 1.05] ·
-    bonus 영수증 · dec 와 ex 에서 빠짐)."""
+    현대차는 ex 의 x 가 null (DART 에 그 결정이 없음 → 줄 없음). 삼성전자는 오늘 +6.2% (크게 움직인 종목: 홈에서 왜 움직였나로 가요 · 지어낸 값 · #316
+    리뷰 N6). published: 삼성전자의 새 주식이 상장되어 그 줄이 실린 뒤 (splits [t, BW_A, 1.05] · bonus 영수증 · dec 와 ex 에서 빠짐)."""
     data = clone(files)
     d = data["data.json"]
+    for x in d["stocks"]:
+        if x["t"] == "005930":
+            x["d1"] = 6.2
     dec = [["005930", BW_RC, "2026-10-28", "2026-11-17"], ["005380", "20261013000002", "2026-10-28", "2026-11-17"]]
-    ex = [["005930", BW_RC, 0.05, BW_A], ["005380", "20261013000002", None, BW_A]]
+    ex = [["005930", BW_RC, 0.05, BW_A], ["005380", "20261013000002", None, BW_A, "nodoc"]]
     kr = {"nofile": [], "hold": [], "rows": [], "bonus": {"v": 1, "on": True, "src": "dart", "pend": [],
                                                           "small": {"to": "2026-10-29", "since": "2026-10-01", "dec": dec, "seen": [], "ex": ex}}}
     if published:
@@ -12014,8 +12017,9 @@ def scene_bonus_wait(R, files, width=390):
     listed yet (splitsKr.bonus.small.dec with its ex: the filing's x and the 권리락 day; test values) shows rec.bonusWait word for word under its
     numbers on 포트폴리오 (both kinds), 홈's 가진 종목 card, the company page's 내 포트폴리오 rows and in the 기록 sheet, in #314's places
     (data-ui-v2 sdiv-wait, data-kind bonus), with {date} as rec.sdivWait writes it and {x} the filing's 0.05; the share count stays the old one
-    (20주). None for a holding bought on the 권리락 day, nor for a decision whose ex has no x (현대차: never guessed). Once the row is published
-    (the new shares listed), no waiting line: 21주. No page errors, no sideways scroll, no 12px text."""
+    (20주). None for a holding bought on the 권리락 day, nor for a decision whose ex has no x (현대차: never guessed). Review of #316, N6: the Why
+    page (from 홈's big mover) shows it once. Once the row is published (the new shares listed), no waiting line: 21주. No page errors, no sideways
+    scroll, no 12px text."""
     S = f"bonus wait {width}"
     data = bonus_wait_files(files)
     pxd = data["data.json"]["pxDate"]
@@ -12072,6 +12076,22 @@ def scene_bonus_wait(R, files, width=390):
         no_hscroll(page, width)
         R.collect(page)
     R.check(page, S, "홈 가진 종목: 삼성전자 줄 밑에 Jack 의 둘째 줄 · 현대차는 줄 없음", home)
+
+    def why():
+        page.locator('[data-ui-v2="home-held"][data-deck-id="dbw"] [data-home-holding="005930"]').click()
+        at(page, "home/why")
+        page.locator('[data-ui-v2="why-verdict"]').wait_for(state="visible")
+        page.locator(sel).first.wait_for(state="visible")
+        assert waits(page.locator("body")) == [line] and page.locator(sel).count() == 1      # 한 번만 (#314 의 자리: 판정이나 규칙 카드의 지금 x% 밑)
+        assert page.locator(sel).first.get_attribute("data-kind") == "bonus"
+        floor_ok(page, "왜 움직였나 · 기다리는 무상증자")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            page.locator(sel).first.screenshot(path=os.path.join(R.shots, f"bonus-wait-why-{width}.png"))
+        page.go_back()
+        at(page, "home")
+    R.check(page, S, "왜 움직였나: Jack 의 둘째 줄 한 번 (kind bonus)", why)
 
     def company():
         page.evaluate("location.hash = '#stocks/005930'")

@@ -17,7 +17,9 @@ same wait in 2.0, use the second version there." 둘째 줄: 「{date}부터 주
  7. 파이프라인이 그 줄을 싣지 않을 때 (그 종목의 다른 줄 · 주식배당이 A 날이나 뒤 · 실린 주식배당의 창 안): 줄 없음
  8. hold 목록 (기준가가 10% 넘게 내린 무상증자 · 'reset'): 줄 없음 (co.spNo)
  9. 미국 종목 · 오늘 데이터에 없는 종목 · A 전에 다 판 것: 줄 없음 · 가진 종목 넣기는 A 전에 만들었을 때만
-10. 한 종목에 주식배당과 무상증자가 함께 기다리면 둘 다 (뒤의 것의 S 는 앞의 것이 더할 새 주식까지)
+10. 한 종목에 주식배당과 무상증자가 함께 기다리면: 무상증자의 권리락 A 가 주식배당의 배당락 D 보다 뒤면 둘 다 (뒤의 것의 S 는 앞의 것이 더할 새
+    주식까지) · D ≤ A 면 둘 다 없어요 (#316 리뷰 S1: 파이프라인이 둘 중 하나를 붙잡아요 · 'near' · 'sdiv' · 'dup')
+11. 파이프라인이 x 를 적지 않은 결정 ([코드, 접수번호, null, A, 까닭] · 'tau' · 'diff': 상장 뒤 줄이 스스로 실리지 않아요 · #316 리뷰 B1): 줄 없음 · 콘솔
 """
 import json
 import os
@@ -294,17 +296,52 @@ def test_no_line_for_us_missing_sold_out_or_late_imported_portfolios():
 
 # ── 10. 주식배당과 함께 ─────────────────────────────────────────────────────────────────────────────────────────────
 
-def test_a_stock_dividend_and_a_bonus_issue_waiting_together_each_get_their_line():
-    """한 종목에 기다리는 주식배당 (12-22 · x 0.1) 과 무상증자 (A · x 0.05) 가 함께 있으면 둘 다 (날짜 순) · 뒤의 무상증자의 S 는 주식배당이 더할 새 주식까지
-    (100 + 10 = 110주 × 0.05 = 5.5 → 5주). 글은 kind 마다 그 줄 (주식배당은 rec.sdivWait)."""
+def test_a_stock_dividend_and_a_bonus_issue_waiting_together():
+    """한 종목에 기다리는 주식배당 (배당락 D · x 0.1) 과 무상증자 (권리락 A · x 0.05):
+    - D ≤ A (12-22 · 12-29 · 같은 날 12-29): 둘 다 없어요 (#316 리뷰 S1). 무상증자가 먼저 상장되면 주식배당 줄은 'near' 로 · 주식배당이 먼저면 무상증자
+      줄은 'sdiv' 로 (같은 날은 'dup') 붙잡혀요 — 둘 중 하나의 「상장되면 주식 수에 넣을게요」 가 참이 아니에요. 콘솔에 말해요. x 를 적지 않은 무상증자
+      (null · 'tau') 도 권리락 날이 있으면 같아요 (주식배당 줄 없음) · ex 가 없는 결정 (날을 모름) 은 주식배당 줄을 막지 않아요.
+    - A < D (A · 2027-01-05): 둘 다 실려요 — 둘 다 (날짜 순) · 뒤의 주식배당의 S 는 무상증자가 더할 새 주식까지 (100 + 5 = 105주 × 0.1 = 10.5 → 10주).
+      글은 kind 마다 그 줄 (주식배당은 rec.sdivWait)."""
     got = run("""
-      const sdiv = { v: 1, on: true, exact: true, src: 'dart',
-        dec: [[T, '2026-12-22', '20261210900211', '2026-12-24', 0.1, 1e5, 1e6, 1e6, 10000, 9091, null, null, null]] };
-      W.setSdivWait(fileOf([bdec(T)], [bex(T, 0.05)], { sdiv }));
-      out = { w: waits(at(T, 100), T, row(T)), lines: lines(at(T, 100), T, row(T)) };
+      const sd = (d) => ({ v: 1, on: true, exact: true, src: 'dart',
+        dec: [[T, d, '20261210900211', '2026-12-24', 0.1, 1e5, 1e6, 1e6, 10000, 9091, null, null, null]] });
+      const one = (d, exs, more = {}) => { WARN.length = 0; W.setSdivWait(fileOf([bdec(T)], exs, { sdiv: sd(d), pxDate: '2027-01-06', ...more }));
+        return { w: waits(at(T, 100), T, row(T)), lines: lines(at(T, 100), T, row(T)), warn: WARN.join(' | ') }; };
+      out = { before: one('2026-12-22', [bex(T, 0.05)]), same: one(A, [bex(T, 0.05)]), after: one('2027-01-05', [bex(T, 0.05)]),
+              tau: one('2026-12-22', [[T, RC, null, A, 'tau']]), noEx: one('2026-12-22', null) };
     """)
-    assert got["w"] == [["sdiv", "2026-12-22", 0.1, 10], ["bonus", A, 0.05, 5]]
-    assert got["lines"] == [fill("12월 22일", "0.1", SDIV_LINE), fill("12월 29일", "0.05")]
+    for k in ("before", "same", "tau"):
+        assert got[k]["w"] == [] and got[k]["lines"] == [], k
+        assert "stock dividend and a small bonus issue both waiting" in got[k]["warn"] and "(123450)" in got[k]["warn"], k
+    assert got["after"]["w"] == [["bonus", A, 0.05, 5], ["sdiv", "2027-01-05", 0.1, 10]] and "both waiting" not in got["after"]["warn"]
+    assert got["after"]["lines"] == [fill("12월 29일", "0.05"), fill("2027년 1월 5일", "0.1", SDIV_LINE)]       # 글의 오늘은 TODAY (12-31)
+    assert got["noEx"]["w"] == [["sdiv", "2026-12-22", 0.1, 10]]
+
+
+def test_no_line_where_the_daily_run_wrote_no_ratio_and_the_five_cell_entry_is_read():
+    """ex 의 다섯 칸 꼴 [코드, 접수번호, null, A, 까닭] (#316 리뷰 B1 · N1): 'tau' · 'diff' (공시의 수만으로 상장 뒤 줄이 스스로 실리지 않을 것을 알아요) ·
+    'nodoc' · 'unread': 줄 없음 · 콘솔 ('tau' · 'diff' 는 'will not publish by itself' · 나머지는 'without the filing's ratio'). x 가 있는데 다섯 칸 · 모르는
+    까닭: 읽을 수 없는 칸."""
+    got = run("""
+      const d = at(T, 100);
+      const cases = { tau: [T, RC, null, A, 'tau'], diff: [T, RC, null, A, 'diff'], nodoc: [T, RC, null, A, 'nodoc'], unread: [T, RC, null, A, 'unread'],
+                      xFive: [T, RC, 0.05, A, 'tau'], odd: [T, RC, null, A, 'other'] };
+      out = {};
+      for (const [k, e] of Object.entries(cases)) {
+        WARN.length = 0;
+        W.setSdivWait(fileOf([bdec(T)], [e]));
+        out[k] = { w: waits(d, T, row(T)), warn: WARN.join(' | ') };
+      }
+    """)
+    for k in ("tau", "diff", "nodoc", "unread", "xFive", "odd"):
+        assert got[k]["w"] == [], k
+    for k in ("tau", "diff"):
+        assert "will not publish by itself" in got[k]["warn"] and "without the filing's ratio" not in got[k]["warn"], k
+    for k in ("nodoc", "unread"):
+        assert "without the filing's ratio (123450)" in got[k]["warn"] and "cannot be read" not in got[k]["warn"], k
+    for k in ("xFive", "odd"):
+        assert "cannot be read" in got[k]["warn"], k
 
 
 def test_the_note_picks_the_line_by_kind_and_the_load_sets_both():

@@ -15,6 +15,9 @@ same wait in 2.0, use the second version there." 둘째 줄: 「{date}부터 주
     세어 버려요 · ex 가 없으면 그 칸도 없어요 (그 전 파일과 같은 모양)
  5. 실행마다 수를 한 줄로 (기다리는 결정 · x 가 있는 것 · 권리락 날이 있는 것) · 없는 것이 있으면 크게 · 분할 단계가 멈춘 날도
  6. 매일 단계 그대로 (kr_splits_fields): 새 결정 → ex · 다음 실행이 이어요 · JSON 에 NaN 없이
+ 7. #316 리뷰 B1: 상장 뒤 그 줄이 스스로 실리지 않을 사건에는 줄이 없어요 — 공시의 수만으로 알 때 (자기주식 몫 τ: 유한양행 2023 의 진짜 결정 6.8%) x 는
+    null · 까닭 'tau' (크게) · 상장 뒤 사람에게 남긴 후보 ('tau') · DART 가 맞지 않다고 한 후보 ('px') 의 ex 는 pend 에 남아도 버려요 (30일 뒤에도) · 판정
+    없이 기다리는 후보의 ex 는 이어요 (2.0 이 줄을 보여요). 결정의 칸을 읽지 못한 답은 'unread' 로 다음 실행에 다시 읽어요 (리뷰 N1)
 """
 import datetime as dt
 import json
@@ -28,7 +31,8 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch_data as F  # noqa: E402
 import test_kr_splits as K  # noqa: E402  (Log · kr_rows)
-import test_kr_bonus_small as SM  # noqa: E402  (가짜 DART · 결정 줄 · 공시 목록)
+import test_kr_bonus_small as SM  # noqa: E402  (가짜 DART · 결정 줄 · 공시 목록 · 유한양행 · 셀트리온의 진짜 DART 응답)
+import test_v2_bonus_wait as BW  # noqa: E402  (2.0 의 sdivwait.js 를 Node 로)
 
 TODAY = dt.date(2026, 12, 13)
 HOL = F.load_market_holidays()
@@ -130,7 +134,7 @@ def test_the_ratio_of_an_older_decision_is_read_once_from_the_same_filing(log):
     읽으면 ex 에 x (권리락 날은 kr_bonus_small_ex) · 다음 실행은 다시 묻지 않아요. 우선주는 보통주의 기업코드로 · 기타주식 칸."""
     dec = [["111110", RC1, "2026-12-18", "2027-01-08"], ["222225", RC2, "2026-12-24", "2027-01-15"]]
     decs = {RC1: ("fricDecsn.json", SM.dec_row(RC1, "C1", 0.05, 5e4, 1e6, "2026-12-18", "2027-01-08")),
-            RC2: ("pifricDecsn.json", SM.dec_row(RC2, "C2", 0.0333, 3e4, 1e6, "2026-12-24", "2027-01-15", pre="fric_", pref=True))}
+            RC2: ("pifricDecsn.json", SM.dec_row(RC2, "C2", 0.0333, 3.33e4, 1e6, "2026-12-24", "2027-01-15", pre="fric_", pref=True))}
     cl = SM.Dart(decs=decs)
     used, st2, n = F.kr_bonus_small_x_fill(cl, {"111110": "C1", "222220": "C2"}, small(dec), 100)
     assert [(ep, p) for ep, p in cl.calls] == [("fricDecsn.json", {"corp_code": "C1", "bgn_de": "20261201", "end_de": "20261201"}),
@@ -150,7 +154,7 @@ def test_a_filing_dart_does_not_have_gets_no_ratio_and_is_not_asked_again(log):
     other = {"20261201000999": ("fricDecsn.json", SM.dec_row("20261201000999", "C1", 0.05, 5e4, 1e6, "2026-12-18", "2027-01-08"))}
     cl = SM.Dart(decs=other)
     used, st2, n = F.kr_bonus_small_x_fill(cl, {"111110": "C1"}, small(dec), 100)
-    assert used == 2 and st2["ex"] == [["111110", RC1, None, None]] and n["xNo"] == 1
+    assert used == 2 and st2["ex"] == [["111110", RC1, None, None, "nodoc"]] and n["xNo"] == 1
     assert log.has("!!", "그 결정이 없어 다시 묻지 않음 1", "111110 (20261201000100 · 두 곳 모두 그 결정이 없음)")
     cl2 = SM.Dart(decs=other)
     assert F.kr_bonus_small_x_fill(cl2, {"111110": "C1"}, st2, 100)[0] == 0 and cl2.calls == []
@@ -228,7 +232,7 @@ def test_every_run_says_how_many_wait_and_how_many_can_get_the_line(log):
     ex = [["111110", RC1, 0.05, "2026-12-17"], ["333330", "20261106000213", 0.05, None], ["444440", "20261120000004", 0.05, "2026-12-17"]]
     n = F.kr_bonus_small_ex_say({**small(dec3), "ex": ex}, pend)
     assert n == {"n": 3, "pend": 1, "x": 3, "a": 2, "both": 2}
-    assert log.has("!!", "적어 둔 결정 3", "상장 뒤 확인을 기다리는 후보 1", "1주당 신주 수를 모르는 것 1", "222220 (20261202000200 · 다시 읽을 차례)",
+    assert log.has("!!", "적어 둔 결정 3", "상장 뒤 확인을 기다리는 후보 1", "1주당 신주 수가 없는 것 1", "222220 (20261202000200 · 다시 읽을 차례)",
                    "권리락 날을 모르는 것 1", "333330 기준일 2028-01-05")
     assert F.kr_bonus_small_ex_say(small([])) == {"n": 0, "pend": 0, "x": 0, "a": 0, "both": 0}
 
@@ -270,3 +274,139 @@ def test_a_broken_holiday_table_keeps_the_carried_days(log, monkeypatch):
     _rows, info = F.kr_splits_fields(prev, K.kr_rows("222220"), [], SM.Dart(), TODAY, seed=[], cmap={"222220": "C2"}, px_date="2026-12-11", bseed=[])
     assert info["bonus"]["small"]["ex"] == [["222220", "20261203000107", 0.04, "2026-12-17"]]
     assert log.has("!!", "휴장일 표를 읽지 못해 권리락 날을 다시 정하지 못했어요", "이어 온 날 그대로")
+
+
+# ── 7. #316 리뷰 B1: 스스로 실리지 않을 사건에는 줄이 없어요 ───────────────────────────────────────────────────────────
+
+YH_X, YH_N, YH_B = 0.05, 3570407, 76638657          # 유한양행 2023 의 진짜 결정 (tests/fixtures/kr_bonus_small/000100_fricDecsn.json · τ 6.8%)
+
+
+def test_the_filing_alone_tells_a_treasury_hold_so_no_ratio_is_written(log):
+    """kr_bonus_small_self: 유한양행 2023 (x 0.05 · 새 주식 3,570,407 ÷ 증자 전 76,638,657 → m 1.04659 · τ 6.8% > 5%) 은 상장 뒤 'tau' 로 사람에게
+    남을 사건 — 공시 찾기는 결정은 적되 (상장 뒤 확인이 그 판정을 내려요) x 는 null · 까닭 'tau' (크게). 새 주식이 x × 증자 전보다 많으면 (τ < 0 ·
+    반올림만큼 넘게) 'diff' · τ 가 음수지만 반올림 안이면 'tau' (세 확인과 _kr_bonus_fields 그대로) · 0 ~ 5% 면 x 그대로."""
+    yh = F.parse_kr_bonus([SM.fx("000100_fricDecsn.json")["list"][0]])[0][0]
+    assert F.kr_bonus_small_self(yh)[0] == "tau" and "6.8%" in F.kr_bonus_small_self(yh)[1]
+    ev = lambda x, n, b, xp=7: {"x": x, "n": n, "b": b, "xp": xp}                 # noqa: E731
+    assert F.kr_bonus_small_self(ev(0.05, 5e4, 1e6)) is None and F.kr_bonus_small_self(ev(0.05, 4.8e4, 1e6)) is None     # τ 0 · 4%
+    assert F.kr_bonus_small_self(ev(0.05, 6e4, 1e6))[0] == "diff"               # τ −20%: 공시의 수가 서로 맞지 않아요
+    assert F.kr_bonus_small_self(ev(0.05, 1e4, 1e6))[0] == "diff"               # m 1.01 ≤ 1.015
+    assert F.kr_bonus_small_self(ev(0.03, 3.00002e4, 1e6, 2))[0] == "tau"       # τ 반올림 안의 음수: 'tau' (사람에게)
+    corp_of = {"C1": ["111110"], "C2": ["222220"]}
+    fl = [SM.filing("20261201000100", "C1", "주요사항보고서(무상증자결정)"), SM.filing("20261202000200", "C2", "주요사항보고서(무상증자결정)")]
+    decs = {"20261201000100": ("fricDecsn.json", SM.dec_row("20261201000100", "C1", YH_X, YH_N, YH_B, "2026-12-17", "2027-01-07")),
+            "20261202000200": ("fricDecsn.json", SM.dec_row("20261202000200", "C2", 0.04, 4e4, 1e6, "2026-12-18", "2027-01-08"))}
+    _u, st2, _r = F.kr_bonus_scan(SM.Dart(filings=fl, decs=decs), corp_of, TODAY, {"to": "2026-12-01", "dec": [], "seen": []}, 100)
+    assert [x[0] for x in st2["dec"]] == ["111110", "222220"]
+    assert st2["ex"] == [["111110", "20261201000100", None, None, "tau"], ["222220", "20261202000200", 0.04, None]]
+    assert log.has("!!", "공시의 수만으로도 상장 뒤 줄이 자동으로 실리지 않는 것 1", "111110 (20261201000100 · tau:", "τ 6.8%")
+    st3 = F.kr_bonus_small_ex(st2, HOL)
+    assert st3["ex"][0] == ["111110", "20261201000100", None, "2026-12-16", "tau"]          # 권리락 날은 적어요 (2.0 이 주식배당 줄과 견줘요)
+    n = F.kr_bonus_small_ex_say(st3)
+    assert n["both"] == 1 and log.has("!!", "1주당 신주 수가 없는 것 1", "자기주식 몫 τ 가 0 ~ 5% 밖이라 상장 뒤 줄이 자동으로 실리지 않아요")
+
+
+def test_the_re_read_writes_no_ratio_for_a_treasury_hold_and_retries_a_filing_it_could_not_read(log):
+    """kr_bonus_small_x_fill: 다시 읽은 결정이 유한양행 꼴 (τ 6.8%) 이면 x null · 'tau' (다시 묻지 않아요 · 크게). DART 가 결정을 줬는데 칸을 읽지 못하고
+    (신주배정기준일이 날짜가 아님) pifric 은 013 이면 null · 'unread' (리뷰 N1: '없음' 으로 굳히지 않아요) — 다음 실행이 다시 읽고, 읽히면 x."""
+    dec = [["111110", RC1, "2026-12-18", "2027-01-08"], ["222220", RC2, "2026-12-24", "2027-01-15"]]
+    bad_row = dict(SM.dec_row(RC2, "C2", 0.04, 4e4, 1e6, "2026-12-24", "2027-01-15"), nstk_asstd="-")
+    decs = {RC1: ("fricDecsn.json", SM.dec_row(RC1, "C1", YH_X, YH_N, YH_B, "2026-12-18", "2027-01-08")), RC2: ("fricDecsn.json", bad_row)}
+    cmap = {"111110": "C1", "222220": "C2"}
+    cl = SM.Dart(decs=decs)
+    used, st2, n = F.kr_bonus_small_x_fill(cl, cmap, small(dec), 100)
+    assert used == 3 and n["xTau"] == 1 and n["xUnread"] == 1 and "xGot" not in n
+    assert st2["ex"] == [["111110", RC1, None, None, "tau"], ["222220", RC2, None, None, "unread"]]
+    assert log.has("!!", "상장 뒤 줄이 자동으로 실리지 않아 x 를 적지 않음 1", "111110 (20261201000100 · tau:", "결정의 칸을 읽지 못함 1", "다음 실행에 1")
+    out = F.kr_bonus_small_out(st2, n, TODAY)
+    assert out["xTau"] == 1 and out["xUnread"] == 1 and json.loads(json.dumps(out, allow_nan=False)) == out
+    st_n = F.kr_prev_bonus_small(prev_of(out))
+    assert st_n["ex"] == st2["ex"]                                             # 다섯째 칸도 이어요
+    decs[RC2] = ("fricDecsn.json", SM.dec_row(RC2, "C2", 0.04, 4e4, 1e6, "2026-12-24", "2027-01-15"))
+    cl2 = SM.Dart(decs=decs)
+    used2, st3, n2 = F.kr_bonus_small_x_fill(cl2, cmap, st_n, 100)
+    assert [p["corp_code"] for _ep, p in cl2.calls] == ["C2"] and used2 == 1 and n2["xGot"] == 1
+    assert st3["ex"] == [["111110", RC1, None, None, "tau"], ["222220", RC2, 0.04, None]]
+    assert F.kr_bonus_small_x_fill(SM.Dart(decs=decs), cmap, st3, 100)[0] == 0
+
+
+def run_yh(prev, today, px, client):
+    """유한양행 2023 (×1.05 · τ 6.8%) 의 매일 단계 (kr_splits_step · 진짜 DART 응답 · 다음 시세 픽스처)."""
+    sp = {"splits": [], "splitsFrom": F.SPLITS_FROM}
+    return F.kr_splits_step(dict(sp), prev, K.kr_rows("000100", cap=50.0), client, today, [], px_date=px, daum=lambda c, n: SM.daum(c), bonus=True,
+                            bseed=[], oseed=[], sdseed=[])
+
+
+def app_waits(cases):
+    """2.0 (src/v2/sdivwait.js · Node): cases {이름: (data.json 의 splits · splitsKr, pxDate, 코드, 산 날)} → {이름: sdivWaitFor 의 [kind, date, x, n]}
+    (100주 · 줄의 글은 test_v2_bonus_wait.py)."""
+    body = "const cases = " + json.dumps(cases, ensure_ascii=False) + """;
+      out = {};
+      for (const [k, [data, t, day]] of Object.entries(cases)) {
+        W.setSdivWait(data, { quiet: true }); Sp.setNofile(data, { quiet: true });
+        out[k] = waits(deckOf(t, [buy(t, day, 100, 50000)]), t, row(t));
+      }
+    """
+    if "p" in BW._B and not os.path.isdir(BW._B["p"]):
+        BW._B.pop("p")
+    try:
+        return BW.run(body)
+    finally:
+        if "p" in BW._B:
+            import shutil
+            shutil.rmtree(BW._B.pop("p"), ignore_errors=True)
+
+
+def test_a_treasury_hold_after_listing_loses_its_line_and_still_has_none_thirty_days_later(log):
+    """상장 뒤 (2024-01-22): 적어 둔 유한양행 결정이 후보가 되어 DART 세 확인 → 맞지만 자기주식 몫 6.8% 라 'tau' 로 사람에게 (bonus.held · pend 에 열 칸
+    줄로 남아요). 그 줄은 스스로 실리지 않아요 — 지난 발행본의 ex (x 0.05 가 적혀 있었다고 해도) 를 버려요 · 30일 뒤 (2024-02-21) 에도 pend · 'tau' 그대로 ·
+    ex 없음. 2.0: 2023-12-01 에 산 100주에 줄 없음 (ex 를 되살리면 줄이 나와요: 버린 것이 줄을 막아요). _smallWait 는 data.json 에 없어요."""
+    prev = {"pxDate": "2024-01-19", "splitsKr": {"bonus": {"small": {"to": "2024-01-19", "since": "2023-11-20", "seen": [],
+                                                                     "dec": [["000100", SM.YH_RC, "2024-01-01", "2024-01-19"]],
+                                                                     "ex": [["000100", SM.YH_RC, 0.05, "2023-12-27"]]}}}}
+    cl = SM.Dart(corp=SM.real_corp("000100"))
+    out = run_yh(prev, dt.date(2024, 1, 22), "2024-01-19", cl)
+    b = out["splitsKr"]["bonus"]
+    assert ["000100", "2023-12-27", 1.05, "tau"] in b["held"] and ["000100", "2023-12-27", 1.05] not in out["splits"]
+    assert [x for x in b["pend"] if x[0] == "000100" and len(x) == 10 and x[9] == SM.YH_RC]
+    assert b["small"]["dec"] == [] and "ex" not in b["small"] and "_smallWait" not in b
+    assert json.loads(json.dumps(out["splitsKr"], allow_nan=False)) == out["splitsKr"]
+    out2 = run_yh({"pxDate": "2024-01-19", "splitsKr": out["splitsKr"]}, dt.date(2024, 2, 21), "2024-02-20", cl)
+    b2 = out2["splitsKr"]["bonus"]
+    assert ["000100", "2023-12-27", 1.05, "tau"] in b2["held"] and [x for x in b2["pend"] if len(x) == 10 and x[9] == SM.YH_RC]
+    assert "ex" not in b2["small"] and "_smallWait" not in b2
+    back = json.loads(json.dumps(out2["splitsKr"]))
+    back["bonus"]["small"]["ex"] = [["000100", SM.YH_RC, 0.05, "2023-12-27"]]
+    got = app_waits({"after": [{"pxDate": "2024-01-19", "splits": out["splits"], "splitsKr": out["splitsKr"]}, "000100", "2023-12-01"],
+                     "month": [{"pxDate": "2024-02-20", "splits": out2["splits"], "splitsKr": out2["splitsKr"]}, "000100", "2023-12-01"],
+                     "kept": [{"pxDate": "2024-02-20", "splits": out2["splits"], "splitsKr": back}, "000100", "2023-12-01"]})
+    assert got == {"after": [], "month": [], "kept": [["bonus", "2023-12-27", 0.05, 5]]}
+
+
+def test_a_refused_candidate_loses_its_line_and_a_waiting_one_keeps_it(log):
+    """셀트리온 2025 (×1.04 · τ 4.5%) 가 상장 뒤 후보로: 그날 기준가가 공시의 배율과 5% 다르면 DART 는 'px' (맞지 않음 · 120일 안이라 pend 에 남아요) —
+    그 줄은 스스로 실리지 않아요: _smallWait 에 없고 kr_bonus_small_ex 가 ex 를 버려요 (2.0 줄 없음). 한도가 0 이라 판정 없이 기다린 후보는 _smallWait 에
+    있고 ex 를 이어요 (2.0 이 줄을 보여요 · 104주 → 4주). 무상증자 확인이 돌지 않은 날 (waiting None) 은 이어 온 그대로."""
+    cel = dict(SM.seed_of(SM.CEL), src="daum")
+    upto = {"068270": "2025-07-25"}
+    show = lambda x: f"{x[0]} {x[1]}"      # noqa: E731
+    day = dt.date(2025, 7, 28)
+    px = dict(cel, close=cel["close"] * 1.05)
+    _u, new, _r, info, _c = F._kr_bonus_fields([px], [], SM.Dart(corp=SM.real_corp("068270")), SM.CMAP, day, True, 20, 0, upto, show, "2000-01-01")
+    assert new == [] and [x[2] for x in info["out"]] == ["px"] and info["_smallWait"] == []
+    assert [x for x in info["pend"] if len(x) == 10 and x[9] == SM.CEL_RC]
+    _u, new_w, _r, info_w, _c = F._kr_bonus_fields([cel], [], SM.Dart(corp=SM.real_corp("068270")), SM.CMAP, day, True, 0, 0, upto, show, "2000-01-01")
+    assert new_w == [] and info_w["wait"] == 1 and info_w["_smallWait"] == [("068270", SM.CEL_RC)]
+    st = small([], [["068270", SM.CEL_RC, 0.04, "2025-06-09"]])
+    gone = F.kr_bonus_small_ex(st, HOL, {(x[0], x[1]) for x in info["_smallWait"]})
+    kept = F.kr_bonus_small_ex(st, HOL, {(x[0], x[1]) for x in info_w["_smallWait"]})
+    assert "ex" not in gone and kept["ex"] == [["068270", SM.CEL_RC, 0.04, "2025-06-09"]]
+    assert F.kr_bonus_small_ex(st, HOL, None)["ex"] == st["ex"]
+    F.kr_bonus_small_ex_say(kept, info_w["pend"], waiting={(x[0], x[1]) for x in info_w["_smallWait"]})
+    assert log.has("· 한국 무상증자 (작은 · 기다리는 사건)", "상장 뒤 확인을 기다리는 후보 1", "둘 다 있는 것 1")
+    bonus = lambda inf, sm: {"v": 1, "on": True, "src": "dart", "pend": inf["pend"], "held": inf["held"], "out": inf["out"], "small": sm}   # noqa: E731
+    got = app_waits({"px": [{"pxDate": "2025-07-25", "splits": [], "splitsKr": {"rows": [], "bonus": bonus(info, F.kr_bonus_small_out(gone, None, day))}},
+                            "068270", "2025-06-05"],
+                     "wait": [{"pxDate": "2025-07-25", "splits": [], "splitsKr": {"rows": [], "bonus": bonus(info_w, F.kr_bonus_small_out(kept, None, day))}},
+                              "068270", "2025-06-05"]})
+    assert got == {"px": [], "wait": [["bonus", "2025-06-09", 0.04, 4]]}

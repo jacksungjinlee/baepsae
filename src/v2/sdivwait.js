@@ -35,9 +35,13 @@
 // kr_bonus_scan) waits the same way: from its 권리락 day A the price is on the new count, but its splits row (with its bonus receipt, which
 // sdiv.js counts in whole new shares, bonusSplits) is published only once the new shares are listed; until then the decision waits in
 // data.json splitsKr.bonus.small.dec ([code, receipt, 신주배정기준일, 상장예정일]). Since 2026-12-31 the daily run writes, beside it,
-// splitsKr.bonus.small.ex ([code, receipt, x, A]: x = the filing's new shares per share held, A = the 권리락 day by kr_bonus_small_day on the
-// holiday table). A decision gets the line only through its ex entry: with no ex, or x or A null, there is no line (never guessed; said in the
-// console). The rules are the 주식배당's above, read for a 무상증자:
+// splitsKr.bonus.small.ex ([code, receipt, x, A]: x = the filing's new shares per share held, for a 우선주 the filing's 기타주식 ratio, A = the
+// 권리락 day by kr_bonus_small_day on the holiday table; [code, receipt, null, A, why] when the daily run wrote no ratio). A decision gets the line
+// only through its ex entry: with no ex, or x or A null, there is no line (never guessed; said in the console). The daily run writes no ratio
+// when the filing's own numbers already tell that the row will not publish by itself once listed (treasury share out of range: 'tau', or the
+// numbers disagree: 'diff'; review of #316, B1), and it keeps the entry of a listed event only while the event waits for its DART check
+// unjudged (an event held for a person or refused keeps its pend row but loses its entry): data.json alone cannot tell (bonus.held and out
+// keep 30 rows). The rules are the 주식배당's above, read for a 무상증자:
 //   - the event: a dec entry with an ex entry of the same code and receipt, 0 < x <= SDIV_X_MAX and a readable A, in a file whose bonus.on
 //     (the daily run publishes 무상증자 rows) is on; the row's ratio is r = 1 + x to 7 decimals, as the daily run writes it (parse_kr_bonus);
 //   - the stock: Korean, priced on A or later;
@@ -48,6 +52,11 @@
 //   - not left out (spHeld: a 무상증자 whose base price fell more than 10% is on the hold list until its listing, co.spNo says why);
 //   - n = floor(S × (r − 1)) >= 1 whole new shares by sdiv.js sdivAdds on a trial copy with the row added, marked 무상증자 (the very count the
 //     published row will give, #256's whole shares, the exception included: a stock whose 무상증자 stay × r for these records gets no line).
+// A 주식배당 and a 무상증자 waiting on one stock with the 배당락 D on or before the 권리락 A (review of #316, S1): the 무상증자 lists first and the
+// daily run then holds the 주식배당 row back ('near'), or the 주식배당 lists first and the 무상증자 row is held back ('sdiv'; 'dup' when D = A), so
+// one of the two lines would not be true: neither shows for that stock (said in the console; a fact for Jack). With A < D both rows publish
+// and both lines stay. Every waiting 무상증자 with a readable A counts here, with or without its ratio, so the 주식배당 line never shows beside
+// a 무상증자 the data cannot place.
 import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf } from "./held.js";
 import { VIEW_SDIVS, VIEW_SPLITS, SAME_DAYS, SDIV_X_MAX, sdivAdds, sdivList, sameSdiv, isSdivSplit, bonusSplits, bonusX } from "./sdiv.js";
 import { spHeld } from "./spheld.js";
@@ -86,18 +95,22 @@ export function readSdivWait(data) {
 // The ratio of the 무상증자 row the daily run will publish for a decision of x new shares per share (fetch_data.py parse_kr_bonus: round(1 + x, 7)).
 const bonusR = (x) => Number((1 + x).toFixed(7));
 const RCPT = /^\d{14}$/;
-// One splitsKr.bonus.small.ex entry as the daily run writes it (fetch_data.py kr_bonus_small_ex_ok): [code, receipt, x | null, day | null].
-const okBonusEx = (e) => Array.isArray(e) && e.length === 4 && typeof e[0] === "string" && e[0].trim() !== "" && typeof e[1] === "string" && RCPT.test(e[1])
+// One splitsKr.bonus.small.ex entry as the daily run writes it (fetch_data.py kr_bonus_small_ex_ok): [code, receipt, x | null, day | null], or
+// [code, receipt, null, day | null, why] (why: fetch_data.py KR_BONUS_SMALL_X_WHY; "tau" and "diff": the row will not publish by itself).
+const EX_WHY = ["nodoc", "tau", "diff", "unread"];
+const okBonusEx = (e) => Array.isArray(e) && (e.length === 4 || (e.length === 5 && e[2] === null && EX_WHY.includes(e[4]))) && typeof e[0] === "string"
+  && e[0].trim() !== "" && typeof e[1] === "string" && RCPT.test(e[1])
   && (e[2] === null || (isNum(e[2]) && e[2] > 0 && e[2] <= SDIV_X_MAX)) && (e[3] === null || okDay(e[3]));
 
 // data.json splitsKr.bonus -> { list: [{ t, date (the 권리락 day), x, r }] (one per stock and day, oldest first), why: null | "none" (no
 // splitsKr.bonus.small or no dec: read quietly) | "off" (bonus.on is not on: no list) | "notList" (dec is not a list), waiting: the entries the
-// switch holds back, bad: entries that cannot be read (skipped), noX: [codes of decisions with no ratio], noDay: [codes with no 권리락 day]
-// (no line for either) }. The events: the decisions in dec, and the listed ones that wait in splitsKr.bonus.pend for their DART check (a
+// switch holds back, bad: entries that cannot be read (skipped), noX: [codes of decisions with no ratio], self: [codes whose filing tells the
+// row will not publish by itself ("tau", "diff")], noDay: [codes with no 권리락 day] (no line for any of them), days: [{ t, date }] every waiting
+// event with a readable 권리락 day, ratio or not, whatever the switch (setSdivWait's 주식배당 check, review of #316 S1) }. The events: the decisions in dec, and the listed ones that wait in splitsKr.bonus.pend for their DART check (a
 // candidate row of ten cells whose tenth is the decision's receipt, fetch_data.py kr_bonus_row_of: the line stays until the row is
 // published), each with its ex entry; a pending one only when its row's 권리락 day is the entry's. Never throws.
 export function readBonusWait(data) {
-  const out = { list: [], why: null, waiting: 0, bad: 0, noX: [], noDay: [] };
+  const out = { list: [], why: null, waiting: 0, bad: 0, noX: [], self: [], noDay: [], days: [] };
   const kr = data && typeof data === "object" && !Array.isArray(data) ? data.splitsKr : undefined;
   const b = kr && typeof kr === "object" && !Array.isArray(kr) ? kr.bonus : undefined;
   const sm = b && typeof b === "object" && !Array.isArray(b) ? b.small : undefined;
@@ -118,7 +131,9 @@ export function readBonusWait(data) {
     if (!Array.isArray(d) || typeof d[0] !== "string" || d[0].trim() === "" || typeof d[1] !== "string") { out.bad += 1; continue; }
     const e = exBy.get(d[0] + "|" + d[1]);
     const listed = d.length === 3;                       // a pending candidate [code, receipt, its 권리락 day]
-    if (listed && !(e && e[3] === d[2])) continue;       // no entry for it (a 무상증자 found before 2026-12-31, or another event): quietly none
+    if (listed && !(e && e[3] === d[2])) continue;       // no entry for it (found before 2026-12-31, judged, or another event): quietly none
+    if (e && okDay(e[3]) && !out.days.some((y) => y.t === d[0] && y.date === e[3])) out.days.push({ t: d[0], date: e[3] });
+    if (e && !isNum(e[2]) && e.length === 5 && (e[4] === "tau" || e[4] === "diff")) { out.self.push(d[0]); continue; }
     if (!e || !isNum(e[2])) { out.noX.push(d[0]); continue; }
     if (!okDay(e[3])) { out.noDay.push(d[0]); continue; }
     const k = d[0] + "|" + e[3];
@@ -158,6 +173,9 @@ export function setSdivWait(data, { preview = false, quiet = false } = {}) {
   for (const e of r.list) by.set(e.t, [...(by.get(e.t) || []), { kind: "sdiv", date: e.date, x: e.x }]);
   for (const e of b.list) by.set(e.t, [...(by.get(e.t) || []), { kind: "bonus", date: e.date, x: e.x, r: e.r }]);
   for (const l of by.values()) l.sort((a, c) => (a.date < c.date ? -1 : a.date > c.date ? 1 : (a.kind === "bonus" ? 1 : 0) - (c.kind === "bonus" ? 1 : 0)));
+  // a 주식배당 and a 무상증자 waiting on one stock with D <= A (review of #316, S1): one row will be held back, so neither line shows
+  const clash = new Set(r.list.filter((e) => b.days.some((y) => y.t === e.t && e.date <= y.date)).map((e) => e.t));
+  for (const t of clash) by.delete(t);
   waitBy = by;
   winBy = b.list.length ? sdivWindows(data) : new Map();
   pxDay = data && typeof data === "object" && okDay(data.pxDate) ? data.pxDate : null;
@@ -177,6 +195,14 @@ export function setSdivWait(data, { preview = false, quiet = false } = {}) {
     if (b.why === "off" && b.waiting) {
       console.warn(`[v2] data.json splitsKr.bonus: ${b.waiting} small bonus issue${b.waiting === 1 ? "" : "s"} waiting for the new shares, but the switch on is off, `
         + "so the row may not publish once listed: no waiting line");
+    }
+    if (b.self.length) {
+      console.warn(`[v2] data.json splitsKr.bonus.small: ${b.self.length} small bonus issue${b.self.length === 1 ? "" : "s"} whose filing tells the row will `
+        + `not publish by itself once listed (treasury share or the filing's numbers: ${b.self.slice(0, 30).join(", ")}): no waiting line for them`);
+    }
+    if (clash.size) {
+      console.warn(`[v2] data.json: ${clash.size} stock${clash.size === 1 ? "" : "s"} with a stock dividend and a small bonus issue both waiting, the ex-dividend day `
+        + `on or before the ex-rights day (${[...clash].slice(0, 30).join(", ")}): the daily run will hold one row back, so no waiting line for either`);
     }
     if (b.noX.length || b.noDay.length) {
       console.warn(`[v2] data.json splitsKr.bonus.small: ${b.noX.length + b.noDay.length} small bonus issue${b.noX.length + b.noDay.length === 1 ? "" : "s"} waiting `
