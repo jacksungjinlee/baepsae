@@ -25,8 +25,8 @@ import { StatusChip, Segmented, BottomSheet, Amount, Button } from "../ui/compon
 import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
-import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
-  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf, fineGroupOf } from "./company.js";
+import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, roePbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
+  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf, fineGroupOf, usDebtNegEqRowsBlank } from "./company.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
 import { limitPct } from "./pfview.jsx";
@@ -41,10 +41,10 @@ import { CO_TABS } from "./routes.js";
 import { isCompany } from "./stocklist.js";
 import { todayD1, isPreferred, hasGroup } from "./engine.js";
 import { EarnTab, ValueTab, DivTab, DiscTab, ValueMore, EarnMore } from "./cotabs.jsx";
-import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
-import { IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
-  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, PxAdjNote, prefFitText, smallFitText, fcurNoteText,
-  UsDebtFitNote, usDebtFitText, valueFewWhy } from "./fixnote.jsx";
+import { icrOffShown, stmtNotWonFor, unitHeldFor, unitRowsBlank, perShortRowsBlank, pxBadFor, pxBadFullFor, pxBadRowsBlank, noStmtFor } from "./fix.js";
+import { EpsFixNote, IcrOffNote, IcrOffLine, StmtCurNote, FcurNote, FcurTotNote, PbrZeroNote, FgnCutNote, UnitChkNote, NoStmtNote, PxBadNote, PxBadOneNote, pxBadOneText,
+  DayNote, PrefNote, PrefFitNote, SmallFitNote, SpHeldNote, SpDash, SdivWaitNote, PxAdjNote, prefFitText, smallFitText, fcurNoteText,
+  UsDebtFitNote, usDebtFitText, usDebtNegEqText, valueFewWhy } from "./fixnote.jsx";
 import { fcurRowsBlank, fcurBlankOf, fcurDyBlank, fcurTotOf, fcurTotRowsShown, pbrZeroOf, pbrZeroRowsBlank, fgnBlank, fgnRowsBlank } from "./fcur.js";
 import { RecordButton, RecordFlow, companyFlow } from "./records.jsx";
 import { WatchButton } from "./watch.jsx";
@@ -120,6 +120,9 @@ export function tileViews(load, s) {
     if (vt && vt.number && fcurTotOf(s).includes("pbr")) vt.conv = true;
     // say-why 16 (Jack, 2026-12-13): 자료가 없어요 because the report data has no equity to make a BPS from (company.js pbrMissingOf)
     if (vt && vt.rule === "na" && pbrMissingOf(s, co, r) && T().pbrMissing) { vt.note = T().pbrMissing; vt.noteUi = "tile-pbr-missing"; }
+    // 2026-12-23 (Jack): a US company whose equity is below zero, with ROE and PBR both blanked by the daily run (company.js
+    // roePbrNegOf): the 12-16 line names both, in pbrNeg's place (one line per place)
+    else if (vt && roePbrNegOf(s, r) && T().roePbrNeg) { vt.note = T().roePbrNeg; vt.noteUi = "tile-roe-pbr-neg"; }
     // say-why 18c · 19 (Jack, 2026-12-15): 자료가 없어요 because the company's equity is below zero (company.js pbrNegOf)
     else if (vt && vt.rule === "na" && pbrNegOf(s, co, r) && T().pbrNeg) { vt.note = T().pbrNeg; vt.noteUi = "tile-pbr-neg"; }
     // Jack's 12-23 answers, question 5: 업종 비교 자료가 부족해요, with the line for its true reason under the PBR (company.js valueFewWhyOf:
@@ -595,7 +598,7 @@ function RankRow({ id, r, mine, basis }) {
 export function fitDashShown(s, co, rows, page = null) {
   if (!s || prefFitText(s)) return false;
   const said = (r) => !!smallFitText(s, co, [r]) || (fcurRowsBlank(s, [r]) && !!fcurNoteText(s)) || pbrZeroRowsBlank(s, [r]) || fgnRowsBlank(s, [r])
-    || unitRowsBlank(s, co, [r]) || pxBadRowsBlank(s, co, [r]) || !!(page && page.has(r.id));
+    || unitRowsBlank(s, co, [r]) || perShortRowsBlank(s, [r]) || pxBadRowsBlank(s, co, [r]) || !!(page && page.has(r.id));
   return (rows || []).some((r) => r && r.blank === true && !said(r));
 }
 // say-why 23 (Jack, 2026-12-15, answer 9e: "show it only where nothing else explains the '–'"): the 내 기준 card sits on 요약 under the
@@ -604,7 +607,10 @@ export function fitDashShown(s, co, rows, page = null) {
 // above the tiles (NoStmtNote) for the rows made from the statements (가치 · 배당 · 성장 · 수익성 · 안정성). Never 낮은 변동성 · 추세 · 규모.
 // The sheet (every card) covers the tiles while it is open, so it keeps fitDashShown's own rule (page null).
 // -> Set of card ids. Pure: the same tiles and tests Tiles draws (a tile Tiles leaves out says nothing).
-const TILE_SAYS = { value: ["tile-pbr-missing", "tile-pbr-neg"], div: [...Object.values(DIV_HIDDEN_UI), "tile-dps-missing"] };
+// 2026-12-23: the 가치 tile's line for a US company whose equity is below zero names ROE too (co.tiles.roePbrNeg), so it also explains
+// the 수익성 row (ROE) — TILE_ALSO.
+const TILE_SAYS = { value: ["tile-pbr-missing", "tile-pbr-neg", "tile-roe-pbr-neg"], div: [...Object.values(DIV_HIDDEN_UI), "tile-dps-missing"] };
+const TILE_ALSO = { "tile-roe-pbr-neg": ["profit"] };
 const STMT_ROWS = ["value", "div", "growth", "profit", "stable"];
 export function pageSaidRows(load, s) {
   const ids = new Set();
@@ -614,7 +620,11 @@ export function pageSaidRows(load, s) {
   const views = tileViews(load, s).filter((x) => !(cur && AMOUNT_TILES.includes(x.topic)));
   if (!views.length) return ids;                               // no tiles: Tiles draws nothing, the no-statements line included
   if (noStmtFor(s, co) && C.co.noStmt) STMT_ROWS.forEach((id) => ids.add(id));
-  for (const v of views) if (v.note && (TILE_SAYS[v.topic] || []).includes(v.noteUi)) ids.add(v.topic);
+  for (const v of views) {
+    if (!v.note || !(TILE_SAYS[v.topic] || []).includes(v.noteUi)) continue;
+    ids.add(v.topic);
+    (TILE_ALSO[v.noteUi] || []).forEach((id) => ids.add(id));
+  }
   return ids;
 }
 function Fit({ load, s, store, wide }) {
@@ -626,7 +636,16 @@ function Fit({ load, s, store, wide }) {
   const ind = useMemo(() => cardRanks(s, load.data.stocks, "ind"), [load, s]);
   const small = useMemo(() => smallGroupOf(load.data.stocks, s), [load, s]);   // a group the daily run dropped for size (data.json indSmall)
   const fine = useMemo(() => fineGroupOf(load.data.stocks, s), [load, s]);    // a US fine group under 5 companies (data.json indFine)
-  const page = useMemo(() => pageSaidRows(load, s), [load, s]);   // the rows 요약's tiles already explain (the card's dash line)
+  // #289 review round 3 (S1; Jack's 12-30 answer 1, line 10b: "so DVA never shows a bare –"): a US company whose 차입금 비율 is blank
+  // because its equity is below zero gets line 10b once on the card too, when the card shows its 재무 안정 row ("–"); the general dash
+  // line then counts that row as explained, as on the sheet. Only that reason: the question-4 line (Yahoo sent none) stays on the sheet.
+  const debtNegCard = useMemo(() => (usDebtNegEqRowsBlank(s, mk.rows.filter((r) => mine.ids.includes(r.id)), load.data.stocks) ? usDebtNegEqText(s) : null),
+    [load, s, mk, mine]);
+  const page = useMemo(() => {                                  // the rows 요약's tiles (and line 10b on the card) already explain: the card's dash line
+    const ids = pageSaidRows(load, s);
+    if (debtNegCard) ids.add("stable");
+    return ids;
+  }, [load, s, debtNegCard]);
   if (!F.title || !mk.rows.length) return null;
   const byId = (res) => new Map(res.rows.map((r) => [r.id, r]));
   const m = byId(mk);
@@ -657,8 +676,11 @@ function Fit({ load, s, store, wide }) {
       {pbrZeroRowsBlank(s, mine.ids.map((id) => m.get(id))) && <PbrZeroNote s={s} />}
       {fgnRowsBlank(s, mine.ids.map((id) => m.get(id))) && <FgnCutNote s={s} fields={["pbr", "dy"]} />}
       {!pref && unitRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <UnitChkNote s={s} co={co} />}
+      {/* 2026-12-30 (Jack's answer 4, line 4a): a 수익성 · 성장 row blank because one 사업보고서 covers under 12 months: line 4a, once */}
+      {!pref && perShortRowsBlank(s, mine.ids.map((id) => m.get(id))) && <EpsFixNote s={s} show />}
       {/* 2026-11-14 evening (Jack): a 낮은 변동성 · 추세 row blank because of an old bad day (the 52주 range shows): the short line, once */}
       {!pref && pxBadRowsBlank(s, co, mine.ids.map((id) => m.get(id))) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
+      {debtNegCard && <Note data-ui-v2="co-fit-debt-negeq">{debtNegCard}</Note>}
       {F.dash && fitDashShown(s, co, mine.ids.map((id) => m.get(id)), page) && <Note data-ui-v2="co-fit-dash">{F.dash}</Note>}
       {(note || where(mk, "market")) && <Note>{[note, where(mk, "market")].filter(Boolean).map((x, i) => <span key={i}>{i ? " " : ""}{x}</span>)}</Note>}
       {F.all && F.sheet && (
@@ -688,9 +710,11 @@ function Fit({ load, s, store, wide }) {
           {pbrZeroRowsBlank(s, cur.rows) && <PbrZeroNote s={s} />}
           {fgnRowsBlank(s, cur.rows) && <FgnCutNote s={s} fields={["pbr", "dy"]} />}
           {!pref && unitRowsBlank(s, co, cur.rows) && <UnitChkNote s={s} co={co} />}
+          {!pref && perShortRowsBlank(s, cur.rows) && <EpsFixNote s={s} show />}
           {!pref && pxBadRowsBlank(s, co, cur.rows) && <PxBadOneNote s={s} co={co} field={["lz", "mz"].find((k) => pxBadOneText(s, co, k))} />}
           {/* Jack's 12-23 answers, question 4: its 재무 안정 row reads "–" because Yahoo sent no 차입금 비율 (company.js usDebtRowsBlank):
-              the 실적 tab's line, once; that row then counts as explained for the general dash line below */}
+              the 실적 tab's line, once; that row then counts as explained for the general dash line below. Jack's 12-30 answer 1 (line 10b):
+              the same for a 차입금 비율 blank because the equity is below zero (usDebtNegEqRowsBlank; fixnote.jsx usDebtFitText says which) */}
           <UsDebtFitNote s={s} rows={cur.rows} stocks={load.data.stocks} />
           {F.dash && fitDashShown(s, co, cur.rows, usDebtFitText(s, cur.rows, load.data.stocks) ? new Set(["stable"]) : null) && <Note data-ui-v2="co-fit-sheet-dash">{F.dash}</Note>}
           {where(cur, cur === ind ? "ind" : "market") && <Note>{where(cur, cur === ind ? "ind" : "market")}</Note>}
@@ -736,11 +760,12 @@ export function holdLine(h, single) {
 }
 // action (v19.6a): the 기록 button, under the rows.
 // onRemove (Jack 2026-11-13, J4): (deckId, t) opens 종목 바꾸기 of that portfolio with the stock's 빼기 sheet (the sold-out line)
-function Holdings({ held, single, action = null, onRemove = null }) {
+// s · co (Jack, 2026-12-30, answer 18): today's data.json and corp.json rows of the stock, for the 주식배당 waiting line (sdivwait.js)
+function Holdings({ held, single, action = null, onRemove = null, s = null, co = null }) {
   if (!held.length) return action ? <Card data-ui-v2="co-held" data-empty="1" style={{ padding: `${SPACE(3)}px ${SPACE(4)}px` }}>{action}</Card> : null;
   return (
     <Card data-ui-v2="co-held" style={{ padding: `${SPACE(2)}px ${SPACE(4)}px` }}>
-      {held.map(({ deckId, name, x, imported }) => {
+      {held.map(({ deckId, name, x, imported, deck }) => {
         // a 0-share kept holding (v19.6a): no "규칙 n개가 모두 지켜지고 있어요" (its rules are not read for it; review N5)
         const k = imported || x.qty === 0 ? 0 : keptCount(x, { roe: !!C.plan.rules.roeLimit, op: !!C.plan.rules.opLimit });
         const chips = imported ? null : statusChips(x);
@@ -763,6 +788,9 @@ function Holdings({ held, single, action = null, onRemove = null }) {
               {x.spl && !(x.value > 0) && <SpDash t={x.t} style={tx(SIZE.sm, WEIGHT.heavy, COLOR.ink, { whiteSpace: "nowrap" })} />}
             </div>
             <SpHeldNote show={!!x.spl} t={x.t} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />
+            {/* Jack, 2026-12-30 (answer 18): bought before a 주식배당's 배당락, its new shares not listed yet (sdivwait.js): the value and weight read
+                the old number of shares at the price that already shows the 주식배당, said under them (not for a holding left out) */}
+            {!x.spl && deck && s && <SdivWaitNote recs={deck} t={x.t} s={s} co={co} style={{ marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }} />}
             {(chips || k > 0) && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: SPACE(1), marginTop: SPACE(1), paddingLeft: 36 + SPACE(3) }}>
                 {chips || <span style={tx(SIZE.xs, WEIGHT.semi, COLOR.ok)}>{fill(C.why.keptTitle, { n: k })}</span>}
@@ -963,7 +991,7 @@ function CompanyPage({ load, s, store, setStoreData, pad, ctab, disc, nav, held,
             <Tiles load={load} s={s} onTab={setTab} tabsOn={!!labels} />
             <Warnings load={load} s={s} wide={wide} />
             <Fit load={load} s={s} store={store} wide={wide} />
-            <Holdings held={heldAll} single={store.data.decks.length === 1}
+            <Holdings held={heldAll} single={store.data.decks.length === 1} s={s} co={load.coByT ? load.coByT.get(s.t) || null : null}
               action={canRecord ? <div data-ui-v2="co-record"><RecordButton name={s.nk} onClick={() => setFlow(companyFlow(store.data, s.t, s.nk))} /></div> : null}
               onRemove={nav.removeFrom && store.writable && !store.locked ? nav.removeFrom : null} />
             <Memo s={s} store={store} setStoreData={setStoreData} held={held} />

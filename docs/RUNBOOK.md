@@ -492,7 +492,10 @@ What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after i
 Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Jack's plan
 was that once the wider check landed (#274), it replaces the list and only the rows it still misses stay: after the first live publish
 with the wider check (12-18) showed all 18 rows it catches as `self`, with the same years and lines, #278 took them off. 4 rows stay
-(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). A row the log names as no longer matching does
+(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). On 12-18 (#283) 5 rows were added for three
+companies whose saved filings lack the evidence lines and look fine on cached values, so neither check sees them (멕아이씨에스 2023–2025,
+뉴로메카 2024, 코셈 2023: the owners' profit line holds total comprehensive income); 멕아이씨에스's this-year row gets its report read again
+(`nio2`), after which #262's sum check catches its three years itself. A row the log names as no longer matching does
 nothing any more; read the filing again, then correct or remove the row. Removing a row that still matches puts a known-wrong figure
 back on screen, so it needs a reason in the PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the
 published corp.json (the `data` branch, which CI reads) still has that year's figure, it equals `shown`. When the data has moved away
@@ -2355,6 +2358,39 @@ full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily ru
   from the record, or a caught payer left as it was.
 - **To switch it off:** `KR_PER_ON = False` in `fetch_data.py` (a PR; the wrong one-period yields come back and the gate warns).
 
+## Short fiscal periods: hidden PER, EPS, ROE and 매출 (짧은 회계기간, since #307 — Jack 2026-12-30 answer 4, option a, line 4a)
+
+The same stocks have the same problem in their profit and sales: one 사업보고서's 순이익 and 매출 were counted as a year, so PER was
+inflated several times over (신한알파리츠 PER 275.5배 on the 12-29 publish; about 48배 on a full year) and 매출 was one period (SK리츠
+703.6억 = one quarter). Until the full-year figures ship (line 4b, a later PR), the daily run hides them by #287's rule, with no hand list:
+
+- **Who** (`fetch_data.kr_short_hide`, called in `main` right after `apply_div_basis`, before the income check, the scores and corp.json):
+  every Korean stock in that run's `divCheck.per.T` (same switch `KR_PER_ON`, whatever `src` is). On the 12-29 publish: 20 REITs.
+  A caught stock with nothing to blank (이엠티 232530: no statements) stays as it is and is listed under `nil`.
+- **What is blanked:** data.json `per`, `eps`, `roe`, `g3` (매출 growth) and `qz` (the 수익성 score, so it is not ranked: pandas ranks
+  without blanks, in the numerator and the denominator, and the gate re-ranks the same way); corp.json the same five and `rev` for all
+  three years (`build_corp`). The mark `perShort` 1 is on both rows. The EPS receipt moves from `epsIn` to `epsInHeld` (the gate wants no
+  `epsIn` beside a blank EPS) and `roeIn` is dropped; the apps read `epsInHeld` (`src/repair.js epsInOf`) so the figures line 4a does
+  not name stay as they are: 영업이익, 순이익, EV/매출, EV/EBITDA, P/CF, the reverse DCF and 2.0's 배당성향, with no line inside
+  their cards (#307 review B1: `src/v2/fix.js` epsFixFor is false for a perShort stock, so line 4a shows once per screen, only from
+  perShortFor's places). Two exceptions: the old app's DcfCard now starts from 10% growth (`c.g3 ?? 10`) since g3 is blank, and if a
+  marked company's kept receipt were on total profit or had no share count, the DCF and 계산 cards' no-numbers version would show line 4a
+  a second time (no stock today; round 2 S-C). Both go into the line 4c follow-up. Those are also one-period figures for these stocks (listed in #307 for Jack); Jack, 2026-12-30 evening
+  (answer 4, option b): a follow-up hides them too and line 4c replaces 4a on these stocks everywhere.
+- **Record:** data.json `perHide` {`v` 1, `src` (divCheck.per's), `hid` marked codes, `nil` caught with nothing to blank}, and
+  `err` when the step stopped (then nothing is blanked, the log says `!!` and the gate warns). The log line is
+  "· 짧은 회계기간 실적 숨김: n종목 (…)".
+- **Screens:** line 4a (2.0 `C.fix.perShort`, the old app `FIX_PER_SHORT`: 「보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로
+  계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요.」) once per screen where a blanked figure shows "–". In the
+  old app: 기업분석 투자지표, under the 기업 비교 table, the 조건 검색 and 기업 찾기 lists, and the portfolio's opened stock row (its tiles,
+  간단 점검 and 같은 업종 table; `data.js mergeStocks` carries `perShort` for it; Korean screen only). The stocks drop out of 수익성,
+  성장, PER and 매출 lists like any blank, and out of the old portfolio's PER and 퀄리티 averages as any blank does (no line there).
+- **Gate:** one new row, warning only: "짧은 회계기간 실적 숨김 (perHide · perShort · 줄 4a · 경고만)". It warns on no record, a
+  misshapen record, a stopped step, a mark that differs from `hid`, a marked stock that still shows one of the figures or 매출 or
+  keeps `epsIn`/`roeIn`, a caught stock missing from the record, `epsInHeld` without the mark, or a list not read this run.
+- **To switch it off:** `KR_PER_ON = False` switches off #287 and this together (a PR). To keep #287 and stop this one only, take the
+  `kr_short_hide` call out of `main` (a PR; the inflated figures come back and the gate row warns 기록 없음).
+
 ## 소액주주 yield for differential dividends (차등배당, since #183 — Jack 2026-11-19 Q6, 2026-11-23)
 
 Some Korean companies pay a **차등배당**: the largest shareholder takes less (often nothing) and everyone else gets the per-share
@@ -3865,6 +3901,66 @@ either; the four US ones are marked `fundNoBook`, so they show the line like a l
 old app's 종목 데이터 수정 shows on 종목 고르기, without the line beside it (a fund's PER still shows: answer 12 covers PBR and 가치 only).
 Rolling back: a plain revert PR. The apps then show a fund PBR again at once only while the file on the site still carries them (a file
 published before #203); after the first publish with #203 the file has none, so they come back with the next publish after the revert.
+
+## US companies with equity below zero: no ROE, no PBR and no 차입금 비율 (미국 자기자본 마이너스 · gate warning "미국 자본이 0 밑인 회사에 ROE · PBR · 차입금 비율 없음", since #289)
+
+Jack, 2026-12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8." A US company's
+ROE (net income ÷ equity) and PBR (price ÷ book value per share) mean nothing when its common equity is below zero, yet on the 12-22 publish six
+such companies showed a ROE (COKE 90.0, DVA 96.8, FDXF 69.1, HALO 216.4, IT 365.8, LVS 207.1), ranked on 수익성 with it. **Pipeline:** `fetch_data.us_neg_eq_step`, at the very end of `main`, right after `us_size_step` (which attaches `qeq`, Yahoo's
+latest-quarter common stock equity) and before data.json is written again: `us_neg_eq_blank` removes `roe`, `pbr` and the `pbrZero` mark from
+every US company share (`cls` "us", not a fund: `validate_data.us_neg_eq_of`, shared with the gate) whose `qeq` is a finite number below 0
+and whose Yahoo PBR is not above 0; `qeq`, `yNo` and every other field stay. Since Jack's 12-30 answer 1 ("Yes to all of it, including DVA's debt
+ratio"), it removes `debt` (차입금 비율, Yahoo debtToEquity) on the same rows too (`validate_data.US_NEG_EQ_ALSO`; on 12-30 only DVA still had one,
+1189.6); `debt` is not an input of the factor scores, so a run that blanks only a debt ratio ranks nothing again, and `yNo` gets no mark (Yahoo did
+send it). **A PBR above 0 keeps the row out** (`us_neg_eq_pbr_kept`, #289
+review B1): Yahoo's quarterly `qeq` can be a quarter old, and a positive PBR means Yahoo's newer book is positive. HPQ on 12-22: `qeq` −92M at
+2026-07-31 (`qeqD`), its 10-K +527M at 2026-10-31, PBR 53.59 matching the newer book; it keeps its PBR, its 가치 score and gets no line. Such
+rows are named in the log, the record (`kept`) and the gate row. DELL and LOW (no Yahoo PBR, still below zero in the later quarter) stay in. When it blanked anything it removes every US factor score and runs `add_percentiles(us)` again (that
+function sets scores but never removes one whose input went blank), then logs the factor-pool line again with "— 자본이 0 밑인 회사의 ROE · PBR
+을 비운 뒤 다시 매김". Log line `· 미국 자기자본 마이너스 (최근 분기 qeq < 0 · 자본이 있는 회사 N곳 중 n곳 · PBR 이 0 보다 커서 뺀 회사 m (tickers)): ROE 비움 k
+(tickers) · PBR 비움 k (tickers)[ · PBR 0 표시 비움 k (tickers)][ · 차입금 비율 비움 k (tickers)] · 이미 비어 있던 ROE x · PBR y — 앱은 qeq 로 까닭 줄을
+보여요` (the bracketed parts only when non-zero); record data.json `usNegEq` = {"v": 1, "n": companies below 0, "roe": […], "pbr": […], "pbr0": […],
+"kept": […]} plus "debt": […] only when a debt ratio was blanked (tickers blanked this run; `kept`: below 0 by `qeq` but a PBR above 0). On
+the 12-22 data (simulated on the published file): 45 of 729 companies below 0, 1 kept out (HPQ), ROE blanked on the six, PBR on none, 39 ROE
+and 45 PBR already blank; 퀄리티 (`qz`) changed on 288 companies (the six lose theirs, 282 move by at most 1 point); 가치 · 규모 · 추세 ·
+저변동 did not move; the gate's factor re-rank found 0 differences. On the 12-30 data (simulated on the published file, US rows only): 46 of 729
+below 0, 1 kept out (HPQ), ROE blanked on 7 (COKE, DVA, FDXF, HALO, IT, LVS, TENB), PBR on none, 차입금 비율 on 1 (DVA); the gate's factor re-rank
+found 0 differences and the row passed. If the step itself stops (#289 review N1), it puts `roe`, `pbr`, `pbrZero`, `debt` and every factor score
+back to their first values on every US row, logs `!! 미국 자기자본 마이너스 단계가 멈춰서 (…) 미국 행 N개의 ROE · PBR · 차입금 비율 · 팩터 점수를 처음
+값으로 되돌렸어요`, and `main` logs `!! 미국 자기자본 마이너스 회사의 ROE · PBR · 차입금 비율을 비우다가 멈췄어요 (…) — 바꾼 칸을 되돌리고 그대로
+써요` and writes the file with those rows as they came from the US size step (no `usNegEq` record; the gate row warns).
+If `us_size_step` stopped, no row has `qeq`, so nothing is blanked (the `usSize` gate row already says so). **Gate row**
+`미국 자본이 0 밑인 회사에 ROE · PBR · 차입금 비율 없음 (data.json · 경고만)` (`check_us_neg_eq`, every mode): PASS `없음 (자본(qeq)이 있는 미국 회사
+N곳 중 0 밑 n곳 · 야후 PBR 이 0 보다 커서 뺀 곳 m (tickers) · 이번 실행: … [· 차입금 비율 비움 k (tickers)] …)`; WARN naming each cell left (`COKE.roe`,
+`DVA.debt`), a malformed `usNegEq` (a `debt` key, when there, must be a non-empty list of tickers), or a check that stopped. It never fails: Jack approved no stricter gate. Until the first publish after the merge, checks of the file already on the site
+warn (6 cells on 12-22; 8 on the 12-30 file: seven ROE and DVA's 차입금 비율, "기록 없음");
+that is expected. Rows without `qeq` cannot be checked. There is no US ROE or PBR coverage row, so no coverage row moves. **Apps (2.0):**
+where both are blank and `qeq` is below 0 (`src/v2/company.js` `usNegEqOf` "both": not where a PBR is in the data, as HPQ's; not for a PBR the
+page explains another way: statements
+not in dollars, rounding to 0.00, a foreign company's figures; not for a fund or a Korean company), the 12-16 line `co.tiles.roePbrNeg`
+「주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.」 once per place: 요약's 가치 tile (it also counts as explaining the 수익성 row of
+내 기준과 맞는 정도), the 가치 tab, the US 실적 tab in ROE's place, 가치 자세히's ratios card, 포트폴리오 만들기's 후보 receipt and 두 종목 비교's
+PBR cell; never together with `co.tiles.pbrNeg`, which stays where only the PBR is blank (a file published before this change). Line 10b of Jack's 12-30
+answers, `co.tiles.debtNeg` 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」, where a US company share's 차입금 비율 is blank and its
+equity is below zero by the daily run's rule (`company.js usDebtNegEqOf`: `qeq` below 0, no PBR above 0; never a financial company, whose 재무 안정 is
+해당 없음, never a figure that is there, never a Korean company or a fund), once per place: 포트폴리오 만들기's 후보 receipt in the 차입금 비율 row's place
+(`receipt-debt-us-negeq`, beside `receipt-negeq`: each says why for its own rows) and the 8-card sheet of 내 기준과 맞는 정도 under its rows when its
+재무 안정 row reads "–" (`co-fit-debt-negeq`, through `fixnote.jsx usDebtFitText`, so that row does not count for the sheet's general dash line). It is
+never with the question-4 line 「차입금 비율 자료를 받지 못해 비워 두었어요.」, which is never for equity below zero. On the 12-30 file: 44 companies
+(MSCI is a financial company; DVA still shows its figure); after the next publish, 45. A held US
+stock's ROE rule in 매일 점검 shows Jack's question-8 line `daily.negEqRoe` 「자기자본이 마이너스라 ROE를 계산하지 못했어요. 확인이 필요해요.」
+(`rules.js` evalRoe `negEq`) instead of 「ROE 자료를 받지 못해 확인이 필요해요」, which stays where the ROE did not arrive and `qeq` is not
+below 0, and where a PBR above 0 is in the data (HPQ). On the 12-22 file the 2.0 line shows on 39 pages at once (ROE and PBR already blank: AAL, ABBV, AZO …); after the first publish with
+the change, on 45. 종목 순위 has no place for a line: no company leaves 가치 on 12-22, and every company below 0 was already out of 수익성 (the
+US minimum size, `qeq` × rate ≥ 100억, keeps them out). **Old app** (Jack, 12-30 answer 1: "the old app's 45 pages"): 종목 고르기's opened
+US company shows the 12-16 line (`src/fixnote.jsx FIX_NEG_EQ`, `NegEqLine`, `data-fix="neg-eq"`) once under its tiles when `data.js mergeStocks` marked it
+`negEq` (the same rule from `qeq` and `pbr`; only the mark is carried) and its ROE and PBR are both blank: Korean screen only, not in 간단 mode, not
+beside a PBR the user typed. 39 companies on the 12-30 file, 46 after the next publish (TENB joined after Jack's 12-22 count of 45). **Known limits:**
+the old app's 부채비율 tile (the same Yahoo figure, labelled 부채비율 there) reads "–" with no line on those companies (line 10b names 차입금 비율,
+so it would not match the label; a fact for Jack), and so do its 간단 점검 rows, its 같은 섹터 비교 ROE column and its English screen; 2.0's 요약 card of
+내 기준과 맞는 정도 keeps the general dash line for a 재무 안정 "–" (as for the question-4 companies); HPQ's 차입금 비율 (1975.9) stays, with its PBR;
+the Korean case of Jack's rule (Q14) is still open: Korean ROE and PBR are not touched here. Rolling back: a plain
+revert PR; the next publish then carries the ROE, PBR and 차입금 비율 again.
 
 ## DART: asking again after a filing deadline (마감 뒤 매일 다시 묻기, since #180)
 

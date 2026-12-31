@@ -3666,6 +3666,115 @@ def check_fund_book(rep, data, corp):
             + (f" 외 {len(left) - US_OWN_SHOW}칸" if len(left) > US_OWN_SHOW else ""), rule, warn=True)
 
 
+# 2026-12-23 (Jack, 12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8."):
+# 미국 회사의 최근 분기 보통주 자본 (data.json qeq · 야후 CommonStockEquity · fetch_data.us_size_step 이 붙여요) 이 0 밑이면 ROE (순이익 ÷ 자본)
+# 와 PBR (주가 ÷ 주당 자본) 은 뜻이 없어요 (12-22 발행본: COKE 90.0 · DVA 96.8 · FDXF 69.1 · HALO 216.4 · IT 365.8 · LVS 207.1 의 ROE 가
+# 화면에 있었어요). 파이프라인이 그 행의 roe · pbr (· pbrZero 표시) 를 비우고 순위를 다시 매겨요 (fetch_data.us_neg_eq_blank · data.json
+# usNegEq = {"v": 1, "n": 자본이 0 밑인 회사 수, "roe": [비운 티커], "pbr": [...], "pbr0": [...], "kept": [PBR 이 0 보다 커서 뺀 티커]}
+# · 2026-12-30 부터 차입금 비율을 비운 회사가 있으면 "debt": [...] 도).
+# 앱은 qeq 로 그 까닭 줄을 보여요. 관문 줄은 발행 파일에 남은 칸을 봐요 — **경고만** (발행을 멈추는 줄은 Jack 의 답이 있어야 해요).
+# #289 리뷰 B1: 야후의 분기 자본(qeq)은 한 분기 늦을 수 있어요. HPQ 는 qeq −0.92억 달러 (2026-07-31) 인데 2026-10-31 사업보고서(10-K)는 +5.27억
+# 달러이고, 야후의 PBR 53.59 가 그 새 자본과 맞아요. 그래서 PBR 이 0 보다 큰 행은 '자본이 0 밑' 으로 보지 않아요 (야후의 더 새 자본이 0 위라는
+# 뜻이에요) — 그 행은 건드리지 않고 이름을 남겨요 (us_neg_eq_pbr_kept · 기록 kept · 로그 · 이 줄의 값 칸). DELL · LOW 처럼 qeq 가 같은 분기여도
+# 야후가 PBR 을 보내지 않는 회사는 (그 뒤 분기에도 자본이 0 밑이에요) 그대로 '자본이 0 밑' 이에요.
+# 2026-12-30 (Jack, 12-30 answer 1: "Yes to all of it, including DVA's debt ratio"): 차입금 비율 (data.json debt · 야후 debtToEquity · 차입금 ÷
+# 자기자본) 도 자본이 0 밑이면 뜻이 없어요 (12-30 발행본: DVA 1189.6). 같은 규칙 (us_neg_eq_of) 으로 비워요 (US_NEG_EQ_ALSO · 기록의 "debt" 는
+# 비운 회사가 있을 때만 · 앱은 Jack 의 줄 10b 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」). 차입금 비율은 팩터 점수
+# (FACTOR_KEYS) 의 입력이 아니에요 (fetch_data.add_percentiles: cap · pbr · mom · roe · vol · dyt) — 그것만으로는 다시 매길 것이 없어요. 관문 줄은
+# 그대로 경고만이에요.
+US_NEG_EQ_KEYS = ("roe", "pbr")
+US_NEG_EQ_ALSO = ("debt",)
+US_NEG_EQ_REC = "usNegEq"
+US_NEG_EQ_ROW = "미국 자본이 0 밑인 회사에 ROE · PBR · 차입금 비율 없음 (data.json · 경고만)"
+
+
+def us_neg_eq_qeq(s):
+    """미국 회사 행 (cls us · 펀드 아님) 이고 qeq 가 0 밑의 유한한 숫자인지 (PBR 은 보지 않아요). (순수 함수)"""
+    if not isinstance(s, dict) or s.get("cls") != "us" or factor_fund(s):
+        return False
+    q = s.get("qeq")
+    return isinstance(q, (int, float)) and not isinstance(q, bool) and math.isfinite(q) and q < 0
+
+
+def us_neg_eq_pbr_kept(s):
+    """qeq 는 0 밑인데 야후의 PBR 이 0 보다 큰 미국 회사 행 (#289 리뷰 B1: qeq 가 낡았을 수 있어요 · 건드리지 않고 이름을 남겨요). (순수 함수)"""
+    if not us_neg_eq_qeq(s):
+        return False
+    p = num(s.get("pbr"))
+    return p is not None and p > 0
+
+
+def us_neg_eq_of(s):
+    """ROE · PBR 을 비울 '자본이 0 밑인' 미국 회사 행인지: qeq 가 0 밑의 유한한 숫자이고 PBR 이 0 보다 크지 않음 (파이프라인 · 관문 · 같은 정의).
+    (순수 함수)"""
+    return us_neg_eq_qeq(s) and not us_neg_eq_pbr_kept(s)
+
+
+def us_neg_eq_kept(data):
+    """us_neg_eq_pbr_kept 행의 티커 (정렬). (순수 함수)"""
+    rows = (data or {}).get("stocks") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("stocks 가 목록이 아님")
+    return sorted(str(s.get("t")) for s in rows if us_neg_eq_pbr_kept(s))
+
+
+def us_neg_eq_left(data):
+    """자본이 0 밑인 미국 회사 행에 남은 ROE · PBR · 차입금 비율 칸 → ["티커.칸", …] (순수 함수). 빈 값 (None) 만 '없음'."""
+    rows = (data or {}).get("stocks") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("stocks 가 목록이 아님")
+    return [f"{s.get('t')}.{k}" for s in rows if us_neg_eq_of(s) for k in (*US_NEG_EQ_KEYS, *US_NEG_EQ_ALSO) if s.get(k) is not None]
+
+
+def us_neg_eq_rec_text(data):
+    """data.json usNegEq (이번 실행이 비운 칸) 을 값 칸에 적을 글 (순수 함수) → (글, 모양이 맞는지). 없으면 '기록 없음'."""
+    rec = (data or {}).get(US_NEG_EQ_REC) if isinstance(data, dict) else None
+    if rec is None:
+        return "기록 없음 (usNegEq 전에 발행된 파일이거나 미국 회사 크기 단계가 끝나지 않음)", True
+    lists = ("roe", "pbr", "pbr0", "kept")
+
+    def tickers(v):
+        return isinstance(v, list) and all(isinstance(t, str) and t for t in v)
+    # 2026-12-30: "debt" (비운 차입금 비율) 는 비운 회사가 있을 때만 있어요 — 없으면 0곳, 있으면 빈 목록이 아닌 티커 목록
+    ok = (isinstance(rec, dict) and rec.get("v") == 1 and isinstance(rec.get("n"), int) and not isinstance(rec.get("n"), bool)
+          and rec["n"] >= 0 and all(tickers(rec.get(k)) for k in lists)
+          and ("debt" not in rec or (tickers(rec["debt"]) and len(rec["debt"]) > 0)))
+    if not ok:
+        return "기록 모양이 잘못됨 (usNegEq)", False
+
+    def names(ts):
+        return f" ({', '.join(ts[:US_OWN_SHOW])}{' 외 ' + str(len(ts) - US_OWN_SHOW) if len(ts) > US_OWN_SHOW else ''})" if ts else ""
+    debt = rec.get("debt") or []
+    return (f"이번 실행: 자본이 0 밑인 회사 {rec['n']}곳 · ROE 비움 {len(rec['roe'])}{names(rec['roe'])} · PBR 비움 {len(rec['pbr'])}{names(rec['pbr'])}"
+            + (f" · PBR 0 표시 지움 {len(rec['pbr0'])}{names(rec['pbr0'])}" if rec["pbr0"] else "")
+            + (f" · 차입금 비율 비움 {len(debt)}{names(debt)}" if debt else "")
+            + f" · PBR 이 0 보다 커서 뺀 회사 {len(rec['kept'])}{names(rec['kept'])}"), True
+
+
+def check_us_neg_eq(rep, data):
+    """2026-12-23 (Jack, 12-23): 자본(qeq)이 0 밑인 미국 회사 행에 ROE · PBR (2026-12-30 부터 차입금 비율도) 이 남지 않았는지. **경고만** — 어떤 모드에서도 실패하지 않아요 ·
+    검사가 멈춰도 경고. 남았으면 그 칸 수와 처음 몇 칸 · 기록 usNegEq 의 모양이 틀려도 경고. 값 칸에 이번 실행이 비운 회사의 이름을 적어요."""
+    rule = ("미국 회사 (cls us · 펀드 아님) 의 qeq 가 0 밑이면 roe · pbr · debt 가 없음 (남으면 경고 · 실패 없음 · 앱은 qeq 로 까닭 줄을 보여요) · "
+            "야후 PBR 이 0 보다 큰 행은 빼요 (qeq 가 낡았을 수 있어요 · 이름을 적어요) · qeq 가 없는 행은 보지 못해요 (미국 회사 크기 줄)")
+    try:
+        left = us_neg_eq_left(data)
+        rec, rec_ok = us_neg_eq_rec_text(data)
+        neg = sum(1 for s in data["stocks"] if us_neg_eq_of(s))
+        kept = us_neg_eq_kept(data)
+        has_q = sum(1 for s in data["stocks"] if isinstance(s, dict) and s.get("cls") == "us" and not factor_fund(s) and num(s.get("qeq")) is not None)
+    except Exception as e:
+        rep.add(US_NEG_EQ_ROW, True, f"검사가 멈췄어요: {type(e).__name__}: {str(e)[:120]}", rule + " (멈춰도 경고만)", warn=True)
+        return
+    kt = f" ({', '.join(kept[:US_OWN_SHOW])}{' 외 ' + str(len(kept) - US_OWN_SHOW) if len(kept) > US_OWN_SHOW else ''})" if kept else ""
+    seen = f"자본(qeq)이 있는 미국 회사 {has_q:,}곳 중 0 밑 {neg}곳 · 야후 PBR 이 0 보다 커서 뺀 곳 {len(kept)}{kt} · {rec}"
+    if not left:
+        rep.add(US_NEG_EQ_ROW, True, f"없음 ({seen})", rule, warn=not rec_ok)
+        return
+    nt = len({x.rsplit(".", 1)[0] for x in left})
+    rep.add(US_NEG_EQ_ROW, True, f"남은 칸 {len(left)} ({nt}곳 · {seen}): " + ", ".join(left[:US_OWN_SHOW])
+            + (f" 외 {len(left) - US_OWN_SHOW}칸" if len(left) > US_OWN_SHOW else ""), rule, warn=True)
+
+
 def coverage(arr, key):
     if not arr:
         return 0.0
@@ -3985,6 +4094,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_v191h(rep, data, kr, by, comps, pdata, today)
     check_v191i(rep, data, kr, by, comps, pdata, today, mode)   # Jack 2026-11-14 (item 5): 되살린 배당수익률 = 배당 총액 ÷ 시가총액
     check_div_per(rep, data, kr)          # 2026-12-23 (Jack A2 · A6): 짧은 회계기간 배당수익률 숨김 (divCheck.per · 경고만 · 실패 없음)
+    check_per_short(rep, data, kr, comps)  # 2026-12-30 (Jack 답 4): 짧은 회계기간 실적 숨김 (perHide · perShort · 경고만 · 실패 없음 · 멈춰도 경고)
     check_div_raw(rep, data, kr, comps)   # 2026-11-23: DART 배당 표 0원인데 총액이 있는 해 · 그럴듯하지 않은 주당 배당 · 배당수익률 (경고만 · 실패 없음)
     check_div_unknown_new(rep, data, pdata, ((prev or {}).get("corp") or {}).get("companies") if rel else None)   # Jack 2026-11-27 (#179): 한 실행에 새로
     #                                     모름이 된 배당이 DIV_UNKNOWN_NEW_FAIL 이상이면 실패 (그 아래는 경고 · 직전 발행본에 기록이 없으면 그 행으로 셈)
@@ -4004,6 +4114,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_us_split_pbr(rep, data)         # 2026-11-23 (감사 · #176): 최근 분할한 미국 회사의 PBR ↔ PER × ROE · usSrc.split (경고만 · 실패 없음 · 멈춰도 경고)
     check_factor_pool(rep, data)          # 2026-11-24 (#189): 팩터 점수를 다시 매겨 맞춰 봐요 — 회사끼리 순위 · 펀드는 회사 분포에 견줌 (경고만 · 실패 없음 · 멈춰도 경고)
     check_fund_book(rep, data, corp)      # 2026-11-27 (Jack, answer 12): 펀드 행에 PBR · 가치 점수가 없는지 (경고만 · 실패 없음 · 멈춰도 경고)
+    check_us_neg_eq(rep, data)            # 2026-12-23 (Jack): 자본이 0 밑인 미국 회사에 ROE · PBR 이 없는지 (경고만 · 실패 없음 · 멈춰도 경고)
     check_v191f(rep, data, corp, kr, by, comps, pdata)
     check_nio_guard(rep, data, comps, pdata)   # 2026-12-15: 지배주주 순이익 검사 (nioChk · 경고만 · 실패 없음 · 멈춰도 경고)
     check_eps_line_left(rep, corp, comps)   # 2026-11-14 (Jack Q3 · 리뷰 S4): 다시 읽은 뒤에도 날짜가 지난 '고치는 중' 줄이 남을 회사 (경고)
@@ -10070,6 +10181,112 @@ def _check_div_per(rep, data, kr):
             f"걸린 {len(T):,} (배당 {len(pay):,}) · 숨김 dvLine 5 {len(hid):,} · 다른 줄 그대로 {len(kept):,} · dy 비움 {len(dyb):,} · 읽은 끝 "
             f"{r.get('to') or '없음'} · {r['src']}" + (f" · 걸린 종목: {nm(T)}" if T else "") + (" · " + " · ".join(notes) if notes else ""),
             want, warn=bool(notes))
+
+
+# 2026-12-30 (Jack 답 4 · 줄 4a · 새 줄 · 경고만: "If you add a check for this to the publish check, make it a warning first"): 파이프라인
+# (fetch_data.kr_short_hide) 이 걸린 종목 (divCheck.per.T · 같은 스위치 KR_PER_ON) 의 PER · EPS · ROE · 매출 증가율 · 수익성 점수와 corp.json 매출 (rev)
+# 을 비우고 perShort 1 을 달아요 (기록 data.json perHide {v · src · hid 표시한 종목 · nil 걸렸지만 비울 숫자가 없던 종목}). EPS 영수증 epsIn 은 corp.json
+# epsInHeld 로 옮기고 roeIn 은 빼요. 어긋나면 이 줄 하나가 경고해요 (발행을 막는 줄은 Jack 이 정해요). SHORT_DATA 는 fetch_data.KR_SHORT_DATA 와
+# 같아요 (테스트).
+SHORT_ROW = "짧은 회계기간 실적 숨김 (perHide · perShort · 줄 4a · 경고만)"
+SHORT_DATA = ("per", "eps", "roe", "g3", "qz")
+
+
+def check_per_short(rep, data, kr, comps):
+    """2026-12-30 (새 줄 · 경고만 · Jack 답 4): 짧은 회계기간 실적 숨김 (perHide · perShort). 검사 코드가 멈춰도 경고예요."""
+    try:
+        _check_per_short(rep, data if isinstance(data, dict) else {}, kr or [], comps or [])
+    except Exception as e:
+        if not any(r[0] == SHORT_ROW for r in rep.rows):
+            rep.add(SHORT_ROW, True, f"검사가 오류로 멈췄어요: {type(e).__name__}: {str(e)[:120]}", "오류 없이 끝나야 함 (경고만 · 발행을 막지 않아요)",
+                    warn=True)
+
+
+def _check_per_short(rep, data, kr, comps):
+    want = ("기록 (perHide) 의 hid = perShort 1 인 국내 종목 · hid · nil ⊆ 걸린 종목 (divCheck.per.T) · 걸린 국내 종목 = hid + nil · hid 의 PER · EPS · ROE · "
+            "매출 증가율 · 수익성 점수 (data.json · corp.json) 와 corp.json 매출 (rev) 이 비었고 epsIn · roeIn 이 없음 · nil 에는 비울 숫자가 없음 · "
+            "epsInHeld 는 perShort 회사에만 — 어긋나면 경고 (발행을 막지 않아요)")
+    by = {s.get("t"): s for s in kr if isinstance(s, dict)}
+    cby = {c.get("t"): c for c in comps if isinstance(c, dict)}
+    marked = {t for t, s in by.items() if s.get("perShort") is not None}
+    nm = lambda ts: ", ".join(f"{t} {(by.get(t) or {}).get('nk') or ''}".strip() for t in sorted(ts)[:PER_SHOW]) \
+        + (f" 외 {len(ts) - PER_SHOW}" if len(ts) > PER_SHOW else "")      # noqa: E731
+    rec = data.get("perHide")
+    if rec is None:
+        rep.add(SHORT_ROW, True, "기록 없음 — 짧은 회계기간 종목의 PER · EPS · ROE · 매출을 비우지 못했을 수 있어요"
+                + (f" · 그런데 perShort 표시 {len(marked):,}: {nm(marked)}" if marked else ""), want, warn=True)
+        return
+    probs = []
+    if not isinstance(rec, dict):
+        probs.append("기록 모양")
+    else:
+        if rec.get("v") != 1 or isinstance(rec.get("v"), bool):
+            probs.append(f"v{rec.get('v')}")
+        if rec.get("src") is not None and rec.get("src") not in PER_SRC:
+            probs.append(f"src {rec.get('src')!r}")
+        for k in ("hid", "nil"):
+            v = rec.get(k)
+            if not isinstance(v, list) or not all(isinstance(t, str) for t in v) or len(set(v)) != len(v):
+                probs.append(f"{k} 모양")
+        if not probs and set(rec["hid"]) & set(rec["nil"]):
+            probs.append("hid 와 nil 이 겹쳐요")
+    if probs:
+        rep.add(SHORT_ROW, True, "기록 모양이 틀려요: " + " · ".join(probs[:4]), want, warn=True)
+        return
+    hid, nil = set(rec["hid"]), set(rec["nil"])
+    notes = []
+    if rec.get("err"):
+        notes.append(f"파이프라인이 오류로 멈춰 비우지 못했어요: {str(rec['err'])[:100]}")
+    per, pprobs = per_rec(data.get("divCheck"))
+    on = isinstance(per, dict) and not pprobs and per.get("on") is True
+    T = set(per["T"]) if on else set()
+    if per is not None and pprobs:
+        notes.append("걸린 종목 기록 (divCheck.per) 모양이 틀려 맞춰 보지 못했어요")
+    if not (hid | nil) <= T:
+        notes.append(f"걸린 종목 (T) 밖의 종목: {nm((hid | nil) - T)}")
+    if on and not rec.get("err"):
+        miss = {t for t in T if t in by} - hid - nil
+        if miss:
+            notes.append(f"걸린 국내 종목인데 기록에 없어요: {nm(miss)}")
+    if marked != hid or any(by[t].get("perShort") != 1 or isinstance(by[t].get("perShort"), bool) for t in marked):
+        notes.append(f"perShort 표시와 기록 (hid) 이 달라요: {nm(marked ^ hid) or '값'}")
+    cmarked = {t for t, c in cby.items() if c.get("perShort") is not None}
+    if cmarked != (hid & set(cby)):
+        notes.append(f"corp.json perShort 표시와 기록이 달라요: {nm(cmarked ^ (hid & set(cby)))}")
+    rev_of = lambda t: (cby.get(t) or {}).get("rev") if isinstance((cby.get(t) or {}).get("rev"), list) else []      # noqa: E731
+    shown, shown_c, rev_c, rec_c = set(), set(), set(), set()
+    for t in hid:
+        s, c = by.get(t) or {}, cby.get(t)
+        if any(num(s.get(k)) is not None for k in SHORT_DATA):
+            shown.add(t)
+        if c is not None:
+            if any(num(c.get(k)) is not None for k in SHORT_DATA):
+                shown_c.add(t)
+            if any(num(x) is not None for x in rev_of(t)):
+                rev_c.add(t)
+            if c.get("epsIn") is not None or c.get("roeIn") is not None:
+                rec_c.add(t)
+    if shown:
+        notes.append(f"표시한 종목인데 PER · EPS · ROE · 매출 증가율 · 수익성 점수가 보여요 (data.json): {nm(shown)}")
+    if shown_c:
+        notes.append(f"표시한 종목인데 그 숫자가 남았어요 (corp.json): {nm(shown_c)}")
+    if rev_c:
+        notes.append(f"표시한 종목인데 매출 (corp.json rev) 이 남았어요: {nm(rev_c)}")
+    if rec_c:
+        notes.append(f"표시한 종목인데 EPS · ROE 영수증 (epsIn · roeIn) 이 남았어요: {nm(rec_c)}")
+    left = {t for t in nil if any(num((by.get(t) or {}).get(k)) is not None for k in SHORT_DATA) or any(num(x) is not None for x in rev_of(t))}
+    if left:
+        notes.append(f"비울 숫자가 없다던 종목 (nil) 에 숫자가 있어요: {nm(left)}")
+    held = {t for t, c in cby.items() if c.get("epsInHeld") is not None and c.get("perShort") != 1}
+    if held:
+        notes.append(f"perShort 가 없는 회사에 epsInHeld 가 있어요: {nm(held)}")
+    src = rec.get("src")
+    if on and src != "dart":
+        notes.append({"prev": "걸린 종목이 지난 발행본의 상태 그대로예요", "prevT": "걸린 종목이 지난 발행본의 결과 그대로예요",
+                      "none": "쓸 상태가 없어 아무 종목도 비우지 않았어요", "off": "스위치가 꺼져 있어요"}.get(src, f"출처 {src!r}"))
+    rep.add(SHORT_ROW, True,
+            f"표시 {len(hid):,} · 걸렸지만 비울 숫자 없음 {len(nil):,} · {src or '출처 없음'}" + (f" · 표시한 종목: {nm(hid)}" if hid else "")
+            + (" · " + " · ".join(notes) if notes else ""), want, warn=bool(notes))
 
 
 def check_v191i(rep, data, kr, by, comps, pdata, today=None, mode="publish"):

@@ -20,7 +20,9 @@ import { Note, tx, tap, useNav } from "./ui.jsx";
 import { EPS_FIX_DATE, fixNotesHidden, epsNoticeShown, stmtCurFor, epsLineKind, unitHeldFor, noStmtFor, pxBadFullFor, pxBadPartFor, pxBadHidesFor, spNoFullFor, spNoHidesFor, pxAdjLinesFor } from "./fix.js";
 import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf, FGN_LINE_KEYS, fundPbrOf } from "./fcur.js";
 import { isPreferred, prefCommonOf, noTradeOf, d1MissingOf } from "./engine.js";
-import { smallRowsBlank, usDebtNoOf, usDebtRowsBlank, valueFewWhyOf } from "./company.js";
+import { smallRowsBlank, usDebtNoOf, usDebtRowsBlank, usDebtNegEqOf, usDebtNegEqRowsBlank, valueFewWhyOf } from "./company.js";
+import { sdivWaitFor } from "./sdivwait.js";
+import { sdivWaitLine, bonusWaitLine } from "./splitline.js";
 
 // The line with its date ("11월 10일"), or null when a word or the date is missing (never a line with an empty slot).
 export function epsFixText() {
@@ -32,12 +34,14 @@ export function epsFixText() {
 // s: the stock of this section (one company). After the marker, a company on total profit with minority shareholders gets
 // C.fix.total in the same place (fix.js epsLineKind, Jack 2026-11-08); one whose this-year owners' profit the pipeline's check
 // blanked gets C.fix.nioChk there (Jack, 2026-12-16 E1), or C.fix.nioNa when that check blanked PER · EPS · ROE instead; without s
-// the being-fixed line.
+// the being-fixed line. A perShort company (Jack, 2026-12-30, answer 4: one 사업보고서 covers under 12 months) gets line 4a,
+// C.fix.perShort (data-ui-v2 per-short), where its blanked PER · EPS · ROE · 매출 · 매출 growth would show (fix.js perShortFor).
 export function EpsFixNote({ show, s, style }) {
   const kind = show && !fixNotesHidden() ? epsLineKind(s) : null;
   const text = kind === "eps" ? epsFixText() : kind === "total" ? C.fix.total || null : kind === "chk" ? C.fix.nioChk || null
-    : kind === "na" ? C.fix.nioNa || null : null;
-  return text ? <Note data-ui-v2={kind === "total" ? "eps-total" : kind === "chk" ? "eps-chk" : kind === "na" ? "eps-na" : "eps-fix"} style={style}>{text}</Note> : null;
+    : kind === "na" ? C.fix.nioNa || null : kind === "short" ? C.fix.perShort || null : null;
+  return text ? <Note data-ui-v2={kind === "total" ? "eps-total" : kind === "chk" ? "eps-chk" : kind === "na" ? "eps-na" : kind === "short" ? "per-short" : "eps-fix"}
+    style={style}>{text}</Note> : null;
 }
 
 export function IcrOffNote({ show, style }) {
@@ -126,6 +130,24 @@ export function SpHeldNote({ show = true, t = null, block = true, style }) {
   if (!text) return null;
   if (block) return <Note data-ui-v2="sp-no-held" data-t={t || undefined} style={style}>{text}</Note>;
   return <span data-ui-v2="sp-no-held" data-t={t || undefined} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>;
+}
+
+// Jack, 2026-12-30 (answer 18): a holding bought before a 주식배당's 배당락 whose new shares are not listed yet (sdivwait.js sdivWaitFor: its
+// records still count the old shares at the price that already shows the 주식배당) gets C.rec.sdivWait, one line per such event, oldest first,
+// under its numbers (data-ui-v2 sdiv-wait). recs: the portfolio as the screens read it · t: the code · s: today's data.json row · co: its
+// corp.json row (or null) · block: false inside phrasing content (a span), as SpHeldNote. The same quiet 13 px line. Never with SpHeldNote:
+// sdivWaitFor says nothing for a holding spheld.js leaves out, and every place also skips the rows it already leaves out.
+// A small 무상증자 waiting the same way (wrong number 11: sdivWaitFor's kind "bonus") gets C.rec.bonusWait in the same places, the same
+// quiet line (data-ui-v2 sdiv-wait, data-kind bonus; data-kind sdiv for a 주식배당).
+export function SdivWaitNote({ recs, t, s, co = null, block = true, style }) {
+  const today = todayKst();
+  const rows = sdivWaitFor(recs, t, s, co).map((e) => ({ e, text: e.kind === "bonus" ? bonusWaitLine(e, today) : sdivWaitLine(e, today) }))
+    .filter((r) => r.text);
+  if (!rows.length) return null;
+  return <>{rows.map(({ e, text }) => (block
+    ? <Note key={`${e.kind}-${e.date}`} data-ui-v2="sdiv-wait" data-kind={e.kind} data-t={t} data-date={e.date} data-n={e.n} style={style}>{text}</Note>
+    : <span key={`${e.kind}-${e.date}`} data-ui-v2="sdiv-wait" data-kind={e.kind} data-t={t} data-date={e.date} data-n={e.n}
+      style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>))}</>;
 }
 
 // The unit-check line inside a rule tile (phrasing content): the reason 재무 경고 0개 could not be checked for a holding the
@@ -353,11 +375,21 @@ const debtUsName = () => {
   return i > 0 ? l.slice(0, i) : null;
 };
 export const usDebtNoText = (s) => (usDebtNoOf(s) && C.co.earn && C.co.earn.usNo && debtUsName() ? fill(C.co.earn.usNo, { names: debtUsName() }) : null);
-// The 8-card sheet: once under its rows when its 재무 안정 row reads "–" for this reason (company.js usDebtRowsBlank).
-export const usDebtFitText = (s, rows, stocks) => (usDebtRowsBlank(s, rows, stocks) ? usDebtNoText(s) : null);
+// Jack, 2026-12-30 (his answer 1, line 10b): 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」 (co.tiles.debtNeg) where the US
+// debt figure is blank because the company's equity is below zero (company.js usDebtNegEqOf: the daily run's rule; never a financial
+// company, never a figure that is there). The question-4 line above is never for equity below zero, so the two never meet. -> the words, or null.
+export const usDebtNegEqText = (s) => (usDebtNegEqOf(s) && C.co.tiles && C.co.tiles.debtNeg ? C.co.tiles.debtNeg : null);
+// The 8-card sheet: once under its rows when its 재무 안정 row reads "–" for one of these two reasons (company.js usDebtRowsBlank ·
+// usDebtNegEqRowsBlank); the sheet's dash line then does not count that row (company.jsx Fit). "yno": Yahoo sent no value (question 4),
+// "negeq": equity below zero (10b), null: neither.
+const usDebtFitKind = (s, rows, stocks) => (usDebtRowsBlank(s, rows, stocks) ? "yno" : usDebtNegEqRowsBlank(s, rows, stocks) ? "negeq" : null);
+export const usDebtFitText = (s, rows, stocks) => {
+  const k = usDebtFitKind(s, rows, stocks);
+  return k === "yno" ? usDebtNoText(s) : k === "negeq" ? usDebtNegEqText(s) : null;
+};
 export function UsDebtFitNote({ s, rows, stocks, style }) {
-  const text = usDebtFitText(s, rows, stocks);
-  return text ? <Note data-ui-v2="co-fit-debt-yno" style={style}>{text}</Note> : null;
+  const k = usDebtFitKind(s, rows, stocks), text = usDebtFitText(s, rows, stocks);
+  return text ? <Note data-ui-v2={k === "negeq" ? "co-fit-debt-negeq" : "co-fit-debt-yno"} style={style}>{text}</Note> : null;
 }
 // Jack's 12-23 answers, question 5: the reason under 「업종 비교 자료가 부족해요」 (요약 가치 tile) and 「업종과 비교할 자료가 부족해요」
 // (가치 tab): co.value.fewCos with {n}, or co.value.fewData (company.js valueFewWhyOf). -> { why, text } or null.

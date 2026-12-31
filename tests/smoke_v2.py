@@ -640,6 +640,24 @@ def rank_expect(stocks, cls, chip, crit=None, coby=None):
     return out
 
 
+def rank_stable_out(stocks, cls):
+    """재무 안정 목록이 빼는 회사 수 (Jack, 2026-12-30, 줄 5-4): 목록의 바탕(rank_base) 중 금융회사이거나 부채 숫자가 없는 종목, 한 회사의
+    두 종류 주식은 하나로, 다른 종류 주식으로 순위에 든 회사는 세지 않아요 (Jack 12-30 답 12: "those companies are ranked")."""
+    base = rank_base(stocks, cls)
+    fin = lambda s: has_group(s) and s.get("ind") in FIN_INDS                 # noqa: E731  (rank_expect 와 같은 금융회사 규칙)
+    ranked = [s for s in base if isnum(s.get("debt")) and not fin(s)]
+    out, kept = [], []
+    for s in base:
+        if isnum(s.get("debt")) and not fin(s):
+            continue
+        if cls == "us" and any(_same_co(s, k) for k in ranked):
+            continue
+        if not any(_same_co(s, k) for k in kept):
+            out.append(s["t"])
+        kept.append(s)
+    return len(out)
+
+
 def ind_expect(stocks, cls):
     """업종별 등락: 그 시장의 회사 주식 중 오늘 변화가 있는 것을 업종마다 (5곳 이상), 평균은 단순 평균 (왜 움직였나와 같은 셈)."""
     groups = {}
@@ -4017,7 +4035,11 @@ def rank_check_list(page, stocks, coby, mk, chip, crit=None):
             else C["build"]["cards"][crit]["basis"]
         if mk == "kr" and crit in ("growth", "profit"):
             basis += " · " + C["rank"]["floor"][crit]
-        assert line == fillp(L["crit"], card=C["build"]["cards"][crit]["name"], basis=basis), line
+        want_line = fillp(L["crit"], card=C["build"]["cards"][crit]["name"], basis=basis)
+        n_out = rank_stable_out(stocks, mk) if crit == "stable" and rows else 0  # Jack 2026-12-30 (줄 5-4): 목록이 보일 때 뺀 회사 수 한 줄
+        if n_out:
+            want_line += "\n" + fillp(L["stableOutUs" if mk == "us" else "stableOut"], n=f"{n_out:,}")
+        assert line == want_line, line
     empty = page.locator('[data-ui-v2="rank-empty"]')
     if empty.count():                                                                  # 빈 목록: 이유 한 줄 (데이터 없음 · 들어갈 종목 없음), 칩은 그대로
         assert not rows and page.locator('[data-ui-v2="rank-window"], [data-ui-v2="rank-foot"]').count() == 0, rows
@@ -11777,6 +11799,327 @@ def scene_kr_sdiv_price(R, files, width=390):
     srv.shutdown()
 
 
+SW_D = "2026-10-28"        # 시험 데이터의 배당락 날 (지어낸 날짜 · 고정 값 · 시험 데이터의 pxDate 2026-10-30 전)
+
+
+def sdiv_wait_files(files, published=False):
+    """시험 데이터에 새 주식을 기다리는 주식배당 셋 (splitsKr.sdiv.dec · 스위치 둘 다 켬 · 지어낸 값): 삼성전자 · 현대차 · SK하이닉스, 모두 SW_D 에 1주당 0.05주.
+    삼성전자는 오늘 +6.2% (크게 움직인 종목: 홈에서 왜 움직였나로 가요 · 지어낸 값).
+    published: 삼성전자의 새 주식이 상장되어 그 줄이 실린 뒤 (splits [t, SW_D, 1.05] · sdiv 영수증 · dec 에서 빠짐)."""
+    data = clone(files)
+    d = data["data.json"]
+    for x in d["stocks"]:
+        if x["t"] == "005930":
+            x["d1"] = 6.2
+    dec = lambda t: [t, SW_D, "20261020000001", "2026-10-30", 0.05, 1000.0, 20000.0, 20000.0, 100.0, 95.0, None, None, None]  # noqa: E731
+    kr = {"nofile": [], "hold": [], "rows": [], "sdiv": {"v": 1, "on": True, "exact": True, "src": "dart", "dec": [dec(t) for t in ("005930", "005380", "000660")]}}
+    if published:
+        d["splits"] = [["005930", SW_D, 1.05]]
+        kr["rows"] = [["005930", SW_D, 1.05, "sdiv", "20261020000001", "doc", {"rule": "sdiv", "dx": SW_D, "x": 0.05}]]
+        kr["sdiv"]["dec"] = [x for x in kr["sdiv"]["dec"] if x[0] != "005930"]
+    d["splitsKr"] = kr
+    return data
+
+
+def sdiv_wait_store(pxd):
+    """만든 포트폴리오: 배당락 전에 산 삼성전자 20주 (새 주식 1주 → 줄) · 현대차 5주 (0.25주: 온주가 없어 줄 없음) · 배당락 날 산 SK하이닉스 10주 (줄 없음).
+    가진 종목 넣기 (배당락 전에 만듦): 삼성전자 40주 (2주 → 줄) · SK하이닉스 3주 (0.15주 → 줄 없음).
+    다른 만든 포트폴리오: NAVER 10주 · 배당락 전에 산 SK하이닉스 20주를 배당락 다음 날 다 팔았어요 (다 판 줄: 새 주식 1주가 들어올 거라 줄)."""
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    krw = lambda i, t, q, px, day="2026-10-01": {"id": i, "t": t, "qty": q, "price": px, "date": day, "ccy": "KRW"}  # noqa: E731
+    built = {"id": "dsw", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+             "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 1 / 3, "rules": band(1 / 3)} for t, nk in (("005930", "삼성전자"), ("005380", "현대차"), ("000660", "SK하이닉스"))],
+             "purchases": [krw("p1swaitx", "005930", 20, 200000), krw("p2swaitx", "005380", 5, 250000), krw("p3swaitx", "000660", 10, 1300000, SW_D)]}
+    imp = {"id": "dswi", "name": "가진 종목 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 3}, "strict": "normal"},
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": "000660", "nk": "SK하이닉스", "cls": "kr"}], "purchases": [],
+           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 40}, {"t": "000660", "nk": "SK하이닉스", "ccy": "KRW", "qty": 3}]}
+    sold = {"id": "dsws", "name": "다 판 종목 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 0.5, "rules": band(0.5)} for t, nk in (("035420", "NAVER"), ("000660", "SK하이닉스"))],
+            "purchases": [krw("p4swaitx", "035420", 10, 170000), krw("p5swaitx", "000660", 20, 1300000)],
+            "sales": [{"id": "s1swaitx", "t": "000660", "qty": 20, "price": 1400000, "date": "2026-10-29", "ccy": "KRW"}]}
+    return {"v": 2, "decks": [built, imp, sold], "guideSeen": pxd}
+
+
+def scene_sdiv_wait(R, files, width=390):
+    """Jack, 2026-12-30 (answer 18): a holding bought before a 주식배당's 배당락 whose new shares are not listed yet (splitsKr.sdiv.dec; test values)
+    shows rec.sdivWait word for word under its numbers on 포트폴리오 (both kinds), 홈's 가진 종목 card, the company page's 내 포트폴리오 rows and in
+    the 기록 sheet, with {date} as rec.sdiv writes it and {x} the filing's 0.05; the share count stays the old one (20주). None for a holding whose
+    part is under one share (현대차 5주, SK하이닉스 3주) or one bought on the 배당락 day (SK하이닉스 10주). Review of #314: the Why page shows it
+    once, beside the weight (S1), and so does a row sold out after the 배당락 (N4: its new share still comes). Once the row is published (the new
+    shares listed), no waiting line for 삼성전자: 21주 and rec.sdiv. No page errors, no sideways scroll, no 12px text."""
+    S = f"sdiv wait {width}"
+    data = sdiv_wait_files(files)
+    pxd = data["data.json"]["pxDate"]
+    line = fillp(C["rec"]["sdivWait"], date=mdtext(SW_D), x="0.05")
+    assert C["rec"]["sdivWait"] == "{date}부터 주가에는 주식배당(1주당 {x}주)이 미리 반영됐어요. 새 주식은 주주총회를 거쳐 상장되면 주식 수에 넣을게요."
+    seed = lambda store: ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"  # noqa: E731
+                          f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(store, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed(sdiv_wait_store(pxd)), path="/app.html?dev=1#portfolio")
+    deck = lambda i: page.locator(f'[data-deck-id="{i}"]')  # noqa: E731
+    waits = lambda loc: [loc.locator('[data-ui-v2="sdiv-wait"]').nth(i).inner_text() for i in range(loc.locator('[data-ui-v2="sdiv-wait"]').count())]  # noqa: E731
+
+    def portfolio():
+        at(page, "portfolio")
+        d = deck("dsw")
+        d.locator('[data-holding="005930"]').wait_for(state="visible")
+        assert waits(d.locator('[data-holding="005930"]')) == [line]
+        assert "20주" in d.locator('[data-holding="005930"]').inner_text()               # 기다리는 동안은 옛 주식 수
+        assert waits(d.locator('[data-holding="005380"]')) == [] and waits(d.locator('[data-holding="000660"]')) == []
+        i = deck("dswi")
+        assert waits(i.locator('[data-pf-holding="005930"]')) == [line] and waits(i.locator('[data-pf-holding="000660"]')) == []
+        assert waits(deck("dsws").locator('[data-sold-out="000660"]')) == [line]          # 배당락 다음 날 다 판 줄: 새 주식 1주가 들어와요
+        assert waits(deck("dsws").locator('[data-holding="035420"]')) == []
+        assert page.locator('[data-ui-v2="sdiv-wait"]').count() == 3
+        assert page.locator('[data-ui-v2="sp-no-held"], [data-ui-v2="rec-sdiv"]').count() == 0
+        floor_ok(page, "포트폴리오 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            d.locator('[data-holding="005930"]').screenshot(path=os.path.join(R.shots, f"sdiv-wait-row-{width}.png"))
+    R.check(page, S, "포트폴리오: 배당락 전에 산 삼성전자 줄 밑에 Jack 의 줄 (두 종류) · 옛 주식 수 · 온주가 없는 현대차 · 배당락 날 산 SK하이닉스는 줄 없음", portfolio)
+
+    def sheet():
+        d = deck("dsw")
+        d.locator('[data-holding="005930"] [data-ui-v2="row-actions"] button').first.click()
+        sh = page.locator('[data-ui-v2="rec-sheet"]')
+        sh.wait_for(state="visible")
+        assert waits(sh) == [line] and sh.locator('[data-ui-v2="rec-sdiv"]').count() == 0
+        floor_ok(page, "기록 시트 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        d.locator('[data-holding="005380"] [data-ui-v2="row-actions"] button').first.click()
+        sh.wait_for(state="visible")
+        assert waits(sh) == []                                                             # 0.25주: 온주가 없어 줄 없음
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+    R.check(page, S, "기록 시트: 삼성전자에 Jack 의 줄 (rec.sdiv 아직 없음) · 현대차는 줄 없음", sheet)
+
+    def home():
+        tab(page, TABS["home"])
+        at(page, "home")
+        page.locator('[data-ui-v2="home-money"][data-deck-id="dsw"]').wait_for(state="visible")
+        if C["home"]["held"]:
+            card = page.locator('[data-ui-v2="home-held"][data-deck-id="dsw"]')
+            assert waits(card.locator('[data-home-holding="005930"]')) == [line]
+            assert waits(card.locator('[data-home-holding="005380"]')) == [] and waits(card.locator('[data-home-holding="000660"]')) == []
+        floor_ok(page, "홈 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "홈 가진 종목: 삼성전자 줄 밑에 Jack 의 줄 · 다른 종목은 줄 없음", home)
+
+    def why():
+        page.locator('[data-ui-v2="home-held"][data-deck-id="dsw"] [data-home-holding="005930"]').click()
+        at(page, "home/why")
+        v = page.locator('[data-ui-v2="why-verdict"]')
+        v.wait_for(state="visible")
+        assert v.get_attribute("data-status") == "low", v.get_attribute("data-status")      # 먼저 사요: 비중 줄 (지금 x%) 이 판정 안에 있어요
+        assert waits(v) == [line]
+        assert page.locator('[data-ui-v2="sdiv-wait"]').count() == 1                      # 한 번만 (규칙 카드의 지금 x% 옆에 또 쓰지 않아요)
+        floor_ok(page, "왜 움직였나 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            v.screenshot(path=os.path.join(R.shots, f"sdiv-wait-why-{width}.png"))
+        page.go_back()
+        at(page, "home")
+    R.check(page, S, "왜 움직였나: 비중을 보이는 판정 밑에 Jack 의 줄 한 번", why)
+
+    def company():
+        page.evaluate("location.hash = '#stocks/005930'")
+        co_wait(page)
+        page.locator('[data-ui-v2="co-held-row"]').first.wait_for(state="visible")
+        for i in ("dsw", "dswi"):
+            assert waits(page.locator(f'[data-ui-v2="co-held-row"][data-deck-id="{i}"]')) == [line], i
+        page.evaluate("location.hash = '#stocks/005380'")
+        co_wait(page)
+        page.locator('[data-ui-v2="co-held-row"]').first.wait_for(state="visible")
+        assert page.locator('[data-ui-v2="sdiv-wait"]').count() == 0
+        floor_ok(page, "회사 페이지 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "회사 페이지 내 포트폴리오: 삼성전자는 두 포트폴리오 모두 Jack 의 줄 · 현대차는 줄 없음", company)
+    ctx.close()
+    srv.shutdown()
+
+    srv, ctx, page, base = R.open(build_site(sdiv_wait_files(files, published=True)), width, init=seed(sdiv_wait_store(pxd)), path="/app.html?dev=1#portfolio")
+
+    def counted():
+        at(page, "portfolio")
+        page.locator('[data-deck-id="dsw"] [data-holding="005930"]').wait_for(state="visible")
+        assert "21주" in page.locator('[data-deck-id="dsw"] [data-holding="005930"]').inner_text()
+        assert page.locator('[data-deck-id="dsw"] [data-ui-v2="sdiv-wait"]').count() == 0
+        assert page.locator('[data-deck-id="dswi"] [data-pf-holding="005930"] [data-ui-v2="sdiv-wait"]').count() == 0
+        page.locator('[data-deck-id="dsw"] [data-holding="005930"] [data-ui-v2="row-actions"] button').first.click()
+        sh = page.locator('[data-ui-v2="rec-sheet"]')
+        sh.wait_for(state="visible")
+        assert sh.locator('[data-ui-v2="sdiv-wait"]').count() == 0
+        assert [sh.locator('[data-ui-v2="rec-sdiv"]').nth(i).inner_text() for i in range(sh.locator('[data-ui-v2="rec-sdiv"]').count())] == [
+            fillp(C["rec"]["sdiv"], date=mdtext(SW_D), x="0.05")]
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        tab(page, TABS["home"])
+        at(page, "home")
+        page.locator('[data-ui-v2="home-money"][data-deck-id="dsw"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="home-held"][data-deck-id="dsw"] [data-ui-v2="sdiv-wait"]').count() == 0
+        R.collect(page)
+    R.check(page, S, "새 주식이 상장되어 줄이 실린 뒤: 21주 · 삼성전자의 기다리는 줄은 어디에도 없고 기록 시트는 rec.sdiv", counted)
+    ctx.close()
+    srv.shutdown()
+
+
+BW_A = "2026-10-27"        # 시험 데이터의 권리락 날 (지어낸 날짜 · 고정 값 · 시험 데이터의 pxDate 2026-10-30 전)
+BW_RC = "20261013000001"   # 그 결정의 접수번호 (지어낸 값)
+
+
+def bonus_wait_files(files, published=False):
+    """시험 데이터에 새 주식을 기다리는 작은 무상증자 둘 (splitsKr.bonus.small.dec · 그 옆 ex · bonus.on 켬 · 지어낸 값): 삼성전자 BW_A 에 1주당 0.05주 ·
+    현대차는 ex 의 x 가 null (DART 에 그 결정이 없음 → 줄 없음). 삼성전자는 오늘 +6.2% (크게 움직인 종목: 홈에서 왜 움직였나로 가요 · 지어낸 값 · #316
+    리뷰 N6). published: 삼성전자의 새 주식이 상장되어 그 줄이 실린 뒤 (splits [t, BW_A, 1.05] · bonus 영수증 · dec 와 ex 에서 빠짐)."""
+    data = clone(files)
+    d = data["data.json"]
+    for x in d["stocks"]:
+        if x["t"] == "005930":
+            x["d1"] = 6.2
+    dec = [["005930", BW_RC, "2026-10-28", "2026-11-17"], ["005380", "20261013000002", "2026-10-28", "2026-11-17"]]
+    ex = [["005930", BW_RC, 0.05, BW_A], ["005380", "20261013000002", None, BW_A, "nodoc"]]
+    kr = {"nofile": [], "hold": [], "rows": [], "bonus": {"v": 1, "on": True, "src": "dart", "pend": [],
+                                                          "small": {"to": "2026-10-29", "since": "2026-10-01", "dec": dec, "seen": [], "ex": ex}}}
+    if published:
+        d["splits"] = [["005930", BW_A, 1.05]]
+        kr["rows"] = [["005930", BW_A, 1.05, "bonus", BW_RC, "daum", {"rule": "bonus", "dx": BW_A, "x": 0.05}]]
+        kr["bonus"]["small"]["dec"] = dec[1:]
+        kr["bonus"]["small"]["ex"] = ex[1:]
+    d["splitsKr"] = kr
+    return data
+
+
+def bonus_wait_store(pxd):
+    """만든 포트폴리오: 권리락 전에 산 삼성전자 20주 (새 주식 1주 → 줄) · 현대차 40주 (x 를 몰라 줄 없음) · 권리락 날 산 삼성전자는 다른 포트폴리오에
+    (줄 없음). 가진 종목 넣기 (권리락 전에 만듦): 삼성전자 40주 (2주 → 줄)."""
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    krw = lambda i, t, q, px, day="2026-10-01": {"id": i, "t": t, "qty": q, "price": px, "date": day, "ccy": "KRW"}  # noqa: E731
+    built = {"id": "dbw", "name": "무상증자 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+             "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 0.5, "rules": band(0.5)} for t, nk in (("005930", "삼성전자"), ("005380", "현대차"))],
+             "purchases": [krw("p1bwaitx", "005930", 20, 200000), krw("p2bwaitx", "005380", 40, 250000)]}
+    late = {"id": "dbwl", "name": "권리락 날 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr", "target": 1, "rules": band(1)}],
+            "purchases": [krw("p3bwaitx", "005930", 20, 190000, BW_A)]}
+    imp = {"id": "dbwi", "name": "가진 종목 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 3}, "strict": "normal"},
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}], "purchases": [], "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 40}]}
+    return {"v": 2, "decks": [built, late, imp], "guideSeen": pxd}
+
+
+def scene_bonus_wait(R, files, width=390):
+    """Wrong number 11 (Jack, 2026-12-30, answer 18, the second line): a holding bought before a small 무상증자's 권리락 whose new shares are not
+    listed yet (splitsKr.bonus.small.dec with its ex: the filing's x and the 권리락 day; test values) shows rec.bonusWait word for word under its
+    numbers on 포트폴리오 (both kinds), 홈's 가진 종목 card, the company page's 내 포트폴리오 rows and in the 기록 sheet, in #314's places
+    (data-ui-v2 sdiv-wait, data-kind bonus), with {date} as rec.sdivWait writes it and {x} the filing's 0.05; the share count stays the old one
+    (20주). None for a holding bought on the 권리락 day, nor for a decision whose ex has no x (현대차: never guessed). Review of #316, N6: the Why
+    page (from 홈's big mover) shows it once. Once the row is published (the new shares listed), no waiting line: 21주. No page errors, no sideways
+    scroll, no 12px text."""
+    S = f"bonus wait {width}"
+    data = bonus_wait_files(files)
+    pxd = data["data.json"]["pxDate"]
+    line = fillp(C["rec"]["bonusWait"], date=mdtext(BW_A), x="0.05")
+    assert C["rec"]["bonusWait"] == "{date}부터 주가에는 무상증자(1주당 {x}주)가 미리 반영됐어요. 새 주식은 상장되면 주식 수에 넣을게요."
+    seed = lambda store: ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"  # noqa: E731
+                          f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(store, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed(bonus_wait_store(pxd)), path="/app.html?dev=1#portfolio")
+    deck = lambda i: page.locator(f'[data-deck-id="{i}"]')  # noqa: E731
+    sel = '[data-ui-v2="sdiv-wait"]'
+    waits = lambda loc: [loc.locator(sel).nth(i).inner_text() for i in range(loc.locator(sel).count())]  # noqa: E731
+
+    def portfolio():
+        at(page, "portfolio")
+        d = deck("dbw")
+        d.locator('[data-holding="005930"]').wait_for(state="visible")
+        assert waits(d.locator('[data-holding="005930"]')) == [line]
+        assert d.locator(f'[data-holding="005930"] {sel}').first.get_attribute("data-kind") == "bonus"
+        assert "20주" in d.locator('[data-holding="005930"]').inner_text()               # 기다리는 동안은 옛 주식 수
+        assert waits(d.locator('[data-holding="005380"]')) == []                           # x 를 몰라요: 어림하지 않아요
+        assert waits(deck("dbwl")) == []                                                   # 권리락 날 산 것
+        assert waits(deck("dbwi").locator('[data-pf-holding="005930"]')) == [line]
+        assert page.locator(sel).count() == 2
+        assert page.locator('[data-ui-v2="sp-no-held"], [data-ui-v2="rec-sdiv"]').count() == 0
+        floor_ok(page, "포트폴리오 · 기다리는 무상증자")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            d.locator('[data-holding="005930"]').screenshot(path=os.path.join(R.shots, f"bonus-wait-row-{width}.png"))
+    R.check(page, S, "포트폴리오: 권리락 전에 산 삼성전자 줄 밑에 Jack 의 둘째 줄 (두 종류) · 옛 주식 수 · x 를 모르는 현대차 · 권리락 날 산 것은 줄 없음", portfolio)
+
+    def sheet():
+        deck("dbw").locator('[data-holding="005930"] [data-ui-v2="row-actions"] button').first.click()
+        sh = page.locator('[data-ui-v2="rec-sheet"]')
+        sh.wait_for(state="visible")
+        assert waits(sh) == [line]
+        floor_ok(page, "기록 시트 · 기다리는 무상증자")
+        no_hscroll(page, width)
+        R.collect(page)
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+    R.check(page, S, "기록 시트: 삼성전자에 Jack 의 둘째 줄", sheet)
+
+    def home():
+        tab(page, TABS["home"])
+        at(page, "home")
+        page.locator('[data-ui-v2="home-money"][data-deck-id="dbw"]').wait_for(state="visible")
+        if C["home"]["held"]:
+            card = page.locator('[data-ui-v2="home-held"][data-deck-id="dbw"]')
+            assert waits(card.locator('[data-home-holding="005930"]')) == [line]
+            assert waits(card.locator('[data-home-holding="005380"]')) == []
+        floor_ok(page, "홈 · 기다리는 무상증자")
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "홈 가진 종목: 삼성전자 줄 밑에 Jack 의 둘째 줄 · 현대차는 줄 없음", home)
+
+    def why():
+        page.locator('[data-ui-v2="home-held"][data-deck-id="dbw"] [data-home-holding="005930"]').click()
+        at(page, "home/why")
+        page.locator('[data-ui-v2="why-verdict"]').wait_for(state="visible")
+        page.locator(sel).first.wait_for(state="visible")
+        assert waits(page.locator("body")) == [line] and page.locator(sel).count() == 1      # 한 번만 (#314 의 자리: 판정이나 규칙 카드의 지금 x% 밑)
+        assert page.locator(sel).first.get_attribute("data-kind") == "bonus"
+        floor_ok(page, "왜 움직였나 · 기다리는 무상증자")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            page.locator(sel).first.screenshot(path=os.path.join(R.shots, f"bonus-wait-why-{width}.png"))
+        page.go_back()
+        at(page, "home")
+    R.check(page, S, "왜 움직였나: Jack 의 둘째 줄 한 번 (kind bonus)", why)
+
+    def company():
+        page.evaluate("location.hash = '#stocks/005930'")
+        co_wait(page)
+        page.locator('[data-ui-v2="co-held-row"]').first.wait_for(state="visible")
+        for i in ("dbw", "dbwi"):
+            assert waits(page.locator(f'[data-ui-v2="co-held-row"][data-deck-id="{i}"]')) == [line], i
+        assert waits(page.locator('[data-ui-v2="co-held-row"][data-deck-id="dbwl"]')) == []
+        floor_ok(page, "회사 페이지 · 기다리는 무상증자")
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "회사 페이지 내 포트폴리오: 권리락 전의 두 포트폴리오에 Jack 의 둘째 줄 · 권리락 날 산 것은 줄 없음", company)
+    ctx.close()
+    srv.shutdown()
+
+    srv, ctx, page, base = R.open(build_site(bonus_wait_files(files, published=True)), width, init=seed(bonus_wait_store(pxd)), path="/app.html?dev=1#portfolio")
+
+    def counted():
+        at(page, "portfolio")
+        page.locator('[data-deck-id="dbw"] [data-holding="005930"]').wait_for(state="visible")
+        assert "21주" in page.locator('[data-deck-id="dbw"] [data-holding="005930"]').inner_text()
+        assert page.locator(sel).count() == 0
+        R.collect(page)
+    R.check(page, S, "새 주식이 상장되어 줄이 실린 뒤: 21주 · 기다리는 줄은 어디에도 없어요", counted)
+    ctx.close()
+    srv.shutdown()
+
+
 def scene_split_round(R, files, width=390, app=None):
     """Track 2 audit 1.1 (2026-11-24) and #184 review round 1: a split whose ratio leaves a fraction of a 1/10,000 share
     (data.json's 듀폰 DD 1:3 · 유니레버 UL 8:9; here AMZN · MSFT · NVDA · AAPL 1:3 on 10-20, test rows) with records saved
@@ -19186,6 +19529,83 @@ def scene_home_day_after(R, files, width):
     srv.shutdown()
 
 
+# ── 2026-12-30 (Jack 답 4 · 줄 4a): 사업보고서 하나가 12개월보다 짧은 한국 회사 (fetch_data.kr_short_hide · perShort 1) ──
+def scene_per_short(R, files, width, dark=False):
+    """파이프라인이 PER · EPS · ROE · 매출 · 매출 증가율 · 수익성 점수를 비우고 perShort 1 을 단 회사 (시험 데이터에서 규칙으로 골라요: PER · EPS ·
+    ROE · 매출 증가율 · 매출이 있는 한국 보통주 중 삼성전자가 아닌 첫 회사 · corp.json epsBasis owners): 가치 탭 PER "–" 밑 · 실적 탭에 줄 4a
+    「보고서 하나에 담긴 기간이 …비워 두었어요.」 가 한 번씩 · '고치는 중' 줄 없음 · 요약 탭 (가치 · 배당 카드) 에는 없음 · 삼성전자에는 없음 ·
+    12px 이상 · 대비 · 가로 스크롤 없음 · 뱁이 없음."""
+    S = f"짧은 회계기간 {width}{' 어두운' if dark else ''}"
+    line = C["fix"]["perShort"]
+    assert line == "보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로 계산하고 있었어요. 고치는 동안 매출과 PER, EPS, ROE를 비워 두었어요."
+    f = clone(files)
+    d, cp = f["data.json"], f["corp.json"]
+    cp["epsBasis"] = "owners"
+    d["epsBasis"] = "owners"
+    coby = {c["t"]: c for c in cp["companies"]}
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)          # noqa: E731
+    pick = sorted(s["t"] for s in d["stocks"] if s.get("cls") == "kr" and s["t"] != "005930" and s["t"].isdigit() and s["t"][5] == "0"
+                  and s["t"][0] != "9" and all(num(s.get(k)) for k in ("per", "eps", "roe", "g3")) and s["t"] in coby
+                  and isinstance(coby[s["t"]].get("rev"), list) and num(coby[s["t"]]["rev"][0]) and isinstance(coby[s["t"]].get("ni"), list)
+                  and num(coby[s["t"]]["ni"][0]) and num(coby[s["t"]].get("shm")))
+    assert pick, "PER · EPS · ROE · 매출이 있는 한국 회사가 없어요"
+    t = pick[0]
+    o = coby[t]
+    for k in ("per", "eps", "roe", "g3", "qz"):
+        o[k] = None
+    o.update(rev=[None, None, None], perShort=1, epsInHeld={"ni": o["ni"][0], "b": "o", "p": "fy", "sh": round(o["shm"] * 1e6)})
+    for k in ("epsIn", "roeIn"):
+        o.pop(k, None)
+    for s in d["stocks"]:
+        if s["t"] == t:
+            for k in ("per", "eps", "roe", "g3", "qz"):
+                s.pop(k, None)
+            s["perShort"] = 1
+    theme = f"try {{ localStorage.setItem('{THEME_KEY}', 'dark'); }} catch (e) {{}}" if dark else None
+    srv, ctx, page, base = R.open(build_site(f), width, init=theme, path=f"/app.html?dev=1#stocks/{t}/value")
+
+    def look(loc, where):
+        fg, bg, px = loc.evaluate("""(e) => { let a = e; let bg = 'rgba(0, 0, 0, 0)';
+            while (a && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) { bg = getComputedStyle(a).backgroundColor; a = a.parentElement; }
+            const c = getComputedStyle(e); return [c.color, bg, parseFloat(c.fontSize)]; }""")
+        assert px >= 12 and rgb_ratio(fg, bg) >= 4.5, (where, fg, bg, px)
+
+    def go(h):
+        co_hash(page, h)
+        tt = h.split("/")[1]
+        page.wait_for_function("(t) => { const e = document.querySelector('[data-ui-v2=\"company\"]'); return !!e && e.dataset.t === t; }", arg=tt)
+
+    def tabs():
+        fixing = C["fix"]["eps"].split("{date}")[0]
+        go(f"#stocks/{t}/value")
+        one = page.locator('[data-ui-v2="per-short"]')
+        one.first.wait_for(state="visible")
+        main = page.locator("main").inner_text()
+        assert one.count() == 1 and one.first.inner_text().strip() == line and main.count(line) == 1, main[:300]
+        assert page.locator('[data-blank="perShort"]').count() == 1 and fixing not in main
+        look(one.first, "가치 탭 PER 밑")
+        floor_ok(page, "가치 탭")
+        no_hscroll(page, width)
+        assert page.locator(MASCOT_IN_MAIN).count() == 0, "가치 탭에 뱁이"
+        R.collect(page)
+        go(f"#stocks/{t}/earn")
+        page.wait_for_timeout(200)
+        main = page.locator("main").inner_text()
+        assert main.count(line) == 1 and fixing not in main, main[:300]
+        floor_ok(page, "실적 탭")
+        no_hscroll(page, width)
+        go(f"#stocks/{t}")
+        page.wait_for_timeout(200)
+        assert line not in page.locator("main").inner_text(), "요약 탭에 그 줄"
+        go("#stocks/005930/value")
+        page.wait_for_timeout(200)
+        assert line not in page.locator("main").inner_text(), "삼성전자에 그 줄"
+        assert not R.errors, R.errors[:2]
+    R.check(page, S, "짧은 회계기간으로 비운 회사: 가치 탭 PER 밑 · 실적 탭에 줄 4a 한 번씩 · 요약 · 삼성전자에는 없음", tabs)
+    ctx.close()
+    srv.shutdown()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots", default=None)
@@ -19294,6 +19714,8 @@ def main():
                    lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당: 온주 · 기록 줄 (Jack 12-15 답 20)
                    lambda: scene_kr_sdiv_out(R, files, 390),                                                # #256 리뷰 S2: 되돌린 주식배당엔 분할 고침 줄 없음
                    lambda: scene_kr_sdiv_price(R, files, 390),                                              # Jack 12-16 답 F2: 주식배당 전 날짜의 빈 가격 줄
+                   lambda: scene_sdiv_wait(R, files, 390), lambda: scene_sdiv_wait(R, files, 320),         # Jack 12-30 답 18: 새 주식을 기다리는 주식배당 줄
+                   lambda: scene_bonus_wait(R, files, 390), lambda: scene_bonus_wait(R, files, 320),       # 틀린 숫자 11: 새 주식을 기다리는 작은 무상증자 줄
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기
@@ -19355,7 +19777,9 @@ def main():
                    lambda: scene_us_yno(R, files, 390), lambda: scene_us_yno(R, files, 390, dark=True),   # 야후 빈 칸 (Jack 12-17, 6)
                    lambda: scene_rec_compact(R, files, 390), lambda: scene_rec_compact(R, files, 390, dark=True),   # 기록 시트 짧은 줄 (Jack 12-17)
                    lambda: scene_rec_compact(R, files, 320),
-                   lambda: scene_rec_unheld(R, files, 390), lambda: scene_rec_unheld(R, files, 320)):   # 0주 날의 무상증자 줄 없음 (#276 리뷰 S1 의 뒤)
+                   lambda: scene_rec_unheld(R, files, 390), lambda: scene_rec_unheld(R, files, 320),   # 0주 날의 무상증자 줄 없음 (#276 리뷰 S1 의 뒤)
+                   lambda: scene_per_short(R, files, 390), lambda: scene_per_short(R, files, 320),     # 짧은 회계기간 줄 4a (Jack 12-30, 답 4)
+                   lambda: scene_per_short(R, files, 390, dark=True)):
             try:
                 fn()
             except Exception as e:

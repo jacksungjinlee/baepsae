@@ -26,11 +26,11 @@ import { C, fill, p1 } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, DateLine, Footer, Note, SIDE_W, tx, tap, useLayout, useHeld } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { num } from "./engine.js";
-import { riskTile, impliedGrowth, divKr, divUs, divHiddenLine, DIV_HIDDEN_UI, divSmallView, round } from "./company.js";
+import { riskTile, impliedGrowth, divKr, divUs, divHiddenLine, DIV_HIDDEN_UI, divSmallView, round, usNegEqOf } from "./company.js";
 import { criteriaPct } from "./fitpct.js";
 import { riskBandText, riskBandNote, timesText, yieldText, usOf, priceMd } from "./cofmt.js";
 import { subjectParticle } from "./track.js";
-import { stmtNotWonFor, unitHeldFor, pxBadFor, pxBadHidesFor, noStmtFor, fixNotesHidden, epsLineKind, epsBasisCardGone } from "./fix.js";
+import { stmtNotWonFor, unitHeldFor, pxBadFor, pxBadHidesFor, noStmtFor, fixNotesHidden, epsLineKind, epsBasisCardGone, perShortFor, PER_SHORT_CARDS } from "./fix.js";
 import { pxBadText, pxBadOneText, unitChkText, stmtCurText, fcurNoteText, fcurTotNoteText, prefText, prefFitText, epsFixText, fundPbrText, pxAdjTexts } from "./fixnote.jsx";
 import { fcurBlankOf, fcurDyBlank, fcurTotOf, pbrZeroOf, fgnBlank, fgnKindOf, FGN_LINE_KEYS, fundPbrOf, infraPbrOf } from "./fcur.js";
 import { IndBar, pctText, addWarnView } from "./editparts.jsx";
@@ -65,7 +65,8 @@ function epsBasisLine(s) {
   if (epsBasisCardGone(s) || fixNotesHidden()) return null;
   const k = epsLineKind(s);
   // #262 (Jack, 2026-12-16 E1): "na" = PER · EPS · ROE blanked by the owners' profit check -> its line, never the being-fixed one
-  return k === "total" ? C.fix.total || null : k === "chk" ? C.fix.nioChk || null : k === "na" ? C.fix.nioNa || null : epsFixText();
+  return k === "total" ? C.fix.total || null : k === "chk" ? C.fix.nioChk || null : k === "na" ? C.fix.nioNa || null
+    : k === "short" ? C.fix.perShort || null : epsFixText();
 }
 
 // The eight cells of one stock (pure; tests). s: its data.json row (null: not in today's data, every number "–") · co: its corp.json
@@ -77,7 +78,12 @@ export function compareCells(s, co, ctx) {
   // 내 기준: the one number (criteriaPct), "–" when it cannot be scored (우선주: the company page's line)
   const mk = s && s.cls === "us" ? "us" : "kr";
   const pct = s && (s.cls === "kr" || s.cls === "us") && ctx.points ? criteriaPct(ctx.stocks, mk, ctx.points).get(s.t) : undefined;
-  out.fit = typeof pct === "number" ? cell(fill(C.rank.mineX, { x: pct }), null, { pct }) : cell(DASH, s ? prefFitText(s) : null, { pct: "" });
+  // 2026-12-30 (Jack's answer 4, line 4a): not scored because the 수익성 or 성장 기준 it needs is blank (one 사업보고서 covers under 12 months,
+  // fix.js perShortFor): "–" with line 4a
+  const shortFit = typeof pct !== "number" && !!s && !prefFitText(s) && perShortFor(s) && !!ctx.points
+    && PER_SHORT_CARDS.some((id) => (ctx.points[id] || 0) > 0);
+  out.fit = typeof pct === "number" ? cell(fill(C.rank.mineX, { x: pct }), null, { pct })
+    : cell(DASH, s ? prefFitText(s) || (shortFit ? C.fix.perShort : null) : null, { pct: "", ...(shortFit ? { blank: "perShort" } : {}) });
   // 업종: the group's name (안전자산 for a 채권·금 holding); a candidate whose group is new to the portfolio adds 새 업종
   const row = ctx.row || (s ? { t: s.t, add: { ind: s.ind || null } } : null);
   const g = row ? E.indOf(row, ctx.load.byT, ctx.names) : null;
@@ -123,8 +129,12 @@ export function compareCells(s, co, ctx) {
     // none: 자료가 없어요, with the company page's reason when it has one (no statements yet; a 우선주: its header line)
     // #181 switch-on (2026-11-27): a PBR converted from whole-company totals (data.json fcurTot) carries its line in the cell
     const conv = pbr > 0 && fcurTotOf(s).includes("pbr") ? fcurTotNoteText(s, ctx.load ? priceMd(ctx.load, s) : null, ["pbr"]) : null;
+    // 2026-12-23 (Jack): a US company whose equity is below zero (company.js usNegEqOf): the company page's line for it, the 12-16 line
+    // when ROE and PBR are both blank, else pbrNeg (an older file whose ROE is still there)
+    const neg = pbr > 0 ? null : usNegEqOf(s);
+    const negNote = neg === "both" ? C.co.tiles.roePbrNeg || null : neg === "pbr" ? C.co.tiles.pbrNeg || null : null;
     out.pbr = pbr > 0 ? cell(timesText(pbr, 2), conv, conv ? { pbr, conv: "1" } : { pbr })
-      : cell(C.co.tiles.na, noStmtFor(s, co) ? C.co.noStmt || null : prefText(s), { pbr: "" });
+      : cell(C.co.tiles.na, noStmtFor(s, co) ? C.co.noStmt || null : prefText(s) || negNote, neg ? { pbr: "", neg } : { pbr: "" });
   }
   // 배당수익률: verified only (divKr / divUs, the 배당 tile's yield), else "–" with the line the company page gives that blank
   if (fcurDyBlank(s)) out.dy = cell(DASH, fcurNoteText(s), { blank: "fcur" });

@@ -19,7 +19,7 @@ import { subjectParticle } from "./track.js";
 import { MissingNote, SpNote } from "./tracking.jsx";
 import { avgOf, CHIP_GROUP } from "./pf.js";
 import { signedPct } from "./deckcalc.js";
-import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+import { IcrOffLine, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash, SdivWaitNote } from "./fixnote.jsx";
 import { heldUnits } from "./held.js";
 import { RecordButton } from "./records.jsx";
 import { lateSay } from "./tradedays.js";
@@ -237,6 +237,9 @@ export function ImportedDeck({ deck, st, m: m0, openStock, byT, onRemove, onMore
             {/* 2026-11-20 (Jack, a): left out past the age limit of its last confirmed close: his line under the row */}
             {r.absent && <KrAgedLine aged={aged} t={r.t} style={{ marginTop: SPACE(1) }} />}
             <SpHeldNote show={!!r.spl} t={r.t} style={{ marginTop: SPACE(1) }} />
+            {/* Jack, 2026-12-30 (answer 18): bought before a 주식배당's 배당락, its new shares not listed yet (sdivwait.js): the share count and weight
+                read the old number of shares at the price that already shows the 주식배당, said under the row (not for a row left out) */}
+            {!r.absent && !r.spl && r.t && r.s && <SdivWaitNote recs={deck} t={r.t} s={r.s} style={{ marginTop: SPACE(1) }} />}
             {/* Jack, 2026-12-07 (answer 3 on #213): a row bought before a split no filing confirms (pf.js spl: its weight rules cannot be
                 checked) gets the missing row's 포트폴리오에서 빼기 too, the same removal (also on an older close: its line does not speak of
                 today's data) */}
