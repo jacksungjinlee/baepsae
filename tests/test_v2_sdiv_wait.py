@@ -15,7 +15,7 @@ splitsKr.sdiv.dec 에서 기다려요). 그 사이 D 전에 산 보유 종목은
  6. 공시로 확인하지 못한 분할 위에 있는 보유 종목 (hold 목록): 줄 없음 (co.spNo 가 말해요)
  7. 미국 종목 · 오늘 데이터에 없는 종목 · D 전에 다 판 것 · 빼낸 종목 (history) 만: 줄 없음
  8. 가진 종목 넣기 (imported): 만든 날이 D 전이면 줄
- 9. 무상증자 (둘째 줄): 2.0 에 만들지 않았어요 — 작은 무상증자의 결정 (splitsKr.bonus.small.dec) 에는 비율도 권리락 날도 없어요. 그 결정이 있어도 줄 없음
+ 9. 무상증자 (둘째 줄): 2026-12-31 (틀린 숫자 11) 부터 rec.bonusWait 로 (tests/test_v2_bonus_wait.py) — 여기서는 그 칸 (ex) 이 없는 결정만 있는 종목은 줄 없음
 10. 글: {date} 는 rec.sdiv 처럼 (recDate) · {x} 는 공시의 x 그대로 (sdivText)
 """
 import json
@@ -98,15 +98,15 @@ def read(rel):
         return f.read()
 
 
-def test_the_copy_holds_jacks_line_word_for_word_and_the_bonus_line_is_not_shipped():
-    """rec.sdivWait 는 Jack 의 줄 그대로 · 승인 표에 두 줄 모두 (무상증자 줄은 '승인했지만 싣지 않은' 칸, 키 없음)."""
+def test_the_copy_holds_jacks_line_word_for_word_and_the_bonus_line_beside_it():
+    """rec.sdivWait 는 Jack 의 줄 그대로 · 승인 표에 두 줄 모두. 무상증자 줄 (둘째 줄) 은 2026-12-31 (틀린 숫자 11) 부터 rec.bonusWait 로 실려요 (그 전에는
+    '승인했지만 싣지 않은' 칸, 키 없음 · 그 줄의 시험은 tests/test_v2_bonus_wait.py)."""
     copy = read("src/copy/v2.js")
     assert f'    sdivWait: "{LINE}",   // chat (Jack, 2026-12-30, answer 18)' in copy
-    assert BONUS_LINE not in copy                                                   # 2.0 에 싣지 않았어요 (키 없음)
+    assert f'    bonusWait: "{BONUS_LINE}",   // chat (Jack, 2026-12-30, answer 18)' in copy
     doc = read("docs/tasks/v18.3-approved-in-chat.md")
-    assert f"| `rec.sdivWait` | {LINE} |" in doc
-    m = re.search(r"## Approved but not shipped \(Jack, 2026-12-30\), no key in `src/copy/v2.js`\n(.*?)\n## ", doc, re.S)
-    assert m and f"| {BONUS_LINE} |" in m.group(1), "무상증자 줄은 '승인했지만 싣지 않은' 칸에"
+    assert f"| `rec.sdivWait` | {LINE} |" in doc and f"| `rec.bonusWait` | {BONUS_LINE} |" in doc
+    assert not re.search(r"## Approved but not shipped \(Jack, 2026-12-30\)", doc), "무상증자 줄은 이제 승인 표에 (키와 함께)"
 
 
 def test_bought_before_on_and_after_the_exdate():
@@ -237,8 +237,8 @@ def test_an_imported_portfolio_counts_from_the_day_it_was_made():
 
 
 def test_bonus_issues_get_no_waiting_line():
-    """무상증자 (Jack 의 둘째 줄): 2.0 에 만들지 않았어요. 작은 무상증자의 결정 (splitsKr.bonus.small.dec [코드, 접수번호, 신주배정기준일, 상장예정일]) 에는 비율 {x}
-    도 권리락 날 {date} 도 없어 줄을 채울 수 없어요 — 그 결정만 있는 종목은 줄 없음. 큰 무상증자는 hold 목록 ('reset') 으로 빠져요 (co.spNo). D 닷새 전에 실린
+    """무상증자 (Jack 의 둘째 줄): 작은 무상증자의 결정 (splitsKr.bonus.small.dec [코드, 접수번호, 신주배정기준일, 상장예정일]) 에는 비율 {x} 도 권리락 날 {date} 도
+    없어요 — 그 옆 칸 ex (2026-12-31 부터 · tests/test_v2_bonus_wait.py) 가 없는 결정만 있는 종목은 줄 없음. 큰 무상증자는 hold 목록 ('reset') 으로 빠져요 (co.spNo). D 닷새 전에 실린
     무상증자 (bonus 영수증 · 다른 사건) 는 이 주식배당을 센 것이 아니에요 (#314 리뷰 S3): 줄은 남고, n 은 그 무상증자의 새 주식까지 센 S 로 (110 × 0.1 = 11주)."""
     got = run("""
       const bonus = { v: 1, on: true, small: { dec: [['024850', '20261203000107', '2026-12-18', '2027-01-08']] } };

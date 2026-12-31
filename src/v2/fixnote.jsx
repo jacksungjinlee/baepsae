@@ -22,7 +22,7 @@ import { fcurOf, fcurText, fcurTotText, fcurNiOf, pbrZeroOf, fgnCutOf, fgnKindOf
 import { isPreferred, prefCommonOf, noTradeOf, d1MissingOf } from "./engine.js";
 import { smallRowsBlank, usDebtNoOf, usDebtRowsBlank, usDebtNegEqOf, usDebtNegEqRowsBlank, valueFewWhyOf } from "./company.js";
 import { sdivWaitFor } from "./sdivwait.js";
-import { sdivWaitLine } from "./splitline.js";
+import { sdivWaitLine, bonusWaitLine } from "./splitline.js";
 
 // The line with its date ("11월 10일"), or null when a word or the date is missing (never a line with an empty slot).
 export function epsFixText() {
@@ -137,13 +137,16 @@ export function SpHeldNote({ show = true, t = null, block = true, style }) {
 // under its numbers (data-ui-v2 sdiv-wait). recs: the portfolio as the screens read it · t: the code · s: today's data.json row · co: its
 // corp.json row (or null) · block: false inside phrasing content (a span), as SpHeldNote. The same quiet 13 px line. Never with SpHeldNote:
 // sdivWaitFor says nothing for a holding spheld.js leaves out, and every place also skips the rows it already leaves out.
+// A small 무상증자 waiting the same way (wrong number 11: sdivWaitFor's kind "bonus") gets C.rec.bonusWait in the same places, the same
+// quiet line (data-ui-v2 sdiv-wait, data-kind bonus; data-kind sdiv for a 주식배당).
 export function SdivWaitNote({ recs, t, s, co = null, block = true, style }) {
   const today = todayKst();
-  const rows = sdivWaitFor(recs, t, s, co).map((e) => ({ e, text: sdivWaitLine(e, today) })).filter((r) => r.text);
+  const rows = sdivWaitFor(recs, t, s, co).map((e) => ({ e, text: e.kind === "bonus" ? bonusWaitLine(e, today) : sdivWaitLine(e, today) }))
+    .filter((r) => r.text);
   if (!rows.length) return null;
   return <>{rows.map(({ e, text }) => (block
-    ? <Note key={e.date} data-ui-v2="sdiv-wait" data-t={t} data-date={e.date} data-n={e.n} style={style}>{text}</Note>
-    : <span key={e.date} data-ui-v2="sdiv-wait" data-t={t} data-date={e.date} data-n={e.n}
+    ? <Note key={`${e.kind}-${e.date}`} data-ui-v2="sdiv-wait" data-kind={e.kind} data-t={t} data-date={e.date} data-n={e.n} style={style}>{text}</Note>
+    : <span key={`${e.kind}-${e.date}`} data-ui-v2="sdiv-wait" data-kind={e.kind} data-t={t} data-date={e.date} data-n={e.n}
       style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { display: "block", wordBreak: "keep-all", ...style })}>{text}</span>))}</>;
 }
 

@@ -1300,6 +1300,9 @@ export const C = {
     // 주식배당 between its 배당락 and the listing of the new shares (wrong number 9): the holding still counts its old shares at the lowered price
     // (src/v2/sdivwait.js sdivWaitFor says which holdings; {date} = the 배당락 day and {x} = the filing's ratio, as rec.sdiv's: splitline.js sdivWaitLine)
     sdivWait: "{date}부터 주가에는 주식배당(1주당 {x}주)이 미리 반영됐어요. 새 주식은 주주총회를 거쳐 상장되면 주식 수에 넣을게요.",   // chat (Jack, 2026-12-30, answer 18)
+    // The same wait for a small 무상증자 between its 권리락 day and the listing of the new shares (wrong number 11; sdivWaitFor's kind "bonus";
+    // {date} = the 권리락 day and {x} = the filing's new shares per share held, written as rec.sdivWait's: splitline.js bonusWaitLine)
+    bonusWait: "{date}부터 주가에는 무상증자(1주당 {x}주)가 미리 반영됐어요. 새 주식은 상장되면 주식 수에 넣을게요.",   // chat (Jack, 2026-12-30, answer 18)
     del: "지우기",                                                 // 85 — 기록 목록의 지우기 버튼
     delAria: "{date} {kind} 지우기",                                // 그 버튼의 이름(읽기 도우미): 날짜 · 기록 종류(csv.kinds) · 85 — 새 낱말 없음
     // v19.6a — Jack 이 2026-11-13 에 승인한 줄 (docs/tasks/v18.3-approved-in-chat.md)
