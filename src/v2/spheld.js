@@ -33,11 +33,19 @@
 // that is #213's. Only holdings: the stock's own numbers are blanked by the pipeline from nofile alone (fetch_data.py mark_split_nofile).
 // A file without the list (published before it) reads nofile and the marks as before, quietly; a list that is not a list is said in the console.
 //
+// An unconfirmed 주식배당 on the hold list (source sdiv_filing, Jack, 2026-12-31, answer 3a: its filing read, its price not confirmed) is a
+// day like any other: a holding over it is left out. Answer 3b (verbatim: "Leave out only holdings that would gain at least one share."):
+// for a row also in data.json splitsKr.holdWhole ([code, 배당락 day, x]; today 미래에셋증권 only), a holding over the day is left out only
+// when its records would gain at least one whole new share from it (sdiv.js wholeGain: #256's count, per record set), or when that cannot
+// be read. A holding that gains none has the right number of shares and stays. Never a count change: the records stay as typed.
+//
 // Only the exports held.js has had since 511fd6f are imported here (tests/test_v2_split_round.py bundles today's pf.js and track.js with
 // that held.js).
 import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf, VIEW_SPLITS } from "./held.js";
-import { VIEW_SDIVS, sdivAdds } from "./sdiv.js";
+import { VIEW_SDIVS, SDIV_X_MAX, sdivAdds, wholeGain } from "./sdiv.js";
 import { spNoDate } from "./fix.js";
+
+const H = { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf };
 
 const warned = new Set();
 const warnOnce = (msg) => { if (!warned.has(msg)) { warned.add(msg); console.warn(msg); } };
@@ -89,7 +97,43 @@ export function readHold(data) {
   return { by, why: null, bad, unread };
 }
 
+// ---------------- data.json splitsKr.holdWhole (Jack, 2026-12-31, answer 3b) ----------------
+// [code, 배당락 day, x]: a hold-list day of source sdiv_filing on which only the holdings that gain a whole new share are left out (above).
+// A row counts only when splitsKr.hold has [code, day, "sdiv_filing"] and no other row for that code and day, and splitsKr.nofile has no
+// entry on that day (its date or its price day) for the code; x is the filing's new shares per share held (0 < x <= SDIV_X_MAX). Any other
+// row is skipped, and its day stays a plain hold-list day (every holding over it left out: the safe side).
+// -> { by: Map(code -> Map(day -> x)), skipped: rows not used }. Never throws.
+export function readHoldWhole(data) {
+  const by = new Map();
+  const info = data && typeof data === "object" && !Array.isArray(data) ? data.splitsKr : undefined;
+  if (!info || typeof info !== "object" || Array.isArray(info) || !("holdWhole" in info)) return { by, skipped: 0 };
+  if (!Array.isArray(info.holdWhole) || !Array.isArray(info.hold)) return { by, skipped: Array.isArray(info.holdWhole) ? info.holdWhole.length : 1 };
+  const key = (t, d) => `${t}|${d}`;
+  const sd = new Set(), other = new Set(), nf = new Set();
+  for (const x of info.hold) {
+    if (!Array.isArray(x) || typeof x[0] !== "string" || typeof x[1] !== "string") continue;
+    (x[2] === "sdiv_filing" && x.length === 3 ? sd : other).add(key(x[0], x[1]));
+  }
+  for (const x of Array.isArray(info.nofile) ? info.nofile : []) {
+    if (!Array.isArray(x) || typeof x[0] !== "string") continue;
+    if (typeof x[1] === "string") nf.add(key(x[0], x[1]));
+    if (typeof x[4] === "string") nf.add(key(x[0], x[4]));
+  }
+  let skipped = 0;
+  for (const x of info.holdWhole) {
+    const ok = Array.isArray(x) && x.length === 3 && typeof x[0] === "string" && x[0].trim() !== "" && typeof x[1] === "string" && SP_DAY.test(x[1])
+      && typeof x[2] === "number" && Number.isFinite(x[2]) && x[2] > 0 && x[2] <= SDIV_X_MAX;
+    const k = ok ? key(x[0], x[1]) : null;
+    if (!ok || !sd.has(k) || other.has(k) || nf.has(k) || (by.get(x[0]) && by.get(x[0]).has(x[1]))) { skipped += 1; continue; }
+    const m = by.get(x[0]) || new Map();
+    m.set(x[1], x[2]);
+    by.set(x[0], m);
+  }
+  return { by, skipped };
+}
+
 let nofileBy = new Map();
+let wholeBy = new Map();
 // The list of the load on screen (load.js resolveLoad and keepGlobals, as fix.js setEpsBasis): data = data.json (null: no load, as before
 // any load). Without a readable list the holdings are checked against the stocks' own marks only (#213), said in the console: no list
 // means no stock to tie a blank to, and leaving every Korean holding out would put Jack's line on stocks that had no such event. Said for
@@ -107,6 +151,8 @@ export function setNofile(data, { preview = false, quiet = false } = {}) {
     by.set(t, list);
   }
   nofileBy = by;
+  const w = readHoldWhole(data);
+  wholeBy = w.by;
   if (data && !preview && !quiet) {
     if (r.why) {
       console.warn(`[v2] data.json ${r.why === "none" ? "has no splitsKr" : r.why === "noList" ? "has no splitsKr.nofile" : "has a splitsKr.nofile that is not a list"}: `
@@ -124,6 +170,10 @@ export function setNofile(data, { preview = false, quiet = false } = {}) {
     if (h.bad) console.warn(`[v2] data.json splitsKr.hold: ${h.bad} entr${h.bad === 1 ? "y" : "ies"} with no stock code, skipped (no stock to leave out)`);
     if (h.unread.length) {
       console.warn(`[v2] data.json splitsKr.hold: a day that cannot be read for ${h.unread.join(", ")}: any holding of ${h.unread.length === 1 ? "it" : "them"} is left out of the totals`);
+    }
+    if (w.skipped) {
+      console.warn(`[v2] data.json splitsKr.holdWhole: ${w.skipped} entr${w.skipped === 1 ? "y" : "ies"} not matching a hold-list stock dividend (sdiv_filing), skipped: `
+        + "every holding over that day is left out of the totals");
     }
   }
   return r;
@@ -160,8 +210,19 @@ export function heldOver(recs, t, date) {
   add(recs.sales, -1, (s) => (okUnits(s.qty) ? toUnits(s.qty) : null));
   // 12c (sdiv.js): the whole new shares of a 주식배당 before that day are shares held over it too (100 bought, 5 from a 주식배당, 100 sold:
   // 5 held)
-  for (const a of sdivAdds(recs, t, { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf })) if (a.n > 0 && a.date < date) x += a.u;
+  for (const a of sdivAdds(recs, t, H)) if (a.n > 0 && a.date < date) x += a.u;
   return Number.isFinite(x) && x >= 0.5;
+}
+
+// Does the holding over `date` (a day of spDays it held shares over) count as left out? Yes, unless that day is a hold-list 주식배당 of
+// splitsKr.holdWhole (readHoldWhole; not the stock's own mark day) that would add no whole new share to these records (sdiv.js wholeGain 0:
+// the number of shares is right). A gain that cannot be read leaves the holding out (the safe side).
+function overCounts(recs, t, date, mark) {
+  const m = date !== mark ? wholeBy.get(t) : undefined;
+  const x = m ? m.get(date) : undefined;
+  if (x === undefined) return true;
+  const n = wholeGain(recs, t, H, date, x);
+  return n == null || n >= 1;
 }
 
 // The days of spDays the records of t held shares over (heldOver, one day at a time): [""] when a day cannot be read (every holding of
@@ -177,7 +238,8 @@ export function spHeldDays(recs, t, s, co) {
     }
     return [""];
   }
-  return ds.filter((d) => heldOver(recs, t, d));
+  const mark = spNoDate(s, co);
+  return ds.filter((d) => heldOver(recs, t, d) && overCounts(recs, t, d, mark));
 }
 
 // Is this holding of t one whose value and gain are blanked (and left out of the totals)? The records held shares over a day of spDays.

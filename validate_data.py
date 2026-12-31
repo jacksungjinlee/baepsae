@@ -5791,9 +5791,11 @@ KR_HOLD_ROW = "보유 종목 빼기 목록 (splitsKr.hold · 경고만)"
 KR_HOLD_SRC_KO = {"wait": "분할 확인 기다림", "late": "분할 가격 날짜 뒤", "fail": "분할 조회 실패", "held": "분할 보류", "out": "분할 확인 못함",
                   "pend": "분할 · 오늘 목록에 없음", "bwait": "무상증자 확인 기다림", "blate": "무상증자 가격 날짜 뒤", "bfail": "무상증자 조회 실패",
                   "bheld": "무상증자 보류", "bout": "무상증자 확인 못함", "bpend": "무상증자 · 오늘 목록에 없음", "dq": "주식 수 아직 못 봄",
-                  "reset": "상장 기다리는 권리락", "manual": "사람이 확인한 표", "odd": "목록 밖 사건 (시드)"}
+                  "reset": "상장 기다리는 권리락", "manual": "사람이 확인한 표", "odd": "목록 밖 사건 (시드)",
+                  "sdiv_filing": "시세로 확인 못한 주식배당 (공시)"}
 KR_HOLD_RULE = ("경고만 (실패 없음 — 발행을 막을지는 Jack 이 정해요 · 범주 2): 목록이 아님 · 모양이 틀린 줄 · 같은 줄 두 번 · 실린 분할 줄과 같은 사건 · "
-                "파이프라인이 목록의 일부를 만들지 못한 날 (holdErr) 은 노랗게 · 목록이 없는 파일 (이 PR 전) 은 통과 · RUNBOOK '한국 주식 분할' Holdings")
+                "파이프라인이 목록의 일부를 만들지 못한 날 (holdErr) 은 노랗게 · holdWhole (2026-12-31) 의 줄이 hold 의 sdiv_filing 줄과 맞지 않으면 노랗게 · "
+                "목록이 없는 파일 (이 PR 전) 은 통과 · RUNBOOK '한국 주식 분할' Holdings")
 # 2026-12-09 (리뷰 SHOULD 3): holdErr 만 보는 줄을 따로 둬요 — 위 줄은 필수 종목 (012450 한화에어로스페이스 · 시드의 인적분할) 경고로 매일 노래서 holdErr 의
 # 경고가 그 안에 묻혀요. 이 줄도 경고만 (실패 없음 · 멈춰도 경고 · 발행을 막는 줄은 범주 2). 위 줄의 holdErr 경고 글은 그대로 둬요.
 KR_HOLD_ERR_ROW = "보유 종목 빼기 목록 · 오늘 만들지 못한 몫 (splitsKr.holdErr · 경고만)"
@@ -5880,13 +5882,24 @@ def _check_kr_split_hold(rep, data):
     if info.get("holdErr"):
         warns.append("!! 파이프라인이 오늘 목록의 일부를 만들지 못해 지난 발행본의 줄로 잇거나 그 몫 없이 실었어요 (holdErr · 실행 기록의 '보유 종목 빼기 목록' "
                      "줄을 보세요)")
+    # 2026-12-31 (Jack 3b · 경고만): splitsKr.holdWhole [코드, 배당락 날, x] — 2.0 이 그 sdiv_filing 날에 한 주 이상 받는 보유만 빼요. hold 의 sdiv_filing 줄과
+    # 맞지 않거나 모양이 틀린 줄은 2.0 이 읽지 않아요 (그 날 전에 산 보유를 모두 빼요 · 안전한 쪽) — 파이프라인이 틀렸다는 뜻이라 노랗게
+    hw, n_whole = info.get("holdWhole"), 0
+    if hw is not None:
+        sd = {(x[0], x[1]) for x in rows if x[2] == "sdiv_filing"}
+        good = [x for x in hw if isinstance(x, list) and len(x) == 3 and isinstance(x[0], str) and isinstance(x[1], str) and (x[0], x[1]) in sd
+                and isinstance(x[2], (int, float)) and not isinstance(x[2], bool) and math.isfinite(x[2]) and 0 < x[2] <= 1] if isinstance(hw, list) else []
+        n_whole = len({(x[0], x[1]) for x in good})
+        if not isinstance(hw, list) or n_whole != len(hw):
+            warns.append("!! holdWhole 의 줄 " + (f"{len(hw) - n_whole}" if isinstance(hw, list) else "(목록이 아님)") + " 이 hold 의 sdiv_filing 줄과 맞지 않거나 "
+                         "모양이 틀렸거나 두 번이에요 (2.0 은 그 줄을 읽지 않고 그 날 전에 산 보유를 모두 빼요)")
     by_src = {}
     for x in rows:
         by_src[x[2]] = by_src.get(x[2], 0) + 1
     order = list(KR_HOLD_SRC_KO)
     src_t = " · ".join(f"{KR_HOLD_SRC_KO.get(k, k)} {n}" for k, n in sorted(by_src.items(), key=lambda kv: (order.index(kv[0]) if kv[0] in order else len(order), kv[0])))
     stocks = len({x[0] for x in rows})
-    val = f"{len(rows)}줄 · {stocks}종목" + (f" ({src_t})" if src_t else "")
+    val = f"{len(rows)}줄 · {stocks}종목" + (f" ({src_t})" if src_t else "") + (f" · 한 주 이상 받는 보유만 빼는 주식배당 {n_whole}" if n_whole else "")
     rep.add(KR_HOLD_ROW, True, " · ".join([val] + warns), KR_HOLD_RULE, warn=bool(warns))
     if both:
         rep.detail("보유 종목 빼기 목록 · 실린 분할 줄과 같은 사건 (splitsKr.hold)", both)

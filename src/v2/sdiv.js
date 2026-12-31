@@ -322,6 +322,26 @@ export function sdivAdds(recs, t, h) {
   return out;
 }
 
+// An unconfirmed 주식배당 that leaves out only the holdings it changes (Jack, 2026-12-31, answer 3b, verbatim: "Leave out only holdings that
+// would gain at least one share."; data.json splitsKr.holdWhole, read by spheld.js for a hold-list day of source sdiv_filing): the whole new
+// shares the record set recs would get for stock t from a 주식배당 of x per share on the 배당락 day `date`, counted exactly as sdivAdds counts
+// a published one (#256's rule, per brokerage account): floor(S × x), S the shares its records held just before that day (holdingOn, with the
+// new shares of the record set's own 주식배당 and 무상증자 before it). Read only, never added to a count: the event is not confirmed, so the
+// records keep the old number of shares, and spheld.js leaves the holding out when this is at least 1 (or cannot be read).
+// -> n (0 when none) or null (cannot be read: a crafted file or record set).
+export function wholeGain(recs, t, h, date, x) {
+  if (!recs || typeof recs !== "object" || typeof t !== "string" || typeof date !== "string" || !DAY.test(date) || !isNum(x) || !(x > 0)
+    || x > SDIV_X_MAX) return null;
+  try {
+    const S = holdingOn(recs, t, h, h.splitsOf(recs))(date, sdivAdds(recs, t, h));
+    if (!Number.isFinite(S) || S < 0) return null;
+    const [n] = wholeShares(S, x, h.UNIT);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 // The units stock t's records held just before a day, on that day's share basis: the S of sdivAdds × UNIT (holdingOn, with every
 // whole-share event's new shares; exact, not rounded), for a day with no event too (lots.js heldOn). -> (date) => units (0: none or no date)
 export function unitsBefore(recs, t, h) {
