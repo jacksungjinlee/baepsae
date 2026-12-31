@@ -29922,7 +29922,9 @@ def main():
         log("  !! 시험 실행: DART 를 끄고 진행해요 (재무지표·공시 없음 → 검증에서 실패 처리돼요)")
     elif DART_KEY:
         client = DartClient(DART_KEY, mode=dart_mode, today=today)
-        client.px_date = px_date            # (2027-01-01) 사업보고서 연도는 이 날의 해를 따라요 (dart_annual_year · 관문과 같게)
+        # (2027-01-01) 사업보고서 연도는 가격 기준일의 해를 따라요 (dart_annual_year · 관문과 같게). 기준일이 없으면(위의 '어제'로 채운 값)
+        # 넘기지 않아요 — 그때는 예전처럼 달력의 해예요 (관문도 기준일이 없으면 오늘의 해로 재요 · 기준일 없는 발행은 관문의 다른 줄이 막아요)
+        client.px_date = px_date if kmeta.get("pxDate") else None
         same_day, why_sd = kr_same_day_rerun(prev, kmeta.get("pxSrc"), kmeta.get("pxDate") and dt.date.fromisoformat(kmeta["pxDate"]))
         if same_day and dart_mode == "cache":           # 2026-11-21 (#161 리뷰): DART 하루 한도 — 같은 기준일을 다시 도는 실행은 보관본 값만
             # #161 리뷰 3차 A-S3: 빈 보관본으로 DART 를 부르면 전체 DART 실행이에요 (하루 한 번 · 수동 · CLAUDE.md) — 같은 날 다시 하는 실행은 그러지
