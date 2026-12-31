@@ -52,11 +52,15 @@
 //   - not left out (spHeld: a 무상증자 whose base price fell more than 10% is on the hold list until its listing, co.spNo says why);
 //   - n = floor(S × (r − 1)) >= 1 whole new shares by sdiv.js sdivAdds on a trial copy with the row added, marked 무상증자 (the very count the
 //     published row will give, #256's whole shares, the exception included: a stock whose 무상증자 stay × r for these records gets no line).
-// A 주식배당 and a 무상증자 waiting on one stock with the 배당락 D on or before the 권리락 A (review of #316, S1): the 무상증자 lists first and the
-// daily run then holds the 주식배당 row back ('near'), or the 주식배당 lists first and the 무상증자 row is held back ('sdiv'; 'dup' when D = A), so
-// one of the two lines would not be true: neither shows for that stock (said in the console; a fact for Jack). With A < D both rows publish
-// and both lines stay. Every waiting 무상증자 with a readable A counts here, with or without its ratio, so the 주식배당 line never shows beside
-// a 무상증자 the data cannot place.
+// A 주식배당 and a 무상증자 waiting on one stock with the 배당락 D on or before the 권리락 A (review of #316, S1 and round 2 S2): one of the two
+// rows may be held back by the daily run, and the data cannot tell which: if the 무상증자 lists first, the 주식배당 row is held 'near' (a row of
+// the stock after D, up to the 주식배당's listing); if the 주식배당 lists first, the 무상증자 row is held 'sdiv' ('dup' when D = A). Then one of
+// the two lines would not be true, so neither shows for that stock (said in the console; a fact for Jack). This can also hide a line that
+// would have been true: neither row is held when the 권리락 comes after the 주식배당's listing (unknown while it waits), or when the 무상증자
+// row will not publish by itself (its entry has no ratio, or bonus.on is off). With A < D both rows publish and both lines stay. Every
+// waiting 무상증자 counts here, with or without its ratio, its ex entry or its A (round 2, S1): a decision in dec by its 신주배정기준일 dr
+// (D < dr; A is a trading day before dr, so D <= A gives D < dr, and only D on a trading day between A and a dr that is a holiday is
+// hidden too, the safe side) and also by A when its entry has one (D <= A); a listed event in pend by its A (D <= A).
 import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf } from "./held.js";
 import { VIEW_SDIVS, VIEW_SPLITS, SAME_DAYS, SDIV_X_MAX, sdivAdds, sdivList, sameSdiv, isSdivSplit, bonusSplits, bonusX } from "./sdiv.js";
 import { spHeld } from "./spheld.js";
@@ -108,8 +112,10 @@ const okBonusEx = (e) => Array.isArray(e) && (e.length === 4 || (e.length === 5 
 // data.json splitsKr.bonus -> { list: [{ t, date (the 권리락 day), x, r }] (one per stock and day, oldest first), why: null | "none" (no
 // splitsKr.bonus.small or no dec: read quietly) | "off" (bonus.on is not on: no list) | "notList" (dec is not a list), waiting: the entries the
 // switch holds back, bad: entries that cannot be read (skipped), noX: [codes of decisions with no ratio], self: [codes whose filing tells the
-// row will not publish by itself ("tau", "diff")], noDay: [codes with no 권리락 day] (no line for any of them), days: [{ t, date }] every waiting
-// event with a readable 권리락 day, ratio or not, whatever the switch (setSdivWait's 주식배당 check, review of #316 S1) }. The events: the decisions in dec, and the listed ones that wait in splitsKr.bonus.pend for their DART check (a
+// row will not publish by itself ("tau", "diff")], noDay: [codes with no 권리락 day] (no line for any of them), days: [{ t, date, before }]
+// every waiting event, ratio or not, whatever the switch, for setSdivWait's 주식배당 check (review of #316 S1): a decision by its 신주배정기준일
+// (before: true, a 배당락 strictly before it counts) and by its entry's 권리락 day when there is one, a listed event by its 권리락 day (before:
+// false, a 배당락 on or before it counts) }. The events: the decisions in dec, and the listed ones that wait in splitsKr.bonus.pend for their DART check (a
 // candidate row of ten cells whose tenth is the decision's receipt, fetch_data.py kr_bonus_row_of: the line stays until the row is
 // published), each with its ex entry; a pending one only when its row's 권리락 day is the entry's. Never throws.
 export function readBonusWait(data) {
@@ -130,12 +136,16 @@ export function readBonusWait(data) {
   const pend = (Array.isArray(b.pend) ? b.pend : []).filter((x) => Array.isArray(x) && x.length === 10 && typeof x[0] === "string" && okDay(x[1])
     && typeof x[9] === "string" && RCPT.test(x[9]) && !sm.dec.some((d) => Array.isArray(d) && d[0] === x[0] && d[1] === x[9]))
     .map((x) => [x[0], x[9], x[1]]);
+  const addDay = (t, date, before) => {
+    if (!out.days.some((y) => y.t === t && y.date === date && y.before === before)) out.days.push({ t, date, before });
+  };
   for (const d of [...sm.dec, ...pend]) {
     if (!Array.isArray(d) || typeof d[0] !== "string" || d[0].trim() === "" || typeof d[1] !== "string") { out.bad += 1; continue; }
     const e = exBy.get(d[0] + "|" + d[1]);
     const listed = d.length === 3;                       // a pending candidate [code, receipt, its 권리락 day]
     if (listed && !(e && e[3] === d[2])) continue;       // no entry for it (found before 2026-12-31, judged, or another event): quietly none
-    if (e && okDay(e[3]) && !out.days.some((y) => y.t === d[0] && y.date === e[3])) out.days.push({ t: d[0], date: e[3] });
+    if (!listed && okDay(d[2])) addDay(d[0], d[2], true);           // a decision: its 신주배정기준일, with or without an entry (round 2, S1)
+    if (e && okDay(e[3])) addDay(d[0], e[3], false);
     if (e && !isNum(e[2]) && e.length === 5 && (e[4] === "tau" || e[4] === "diff")) { out.self.push(d[0]); continue; }
     if (!e || !isNum(e[2])) { out.noX.push(d[0]); continue; }
     if (!okDay(e[3])) { out.noDay.push(d[0]); continue; }
@@ -176,8 +186,9 @@ export function setSdivWait(data, { preview = false, quiet = false } = {}) {
   for (const e of r.list) by.set(e.t, [...(by.get(e.t) || []), { kind: "sdiv", date: e.date, x: e.x }]);
   for (const e of b.list) by.set(e.t, [...(by.get(e.t) || []), { kind: "bonus", date: e.date, x: e.x, r: e.r }]);
   for (const l of by.values()) l.sort((a, c) => (a.date < c.date ? -1 : a.date > c.date ? 1 : (a.kind === "bonus" ? 1 : 0) - (c.kind === "bonus" ? 1 : 0)));
-  // a 주식배당 and a 무상증자 waiting on one stock with D <= A (review of #316, S1): one row will be held back, so neither line shows
-  const clash = new Set(r.list.filter((e) => b.days.some((y) => y.t === e.t && e.date <= y.date)).map((e) => e.t));
+  // a 주식배당 and a 무상증자 waiting on one stock with D <= A, or D before a decision's 신주배정기준일 (review of #316, S1): one of the two rows
+  // may be held back and the data cannot tell which, so neither line shows
+  const clash = new Set(r.list.filter((e) => b.days.some((y) => y.t === e.t && (y.before ? e.date < y.date : e.date <= y.date))).map((e) => e.t));
   for (const t of clash) by.delete(t);
   waitBy = by;
   winBy = b.list.length ? sdivWindows(data) : new Map();
@@ -205,7 +216,8 @@ export function setSdivWait(data, { preview = false, quiet = false } = {}) {
     }
     if (clash.size) {
       console.warn(`[v2] data.json: ${clash.size} stock${clash.size === 1 ? "" : "s"} with a stock dividend and a small bonus issue both waiting, the ex-dividend day `
-        + `on or before the ex-rights day (${[...clash].slice(0, 30).join(", ")}): the daily run will hold one row back, so no waiting line for either`);
+        + `on or before the ex-rights day, or before the record date (${[...clash].slice(0, 30).join(", ")}): the daily run may hold one of the two rows back `
+        + "and the data cannot tell which, so no waiting line for either");
     }
     if (b.noX.length || b.noDay.length) {
       console.warn(`[v2] data.json splitsKr.bonus.small: ${b.noX.length + b.noDay.length} small bonus issue${b.noX.length + b.noDay.length === 1 ? "" : "s"} waiting `
