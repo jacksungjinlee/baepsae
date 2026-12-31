@@ -490,9 +490,11 @@ def test_listed_decisions_become_candidates_from_daum_rows(log, monkeypatch):
 def step(prev, today, px, client, daum_fn):
     # oseed=[]: 어느 목록에도 없는 사건의 시드 (data/kr_hold_seed.csv) 는 이 2025 년 실행에서는 '오늘 뒤' 접수번호가 있어 읽지 못해요 (그 시험은 test_kr_hold_odd)
     # sdseed=[] (12c · 2026-12-14): 주식배당 시드 (data/kr_sdiv_seed.csv) 의 셀트리온 줄 8 없이 — 이 시험은 작은 무상증자만 봐요 (주식배당은 test_kr_sdiv)
+    # sfile=[] (2026-12-31): 시세로 확인하지 못한 주식배당 (data/kr_hold_sdiv_filing.csv) 도 oseed 처럼 — 이 2025 년 실행에서는 006800 의 배당락 날
+    # (2026-03-16) 이 '오늘 뒤' 라 그 줄을 받지 않아요 (holdErr · 그 시험은 test_kr_hold_sdiv_filing)
     sp = {"splits": [], "splitsFrom": F.SPLITS_FROM}
     return F.kr_splits_step(dict(sp), prev, K.kr_rows("068270", cap=400.0), client, today, [], px_date=px, daum=daum_fn, bonus=True, bseed=[], oseed=[],
-                            sdseed=[])
+                            sdseed=[], sfile=[])
 
 
 def two_runs():

@@ -607,8 +607,9 @@ def step(prev, kr, monkeypatch=None):
 
 
 def test_an_unreadable_seed_carries_the_last_odd_entries_and_sets_holderr(log, monkeypatch, tmp_path):
-    """시드를 읽지 못한 날 (파일이 없음 · 틀린 줄 하나): 지난 발행본의 odd 줄을 이어요 (오늘 목록의 종목만 · 실린 줄 등은 빠져요) · holdErr (관문 경고) ·
-    크게 (수와 함께). 지난 발행본의 다른 출처 줄은 오늘 만든 것 그대로."""
+    """시드를 읽지 못한 날 (파일이 없음): 지난 발행본의 odd 줄을 이어요 (오늘 목록의 종목만 · 실린 줄 등은 빠져요) · holdErr (관문 경고) ·
+    크게 (수와 함께). 지난 발행본의 다른 출처 줄은 오늘 만든 것 그대로. 틀린 줄 하나 (2026-12-31 · Jack 3a): 그 줄만 받지 않고 그 종목의 지난 발행본 odd
+    줄을 이어요 (나머지 줄은 오늘 시드에서 · holdErr · 크게)."""
     monkeypatch.setattr(F, "KR_HOLD_ODD_PATH", str(tmp_path / "없음.csv"))
     sk = step(PREV, K.kr_rows("003550", "000300", "005930"))
     assert odd_of(sk["hold"]) == [["000300", "2024-10-28", "odd"], ["003550", "2021-05-27", "odd"]] and sk["holdErr"] is True
@@ -617,10 +618,19 @@ def test_an_unreadable_seed_carries_the_last_odd_entries_and_sets_holderr(log, m
     log.lines.clear()
     monkeypatch.setattr(F, "KR_HOLD_ODD_PATH", tampered(tmp_path, lambda ln: cols(ln, kind="spinoff")))
     sk = step(PREV, K.kr_rows("003550", "012450"))
-    assert odd_of(sk["hold"]) == [["003550", "2021-05-27", "odd"]] and sk["holdErr"] is True             # 012450 은 시드에만 · 오늘은 잇기만
-    assert log.has("!! 보유 종목 빼기 목록의 시드", "RuntimeError", "번째 줄: 003550")
-    # 지난 발행본에 목록이 없으면 이을 것 없이 (그래도 holdErr · 크게)
+    # 2026-12-31 (Jack 3a, 그대로: "One bad row must reject that row only, not the whole file"): 틀린 줄 (003550) 만 받지 않아요 — 012450 의 줄은 오늘
+    # 시드에서 (예전에는 파일 전체를 받지 않아 012450 은 오늘 줄이 없었어요) · 003550 은 지난 발행본에서 이어요 · holdErr (관문이 예전처럼 경고해요)
+    assert odd_of(sk["hold"]) == [["003550", "2021-05-27", "odd"], ["012450", "2024-09-27", "odd"]] and sk["holdErr"] is True
+    assert log.has("!! 보유 종목 빼기 목록: 어느 목록에도 없는 사건의 시드 (data/kr_hold_seed.csv) 의 틀린 줄 1", "그 줄만 받지 않았어요", "번째 줄 003550,",
+                   "지난 발행본 odd 줄 1을 이어요", "holdErr")
+    assert not log.has("RuntimeError")
+    # 지난 발행본에 목록이 없으면 이을 것 없이 (그래도 holdErr · 크게) — 틀린 줄이 있는 날 (2026-12-31: 그 줄만) · 파일이 없는 날 모두
     log.lines.clear()
+    sk = step(None, K.kr_rows("003550"))
+    assert odd_of(sk["hold"]) == [] and sk["holdErr"] is True and log.has("!! 보유 종목 빼기 목록: 어느 목록에도 없는 사건의 시드", "틀린 줄 1",
+                                                                         "지난 발행본 odd 줄 0을 이어요")
+    log.lines.clear()
+    monkeypatch.setattr(F, "KR_HOLD_ODD_PATH", str(tmp_path / "없음.csv"))
     sk = step(None, K.kr_rows("003550"))
     assert odd_of(sk["hold"]) == [] and sk["holdErr"] is True and log.has("!! 보유 종목 빼기 목록: 어느 목록에도 없는 사건 (odd)", "이어 0줄")
 
