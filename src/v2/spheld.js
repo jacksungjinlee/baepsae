@@ -35,7 +35,7 @@
 //
 // An unconfirmed 주식배당 on the hold list (source sdiv_filing, Jack, 2026-12-31, answer 3a: its filing read, its price not confirmed) is a
 // day like any other: a holding over it is left out. Answer 3b (verbatim: "Leave out only holdings that would gain at least one share."):
-// for a row also in data.json splitsKr.holdWhole ([code, 배당락 day, x]; today 미래에셋증권 only), a holding over the day is left out only
+// for a row also in data.json splitsKr.holdWhole ([code, 배당락 day, x]; today all 11 rows), a holding over the day is left out only
 // when its records would gain at least one whole new share from it (sdiv.js wholeGain: #256's count, per record set), or when that cannot
 // be read. A holding that gains none has the right number of shares and stays. Never a count change: the records stay as typed.
 //

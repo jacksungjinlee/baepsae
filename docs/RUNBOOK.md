@@ -5163,13 +5163,20 @@ Appendix 1 line for it (`split applied` / `merge applied`).
     `splits` row, no `splitsKr.rows` entry, no count change in 2.0 or the old app. Every run logs `!! 시세로 확인하지 못한 주식배당 N건 —
     보유 종목만 합계에서 빼요 (공시 번호 · 비율 · 기준일): 006800 미래에셋증권 2026-03-16 (20260313800897 · ×1.0073206 · 기준일 2026-03-17 · 한 주
     이상 받는 보유만), 145270 케이탑리츠 2016-12-28 (…), … → 더한 줄 K (그중 한 주 이상 받는 보유만 빼는 줄 W · splitsKr.holdWhole) → 모두 M`.
-    **whole 1 (3b, 미래에셋증권 only):** Jack, verbatim: "Leave out only holdings that would gain at least one share." The entry is
-    also in `splitsKr.holdWhole` (`[code, ex day, x]`), and 2.0 (`spheld.js`, `sdiv.js wholeGain`) leaves a holding over that day out
-    only when floor(S × x) ≥ 1, S its shares just before the day counted the #256 way (whole shares, per record set): 136 shares gain
-    0 (136 × 0.0073206 = 0.996) and stay in the totals, 137 gain 1 and are left out. A `holdWhole` entry that does not match a lone
-    `sdiv_filing` entry, or a carried day, leaves every holding over that day out (the safe side; the gate's hold row warns on a
-    mismatched entry). 2.0 shows #213's two lines for these holdings (no new wording). **Adding one:** only with the filing in hand,
-    a line and its document in one PR; `pytest tests/test_kr_hold_sdiv_filing.py` re-reads every line.
+    **whole 1 (3b; all 11 lines since #315's review S2):** Jack, verbatim: "Yes, but only for holdings the event changes … Leave out
+    only holdings that would gain at least one share." The entry is also in `splitsKr.holdWhole` (`[code, ex day, x]`), and 2.0
+    (`spheld.js`, `sdiv.js wholeGain`) leaves a holding over that day out only when floor(S × x) ≥ 1, S its shares just before the day
+    counted the #256 way (whole shares, per record set), each event with its own x: for 미래에셋증권 136 shares gain 0 (136 × 0.0073206
+    = 0.996) and stay in the totals, 137 gain 1 and are left out; for 케이탑리츠 2016-12-28 (×0.02) 49 shares stay and 50 are left out.
+    A carried entry (a bad line, an unreadable file, a carried list: `kr_hold_sdiv_add`, `kr_hold_whole_keep`) keeps the previous
+    publish's `holdWhole` entry for it; without one (a file from before), or a `holdWhole` entry that does not match a lone
+    `sdiv_filing` entry, every holding over that day is left out (the safe side; the gate's hold row warns on a mismatched entry).
+    **The code is pinned to the filer** (`fetch_data.KR_HOLD_SDIV_FILERS`, review S1): the filing has no stock code, so a line whose
+    code and filer are not a pinned pair is a bad line, and since its code can't be trusted every stock's previous entries are
+    carried. **Counts for the gate** (review N1, N9): `splitsKr.holdFiles` = `{"odd": [read, bad], "sdiv": [read, bad]}` (null when
+    the file can't be read). Both hold rows add the bad-line count, and warn when the stock-dividend file has no lines (header only:
+    the off switch, which must be said in its PR). 2.0 shows #213's two lines for these holdings (no new wording). **Adding one:** only with the filing in hand,
+    a line, its document and its `KR_HOLD_SDIV_FILERS` pair in one PR; `pytest tests/test_kr_hold_sdiv_filing.py` re-reads every line.
     **Adding an event** (`tools/kr_hold_seed.py`, in a session, never in the workflow): `python tools/kr_hold_seed.py --data
     DIR/data.json --cache DIR/daum` reads Daum once per stock (cached in `DIR/daum`, which must be outside the repo — the tool refuses
     a folder inside it; at most 2 requests a second; the same cache as `tools/kr_bonus_seed.py`), runs the pipeline's rule
