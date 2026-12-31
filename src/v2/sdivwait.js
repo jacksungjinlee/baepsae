@@ -30,7 +30,7 @@
 //     share (10 shares × 0.05) gets no new share (the part is paid in cash and the count will not change), so "새 주식은 … 주식 수에 넣을게요"
 //     would not be true there: no line (a fact for Jack, 2026-12-31). A purchase on or after D gets none either (it did not hold the shares).
 // 무상증자 (Jack's second line) is not built: see the report of 2026-12-31 (a small 무상증자's decision in splitsKr.bonus.small.dec carries
-// neither its ratio nor its 권리락 day, and a large one is on the hold list, left out with co.spNo).
+// neither its ratio nor its 권리락 day, and one whose base price fell more than 10% is on the hold list until its listing, left out with co.spNo).
 import { UNIT, importedUnits, okUnits, toUnits, splitsOf, splitFactor, splitDateOf } from "./held.js";
 import { VIEW_SDIVS, VIEW_SPLITS, SAME_DAYS, SDIV_X_MAX, sdivAdds, sdivList, sameSdiv, isSdivSplit, bonusSplits } from "./sdiv.js";
 import { spHeld } from "./spheld.js";
