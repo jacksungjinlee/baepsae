@@ -75,3 +75,8 @@ export const bonusWholeLine = (e, today) => (e.part ? fill(C.rec.bonusPart, { da
 // "{date}부터 주가에는 주식배당(1주당 {x}주)이 미리 반영됐어요. 새 주식은 주주총회를 거쳐 상장되면 주식 수에 넣을게요." ({date} = the 배당락 day and {x} =
 // the filing's x, written exactly as rec.sdiv's: recDate, sdivText). Null when the line is not in the copy file.
 export const sdivWaitLine = (e, today) => (C.rec.sdivWait ? fill(C.rec.sdivWait, { date: recDate(e.date, today), x: sdivText(e.x) }) : null);
+// The same for a small 무상증자 e ({ date, x }, sdivWaitFor's kind "bonus"; wrong number 11, Jack, 2026-12-30, answer 18: "If 무상증자 has the
+// same wait in 2.0, use the second version there"): rec.bonusWait "{date}부터 주가에는 무상증자(1주당 {x}주)가 미리 반영됐어요. 새 주식은 상장되면 주식 수에
+// 넣을게요." ({date} = the 권리락 day and {x} = the filing's new shares per share held, written as rec.sdivWait's: recDate, sdivText). Null when the
+// line is not in the copy file.
+export const bonusWaitLine = (e, today) => (C.rec.bonusWait ? fill(C.rec.bonusWait, { date: recDate(e.date, today), x: sdivText(e.x) }) : null);
