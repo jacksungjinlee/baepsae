@@ -16689,8 +16689,8 @@ def kr_per_year_step(kr, client, counts, sp_fields, win_all, px, today):
 PER_YR_KEYS = ("dyt", "dpsY", "dvYn", "dvPer", "dvLine", "dvWait", "dvCut")     # kr_per_year_step 이 종목에 적는 칸 (되돌릴 때도 이것만 · 12-31 dvWait 줄 6c · dvCut 줄 6d)
 
 
-def kr_per_year_fail(counts, e, kr=None):
-    """kr_per_year_step 이 오류로 멈췄을 때: 기록에 모두 err 로 적고 크게. 단계가 이미 되돌렸지만, 숨긴 종목에 1년 치 표시 (dvPer 2 · 3 ·
+def kr_per_year_fail(counts, e, kr=None, where="단계"):
+    """kr_per_year_step 이 오류로 멈췄을 때 (또는 쓰기 앞 다시 보기 kr_per_year_recheck 가 멈췄을 때 · where 에 어느 쪽인지 · #293 리뷰 3 N2): 기록에 모두 err 로 적고 크게. 단계가 이미 되돌렸지만, 숨긴 종목에 1년 치 표시 (dvPer 2 · 3 ·
     dpsY · dvYn) 가 남았으면 줄 1a 그대로 (dvLine 5 · dvPer 1 · dyt · dpsY · dvYn 없음 · 집계 divCheck.dyt 도) 되돌려요 — 기록 없이 새 수익률만
     남으면 관문의 dyt 줄이 실패해요 (#293 리뷰 S3). (순수 함수 + 로그)"""
     per = counts.get("per") if isinstance(counts, dict) else None
@@ -16710,9 +16710,10 @@ def kr_per_year_fail(counts, e, kr=None):
                 s.pop(k, None)
             s["dvPer"], s["dvLine"] = 1, KR_PER_LINE
             back.append(s.get("t"))
-    log(f"  !! 짧은 회계기간 1년 치 배당수익률 단계가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 숨긴 {len(hid)}종목 모두 줄 1a 그대로"
+    log(f"  !! 짧은 회계기간 1년 치 배당수익률 {where}가 오류로 멈췄어요 ({type(e).__name__}: {str(e)[:160]}) — 숨긴 {len(hid)}종목 모두 줄 1a 그대로"
         + (f" · 남은 1년 치 표시를 되돌린 종목 {len(back)}: {', '.join(back)}" if back else ""))
-    per["yr"] = {"v": 1, "on": KR_PER_YR_ON, "src": "err", "ws": None, "lists": 0, "docs": 0, "calls": 0, "note": f"오류 {type(e).__name__}",
+    per["yr"] = {"v": 1, "on": KR_PER_YR_ON, "src": "err", "ws": None, "lists": 0, "docs": 0, "calls": 0,
+                 "note": f"오류 {type(e).__name__}" + ("" if where == "단계" else f" · {where}"),
                  "ok": {}, "short": {}, "no": {t: ["err", ""] for t in hid}}
     return per["yr"]
 
@@ -30195,7 +30196,7 @@ def main():
     try:
         kr_per_year_recheck(kr, div_counts, px_date)
     except Exception as e:
-        kr_per_year_fail(div_counts, e, kr)
+        kr_per_year_fail(div_counts, e, kr, where="쓰기 앞 다시 보기")
     # 팩터 백분위는 시장 안에서만 (한국은 한국끼리, 미국은 미국끼리) · #189: 순위는 회사끼리만 · 펀드는 회사 분포에 견준 자리 (관문이 다시 매겨 맞춰 봐요)
     add_percentiles(kr)
     add_percentiles(us)

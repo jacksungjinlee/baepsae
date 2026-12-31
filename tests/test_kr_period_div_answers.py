@@ -373,3 +373,47 @@ def test_the_old_line_1b_is_nowhere_in_the_source_copy_or_built_pages():
                     hits.append(fn)
     assert not hits, hits
     assert "준 배당" in OLD_1B                                                       # 이 시험이 찾는 글자가 옛 줄 그대로인지
+
+def test_a_broken_recheck_says_it_was_the_recheck_in_the_log_record_and_gate_row(monkeypatch, capsys):
+    """#293 리뷰 3 N2: 쓰기 앞 다시 보기가 멈추면 로그 · 기록 · 관문 줄이 단계가 아니라 다시 보기라고 말해요 (되돌리기는 그대로)."""
+    files, prev, hid, lists, docs, px = world()
+    run_like_main(files, Client(lists, docs), px)
+    capsys.readouterr()
+
+    def boom(*a, **k):
+        raise RuntimeError("다시 보기에서 멈춤")
+    monkeypatch.setattr(F, "gate_per_yr_ok", boom)
+    d = files["data"]
+    try:
+        F.kr_per_year_recheck(d["stocks"], d["divCheck"], px)
+    except Exception as e:                       # noqa: BLE001 — main 과 같아요
+        F.kr_per_year_fail(d["divCheck"], e, d["stocks"], where="쓰기 앞 다시 보기")
+    out = capsys.readouterr().out
+    assert "!! 짧은 회계기간 1년 치 배당수익률 쓰기 앞 다시 보기가 오류로 멈췄어요 (RuntimeError" in out, out
+    assert "단계가 오류로 멈췄어요" not in out, out
+    yr = d["divCheck"]["per"]["yr"]
+    assert yr["src"] == "err" and yr["note"] == "오류 RuntimeError · 쓰기 앞 다시 보기", yr
+    for st in hid:
+        assert st["dvPer"] == 1 and st["dvLine"] == 5 and V.num(st.get("dyt")) is None
+    mirror(files, hid)
+    rep = check(files, prev)
+    assert not rep.failed, rep.table()
+    row = rows_of(rep)[V.PER_YR_ROW]
+    assert row[3] == "WARN" and "단계가 오류로 멈췄어요 (오류 RuntimeError · 쓰기 앞 다시 보기)" in row[1], row
+
+
+def test_a_broken_step_keeps_its_old_log_line_and_note(capsys):
+    """기본값 (단계) 은 예전 그대로: 로그 줄과 기록의 note 가 바뀌지 않아요."""
+    counts = {"per": {"hid": []}}
+    F.kr_per_year_fail(counts, RuntimeError("x"))
+    out = capsys.readouterr().out
+    assert "!! 짧은 회계기간 1년 치 배당수익률 단계가 오류로 멈췄어요 (RuntimeError: x)" in out, out
+    assert counts["per"]["yr"]["note"] == "오류 RuntimeError"
+
+
+def test_main_passes_the_recheck_label():
+    """main 의 다시 보기 except 가 where 를 넘겨요 (단계 except 는 기본값 그대로)."""
+    src = open(os.path.join(os.path.dirname(os.path.abspath(F.__file__)), "fetch_data.py"), encoding="utf-8").read()
+    assert src.count('kr_per_year_fail(div_counts, e, kr, where="쓰기 앞 다시 보기")') == 1
+    assert src.count("kr_per_year_fail(div_counts, e, kr)\n") == 1
+
