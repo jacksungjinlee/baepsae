@@ -42,7 +42,8 @@
 //   counts. A report OLDER than at purchase (the pipeline fell back a year) is not used: the input counts as missing.
 // - A rule input that existed at purchase and is blank today -> "check" (missing), never 괜찮아요. One exception (line 4c, option b of
 //   question 4 of the 12-31 morning update, built on the 12-hour rule): a ROE or 영업이익 the pipeline blanked because one 사업보고서
-//   covers under 12 months is not checked today (shortUnchecked below): no status, no to-do, still never 괜찮아요.
+//   covers under 12 months is not checked today (shortUnchecked below): no status, no to-do, still never 괜찮아요 (#318 review S2: unless
+//   nothing else in the rule book was checked, then 확인 필요 with line 4c as its reason, evaluateHolding).
 // - A held stock missing from today's data altogether (not in data.json any more, v19.0c, Jack's design): its own rules
 //   read nothing (each input "missing" -> 확인 필요, as before) and its row stays; the other stocks keep their own checks.
 //   Today's weights cannot be known without its value, so every other band is "paused" (no status from it, never a
@@ -460,12 +461,18 @@ const shortSlot = (r) => !!r && typeof r === "object" && r.check === "pending" &
   && isYear(r.since);
 // While the stock still carries the mark: not checked, line 4c (the same result as a rule saved before the mark, evalRoe · evalOp short).
 // After it: the 영업이익 rule reads only its purchase report year (since), so it runs as one saved with figures; the ROE rule's floor is half
-// the ROE at purchase, which was blank, so it stays 준비 중 (slot: true, the rule book shows it).
+// the ROE at purchase, which was blank, so it stays 준비 중 (slot: true, the rule book shows it). #318 review S4: on its first two reports
+// after since, the 영업이익 rule's three years would still include the short period (as would a rule saved before the mark): the PR that lifts
+// the mark (line 4b) handles that, and the ROE rule's 준비 중, before the mark can lift (docs/HANDOFF.md § 0).
 function evalSlot(r, h, s, co) {
   if (r.id === "opDecline") return evalOp({ ...r, check: "checked" }, h, s, co);
+  const us = (h.cls || (s && s.cls)) === "us";
   const v = s ? num(s.roe) : null;
   if (v == null && (perShort(co) || perShort(s))) {
-    return { id: "roeFloor", kind: "keep", check: "checked", input: "roe", since: r.since, limit: null, result: "missing", fy: s ? fyOf(s, co) : null, short: true };
+    const out = { id: "roeFloor", kind: "keep", check: "checked", input: "roe", since: r.since, limit: null, result: "missing", fy: s ? fyOf(s, co) : null };
+    // #318 review N2: the owners' profit check first (repair.js nioNa), in evalRoe's order, so a stock with both reads as a saved ROE rule does
+    if (!us && nioNa(co)) return { ...out, na: true };
+    return { ...out, short: true };
   }
   return { ...pendingOf(r), slot: true };
 }
@@ -585,20 +592,33 @@ export function evaluateHolding(h, deck, ctx, weights, qty) {
   //   read, so no 먼저 사요 and no target (추가로 넣을 돈 skips it and buys what "off" buys); its rule rows and reasons are the
   //   failing rules in the wording a held stock gets for them (it must never look blank), and its status is "none": no
   //   action chip, nothing on 홈, no 규칙대로면 팔 때예요 for 0 shares. soldOutFails says so.
+  // - None fails but line 4c leaves its ROE or 영업이익 rule not checked (#318 review S1): read on its band as above, with those rules beside it
+  //   (unread below).
   const zero = qty === 0;
   const full = Array.isArray(h.rules) ? h.rules : [];
   // 공시 단위 확인: a Korean stock whose statement numbers the pipeline blanked (data.json or corp.json unitChk)
   const unit = !!s && s.cls === "kr" && (unitHeld(s) || unitHeld(co));
   // unit: a rule the unit check holds reads as it does in the holding's own reasons (its 확인 필요, never line 4c's not checked)
   const fails = (x) => reasonsOf([x], unit).some((y) => NO_NEW_MONEY.includes(y.level));
-  const failing = zero ? full.filter((r) => !(r && r.id === "band")).map((r) => evalRule(r, h, s, co, deck, weights, trend)).filter(fails) : [];
+  const read = zero ? full.filter((r) => !(r && r.id === "band")).map((r) => evalRule(r, h, s, co, deck, weights, trend)) : [];
+  const failing = read.filter(fails);
   const soldOutFails = failing.length > 0;
+  // #318 review S1 (option a): one that fails nothing still carries the ROE and 영업이익 rules line 4c leaves not checked (shortUnchecked:
+  // never one the unit check holds, which fails it above). They add no status (reasonsOf level "none": its band still reads 먼저 사요 or 할 일
+  // 없음, and 추가로 넣을 돈 buys it back as before), but its row says line 4c once (its one short reason) and they count with the rules not
+  // checked (evaluateDeck notChecked), as for a held stock. Its passing and 준비 중 rules stay out, as before.
+  const unread = zero && !soldOutFails ? read.filter((x) => shortUnchecked(x, unit)) : [];
   const book = zero ? (soldOutFails ? [] : [bandRuleOf(h)].filter(Boolean)) : full;
-  const rules = soldOutFails ? failing : book.map((r) => evalRule(r, h, s, co, deck, weights, trend));
+  const rules = soldOutFails ? failing : [...book.map((r) => evalRule(r, h, s, co, deck, weights, trend)), ...unread];
   const reasons = reasonsOf(rules, unit);
   // No rule that could be checked at all (an empty or malformed book, only possible in a hand-made file): nothing was
-  // checked, so never 할 일 없음.
-  if (!soldOutFails && !rules.some((x) => x.check === "checked")) reasons.unshift({ level: "check", code: "noRules" });
+  // checked, so never 할 일 없음. #318 review S2: a rule line 4c leaves not checked (shortUnchecked) was not checked either, so a book of
+  // only those (and 준비 중 rules) is 확인 필요 too: then their one reason, line 4c, says why at level "check" (as it read before option b),
+  // in place of the general noRules line.
+  if (!soldOutFails && !rules.some((x) => x.check === "checked" && !shortUnchecked(x, unit))) {
+    const short = reasons.find((y) => y.short && y.level === "none");
+    if (short) { short.level = "check"; reasons.sort((p, q) => LEVEL[p.level] - LEVEL[q.level]); } else reasons.unshift({ level: "check", code: "noRules" });
+  }
   const status = soldOutFails ? "none" : reasons.length ? reasons[0].level : "none";
   const d1 = todayD1(s);
   const pxd = ownCloseDate(s, s && s.cls === "kr" ? ctx.pxDate : ctx.usPxDate);   // 2026-11-19 (Jack): a Korean stock's own date is against pxDate

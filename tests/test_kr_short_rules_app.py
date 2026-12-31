@@ -253,3 +253,87 @@ def test_the_state_icon_and_note_colour_of_a_not_checked_row():
       const rows = m.split('data-ui-v2="rule-line"').slice(1).filter((r) => r.includes('data-state="unknown"'));
       out = { n: rows.length, icons: rows.map((r) => (r.match(/data-icon="([a-z]+)"/) || [])[1]), watchNote: rows.some((r) => r.includes('var(--bs-watch,')) };""")
     assert got["n"] == 2 and got["icons"] == ["dot", "dot"] and got["watchNote"] is False, got
+
+
+# ── #318 리뷰 S1 (안 a): 다 판 종목 (0주) 을 비중 줄로 읽을 때 (다른 종목을 가졌을 때: rules.SOLD_OUT_BANDS "own") ──
+# 확인하지 못한 두 규칙은 어긋난 규칙이 아니어서 비중 줄 (먼저 사요 · 추가로 넣을 돈) 은 안 b 그대로예요. 그래도 그 줄은 줄 4c 를 한 번 말하고, 두 규칙은
+# 자동으로 확인할 자료가 아직 없는 규칙의 수에 들어가요 (가진 종목처럼). 표시가 없는 회사의 빈 영업이익 · 공시 단위 확인이 막은 규칙은 예전처럼 어긋나요.
+SOLD_TWO = """
+const B5 = { ...BAND, target: 0.5, bands: [0.375, 0.625, 0.7] };
+const SOLD_TWO = { id: 'd2', name: 'p2', createdAt: '2026-10-01',
+  holdings: [{ t: '005930', nk: '삼성전자', cls: 'kr', ind: null, kind: 'core', target: 0.5, plannedQty: 10, rules: [OP, ROE, { id: 'audit', kind: 'sell', check: 'pending' }, B5] },
+             { t: '000660', nk: 'SK하이닉스', cls: 'kr', ind: null, kind: 'core', target: 0.5, plannedQty: 10, rules: [B5] }],
+  purchases: [{ t: '005930', date: '2026-10-01', qty: 10, price: 1000, ccy: 'KRW' }, { t: '000660', date: '2026-10-01', qty: 10, price: 1000, ccy: 'KRW' }],
+  sales: [{ t: '005930', date: '2026-10-02', qty: 10, price: 1000, ccy: 'KRW' }] };
+const soldView = (L) => { const ev = RU.evaluateAll([SOLD_TWO], ctxOf(L)); const d = ev.decks[0]; const x = d.holdings.find((y) => y.t === '005930');
+  const m = TR.addMoney(d, 100000000);
+  const row = renderToStaticMarkup(h(DY.HoldingRow, { title: '삼성전자', x, names: new Map(), t: '005930' }));
+  const opened = html(x, DY.shortLineIn(x));
+  return { qty: x.qty, status: x.status, fails: !!x.soldOutFails, noNew: x.noNewMoney, zeroOwn: d.zeroOwn || [],
+    levels: x.reasons.map((r) => [r.code, r.level, !!r.short, !!r.unit]), unk: x.rules.filter((r) => RU.shortUnchecked(r, x.unit)).map((r) => r.id),
+    rowL4: count(row, L4), openedL4: count(opened, L4), openedUnk: count(opened, UNK), openedSt: states(opened),
+    nc: d.notChecked, ids: d.notCheckedIds.slice().sort(), allNc: ev.notChecked, todo: d.todo,
+    buys: m.buys.map((b) => [b.t, b.shares > 0]) }; };
+"""
+
+
+def test_a_sold_out_kept_holding_read_on_its_band_says_line_4c_once_and_counts_its_not_checked_rules():
+    got = run(SOLD_TWO + """
+      out = { short: soldView(SH_L()), plain: soldView(NO_OP()), unit: soldView(UNIT_L()) };""")
+    s = got["short"]
+    # 비중 줄은 안 b 그대로: 0주 · 그 비중으로 먼저 사요 · 새 돈에서 빠지지 않고 추가로 넣을 돈이 먼저 사요 (어긋난 규칙이 아니에요)
+    assert s["qty"] == 0 and s["fails"] is False and s["status"] == "low" and s["noNew"] is False and s["zeroOwn"] == ["005930"], got
+    assert s["buys"] and s["buys"][0] == ["005930", True], got
+    # 그 줄의 이유: 비중 + 줄 4c 하나 (level "none": 상태를 바꾸지 않아요) · 할 일 0
+    assert s["levels"] == [["band", "low", False, False], ["missing", "none", True, False]] and s["todo"] == 0, got
+    assert s["unk"] == ["opDecline", "roeFloor"], got
+    # 포트폴리오 줄에 줄 4c 한 번 (상태 줄) · 펼친 규칙의 두 줄은 확인하지 못했어요 (줄 4c 는 다시 말하지 않아요)
+    assert s["rowL4"] == 1 and s["openedL4"] == 0 and s["openedUnk"] == 2 and s["openedSt"].count("unknown") == 2, got
+    # 자동으로 확인할 자료가 아직 없는 규칙: 확인하지 못한 두 규칙 (다 판 종목의 준비 중 감사의견은 예전처럼 세지 않아요) · 홈의 수도 같아요
+    assert s["nc"] == 2 and s["ids"] == ["opDecline", "roeFloor"] and s["allNc"] == 2, got
+    # 표시가 없는 회사의 빈 영업이익 · 공시 단위 확인이 막은 규칙: 다 판 종목은 예전처럼 어긋나요 (비중을 읽지 않고 · 새 돈 없음 · 사지 않아요)
+    for k in ("plain", "unit"):
+        g = got[k]
+        assert g["fails"] is True and g["status"] == "none" and g["noNew"] is True and g["unk"] == [] and g["nc"] == 0, (k, got)
+        assert "005930" not in [b[0] for b in g["buys"]] and not any(r[2] and not r[3] for r in g["levels"]), (k, got)
+
+
+# ── #318 리뷰 S2: 비중 규칙이 없는 규칙 모음 (손으로 만든 파일) 에서 확인한 규칙이 하나도 없으면 확인 필요 — 확인하지 못한 두 규칙도 확인한 게 아니에요 ──
+def test_a_book_of_only_not_checked_rules_is_check_needed_never_nothing_to_do():
+    got = run("""
+      const BANDLESS = (keep) => ({ id: 'd9', name: 'p', createdAt: '2026-10-01',
+        holdings: [{ t: '005930', nk: '삼성전자', cls: 'kr', ind: null, kind: 'core', target: 1, plannedQty: 1, rules: [...keep, { id: 'audit', kind: 'sell', check: 'pending' }] }],
+        purchases: [{ t: '005930', date: '2026-10-01', qty: 1, price: 1000, ccy: 'KRW' }], sales: [] });
+      const DEBT = { id: 'debtCeiling', kind: 'keep', check: 'checked', input: 'debt', since: 2024, limit: 1000 };
+      const one = (keep) => { const ev = RU.evaluateAll([BANDLESS(keep)], ctxOf(SH_L())); const d = ev.decks[0]; const x = d.holdings[0];
+        return { status: x.status, todo: d.todo, codes: x.reasons.map((r) => r.code + ':' + r.level + (r.short ? ':s' : '')),
+          debt: (x.rules.find((r) => r.id === 'debtCeiling') || {}).result || null, noNew: x.noNewMoney, todoTs: [...TR.todayCounts([d]).todoTs],
+          l4: count(renderToStaticMarkup(h(DY.StatusLines, { x, names: new Map() })), L4), nc: d.notChecked }; };
+      out = { only: one([OP, ROE]), withDebt: one([OP, ROE, DEBT]), none: one([]) };""")
+    # 확인하지 못한 두 규칙과 준비 중 규칙뿐: 아무것도 확인하지 않았으니 확인 필요 (할 일 1 · 새 돈 없음) — 할 일 없음이 아니에요 (리뷰 전: none · 0).
+    # 이유는 줄 4c 하나 (안 b 전처럼 확인 필요의 이유) · 두 규칙은 여전히 확인하지 못한 규칙의 수에 들어가요 (감사의견 + 두 규칙)
+    assert got["only"] == {"status": "check", "todo": 1, "codes": ["missing:check:s"], "debt": None, "noNew": True, "todoTs": ["005930"], "l4": 1, "nc": 3}, got
+    # 규칙이 하나도 없으면 예전처럼 noRules
+    assert got["none"]["status"] == "check" and got["none"]["codes"] == ["noRules:check"], got
+    # 확인한 규칙 (부채비율) 이 하나라도 있으면 예전처럼: 상태 없음 · 할 일 0 · 줄 4c 이유 하나
+    assert got["withDebt"]["debt"] == "ok" and got["withDebt"]["status"] == "none" and got["withDebt"]["todo"] == 0, got
+    assert got["withDebt"]["codes"] == ["missing:none:s"] and got["withDebt"]["noNew"] is False and got["withDebt"]["todoTs"] == [], got
+
+
+# ── #318 리뷰 N2: 줄 4c 로 저장한 ROE 자리도 소수주주 몫 확인 (repair.js nioNa) 을 먼저 읽어요 — 두 표시가 다 있는 회사는 저장한 ROE 규칙과 같아요 ──
+def test_a_saved_roe_slot_reads_the_owners_profit_check_first_as_a_saved_roe_rule_does():
+    got = run("""
+      const fy = E.fyOf(SH_L().byT.get('005930'), SH_L().coByT.get('005930'));
+      const SLOT = { id: 'roeFloor', kind: 'keep', check: 'pending', since: fy, perShort: 1 };
+      const NA_L = () => LOAD('005930', SHORT, (o) => { SHORTC(o); o.nioChk = [fy]; o.nioMin = { ok: false, nci: 30.0, base: 80.0, pct: 37.5, why: 'big' }; });
+      const one = (L, rule) => { const ev = RU.evaluateAll([deckOf('d1', false, [rule])], ctxOf(L)); const x = ev.decks[0].holdings[0];
+        return { status: x.status, reasons: x.reasons.map((r) => [r.code, r.level, !!r.na, !!r.short]),
+          rule: x.rules.filter((r) => r.id === 'roeFloor').map((r) => [r.check, r.result, !!r.na, !!r.short])[0],
+          l4: count(renderToStaticMarkup(h(DY.StatusLines, { x, names: new Map() })), L4), na: count(renderToStaticMarkup(h(DY.StatusLines, { x, names: new Map() })), C2.fix.nioNa) }; };
+      out = { slot: one(NA_L(), SLOT), saved: one(NA_L(), ROE), slotShort: one(SH_L(), SLOT) };""")
+    # 두 표시가 다 있는 회사: 자리와 저장한 규칙이 똑같이 소수주주 몫의 줄 · 확인 필요 (줄 4c 가 아니에요)
+    assert got["slot"] == got["saved"], got
+    assert got["slot"]["rule"] == ["checked", "missing", True, False] and got["slot"]["status"] == "check", got
+    assert got["slot"]["na"] == 1 and got["slot"]["l4"] == 0, got
+    # 짧은 기간 표시만 있으면 예전처럼 확인하지 못했어요 (줄 4c · 상태 없음)
+    assert got["slotShort"]["rule"] == ["checked", "missing", False, True] and got["slotShort"]["status"] == "none" and got["slotShort"]["l4"] == 1, got
