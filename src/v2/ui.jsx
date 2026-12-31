@@ -464,8 +464,10 @@ export function ActionBar({ summary, action, onAction, disabled }) {
 // Icon colours only from the v19.0b table (ICON_TONE): the state shows in the circle behind the icon.
 // why (say-why 9, Jack 2026-12-13): a pending rule's reason line in place of the generic "아직 자동으로 확인할 수 없어요"
 // (C.plan.rules.whyDisc · whyRatio · whyDivNc); without one, the generic line as before.
+// "unknown" (line 4c, option b of question 4 of the 12-31 morning update): a checked rule that could not be checked today (daily.jsx
+// HoldingRules: 확인하지 못했어요 or its reason as the note): the not-checked dot of a pending rule, its note in the body colour, no chip.
 const STATE_ICON = { ok: { name: "check", tone: "ok", bg: COLOR.okBg }, watch: { name: "alert", tone: "on", bg: COLOR.watchBg },
-  broken: { name: "close", tone: "onNavy", bg: COLOR.brokenBg } };
+  broken: { name: "close", tone: "onNavy", bg: COLOR.brokenBg }, unknown: { name: "dot", tone: "off", bg: COLOR.neutralBg } };
 export function RuleLine({ name, now, limit, source, pending, note, state, stateLabel, why }) {
   const ic = pending ? { name: "dot", tone: "off", bg: COLOR.neutralBg } : STATE_ICON[state] || { name: "rule", tone: "on", bg: COLOR.neutralBg };
   return (
@@ -478,7 +480,7 @@ export function RuleLine({ name, now, limit, source, pending, note, state, state
         <div style={tx(SIZE.sm, WEIGHT.bold, COLOR.ink)}>{name}</div>
         {pending ? <div data-ui-v2={why ? "rule-why" : undefined} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{why || C.app.notChecked}</div>
           : <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{[now, limit].filter(Boolean).map((x, i) => <span key={i}>{i ? " · " : ""}{x}</span>)}</div>}
-        {note && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.watch)}>{note}</div>}
+        {note && <div style={tx(SIZE.xs, WEIGHT.regular, state === "unknown" ? COLOR.text2 : COLOR.watch)}>{note}</div>}
         {source && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3)}>{source}</div>}
       </div>
       {pending && <PendingChip />}

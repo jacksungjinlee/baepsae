@@ -19657,7 +19657,9 @@ def per_short_files(files):
 def scene_per_short_held(R, files, width):
     """#310 리뷰 S1: 짧은 회계기간 종목 (줄 4c) 을 영업이익 · ROE 규칙과 함께 가진 포트폴리오 — 줄 4c 가 화면마다 한 번: 포트폴리오의 그 종목 줄
     (닫힌 채 · 규칙을 펼친 뒤 · 펼친 규칙에는 영업이익 · ROE 줄이 그대로), 회사 요약 (타일 앞 · 다시 볼 조건의 규칙에는 없음), 왜 움직였나 (판정 띠 ·
-    내 규칙에는 없음), 홈 (오늘 확인할 일). 12px 이상 · 가로 스크롤 없음."""
+    내 규칙에는 없음), 홈 (오늘 확인할 일). 12px 이상 · 가로 스크롤 없음.
+    12-31 아침 소식 질문 4 의 안 b (12시간 규칙): 두 규칙은 확인하지 못한 것 — 그 종목은 확인 필요가 아니고 (상태는 비중 줄이 정해요: 이 시험의
+    비중이면 먼저 사요), 홈에 그 종목의 할 일이 없어요 (줄 4c 도 없어요). 펼친 규칙의 두 줄은 「확인하지 못했어요」."""
     S = f"짧은 회계기간 보유 {width}"
     line = C["fix"]["perShort"]
     f, t, nk = per_short_files(files)
@@ -19668,6 +19670,7 @@ def scene_per_short_held(R, files, width):
     by["005930"]["d1"] = 0.5
     roe = {"id": "roeFloor", "kind": "keep", "check": "checked", "input": "roe", "since": 2024, "floor": 5}
     deck = _deck("dshort", "짧은 기간 포트폴리오", [(t, nk, 0.5, [_op(2024, [100.0, 90.0, 80.0]), roe], 1), (*SAMSUNG, 0.5, [], 1)])
+    pend = sum(1 for x in deck["holdings"] for r in x["rules"] if r.get("check") == "pending")
     srv, ctx, page, base = R.open(build_site(f), width, init=e_store([deck]), path="/app.html?dev=1#portfolio")
     RL = C["plan"]["rules"]
 
@@ -19676,7 +19679,7 @@ def scene_per_short_held(R, files, width):
         at(page, "portfolio")
         row = page.locator(f'[data-deck-id="dshort"] [data-holding="{t}"]')
         row.first.wait_for(state="visible")
-        assert row.get_attribute("data-status") == "check", row.get_attribute("data-status")
+        assert row.get_attribute("data-status") == "low", row.get_attribute("data-status")      # 비중 줄의 먼저 사요 (안 b 전: check)
         assert row.inner_text().count(line) == 1, ("포트폴리오 줄 (닫힌 채)", row.inner_text()[:300])
         row.locator('[data-ui="collapsible"] > button').first.click()
         row.locator(f'[data-rules-today="{t}"]').wait_for(state="visible")
@@ -19684,6 +19687,7 @@ def scene_per_short_held(R, files, width):
         assert txt.count(line) == 1, ("포트폴리오 줄 (규칙을 펼친 뒤)", txt[:500])
         rules = row.locator(f'[data-rules-today="{t}"]').inner_text()
         assert RL["opProfit"] in rules and RL["roe"] in rules and line not in rules, rules[:300]
+        assert rules.count(C["pfr"]["unknown"]) == 2, rules[:300]                          # 영업이익 · ROE: 확인하지 못했어요
         assert page.locator("main").inner_text().count(line) == 1
         floor_ok(page, "포트폴리오")
         no_hscroll(page, width)
@@ -19715,9 +19719,12 @@ def scene_per_short_held(R, files, width):
         page.locator('[data-ui-v2="today-hero"]').wait_for(state="visible")
         page.wait_for_timeout(150)
         main = page.locator("main").inner_text()
-        assert main.count(line) == 1, ("홈", main[:400])
+        assert main.count(line) == 0, ("홈", main[:400])                                   # 할 일이 아니에요 (안 b 전: 오늘 확인할 일에 한 번)
+        assert page.locator(f'[data-ui-v2="todo-item"][data-t="{t}"]').count() == 0
+        nc = page.locator('[data-ui-v2="today-not-checked"]').inner_text()               # 확인하지 못한 두 규칙이 그 수에 들어가요
+        assert int(re.search(r"(\d+)", nc).group(1)) == pend + 2, (nc, pend)            # 준비 중 규칙 (두 종목의 공시 규칙) + 그 두 규칙
         assert not R.errors, R.errors[:2]
-    R.check(page, S, "짧은 회계기간 종목을 가진 포트폴리오: 포트폴리오 줄 (펼쳐도) · 회사 요약 · 왜 움직였나 · 홈에 줄 4c 한 번씩", screens)
+    R.check(page, S, "짧은 회계기간 종목을 가진 포트폴리오: 포트폴리오 줄 (펼쳐도) · 회사 요약 · 왜 움직였나에 줄 4c 한 번씩 · 홈에는 할 일 없음", screens)
     ctx.close()
     srv.shutdown()
 

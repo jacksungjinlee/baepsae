@@ -449,16 +449,17 @@ def test_2_0_summary_says_line_4c_once_for_a_holder():
         roeCur: one(LOAD('005930', SHORT, (o) => { SHORTC(o); o.stmtCur = 'USD'; }), [deckOf('d1', false, [ROE]), deckOf('d2', false, [ROE])]),
         plain: one(LOAD('005930', () => {}, PLAIN), [deckOf('d1')]) };""")
     one, two, sold, so, cur, plain, roe, rc = (got[k] for k in ("one", "two", "sold", "soldOnly", "cur", "plain", "roe", "roeCur"))
-    assert one["ok"] and one["status"] == "check:1", got
+    # 12-31 아침 소식 질문 4 의 안 b (12시간 규칙): 줄 4c 로 비운 ROE · 영업이익 규칙은 확인하지 못한 것 — 확인 필요가 아니라 상태가 없어요 (할 일 없음)
+    assert one["ok"] and one["status"] == "none:1", got
     # 타일 앞에 한 번 · 다시 볼 조건의 규칙 (영업이익 줄은 그대로) 에는 없어요 (고치기 전: 2 · 두 포트폴리오면 3)
     assert one["line"] == 1 and one["tiles"] == 1 and one["memo"] == 0 and one["memoRules"] == 1 and one["op"] >= 1, got
     assert two["line"] == 1 and two["tiles"] == 1 and two["memo"] == 0 and two["op"] >= 2, got
-    # 다 판 종목 (0주) 의 줄도 말하지 않아요 (그 줄의 규칙은 다시 볼 조건에 그대로)
-    assert sold["status"] == "none:0|check:1" and sold["sold"] == 1 and sold["line"] == 1 and sold["memo"] == 0, got
-    assert so["status"] == "none:0" and so["sold"] == 1 and so["line"] == 1 and so["tiles"] == 1, got
+    # 다 판 종목 (0주): 확인하지 못한 규칙은 어긋난 규칙이 아니어서 다 판 종목의 줄이 없어요 (안 b 전: 그 줄이 확인 필요로 나왔어요) · 줄 4c 는 타일 앞 한 번
+    assert sold["status"] == "|none:1" and sold["sold"] == 0 and sold["line"] == 1 and sold["memo"] == 0, got
+    assert so["status"] == "" and so["sold"] == 0 and so["line"] == 1 and so["tiles"] == 1, got
     # 타일 앞 · 내 기준 카드가 말하지 않는 회사 (재무제표가 원화가 아니에요: 그 줄이 먼저) — 첫 포트폴리오의 규칙 하나가 한 번 말해요 (빠지지 않아요)
     assert cur["tiles"] == 0 and cur["line"] == 1 and cur["memo"] == 1, got
-    assert roe["status"] == "check:1" and roe["line"] == 1 and roe["memo"] == 0 and rc["tiles"] == 0 and rc["line"] == 1 and rc["memo"] == 1, got
+    assert roe["status"] == "none:1" and roe["line"] == 1 and roe["memo"] == 0 and rc["tiles"] == 0 and rc["line"] == 1 and rc["memo"] == 1, got
     assert plain["line"] == 0, got
 
 
@@ -530,8 +531,9 @@ def test_why_it_moved_says_line_4c_once():
           op: count(sec(html, 'why-rules'), C2.plan.rules.opProfit), rendered: html.includes('data-ui-v2="why-verdict"') }; };
       out = { held: one(LOAD('005930', SHORT, SHORTC), [deckOf('d1')]), plain: one(LOAD('005930', () => {}, PLAIN), [deckOf('d1')]) };""")
     held, plain = got["held"], got["plain"]
-    # 판정 띠 (확인 필요) 의 상태 줄에 한 번 · 내 규칙 (영업이익 줄은 그대로) 에는 없어요 (고치기 전: 2)
-    assert held["rendered"] and held["line"] == 1 and held["verdict"] == 1 and held["rules"] == 0 and held["op"] >= 1, got
+    # 한 번 (고치기 전: 2). 12-31 아침 소식 질문 4 의 안 b: 할 일 없음이라 판정 띠에 상태 줄이 없고, 내 규칙의 첫 확인하지 못한 줄이 말해요
+    # (안 b 전: 판정 띠 (확인 필요) 의 상태 줄)
+    assert held["rendered"] and held["line"] == 1 and held["verdict"] == 0 and held["rules"] == 1 and held["op"] >= 1, got
     assert plain["rendered"] and plain["line"] == 0, got
 
 

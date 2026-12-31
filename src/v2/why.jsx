@@ -25,6 +25,7 @@ import { peerGroup, keptCount } from "./track.js";
 import { useDaily, confirmer, brokenTitle } from "./today.jsx";
 import { backLabel } from "./build.jsx";
 import { lateSay } from "./tradedays.js";
+import { notCheckedRule } from "./rules.js";
 
 const R = () => C.plan.rules;
 const BAND = ["low", "high", "trim"];
@@ -32,7 +33,8 @@ const BAND = ["low", "high", "trim"];
 // Rules with approved wording that the rule book shows (keptCount counts only those).
 const kept = (x) => keptCount(x, { roe: !!R().roeLimit, op: !!R().opLimit });
 
-const pendingCount = (x) => (x.rules || []).filter((r) => r.result === "pending").length;
+// 준비 중 rules and those line 4c leaves not checked (rules.js notCheckedRule), as on 홈 and 포트폴리오 (evaluateDeck notChecked)
+const pendingCount = (x) => (x.rules || []).filter((r) => notCheckedRule(r, x.unit)).length;
 // The verdict band shows the holding's status lines (StatusLines) for every status but 할 일 없음 ("none"); #310 review S1: then the rule
 // book below leaves line 4c out (daily.jsx shortLineIn), so the screen says it once.
 const linesShown = (x) => x.status !== "none";

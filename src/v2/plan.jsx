@@ -17,7 +17,7 @@ import { usdOf } from "./pf.js";
 import { rateFor, rateEnv, rateRefusal, recordToday, ratePart, DATE_FROM } from "./records.js";
 import { dataSplits, dataSdivs, splitSince } from "./lots.js";
 import { KR_DIV_TREND, exactData, usDividendCounted, uncheckedLines, divNcVsLastYear } from "./engine.js";
-import { epsFixFor } from "./fix.js";
+import { epsFixFor, perShortFor } from "./fix.js";
 import { EpsFixNote } from "./fixnote.jsx";
 
 export function Plan({ load, builder, setBuilder, store, setStoreData, goToday, goPortfolio }) {
@@ -200,8 +200,14 @@ function PlanRow({ x }) {
 
 // ---------------- 내 투자 규칙 ---------------- (rulesFor: deckcalc.js, shared with the daily-check tests)
 
-function RuleList({ rules, name, s, co = null }) {
+export function RuleList({ rules, name, s, co = null }) {
   const R = C.plan.rules;
+  // Line 4c (option b of question 4 of the 12-31 morning update): the ROE and 영업이익 rules of a stock whose 사업보고서 covers under 12
+  // months are saved as not checked yet (engine.ruleBook: check "pending", perShort 1), shown 준비 중 like the 부채비율 rule without its
+  // figure, with line 4c as the reason on the first of them in this list (the other one keeps the 준비 중 line)
+  const slot = (x) => x.check === "pending" && x.perShort === 1;
+  const shortFirst = perShortFor(s) ? rules.find((x) => slot(x) && (x.id === "roeFloor" ? !!R.roeLimit : x.id === "opDecline" ? !!R.opLimit : false)) || null : null;
+  const slotLine = (x, nm) => <RuleLine key={x.id} name={nm} pending why={x === shortFirst ? C.fix.perShort || undefined : undefined} />;
   const line = (x) => {
     const src = x.fy ? fill(C.app.reportYear, { year: x.fy }) : null;
     switch (x.id) {
@@ -224,8 +230,10 @@ function RuleList({ rules, name, s, co = null }) {
       case "embezzle": return R.embezzle ? <RuleLine key={x.id} name={R.embezzle} pending why={R.whyDisc} /> : null;
       case "debtCeiling": return x.check === "pending" ? <RuleLine key={x.id} name={R.debt} pending />
         : <RuleLine key={x.id} name={R.debt} now={fill(R.now, { x: nf(Math.round(x.debt)) })} limit={fill(R.over, { x: x.limit })} source={src} />;
-      case "roeFloor": return R.roeLimit ? <RuleLine key={x.id} name={R.roe} now={fill(R.now, { x: p1(x.roe) })} limit={fill(R.roeLimit, { x: x.floor })} source={src} /> : null;
-      case "opDecline": return R.opLimit ? <RuleLine key={x.id} name={R.opProfit} now={opAmounts(x.op)} limit={R.opLimit} source={src} /> : null;
+      case "roeFloor": return !R.roeLimit ? null : x.check === "pending" ? (slot(x) ? slotLine(x, R.roe) : null)
+        : <RuleLine key={x.id} name={R.roe} now={fill(R.now, { x: p1(x.roe) })} limit={fill(R.roeLimit, { x: x.floor })} source={src} />;
+      case "opDecline": return !R.opLimit ? null : x.check === "pending" ? (slot(x) ? slotLine(x, R.opProfit) : null)
+        : <RuleLine key={x.id} name={R.opProfit} now={opAmounts(x.op)} limit={R.opLimit} source={src} />;
       case "cet1": return <RuleLine key={x.id} name={R.cet1} pending why={R.whyRatio} />;
       case "kics": return <RuleLine key={x.id} name={R.kics} pending why={R.whyRatio} />;
       default: return null;
@@ -237,7 +245,7 @@ function RuleList({ rules, name, s, co = null }) {
   };
   const band = rules.find((x) => x.id === "band");
   // 2026-11-08 (Jack): a Korean ROE shown here (the ROE floor rule) is from the same net income as PER/EPS (fixnote.jsx)
-  const roeShown = !!R.roeLimit && rules.some((x) => x.id === "roeFloor");
+  const roeShown = !!R.roeLimit && rules.some((x) => x.id === "roeFloor" && x.check !== "pending");
   return (
     <div>
       {section("sell", R.sell)}
