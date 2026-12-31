@@ -11799,6 +11799,177 @@ def scene_kr_sdiv_price(R, files, width=390):
     srv.shutdown()
 
 
+SW_D = "2026-10-28"        # 시험 데이터의 배당락 날 (지어낸 날짜 · 고정 값 · 시험 데이터의 pxDate 2026-10-30 전)
+
+
+def sdiv_wait_files(files, published=False):
+    """시험 데이터에 새 주식을 기다리는 주식배당 셋 (splitsKr.sdiv.dec · 스위치 둘 다 켬 · 지어낸 값): 삼성전자 · 현대차 · SK하이닉스, 모두 SW_D 에 1주당 0.05주.
+    삼성전자는 오늘 +6.2% (크게 움직인 종목: 홈에서 왜 움직였나로 가요 · 지어낸 값).
+    published: 삼성전자의 새 주식이 상장되어 그 줄이 실린 뒤 (splits [t, SW_D, 1.05] · sdiv 영수증 · dec 에서 빠짐)."""
+    data = clone(files)
+    d = data["data.json"]
+    for x in d["stocks"]:
+        if x["t"] == "005930":
+            x["d1"] = 6.2
+    dec = lambda t: [t, SW_D, "20261020000001", "2026-10-30", 0.05, 1000.0, 20000.0, 20000.0, 100.0, 95.0, None, None, None]  # noqa: E731
+    kr = {"nofile": [], "hold": [], "rows": [], "sdiv": {"v": 1, "on": True, "exact": True, "src": "dart", "dec": [dec(t) for t in ("005930", "005380", "000660")]}}
+    if published:
+        d["splits"] = [["005930", SW_D, 1.05]]
+        kr["rows"] = [["005930", SW_D, 1.05, "sdiv", "20261020000001", "doc", {"rule": "sdiv", "dx": SW_D, "x": 0.05}]]
+        kr["sdiv"]["dec"] = [x for x in kr["sdiv"]["dec"] if x[0] != "005930"]
+    d["splitsKr"] = kr
+    return data
+
+
+def sdiv_wait_store(pxd):
+    """만든 포트폴리오: 배당락 전에 산 삼성전자 20주 (새 주식 1주 → 줄) · 현대차 5주 (0.25주: 온주가 없어 줄 없음) · 배당락 날 산 SK하이닉스 10주 (줄 없음).
+    가진 종목 넣기 (배당락 전에 만듦): 삼성전자 40주 (2주 → 줄) · SK하이닉스 3주 (0.15주 → 줄 없음).
+    다른 만든 포트폴리오: NAVER 10주 · 배당락 전에 산 SK하이닉스 20주를 배당락 다음 날 다 팔았어요 (다 판 줄: 새 주식 1주가 들어올 거라 줄)."""
+    band = lambda t: [{"id": "band", "kind": "band", "check": "checked", "target": t, "bands": [0.75 * t, 1.25 * t, 1.4 * t]}]  # noqa: E731
+    krw = lambda i, t, q, px, day="2026-10-01": {"id": i, "t": t, "qty": q, "price": px, "date": day, "ccy": "KRW"}  # noqa: E731
+    built = {"id": "dsw", "name": "배당 생활비 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+             "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 1 / 3, "rules": band(1 / 3)} for t, nk in (("005930", "삼성전자"), ("005380", "현대차"), ("000660", "SK하이닉스"))],
+             "purchases": [krw("p1swaitx", "005930", 20, 200000), krw("p2swaitx", "005380", 5, 250000), krw("p3swaitx", "000660", 10, 1300000, SW_D)]}
+    imp = {"id": "dswi", "name": "가진 종목 포트폴리오", "createdAt": "2026-10-01", "kind": "imported", "settings": {"points": {"value": 3}, "strict": "normal"},
+           "holdings": [{"t": "005930", "nk": "삼성전자", "cls": "kr"}, {"t": "000660", "nk": "SK하이닉스", "cls": "kr"}], "purchases": [],
+           "imported": [{"t": "005930", "nk": "삼성전자", "ccy": "KRW", "qty": 40}, {"t": "000660", "nk": "SK하이닉스", "ccy": "KRW", "qty": 3}]}
+    sold = {"id": "dsws", "name": "다 판 종목 포트폴리오", "createdAt": "2026-09-01", "planFx": 1300,
+            "holdings": [{"t": t, "nk": nk, "cls": "kr", "target": 0.5, "rules": band(0.5)} for t, nk in (("035420", "NAVER"), ("000660", "SK하이닉스"))],
+            "purchases": [krw("p4swaitx", "035420", 10, 170000), krw("p5swaitx", "000660", 20, 1300000)],
+            "sales": [{"id": "s1swaitx", "t": "000660", "qty": 20, "price": 1400000, "date": "2026-10-29", "ccy": "KRW"}]}
+    return {"v": 2, "decks": [built, imp, sold], "guideSeen": pxd}
+
+
+def scene_sdiv_wait(R, files, width=390):
+    """Jack, 2026-12-30 (answer 18): a holding bought before a 주식배당's 배당락 whose new shares are not listed yet (splitsKr.sdiv.dec; test values)
+    shows rec.sdivWait word for word under its numbers on 포트폴리오 (both kinds), 홈's 가진 종목 card, the company page's 내 포트폴리오 rows and in
+    the 기록 sheet, with {date} as rec.sdiv writes it and {x} the filing's 0.05; the share count stays the old one (20주). None for a holding whose
+    part is under one share (현대차 5주, SK하이닉스 3주) or one bought on the 배당락 day (SK하이닉스 10주). Review of #314: the Why page shows it
+    once, beside the weight (S1), and so does a row sold out after the 배당락 (N4: its new share still comes). Once the row is published (the new
+    shares listed), no waiting line for 삼성전자: 21주 and rec.sdiv. No page errors, no sideways scroll, no 12px text."""
+    S = f"sdiv wait {width}"
+    data = sdiv_wait_files(files)
+    pxd = data["data.json"]["pxDate"]
+    line = fillp(C["rec"]["sdivWait"], date=mdtext(SW_D), x="0.05")
+    assert C["rec"]["sdivWait"] == "{date}부터 주가에는 주식배당(1주당 {x}주)이 미리 반영됐어요. 새 주식은 주주총회를 거쳐 상장되면 주식 수에 넣을게요."
+    seed = lambda store: ("(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');"  # noqa: E731
+                          f" localStorage.setItem('baepsae2.v1', {json.dumps(json.dumps(store, ensure_ascii=False))}); }})();")
+    srv, ctx, page, base = R.open(build_site(data), width, init=seed(sdiv_wait_store(pxd)), path="/app.html?dev=1#portfolio")
+    deck = lambda i: page.locator(f'[data-deck-id="{i}"]')  # noqa: E731
+    waits = lambda loc: [loc.locator('[data-ui-v2="sdiv-wait"]').nth(i).inner_text() for i in range(loc.locator('[data-ui-v2="sdiv-wait"]').count())]  # noqa: E731
+
+    def portfolio():
+        at(page, "portfolio")
+        d = deck("dsw")
+        d.locator('[data-holding="005930"]').wait_for(state="visible")
+        assert waits(d.locator('[data-holding="005930"]')) == [line]
+        assert "20주" in d.locator('[data-holding="005930"]').inner_text()               # 기다리는 동안은 옛 주식 수
+        assert waits(d.locator('[data-holding="005380"]')) == [] and waits(d.locator('[data-holding="000660"]')) == []
+        i = deck("dswi")
+        assert waits(i.locator('[data-pf-holding="005930"]')) == [line] and waits(i.locator('[data-pf-holding="000660"]')) == []
+        assert waits(deck("dsws").locator('[data-sold-out="000660"]')) == [line]          # 배당락 다음 날 다 판 줄: 새 주식 1주가 들어와요
+        assert waits(deck("dsws").locator('[data-holding="035420"]')) == []
+        assert page.locator('[data-ui-v2="sdiv-wait"]').count() == 3
+        assert page.locator('[data-ui-v2="sp-no-held"], [data-ui-v2="rec-sdiv"]').count() == 0
+        floor_ok(page, "포트폴리오 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            os.makedirs(R.shots, exist_ok=True)
+            d.locator('[data-holding="005930"]').screenshot(path=os.path.join(R.shots, f"sdiv-wait-row-{width}.png"))
+    R.check(page, S, "포트폴리오: 배당락 전에 산 삼성전자 줄 밑에 Jack 의 줄 (두 종류) · 옛 주식 수 · 온주가 없는 현대차 · 배당락 날 산 SK하이닉스는 줄 없음", portfolio)
+
+    def sheet():
+        d = deck("dsw")
+        d.locator('[data-holding="005930"] [data-ui-v2="row-actions"] button').first.click()
+        sh = page.locator('[data-ui-v2="rec-sheet"]')
+        sh.wait_for(state="visible")
+        assert waits(sh) == [line] and sh.locator('[data-ui-v2="rec-sdiv"]').count() == 0
+        floor_ok(page, "기록 시트 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        d.locator('[data-holding="005380"] [data-ui-v2="row-actions"] button').first.click()
+        sh.wait_for(state="visible")
+        assert waits(sh) == []                                                             # 0.25주: 온주가 없어 줄 없음
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+    R.check(page, S, "기록 시트: 삼성전자에 Jack 의 줄 (rec.sdiv 아직 없음) · 현대차는 줄 없음", sheet)
+
+    def home():
+        tab(page, TABS["home"])
+        at(page, "home")
+        page.locator('[data-ui-v2="home-money"][data-deck-id="dsw"]').wait_for(state="visible")
+        if C["home"]["held"]:
+            card = page.locator('[data-ui-v2="home-held"][data-deck-id="dsw"]')
+            assert waits(card.locator('[data-home-holding="005930"]')) == [line]
+            assert waits(card.locator('[data-home-holding="005380"]')) == [] and waits(card.locator('[data-home-holding="000660"]')) == []
+        floor_ok(page, "홈 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "홈 가진 종목: 삼성전자 줄 밑에 Jack 의 줄 · 다른 종목은 줄 없음", home)
+
+    def why():
+        page.locator('[data-ui-v2="home-held"][data-deck-id="dsw"] [data-home-holding="005930"]').click()
+        at(page, "home/why")
+        v = page.locator('[data-ui-v2="why-verdict"]')
+        v.wait_for(state="visible")
+        assert v.get_attribute("data-status") == "low", v.get_attribute("data-status")      # 먼저 사요: 비중 줄 (지금 x%) 이 판정 안에 있어요
+        assert waits(v) == [line]
+        assert page.locator('[data-ui-v2="sdiv-wait"]').count() == 1                      # 한 번만 (규칙 카드의 지금 x% 옆에 또 쓰지 않아요)
+        floor_ok(page, "왜 움직였나 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+        if R.shots:
+            v.screenshot(path=os.path.join(R.shots, f"sdiv-wait-why-{width}.png"))
+        page.go_back()
+        at(page, "home")
+    R.check(page, S, "왜 움직였나: 비중을 보이는 판정 밑에 Jack 의 줄 한 번", why)
+
+    def company():
+        page.evaluate("location.hash = '#stocks/005930'")
+        co_wait(page)
+        page.locator('[data-ui-v2="co-held-row"]').first.wait_for(state="visible")
+        for i in ("dsw", "dswi"):
+            assert waits(page.locator(f'[data-ui-v2="co-held-row"][data-deck-id="{i}"]')) == [line], i
+        page.evaluate("location.hash = '#stocks/005380'")
+        co_wait(page)
+        page.locator('[data-ui-v2="co-held-row"]').first.wait_for(state="visible")
+        assert page.locator('[data-ui-v2="sdiv-wait"]').count() == 0
+        floor_ok(page, "회사 페이지 · 기다리는 주식배당")
+        no_hscroll(page, width)
+        R.collect(page)
+    R.check(page, S, "회사 페이지 내 포트폴리오: 삼성전자는 두 포트폴리오 모두 Jack 의 줄 · 현대차는 줄 없음", company)
+    ctx.close()
+    srv.shutdown()
+
+    srv, ctx, page, base = R.open(build_site(sdiv_wait_files(files, published=True)), width, init=seed(sdiv_wait_store(pxd)), path="/app.html?dev=1#portfolio")
+
+    def counted():
+        at(page, "portfolio")
+        page.locator('[data-deck-id="dsw"] [data-holding="005930"]').wait_for(state="visible")
+        assert "21주" in page.locator('[data-deck-id="dsw"] [data-holding="005930"]').inner_text()
+        assert page.locator('[data-deck-id="dsw"] [data-ui-v2="sdiv-wait"]').count() == 0
+        assert page.locator('[data-deck-id="dswi"] [data-pf-holding="005930"] [data-ui-v2="sdiv-wait"]').count() == 0
+        page.locator('[data-deck-id="dsw"] [data-holding="005930"] [data-ui-v2="row-actions"] button').first.click()
+        sh = page.locator('[data-ui-v2="rec-sheet"]')
+        sh.wait_for(state="visible")
+        assert sh.locator('[data-ui-v2="sdiv-wait"]').count() == 0
+        assert [sh.locator('[data-ui-v2="rec-sdiv"]').nth(i).inner_text() for i in range(sh.locator('[data-ui-v2="rec-sdiv"]').count())] == [
+            fillp(C["rec"]["sdiv"], date=mdtext(SW_D), x="0.05")]
+        page.keyboard.press("Escape")
+        page.locator('[data-ui="bottom-sheet"]').wait_for(state="detached")
+        tab(page, TABS["home"])
+        at(page, "home")
+        page.locator('[data-ui-v2="home-money"][data-deck-id="dsw"]').wait_for(state="visible")
+        assert page.locator('[data-ui-v2="home-held"][data-deck-id="dsw"] [data-ui-v2="sdiv-wait"]').count() == 0
+        R.collect(page)
+    R.check(page, S, "새 주식이 상장되어 줄이 실린 뒤: 21주 · 삼성전자의 기다리는 줄은 어디에도 없고 기록 시트는 rec.sdiv", counted)
+    ctx.close()
+    srv.shutdown()
+
+
 def scene_split_round(R, files, width=390, app=None):
     """Track 2 audit 1.1 (2026-11-24) and #184 review round 1: a split whose ratio leaves a fraction of a 1/10,000 share
     (data.json's 듀폰 DD 1:3 · 유니레버 UL 8:9; here AMZN · MSFT · NVDA · AAPL 1:3 on 10-20, test rows) with records saved
@@ -19393,6 +19564,7 @@ def main():
                    lambda: scene_kr_sdiv_line(R, files, 390),                                               # 12c 주식배당: 온주 · 기록 줄 (Jack 12-15 답 20)
                    lambda: scene_kr_sdiv_out(R, files, 390),                                                # #256 리뷰 S2: 되돌린 주식배당엔 분할 고침 줄 없음
                    lambda: scene_kr_sdiv_price(R, files, 390),                                              # Jack 12-16 답 F2: 주식배당 전 날짜의 빈 가격 줄
+                   lambda: scene_sdiv_wait(R, files, 390), lambda: scene_sdiv_wait(R, files, 320),         # Jack 12-30 답 18: 새 주식을 기다리는 주식배당 줄
                    lambda: scene_v197a(R, files, 390), lambda: scene_v197a(R, files, 320),
                    lambda: scene_v197a(R, files, 1280),                                                     # v19.7a 종목 바꾸기 · 빼기 · 이름으로 찾기
                    lambda: scene_v197b(R, files, 390), lambda: scene_v197b(R, files, 1280),             # v19.7b 내 기준으로 찾기 · 두 종목 비교 · 바꾸기

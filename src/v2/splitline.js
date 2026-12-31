@@ -70,3 +70,8 @@ export const sdivLine = (e, today) => fill(C.rec.sdiv, { date: recDate(e.date, t
 //   else   rec.bonus, the existing line, exactly as splitLine writes it ("Where nothing was dropped, the existing 무상증자 line stays.")
 export const bonusWholeLine = (e, today) => (e.part ? fill(C.rec.bonusPart, { date: recDate(e.date, today), x: sdivText(e.x) })
   : fill(C.rec.bonus, { date: recDate(e.date, today), x: ratioText(e.r - 1) }));
+
+// The line for a 주식배당 e ({ date, x }) a holding still waits for (sdivwait.js sdivWaitFor; Jack, 2026-12-30, answer 18): rec.sdivWait
+// "{date}부터 주가에는 주식배당(1주당 {x}주)이 미리 반영됐어요. 새 주식은 주주총회를 거쳐 상장되면 주식 수에 넣을게요." ({date} = the 배당락 day and {x} =
+// the filing's x, written exactly as rec.sdiv's: recDate, sdivText). Null when the line is not in the copy file.
+export const sdivWaitLine = (e, today) => (C.rec.sdivWait ? fill(C.rec.sdivWait, { date: recDate(e.date, today), x: sdivText(e.x) }) : null);
