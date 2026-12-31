@@ -1297,6 +1297,9 @@ export const C = {
     compactRowSdiv: "{date} · 주식배당 · 1주당 {x}주 · +{n}주",   // chat (Jack, 2026-12-17, his answers to the 12-17 midday update, "For the design chat: the lines", item 1: "when a holding has two or more 주식배당 or 무상증자 lines, show them compactly", relayed by Jack) — one short row per 주식배당 ({date} = the 배당락 day, written as rec.sdiv's; {x} = the filing's ratio, no trailing zeros, as rec.sdiv's; {n} = the whole new shares it added)
     compactRowBonus: "{date} · 무상증자 · 1주당 {x}주 · +{n}주",   // chat (Jack, 2026-12-17, his answers to the 12-17 midday update, "For the design chat: the lines", item 1: "when a holding has two or more 주식배당 or 무상증자 lines, show them compactly", relayed by Jack) — "무상증자 the same way" ({date} = the 권리락 day; {x} = r − 1, as rec.bonusPart's)
     compactCash: "1주가 안 되는 몫은 현금으로 주기 때문에 주식 수에는 넣지 않았어요.",   // chat (Jack, 2026-12-17, his answers to the 12-17 midday update, "For the design chat: the lines", item 1: "when a holding has two or more 주식배당 or 무상증자 lines, show them compactly", relayed by Jack) — once under the rows, only if a part of a share was dropped for these records
+    // 주식배당 between its 배당락 and the listing of the new shares (wrong number 9): the holding still counts its old shares at the lowered price
+    // (src/v2/sdivwait.js sdivWaitFor says which holdings; {date} = the 배당락 day and {x} = the filing's ratio, as rec.sdiv's: splitline.js sdivWaitLine)
+    sdivWait: "{date}부터 주가에는 주식배당(1주당 {x}주)이 미리 반영됐어요. 새 주식은 주주총회를 거쳐 상장되면 주식 수에 넣을게요.",   // chat (Jack, 2026-12-30, answer 18)
     del: "지우기",                                                 // 85 — 기록 목록의 지우기 버튼
     delAria: "{date} {kind} 지우기",                                // 그 버튼의 이름(읽기 도우미): 날짜 · 기록 종류(csv.kinds) · 85 — 새 낱말 없음
     // v19.6a — Jack 이 2026-11-13 에 승인한 줄 (docs/tasks/v18.3-approved-in-chat.md)

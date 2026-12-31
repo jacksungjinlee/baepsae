@@ -19,7 +19,7 @@ import { splitsFor, sdivsFor, bonusFor, heldBeforeFor } from "./lots.js";
 import { bonusRows, isBonus, splitLine, sdivLine, bonusWholeLine } from "./splitline.js";
 import { compactWhy, compactText } from "./reccompact.js";
 import { spSaleOver } from "./spheld.js";
-import { SpDash } from "./fixnote.jsx";
+import { SpDash, SdivWaitNote } from "./fixnote.jsx";
 import {
   stockState, checkSale, checkPurchase, checkDiv, withRecord, withoutRecord, recordsOf, salePreview, soldOutNow, rateEnv, typed, decksFor, recordCcy,
   closeIsDefault, rateRefusal, fracSaleOk, recordToday, hasTempRate, sdivSince,
@@ -161,6 +161,11 @@ function RecordList({ flow, setFlow, load, store, setStoreData, deck, close, shi
             </ul>
             {cpText.cash && <p data-ui-v2="rec-compact-cash" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1), wordBreak: "keep-all" })}>{cpText.cash}</p>}
           </div>
+        )}
+        {/* Jack, 2026-12-30 (answer 18): this portfolio's records held shares before a 주식배당's 배당락 whose new shares are not listed yet
+            (sdivwait.js): after the lines of the events already counted, the line that says the count still waits */}
+        {load && load.status === "ok" && (
+          <SdivWaitNote recs={deck} t={t} s={load.byT.get(t)} co={load.coByT ? load.coByT.get(t) || null : null} />
         )}
         {items.length > 0 && (
           <ul data-ui-v2="rec-list" style={{ listStyle: "none", margin: `${SPACE(3)}px 0 0`, padding: 0 }}>
