@@ -22,6 +22,11 @@ export function wonText(won) {
 
 export const manText = (man) => fill(C.app.man, { n: nf(man) });
 
+// 2026-12-31 (Jack, 12-30, line 6d): a full-year yield's sharp-cut line, with the record's latest and previous dividend per share
+// (engine.krDivYear year.cut, data.json dvCut) in 원 like the 1주당 배당 figures (nf), or null (no cut, or no copy).
+export const divCutText = (year) => (year && Array.isArray(year.cut) && C.co && C.co.div && C.co.div.periodCut
+  ? fill(C.co.div.periodCut, { latest: nf(year.cut[0]), prev: nf(year.cut[1]) }) : null);
+
 // v19.6a: an exact won amount (rounded to 1원): a whole 만 as "143만원", else "18만 8,000원" (app.manWon, Jack 2026-11-13).
 // Below 1만원: "8,000원".
 export function exactWon(won) {

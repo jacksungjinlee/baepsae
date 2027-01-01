@@ -40,19 +40,19 @@ import React, { useMemo, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH, HOLDING_SHADES, CHART } from "../ui/tokens.js";
 import { Icon, IconChip } from "../ui/icons.jsx";
 import { StatusChip, Segmented, Amount, Button } from "../ui/components.jsx";
-import { C, fill, nf, p1, mdText, priceText, todayKst, wonText } from "./format.js";
+import { C, fill, nf, p1, mdText, priceText, todayKst, wonText, divCutText } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOwnCloseLine, tx, tap, useMode } from "./ui.jsx";
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
-  divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf, payoutNioOf,
-  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf, mapPeriods } from "./company.js";
+  divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf, payoutNioOf, payoutShortOf,
+  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf, usNegEqOf, roePbrNegOf, mapPeriods } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
 import { OLD_LINKS, dartFilingUrl } from "./routes.js";
 import { usOf, priceMd, priceDate, lineDate, timesText, pctText, yieldText, manWon, bigWon, usGrowthText, dcfHeadText, riskBandText, riskBandNote } from "./cofmt.js";
-import { epsFixFor, epsBasisCardGone, nioNaFor, stmtNotWonFor, unitHeldFor, pxBadFor, pxBadFullFor, pxBadPartFor } from "./fix.js";
-import { epsPeriod, bpsPeriod, nioYear } from "../repair.js";
+import { epsFixFor, epsBasisCardGone, nioNaFor, perShortFor, stmtNotWonFor, unitHeldFor, pxBadFor, pxBadFullFor, pxBadPartFor } from "./fix.js";
+import { epsPeriod, bpsPeriod, nioYear, perShort } from "../repair.js";
 import { EpsFixNote, StmtCurNote, FcurNote, FcurTotNote, FcurNiNote, PbrZeroNote, FgnCutNote, UnitChkNote, unitChkText, NoStmtNote, PxBadOneNote, pxBadOneText, valueFewWhy } from "./fixnote.jsx";
 import { fcurBlank, fcurBlankOf, fcurDyBlank, fcurNiOf, fcurTotOf, FCUR_TOT_CONV, pbrZeroOf, fgnBlank } from "./fcur.js";
 import { CoinFlow, PayoutRing } from "./coart.jsx";
@@ -135,8 +135,10 @@ function Decomp({ co, s }) {
   // say-why 18 (Jack, 2026-12-13): under 자료가 없어요, which input is missing (company.js decompWhyOf: the 3-year price, or the report data)
   const why = d.why === "missing" ? decompWhyOf(s, cIn, d) : null;
   // #262 (Jack, 2026-12-16 E2): the year two back was blanked by the owners' profit check — his line with that year
+  // 2026-12-30 (Jack's answer 4): EPS and PER blanked because one 사업보고서 covers under 12 months (company.js decompWhyOf "short"). Since
+  // line 4c the 실적 tab leaves this card out for such a company (EarnTab short); this stays for a mark the tab cannot say (no line).
   const whyText = why === "price" ? D.noPrice : why === "report" ? D.noReport
-    : why === "nio" && C.fix.nioYear ? fill(C.fix.nioYear, { year: nioYear(cIn, 2) }) : null;
+    : why === "nio" && C.fix.nioYear ? fill(C.fix.nioYear, { year: nioYear(cIn, 2) }) : why === "short" ? C.fix.perShort || null : null;
   if (pxPart && d.head) {
     if (!D.price) return null;                 // never the numbers made with the stand-in r36
     return (
@@ -237,12 +239,15 @@ export function EarnTab({ load, s, onMore }) {
     const noY = usYahooNoOf(s);
     const noYText = noY.length && E.usNo && E.opm ? fill(E.usNo, { names: noY.map((k) => (k === "roe" ? "ROE" : E.opm)).join("·") }) : null;
     const stat = (num(s.opm) != null && !!E.opm) || num(s.roe) != null;
+    // 2026-12-23 (Jack): ROE (and PBR) blanked by the daily run because the latest-quarter equity is below zero (company.js usNegEqOf
+    // "both"): the 12-16 line where the ROE would be (usYahooNoOf never names that ROE)
+    const negText = num(s.roe) == null && usNegEqOf(s) === "both" && C.co.tiles.roePbrNeg ? C.co.tiles.roePbrNeg : null;
     return (
       <div data-ui-v2="co-earn" data-cls="us" data-rule={r.rule}>
         <Card>
           {head && <H>{head}</H>}
           {growth && <p data-ui-v2="co-us-g3" data-g={r.g} style={tx(SIZE.body, WEIGHT.bold, COLOR.ink, { marginTop: SPACE(2) })}>{growth}</p>}
-          {(!noYText || stat) && (
+          {((!noYText && !negText) || stat) && (
             <Stats>
               {num(s.opm) != null && E.opm && <Stat label={E.opm} value={pctText(s.opm)} />}
               {num(s.roe) != null && <Stat label="ROE" value={pctText(s.roe)} />}
@@ -250,6 +255,7 @@ export function EarnTab({ load, s, onMore }) {
           )}
           {/* with no figure left above it, the line takes the figures' place (no empty row, as before only when it shows) */}
           {noYText && <Note data-ui-v2="co-earn-us-yno" style={stat || head || growth ? undefined : { marginTop: 0 }}>{noYText}</Note>}
+          {negText && <Note data-ui-v2="co-earn-us-negeq" style={stat || head || growth || noYText ? undefined : { marginTop: 0 }}>{negText}</Note>}
           <Src>{C.why.srcPriceUs && md ? fill(C.why.srcPriceUs, { md }) : null}</Src>
           {E.usLater && <Note>{E.usLater}</Note>}
         </Card>
@@ -261,17 +267,22 @@ export function EarnTab({ load, s, onMore }) {
   // statements not in won (corp.json stmtCur): only the currency line; no toggle, year line, 주가 분해 or 자세히 for amounts not shown.
   // The same with the unit check (unitChk): only its line.
   const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co);
+  // 2026-12-30 (Jack's answer 4, option b, line 4c): one 사업보고서 covers under 12 months (fix.js perShortFor), so 매출 · 영업이익 · 순이익
+  // and what is built on them are blank. As for cur: no headline, toggle, chart, year line, industry comparison, 주가 분해 or 자세히 (its
+  // table's columns are years, and these reports' periods are not); line 4c once, where the chart would be. Keyed on the mark, not on the
+  // blank figures, so a file published before line 4c reads the same.
+  const short = !cur && perShortFor(s);
   const opts = [{ value: "rev", label: C.pick.checks.rev }, { value: "op", label: C.plan.rules.opProfit }, { value: "ni", label: E.ni }].filter((o) => o.label);
   const m = opts.some((o) => o.value === metric) ? metric : "op";
-  const series = rows ? rows.map((x) => ({ year: x.year, v: x[m] })) : null;
+  const series = rows && !short ? rows.map((x) => ({ year: x.year, v: x[m] })) : null;
   const okSeries = series && series.every((x) => x.v != null) && series.every((x) => eokText(x.v));
   const last = okSeries ? series[2].v : null, prev = okSeries ? series[1].v : null;
   const ch = okSeries ? yoy(last, prev) : null;
   return (
-    <div data-ui-v2="co-earn" data-cls="kr" data-rule={r.rule}>
+    <div data-ui-v2="co-earn" data-cls="kr" data-rule={short ? "perShort" : r.rule}>
       <Card>
-        {r.rule !== "na" && E.head[r.rule] && <H>{E.head[r.rule]}</H>}
-        {!cur && opts.length > 1 && <div style={{ marginTop: SPACE(3) }}><Segmented label={C.co.tabs.earn || C.plan.rules.opProfit} value={m} onChange={setMetric} options={opts} /></div>}
+        {!short && r.rule !== "na" && E.head[r.rule] && <H>{E.head[r.rule]}</H>}
+        {!cur && !short && opts.length > 1 && <div style={{ marginTop: SPACE(3) }}><Segmented label={C.co.tabs.earn || C.plan.rules.opProfit} value={m} onChange={setMetric} options={opts} /></div>}
         {/* statements not in won (corp.json stmtCur): no amounts; the reason where they would be */}
         <StmtCurNote s={s} co={co} style={{ marginTop: 0 }} />
         <UnitChkNote s={s} co={co} style={{ marginTop: 0 }} />
@@ -279,9 +290,12 @@ export function EarnTab({ load, s, onMore }) {
         <NoStmtNote s={s} co={co} style={{ marginTop: 0 }} />
         {/* say-why 15 (Jack, 2026-12-13): no 영업이익 in the 사업보고서 data although the report was filed (company.js opMissingOf):
             why, where the 영업이익 chart would be */}
-        {m === "op" && r.rule === "na" && C.co.tiles.opMissing && opMissingOf(s, co, r) && (
+        {!short && m === "op" && r.rule === "na" && C.co.tiles.opMissing && opMissingOf(s, co, r) && (
           <Note data-ui-v2="co-earn-op-missing" style={{ marginTop: SPACE(3) }}>{C.co.tiles.opMissing}</Note>
         )}
+        {/* 2026-12-30 (Jack's answer 4, line 4c): 매출 · 영업이익 · 순이익 blanked because one 사업보고서 covers under 12 months: line 4c
+            where the chart would be, once on this tab */}
+        <EpsFixNote s={s} show={short} style={{ marginTop: 0 }} />
         {okSeries && (
           <>
             <div data-ui-v2="co-earn-big" data-metric={m} style={{ display: "flex", alignItems: "baseline", gap: SPACE(2), flexWrap: "wrap", marginTop: SPACE(3) }}>
@@ -291,12 +305,12 @@ export function EarnTab({ load, s, onMore }) {
             <Bars rows={series} fmt={(v) => eokText(v)} latest={CHART.latest} earlier={CHART.earlier} />
           </>
         )}
-        {!cur && <Src>{yearText(co && co.fy)}</Src>}
+        {!cur && !short && <Src>{yearText(co && co.fy)}</Src>}
       </Card>
-      {!cur && <GrowthVs load={load} s={s} co={co} />}
+      {!cur && !short && <GrowthVs load={load} s={s} co={co} />}
       {/* 과거 주가 기록 오류 (data.json pxBad, Jack 2026-11-14): its 3-year price change was blanked, so no 주가 분해 (the header says why) */}
-      {!cur && !pxBadFullFor(s, co) && <Decomp co={co} s={s} />}
-      {!cur && rows && E.moreTitle && <MoreLink id="co-earn-more" label={E.more} onClick={onMore} />}
+      {!cur && !short && !pxBadFullFor(s, co) && <Decomp co={co} s={s} />}
+      {!cur && !short && rows && E.moreTitle && <MoreLink id="co-earn-more" label={E.more} onClick={onMore} />}
     </div>
   );
 }
@@ -306,6 +320,9 @@ export function EarnMore({ load, s, pad, onBack, backLabel }) {
   const co = load.coByT.get(s.t) || null;
   const rows = annualRows(co);
   const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co);        // statements not in won · the unit check: only the line (no table of – )
+  // line 4c (Jack, 2026-12-30): one 사업보고서 covers under 12 months (fix.js perShortFor): every cell would be "–" under columns named for
+  // years these reports' periods are not, so only line 4c (the 실적 tab has no link here then; this is for a page opened directly)
+  const short = !cur && perShortFor(s);
   const cols = [[C.pick.checks.rev, "rev"], [C.plan.rules.opProfit, "op"], [E.ni, "ni"]].filter(([l]) => l);
   const margin = (x, k) => (num(x[k]) != null && num(x.rev) > 0 ? pctText((x[k] / x.rev) * 100) : "–");
   return (
@@ -317,7 +334,8 @@ export function EarnMore({ load, s, pad, onBack, backLabel }) {
           <Card>
             <StmtCurNote s={s} co={co} style={{ marginTop: 0 }} />
             <UnitChkNote s={s} co={co} style={{ marginTop: 0 }} />
-            {!cur && (<>
+            <EpsFixNote s={s} show={short} style={{ marginTop: 0 }} />
+            {!cur && !short && (<>
             <div role="table" style={{ display: "grid", gridTemplateColumns: `auto repeat(${rows.length}, minmax(0, 1fr))`, columnGap: SPACE(3), rowGap: SPACE(2) }}>
               <span role="columnheader" />
               {rows.map((x) => <span key={x.year} role="columnheader" style={tx(SIZE.xs, WEIGHT.bold, COLOR.text2, { textAlign: "right" })}>{x.year}</span>)}
@@ -420,7 +438,8 @@ function DcfBar({ icon, tone, label, value, x, mx, dark, ...rest }) {
 function Dcf({ load, s, co, a, onTry }) {
   const D = C.co.dcf;
   const r = impliedGrowth(s, co, a);
-  if (!D.title || r.why === "us") return null;
+  // line 4c (Jack, 2026-12-30): "hide ... the reverse DCF" — no card; the tab says line 4c once, under PER's "–"
+  if (!D.title || r.why === "us" || r.why === "short") return null;
   if (r.why === "notReady") {
     // say-why 19 (Jack, 2026-12-13): the card stays when the 사업보고서's net income was not found (company.js dcfNoNiOf), with his
     // line in the calculation's place; for any other missing input, no card, as before
@@ -538,7 +557,10 @@ export function ValueTab({ load, s, store, onMore }) {
   // The same with the unit check (unitChk).
   const cur = stmtNotWonFor(s, co) || unitHeldFor(s, co);
   // #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check (fix.js nioNaFor): PER "–" with his line
-  const naV = per == null && !cur && !fcurBlank(s) && nioNaFor(s);
+  // 2026-12-30 (Jack's answer 4, line 4c): PER blanked because one 사업보고서 covers under 12 months (fix.js perShortFor): the same "–" with
+  // line 4c, the tab's one line (its 지금 가격이 가정하는 것 card is left out: impliedGrowth "short")
+  const shortV = per == null && !cur && !fcurBlank(s) && perShortFor(s);
+  const naV = (per == null && !cur && !fcurBlank(s) && nioNaFor(s)) || shortV;
   // US statements not in dollars (data.json fcur): PBR · PER as "–" under their labels, the reason under them, no date or 자세히
   const fc = fcurBlank(s);
   // a PBR that rounds to 0.00 (data.json pbrZero, Jack 2026-11-13): PBR – with its line under it; PER as usual (and its date)
@@ -587,6 +609,11 @@ export function ValueTab({ load, s, store, onMore }) {
         {r.rule === "na" && C.co.tiles.pbrMissing && pbrMissingOf(s, co, r) && (
           <Note data-ui-v2="co-pbr-missing" style={head ? undefined : { marginTop: 0 }}>{C.co.tiles.pbrMissing}</Note>
         )}
+        {/* 2026-12-23 (Jack): a US company whose equity is below zero, ROE and PBR both blanked by the daily run (company.js
+            roePbrNegOf): the 12-16 line in pbrNeg's place (one line per place) */}
+        {C.co.tiles.roePbrNeg && roePbrNegOf(s, r) && (
+          <Note data-ui-v2="co-roe-pbr-neg" style={head ? undefined : { marginTop: 0 }}>{C.co.tiles.roePbrNeg}</Note>
+        )}
         {/* say-why 18c · 19 (Jack, 2026-12-15): no PBR because the company's equity is below zero (company.js pbrNegOf) */}
         {r.rule === "na" && C.co.tiles.pbrNeg && pbrNegOf(s, co, r) && (
           <Note data-ui-v2="co-pbr-neg" style={head ? undefined : { marginTop: 0 }}>{C.co.tiles.pbrNeg}</Note>
@@ -599,7 +626,7 @@ export function ValueTab({ load, s, store, onMore }) {
             {gP && <Stat data-ui-v2="co-pbr" data-blank="fgn" label="PBR" value="–" />}
             {cP && <Stat data-ui-v2="co-pbr" data-blank="fcur" label="PBR" value="–" />}
             {per != null && <Stat data-ui-v2="co-per" label="PER" value={timesText(per, 1)} sub={perSub} />}
-            {naV && <Stat data-ui-v2="co-per" data-blank="nioNa" label="PER" value="–" />}
+            {naV && <Stat data-ui-v2="co-per" data-blank={shortV ? "perShort" : "nioNa"} label="PER" value="–" />}
             {gE && <Stat data-ui-v2="co-per" data-blank="fgn" label="PER" value="–" />}
             {(cE || nE) && <Stat data-ui-v2="co-per" data-blank={nE ? "fcurNi" : "fcur"} label="PER" value="–" />}
           </Stats>
@@ -608,7 +635,7 @@ export function ValueTab({ load, s, store, onMore }) {
         {/* with an industry to compare, PER sits in the compare card; when it was blanked, its "–" stays here */}
         {compare && gE && <Stats><Stat data-ui-v2="co-per" data-blank="fgn" label="PER" value="–" /></Stats>}
         {/* #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check: PER's "–" here, his line under it */}
-        {compare && naV && <Stats><Stat data-ui-v2="co-per" data-blank="nioNa" label="PER" value="–" /></Stats>}
+        {compare && naV && <Stats><Stat data-ui-v2="co-per" data-blank={shortV ? "perShort" : "nioNa"} label="PER" value="–" /></Stats>}
         {compare && (cE || nE) && <Stats><Stat data-ui-v2="co-per" data-blank={nE ? "fcurNi" : "fcur"} label="PER" value="–" /></Stats>}
         {(gP || gE) && !cur && <FgnCutNote s={s} fields={["pbr", "per"]} />}
         {/* #181 switch-on: the blank one's own line (currency · Sony), and the converted line when no compare card holds the numbers */}
@@ -752,7 +779,7 @@ function Calc({ load, s, store, setStoreData }) {
   const [a, setA] = useState(() => saved || { disc: DCF.disc, term: DCF.term });
   const [done, setDone] = useState(false);
   const r = impliedGrowth(s, co, a);
-  if (usOf(s) || r.why === "notReady" || r.why === "us" || !all(K.title, K.intro, K.disc, K.term, K.result)) return null;
+  if (usOf(s) || r.why === "notReady" || r.why === "us" || r.why === "short" || !all(K.title, K.intro, K.disc, K.term, K.result)) return null;
   if (r.why === "basis") {                     // 2026-11-08: as the 가치 tab's card (no numbers, the PER/EPS line)
     if (epsBasisCardGone(s)) return null;
     return (
@@ -825,8 +852,11 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
   const per = num(s.per);
   const perMed = indMedian(group, (x) => num(x.per));
   const corpOf = (x) => load.coByT.get(x.t) || null;
-  const evMed = !usOf(s) ? indMedian(group, (x) => num((corpOf(x) || {}).evE)) : null;
-  const pcfMed = !usOf(s) ? indMedian(group, (x) => num((corpOf(x) || {}).pcf)) : null;
+  const oneShort = perShortFor(s);           // line 4c: one 사업보고서 covers under 12 months
+  // the industry medians leave out a peer with that mark too (its EV/EBITDA · P/CF is one period's figure over today's price)
+  const peerCo = (x) => { const c = corpOf(x); return c && !perShort(c) ? c : {}; };
+  const evMed = !usOf(s) ? indMedian(group, (x) => num(peerCo(x).evE)) : null;
+  const pcfMed = !usOf(s) ? indMedian(group, (x) => num(peerCo(x).pcf)) : null;
   const med = (m, d = 1) => (m && V.med ? fill(V.med, { x: nf(round(m.med, d), d) }) : null);
   const kr = !usOf(s);
   const pbrR = kr ? receipt(s.price, s.bps, s.pbr, 2) : null;
@@ -842,6 +872,9 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
   const cP = !fc && fcurBlankOf(s, "pbr"), cE = !fc && fcurBlankOf(s, "per"), nE = fcurNiOf(s);
   const cAll = (cP || cE || nE) && (cP || r.pbr == null) && (cE || nE || per == null);
   const conv = fcurTotOf(s).some((k) => FCUR_TOT_CONV.includes(k));
+  // 2026-12-23 (Jack): a US company whose equity is below zero, ROE and PBR both blanked by the daily run (company.js usNegEqOf): the
+  // 12-16 line once in the ratios card, where the PBR row would be (the card shows for it even when no other row is left)
+  const negV = usNegEqOf(s) === "both" && !!C.co.tiles.roePbrNeg;
   const rows = fc ? [V.mean.pbr ? { label: "PBR", mean: V.mean.pbr, value: "–" } : null, V.mean.per ? { label: "PER", mean: V.mean.per, value: "–" } : null].filter(Boolean) : [
     p0 && V.mean.pbr ? { label: "PBR", mean: V.mean.pbr, value: "–" } : null,
     gP && V.mean.pbr ? { label: "PBR", mean: V.mean.pbr, value: "–" } : null,
@@ -852,8 +885,10 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
       calc: perR && V.calcPer ? fill(V.calcPer, { p: won(perR.price), e: won(perR.per), x: nf(perR.value, 1) }) : null } : null,
     gE && V.mean.per ? { label: "PER", mean: V.mean.per, value: "–" } : null,
     (cE || nE) && V.mean.per ? { label: "PER", mean: V.mean.per, value: "–" } : null,
-    kr && co && num(co.evE) != null && V.mean.evE ? { label: "EV/EBITDA", mean: V.mean.evE, value: timesText(co.evE, 1), med: med(evMed) } : null,
-    kr && co && num(co.pcf) != null && all(V.mean.pcf, V.pcf) ? { label: V.pcf, mean: V.mean.pcf, value: timesText(co.pcf, 1), med: med(pcfMed) } : null,
+    // line 4c (Jack, 2026-12-30): EV/EBITDA and P/CF of a company whose 사업보고서 covers under 12 months are left out (one period's profit or
+    // cash flow over today's price), keyed on the mark; the page's line 4c (under the rows, for PER's blank) says why
+    kr && co && !oneShort && num(co.evE) != null && V.mean.evE ? { label: "EV/EBITDA", mean: V.mean.evE, value: timesText(co.evE, 1), med: med(evMed) } : null,
+    kr && co && !oneShort && num(co.pcf) != null && all(V.mean.pcf, V.pcf) ? { label: V.pcf, mean: V.mean.pcf, value: timesText(co.pcf, 1), med: med(pcfMed) } : null,
   ].filter(Boolean);
   return (
     <Page pad={pad}>
@@ -866,22 +901,23 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
         {/* 2026-11-19 (Jack; review S1): a Korean stock at its last confirmed close (pxd): the receipts ("{p}원"), the map and the
             calculator below all use that close — his line once, at the top of the page */}
         <KrOwnCloseLine load={load} s={s} />
-        {rows.length > 0 && V.ratios && (
+        {(rows.length > 0 || negV) && V.ratios && (
           <Card data-ui-v2="co-ratios">
             <CardHead icon="tag" tone="value" title={V.ratios} />
-            <div style={{ marginTop: SPACE(2) }}>{rows.map((x, i) => <RatioRow key={x.label} {...x} first={i === 0} />)}</div>
+            {rows.length > 0 && <div style={{ marginTop: SPACE(2) }}>{rows.map((x, i) => <RatioRow key={x.label} {...x} first={i === 0} />)}</div>}
+            {negV && <Note data-ui-v2="co-value-more-negeq">{C.co.tiles.roePbrNeg}</Note>}
             {/* #262 review N3: not when the owners' profit check blanked PER (its line below says so) */}
-            {!usOf(s) && !(num(s.per) == null && nioNaFor(s)) && valueBasis(co) && <Src>{valueBasis(co)}</Src>}
+            {!usOf(s) && !(num(s.per) == null && (nioNaFor(s) || perShortFor(s))) && valueBasis(co) && <Src>{valueBasis(co)}</Src>}
             {/* 공시 단위 고침 (corp.json unitFix): the receipts above use a quarterly report read in the right unit; Jack's approved
                 line (co.unitFix, 2026-11-13), here on 가치 자세히 only */}
             {!usOf(s) && co && Array.isArray(co.unitFix) && co.unitFix.length > 0 && C.co.unitFix && <Note data-ui-v2="unit-fix">{C.co.unitFix}</Note>}
-            <EpsFixNote s={s} show={(epsFixFor(s) && rows.some((x) => x.label === "PER")) || (num(s.per) == null && nioNaFor(s))} />
+            <EpsFixNote s={s} show={(epsFixFor(s) && rows.some((x) => x.label === "PER")) || (num(s.per) == null && (nioNaFor(s) || perShortFor(s)))} />
             {p0 && <PbrZeroNote s={s} />}
             {(gP || gE) && <FgnCutNote s={s} fields={["pbr", "per"]} />}
             {(cP || cE) && <FcurNote s={s} />}
             {nE && <FcurNiNote s={s} />}
             {conv && <FcurTotNote s={s} md={priceMd(load, s)} />}
-            {fc ? <FcurNote s={s} /> : gAll || cAll ? null : <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
+            {fc ? <FcurNote s={s} /> : gAll || cAll || !rows.length ? null : <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
           </Card>
         )}
         <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} fine={fineGroupOf(load.data.stocks, s)} load={load} />
@@ -914,7 +950,8 @@ export function payoutWon(pct) {
 }
 const warnedPayout = new Set();
 const HID_UI = { shareHidden: "co-div-share-hidden", rightsHidden: "co-div-rights-hidden", dataHidden: "co-div-data-hidden",
-  missingHidden: "co-div-missing-hidden", periodHidden: "co-div-period-hidden", shareChanged: "co-div-nc-hidden" };
+  missingHidden: "co-div-missing-hidden", periodHidden: "co-div-period-hidden", periodShort: "co-div-period-short", periodWait: "co-div-period-wait",
+  shareChanged: "co-div-nc-hidden" };
 export function DivTab({ load, s }) {
   const Dv = C.co.div;
   const co = load.coByT.get(s.t) || null;
@@ -941,13 +978,18 @@ export function DivTab({ load, s }) {
   // (v19.1b data: perMillionKr can also read corp.json's dps3a, but a verified dyt only exists with data.json's own dps3a,
   // so this call needs no corp row; tests/test_v2_company.py pins this line.)
   const pm = r.rule === "none" ? null : us ? perMillionView(r.yieldPct) : perMillionKr(s);
-  const basis = us ? Dv.basisUs : Dv.basisKr && fy ? fill(Dv.basisKr, { fy }) : null;
+  // 2026-12-24 (#293 review N2): a short-period payer's full-year yield (divKr year): the card says how its dividend was made with line 1b
+  // (co.div.periodYear), not a report year (the figure is the past 12 months' dividends, not one 사업보고서's)
+  const basis = us ? Dv.basisUs : r.year ? (Dv.periodYear ? fill(Dv.periodYear, { n: r.year.n }) : null) : Dv.basisKr && fy ? fill(Dv.basisKr, { fy }) : null;  // #293 round-2 N4: never the 사업보고서 line under a 12-month figure
   const po = us ? null : payout(s, co);
   if (po && po.out != null && !warnedPayout.has(s.t)) {
     warnedPayout.add(s.t);
     console.warn(`[v2] payout ratio not shown for ${s.t}: ${po.out.toFixed(1)}% is outside 0-100% (${exactData() ? "cash dividends" : "dividend x shares"} / net income, ${po.fy})`);
   }
   const showDps = !us && r.dpsOk && r.dps != null && r.dps > 0;
+  // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield (divKr year): the dividends of the past 12 months it
+  // adds, per share, as 1주당 1년 배당 with line 1b under it (no report year: the figure is not one 사업보고서's), never bars or a trend
+  const yr = !us && r.year && r.year.sum > 0 && Dv.dps && Dv.periodYear ? r.year : null;
   const years = showDps && r.d3 && fy ? [2, 1, 0].filter((i) => r.d3[i] != null).map((i) => ({ year: fy - i, v: r.d3[i] })) : [];
   const bars = years.length >= 2 ? years : null;
   const adjYears = bars && r.adjYears ? r.adjYears.filter((y) => bars.some((b) => b.year === y)) : [];   // earlier bars recalculated
@@ -964,9 +1006,12 @@ export function DivTab({ load, s }) {
   const payWhy = payWhyK && (payWhyK === "over" ? Dv.payoutOver : Dv.payoutLoss) ? payWhyK : null;
   // design chat item 3 (Jack, 2026-12-17): the owners' profit check blanked this year's owners' profit, so a payer's 배당성향 card is gone
   const payNio = !us && !ring && !!Dv.payoutNio && payoutNioOf(s, co);
+  // line 4c (Jack, 2026-12-30: "hide ... 배당성향"): a payer whose 사업보고서 covers under 12 months has no 배당성향 (company.js payout, its
+  // profit is blanked): line 4c where the card would be, once on this tab (company.js payoutShortOf · fix.js perShortFor for the line)
+  const payShort = !us && !ring && perShortFor(s) && payoutShortOf(s, co);
   return (
     <div data-ui-v2="co-div" data-cls={s.cls} data-rule={r.rule}>
-      {(head || (showDps && Dv.dps) || us || small) && <Card data-ui-v2="co-div-head">
+      {(head || (showDps && Dv.dps) || us || small || yr) && <Card data-ui-v2="co-div-head">
         {head && <H>{head}</H>}
         {/* 자료가 없어요 for a company with no statements at all (fix.js noStmtFor, Jack 2026-11-14): why, under it */}
         <NoStmtNote s={s} co={co} show={!us && r.rule === "na"} />
@@ -983,6 +1028,13 @@ export function DivTab({ load, s }) {
           </div>
         )}
         {small && Dv.dps && <Src>{yearText(fy)}</Src>}
+        {yr && (
+          <div data-ui-v2="co-dps-year" data-dps={yr.sum} data-n={yr.n} style={{ display: "flex", alignItems: "baseline", gap: SPACE(2), flexWrap: "wrap", marginTop: SPACE(3) }}>
+            <span style={tx(SIZE.h1, WEIGHT.heavy, COLOR.ink)}><Amount text={fill(C.app.won, { n: nf(yr.sum) })} /></span>
+            <span style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2)}>{Dv.dps}</span>
+          </div>
+        )}
+        {yr && <Note data-ui-v2="co-div-period-year">{fill(Dv.periodYear, { n: yr.n })}</Note>}
         {showDps && Dv.dps && (
           <div data-ui-v2="co-dps" style={{ display: "flex", alignItems: "baseline", gap: SPACE(2), flexWrap: "wrap", marginTop: SPACE(3) }}>
             <span style={tx(SIZE.h1, WEIGHT.heavy, COLOR.ink)}><Amount text={fill(C.app.won, { n: nf(r.dps) })} /></span>
@@ -1041,6 +1093,10 @@ export function DivTab({ load, s }) {
           <Note data-ui-v2="co-payout-nio-line" style={{ marginTop: 0 }}>{Dv.payoutNio}</Note>
         </Card>
       )}
+      {/* 2026-12-30 (Jack's answer 4, option b, line 4c): one 사업보고서 covers under 12 months, so no 배당성향: line 4c where the card would be */}
+      {payShort && (
+        <Card data-ui-v2="co-payout-short"><EpsFixNote s={s} show style={{ marginTop: 0 }} /></Card>
+      )}
       {/* 공시 단위 확인 (unitChk): 배당성향 needs the profit, which is blanked; a payer gets the line where it would be */}
       {!us && r.rule !== "none" && r.rule !== "na" && unitChkText(s, co) && (
         <Card data-ui-v2="co-payout-unit"><UnitChkNote s={s} co={co} style={{ marginTop: 0 }} /></Card>
@@ -1048,13 +1104,15 @@ export function DivTab({ load, s }) {
       {(r.yieldPct != null || small || fc || fg || (!ring && po && po.pct != null && all(Dv.payout, Dv.payoutSub))) && <Card data-ui-v2="co-div-stats">
         <Stats>
           {r.yieldPct != null && <Stat data-ui-v2="co-yield" data-y={r.yieldPct} label={C.pick.receipt.yield} value={yieldText(r.yieldPct)}
-            sub={us ? Dv.yieldSubUs : fy ? fill(Dv.basisKr, { fy }) : null} />}
+            sub={us ? Dv.yieldSubUs : fy && !r.year ? fill(Dv.basisKr, { fy }) : null} />}
           {small && <Stat data-ui-v2="co-yield-small" data-y={small.y} label={`${C.pick.receipt.yield} · ${Dv.smallBasis}`} value={yieldText(small.y)}
             sub={fy ? fill(Dv.basisKr, { fy }) : null} />}
           {fc && <Stat data-ui-v2="co-yield" data-blank="fcur" label={C.pick.receipt.yield} value="–" />}
           {fg && <Stat data-ui-v2="co-yield" data-blank="fgn" label={C.pick.receipt.yield} value="–" />}
           {!ring && po && po.pct != null && all(Dv.payout, Dv.payoutSub) && <Stat data-ui-v2="co-payout" data-pct={po.pct} label={Dv.payout} value={pctText(po.pct)} sub={Dv.payoutSub} />}
         </Stats>
+        {/* 2026-12-31 (Jack, 12-30, line 6d): a full-year yield whose latest dividend is under half of the one before it: line 6d under it */}
+        {r.yieldPct != null && !us && r.year && divCutText(r.year) && <Note data-ui-v2="co-div-period-cut">{divCutText(r.year)}</Note>}
         {/* US statements not in dollars (data.json fcur): the reason right under 배당수익률 – */}
         {fc && <FcurNote s={s} />}
         {fg && <FgnCutNote s={s} fields={["dy"]} />}

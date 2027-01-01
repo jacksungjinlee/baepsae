@@ -59,7 +59,7 @@ import { MarketGlance, Hero, calmLine } from "./today.jsx";
 import { RankCard } from "./rank.jsx";
 import { discDate } from "./company.js";
 import { filingRows, filingsChecked, holdsKorean } from "./home.js";
-import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash } from "./fixnote.jsx";
+import { IcrOffLine, EpsOwnersNote, StmtCurLine, UnitChkLine, NoDataLine, UsEtfLine, DayNote, SpHeldNote, SpDash, SdivWaitNote } from "./fixnote.jsx";
 import { watchHits } from "./watch.js";
 import { lateSay } from "./tradedays.js";
 import { WatchHitRows } from "./watch.jsx";
@@ -216,7 +216,7 @@ export function MoneyCard({ block, pxDate, load, late = false }) {
 // md: the Korean price date as shown ("11월 13일"), for the no-trade line (fixnote.jsx DayNote).
 // late (rules.js checkState): no "비중 · 오늘" column name, no day's change and no no-trade line under it (review, 2026-11-19:
 // nothing labelled 오늘 on data checked on an older close); the weights and the check's chips stay.
-function HeldCard({ block, onWhy, md = null, late = false, aged = null }) {
+function HeldCard({ block, onWhy, md = null, late = false, aged = null, coByT = null }) {
   const { openStock } = useNav();
   if (late) lateSay(`${block.deck.id}: the home list's weight/today column name, day's changes and no-trade lines are left out`);
   const { deck, list } = block;
@@ -264,6 +264,11 @@ function HeldCard({ block, onWhy, md = null, late = false, aged = null }) {
               {r.absent && <KrAgedLine aged={aged} t={r.t} style={{ marginTop: SPACE(1) }} />}
               {/* #186 follow-up (Jack, 2026-12-03, answer 9): bought before a split no filing confirms: its weight is blank, said here */}
               <SpHeldNote show={!!r.spl} t={r.t} block={false} style={{ marginTop: SPACE(1) }} />
+              {/* Jack, 2026-12-30 (answer 18): bought before a 주식배당's 배당락, its new shares not listed yet (sdivwait.js): its weight reads the old
+                  number of shares at the price that already shows the 주식배당, said here */}
+              {!r.absent && !r.spl && r.t && block.byT && (
+                <SdivWaitNote recs={deck} t={r.t} s={block.byT.get(r.t)} co={coByT ? coByT.get(r.t) || null : null} block={false} style={{ marginTop: SPACE(1) }} />
+              )}
             </span>
             <span data-ui-v2="home-change" style={tx(SIZE.sm, WEIGHT.heavy, r.d1 == null ? COLOR.text3 : tone(Math.round(r.d1 * 10)), { minWidth: 56, textAlign: "right", flexShrink: 0, whiteSpace: "nowrap" })}>
               {r.d1 != null && !late ? signedPct(r.d1) : ""}</span>
@@ -459,7 +464,7 @@ export function Home2({ load, store, ev, ctx, onConfirm, pad, onWhy, go, disc = 
       <div key={b.deck.id} data-ui-v2="home-block" data-deck-id={b.deck.id}>
         {b.st && <RulesHero block={b} many={many} narrow={narrow} late={!!lateMd} />}
         <MoneyCard block={b} pxDate={ok ? load.data.pxDate : null} load={load} late={!!lateMd} />
-        <HeldCard block={b} onWhy={onWhy} md={ok ? mdText(load.data.pxDate) : null} late={!!lateMd} aged={ctx ? ctx.aged : null} />
+        <HeldCard block={b} onWhy={onWhy} md={ok ? mdText(load.data.pxDate) : null} late={!!lateMd} aged={ctx ? ctx.aged : null} coByT={ctx ? ctx.coByT : null} />
       </div>
     )),
     ev.ok && (blocks.length > 0 || hits.length > 0 || look.rows > 0 || look.issueFail) && <Look key="look" blocks={blocks} load={load} look={look} go={go} onWatch={onWatch} onToday={onToday} lateMd={lateMd} />,

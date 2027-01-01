@@ -7,11 +7,11 @@ import { C, FONT, SERIF, RAD, HAIR, navPush } from "./tokens.js";
 import { GUIDES, GUIDE_ORDER } from "./guides.jsx";
 import { Ic } from "./icons.jsx";
 import { Bird, store, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, T_LOAD_FAIL, SiteFooterLine } from "./detail.jsx";
-import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold, krDivAdjBars, oldDivPerHidden, periodEndsFor } from "./data.js";
+import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold, corpPerShortHold, krDivAdjBars, oldDivPer, periodEndsFor } from "./data.js";
 // 2026-11-08 (Jack): PER · EPS (와 같은 순이익으로 계산한 ROE · 배당성향 · 주가 분해 · DCF) 칸마다 한 줄, 이자보상배율이 꺼진 회사의
 // 재무 신호 밑에 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, FIX_KR_AGED, FIX_NIO_NA, PeriodLine, periodYearText, periodQuarterText } from "./fixnote.jsx";
-import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull, pxAdjFull, nioNaNeeded, krPeriods, krPeriodsShown, samePeriods } from "./repair.js";
+import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, PerShortListLine, FIX_KR_AGED, FIX_NIO_NA, FIX_PER_SHORT, PeriodLine, periodYearText, periodQuarterText } from "./fixnote.jsx";
+import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull, pxAdjFull, nioNaNeeded, perShortNeeded, krPeriods, krPeriodsShown, samePeriods } from "./repair.js";
 
 const KEY_DCF = "baepsae_v12_dcf";
 
@@ -423,6 +423,7 @@ export const SCREEN_COLS = [
   { k: "lz", ko: "저변동", grp: "팩터", fmt: (v) => v + "" },
 ];
 const DEFAULT_COLS = ["cap", "per", "pbr", "roe", "dy", "r3"];
+const SHORT_COLS = ["per", "roe", "g3", "qz", "evE", "pcf"];     // 2026-12-30 (줄 4c): 짧은 회계기간 회사 (perShort) 에서 비는 열
 const FACTORS = [["vz", "가치", "PBR 낮은 순"], ["qz", "퀄리티", "ROE 높은 순"], ["mz", "모멘텀", "12개월 수익률 순"], ["pz", "규모", "시가총액 작은 순"], ["lz", "저변동", "변동성 낮은 순"]];
 const F_STEPS = [[0, "전체"], [50, "상위 50%"], [70, "상위 30%"], [90, "상위 10%"]];
 const KEY_SCREENS = "baepsae_screens";
@@ -577,6 +578,8 @@ export function ScreenerView({ data, onOpen, setExplain, perEnds = null }) {
             <PeriodLine p={per5} />
             <EpsFixLine many corp={data} cos={rows.slice(0, 100).filter((c) => c.per != null || c.roe != null)}
               show={cs.some((x) => x.k === "per" || x.k === "roe") && rows.slice(0, 100).some((c) => c.per != null || c.roe != null)} />
+            {/* 2026-12-30 (Jack 답 4 · 줄 4c): 보이는 줄에 짧은 회계기간으로 비운 회사가 있고, 비운 숫자 (PER · ROE · 매출성장 · 퀄리티 · EV/EBITDA · P/OCF) 의 열이 보이면 한 번 */}
+            <PerShortListLine corp={data} cos={rows.slice(0, 100)} show={cs.some((x) => SHORT_COLS.includes(x.k))} />
             {/* 2026-11-19 (Jack): 마지막 확인 종가(pxd)로 실은 회사가 보이는 줄에 있으면 이름 · 날짜와 Jack 의 줄 */}
             <KrOwnCloseListLine list={rows.slice(0, 100)} />
           </>
@@ -962,6 +965,8 @@ export function SearchView({ data, heldMap, onOpen }) {
         )}
         {rows.length === 0 && <Sub style={{ padding: "14px 2px" }}>{/[a-zA-Z]{2,}/.test(q) ? '미국 종목은 포트폴리오 탭에서 담을 수 있어요. 기업분석은 한국 공시(DART) 기반이라 국내 상장사만 다뤄요.' : '검색 결과가 없어요. 회사 이름이나 6자리 코드로 찾아보세요.'}</Sub>}
         <EpsFixLine many corp={data} cos={rows.slice(0, limit).filter((c) => c.per != null)} show={rows.slice(0, limit).some((c) => c.per != null)} style={{ margin: "8px 2px 10px" }} />
+        {/* 2026-12-30 (Jack 답 4 · 줄 4c): 보이는 줄에 짧은 회계기간으로 PER · 성장을 비운 회사가 있으면 한 번 */}
+        <PerShortListLine corp={data} cos={rows.slice(0, limit)} style={{ margin: "8px 2px 10px" }} />
         {/* 2026-11-19 (Jack): 보이는 줄에 마지막 확인 종가(pxd)로 실은 회사가 있으면 이름 · 날짜와 Jack 의 줄 */}
         <KrOwnCloseListLine list={rows.slice(0, limit)} style={{ margin: "8px 2px 10px" }} />
       </Card>
@@ -1171,6 +1176,11 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
   const cur = stmtNotWon(c) || unitHeld(c);       // 읽을 수 없는 코드("XXX")여도 숨겨요 (통화 줄은 읽을 수 있을 때만: StmtCurLine)
   // #262 (Jack, 2026-12-16 E1): 지배주주 순이익 검사가 PER · EPS · ROE 를 비운 회사 (repair.js nioNaNeeded) — 맞지 않는 칸 아래 이유는 빼고 투자지표 칸에 그 줄
   const naC = !cur && nioNaNeeded(data, c) && !!FIX_NIO_NA;
+  // 2026-12-30 (Jack 답 4 · 안 a 줄 4a, 안 b 줄 4c): 사업보고서 하나가 12개월보다 짧아 매출 · 이익과 그것으로 계산하는 지표 (PER · EPS · ROE ·
+  // 매출 증가율 · EV/EBITDA · P/영업현금흐름 · 배당성향 · DCF) 를 비운 회사 (repair.js perShortNeeded) — 맞지 않는 칸 밑 이유는 빼고 투자지표 칸에
+  // 줄 4c 한 번. 그 숫자로만 그리는 02 3개년 실적 흐름 · 04 주가는 무엇으로 움직였나 · DCF 칸은 빼요 (줄 4c 가 이 화면에서 모두 말해요).
+  // 영업이익률 · 부채비율 · PBR 처럼 같은 기간의 두 숫자나 한 날짜의 재무상태로 만든 숫자는 그대로예요.
+  const shortC = !cur && !naC && perShortNeeded(data, c) && !!FIX_PER_SHORT;
   const volTxt = c.beta == null ? null : c.beta > 1.15 ? "시장보다 출렁임이 큰 편" : c.beta < 0.85 ? "시장보다 출렁임이 작은 편" : "시장과 비슷하게 움직이는 편";
   const payout = c.dps && c.eps && c.eps > 0 ? c.dps / c.eps * 100 : null;
 
@@ -1180,7 +1190,13 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
   // 증가 · 감소 · 유지를 정해요 (data.js krDivAdjBars: 리노공업 3,000 → 800원은 지금 1주 기준 600 → 800원). 그 밖의 회사는 예전 그대로 dps3.
   const divAdj = krDivAdjBars(c);
   // 2026-12-23 (Jack A 1a): 회계기간이 12개월보다 짧은 배당 회사 (corp.json dvPer · 파이프라인이 dy 를 비웠어요) — 배당수익률 칸 밑 줄은 2.0 과 같은 줄 하나
-  const perLine = oldDivPerHidden(c);
+  // 2026-12-24 (Jack A3 · A4): 1년 치를 셈한 회사 (dvPer 2) 는 그 배당수익률 (dyt) 과 줄 1b, 1년이 안 된 회사 (dvPer 3) 는 줄 1c (data.js oldDivPer).
+  // 막대 · 증가 · 감소 · 유지는 짧은 회계기간 회사 모두 그리지 않아요 (perBars)
+  // 2026-12-31 (Jack 12-30 답 6c · 6d): 공시를 기다리는 회사 (dvWait) 는 줄 1a 대신 줄 6c · 1년 치 수익률 옆에 가장 최근 배당이 그 전의 절반이 안 되면
+  // 줄 6d (per.cut · data-div-cut)
+  const per = oldDivPer(c);
+  const perLine = per ? per.line : null;
+  const perBars = typeof c.dvPer === "number";
   const dps3 = divAdj ? divAdj.d3 : c.dps3;
   const dpsTrend = (() => {
     const d3 = dps3;
@@ -1276,7 +1292,8 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
       </Card>
 
       <Card>
-        <H num="01" main="투자지표" sub={"밸류에이션 멀티플 · 업종 사분위 대비" + (cur ? "" : epsPeriodSub(c))} onWhy={() => setExplain("box")} />
+        {/* 줄 4c (2026-12-30): 짧은 회계기간 회사 (shortC) 는 PER · EPS 가 비어요 — 보이지 않는 숫자의 기간은 cur 처럼 빼요 */}
+        <H num="01" main="투자지표" sub={"밸류에이션 멀티플 · 업종 사분위 대비" + (cur || shortC ? "" : epsPeriodSub(c))} onWhy={() => setExplain("box")} />
         {/* DART 다시 읽기 뒤 (Jack, 2026-11-08): 재무제표를 원화가 아닌 통화로 공시한 회사(corp.json stmtCur)는 금액이 비어요 — 그 이유를 한 번 */}
         {/* 2026-11-19 (Jack): 마지막 확인 종가(pxd)로 실은 회사 — 가격 · 시가총액 · PER · PBR 이 그 종가의 것이라 그 날짜와 Jack 의 줄 */}
         <KrOwnCloseLine c={c} marketDate={data.pxDate} style={{ marginTop: 6 }} />
@@ -1300,22 +1317,22 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
         <div className="mgrid" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginTop: 12 }}>
           <MTile label="PER" val={c.per != null ? c.per + "배" : "—"} onWhy={() => setExplain("per")}
             band={<QuartBand q={sec?.perQ} v={c.per} max={60} />}
-            cap={c.per == null ? (cur || naC ? null : "적자이거나 데이터가 없어요") : sec?.perQ ? `업종 중간 ${sec.perQ[1]}배보다 ${c.per > sec.perQ[1] ? "높아요" : "낮아요"}` : "업종 표본 부족"} />
+            cap={c.per == null ? (cur || naC || shortC ? null : "적자이거나 데이터가 없어요") : sec?.perQ ? `업종 중간 ${sec.perQ[1]}배보다 ${c.per > sec.perQ[1] ? "높아요" : "낮아요"}` : "업종 표본 부족"} />
           <MTile label="PBR" val={c.pbr != null ? c.pbr + "배" : "—"} onWhy={() => setExplain("pbr")}
             band={<QuartBand q={sec?.pbrQ} v={c.pbr} max={8} />}
             cap={c.pbr == null ? (cur ? null : "데이터가 없어요") : sec?.pbrQ ? `업종 중간 ${sec.pbrQ[1]}배 · ROE와 함께 읽기` : "업종 표본 부족"} />
           <MTile label="EV/EBITDA" val={c.evE != null ? c.evE + "배" : "—"} onWhy={() => setExplain("evebitda")}
             band={<QuartBand q={sec?.evEQ} v={c.evE} max={40} />}
-            cap={c.evE != null ? (sec?.evEQ ? `업종 중간 ${sec.evEQ[1]}배 · 부채 포함 기준` : "부채 포함 기업가치 기준") : FIN_SECS[c.s] ? "금융업은 미적용 지표예요" : cur ? null : "차입금·상각비 데이터 부족"} />
+            cap={c.evE != null ? (sec?.evEQ ? `업종 중간 ${sec.evEQ[1]}배 · 부채 포함 기준` : "부채 포함 기업가치 기준") : FIN_SECS[c.s] ? "금융업은 미적용 지표예요" : cur || shortC ? null : "차입금·상각비 데이터 부족"} />
           <MTile label="P/영업현금흐름" val={c.pcf != null ? c.pcf + "배" : "—"} onWhy={() => setExplain("pocf")}
             band={<QuartBand q={sec?.pcfQ} v={c.pcf} max={40} />}
-            cap={c.pcf != null ? (sec?.pcfQ ? `업종 중간 ${sec.pcfQ[1]}배 · 현금 기준 가격` : "실제 들어온 현금 기준") : cur ? null : "현금흐름 데이터가 없어요"} />
+            cap={c.pcf != null ? (sec?.pcfQ ? `업종 중간 ${sec.pcfQ[1]}배 · 현금 기준 가격` : "실제 들어온 현금 기준") : cur || shortC ? null : "현금흐름 데이터가 없어요"} />
           <MTile label="ROE" val={pc(c.roe)} onWhy={() => setExplain("roe")}
             band={<div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>업종 중간 {pc(sec?.roe)}</div>}
-            cap={c.roe == null ? (cur || naC ? null : "데이터가 없어요") : `주주 돈 100원으로 연 ${c.roe}원${c.debt != null && c.debt > 200 ? " · 부채비율 " + c.debt + "% 감안" : ""}`} />
+            cap={c.roe == null ? (cur || naC || shortC ? null : "데이터가 없어요") : `주주 돈 100원으로 연 ${c.roe}원${c.debt != null && c.debt > 200 ? " · 부채비율 " + c.debt + "% 감안" : ""}`} />
           {/* #287 (Jack 12-23 A2, line 1a): a stock whose 사업보고서 periods are under 12 months shows no per-period bars or 증가·감소·유지 here, only line 1a */}
-          <MTile label="배당수익률" val={pc(c.dy)} onWhy={() => setExplain("payout")}
-            band={!perLine && dps3 && dps3[0] != null ? (<>
+          <MTile label="배당수익률" val={per && per.y != null ? pc(per.y) : pc(c.dy)} onWhy={() => setExplain("payout")}
+            band={!perBars && dps3 && dps3[0] != null ? (<>
               <div style={{ height: 20, display: "flex", alignItems: "flex-end", gap: 3 }}>
                 {[dps3[2], dps3[1], dps3[0]].map((v, i) => {
                   const mx = Math.max(...dps3.filter((x) => x != null), 1);
@@ -1324,20 +1341,21 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
                 {dpsTrend && <span style={{ fontSize: 10, fontWeight: 800, color: dpsTrend.col, marginLeft: 5 }}>{dpsTrend.w}</span>}
               </div>
               {divAdj && divAdj.line && <div data-div-line="barsAdj" style={{ fontSize: 10.5, color: C.sub, lineHeight: 1.5 }}>{divAdj.line}</div>}
-            </>) : perLine ? <div data-div-bars="perHidden" style={{ height: 16 }} /> : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
-            cap={perLine ? <span data-div-line="perHidden">{perLine}</span> : payout == null ? (cur || naC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
+            </>) : perBars ? <div data-div-bars="perHidden" style={{ height: 16 }} /> : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
+            cap={perLine ? <><span data-div-line={per.ui}>{perLine}</span>{per.cut ? <span data-div-cut="1">{" "}{per.cut}</span> : null}</> : perBars ? null : payout == null ? (cur || naC || shortC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
         </div>
         {/* Jack 2026-12-30 (답 5a, 줄 5): PER · PBR · ROE 가 다 보이고 그 기간이 이 회사에 맞을 때 (repair.js krPeriodsShown), 이 회사의 분기로 */}
         <PeriodLine p={krPeriodsShown(c, perEnds, { per: c.per, pbr: c.pbr, roe: c.roe })} style={{ marginTop: 10 }} />
         {/* #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check (nioNa): the tiles' "—" without a cap, his line here */}
-        <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null || naC} style={{ marginTop: 10 }} />
+        {/* 2026-12-30 (Jack 답 4 · 줄 4c): 짧은 회계기간으로 비운 회사 (shortC) — 타일의 "—" 밑 이유 없이, 이 줄 (shortLine) 한 번 */}
+        <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null || naC || shortC} shortLine={FIX_PER_SHORT} style={{ marginTop: 10 }} />
         <button onClick={() => setExplain("trap")} style={{ marginTop: 14, background: C.apricotSoft, border: "none", borderRadius: 999, padding: "7px 14px", fontSize: 12, fontWeight: 800, color: C.apricotDeep, cursor: "pointer", fontFamily: FONT }}>싼 값이 오래 싼 값으로 남는 이유 →</button>
       </Card>
 
       <DiscSignals c={c} />
 
-      <div className="cgrid2" style={{ display: "grid", gridTemplateColumns: cur ? "1fr" : "1fr 1fr", gap: 12 }}>
-        {!cur && <Card>
+      <div className="cgrid2" style={{ display: "grid", gridTemplateColumns: cur || shortC ? "1fr" : "1fr 1fr", gap: 12 }}>
+        {!cur && !shortC && <Card>
           <H num="02" main="3개년 실적 흐름" sub="매출·영업이익·순이익 · 사업보고서 기준" />
           {(() => {
             const r = c.rev, n = c.ni;
@@ -1447,9 +1465,13 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
         </button>
       )}
       {guideOpen && <GuideReader id={c.s} onClose={() => setGuideOpen(false)} />}
+      {/* 2026-12-30 (Jack 답 4 · 줄 4c: "hide ... the reverse DCF"): 짧은 회계기간 회사는 주가 분해 (04) 와 DCF (05) 칸이 없어요 — 둘 다 그 한
+          기간의 순이익으로 계산해요 (이유는 투자지표 칸의 줄 4c). 주가 분해 줄의 조건은 tests/test_screen_check.py 가 그대로 확인해요 */}
+      {!shortC && (<>
       {/* 과거 주가 기록 오류 (pxBad): 3년 주가 변화가 비어요 — '적자 구간이 있어서…' 같은 맞지 않는 이유 대신 칸이 없어요 (이유는 머리의 줄) */}
       {!cur && !pxBadFull(c) && !spNoFull(c) && <DecompCard c={c} setExplain={setExplain} corp={data} />}
       <DcfCard c={c} sharesM={sharesM} setExplain={setExplain} corp={data} />
+      </>)}
 
       <div style={{ fontSize: 10.5, color: C.faint, textAlign: "center", lineHeight: 1.7, padding: "6px 0 20px" }}>
         <SiteFooterLine />
@@ -1653,6 +1675,8 @@ export function CompareView({ data, baseT, onOpen, onBack, setExplain, perEnds =
         <EpsFixLine many corp={data} cos={cols.filter((c) => c.per != null || c.roe != null)} show={cols.some((c) => c.per != null || c.roe != null)} />
         {/* 2026-11-19 (Jack): 비교하는 회사 중 마지막 확인 종가(pxd)로 실은 회사 — 이름 · 날짜와 Jack 의 줄 */}
         <KrOwnCloseListLine list={cols} />
+        {/* 2026-12-30 (Jack 답 4 · 줄 4c): 비교하는 회사 중 짧은 회계기간으로 매출 · 이익과 그 숫자로 계산하는 지표를 비운 회사가 있으면 한 번 */}
+        <PerShortListLine corp={data} cos={cols} />
         {/* 2026-11-08 (Jack): once, when a compared company files its statements in another currency (its numbers are blank):
             the first such company's currency (repair.js stmtCurOf) */}
         {/* 리뷰 #118 N7: 단위 확인에 걸린 회사는 통화 줄이 아니라 아래 단위 줄로 */}
@@ -1867,6 +1891,7 @@ async function loadDisc() {
 export async function loadCorpView() {
   const r = await loadJson("./corp.json", (d) => d && Array.isArray(d.companies) && d.companies.length > 0);
   if (r.ok) corpPxAdjHold(r.data, "기업분석");
+  if (r.ok) corpPerShortHold(r.data, "기업분석");     // 줄 4c: 줄 4c 전에 발행한 파일의 짧은 회계기간 회사도 다음 발행처럼 (data.js)
   return r;
 }
 

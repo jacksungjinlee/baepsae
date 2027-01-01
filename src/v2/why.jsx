@@ -18,7 +18,8 @@ import { priceMdSaid, lineDate } from "./cofmt.js";
 import { C, fill, priceText } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, Footer, Note, DateLine, KrOwnCloseLine, tx } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
-import { StatusLines, HoldingRules } from "./daily.jsx";
+import { SdivWaitNote } from "./fixnote.jsx";
+import { StatusLines, HoldingRules, shortLineIn } from "./daily.jsx";
 import { signedPct } from "./deckcalc.js";
 import { peerGroup, keptCount } from "./track.js";
 import { useDaily, confirmer, brokenTitle } from "./today.jsx";
@@ -32,8 +33,12 @@ const BAND = ["low", "high", "trim"];
 const kept = (x) => keptCount(x, { roe: !!R().roeLimit, op: !!R().opLimit });
 
 const pendingCount = (x) => (x.rules || []).filter((r) => r.result === "pending").length;
+// The verdict band shows the holding's status lines (StatusLines) for every status but 할 일 없음 ("none"); #310 review S1: then the rule
+// book below leaves line 4c out (daily.jsx shortLineIn), so the screen says it once.
+const linesShown = (x) => x.status !== "none";
 
-function Verdict({ x, g, names, onConfirm }) {
+// wait: Jack's line 18 (2026-12-30) when the verdict shows the holding's weight (the band line 「비중 · 지금 x%」), right under it (Why below)
+function Verdict({ x, g, names, onConfirm, wait = null }) {
   const nc = pendingCount(x);
   const ncLine = nc > 0 ? <span style={{ display: "block" }} data-ui-v2="why-not-checked">{fill(C.daily.notChecked, { n: nc })}</span> : null;
   if (x.status === "none" || BAND.includes(x.status)) {
@@ -48,7 +53,7 @@ function Verdict({ x, g, names, onConfirm }) {
       <div style={{ marginTop: SPACE(4) }} data-ui-v2="why-verdict" data-status={x.status}>
         <HeroBand tone={x.status === "trim" ? "alert" : "calm"} level="watch" eyebrow={eyebrow} title={title}
           body={together && k ? <><span style={{ display: "block" }}>{fill(C.why.keptBody, { n: k })}</span>{ncLine}</> : ncLine}
-          inset={calm ? null : <StatusLines x={x} names={names} />} />
+          inset={linesShown(x) ? <><StatusLines x={x} names={names} />{wait}</> : null} />
       </div>
     );
   }
@@ -56,7 +61,7 @@ function Verdict({ x, g, names, onConfirm }) {
   return (
     <div style={{ marginTop: SPACE(4) }} data-ui-v2="why-verdict" data-status={x.status}>
       <HeroBand tone="alert" level={x.status === "broken" ? "broken" : "watch"} eyebrow={eyebrow} title={x.status === "broken" ? brokenTitle(x.nk) : x.nk} body={ncLine}
-        inset={<StatusLines x={x} names={names} onConfirm={onConfirm} />} />
+        inset={<><StatusLines x={x} names={names} onConfirm={onConfirm} />{wait}</>} />
     </div>
   );
 }
@@ -143,6 +148,12 @@ export function Why({ load, store, setStoreData, target, onBack, pad }) {
   // Today's change as the data gives it (d1, % between official closes). The won change is not shown: worked back from
   // a rounded percentage it would look exact and be off by a few won.
   const d1 = todayD1(s);
+  // Jack, 2026-12-30 (answer 18; review of #314, S1): bought before a 주식배당's 배당락, its new shares not listed yet (sdivwait.js): the weight
+  // this page shows (the verdict's band line, else the rule book's 지금 x%) reads the old number of shares at the price that already shows the
+  // 주식배당. His line once, beside the first of them (none for a holding left out: x.spl, whose weight is blank)
+  const waitNote = x.spl ? null : <SdivWaitNote recs={deck} t={x.t} s={s} co={load.coByT ? load.coByT.get(x.t) || null : null} />;
+  const bandInVerdict = x.status !== "none" && x.reasons.some((r) => r.code === "band");
+  const bandInRules = x.rules.some((r) => r.id === "band" && r.check === "checked" && r.result !== "paused" && r.now != null);
   return (
     <Page pad={pad}>
       <AppBar onBack={onBack} backLabel={backLabel()} />
@@ -165,7 +176,7 @@ export function Why({ load, store, setStoreData, target, onBack, pad }) {
         {/* 2026-11-19 (Jack): a Korean stock at its last confirmed close (pxd; never a big move, so not expected here): his line */}
         <KrOwnCloseLine load={load} s={s} />
       </div>
-      <Verdict x={x} g={g} names={names} onConfirm={(item, answer) => conf(deck.id, item, answer)} />
+      <Verdict x={x} g={g} names={names} onConfirm={(item, answer) => conf(deck.id, item, answer)} wait={bandInVerdict ? waitNote : null} />
       {/* late data (rules.js checkState): no peers card, whose chart is read out as "…의 오늘 등락" (review, 2026-11-19:
           nothing labelled 오늘 on an older close) */}
       {g.ok && (
@@ -180,7 +191,8 @@ export function Why({ load, store, setStoreData, target, onBack, pad }) {
       )}
       <Check n={g.ok ? 2 : 1} title={kept(x) ? fill(C.why.keptTitle, { n: kept(x) }) : R().title} data-ui-v2="why-rules">
         {C.why.alertLine && <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1) })}>{C.why.alertLine}</p>}
-        <HoldingRules x={x} names={names} />
+        <HoldingRules x={x} names={names} shortSaid={linesShown(x) && shortLineIn(x)} />
+        {!bandInVerdict && bandInRules && waitNote}
         {de.rebased && C.daily.rebasedNote && (                       // the same note as under the deck on 포트폴리오
           <p data-ui-v2="why-rebased" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2) })}>
             {fill(C.daily.rebasedNote, { n: de.bandPlanned, m: de.bandHeld })}</p>
