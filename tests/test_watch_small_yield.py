@@ -11,7 +11,13 @@ The label and the line (C.co.div.smallBasis · smallLine) are Jack's of 2026-12-
   홈's row of a PBR condition on a converted PBR carries #181's line, which main cannot draw, so main's rows get exactly that
   line where #181 draws it before they are compared; a copy with #181's numbers stripped (what the old app does: repair.js
   fcurTotStrip) is compared with nothing added. The sheets here are drawn without `load` and the screens hold no US stock, so
-  #181's sheet and screen lines are not compared here (#181's own tests cover them);
+  #181's sheet and screen lines are not compared here (#181's own tests cover them). A second exception, #293's (merged
+  2026-12-31, after 5d12ef1): on a file with a short-period payer's full-year yield (company.js divYearOf), the watch card of a
+  배당수익률 condition read on it carries line 1b (and line 6d after it when the latest dividend is under half of the one before),
+  which main cannot draw, so main's screens get exactly those lines, rendered as watch.jsx renders them, at the end of exactly those
+  cards before they are compared; a copy with #293's figures stripped (dvYn, dpsY, dvCut) is compared with nothing added. Added
+  2027-01-02, when the 01-01 publish first carried those yields (Jack's 12-07 rule: a test edit that only accepts approved text
+  exactly where approved; listed under 안전 규칙 변경);
 - on with both keys (the shipped build since #210; the test also sets it with set()): a Korean stock whose all-holder yield is blank and whose 소액주주 yield the company
   page would show (company.js divSmallView) reads that yield, rounded as the chip shows it, judged and marked like any value,
   labelled "{y} · {smallBasis}" on the chip, in the sheet and on 홈's row, with smallLine once under its card;
@@ -34,7 +40,8 @@ V2 = os.path.join(ROOT, "src", "v2")
 OLD = os.path.join(ROOT, "tests", "fixtures", "watch_before_small_5d12ef1")     # main 5d12ef1: watch.js · watch.jsx before this change
 FIX = os.path.join(ROOT, "tests", "fixtures", "v2")
 MODS = {"Wt": "src/v2/watch.js", "Wx": "src/v2/watch.jsx", "E": "src/v2/engine.js", "K": "src/v2/company.js", "SC": "src/v2/smallcfg.js",
-        "CP": "src/copy/v2.js", "FN": "src/v2/fixnote.jsx", "CF": "src/v2/cofmt.js", "FC": "src/v2/fcur.js", "RP": "src/repair.js"}
+        "CP": "src/copy/v2.js", "FN": "src/v2/fixnote.jsx", "CF": "src/v2/cofmt.js", "FC": "src/v2/fcur.js", "RP": "src/repair.js",
+        "FM": "src/v2/format.js", "UI": "src/v2/ui.jsx", "TK": "src/ui/tokens.js"}
 _B = {}
 IMPORT = re.compile(r'from "(\.\.?/[^"]+)"')
 
@@ -102,7 +109,7 @@ def cleanup():
 HEAD = """
 import * as B from './b.mjs'; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement as h, Fragment } from 'react';
 import fs from 'fs';
-const { Wt, Wx, Wt0, Wx0, E, K, SC, CP, FN, CF, FC, RP } = B; const C2 = CP.C;
+const { Wt, Wx, Wt0, Wx0, E, K, SC, CP, FN, CF, FC, RP, FM, UI, TK } = B; const C2 = CP.C;
 const logs = []; console.warn = (m) => logs.push(String(m)); console.info = (m) => logs.push(String(m));
 const P = __PROP__;
 const set = (on, basis, line) => { SC.SMALL_YIELD.on = on; C2.co.div.smallBasis = basis; C2.co.div.smallLine = line; };
@@ -153,7 +160,10 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
     blank all-holder yield, a reason mark or a 소액주주 field, and 300 others). Control: on with both lines, the only
     values that change are the 배당수익률 of the stocks divSmallView gives a 소액주주 yield, and the screen shows it.
     #181: on the file as published, main's 홈 rows get #181's line exactly where #181 draws it (and nowhere else); on a copy with
-    #181's numbers stripped (repair.js fcurTotStrip), nothing is added (asked Jack 12-04; listed under 안전 규칙 변경)."""
+    #181's numbers stripped (repair.js fcurTotStrip), nothing is added (asked Jack 12-04; listed under 안전 규칙 변경).
+    #293: on the file as published, main's screens get lines 1b and 6d exactly where #293 draws them (the end of the watch card of a
+    배당수익률 condition read on a full-year yield, and nowhere else); on the copy with #293's figures stripped as well, nothing is
+    added (2027-01-02, Jack's 12-07 rule; listed under 안전 규칙 변경)."""
     dp, cp = os.path.join(folder, "data.json"), os.path.join(folder, "corp.json")
     got = run(f"""
       const RAW = fs.readFileSync({json.dumps(dp)}, 'utf8');
@@ -198,7 +208,7 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
           return JSON.stringify({{ vals, st, hits: hits.map(hitRow), marks, lines, said, html }});
         }};
         const now = () => snap(Wt, Wx, {{ screen }}), main = () => snap(Wt0, Wx0, {{ screen: screen0 }});
-        const main181 = () => snap(Wt0, Wx0, {{ screen: screen0, rows: rows181 }});
+        const main181 = () => snap(Wt0, Wx0, {{ screen: (l, w) => add293(screen0(l, w), l, w), rows: rows181 }});
         return {{ now, main, main181, fresh, stocks, watch, someSmall, yShown }};
       }};
       // main's 홈 rows, one hit at a time, with #181's line added right after the hit line of a PBR condition on a converted PBR
@@ -214,6 +224,36 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
         if (line) ins += 1;
         return one.slice(0, b + 7) + line + one.slice(b + 7);
       }}).join('');
+      // #293 (merged 2026-12-31, after this test): a watch card with a 배당수익률 condition that is not blank, on a short-period payer
+      // whose full-year yield the pipeline computed (company.js divYearOf), ends with line 1b (co.div.periodYear, {{n}}) and, when the
+      // latest dividend is under half of the one before it (format.js divCutText), line 6d right after it (watch.jsx WatchCard). The
+      // frozen copy of main (5d12ef1) predates #293 and cannot draw them. So on the file as published, main's screens get exactly those
+      // two lines, rendered as watch.jsx renders them (ui.jsx Note, the same attributes and spacing), right before the closing tag of
+      // exactly those cards, and then everything must be the same; on a copy with #293's figures stripped (strip293 below), nothing is
+      // added. Added 2027-01-02, when the 01-01 publish first carried these yields (Jack's 12-07 rule: accepts approved text only,
+      // exactly where approved; listed under 안전 규칙 변경).
+      let n293 = 0;
+      const line293 = (s) => {{
+        const y = K.divYearOf(s);
+        if (!y || !C2.co.div.periodYear) return '';
+        const a = renderToStaticMarkup(h(UI.Note, {{ 'data-ui-v2': 'div-period-year', style: {{ marginTop: TK.SPACE(2) }} }}, FM.fill(C2.co.div.periodYear, {{ n: y.n }})));
+        const c = FM.divCutText(y);
+        return a + (c ? renderToStaticMarkup(h(UI.Note, {{ 'data-ui-v2': 'div-period-cut', style: {{ marginTop: TK.SPACE(1) }} }}, c)) : '');
+      }};
+      const add293 = (html, l, w) => html.replace(/<section data-ui-v2="watch-card" data-t="([^"]+)"[\\s\\S]*?<\\/section>/g, (card, t) => {{
+        const s = l.status === 'ok' ? l.byT.get(t) || null : null;
+        if (!s || !Wt.condsOf(w[t]).map((c) => Wt.condState(l, s, c, Wt.watchFresh(l))).some((x) => x.k === 'dyAtLeast' && x.state !== 'blank')) return card;
+        const line = line293(s);
+        if (!line) return card;
+        n293 += 1;
+        return card.slice(0, -'</section>'.length) + line + '</section>';
+      }});
+      // #293's figures taken out (the three fields engine.krDivYear reads besides dyt · price · dvPer): no short-period full-year yield left
+      const strip293 = (xs) => {{
+        let n = 0;
+        for (const s of xs) if ('dvYn' in s || 'dpsY' in s || 'dvCut' in s) {{ delete s.dvYn; delete s.dpsY; delete s.dvCut; n += 1; }}
+        return n;
+      }};
       const res = {{}};
       // control: on with both lines, the only values that change are the 소액주주 yields (run on the file as published, where #181's
       // converted numbers are, and on the stripped copy; review round 2)
@@ -231,15 +271,17 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
         const A = prep(JSON.parse(RAW));
         for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
                               ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
-          ins = 0; lost = 0; set(...a); const x = A.now(); set(false, null, null); const y = A.main181();
-          res['asIs_' + k] = {{ same: x === y, len: x.length, ins, lost }};
+          ins = 0; lost = 0; n293 = 0; set(...a); const x = A.now(); set(false, null, null); const y = A.main181();
+          res['asIs_' + k] = {{ same: x === y, len: x.length, ins, lost, n293 }};
         }}
         res.controlAsIs = control(A);
       }}
       const D = JSON.parse(RAW);
       res.stripped = RP.fcurTotStrip(D.stocks).length;              // #181's numbers taken out as the old app takes them out
       res.leftTot = D.stocks.filter((s) => 'fcurTot' in s).length;
+      res.stripped293 = strip293(D.stocks);                          // #293's figures taken out (nothing is added on this copy)
       const {{ now, main, fresh, stocks, watch, someSmall, yShown }} = prep(D);
+      res.leftYear = stocks.filter((s) => K.divYearOf(s) != null).length;
       for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
                             ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
         set(...a); const x = now(); set(false, null, null); const y = main(); res[k] = {{ same: x === y, len: x.length }};
@@ -252,6 +294,7 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
         # main + #181's line where #181 draws it == today, everything compared (a["ins"]: rows that got the line)
         assert a["same"] is True and a["len"] > 10000 and a["lost"] == 0, (name, "as published", k, a)
     assert got["leftTot"] == 0, got
+    assert got["leftYear"] == 0, got                                 # #293: the stripped copy holds no full-year yield
     for c in (got["control"], got["controlAsIs"]):
         assert c["n"] > 100 and c["small"] >= 1 and c["yShown"] >= 10, c
         assert c["changed"] == c["want"] and "048770|dyAtLeast" in c["want"], c
