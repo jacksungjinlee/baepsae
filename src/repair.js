@@ -252,9 +252,11 @@ export function krPerEnds(d) {
 // fy 사업보고서, PBR from the equity at the end of y.q, a December year end), else { why } with the first reason it is not:
 //   noCo no corp.json row · cur statements not in won (stmtNotWon) · unit held for the unit check (unitHeld) · nioNa PER · EPS · ROE
 //   blanked by the owners' profit check · noFy no 사업보고서 year · noQ no quarter (bq) · qOdd a quarter that is not one of the four after
-//   the fy year end · eps EPS not from the latest four quarters (epsIn.p "fy", none, or another value) · bps PBR not from the latest
-//   quarter's equity · roe ROE not from the 사업보고서 · noRecord no usable 사업보고서 record (ends null) · notDec a year end that is not
-//   December · fyEnd no December fy 사업보고서 in the record (its year end cannot be confirmed)
+//   the fy year end · bqLag a newer quarterly report is on DART but the numbers do not use it (corp.json bqLag, fetch_data.py
+//   q_lag_mark since #311: the "latest four quarters" and the quarter named would not be the latest) · eps EPS not from the latest
+//   four quarters (epsIn.p "fy", none, or another value) · bps PBR not from the latest quarter's equity · roe ROE not from the
+//   사업보고서 · noRecord no usable 사업보고서 record (ends null) · notDec a year end that is not December · fyEnd no December fy
+//   사업보고서 in the record (its year end cannot be confirmed)
 // Whether each number is shown is the caller's question (a blank PER, a ROE that is "–"): see krPeriodsShown.
 export function krPeriods(co, ends) {
   if (!co || typeof co !== "object") return { why: "noCo" };
@@ -267,6 +269,9 @@ export function krPeriods(co, ends) {
   if (!m) return { why: "noQ" };
   const y = Number(m[1]), q = Number(m[2]);
   if (!((y === fy + 1 && q <= 3) || (y === fy && q === 4))) return { why: "qOdd" };
+  // Review S1 of #308 (2026-12-30): a company whose newer quarterly report is filed but unused (wrong number 10, corp.json bqLag = that
+  // quarter, e.g. "2026.3Q") gets no line 5 and no short form anywhere, and counts as "periods not the same" on a map or a table
+  if (co.bqLag) return { why: "bqLag" };
   const e = co.epsIn, b = co.bpsIn, r = co.roeIn;
   if (!e || typeof e !== "object" || e.p !== "ttm") return { why: "eps" };
   if (!b || typeof b !== "object" || b.p !== "ttm") return { why: "bps" };

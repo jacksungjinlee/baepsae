@@ -9,6 +9,7 @@ data.json divCheck.per.ends 로 확인 · EPS 는 최근 4개 분기 · PBR 은 
 - 예전 앱: 기업분석 투자지표 칸 밑에 줄 5 (부제의 ' · 최근 4개분기 합산(…)' 대신), 기업 비교의 그 회사 칸, 조건 검색 표 밑 (보이는 회사가
   모두 같은 기간일 때), 시장 지도 04 의 두 축 끝, 종목 고르기에서 펼친 종목 (stockPeriodOf)
 - 미국 종목 · 12월 결산이 아닌 회사 · 다른 분기의 회사가 섞인 표와 지도 · 숫자가 빈 칸 · 다른 발행의 두 파일에는 없어요
+- DART 에 더 새 분기 보고서가 있는데 쓰지 못한 회사 (corp.json bqLag, #311 · #308 리뷰 S1) 에도 없고, 그런 회사가 있는 표와 지도에도 없어요
 
 시험 데이터는 tests/fixtures/v2 에 2026-12-29 발행본의 모양 (epsIn · bpsIn 의 p "ttm", divCheck.per) 을 넣은 것이에요.
 """
@@ -347,3 +348,122 @@ def test_unusable_record_warns_once_per_screen_with_the_reason():
       out = { a, b, c, ok: ok ? ok.size : null, warn: WARN.filter((w) => w.includes('줄 5')) };""")
     assert got["a"] is None and got["b"] is None and got["c"] is None and got["ok"] > 0
     assert len(got["warn"]) == 2, got["warn"]                              # 까닭마다 한 번 (기록 없음 · 다른 발행)
+
+
+# ── 8. 더 새 분기 보고서가 DART 에 있는데 쓰지 못한 회사 (corp.json bqLag, #311) ───────────────────────────
+# #308 리뷰 S1 (2026-12-30, DART 로 확인): 그런 회사에는 '최근 4개 분기' 와 적힌 분기가 가장 최근이 아니라 줄 5 가 맞지 않아요 (틀린 숫자 10).
+# #311 부터 corp.json bqLag (DART 에 있는 더 새 분기, 예: "2026.3Q") 가 그 회사를 표시해요. bqLag 가 있는 회사는 줄 5 도 짧은 꼴도 어디에도
+# 없고, 표 · 지도에서는 '기간이 같지 않은 회사' 예요. 새 글은 없어요 (답 5b: 맞지 않는 곳에서는 이름표를 내려요).
+LAG = r"""
+const lag = (W, t, v = '2026.3Q') => { const c = W.CORP.companies.find((x) => x.t === t); c.bqLag = v; c.bqLagWhy = 'fs'; return W; };
+"""
+
+
+def test_bq_lag_company_has_no_periods_and_breaks_a_shared_ending():
+    got = run(LAG + """
+      const ends = new Map([['A', ['2025.12']]]);
+      const base = { t: 'A', fy: 2025, bq: '2026.2Q', epsIn: { p: 'ttm' }, bpsIn: { p: 'ttm' } };
+      const c = (f) => ({ ...base, ...f });
+      out = { lag: RP.krPeriods(c({ bqLag: '2026.3Q' }), ends), lagQ3: RP.krPeriods(c({ bq: '2026.3Q', bqLag: '2026.4Q' }), ends),
+        odd: RP.krPeriods(c({ bqLag: 'x' }), ends), why: RP.krPeriods(c({ bqLag: '2026.3Q', bqLagWhy: 'prev' }), ends),
+        none: RP.krPeriods(c({}), ends), nul: RP.krPeriods(c({ bqLag: null }), ends), empty: RP.krPeriods(c({ bqLag: '' }), ends),
+        whyOnly: RP.krPeriods(c({ bqLagWhy: 'fs' }), ends),
+        shown: RP.krPeriodsShown(c({ bqLag: '2026.3Q' }), ends, { per: 8.7, pbr: 2.27, roe: 10.4 }),
+        same: RP.samePeriods([RP.krPeriods(c({}), ends), RP.krPeriods(c({ bqLag: '2026.3Q' }), ends), RP.krPeriods(c({}), ends)]),
+        sameOk: RP.samePeriods([RP.krPeriods(c({}), ends), RP.krPeriods(c({}), ends)]) };""")
+    for k in ("lag", "lagQ3", "odd", "why", "shown"):
+        assert got[k] == {"why": "bqLag"}, (k, got[k])
+    for k in ("none", "nul", "empty", "whyOnly"):                                    # bqLag 가 없으면 그대로
+        assert got[k] == {"fy": 2025, "y": 2026, "q": 2}, (k, got[k])
+    assert got["same"] is None and got["sameOk"] == {"fy": 2025, "y": 2026, "q": 2}
+
+
+def test_bq_lag_2_0_receipt_has_no_short_forms_and_others_keep_theirs():
+    got = run(LAG + f"""
+      const r = (W, t) => {{ const html = receipt(W, t); return {{ pbr: span(html, 'receipt-pbr-period'), roe: span(html, 'receipt-roe-period'),
+        pbrRow: html.includes('>PBR<'), roeRow: html.includes('>ROE<') }}; }};
+      const W = lag(world(), '{OWN}', '2026.2Q'), W2 = lag(world(), '005930');
+      out = {{ own: r(W, '{OWN}'), sam: r(W, '005930'), sam2: r(W2, '005930'), own2: r(W2, '{OWN}') }};""")
+    assert got["own"] == {"pbr": None, "roe": None, "pbrRow": True, "roeRow": True}    # 숫자는 그대로, 기간만 없어요
+    assert got["sam2"] == {"pbr": None, "roe": None, "pbrRow": True, "roeRow": True}
+    assert got["sam"] == {"pbr": " · 2026년 2분기 말", "roe": " · 2025년", "pbrRow": True, "roeRow": True}   # bqLag 가 없는 회사는 그대로
+    assert got["own2"] == {"pbr": " · 2026년 1분기 말", "roe": " · 2025년", "pbrRow": True, "roeRow": True}
+
+
+def test_bq_lag_2_0_map_axes_have_no_periods_if_any_point_or_the_company_has_it():
+    got = run(LAG + """
+      const ax = (W, t) => { const html = more(W, t); return { x: span(html, 'co-map-x-period'), y: span(html, 'co-map-y-period'), map: html.includes(C2.co.map.x) }; };
+      const pts = mapPts(world({ bq: '2026.2Q' }), '005930');
+      const one = pts.find((t) => t !== '005930');
+      const far = world().CORP.companies.find((c) => !pts.includes(c.t) && Number.isInteger(c.fy)).t;    // 이 지도에 없는 한국 회사
+      out = { n: pts.length, self: pts.includes('005930'), all: ax(world({ bq: '2026.2Q' }), '005930'),
+        point: ax(lag(world({ bq: '2026.2Q' }), one), '005930'), own: ax(lag(world({ bq: '2026.2Q' }), '005930'), '005930'),
+        outside: ax(lag(world({ bq: '2026.2Q' }), far), '005930') };""")
+    assert got["n"] >= 5 and got["self"]
+    assert got["all"] == {"x": " · 2025년", "y": " · 2026년 2분기 말", "map": True}
+    for k in ("point", "own"):                                                       # 지도는 그대로, 축의 기간만 없어요
+        assert got[k] == {"x": None, "y": None, "map": True}, (k, got[k])
+    assert got["outside"] == got["all"]                                              # 지도에 없는 회사의 표시는 상관없어요
+
+
+def test_bq_lag_old_company_page_has_no_line_5_and_no_old_suffix():
+    got = run(LAG + f"""
+      const v = (W, t) => {{ const html = company(W, t, W.ENDS); return {{ lines: lines(html), sub: subtitle(html), old: ent(html).includes('{OLD_SUFFIX}') }}; }};
+      const W = lag(world(), '{OWN}', '2026.2Q');
+      out = {{ own: v(W, '{OWN}'), sam: v(W, '005930'), sam2: v(lag(world(), '005930'), '005930') }};""")
+    base = "밸류에이션 멀티플 · 업종 사분위 대비"
+    assert got["own"] == {"lines": [], "sub": base, "old": False}                    # 새 글 없이 이름표만 내려요 (답 5b)
+    assert got["sam2"] == {"lines": [], "sub": base, "old": False}
+    assert got["sam"] == {"lines": [L5(2025, 2026, 2)], "sub": base, "old": False}   # bqLag 가 없는 회사는 그대로
+
+
+def test_bq_lag_old_compare_drops_only_that_companys_line():
+    got = run(LAG + f"""
+      const view = (W, t) => renderToStaticMarkup(h(OLD.CompareView, {{ data: W.CORP, baseT: t, onOpen() {{}}, onBack() {{}}, setExplain() {{}}, perEnds: W.ENDS }}));
+      const cells = (html) => {{ const m = /<tr data-period="5">(.*?)<\\/tr>/.exec(html); if (!m) return null;
+        const tds = [...m[1].matchAll(/<td[^>]*>(.*?)<\\/td>|<td[^>]*\\/>/g)].map((x) => x[1] || '');
+        return tds.slice(1, -1).map((x) => lines(x)[0] || null); }};
+      const s = (W, t) => {{ const html = view(W, t); return {{ n: lines(html).length, cells: cells(html) }}; }};
+      out = {{ sam0: s(world(), '005930'), sam1: s(lag(world(), '005930'), '005930'),
+        own0: s(world(), '{OWN}'), own1: s(lag(world(), '{OWN}', '2026.2Q'), '{OWN}') }};""")
+    for a, b in (("sam0", "sam1"), ("own0", "own1")):
+        g0, g1 = got[a], got[b]
+        assert g0["cells"] and g0["cells"][0] is not None, (a, g0)
+        assert g0["n"] - g1["n"] == 2, (a, g0, g1)                                   # 그 회사의 카드 한 줄 + 넓은 표 한 칸만 빠져요
+        if g1["cells"] is not None:                                                  # 다른 회사의 칸은 그대로
+            assert g1["cells"][0] is None and g1["cells"][1:] == g0["cells"][1:], (b, g1, g0)
+        else:
+            assert all(x is None for x in g0["cells"][1:]), (a, g0)
+
+
+def test_bq_lag_old_screener_and_market_04_lose_the_shared_ending():
+    got = run(LAG + """
+      const scr = (W) => lines(renderToStaticMarkup(h(OLD.ScreenerView, { data: W.CORP, onOpen() {}, setExplain() {}, perEnds: W.ENDS })));
+      const mk = (W) => { const html = ent(renderToStaticMarkup(h(OLD.MarketView, { data: W.CORP, heldMap: {}, onOpen() {}, setExplain() {}, perEnds: W.ENDS })));
+        const x = /ROE \\(%\\) — 오른쪽일수록 자본을 잘 굴리는 회사( · [^<]*)?</.exec(html), y = /PBR \\(배\\) — 위일수록 장부가치 대비 비싼 회사( · [^<]*)?</.exec(html);
+        return { x: x ? x[1] || '' : null, y: y ? y[1] || '' : null }; };
+      out = { scr0: scr(world({ bq: '2026.2Q' })), scr1: scr(lag(world({ bq: '2026.2Q' }), '005930')),
+        mk0: mk(world({ bq: '2026.2Q' })), mk1: mk(lag(world({ bq: '2026.2Q' }), '005930')) };""")
+    assert got["scr0"] == [L5(2025, 2026, 2)] and got["scr1"] == []                  # 보이는 회사 하나라도 bqLag 면 표 밑 줄이 없어요
+    assert got["mk0"] == {"x": " · 2025년", "y": " · 2026년 2분기 말"}
+    assert got["mk1"] == {"x": "", "y": ""}                                          # 그린 회사 하나라도 bqLag 면 축 끝 기간이 없어요
+
+
+def test_bq_lag_old_stock_row_has_no_line():
+    got = run(LAG + f"""
+      const row = (W, t) => {{ const s = W.DATA.stocks.find((x) => x.t === t); return {{ ...s, x: {{ roe: s.roe }} }}; }};
+      const co = (W, t) => W.CORP.companies.find((x) => x.t === t);
+      const P = (W, t) => DT.stockPeriodOf(row(W, t), co(W, t), W.ENDS);
+      const W = lag(world(), '{OWN}', '2026.2Q');
+      out = {{ own: P(W, '{OWN}'), sam: P(W, '005930'), sam2: P(lag(world(), '005930'), '005930') }};""")
+    assert got["own"] is None and got["sam2"] is None
+    assert got["sam"] == {"fy": 2025, "y": 2026, "q": 2}                             # bqLag 가 없는 회사는 그대로
+
+
+def test_bq_lag_is_counted_in_the_2_0_console_line():
+    got = run(LAG + """
+      const INFO = []; console.info = (...a) => INFO.push(a.join(' '));
+      const W = lag(lag(world(), '005930'), '000660');
+      const s = W.LOAD.byT.get('005930'); K.krPeriodOf(W.LOAD, s);
+      out = INFO.filter((x) => x.includes('line 5:'));""")
+    assert len(got) == 1 and "bqLag 2" in got[0], got                               # 말없이 빠지지 않아요: 까닭별 수에 bqLag 가 있어요
