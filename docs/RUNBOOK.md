@@ -479,7 +479,10 @@ What the run does (`nio_hand_mark` before `nio_guard`, `nio_hand_report` after i
 Keeping it: add a row only for a year checked against the company's own filing (receipt in `report`), in a PR as usual. Jack's plan
 was that once the wider check landed (#274), it replaces the list and only the rows it still misses stay: after the first live publish
 with the wider check (12-18) showed all 18 rows it catches as `self`, with the same years and lines, #278 took them off. 4 rows stay
-(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). A row the log names as no longer matching does
+(모두투어 2023–2025, 알체라 2023: minority shareholders, which the wider check never sees). On 12-18 (#283) 5 rows were added for three
+companies whose saved filings lack the evidence lines and look fine on cached values, so neither check sees them (멕아이씨에스 2023–2025,
+뉴로메카 2024, 코셈 2023: the owners' profit line holds total comprehensive income); 멕아이씨에스's this-year row gets its report read again
+(`nio2`), after which #262's sum check catches its three years itself. A row the log names as no longer matching does
 nothing any more; read the filing again, then correct or remove the row. Removing a row that still matches puts a known-wrong figure
 back on screen, so it needs a reason in the PR. `tests/test_nio_hand.py` checks that every row is well-formed and that, where the
 published corp.json (the `data` branch, which CI reads) still has that year's figure, it equals `shown`. When the data has moved away
@@ -1017,8 +1020,9 @@ and trading value 0 (11-11 to 11-13: 135 to 141 such rows a day; on the 11-14 pu
 - such a stock gets `noTrade: true`, its `d1` is blank and `d1Why` is `noTrade`; the reference price's change that day (0 for a
   halt; a KONEX price can move without a trade) goes to `ntD1`, which the app uses only for a portfolio's 오늘 amount, so holding
   a halted stock never takes that amount away;
-- every other blank Korean `d1` carries its reason in `d1Why`: `range` beyond ±30% (a new listing, a split, a re-listing after a
-  halt), `new` (no official close in the previous day's file), `prev` (no usable previous-day file: then every stock, except, since
+- every other blank Korean `d1` carries its reason in `d1Why`: `range` beyond ±30% (a new listing, a re-listing after a halt, a
+  감자, a split without that day's `splits` row; since #303 a split or merge day with that row counts against KRX's base price, see
+  the next section), `new` (no official close in the previous day's file), `prev` (no usable previous-day file: then every stock, except, since
   #163, the stocks whose KRX base price matches the last publish's close to the won; see "Backup days and the first volunteer-final
   day after them" below);
 - data.json `d1Blank` holds the published counts per reason, `seen` (whether no-trade could be told at all) and the source
@@ -1056,6 +1060,91 @@ every row of 11-11 to 11-13), so a halt and a day nobody traded look the same; i
   row contradicted itself (`odd`), or a must-have looked like no trade (`must`). The publish goes ahead with those stocks
   unmarked. If it repeats, look at that day's listing file (FinanceData cache) before anything else; the run log has the same
   case as a "!!" line.
+
+## Korean one-day change on a day KRX resets the base price (기준가가 새로 정해진 날의 d1, since #303)
+
+On a 권리락 or 배당락 day (주식배당, 무상증자, 유상증자), a split, a merge, a 감자 or a KONEX base change, KRX sets that day's base
+price (기준가) away from the previous close, and KRX, Naver and brokerages show the day's change against it. Until 2026-12-30 our
+`d1` was the official close ÷ the previous official close − 1, so those stocks showed a false drop (12-29: ten stocks, e.g. 094170
+동운아나텍 −7.29% instead of +1.77%) and split days were blank (`range`). Now, in two steps:
+- `fetch_korea` only proposes (`kr_d1_reset_plan`, right after `kr_d1_split`; it changes nothing): on days the run uses the previous
+  trading day's final file (`ok_prev`; the `kr_d1_base_day` path is unchanged), for stocks that traded (a no-trade stock keeps
+  `noTrade` and `ntD1`) whose link breaks by the same test the 이번 주 정리 (`c1w`) rule uses (`kr_ref_links`: today's Close −
+  Changes, KRX's base, is more than 1원 from the previous file's official close), `d1` = (today's official close − that base) ÷
+  that base, rounded the way KRX rounds (`kr_change_ratio`: two decimals, a half away from zero). The close itself stays the
+  official close. The base has one source: the same listing-file row as the official close (on a backup-source day, the Daum row
+  whose close matched Yahoo's). Two checks below compare it with other numbers from that same file; neither is a second source.
+- `main` applies it (`kr_d1_reset_main`, after the Korean split steps `kr_splits_step`, `kr_hold_add_resets` and the split checks,
+  before data.json is built) only to a stock whose reset that day is explained by a share-count event the run already knows for that
+  exact date (`kr_d1_reset_known`; no new source, no DART call): (1) a published `splits` row dated that day whose `splitsKr.rows`
+  type is split, merge, bonus (무상증자) or sdiv (주식배당); (2) a 주식배당 decision in `splitsKr.sdiv.dec` with that ex-date, whose
+  recorded previous close and base are within 1원 of today's file (a consistency check: that decision row was started by the same
+  listing file's base reset); (3) a small 무상증자 decision in `splitsKr.bonus.small.dec` whose 신주배정기준일 gives that day as the
+  권리락 day (`kr_bonus_small_day` on the holiday table's trading days: 002240's 2027-01-01 → 12-29). Before applying, the value
+  must be within 0.01 of that row's own 등락률 column (`ChagesRatio`) whenever the column has a number (a same-file consistency
+  check; on 12-08 the cache's Close − Changes disagreed with that column on 1,858 of 2,316 breaks, and only the 100 cap stopped it).
+  So every applied value equals the listing file's ChagesRatio (all 15 applied in December: equal).
+- The gate's must-have stocks (`validate_data.MUST`, imported as the same list) always keep the old value, even with a known event
+  (`must`, loud, named): 「필수 종목 d1 (야후)」 compares them with Yahoo's close ÷ previous close, and a 주식배당 or small 무상증자 that
+  Yahoo has not adjusted yet when the gate runs would fail it. Their `d1`, `d1Why` and `ntD1` are exactly main's. So on such a day a
+  must-have keeps the old count (close ÷ previous close); changing that needs Jack's yes on that gate row.
+- Every other reset keeps the old value (close ÷ previous close − 1), named in the log by reason (data.json `d1Reset.keptT`):
+  `none` no known share-count event (a rights issue 권리락; a large 무상증자 on its 권리락 day, which the run knows then only from prices,
+  as a `splitsKr.hold` 'reset' row that a large rights issue also produces; anything unexplained); `pref` a 우선주 whose common stock
+  has the event that day (the run does not know the preferred share's part of it; 2026-12 had none); `reduce` a 감자 re-listing (KRX
+  sets that base in an auction); `kind` a `splits` row of another type (`fixed`); `pb` a 주식배당 decision whose prices differ from
+  today's file; `ratio` the value differs from the row's ChagesRatio; `wait` a 주식배당 candidate DART has not confirmed yet
+  (`sdiv.wq`); `hol` a small 무상증자 whose 신주배정기준일 is past the holiday table's end; `src` that event record is missing from the
+  run (split step stopped, DART off, a record not yet built; the missing record is named); `row` a stock whose price or `d1` changed
+  between the two steps; `gone` a stock not published. `must`, `kind`, `pb`, `ratio`, `wait`, `hol`, `src` and `row` make the line loud;
+  `none`, `pref`, `reduce` and `gone` are named but quiet.
+- **The `ratio` check can keep a correct value.** On a day the listing file's Close is the after-hours (NXT) price rather than the
+  official close (12-09: 2,071 rows), the row's ChagesRatio follows that Close, so an explained stock's KRX-base value can differ by
+  more than 0.01 and is kept as `ratio` (loud): the site then shows the old, previous-close number for that stock that day. That
+  errs on the safe side; checking against the NXT Close would not have caught 12-08's broken Changes column.
+- **A held same-day republish (rare).** On a split or 병합 day the first publish shows KRX's number where main showed a blank
+  `range`. If a same-day rerun on a backup-source day can't apply it (its split step stopped: `src`), the value goes back to blank
+  and `tools/publish_hold.py` (`kr_d1_lost`) counts it as lost and holds the republish. The site keeps the first publish, so no
+  wrong number is shown. If it happens: read the rerun's `src` reason, fix the split step, and rerun.
+- An explained stock beyond ±30% of the base is blank with `d1Why` `range` (KRX's daily limit is set from the base, so the base
+  can't be right; only when the row's ChagesRatio is blank or agrees, else `ratio`; 0 times on 11-30 to 12-29); a base at or below 0
+  or not in whole won keeps the old value (`bad`, loud); Changes blank (link 'unknown', e.g. KONEX rows on a backup day) keeps the
+  old value; more than 100 resets in a day (`D1_RESET_MAX`; December 2026: 0–10 a day) keep every old value (loud: look at the
+  listing file).
+
+The log line, every run that uses the previous day's file: "· 한국 d1 (전일 대비): KRX 기준가가 새로 정해진 n종목 중 그날 알려진 주식 수
+변화 (분할 · 병합 · 무상증자 · 주식배당) 가 있는 m종목은 KRX 처럼 그 기준가 대비로 셌어요 (실음 … · 기준가 대비 ±30% 밖 → 빈 칸 …): code name
+prev→base old%→new% (source), … · 기준가가 바뀌었지만 알려진 주식 수 변화가 없어 예전처럼 전일 종가 대비: k종목 (code name prev→base, …)
+· <reason> — 예전처럼 전일 종가 대비: j종목 (…) · …" (one group per reason; the "알려진 주식 수 변화가 없어" group is `none` only), loud
+("!!") as above, or when anything was blanked or unreadable, over the cap, or a step stopped on an error (then every stock keeps the
+old value; the step puts back any value it had already changed, and an error while writing the log line does the same).
+data.json `d1Reset` ({v 1, n, ok, range, nt, bad, kept, keptWhy, keptT [[code, reason]], miss, rows [[code, previous official
+close, KRX base, today's official close, old d1 or null, published d1 or null]], optional big · carried · dropped · droppedT ·
+err}) has rows only for the applied stocks that are published with the same price and `d1`. Just before data.json is built
+(`d1_reset_publish`, before `d1Blank` is counted), an applied stock that is dropped from the rows because its published row no longer
+matches gets its old value back if its `d1` is still the base-relative one (loud, with counts), so no base-relative `d1` is
+published without its row; if building the record stops, every applied stock gets its old value back (loud). Its only reader is the
+이번 주 정리 check of past publishes (`c1w_pub_rows`), which takes the old value from the row, so `c1w` is exactly as before; a
+same-day republish carries the earlier publish's rows for stocks it republishes with the same price and `d1` (logged with the
+count). The app does not read it.
+
+Effects in the app, for the applied stocks: the stock page, the lists, the 크게 움직인 종목 note (|d1| ≥ 5%), 왜 움직였나, 업종별 등락
+and the portfolio's 오늘 amount use the KRX number (094170 is no longer a −7.29% big move on 12-29). One effect to know: the 2.0
+portfolio works out yesterday's value of a holding as today's value ÷ (1 + d1) (`src/v2/dayshare.js`, `dayTotal`). On a 주식배당
+ex-date, before the stock's `splits` row exists (it comes once the new shares list), the app still counts the old number of
+shares. So for N shares of 094170 on 12-29 the 오늘 amount shows +N × 320원 (18,450 − 18,130, the brokerage's 전일 대비),
+while the holding's 평가금액 on the same screen fell by N × 1,450원 (19,900 → 18,450). Before this change both said −N × 1,450원. The
+two numbers disagree on that day until the new shares are counted; the same holds for a small 무상증자 on its 권리락 day.
+
+Gate: no row changed. 「필수 종목 d1 (야후)」 compares a must-have stock's `d1` with Yahoo's close ÷ previous close (Yahoo adjusts its
+closes only for the splits it records); a blank `d1` fails it, and more than 0.3%p apart fails it. Must-haves keep main's value on
+every reset day (above), so the row passes and fails exactly as on main. It still fails, as on main, on a must-have's split or
+merge day (blank `range`, or a false move) and on a must-have's 주식배당 or 무상증자 day that Yahoo records as a split. If either
+happens: check the stock's 기준가 on KRX and Yahoo's split list and ask Jack (a gate decision); do not change the row. For
+the record, Yahoo recorded each of the 15 explained events of December 2026 on the right day (e.g. 282880: Yahoo's 12-28 close
+10,582.52 = 10,900 ÷ 1.03), and the KRX-base values were 0.01–0.44%p from Yahoo's on 12-29's ten stocks, where the old values
+were 0.97–9.83%p off.
+
 ## Korean stocks at their last confirmed close (국내 마지막 확인 종가, since #159)
 
 Jack, 2026-11-19: "The 129 unconfirmed stocks: stop showing "이 종목의 데이터를 찾지 못했어요." Show each stock's last confirmed close
@@ -2290,7 +2379,8 @@ as unknown (line 4); taking such a mislabelled row would be a separate parser ch
 
 Most REITs file a 사업보고서 two or four times a year (6- or 3-month fiscal periods). DART's dividend table holds one period's
 dividend per share, so that ÷ today's close is not a yearly yield (신한알파리츠 showed 3.07%; a full year is about 6.5%). Until the
-full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily run hides it, by rule, not by a hand list (A5):
+full-year figure is worked out (Jack A3 · A4, lines 1b · 1c: the next section, since 2026-12-24), the daily run hides it, by
+rule, not by a hand list (A5):
 
 - **The rule** (`fetch_data.kr_per_step` · `kr_per_caught`; the gate re-counts it with its own copy, `validate_data.per_caught`): every
   company's 사업보고서 list (OpenDART `list.json`, `pblntf_detail_ty=A001`, `last_reprt_at=Y`, no corp code, 90-day windows). Each
@@ -2317,6 +2407,143 @@ full-year figure ships (Jack A3 · A4, lines 1b · 1c, a later PR), the daily ru
   yet covering 15 months, a re-count that differs, a caught payer whose `dyt` or `dy` still shows, `dvPer` or `dvLine` 5 that differs
   from the record, or a caught payer left as it was.
 - **To switch it off:** `KR_PER_ON = False` in `fetch_data.py` (a PR; the wrong one-period yields come back and the gate warns).
+
+### The full-year yield (#293 — Jack 2026-12-23 A1 · A3 · A4 · A5 · A6 · lines 1b · 1c; Jack 2026-12-30 answers 6a · 6b · 6c · 6d)
+
+Right after the hide and the split checks (`fetch_data.kr_per_year_step`, after `mark_split_nofile`), every stock the rule hid
+(`divCheck.per.hid`) is worked out again, by rule (no hand list):
+
+- **The rule (A3):** add the per-share cash dividends whose 배당기준일 falls in the 12 months up to `pxDate` (window start = `pxDate`
+  minus 12 months, exclusive; `pxDate` inclusive), divide by today's close. Dividends and record dates come from the company's own
+  dividend decisions (거래소 공시 「부동산투자회사금전배당결정」: OpenDART `list.json` `pblntf_ty=I`, `last_reprt_at=Y`, 640 days back; each
+  decision's `document.xml`, the last form in a 정정 document; fields 「2. 1주당 배당금(원) 보통주식」 and 「4. 배당기준일」). Not
+  DART's 사업보고서 table (alotMatter): that holds one period.
+- **Shows (line 1b):** `dyt` (and `dz` from it), `dpsY` the sum, `dvYn` the number added, `dvPer` 2, no `dvLine` (data.json; corp.json
+  mirrors `dvPer` · `dpsY` · `dvYn` · `dyt` · `dvWait` · `dvCut`). 2.0 shows the yield where line 1a was (요약 tile, 배당 tab with 「1주당 1년
+  배당」, 후보 receipts, 관심 종목, 두 종목 비교) with 「최근 1년 배당 {n}번을 합쳐서 계산했어요.」 (Jack 2026-12-30, 6a: it replaced the
+  12-23 wording everywhere); the old app's 배당수익률 tile shows the same yield and line.
+- **A cut (line 6d, Jack 2026-12-30):** on a stock with line 1b, when the latest dividend in the record is under half of the one before
+  (`fetch_data.per_yr_cut`, the gate's `per_yr_cut` the same), `dvCut` [latest, previous] (원, from the record) and the screens add
+  「가장 최근 배당은 1주당 {latest}원으로, 그 전 배당 {prev}원의 절반이 안 돼요.」 next to the yield (요약 tile under line 1b, 배당 tab under the
+  yield, receipts, 관심 종목, 두 종목 비교 after line 1b, the old app's tile after line 1b). Exactly half is not a cut. Never without a yield.
+  12-23 and 12-30: 미래에셋글로벌리츠 (56 · 130) and 신한글로벌액티브리츠 (34 · 130). Per-period bars, 증가·감소·유지, 오늘 기준 1주 배당 and the daily 배당 삭감 check stay as #287 left them.
+  매수 계획's 연 배당금 uses `dpsY` × shares, and the 배당 tab's 100만원어치 card uses `dpsY` ÷ close with line 1b as its basis line
+  (#293 review N2): `dpsY` is on today's share basis because the rule takes it only with no share-count event in the window and each
+  decision's 배당금총액 ÷ 1주당 배당금 within 0.9–1.1 × today's listed shares.
+- **Under 12 months (A4, line 1c):** listed inside the window (the price series' first bar after the window start) and no dividend
+  before the window: `dvPer` 3, `dvLine` 5 stays, yield blank, 「배당을 주기 시작한 지 1년이 안 돼 1년 치를 합칠 수 없어 비워 두었어요.」
+- **Anything in doubt stays on line 1a** (`dvPer` 1, `dvLine` 5, logged with `!!` and its reason, `divCheck.per.yr.no`): list or a
+  decision near the window not read (`list` · `doc`), a decision whose record date or per-share dividend can't be read (`read`), a
+  share-count event inside the window (`share`: published `splits`, every list in `splitsKr`, `spNo`; no `splitsKr` at all = every
+  stock), uneven periods or a length that doesn't divide 12 (`len`), a 사업보고서 past its deadline (period end + 90 days) missing
+  (`gap`), dividends that don't map one per period (`map`), a count other than 12 ÷ period length (`count`), the first period's length
+  unknown (`first`), 배당금총액 ÷ 1주당 배당금 outside 0.9–1.1 × today's
+  listed shares (`tot`, named in the warning row: 0.9 so a 2:1 split the share-event lists missed can't pass; 12-23's eleven sit at
+  0.959–1.075; the upper edge stays 1.1 for 신한알파리츠's 1.074, whose total includes its 종류주식. What is left: a missed 무상증자 of
+  about 10% or less (0.909) still passes this check, so it relies on the share-event lists (`splitsKr`), the first guard, alone. Both
+  would have to miss it, and the yield would then be about 10% too high), a decision with
+  no 배당금총액 or no listed share count today so that check can't be made (`totna`, named in the warning row), a per-share figure,
+  total or record date that is not a finite number (`read`), no price (`price`), over 30% (`max`), no corp code (`corp`).
+- **Waiting for a decision (line 6c, Jack 2026-12-30; `fetch_data.per_yr_wait`, decided per stock each run):** when the window is
+  short of 12 ÷ period length only because the decision for the period(s) after the last dividend in the window isn't filed yet, the
+  stock stays blank but says 「1년 치 배당 공시가 아직 다 나오지 않아 배당수익률을 비워 두었어요.」 instead of line 1a (`divCheck.per.yr.no`
+  reason `wait`; the stock `dvWait` 1 with `dvPer` 1 and `dvLine` 5 as before). All of these must hold, otherwise it is `count` and
+  line 1a: at least one dividend in the window; the missing periods follow it with no gap and make up the count exactly; no decision
+  read has a record date after `pxDate` (a decision filed with its record date still ahead is not "not filed"); at the company's own
+  record-date offset (its last dividend in the window: record date minus period end) each missing record date is already past (a company
+  that moved its record date past the window, like 코람코라이프인프라리츠 in 2026, is not waiting); and each missing period ended at most
+  `KR_PER_YR_WAIT` = 90 days ago (the 사업보고서 deadline: after it, no decision is not "not filed yet", like 제이알글로벌리츠's 2026.06
+  period on 12-30). The same checks as a full year (`first`, `totna`, `tot`, `price`) still come first. The line goes the day a check
+  stops holding. 12-30 (filings cached to 12-24): 6c on NH프라임리츠, 미래에셋맵스리츠, ESR켄달스퀘어리츠 (2026.11 period, 30 days); 1a on
+  제이알글로벌리츠 and 코람코라이프인프라리츠.
+- **It comes and goes with the calendar (#293 review S2):** a stock whose next decision is not filed yet has one dividend in the window
+  where two are due and is blank until it is filed: 이리츠코크렙 (088260), 이지스레지던스리츠 (350520), SK리츠 (395400), NH올원리츠
+  (400760) and 신한서부티엔디리츠 (404990) pay on 6-30 and 12-31 record dates: from about 2027-01-04 (the 2025-12-31 dividend leaves the
+  window) until their 12-31 decision is filed (February–March) they show line 6c, and the same each July–September before the 6-30
+  decision. Replaying the rule day by day on the real 2026 filings, the yield is blank about 48–146 days a year per REIT from filing
+  timing alone (most of it line 6c). The 배당 rank (`dz`), the finder and 관심 종목 conditions follow the yield: while it is blank the
+  stock has no 배당 rank and a 배당수익률 condition reads 정보 없음 (never met). Expected, not a fault: the log names each with `wait` or
+  `count`.
+- **DART calls:** per hidden stock one list call a day (cached as `{corp}|perYr1|list`, reused on a same-day rerun) and one
+  `document.xml` per decision never seen before (cached for good as `{corp}|perYr1|{rcept_no}`; entries older than the list's window are
+  dropped). Caps per run: 80 list calls, 120 documents. The first DART-on run after this ships reads every decision once (2026-12-24
+  test: 18 list + 56 document calls for 16 stocks); a normal day is about 16–20 list calls. A run that may not call DART (`dart=cache`
+  rerun, DART down) uses the cache whatever its age; a stock with nothing cached stays on line 1a and the log says why.
+- **Gate:** row "국내 오늘 배당수익률 dyt = dps3a[0] ÷ 종가 · dz" takes `dyt` = the record's sum ÷ close only on stocks listed under
+  `divCheck.per.yr.ok` that are in `hid`, with `dvPer` 2, no `dvLine` and `dvYn`/`dpsY` equal to the record (안전 규칙 변경 that needs
+  Jack's yes, category 2: the row now accepts a value it used to reject, and it can stop the publish over the new record). "짧은 회계기간 배당수익률 숨김" expects line 1a only on `hid` minus those. The new row
+  "짧은 회계기간 1년 치 배당수익률 (divCheck.per.yr · 줄 1b · 1c)" only warns (A6): no record, a bad shape, a run that used only the cache,
+  stocks left unread, a record that disagrees with the stocks, a `dvWait` or `dvCut` that disagrees with the record (6c · 6d), a stock the
+  check before writing blanked (6b).
+- **The check before writing (6b, Jack 2026-12-30: "If a REIT's record doesn't match its own figures, blank that REIT's yield before
+  the check runs, log it, and let the publish go on. The check still fails if a yield that doesn't match its record would be shown."):**
+  `fetch_data.kr_per_year_recheck` runs in `main` after every later step that can touch these stocks (just before the percentiles and
+  the files are written). It uses the gate's own functions (`validate_data.per_yr_rec`, `per_yr_ok`, the same 0.011 tolerance): a stock
+  marked 1b whose record is missing or malformed, whose `dpsY` · `dvYn` · `dvPer` · `dvLine` differ from the record, whose `dyt` is blank
+  or differs from the record's sum ÷ close, or whose record's own yield differs, is put back on line 1a (`dvPer` 1, `dvLine` 5, no
+  `dyt` · `dz` · `dpsY` · `dvYn` · `dvCut`; the record moves it to `no` with reason `match`) and named with its reason in one `!!` log line;
+  the publish goes on and the gate's year row warns. `dvCut` is put back to what the record says; `dvWait` stays only on a stock whose
+  record says `wait` and that is on line 1a. The gate's dyt row is unchanged: a full-year `dyt` that doesn't match its record still
+  fails the publish. If the check itself crashes, `kr_per_year_fail` puts every hidden stock back on line 1a.
+- **A crash in the step:** the step works everything out (record, cache pruning, log lines) before it writes to a stock, and undoes
+  its own writes if anything after them fails; main's `kr_per_year_fail` then records every hidden stock as `err` and puts any stock
+  still marked 1b, 1c, 6c or 6d back on line 1a (#293 review S3), so the dyt row passes and the new row warns 「단계가 오류로 멈췄어요」.
+- **To switch it off:** `KR_PER_YR_ON = False` (a PR): every hidden stock goes back to line 1a and the gate's new row warns.
+
+## Short fiscal periods: hidden one-period figures (짧은 회계기간, since #307 line 4a; widened by line 4c — Jack 2026-12-30 answer 4, option b)
+
+The same stocks have the same problem in their profit and sales: one 사업보고서's 순이익 and 매출 were counted as a year, so PER was
+inflated several times over (신한알파리츠 PER 275.5배 on the 12-29 publish; about 48배 on a full year) and 매출 was one period (SK리츠
+703.6억 = one quarter). Until the full-year figures ship (line 4b, a later PR), the daily run hides them by #287's rule, with no hand list.
+#307 hid PER, EPS, ROE and 매출 with line 4a; Jack, 2026-12-30 evening (answer 4, option b): "Hide 영업이익, 순이익, their growth, EV/매출,
+P/CF, the reverse DCF, 배당성향, and anything else that compares one period's figure with a price, a balance sheet or a year. Don't hide
+figures the short period doesn't distort, such as 영업이익률 … or 부채비율." Line 4c replaces 4a everywhere on these stocks.
+
+- **Who** (`fetch_data.kr_short_hide`, called in `main` right after `apply_div_basis`, before the income check, the scores and corp.json):
+  every Korean stock in that run's `divCheck.per.T` (same switch `KR_PER_ON`, whatever `src` is). On the 12-29 publish: 20 REITs.
+  A caught stock with nothing to blank (이엠티 232530: no statements) stays as it is and is listed under `nil`.
+- **What is blanked:** data.json `per`, `eps`, `roe`, `g3` (매출 growth) and `qz` (the 수익성 score, so it is not ranked: pandas ranks
+  without blanks, in the numerator and the denominator, and the gate re-ranks the same way). corp.json (`build_corp`): the same five;
+  `rev`, `op` and `ni` for all three periods (`KR_SHORT_FIN`); `nio3`, `nio3Hyb`, `evE`, `evR`, `pcf` are left out (`KR_SHORT_CORP`, the
+  same list as `validate_data.SHORT_CORP` and `src/repair.js PER_SHORT_CORP`); the EPS and ROE receipts (`epsIn`, `roeIn`) are dropped
+  (line 4a's `epsInHeld` is gone too); `dcfReady` is false (no reverse DCF start); and the 3-years-of-losses check (`l3`) is taken out
+  of `fl` and `flRan`, fired or not (three short periods are about 18 months, not three years, so the check cannot say either way: on
+  the 12-29 data it fired for SK리츠 481850 only, and 396690 and 432320 lost money over their latest 12 months although one half-year
+  was profitable; #310 review S4). 2.0 then counts it among the checks that could not run (「4가지 중 1가지는 필요한 자료가 없어서
+  확인하지 못했어요.」, no 「3년 연속 적자 아님」 chip; a 가진 종목 portfolio's 재무 경고 0개 rule reads 확인하지 못했어요 for a holding with
+  no flag). The mark `perShort` 1 is on both rows. **Kept:** 영업이익률 (`opm`: profit and sales of the same period), 부채비율, PBR,
+  BPS, equity and its receipt, 유동비율, 자본잠식 and 이자보상배율 (`fl.cr` · `fl.imp` · `fl.icr`: a balance sheet, or two figures of the
+  same period), the dividend figures (#287's own rule) and every price-based figure.
+- **Files published before line 4c:** both apps read a marked company in a line 4a corp.json as the next publish writes it
+  (`src/repair.js perShortHold`: 2.0 `load.js resolveLoad`, the old app `data.js loadCorpOnce` and 기업분석 `corpPerShortHold`), with
+  one console warning naming the codes. The old app's corp.json sector quartiles (`evEQ`, `pcfQ`) in such a file still count those
+  companies until the next publish recomputes them.
+- **Record:** data.json `perHide` {`v` 1, `src` (divCheck.per's), `hid` marked codes, `nil` caught with nothing to blank}, and
+  `err` when the step stopped (then nothing is blanked, the log says `!!` and the gate warns). The log lines are
+  "· 짧은 회계기간 실적 숨김: n종목 (…)" and, from `build_corp`, "!! 짧은 회계기간 종목 n곳: corp.json 의 매출 · 영업이익 · …".
+- **Screens:** line 4c (2.0 `C.fix.perShort`, the old app `FIX_PER_SHORT`: 「보고서 하나에 담긴 기간이 1년보다 짧은데 1년 치로
+  계산하고 있었어요. 고치는 동안 매출과 이익, 그리고 이 숫자로 계산하는 지표를 비워 두었어요.」) once per screen. 2.0: before the
+  요약 tiles (no 실적 tile), the 실적 tab (no headline, chart, industry comparison, 주가는 무엇으로 움직였나 or 자세히) and 실적 자세히 (no
+  table), under PER's "–" on 가치 (no 지금 가격이 가정하는 것) and 가치 자세히 (no EV/EBITDA, P/CF or 직접 계산해 보기; the industry
+  medians leave out marked peers), the 배당 tab of a payer in its 배당성향 card's place, 내 기준과 맞는 정도, 종목 고르기's receipts,
+  두 종목 비교 (내 기준 점수 or 지금 가격이 가정하는 성장, once per table) and a held stock's ROE or 영업이익 rule (once per holding). A
+  screen that shows a holding's status lines and its rules says it once (#310 review S1, `daily.jsx shortLineIn` · `shortRuleOf`): the
+  status line (확인 필요) says it and the rules below leave it out (왜 움직였나, an opened 포트폴리오 row); 요약 says it before the tiles (or
+  on 내 기준과 맞는 정도), else in the first holding block that would (a sold-out row, then 다시 볼 조건; `company.jsx summaryShortAt`). In the
+  old app: 기업분석 투자지표 (no 02 3개년 실적 흐름, 04 주가는 무엇으로 움직였나 or 05 DCF card; no EPS period after the heading; the
+  EV/EBITDA and P/영업현금흐름 tiles show "—" without a no-data caption), under the 기업 비교 table, the 조건 검색 (also when EV/EBITDA or
+  P/CF is a shown column) and 기업 찾기 lists, and the portfolio's opened stock row (its tiles, 간단 점검 and 같은 업종 table;
+  `data.js mergeStocks` carries `perShort` for it; Korean screen only). The stocks drop out of 수익성, 성장, PER and 매출 lists like any
+  blank, and out of the old portfolio's PER and 퀄리티 averages as any blank does (no line there). 2.0's 실적 tab shows no 영업이익률 for
+  these stocks (its per-year margins sit in the table that is left out; showing the latest `opm` there is a possible follow-up).
+- **Gate:** one row, warning only: "짧은 회계기간 실적 숨김 (perHide · perShort · 줄 4c · 경고만)". It warns on no record, a
+  misshapen record, a stopped step, a mark that differs from `hid`, a marked stock that still shows one of the figures, 매출, 영업이익
+  or 순이익, keeps `epsIn`/`roeIn` or any `SHORT_CORP` field, has `dcfReady` true or `l3` in `fl` or `flRan`, a caught stock missing from the
+  record, `epsInHeld` without the mark, or a list not read this run. The older warning row 「재무제표는 있는데 손익 줄을 하나도 못
+  읽은 회사」 still names these companies (their 매출 · 영업이익 · 순이익 are all blank now), after the others and with their count
+  (「… (그중 짧은 회계기간으로 비운 곳 20 · perShort)」), so a company whose statements really were not read stays among the first names.
+- **To switch it off:** `KR_PER_ON = False` switches off #287 and this together (a PR). To keep #287 and stop this one only, take the
+  `kr_short_hide` call out of `main` (a PR; the inflated figures come back and the gate row warns 기록 없음).
 
 ## 소액주주 yield for differential dividends (차등배당, since #183 — Jack 2026-11-19 Q6, 2026-11-23)
 
@@ -3828,6 +4055,66 @@ either; the four US ones are marked `fundNoBook`, so they show the line like a l
 old app's 종목 데이터 수정 shows on 종목 고르기, without the line beside it (a fund's PER still shows: answer 12 covers PBR and 가치 only).
 Rolling back: a plain revert PR. The apps then show a fund PBR again at once only while the file on the site still carries them (a file
 published before #203); after the first publish with #203 the file has none, so they come back with the next publish after the revert.
+
+## US companies with equity below zero: no ROE, no PBR and no 차입금 비율 (미국 자기자본 마이너스 · gate warning "미국 자본이 0 밑인 회사에 ROE · PBR · 차입금 비율 없음", since #289)
+
+Jack, 2026-12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8." A US company's
+ROE (net income ÷ equity) and PBR (price ÷ book value per share) mean nothing when its common equity is below zero, yet on the 12-22 publish six
+such companies showed a ROE (COKE 90.0, DVA 96.8, FDXF 69.1, HALO 216.4, IT 365.8, LVS 207.1), ranked on 수익성 with it. **Pipeline:** `fetch_data.us_neg_eq_step`, at the very end of `main`, right after `us_size_step` (which attaches `qeq`, Yahoo's
+latest-quarter common stock equity) and before data.json is written again: `us_neg_eq_blank` removes `roe`, `pbr` and the `pbrZero` mark from
+every US company share (`cls` "us", not a fund: `validate_data.us_neg_eq_of`, shared with the gate) whose `qeq` is a finite number below 0
+and whose Yahoo PBR is not above 0; `qeq`, `yNo` and every other field stay. Since Jack's 12-30 answer 1 ("Yes to all of it, including DVA's debt
+ratio"), it removes `debt` (차입금 비율, Yahoo debtToEquity) on the same rows too (`validate_data.US_NEG_EQ_ALSO`; on 12-30 only DVA still had one,
+1189.6); `debt` is not an input of the factor scores, so a run that blanks only a debt ratio ranks nothing again, and `yNo` gets no mark (Yahoo did
+send it). **A PBR above 0 keeps the row out** (`us_neg_eq_pbr_kept`, #289
+review B1): Yahoo's quarterly `qeq` can be a quarter old, and a positive PBR means Yahoo's newer book is positive. HPQ on 12-22: `qeq` −92M at
+2026-07-31 (`qeqD`), its 10-K +527M at 2026-10-31, PBR 53.59 matching the newer book; it keeps its PBR, its 가치 score and gets no line. Such
+rows are named in the log, the record (`kept`) and the gate row. DELL and LOW (no Yahoo PBR, still below zero in the later quarter) stay in. When it blanked anything it removes every US factor score and runs `add_percentiles(us)` again (that
+function sets scores but never removes one whose input went blank), then logs the factor-pool line again with "— 자본이 0 밑인 회사의 ROE · PBR
+을 비운 뒤 다시 매김". Log line `· 미국 자기자본 마이너스 (최근 분기 qeq < 0 · 자본이 있는 회사 N곳 중 n곳 · PBR 이 0 보다 커서 뺀 회사 m (tickers)): ROE 비움 k
+(tickers) · PBR 비움 k (tickers)[ · PBR 0 표시 비움 k (tickers)][ · 차입금 비율 비움 k (tickers)] · 이미 비어 있던 ROE x · PBR y — 앱은 qeq 로 까닭 줄을
+보여요` (the bracketed parts only when non-zero); record data.json `usNegEq` = {"v": 1, "n": companies below 0, "roe": […], "pbr": […], "pbr0": […],
+"kept": […]} plus "debt": […] only when a debt ratio was blanked (tickers blanked this run; `kept`: below 0 by `qeq` but a PBR above 0). On
+the 12-22 data (simulated on the published file): 45 of 729 companies below 0, 1 kept out (HPQ), ROE blanked on the six, PBR on none, 39 ROE
+and 45 PBR already blank; 퀄리티 (`qz`) changed on 288 companies (the six lose theirs, 282 move by at most 1 point); 가치 · 규모 · 추세 ·
+저변동 did not move; the gate's factor re-rank found 0 differences. On the 12-30 data (simulated on the published file, US rows only): 46 of 729
+below 0, 1 kept out (HPQ), ROE blanked on 7 (COKE, DVA, FDXF, HALO, IT, LVS, TENB), PBR on none, 차입금 비율 on 1 (DVA); the gate's factor re-rank
+found 0 differences and the row passed. If the step itself stops (#289 review N1), it puts `roe`, `pbr`, `pbrZero`, `debt` and every factor score
+back to their first values on every US row, logs `!! 미국 자기자본 마이너스 단계가 멈춰서 (…) 미국 행 N개의 ROE · PBR · 차입금 비율 · 팩터 점수를 처음
+값으로 되돌렸어요`, and `main` logs `!! 미국 자기자본 마이너스 회사의 ROE · PBR · 차입금 비율을 비우다가 멈췄어요 (…) — 바꾼 칸을 되돌리고 그대로
+써요` and writes the file with those rows as they came from the US size step (no `usNegEq` record; the gate row warns).
+If `us_size_step` stopped, no row has `qeq`, so nothing is blanked (the `usSize` gate row already says so). **Gate row**
+`미국 자본이 0 밑인 회사에 ROE · PBR · 차입금 비율 없음 (data.json · 경고만)` (`check_us_neg_eq`, every mode): PASS `없음 (자본(qeq)이 있는 미국 회사
+N곳 중 0 밑 n곳 · 야후 PBR 이 0 보다 커서 뺀 곳 m (tickers) · 이번 실행: … [· 차입금 비율 비움 k (tickers)] …)`; WARN naming each cell left (`COKE.roe`,
+`DVA.debt`), a malformed `usNegEq` (a `debt` key, when there, must be a non-empty list of tickers), or a check that stopped. It never fails: Jack approved no stricter gate. Until the first publish after the merge, checks of the file already on the site
+warn (6 cells on 12-22; 8 on the 12-30 file: seven ROE and DVA's 차입금 비율, "기록 없음");
+that is expected. Rows without `qeq` cannot be checked. There is no US ROE or PBR coverage row, so no coverage row moves. **Apps (2.0):**
+where both are blank and `qeq` is below 0 (`src/v2/company.js` `usNegEqOf` "both": not where a PBR is in the data, as HPQ's; not for a PBR the
+page explains another way: statements
+not in dollars, rounding to 0.00, a foreign company's figures; not for a fund or a Korean company), the 12-16 line `co.tiles.roePbrNeg`
+「주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.」 once per place: 요약's 가치 tile (it also counts as explaining the 수익성 row of
+내 기준과 맞는 정도), the 가치 tab, the US 실적 tab in ROE's place, 가치 자세히's ratios card, 포트폴리오 만들기's 후보 receipt and 두 종목 비교's
+PBR cell; never together with `co.tiles.pbrNeg`, which stays where only the PBR is blank (a file published before this change). Line 10b of Jack's 12-30
+answers, `co.tiles.debtNeg` 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」, where a US company share's 차입금 비율 is blank and its
+equity is below zero by the daily run's rule (`company.js usDebtNegEqOf`: `qeq` below 0, no PBR above 0; never a financial company, whose 재무 안정 is
+해당 없음, never a figure that is there, never a Korean company or a fund), once per place: 포트폴리오 만들기's 후보 receipt in the 차입금 비율 row's place
+(`receipt-debt-us-negeq`, beside `receipt-negeq`: each says why for its own rows) and the 8-card sheet of 내 기준과 맞는 정도 under its rows when its
+재무 안정 row reads "–" (`co-fit-debt-negeq`, through `fixnote.jsx usDebtFitText`, so that row does not count for the sheet's general dash line). It is
+never with the question-4 line 「차입금 비율 자료를 받지 못해 비워 두었어요.」, which is never for equity below zero. On the 12-30 file: 44 companies
+(MSCI is a financial company; DVA still shows its figure); after the next publish, 45. A held US
+stock's ROE rule in 매일 점검 shows Jack's question-8 line `daily.negEqRoe` 「자기자본이 마이너스라 ROE를 계산하지 못했어요. 확인이 필요해요.」
+(`rules.js` evalRoe `negEq`) instead of 「ROE 자료를 받지 못해 확인이 필요해요」, which stays where the ROE did not arrive and `qeq` is not
+below 0, and where a PBR above 0 is in the data (HPQ). On the 12-22 file the 2.0 line shows on 39 pages at once (ROE and PBR already blank: AAL, ABBV, AZO …); after the first publish with
+the change, on 45. 종목 순위 has no place for a line: no company leaves 가치 on 12-22, and every company below 0 was already out of 수익성 (the
+US minimum size, `qeq` × rate ≥ 100억, keeps them out). **Old app** (Jack, 12-30 answer 1: "the old app's 45 pages"): 종목 고르기's opened
+US company shows the 12-16 line (`src/fixnote.jsx FIX_NEG_EQ`, `NegEqLine`, `data-fix="neg-eq"`) once under its tiles when `data.js mergeStocks` marked it
+`negEq` (the same rule from `qeq` and `pbr`; only the mark is carried) and its ROE and PBR are both blank: Korean screen only, not in 간단 mode, not
+beside a PBR the user typed. 39 companies on the 12-30 file, 46 after the next publish (TENB joined after Jack's 12-22 count of 45). **Known limits:**
+the old app's 부채비율 tile (the same Yahoo figure, labelled 부채비율 there) reads "–" with no line on those companies (line 10b names 차입금 비율,
+so it would not match the label; a fact for Jack), and so do its 간단 점검 rows, its 같은 섹터 비교 ROE column and its English screen; 2.0's 요약 card of
+내 기준과 맞는 정도 keeps the general dash line for a 재무 안정 "–" (as for the question-4 companies); HPQ's 차입금 비율 (1975.9) stays, with its PBR;
+the Korean case of Jack's rule (Q14) is still open: Korean ROE and PBR are not touched here. Rolling back: a plain
+revert PR; the next publish then carries the ROE, PBR and 차입금 비율 again.
 
 ## DART: asking again after a filing deadline (마감 뒤 매일 다시 묻기, since #180)
 

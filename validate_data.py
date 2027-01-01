@@ -687,6 +687,15 @@ PER_STALE = 7
 PER_SRC = ("dart", "prev", "prevT", "none", "off")
 PER_ROW = "짧은 회계기간 배당수익률 숨김 (divCheck.per · 줄 1a)"
 PER_SHOW = 12
+# 2026-12-24 (Jack A1 · A3 · A4 · A6 · 줄 1b · 1c): 그 숨긴 종목 (hid) 중 1년 치를 셈한 종목 — 배당기준일이 종가일까지 12달 (12달 앞 그날은 빼요) 안에
+# 든 1주당 현금배당의 합 ÷ 종가 (fetch_data.kr_per_year_step · 기록 divCheck.per.yr). 'dyt = dps3a[0] ÷ 종가' 줄은 이 기록의 ok 종목에서만
+# dyt = 기록의 합 ÷ 종가 를 받아요 (per_yr_ok · 안전 규칙 변경: Jack 이 승인한 숫자를 승인한 자리에서만 · 12-07 규칙). 기록 자체는 경고 줄 하나 (A6).
+# 값은 fetch_data.KR_PER_YR_* 와 같아요 (테스트).
+PER_YR_SRC = ("dart", "cache", "none", "off", "err")
+PER_YR_LEN = (1, 2, 3, 4, 6)
+PER_YR_ROW = "짧은 회계기간 1년 치 배당수익률 (divCheck.per.yr · 줄 1b · 1c)"
+PER_YR_FAIL = ("list", "doc", "read", "corp", "err", "off", "totna", "tot")   # 읽지 못해 (totna: 총액이나 주식 수가 없어 확인하지 못해 · tot: 총액 ÷ 1주당이 상장 주식 수와 맞지 않아, 놓친 분할일 수 있어 · #293 2차 리뷰 N1) 줄 1a 로 둔
+# 까닭 (경고) — 나머지 (count · share · …) 는 상세에만
 # 2026-11-23 (DART 배당 표 안의 어긋남 · 아래 DPS_CASH_FAR 설명): nodps — 총액은 있는데 올해 보통주 주당 배당 칸이 0 · '-' 라 '모름'으로 비운 회사
 # (div_raw_guard · 이 경우 하나만 새로 · 다른 경우와 줄은 그대로). 줄 4 의 말("회사 공시에 배당 계산에 필요한 자료가 빠져 있어서 …")이 그대로 맞아요:
 # 공시에 쓸 수 있는 주당 배당이 없어요. 있던 다섯 경우(nototal 총액 없음 · nostk · pref0 · nopfo · prefmix)는 저마다 빠진 조각을 이름으로 말해서, 총액이
@@ -3666,6 +3675,115 @@ def check_fund_book(rep, data, corp):
             + (f" 외 {len(left) - US_OWN_SHOW}칸" if len(left) > US_OWN_SHOW else ""), rule, warn=True)
 
 
+# 2026-12-23 (Jack, 12-23, verbatim: "If equity is below 0, ROE should be blank with a reason, the same as the US case in question 8."):
+# 미국 회사의 최근 분기 보통주 자본 (data.json qeq · 야후 CommonStockEquity · fetch_data.us_size_step 이 붙여요) 이 0 밑이면 ROE (순이익 ÷ 자본)
+# 와 PBR (주가 ÷ 주당 자본) 은 뜻이 없어요 (12-22 발행본: COKE 90.0 · DVA 96.8 · FDXF 69.1 · HALO 216.4 · IT 365.8 · LVS 207.1 의 ROE 가
+# 화면에 있었어요). 파이프라인이 그 행의 roe · pbr (· pbrZero 표시) 를 비우고 순위를 다시 매겨요 (fetch_data.us_neg_eq_blank · data.json
+# usNegEq = {"v": 1, "n": 자본이 0 밑인 회사 수, "roe": [비운 티커], "pbr": [...], "pbr0": [...], "kept": [PBR 이 0 보다 커서 뺀 티커]}
+# · 2026-12-30 부터 차입금 비율을 비운 회사가 있으면 "debt": [...] 도).
+# 앱은 qeq 로 그 까닭 줄을 보여요. 관문 줄은 발행 파일에 남은 칸을 봐요 — **경고만** (발행을 멈추는 줄은 Jack 의 답이 있어야 해요).
+# #289 리뷰 B1: 야후의 분기 자본(qeq)은 한 분기 늦을 수 있어요. HPQ 는 qeq −0.92억 달러 (2026-07-31) 인데 2026-10-31 사업보고서(10-K)는 +5.27억
+# 달러이고, 야후의 PBR 53.59 가 그 새 자본과 맞아요. 그래서 PBR 이 0 보다 큰 행은 '자본이 0 밑' 으로 보지 않아요 (야후의 더 새 자본이 0 위라는
+# 뜻이에요) — 그 행은 건드리지 않고 이름을 남겨요 (us_neg_eq_pbr_kept · 기록 kept · 로그 · 이 줄의 값 칸). DELL · LOW 처럼 qeq 가 같은 분기여도
+# 야후가 PBR 을 보내지 않는 회사는 (그 뒤 분기에도 자본이 0 밑이에요) 그대로 '자본이 0 밑' 이에요.
+# 2026-12-30 (Jack, 12-30 answer 1: "Yes to all of it, including DVA's debt ratio"): 차입금 비율 (data.json debt · 야후 debtToEquity · 차입금 ÷
+# 자기자본) 도 자본이 0 밑이면 뜻이 없어요 (12-30 발행본: DVA 1189.6). 같은 규칙 (us_neg_eq_of) 으로 비워요 (US_NEG_EQ_ALSO · 기록의 "debt" 는
+# 비운 회사가 있을 때만 · 앱은 Jack 의 줄 10b 「주주 몫의 순자산이 마이너스라 차입금 비율을 계산하지 않았어요.」). 차입금 비율은 팩터 점수
+# (FACTOR_KEYS) 의 입력이 아니에요 (fetch_data.add_percentiles: cap · pbr · mom · roe · vol · dyt) — 그것만으로는 다시 매길 것이 없어요. 관문 줄은
+# 그대로 경고만이에요.
+US_NEG_EQ_KEYS = ("roe", "pbr")
+US_NEG_EQ_ALSO = ("debt",)
+US_NEG_EQ_REC = "usNegEq"
+US_NEG_EQ_ROW = "미국 자본이 0 밑인 회사에 ROE · PBR · 차입금 비율 없음 (data.json · 경고만)"
+
+
+def us_neg_eq_qeq(s):
+    """미국 회사 행 (cls us · 펀드 아님) 이고 qeq 가 0 밑의 유한한 숫자인지 (PBR 은 보지 않아요). (순수 함수)"""
+    if not isinstance(s, dict) or s.get("cls") != "us" or factor_fund(s):
+        return False
+    q = s.get("qeq")
+    return isinstance(q, (int, float)) and not isinstance(q, bool) and math.isfinite(q) and q < 0
+
+
+def us_neg_eq_pbr_kept(s):
+    """qeq 는 0 밑인데 야후의 PBR 이 0 보다 큰 미국 회사 행 (#289 리뷰 B1: qeq 가 낡았을 수 있어요 · 건드리지 않고 이름을 남겨요). (순수 함수)"""
+    if not us_neg_eq_qeq(s):
+        return False
+    p = num(s.get("pbr"))
+    return p is not None and p > 0
+
+
+def us_neg_eq_of(s):
+    """ROE · PBR 을 비울 '자본이 0 밑인' 미국 회사 행인지: qeq 가 0 밑의 유한한 숫자이고 PBR 이 0 보다 크지 않음 (파이프라인 · 관문 · 같은 정의).
+    (순수 함수)"""
+    return us_neg_eq_qeq(s) and not us_neg_eq_pbr_kept(s)
+
+
+def us_neg_eq_kept(data):
+    """us_neg_eq_pbr_kept 행의 티커 (정렬). (순수 함수)"""
+    rows = (data or {}).get("stocks") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("stocks 가 목록이 아님")
+    return sorted(str(s.get("t")) for s in rows if us_neg_eq_pbr_kept(s))
+
+
+def us_neg_eq_left(data):
+    """자본이 0 밑인 미국 회사 행에 남은 ROE · PBR · 차입금 비율 칸 → ["티커.칸", …] (순수 함수). 빈 값 (None) 만 '없음'."""
+    rows = (data or {}).get("stocks") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("stocks 가 목록이 아님")
+    return [f"{s.get('t')}.{k}" for s in rows if us_neg_eq_of(s) for k in (*US_NEG_EQ_KEYS, *US_NEG_EQ_ALSO) if s.get(k) is not None]
+
+
+def us_neg_eq_rec_text(data):
+    """data.json usNegEq (이번 실행이 비운 칸) 을 값 칸에 적을 글 (순수 함수) → (글, 모양이 맞는지). 없으면 '기록 없음'."""
+    rec = (data or {}).get(US_NEG_EQ_REC) if isinstance(data, dict) else None
+    if rec is None:
+        return "기록 없음 (usNegEq 전에 발행된 파일이거나 미국 회사 크기 단계가 끝나지 않음)", True
+    lists = ("roe", "pbr", "pbr0", "kept")
+
+    def tickers(v):
+        return isinstance(v, list) and all(isinstance(t, str) and t for t in v)
+    # 2026-12-30: "debt" (비운 차입금 비율) 는 비운 회사가 있을 때만 있어요 — 없으면 0곳, 있으면 빈 목록이 아닌 티커 목록
+    ok = (isinstance(rec, dict) and rec.get("v") == 1 and isinstance(rec.get("n"), int) and not isinstance(rec.get("n"), bool)
+          and rec["n"] >= 0 and all(tickers(rec.get(k)) for k in lists)
+          and ("debt" not in rec or (tickers(rec["debt"]) and len(rec["debt"]) > 0)))
+    if not ok:
+        return "기록 모양이 잘못됨 (usNegEq)", False
+
+    def names(ts):
+        return f" ({', '.join(ts[:US_OWN_SHOW])}{' 외 ' + str(len(ts) - US_OWN_SHOW) if len(ts) > US_OWN_SHOW else ''})" if ts else ""
+    debt = rec.get("debt") or []
+    return (f"이번 실행: 자본이 0 밑인 회사 {rec['n']}곳 · ROE 비움 {len(rec['roe'])}{names(rec['roe'])} · PBR 비움 {len(rec['pbr'])}{names(rec['pbr'])}"
+            + (f" · PBR 0 표시 지움 {len(rec['pbr0'])}{names(rec['pbr0'])}" if rec["pbr0"] else "")
+            + (f" · 차입금 비율 비움 {len(debt)}{names(debt)}" if debt else "")
+            + f" · PBR 이 0 보다 커서 뺀 회사 {len(rec['kept'])}{names(rec['kept'])}"), True
+
+
+def check_us_neg_eq(rep, data):
+    """2026-12-23 (Jack, 12-23): 자본(qeq)이 0 밑인 미국 회사 행에 ROE · PBR (2026-12-30 부터 차입금 비율도) 이 남지 않았는지. **경고만** — 어떤 모드에서도 실패하지 않아요 ·
+    검사가 멈춰도 경고. 남았으면 그 칸 수와 처음 몇 칸 · 기록 usNegEq 의 모양이 틀려도 경고. 값 칸에 이번 실행이 비운 회사의 이름을 적어요."""
+    rule = ("미국 회사 (cls us · 펀드 아님) 의 qeq 가 0 밑이면 roe · pbr · debt 가 없음 (남으면 경고 · 실패 없음 · 앱은 qeq 로 까닭 줄을 보여요) · "
+            "야후 PBR 이 0 보다 큰 행은 빼요 (qeq 가 낡았을 수 있어요 · 이름을 적어요) · qeq 가 없는 행은 보지 못해요 (미국 회사 크기 줄)")
+    try:
+        left = us_neg_eq_left(data)
+        rec, rec_ok = us_neg_eq_rec_text(data)
+        neg = sum(1 for s in data["stocks"] if us_neg_eq_of(s))
+        kept = us_neg_eq_kept(data)
+        has_q = sum(1 for s in data["stocks"] if isinstance(s, dict) and s.get("cls") == "us" and not factor_fund(s) and num(s.get("qeq")) is not None)
+    except Exception as e:
+        rep.add(US_NEG_EQ_ROW, True, f"검사가 멈췄어요: {type(e).__name__}: {str(e)[:120]}", rule + " (멈춰도 경고만)", warn=True)
+        return
+    kt = f" ({', '.join(kept[:US_OWN_SHOW])}{' 외 ' + str(len(kept) - US_OWN_SHOW) if len(kept) > US_OWN_SHOW else ''})" if kept else ""
+    seen = f"자본(qeq)이 있는 미국 회사 {has_q:,}곳 중 0 밑 {neg}곳 · 야후 PBR 이 0 보다 커서 뺀 곳 {len(kept)}{kt} · {rec}"
+    if not left:
+        rep.add(US_NEG_EQ_ROW, True, f"없음 ({seen})", rule, warn=not rec_ok)
+        return
+    nt = len({x.rsplit(".", 1)[0] for x in left})
+    rep.add(US_NEG_EQ_ROW, True, f"남은 칸 {len(left)} ({nt}곳 · {seen}): " + ", ".join(left[:US_OWN_SHOW])
+            + (f" 외 {len(left) - US_OWN_SHOW}칸" if len(left) > US_OWN_SHOW else ""), rule, warn=True)
+
+
 def coverage(arr, key):
     if not arr:
         return 0.0
@@ -3985,6 +4103,8 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_v191h(rep, data, kr, by, comps, pdata, today)
     check_v191i(rep, data, kr, by, comps, pdata, today, mode)   # Jack 2026-11-14 (item 5): 되살린 배당수익률 = 배당 총액 ÷ 시가총액
     check_div_per(rep, data, kr)          # 2026-12-23 (Jack A2 · A6): 짧은 회계기간 배당수익률 숨김 (divCheck.per · 경고만 · 실패 없음)
+    check_div_per_year(rep, data, kr)     # 2026-12-24 (Jack A3 · A4 · A6): 그 1년 치 배당수익률 (divCheck.per.yr · 줄 1b · 1c · 경고만 · 실패 없음)
+    check_per_short(rep, data, kr, comps)  # 2026-12-30 (Jack 답 4): 짧은 회계기간 실적 숨김 (perHide · perShort · 경고만 · 실패 없음 · 멈춰도 경고)
     check_div_raw(rep, data, kr, comps)   # 2026-11-23: DART 배당 표 0원인데 총액이 있는 해 · 그럴듯하지 않은 주당 배당 · 배당수익률 (경고만 · 실패 없음)
     check_div_unknown_new(rep, data, pdata, ((prev or {}).get("corp") or {}).get("companies") if rel else None)   # Jack 2026-11-27 (#179): 한 실행에 새로
     #                                     모름이 된 배당이 DIV_UNKNOWN_NEW_FAIL 이상이면 실패 (그 아래는 경고 · 직전 발행본에 기록이 없으면 그 행으로 셈)
@@ -4004,6 +4124,7 @@ def run_checks(cur, prev, final, today, mode="publish", count_between=None, note
     check_us_split_pbr(rep, data)         # 2026-11-23 (감사 · #176): 최근 분할한 미국 회사의 PBR ↔ PER × ROE · usSrc.split (경고만 · 실패 없음 · 멈춰도 경고)
     check_factor_pool(rep, data)          # 2026-11-24 (#189): 팩터 점수를 다시 매겨 맞춰 봐요 — 회사끼리 순위 · 펀드는 회사 분포에 견줌 (경고만 · 실패 없음 · 멈춰도 경고)
     check_fund_book(rep, data, corp)      # 2026-11-27 (Jack, answer 12): 펀드 행에 PBR · 가치 점수가 없는지 (경고만 · 실패 없음 · 멈춰도 경고)
+    check_us_neg_eq(rep, data)            # 2026-12-23 (Jack): 자본이 0 밑인 미국 회사에 ROE · PBR 이 없는지 (경고만 · 실패 없음 · 멈춰도 경고)
     check_v191f(rep, data, corp, kr, by, comps, pdata)
     check_nio_guard(rep, data, comps, pdata)   # 2026-12-15: 지배주주 순이익 검사 (nioChk · 경고만 · 실패 없음 · 멈춰도 경고)
     check_eps_line_left(rep, corp, comps)   # 2026-11-14 (Jack Q3 · 리뷰 S4): 다시 읽은 뒤에도 날짜가 지난 '고치는 중' 줄이 남을 회사 (경고)
@@ -8151,7 +8272,10 @@ def check_v191b(rep, data, kr, us, by, comps, pdata, today=None):
             "0 (배율은 1·2·2.5·3·4·5·10·20·25·50·100·그 역수와 곱 · 공시의 정확한 무상증자 배율은 답 12 의 세 조건을 지킬 때만)")
 
     # 3. dyt = dps3a[0] ÷ 종가 × 100 (0~30%), dz 는 dyt 가 있는 종목에만 (0~100)
+    # 2026-12-24 (안전 규칙 변경 · Jack A3 · 줄 1b · 12-07 규칙): 짧은 회계기간 1년 치 기록 (divCheck.per.yr) 의 ok 종목만 dyt = 기록의 합 ÷ 종가
+    # (per_yr_ok — 기록 · 종목 칸이 서로 맞을 때만). 그 밖의 종목은 예전과 똑같아요.
     bad = []
+    yok = per_yr_ok(data, kr)
     for s in kr:
         a3 = _nums3(s.get("dps3a")) if s.get("divSt") else None
         a0, p, y, z = (a3[0] if a3 else None), num(s.get("price")), s.get("dyt"), s.get("dz")
@@ -8159,6 +8283,8 @@ def check_v191b(rep, data, kr, us, by, comps, pdata, today=None):
             bad.append(f"{s['t']} 숫자 아님")
             continue
         want = None if a0 is None or not p or p <= 0 else a0 / p * 100
+        if s.get("t") in yok:
+            want = yok[s["t"]]
         if y is not None:
             if want is None or not (0 <= y <= DYT_MAX) or abs(y - want) > DIV_TOL:
                 bad.append(f"{s['t']} dyt {y}")
@@ -8333,11 +8459,17 @@ def check_v191f(rep, data, corp, kr, by, comps, pdata):
             ",".join(must_kr) + " (금융회사는 매출 빼고)")
 
     # 3. 재무제표(자본·부채)는 있는데 매출·영업이익·순이익이 모두 빈 회사 — 경고 (이름과 함께)
-    noinc = [f"{c.get('t')} {c.get('nk', '')}" for c in comps if not is_foreign(c.get("t")) and isinstance(c.get("fy"), int)
-             and (num(c.get("eq")) is not None or num(c.get("debt")) is not None)
-             and all(_first(c.get(k)) is None for k in ("rev", "op", "ni"))]
-    rep.add("재무제표는 있는데 손익 줄을 하나도 못 읽은 회사", True, f"{len(noinc)}곳" + (f": {', '.join(noinc[:6])}…" if len(noinc) > 6
-            else f": {', '.join(noinc)}" if noinc else ""), "0 (있으면 경고)", warn=bool(noinc))
+    noinc_c = [c for c in comps if not is_foreign(c.get("t")) and isinstance(c.get("fy"), int)
+               and (num(c.get("eq")) is not None or num(c.get("debt")) is not None)
+               and all(_first(c.get(k)) is None for k in ("rev", "op", "ni"))]
+    # 2026-12-30 (줄 4c): 짧은 회계기간으로 일부러 비운 회사 (perShort 1 · 그 줄이 따로 봐요) 는 뒤로 보내고 몇 곳인지 적어요 — 경고는 그대로
+    # (이 줄이 거르는 회사는 같아요 · 읽지 못한 회사가 이름 여섯 안에 보이게)
+    noinc_c.sort(key=lambda c: c.get("perShort") == 1)
+    noinc = [f"{c.get('t')} {c.get('nk', '')}" for c in noinc_c]
+    n_short_inc = sum(1 for c in noinc_c if c.get("perShort") == 1)
+    rep.add("재무제표는 있는데 손익 줄을 하나도 못 읽은 회사", True, f"{len(noinc)}곳"
+            + (f" (그중 짧은 회계기간으로 비운 곳 {n_short_inc} · perShort)" if n_short_inc else "")
+            + (f": {', '.join(noinc[:6])}…" if len(noinc) > 6 else f": {', '.join(noinc)}" if noinc else ""), "0 (있으면 경고)", warn=bool(noinc))
     if noinc:
         rep.detail("재무제표는 있는데 손익 줄을 못 읽은 회사", noinc)
 
@@ -10010,6 +10142,124 @@ def per_hid_set(dc):
     return set(r["hid"]) & set(r["T"])
 
 
+def per_yr_ws(px):
+    """1년 치 창의 시작 (이날은 빼요): 종가일의 12달 앞 같은 날 (없는 날이면 그달 마지막 날) — fetch_data.per_yr_ws 와 같아요. (순수 함수)"""
+    y, m = px.year - 1, px.month
+    last = (dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1)).day
+    return dt.date(y, m, min(px.day, last))
+
+
+def per_yr_rec(dc, px):
+    """divCheck.per.yr → (기록, 문제 [글]). 기록이 없으면 (None, []). 모양: v1 · src (PER_YR_SRC) · ws 는 종가일로 다시 센 창의 시작 (err 는 없음) ·
+    ok · short · no 는 코드를 겹치지 않게 · ok {n 2 이상 = d 의 수 = 12 ÷ L · L (PER_YR_LEN) · d [[배당기준일 (창 안 · 서로 다름 · 차례대로), 1주당
+    배당금 > 0, 접수번호 14자리, 시가배당률 또는 없음]] · s = d 의 합 · y} · short {s0 창 안의 날 · d} · no {코드: [까닭, 글]}. (순수 함수)"""
+    per = dc.get("per") if isinstance(dc, dict) else None
+    r = per.get("yr") if isinstance(per, dict) else None
+    if r is None:
+        return None, []
+    if not isinstance(r, dict):
+        return None, ["기록 모양"]
+    probs = []
+    if r.get("v") != 1 or isinstance(r.get("v"), bool):
+        probs.append(f"v{r.get('v')}")
+    if r.get("src") not in PER_YR_SRC:
+        probs.append(f"src {r.get('src')!r}")
+    ws = per_yr_ws(px) if px else None
+    if r.get("src") != "err" and ws and r.get("ws") != ws.isoformat():
+        probs.append(f"창의 시작 {r.get('ws')!r} ≠ {ws.isoformat()}")
+    parts = {}
+    for k in ("ok", "short", "no"):
+        v = r.get(k)
+        parts[k] = v if isinstance(v, dict) and all(isinstance(t, str) for t in v) else None
+        if parts[k] is None:
+            probs.append(f"{k} 모양")
+            parts[k] = {}
+    if (set(parts["ok"]) & set(parts["short"])) or (set(parts["ok"]) & set(parts["no"])) or (set(parts["short"]) & set(parts["no"])):
+        probs.append("ok · short · no 가 겹쳐요")
+    lo, hi = ws.isoformat() if ws else "", px.isoformat() if px else "9"
+
+    def rows_bad(d):
+        if not isinstance(d, list) or not d:
+            return "d 모양"
+        for x in d:
+            if not (isinstance(x, list) and len(x) == 4 and is_day(x[0]) and _isnum(x[1]) and x[1] > 0
+                    and isinstance(x[2], str) and re.fullmatch(r"\d{14}", x[2]) and (x[3] is None or _isnum(x[3]))):
+                return "d 줄 모양"
+            if not lo < x[0] <= hi:
+                return f"기준일 {x[0]} 이 창 밖"
+        ds = [x[0] for x in d]
+        if ds != sorted(ds) or len(set(ds)) != len(ds) or len({x[2] for x in d}) != len(d):
+            return "기준일 · 접수번호가 겹치거나 차례가 아니에요"
+        return None
+    for t, v in parts["ok"].items():
+        why = None
+        if not isinstance(v, dict):
+            why = "모양"
+        elif not (isinstance(v.get("n"), int) and not isinstance(v.get("n"), bool) and v["n"] >= 2):
+            why = f"n {v.get('n')!r}"
+        elif v.get("L") not in PER_YR_LEN or isinstance(v.get("L"), bool) or v["n"] != 12 // v["L"]:
+            why = f"L {v.get('L')!r} · n {v['n']}"
+        else:
+            why = rows_bad(v.get("d"))
+            if why is None and len(v["d"]) != v["n"]:
+                why = f"d {len(v['d'])} ≠ n {v['n']}"
+            if why is None and not (_isnum(v.get("s")) and abs(v["s"] - sum(x[1] for x in v["d"])) <= 0.005):
+                why = f"합 {v.get('s')!r}"
+            if why is None and not (_isnum(v.get("y")) and 0 <= v["y"] <= DYT_MAX):
+                why = f"y {v.get('y')!r}"
+        if why:
+            probs.append(f"ok {t} {why}")
+    for t, v in parts["short"].items():
+        why = None
+        if not isinstance(v, dict) or not is_day(v.get("s0")) or not (lo < v["s0"] <= hi):
+            why = "s0"
+        else:
+            why = rows_bad(v.get("d"))
+        if why:
+            probs.append(f"short {t} {why}")
+    for t, v in parts["no"].items():
+        if not (isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and isinstance(v[1], str)):
+            probs.append(f"no {t} 모양")
+    return r, probs
+
+
+def per_yr_cut(d):
+    """2026-12-31 (Jack 12-30 · 줄 6d): fetch_data.per_yr_cut 과 같은 셈 (테스트가 봐요) — 1년 치 기록의 배당 줄 d 에서 가장 최근 배당이 그 전 배당의
+    절반이 안 되면 [가장 최근, 그 전], 아니면 None. (순수 함수)"""
+    if not isinstance(d, list) or len(d) < 2 or not all(isinstance(x, list) and len(x) >= 2 for x in d[-2:]):
+        return None
+    a, b = num(d[-1][1]), num(d[-2][1])
+    if a is None or b is None or a <= 0 or b <= 0 or not a * 2 < b:
+        return None
+    return [a, b]
+
+
+def per_yr_ok(data, kr):
+    """'dyt = dps3a[0] ÷ 종가' 줄이 1년 치 dyt 를 받는 종목 → {코드: 기록의 합 ÷ 종가 × 100}: 모양이 맞는 divCheck.per 와 그 yr 기록의 ok 에 있고
+    숨긴 종목 (hid · T 안) 이며 종목에 dvPer 2 · dvLine 없음 · dvYn = n · dpsY = 기록의 합 · 종가가 있는 종목만. 그 밖은 빈 dict (예전처럼
+    dps3a[0] 가 없으면 dyt 에 실패). (순수 함수)"""
+    dc = data.get("divCheck") if isinstance(data, dict) else None
+    px = day(data.get("pxDate")) if isinstance(data, dict) and is_day(data.get("pxDate")) else None
+    pr, pp = per_rec(dc)
+    if pr is None or pp or px is None:
+        return {}
+    r, probs = per_yr_rec(dc, px)
+    if r is None or probs:
+        return {}
+    hid = set(pr["hid"]) & set(pr["T"])
+    out = {}
+    for s in kr:
+        t = s.get("t")
+        v = r["ok"].get(t) if isinstance(t, str) else None
+        if v is None or t not in hid or s.get("dvPer") != 2 or isinstance(s.get("dvPer"), bool) or "dvLine" in s:
+            continue
+        p, ds, n = num(s.get("price")), s.get("dpsY"), s.get("dvYn")
+        if not p or p <= 0 or not _isnum(ds) or abs(ds - v["s"]) > 0.005 or n != v["n"] or isinstance(n, bool):
+            continue
+        out[t] = v["s"] / p * 100
+    return out
+
+
 def check_div_per(rep, data, kr):
     """2026-12-23 (새 줄 · 경고만 · Jack A6): 짧은 회계기간 배당수익률 숨김 (divCheck.per). 검사 코드가 멈춰도 경고예요."""
     try:
@@ -10056,17 +10306,22 @@ def _check_div_per(rep, data, kr):
         notes.append("상태가 아직 규칙에 쓸 만큼 읽히지 않았어요")
     pay = {t for t in T if t in by and not is_pref(t)
            and (((_nums3(by[t].get("dps3")) or [None])[0] or 0) > 0 or (num(by[t].get("dps")) or 0) > 0)}
+    # 2026-12-24 (줄 1b · 1c): 1년 치를 셈한 종목 (yr ok · 'dyt' 줄이 받는 종목만) 은 dvLine 5 가 없고 dyt 가 있고 dvPer 2 · 1년이 안 된 종목
+    # (yr short) 은 dvPer 3 — 기록 (yr) 이 없으면 아래는 예전과 같아요 (ok · short 가 비어요)
+    yok = set(per_yr_ok(data, kr))
+    yr, yp = per_yr_rec(dc, px) if px else (None, [])
+    ysh = set(yr["short"]) & hid if yr is not None and not yp else set()
     five = {s.get("t") for s in kr if s.get("dvLine") == PER_LINE and not isinstance(s.get("dvLine"), bool)}
-    if five != hid:
-        notes.append(f"dvLine 5 와 기록 (hid) 이 달라요: {nm(five ^ hid)}")
-    shown = {t for t in pay if num(by[t].get("dyt")) is not None}
+    if five != hid - yok:
+        notes.append(f"dvLine 5 와 기록 (hid) 이 달라요: {nm(five ^ (hid - yok))}")
+    shown = {t for t in pay - yok if num(by[t].get("dyt")) is not None}
     if shown:
         notes.append(f"걸린 배당 종목인데 배당수익률 (dyt) 이 보여요: {nm(shown)}")
     dyl = {t for t in pay if by[t].get("dy") is not None}
     if dyl:
         notes.append(f"걸린 배당 종목인데 DART 배당수익률 (dy) 이 남았어요: {nm(dyl)}")
     pm = {s.get("t") for s in kr if s.get("dvPer") is not None}
-    if pm != pay or any(by[t].get("dvPer") != 1 for t in pm):
+    if pm != pay or any(by[t].get("dvPer") != (2 if t in yok else 3 if t in ysh else 1) for t in pm):
         notes.append(f"dvPer 표시가 걸린 배당 종목과 달라요: {nm(pm ^ pay) or '값'}")
     odd_k = {t for t, v in kept.items() if v != "line"}
     if odd_k:
@@ -10075,6 +10330,230 @@ def _check_div_per(rep, data, kr):
             f"걸린 {len(T):,} (배당 {len(pay):,}) · 숨김 dvLine 5 {len(hid):,} · 다른 줄 그대로 {len(kept):,} · dy 비움 {len(dyb):,} · 읽은 끝 "
             f"{r.get('to') or '없음'} · {r['src']}" + (f" · 걸린 종목: {nm(T)}" if T else "") + (" · " + " · ".join(notes) if notes else ""),
             want, warn=bool(notes))
+
+
+def check_div_per_year(rep, data, kr):
+    """2026-12-24 (새 줄 · 경고만 · Jack A6): 짧은 회계기간 1년 치 배당수익률 (divCheck.per.yr · 줄 1b · 1c). 검사 코드가 멈춰도 경고예요."""
+    try:
+        _check_div_per_year(rep, data if isinstance(data, dict) else {}, kr or [])
+    except Exception as e:
+        if not any(r[0] == PER_YR_ROW for r in rep.rows):
+            rep.add(PER_YR_ROW, True, f"검사가 오류로 멈췄어요: {type(e).__name__}: {str(e)[:120]}", "오류 없이 끝나야 함 (경고만 · 발행을 막지 않아요)",
+                    warn=True)
+
+
+def _check_div_per_year(rep, data, kr):
+    want = ("숨긴 종목 (divCheck.per.hid) = 1년 치 (ok · 줄 1b) + 1년이 안 됨 (short · 줄 1c) + 그대로 (no · 줄 1a) · ok 는 dyt = 창 안 배당의 합 ÷ 종가 · "
+            "dpsY · dvYn · dvPer 2 · dvLine 없음 · 배당 수 = 12 ÷ 기간 달수 = 회계기간 끝의 간격 · dvCut 은 기록으로 센 줄 6d 와 같음 · short 는 dvPer 3 · "
+            "dvLine 5 · no 는 dvPer 1 · dvLine 5 · 그중 공시를 기다리는 종목 (wait) 만 dvWait 1 (줄 6c) · 읽지 못한 종목 · 쓰기 앞 다시 보기로 비운 종목 없음 "
+            "— 어긋나면 경고 (발행을 막지 않아요)")
+    dc = data.get("divCheck")
+    pr, pp = per_rec(dc) if isinstance(dc, dict) else (None, [])
+    if pr is None or pp:
+        return                              # 숨김 기록이 없거나 틀린 날은 그 줄 (PER_ROW) 이 말해요
+    px = day(data.get("pxDate")) if is_day(data.get("pxDate")) else None
+    hid = set(pr["hid"]) & set(pr["T"])
+    r, probs = per_yr_rec(dc, px)
+    if r is None and not probs:
+        rep.add(PER_YR_ROW, True, "기록 없음" + (f" — 숨긴 {len(hid)}종목의 1년 치를 셈하지 않았어요" if hid else " · 숨긴 종목 없음"), want,
+                warn=bool(hid))
+        return
+    if probs:
+        rep.add(PER_YR_ROW, True, "기록 모양이 틀려요: " + " · ".join(probs[:4]) + " (1년 치 dyt 는 'dyt = dps3a[0] ÷ 종가' 줄이 받지 않아요)", want,
+                warn=True)
+        return
+    by = {s.get("t"): s for s in kr}
+    nm = lambda ts: ", ".join(f"{t} {(by.get(t) or {}).get('nk') or ''}".strip() for t in sorted(ts)[:PER_SHOW]) \
+        + (f" 외 {len(ts) - PER_SHOW}" if len(ts) > PER_SHOW else "")      # noqa: E731
+    ok, sh, no = set(r["ok"]), set(r["short"]), set(r["no"])
+    notes = []
+    if r["src"] != "dart":
+        notes.append({"cache": "DART 를 부르지 않아 보관본만", "none": "DART 가 꺼진 실행", "off": "스위치가 꺼져 있어요",
+                      "err": "단계가 오류로 멈췄어요"}[r["src"]] + (f" ({str(r['note'])[:60]})" if r.get("note") else ""))
+    live = {t for t in hid if t in by}
+    if (ok | sh | no) != live:
+        notes.append(f"숨긴 종목과 기록이 달라요 (빠짐 {nm(live - ok - sh - no) or '없음'} · 더 {nm((ok | sh | no) - live) or '없음'})")
+    yok = per_yr_ok(data, kr)
+    bad_ok = {t for t in ok if t not in yok or (num(by[t].get("dyt")) is None or abs(num(by[t].get("dyt")) - yok[t]) > DIV_TOL
+                                                 or abs(r["ok"][t]["y"] - yok[t]) > DIV_TOL)}
+    if bad_ok:
+        notes.append(f"1년 치 종목의 dyt · dpsY · dvYn · dvPer · dvLine 이 기록과 달라요: {nm(bad_ok)}")
+    ends = collections.defaultdict(set)
+    for e, codes in (pr.get("ends") or {}).items():
+        for t in codes or ():
+            if isinstance(t, str):
+                ends[t].add(int(e[:4]) * 12 + int(e[5:7]))
+    bad_l = set()
+    for t in ok:
+        ms = sorted(ends.get(t) or ())
+        if {b - a for a, b in zip(ms, ms[1:])} != {r["ok"][t]["L"]}:
+            bad_l.add(t)
+    if bad_l:
+        notes.append(f"기간 달수가 회계기간 끝의 간격과 달라요: {nm(bad_l)}")
+    # 2026-12-31 (Jack 12-30 답 6c · 줄 6c · 더 엄격하게만 · 경고): 공시를 기다리는 종목 (no 의 까닭 wait) 만 dvWait 1 · 그 밖의 1a · 1c 종목은 dvWait 없음
+    wait = {t for t, v in r["no"].items() if v[0] == "wait"}
+    off = {t for t in sh | no if t in by and (by[t].get("dvLine") != PER_LINE or num(by[t].get("dyt")) is not None
+                                              or by[t].get("dvPer") != (3 if t in sh else 1) or "dpsY" in by[t] or "dvYn" in by[t]
+                                              or (by[t].get("dvWait") == 1 and not isinstance(by[t].get("dvWait"), bool)) != (t in wait)
+                                              or ("dvWait" in by[t] and t not in wait) or "dvCut" in by[t])}
+    if off:
+        notes.append(f"1년이 안 됨 · 공시를 기다림 · 그대로 둔 종목의 표시가 기록과 달라요: {nm(off)}")
+    # 줄 6d (더 엄격하게만 · 경고): 1년 치 종목의 dvCut 은 기록의 배당 줄로 다시 센 것 (per_yr_cut) 과 같고 dvWait 는 없어요
+    bad_cut = {t for t in ok if t in by and (by[t].get("dvCut") != per_yr_cut(r["ok"][t].get("d")) or "dvWait" in by[t])}
+    if bad_cut:
+        notes.append(f"1년 치 종목의 dvCut (줄 6d) · dvWait 가 기록과 달라요: {nm(bad_cut)}")
+    stray = {s.get("t") for s in kr if ("dpsY" in s or "dvYn" in s or s.get("dvPer") in (2, 3)) and s.get("t") not in ok | sh}
+    stray |= {s.get("t") for s in kr if ("dvWait" in s and s.get("t") not in wait) or ("dvCut" in s and s.get("t") not in ok)}
+    if stray:
+        notes.append(f"기록 밖 종목에 1년 치 표시가 있어요: {nm(stray)}")
+    why = collections.Counter(v[0] for v in r["no"].values())
+    failed = {t for t, v in r["no"].items() if v[0] in PER_YR_FAIL}
+    if failed:
+        notes.append(f"읽지 못해 줄 1a 로 둔 종목: {nm(failed)}")
+    # 2026-12-31 (Jack 12-30 답 6b): 쓰기 앞 다시 보기 (fetch_data.kr_per_year_recheck) 가 기록과 맞지 않아 배당수익률을 비운 종목 — 발행은 그대로 · 경고
+    matched = {t for t, v in r["no"].items() if v[0] == "match"}
+    if matched:
+        notes.append(f"쓰기 앞 다시 보기에서 기록과 맞지 않아 배당수익률을 비운 종목: {nm(matched)}")
+    ys = ", ".join(f"{t} {r['ok'][t]['y']:.2f}%" for t in sorted(ok)[:PER_SHOW])
+    rep.add(PER_YR_ROW, True,
+            f"숨긴 {len(hid):,} · 1년 치 {len(ok):,}" + (f" ({ys})" if ok else "")
+            + f" · 1년이 안 됨 {len(sh):,} · 그대로 {len(no):,}" + (f" ({', '.join(f'{k} {v}' for k, v in sorted(why.items()))})" if why else "")
+            + (f" · 공시를 기다림 (줄 6c) {len(wait):,}: {nm(wait)}" if wait else "")
+            + (f" · 최근 배당이 그 전의 절반이 안 됨 (줄 6d) {nm({t for t in ok if per_yr_cut(r['ok'][t].get('d'))})}"
+               if any(per_yr_cut(r["ok"][t].get("d")) for t in ok) else "")
+            + f" · {r['src']}" + (" · " + " · ".join(notes) if notes else ""),
+            want, warn=bool(notes))
+
+
+# 2026-12-30 (Jack 답 4 · 줄 4a · 새 줄 · 경고만: "If you add a check for this to the publish check, make it a warning first"): 파이프라인
+# (fetch_data.kr_short_hide) 이 걸린 종목 (divCheck.per.T · 같은 스위치 KR_PER_ON) 의 PER · EPS · ROE · 매출 증가율 · 수익성 점수와 corp.json 매출 (rev)
+# 을 비우고 perShort 1 을 달아요 (기록 data.json perHide {v · src · hid 표시한 종목 · nil 걸렸지만 비울 숫자가 없던 종목}). EPS · ROE 영수증 (epsIn ·
+# roeIn) 은 빼요. 어긋나면 이 줄 하나가 경고해요 (발행을 막는 줄은 Jack 이 정해요). SHORT_DATA 는 fetch_data.KR_SHORT_DATA 와 같아요 (테스트).
+# 같은 날 저녁 (Jack 답 4 · 안 b · 줄 4c): corp.json 의 영업이익 · 순이익 세 기간 (op · ni), SHORT_CORP 칸 (지배주주 순이익 · EV 배수 · P/CF · 예전
+# 영수증 epsInHeld) 과 DCF 자동 채움 (dcfReady) 도 비워요 · 3년 연속 순손실 검사 (fl.l3 · flRan 의 l3) 는 켜졌든 꺼졌든 빼요 (#310 리뷰 S4) — 같은 줄이
+# 그것도 봐요 (더 엄격하게만 · 경고만).
+# SHORT_CORP 는 fetch_data.KR_SHORT_CORP 와 같아요 (테스트).
+SHORT_ROW = "짧은 회계기간 실적 숨김 (perHide · perShort · 줄 4c · 경고만)"
+SHORT_DATA = ("per", "eps", "roe", "g3", "qz")
+SHORT_CORP = ("nio3", "nio3Hyb", "evE", "evR", "pcf", "epsInHeld")
+
+
+def check_per_short(rep, data, kr, comps):
+    """2026-12-30 (새 줄 · 경고만 · Jack 답 4): 짧은 회계기간 실적 숨김 (perHide · perShort). 검사 코드가 멈춰도 경고예요."""
+    try:
+        _check_per_short(rep, data if isinstance(data, dict) else {}, kr or [], comps or [])
+    except Exception as e:
+        if not any(r[0] == SHORT_ROW for r in rep.rows):
+            rep.add(SHORT_ROW, True, f"검사가 오류로 멈췄어요: {type(e).__name__}: {str(e)[:120]}", "오류 없이 끝나야 함 (경고만 · 발행을 막지 않아요)",
+                    warn=True)
+
+
+def _check_per_short(rep, data, kr, comps):
+    want = ("기록 (perHide) 의 hid = perShort 1 인 국내 종목 · hid · nil ⊆ 걸린 종목 (divCheck.per.T) · 걸린 국내 종목 = hid + nil · hid 의 PER · EPS · ROE · "
+            "매출 증가율 · 수익성 점수 (data.json · corp.json) 와 corp.json 매출 · 영업이익 · 순이익 (rev · op · ni) 이 비었고 epsIn · roeIn · "
+            + " · ".join(SHORT_CORP) + " 이 없고 dcfReady 가 true 가 아니고 3년 연속 순손실 검사 (fl.l3 · flRan 의 l3) 가 없음 · nil 에는 비울 숫자가 없음 · "
+            "epsInHeld 는 perShort 회사에만 — 어긋나면 경고 (발행을 막지 않아요)")
+    by = {s.get("t"): s for s in kr if isinstance(s, dict)}
+    cby = {c.get("t"): c for c in comps if isinstance(c, dict)}
+    marked = {t for t, s in by.items() if s.get("perShort") is not None}
+    nm = lambda ts: ", ".join(f"{t} {(by.get(t) or {}).get('nk') or ''}".strip() for t in sorted(ts)[:PER_SHOW]) \
+        + (f" 외 {len(ts) - PER_SHOW}" if len(ts) > PER_SHOW else "")      # noqa: E731
+    rec = data.get("perHide")
+    if rec is None:
+        rep.add(SHORT_ROW, True, "기록 없음 — 짧은 회계기간 종목의 PER · EPS · ROE · 매출을 비우지 못했을 수 있어요"
+                + (f" · 그런데 perShort 표시 {len(marked):,}: {nm(marked)}" if marked else ""), want, warn=True)
+        return
+    probs = []
+    if not isinstance(rec, dict):
+        probs.append("기록 모양")
+    else:
+        if rec.get("v") != 1 or isinstance(rec.get("v"), bool):
+            probs.append(f"v{rec.get('v')}")
+        if rec.get("src") is not None and rec.get("src") not in PER_SRC:
+            probs.append(f"src {rec.get('src')!r}")
+        for k in ("hid", "nil"):
+            v = rec.get(k)
+            if not isinstance(v, list) or not all(isinstance(t, str) for t in v) or len(set(v)) != len(v):
+                probs.append(f"{k} 모양")
+        if not probs and set(rec["hid"]) & set(rec["nil"]):
+            probs.append("hid 와 nil 이 겹쳐요")
+    if probs:
+        rep.add(SHORT_ROW, True, "기록 모양이 틀려요: " + " · ".join(probs[:4]), want, warn=True)
+        return
+    hid, nil = set(rec["hid"]), set(rec["nil"])
+    notes = []
+    if rec.get("err"):
+        notes.append(f"파이프라인이 오류로 멈춰 비우지 못했어요: {str(rec['err'])[:100]}")
+    per, pprobs = per_rec(data.get("divCheck"))
+    on = isinstance(per, dict) and not pprobs and per.get("on") is True
+    T = set(per["T"]) if on else set()
+    if per is not None and pprobs:
+        notes.append("걸린 종목 기록 (divCheck.per) 모양이 틀려 맞춰 보지 못했어요")
+    if not (hid | nil) <= T:
+        notes.append(f"걸린 종목 (T) 밖의 종목: {nm((hid | nil) - T)}")
+    if on and not rec.get("err"):
+        miss = {t for t in T if t in by} - hid - nil
+        if miss:
+            notes.append(f"걸린 국내 종목인데 기록에 없어요: {nm(miss)}")
+    if marked != hid or any(by[t].get("perShort") != 1 or isinstance(by[t].get("perShort"), bool) for t in marked):
+        notes.append(f"perShort 표시와 기록 (hid) 이 달라요: {nm(marked ^ hid) or '값'}")
+    cmarked = {t for t, c in cby.items() if c.get("perShort") is not None}
+    if cmarked != (hid & set(cby)):
+        notes.append(f"corp.json perShort 표시와 기록이 달라요: {nm(cmarked ^ (hid & set(cby)))}")
+    rev_of = lambda t: (cby.get(t) or {}).get("rev") if isinstance((cby.get(t) or {}).get("rev"), list) else []      # noqa: E731
+    # 줄 4c: 영업이익 · 순이익 세 기간 (모양이 리스트가 아니어도 숫자면 남은 거예요)
+    amt_of = lambda t, k: (lambda v: v if isinstance(v, list) else [v])((cby.get(t) or {}).get(k))      # noqa: E731
+    shown, shown_c, rev_c, rec_c = set(), set(), set(), set()
+    opni_c, corp_c, dcf_c, l3_c = set(), set(), set(), set()
+    for t in hid:
+        s, c = by.get(t) or {}, cby.get(t)
+        if any(num(s.get(k)) is not None for k in SHORT_DATA):
+            shown.add(t)
+        if c is not None:
+            if any(num(c.get(k)) is not None for k in SHORT_DATA):
+                shown_c.add(t)
+            if any(num(x) is not None for x in rev_of(t)):
+                rev_c.add(t)
+            if c.get("epsIn") is not None or c.get("roeIn") is not None:
+                rec_c.add(t)
+            if any(num(x) is not None for k in ("op", "ni") for x in amt_of(t, k)):
+                opni_c.add(t)
+            if any(c.get(k) is not None for k in SHORT_CORP):
+                corp_c.add(t)
+            if c.get("dcfReady") is not False and c.get("dcfReady") is not None:
+                dcf_c.add(t)
+            if (isinstance(c.get("fl"), dict) and c["fl"].get("l3")) or (isinstance(c.get("flRan"), list) and "l3" in c["flRan"]):
+                l3_c.add(t)
+    if shown:
+        notes.append(f"표시한 종목인데 PER · EPS · ROE · 매출 증가율 · 수익성 점수가 보여요 (data.json): {nm(shown)}")
+    if shown_c:
+        notes.append(f"표시한 종목인데 그 숫자가 남았어요 (corp.json): {nm(shown_c)}")
+    if rev_c:
+        notes.append(f"표시한 종목인데 매출 (corp.json rev) 이 남았어요: {nm(rev_c)}")
+    if rec_c:
+        notes.append(f"표시한 종목인데 EPS · ROE 영수증 (epsIn · roeIn) 이 남았어요: {nm(rec_c)}")
+    if opni_c:
+        notes.append(f"표시한 종목인데 영업이익 · 순이익 (corp.json op · ni) 이 남았어요: {nm(opni_c)}")
+    if corp_c:
+        notes.append(f"표시한 종목인데 {' · '.join(SHORT_CORP)} 중 남은 칸이 있어요 (corp.json): {nm(corp_c)}")
+    if dcf_c:
+        notes.append(f"표시한 종목인데 DCF 자동 채움 (corp.json dcfReady) 이 false 가 아니에요: {nm(dcf_c)}")
+    if l3_c:
+        notes.append(f"표시한 종목인데 3년 연속 순손실 검사 (corp.json fl.l3 · flRan 의 l3) 가 남았어요: {nm(l3_c)}")
+    left = {t for t in nil if any(num((by.get(t) or {}).get(k)) is not None for k in SHORT_DATA) or any(num(x) is not None for x in rev_of(t))
+            or any(num(x) is not None for k in ("op", "ni") for x in amt_of(t, k))}
+    if left:
+        notes.append(f"비울 숫자가 없다던 종목 (nil) 에 숫자가 있어요: {nm(left)}")
+    held = {t for t, c in cby.items() if c.get("epsInHeld") is not None and c.get("perShort") != 1}
+    if held:
+        notes.append(f"perShort 가 없는 회사에 epsInHeld 가 있어요: {nm(held)}")
+    src = rec.get("src")
+    if on and src != "dart":
+        notes.append({"prev": "걸린 종목이 지난 발행본의 상태 그대로예요", "prevT": "걸린 종목이 지난 발행본의 결과 그대로예요",
+                      "none": "쓸 상태가 없어 아무 종목도 비우지 않았어요", "off": "스위치가 꺼져 있어요"}.get(src, f"출처 {src!r}"))
+    rep.add(SHORT_ROW, True,
+            f"표시 {len(hid):,} · 걸렸지만 비울 숫자 없음 {len(nil):,} · {src or '출처 없음'}" + (f" · 표시한 종목: {nm(hid)}" if hid else "")
+            + (" · " + " · ".join(notes) if notes else ""), want, warn=bool(notes))
 
 
 def check_v191i(rep, data, kr, by, comps, pdata, today=None, mode="publish"):

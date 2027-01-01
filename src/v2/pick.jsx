@@ -1,19 +1,19 @@
 // 후보 고르기: top 2 x N candidates per market, N pre-selected; max 2 per industry group; 회사 단계 hidden (v18.0).
-// 주의할 점 always shown when a check finds something; receipts show the inputs with their report year.
+// 주의할 점 always shown when a check finds something; receipts show the inputs (no report-year label since 2026-12-30).
 import React, { useMemo, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH } from "../ui/tokens.js";
 import { StatusChip, Collapsible } from "../ui/components.jsx";
 import { NA, canAdd, cautionContext, cautions, fyOf, isFin, num, marketsOf, CARDS, growthBasis, krDivYield, krYieldToday } from "./engine.js";
-import { C, fill, nf, p1, mdText } from "./format.js";
+import { C, fill, nf, p1, mdText, divCutText } from "./format.js";
 import { Page, AppBar, ScreenTitle, DateLine, Footer, Note, OwnCloseNote, Card, ActionBar, CardPic, CardScores, tx, tap } from "./ui.jsx";
 import { ownCloses } from "./stocklist.js";
 import { deckState, deckDisplayName, cautionTexts } from "./deckcalc.js";
 import { objectParticle } from "./track.js";
-import { epsFixFor, nioNaFor } from "./fix.js";
-import { EpsFixNote, UnitChkNote, FcurTotNote, usDebtNoText } from "./fixnote.jsx";
+import { epsFixFor, nioNaFor, perShortFor } from "./fix.js";
+import { EpsFixNote, UnitChkNote, FcurTotNote, usDebtNoText, usDebtNegEqText } from "./fixnote.jsx";
 import { fcurTotOf } from "./fcur.js";
 import { priceMd } from "./cofmt.js";
-import { divHiddenLine, divSmallView } from "./company.js";
+import { divHiddenLine, divSmallView, divYearOf, usNegEqOf } from "./company.js";
 
 export function Pick({ load, builder, setBuilder }) {
   const st = builder.settings;
@@ -165,29 +165,47 @@ export function Receipts({ s, co, c, st, load }) {
   // count change, co.div.shareChanged). Not for a 차등배당 company the company page shows with its 소액주주 yield (divSmallView).
   const hidKey = s.cls === "kr" && y == null && fy != null && !divSmallView(s, co) ? divHiddenLine(s, co) : null;
   const hidText = hidKey && C.co.div[hidKey] ? C.co.div[hidKey] : null;
+  // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): the yield above is a short-period payer's full-year yield (engine.krDivYear): line 1b under it
+  const yr = s.cls === "kr" && y != null && fy != null ? divYearOf(s) : null;
+  const yrText = yr && C.co.div.periodYear ? fill(C.co.div.periodYear, { n: yr.n }) : null;
+  const cutText = yrText ? divCutText(yr) : null;          // 2026-12-31 (Jack, 12-30, line 6d): the latest dividend under half of the one before
   // Korean growth is labelled by how it was actually calculated (engine.growthBasis); no label = the row is hidden.
   const gb = s.cls === "kr" ? growthBasis(s, co) : null;
   const growth = num(s.g3), growthLabel = s.cls === "us" ? R.growthUs : gb === "y2" ? R.growthKr : gb === "y1" ? R.growthKr1y : null;
+  // 2026-12-23 (Jack): a US company whose equity is below zero has no PBR and no ROE row (the daily run blanked both: company.js
+  // usNegEqOf "both"): the company page's 12-16 line once, where the PBR row would be
+  const negText = usNegEqOf(s) === "both" && C.co.tiles.roePbrNeg ? C.co.tiles.roePbrNeg : null;
   // Jack's 12-23 answers, question 4: a US 차입금 비율 row left out because Yahoo sent no value for it (company.js usDebtNoOf: never a
   // financial company, never equity below 0, never a figure 뱁새 dropped itself) says why in the row's place, with the 실적 tab's line
   const debtNo = debt == null && s.cls === "us" && R.debtUs ? usDebtNoText(s) : null;
+  // Jack, 2026-12-30 (his answer 1, line 10b): the same row left out because the company's equity is below zero (company.js usDebtNegEqOf:
+  // the daily run blanked it with the ROE and the PBR) says so in the row's place. Never with debtNo (that one is never for equity below
+  // zero); beside negText, each says why for its own rows (ROE and PBR there, 차입금 비율 here).
+  const debtNeg = debt == null && s.cls === "us" && R.debtUs ? usDebtNegEqText(s) : null;
   return (
     <div data-ui-v2="receipts">
       {c.total != null && CARDS.filter((x) => !x.pending && (st.points[x.id] || 0) > 0).map((x) => (
         <Row key={x.id} card={x.id} k={C.build.cards[x.id].name} v={c.scores[x.id] === NA ? C.build.s1.finNA : fill(C.build.s1.score, { score: Math.round(c.scores[x.id]) })} />
       ))}
       {pbr != null && <Row k="PBR" v={fill(R.times, { x: nf(pbr, 2) })} />}
+      {negText && <div data-ui-v2="receipt-negeq" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{negText}</div>}
       {y != null && (s.cls === "us" || fy != null) && <Row k={R.yield} v={`${p1(y)}%`} />}
+      {yrText && <div data-ui-v2="receipt-div-year" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{yrText}</div>}
+      {cutText && <div data-ui-v2="receipt-div-cut" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{cutText}</div>}
       {hidText && <div data-ui-v2="receipt-div-hidden" data-key={hidKey} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{hidText}</div>}
       {roe != null && (s.cls === "us" || fy != null) && <Row k="ROE" v={`${p1(roe)}%`} />}
       {debt != null && s.cls === "kr" && fy != null && <Row k={R.debt} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}
       {debt != null && s.cls === "us" && R.debtUs && <Row id="debt-us" k={R.debtUs} v={isFin(s) ? C.build.s1.finNA : `${nf(Math.round(debt))}%`} />}
       {debtNo && <div data-ui-v2="receipt-debt-us-yno" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{debtNo}</div>}
+      {debtNeg && <div data-ui-v2="receipt-debt-us-negeq" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { padding: `${SPACE(1)}px 0`, wordBreak: "keep-all" })}>{debtNeg}</div>}
       {growth != null && growthLabel && <Row id="growth" basis={gb || undefined} k={growthLabel} v={`${p1(growth)}%`} />}
-      {fy != null && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3, { marginTop: SPACE(1) })}>{fill(C.app.reportYear, { year: fy })}</div>}
+      {/* Jack, 2026-12-30 (answer 5b): the receipt's one report-year label (C.app.reportYear) is gone. It was true for ROE but not for PBR,
+          which uses the latest quarter's equity; the period line he approved (answer 5) replaces it in a later change */}
       {/* 2026-11-08 (Jack): Korean ROE is total net income ÷ equity, the same net income as PER/EPS (fixnote.jsx) */}
       {/* #262 (Jack, 2026-12-16 E1): ROE blanked by the owners' profit check (no row above): his line says why */}
       <EpsFixNote s={s} show={epsFixFor(s) && fy != null && (roe != null || nioNaFor(s))} />
+      {/* 2026-12-30 (Jack's answer 4, line 4c): no ROE or 매출 증가율 row because one 사업보고서 covers under 12 months: line 4c, once */}
+      <EpsFixNote s={s} show={perShortFor(s) && fy != null} />
       {/* 공시 단위 확인 (Jack, 2026-11-13): PBR · ROE · 부채비율 · 매출 증가율 were blanked (unitChk); the reason once */}
       <UnitChkNote s={s} co={co} />
       {/* #181 switch-on (review round 1 S2): a PBR converted from whole-company totals (data.json fcurTot) shown above: its line once */}

@@ -3,7 +3,7 @@
 // 실패하면 { ok:false } 를 돌려주고, 화면은 '불러오지 못했어요'를 보여줘요.
 // 빈 결과나 내장 예시 데이터를 실제 시세처럼 보여주지 않기 위해서예요.
 
-import { pxBad, spNo, fundRow, pxAdj, pxAdjMarked, pxAdjHeld, pxAdjReadable, pxAdjHold } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
+import { pxBad, spNo, fundRow, pxAdj, pxAdjMarked, pxAdjHeld, pxAdjReadable, pxAdjHold, perShortHold } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
 
 // JSON 에 NaN·Infinity 가 끼면 브라우저는 파일 전체를 거부해요. 따옴표 밖에 있는 것만 null 로 고쳐요
 // (미국 기업 설명 글에는 'NaN' 같은 낱말이 들어갈 수 있어서 따옴표 안은 건드리지 않아요).
@@ -361,12 +361,29 @@ export function corpPxAdjHold(d, where) {
   return h.held;
 }
 
+// 2026-12-30 (Jack 답 4 · 줄 4c): 줄 4c 전에 발행한 corp.json (줄 4a 때 · #307) 은 짧은 회계기간 회사 (perShort) 의 영업이익 · 순이익 · EV/EBITDA ·
+// EV/매출 · P/CF · 지배주주 순이익 · DCF 시작값을 아직 담고 있어요. 받은 곳마다 한 번 다음 발행처럼 비우고 (repair.js perShortHold) 콘솔에 수를 남겨요.
+export function corpPerShortHold(d, where) {
+  if (!d || !Array.isArray(d.companies)) return [];
+  const held = perShortHold(d.companies);
+  if (held.length) {
+    console.warn("[뱁새] 짧은 회계기간 회사 " + held.length + "곳 (corp.json perShort · " + where + "): 줄 4c 전에 발행한 파일이라 매출 · 이익과 그 숫자로 "
+      + "계산하는 지표를 다음 발행처럼 비워요: " + held.slice(0, 30).join(", "));
+  }
+  return held;
+}
+
 // ---- 오늘 데이터(data.json)와 앱 내장 목록 합치기 ----
 // 금현물을 KRX 에서 못 받아 국제 금값으로 환산했을 때: KRX 가격처럼 보이지 않게 이름부터 바꿔요
 export const EST_NAME = { ko: "금현물 · 국제 금값 환산", en: "Gold · converted from world price" };
 // #300 (2026-12-29): a US company with no debt has data.json debt 0 (차입금 비율 0%). The old app labels that figure 부채비율, which in
 // Korean means total liabilities ÷ equity and is never 0 for these companies, so the old app keeps "–" for them, as before #300.
 const oldDebt = (cls, d) => (cls === "us" && d === 0 ? null : d);
+// 2026-12-30 (Jack, 12-30 answer 1: "the old app's 45 pages"): a US company share whose latest-quarter common equity (data.json qeq) is a
+// finite number below 0 and whose Yahoo PBR is not above 0: the daily run's rule for blanking its ROE and PBR (validate_data.us_neg_eq_of).
+// The merged row carries only the mark (negEq), not qeq; fixnote.jsx NegEqLine shows the line where both are blank.
+export const usNegEqLive = (L) => !!L && L.cls === "us" && !fundRow(L) && typeof L.qeq === "number" && Number.isFinite(L.qeq) && L.qeq < 0
+  && !(typeof L.pbr === "number" && Number.isFinite(L.pbr) && L.pbr > 0);
 
 export function mergeStocks(base, live) {
   if (!live) return base.map((b) => ({ ...b, live: false }));
@@ -412,6 +429,8 @@ export function mergeStocks(base, live) {
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08 (#182 켜는 PR): 고친 과거 주가 — 펼친 종목에 그 줄 (detail.jsx StockRow)
         ...(A.v && (L.cls || b.cls) === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 줄을 말하는 펼친 종목 (한국어 화면) 만 다시 읽는 값
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20 (Jack): 야후 종가가 없어 마지막 확인 종가로 실은 미국 종목 (Jack 의 줄)
+        ...(L.perShort === 1 ? { perShort: 1 } : {}),   // 2026-12-30 (Jack 답 4 · 줄 4c): 짧은 회계기간으로 비운 종목 — 펼친 종목에 그 줄 (detail.jsx StockRow)
+        ...(usNegEqLive({ ...L, cls: L.cls || b.cls }) ? { negEq: true } : {}),   // 2026-12-30: 자본이 0 밑인 미국 회사 (fixnote.jsx NegEqLine)
         live: !L.est && !partial });
       delete byT[b.t]; delete byNorm[norm(b.t)];
     } else {
@@ -436,6 +455,8 @@ export function mergeStocks(base, live) {
         ...(pxAdj(L) ? { pxAdj: L.pxAdj, pxAdjF: L.pxAdjF } : {}),   // 2026-12-08: 위와 같아요
         ...(A.v && (L.cls || "kr") === "kr" ? { pxAdjV: A.v } : {}),   // #224 리뷰 B1: 위와 같아요
         ...(L.pxc === true ? { pxc: true } : {}),   // 2026-11-20: 위와 같아요
+        ...(L.perShort === 1 ? { perShort: 1 } : {}),   // 2026-12-30: 위와 같아요
+        ...(usNegEqLive({ ...L, cls: L.cls || "kr" }) ? { negEq: true } : {}),   // 2026-12-30: 위와 같아요
         x: { dk: L.dk, de: L.de, roe: L.roe, debt: oldDebt(L.cls, L.debt), opm: L.opm, g3: L.g3, frn: L.frn,
              mcap: L.cap, lo: g("lo"), hi: g("hi"), g3Q: L.cls === "us", g3Kr: L.cls === "kr" } });
     }
@@ -557,6 +578,39 @@ export const OLD_DIV_BARS_ADJ = "주식 수가 달라지기 전인 {years}년 �
 // 칸 밑에 2.0 과 같은 줄 (2.0 C.co.div.periodHidden · 테스트가 같은지 봐요). dy 가 비었을 때만
 export const OLD_DIV_PER_HIDDEN = "한 해에 여러 번 주는 배당을 한 번만 세고 있어, 고치는 동안 배당수익률을 비워 두었어요.";
 export const oldDivPerHidden = (c) => (!!c && c.dvPer === 1 && finNum(c.dy) == null ? OLD_DIV_PER_HIDDEN : null);
+// 2026-12-24 (Jack A3 · A4 · 줄 1b · 1c): 그중 1년 치를 셈한 회사 (corp.json dvPer 2 · dyt = 배당기준일이 종가일까지 12달 안에 든 1주당 현금배당의 합
+// dpsY ÷ 오늘 종가 · dvYn 그 수) 는 배당수익률 칸에 dyt 와 줄 1b, 상장한 지 12달이 안 돼 비운 회사 (dvPer 3) 는 빈 칸과 줄 1c — 2.0 의
+// C.co.div.periodYear · periodShort 와 같은 글자 (테스트가 봐요). 막대와 증가 · 감소 · 유지는 #287 그대로 그리지 않아요 (한 기간씩이라).
+// 2026-12-31 (Jack 12-30 답 6a · 6c · 6d): 줄 1b 는 새 글자 · 12달 안 배당이 모자란 까닭이 아직 공시되지 않은 배당결정뿐인 회사 (corp.json dvWait 1 ·
+// dvPer 1) 는 줄 1a 대신 줄 6c · 1년 치 배당수익률 옆에는 가장 최근 배당이 그 전 배당의 절반이 안 될 때 (corp.json dvCut [가장 최근, 그 전]) 줄 6d —
+// 2.0 의 C.co.div.periodWait · periodCut 과 같은 글자 (테스트가 봐요).
+export const OLD_DIV_PER_YEAR = "최근 1년 배당 {n}번을 합쳐서 계산했어요.";
+export const OLD_DIV_PER_SHORT = "배당을 주기 시작한 지 1년이 안 돼 1년 치를 합칠 수 없어 비워 두었어요.";
+export const OLD_DIV_PER_WAIT = "1년 치 배당 공시가 아직 다 나오지 않아 배당수익률을 비워 두었어요.";
+export const OLD_DIV_PER_CUT = "가장 최근 배당은 1주당 {latest}원으로, 그 전 배당 {prev}원의 절반이 안 돼요.";
+// 줄 6d 의 두 금액 (corp.json dvCut): 둘 다 0 보다 큰 유한한 숫자이고 가장 최근이 그 전의 절반이 안 될 때만 → [가장 최근, 그 전] 또는 null
+export const oldDivCut = (c) => {
+  const v = c && Array.isArray(c.dvCut) && c.dvCut.length === 2 ? c.dvCut.map(finNum) : null;
+  return v && v[0] != null && v[1] != null && v[0] > 0 && v[1] > 0 && v[0] * 2 < v[1] ? v : null;
+};
+const wonText = (x) => Math.round(x).toLocaleString();   // 예전 앱의 원 숫자 (corp.jsx fmtWon) 처럼 쉼표
+// c: corp.json 회사 하나 → { y: 보일 배당수익률 (없으면 null), line, ui, cut (줄 6d 또는 없음) } 또는 null (짧은 회계기간 회사가 아님 · 줄을 쓸 수 없음)
+export function oldDivPer(c) {
+  if (!c || typeof c.dvPer !== "number") return null;
+  if (c.dvPer === 2) {
+    const y = finNum(c.dyt), sum = finNum(c.dpsY), p = finNum(c.price), n = c.dvYn;
+    const ok = y != null && y >= 0 && y <= DIV_Y_MAX && sum != null && sum > 0 && Number.isInteger(n) && n >= 2
+      && (p == null || Math.abs((sum / p) * 100 - y) <= 0.011);
+    if (!ok) return null;
+    const k = oldDivCut(c);
+    return { y, line: OLD_DIV_PER_YEAR.replace("{n}", String(n)), ui: "perYear",
+      ...(k ? { cut: OLD_DIV_PER_CUT.replace("{latest}", wonText(k[0])).replace("{prev}", wonText(k[1])) } : {}) };
+  }
+  if (c.dvPer === 3 && finNum(c.dy) == null) return { y: null, line: OLD_DIV_PER_SHORT, ui: "perShort" };
+  if (c.dvPer === 1 && c.dvWait === 1 && finNum(c.dy) == null && finNum(c.dyt) == null) return { y: null, line: OLD_DIV_PER_WAIT, ui: "perWait" };
+  const line = oldDivPerHidden(c);
+  return line ? { y: null, line, ui: "perHidden" } : null;
+}
 const DIV_Y_MAX = 30;                                     // 2.0 engine.DY_MAX: 30% 넘는 배당수익률은 믿지 않아요
 const finNum = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 // c: corp.json 회사 하나 → null (예전 그대로) 또는 { d3, line }
@@ -585,6 +639,7 @@ export async function loadCorpOnce() {
       CORP_PENDING = null;
       if (!r.ok) return { failed: true, companies: [], sectors: {} };
       corpPxAdjHold(r.data, "포트폴리오 · 첫 화면");      // #224 리뷰 B1: 이 corp.json 을 읽는 곳 (첫 화면 기업 카드 · PER 줄 · 성장 기준) 은 줄을 말하지 않아요
+      corpPerShortHold(r.data, "포트폴리오 · 첫 화면");   // 줄 4c: 짧은 회계기간 회사는 다음 발행처럼 읽어요
       CORP_DATA = r.data;
       return CORP_DATA;
     });

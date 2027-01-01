@@ -22,15 +22,15 @@ import React, { useMemo, useState } from "react";
 import { COLOR, SIZE, WEIGHT, SPACE, RADIUS, TOUCH } from "../ui/tokens.js";
 import { Icon } from "../ui/icons.jsx";
 import { Button, BottomSheet } from "../ui/components.jsx";
-import { C, fill, p1 } from "./format.js";
+import { C, fill, p1, divCutText } from "./format.js";
 import { Page, Card, AppBar, ScreenTitle, DateLine, Footer, Note, SIDE_W, tx, tap, useLayout, useHeld } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { num } from "./engine.js";
-import { riskTile, impliedGrowth, divKr, divUs, divHiddenLine, DIV_HIDDEN_UI, divSmallView, round } from "./company.js";
+import { riskTile, impliedGrowth, divKr, divUs, divHiddenLine, DIV_HIDDEN_UI, divSmallView, round, usNegEqOf } from "./company.js";
 import { criteriaPct } from "./fitpct.js";
 import { riskBandText, riskBandNote, timesText, yieldText, usOf, priceMd } from "./cofmt.js";
 import { subjectParticle } from "./track.js";
-import { stmtNotWonFor, unitHeldFor, pxBadFor, pxBadHidesFor, noStmtFor, fixNotesHidden, epsLineKind, epsBasisCardGone } from "./fix.js";
+import { stmtNotWonFor, unitHeldFor, pxBadFor, pxBadHidesFor, noStmtFor, fixNotesHidden, epsLineKind, epsBasisCardGone, perShortFor, PER_SHORT_CARDS } from "./fix.js";
 import { pxBadText, pxBadOneText, unitChkText, stmtCurText, fcurNoteText, fcurTotNoteText, prefText, prefFitText, epsFixText, fundPbrText, pxAdjTexts } from "./fixnote.jsx";
 import { fcurBlankOf, fcurDyBlank, fcurTotOf, pbrZeroOf, fgnBlank, fgnKindOf, FGN_LINE_KEYS, fundPbrOf, infraPbrOf } from "./fcur.js";
 import { IndBar, pctText, addWarnView } from "./editparts.jsx";
@@ -65,7 +65,8 @@ function epsBasisLine(s) {
   if (epsBasisCardGone(s) || fixNotesHidden()) return null;
   const k = epsLineKind(s);
   // #262 (Jack, 2026-12-16 E1): "na" = PER · EPS · ROE blanked by the owners' profit check -> its line, never the being-fixed one
-  return k === "total" ? C.fix.total || null : k === "chk" ? C.fix.nioChk || null : k === "na" ? C.fix.nioNa || null : epsFixText();
+  return k === "total" ? C.fix.total || null : k === "chk" ? C.fix.nioChk || null : k === "na" ? C.fix.nioNa || null
+    : k === "short" ? C.fix.perShort || null : epsFixText();
 }
 
 // The eight cells of one stock (pure; tests). s: its data.json row (null: not in today's data, every number "–") · co: its corp.json
@@ -77,7 +78,12 @@ export function compareCells(s, co, ctx) {
   // 내 기준: the one number (criteriaPct), "–" when it cannot be scored (우선주: the company page's line)
   const mk = s && s.cls === "us" ? "us" : "kr";
   const pct = s && (s.cls === "kr" || s.cls === "us") && ctx.points ? criteriaPct(ctx.stocks, mk, ctx.points).get(s.t) : undefined;
-  out.fit = typeof pct === "number" ? cell(fill(C.rank.mineX, { x: pct }), null, { pct }) : cell(DASH, s ? prefFitText(s) : null, { pct: "" });
+  // 2026-12-30 (Jack's answer 4, line 4c): not scored because the 수익성 or 성장 기준 it needs is blank (one 사업보고서 covers under 12 months,
+  // fix.js perShortFor): "–" with line 4c
+  const shortFit = typeof pct !== "number" && !!s && !prefFitText(s) && perShortFor(s) && !!ctx.points
+    && PER_SHORT_CARDS.some((id) => (ctx.points[id] || 0) > 0);
+  out.fit = typeof pct === "number" ? cell(fill(C.rank.mineX, { x: pct }), null, { pct })
+    : cell(DASH, s ? prefFitText(s) || (shortFit ? C.fix.perShort : null) : null, { pct: "", ...(shortFit ? { blank: "perShort" } : {}) });
   // 업종: the group's name (안전자산 for a 채권·금 holding); a candidate whose group is new to the portfolio adds 새 업종
   const row = ctx.row || (s ? { t: s.t, add: { ind: s.ind || null } } : null);
   const g = row ? E.indOf(row, ctx.load.byT, ctx.names) : null;
@@ -123,8 +129,12 @@ export function compareCells(s, co, ctx) {
     // none: 자료가 없어요, with the company page's reason when it has one (no statements yet; a 우선주: its header line)
     // #181 switch-on (2026-11-27): a PBR converted from whole-company totals (data.json fcurTot) carries its line in the cell
     const conv = pbr > 0 && fcurTotOf(s).includes("pbr") ? fcurTotNoteText(s, ctx.load ? priceMd(ctx.load, s) : null, ["pbr"]) : null;
+    // 2026-12-23 (Jack): a US company whose equity is below zero (company.js usNegEqOf): the company page's line for it, the 12-16 line
+    // when ROE and PBR are both blank, else pbrNeg (an older file whose ROE is still there)
+    const neg = pbr > 0 ? null : usNegEqOf(s);
+    const negNote = neg === "both" ? C.co.tiles.roePbrNeg || null : neg === "pbr" ? C.co.tiles.pbrNeg || null : null;
     out.pbr = pbr > 0 ? cell(timesText(pbr, 2), conv, conv ? { pbr, conv: "1" } : { pbr })
-      : cell(C.co.tiles.na, noStmtFor(s, co) ? C.co.noStmt || null : prefText(s), { pbr: "" });
+      : cell(C.co.tiles.na, noStmtFor(s, co) ? C.co.noStmt || null : prefText(s) || negNote, neg ? { pbr: "", neg } : { pbr: "" });
   }
   // 배당수익률: verified only (divKr / divUs, the 배당 tile's yield), else "–" with the line the company page gives that blank
   if (fcurDyBlank(s)) out.dy = cell(DASH, fcurNoteText(s), { blank: "fcur" });
@@ -139,7 +149,11 @@ export function compareCells(s, co, ctx) {
     // the switch in smallcfg.js and both lines approved) in the hidden-yield line's place
     const Dv = C.co.div;
     const small = r.yieldPct == null && !usOf(s) && Dv.smallBasis && Dv.smallLine ? divSmallView(s, co) : null;
-    out.dy = r.yieldPct != null ? cell(yieldText(r.yieldPct), null, { y: r.yieldPct })
+    // 2026-12-24 (Jack, 2026-12-23, A3 · line 1b): a short-period payer's full-year yield (divKr year) carries line 1b in its cell
+    const yr = r.yieldPct != null && r.year && Dv.periodYear ? fill(Dv.periodYear, { n: r.year.n }) : null;
+    // 2026-12-31 (Jack, 12-30, line 6d): the latest dividend added is under half of the one before it — line 6d after line 1b, in the same note
+    const cut = yr ? divCutText(r.year) : null;
+    out.dy = r.yieldPct != null ? cell(yieldText(r.yieldPct), cut ? `${yr} ${cut}` : yr, yr ? { y: r.yieldPct, year: r.year.n, ...(cut ? { cut: "1" } : {}) } : { y: r.yieldPct })
       : small ? cell(`${yieldText(small.y)} · ${Dv.smallBasis}`, Dv.smallLine, { y: "", ysmall: small.y, long: "1" })
       : cell(DASH, hidText || (noStmtFor(s, co) ? C.co.noStmt || null : null), { y: "", ...(hidText ? { blank: DIV_HIDDEN_UI[hid] } : {}) });
   }
@@ -149,6 +163,9 @@ export function compareCells(s, co, ctx) {
   if (ig.g != null) out.growth = cell(fill(D.perYear, { g: rateText(round(ig.g, 1)) }), null, { g: round(ig.g, 1) });
   else if (ig.edge === "low" || ig.edge === "high") out.growth = cell(D[ig.edge], null, { edge: ig.edge, long: "1" });
   else if (ig.why === "loss") out.growth = cell(D.loss, null, { edge: "loss", long: "1" });
+  // line 4c (Jack, 2026-12-30: "hide ... the reverse DCF"): one 사업보고서 covers under 12 months (impliedGrowth "short") -> "–" with line 4c,
+  // unless this column's 내 기준 cell already says it (once per column; oneShortLine makes it once per table)
+  else if (ig.why === "short") out.growth = cell(DASH, perShortFor(s) && out.fit.note !== C.fix.perShort ? C.fix.perShort || null : null, { edge: "short", blank: "perShort" });
   else out.growth = cell(DASH, ig.why === "basis" ? epsBasisLine(s) : null, { edge: ig.why || "" });
   // 재무 경고 신호: the 담기 sheet's rule (the company page's): a count when every check ran, "확인한 …" when only some did, Jack's
   // line when none could; the lines that say what could not be checked under it. US stocks: no Korean filings to check -> "–".
@@ -165,6 +182,22 @@ export const ROWS = ["fit", "ind", "vol", "beta", "pbr", "dy", "growth", "warn"]
 export function oneFundLine(a, b) {
   const once = (k) => a && b && a.pbr.data.blank === k && b.pbr.data.blank === k && a.pbr.note && b.pbr.note === a.pbr.note;
   if (once("fund") || once("infra")) b.pbr = { ...b.pbr, note: null };     // the infra line (answer 17) likewise, once per table
+  return [a, b];
+}
+// Line 4c (Jack, 2026-12-30: once per screen) once per table: when both columns are companies whose 사업보고서 covers under 12 months, the
+// first cell in reading order (row by row, the holding's column first) keeps it and the others keep their "–". a · b: the two
+// compareCells results, changed in place. (pure; tests)
+export function oneShortLine(a, b) {
+  const line = C.fix && C.fix.perShort;
+  if (!line || !a || !b) return [a, b];
+  let said = false;
+  for (const k of ROWS) {
+    for (const x of [a, b]) {
+      if (!x[k] || x[k].note !== line) continue;
+      if (said) x[k] = { ...x[k], note: null };
+      said = true;
+    }
+  }
   return [a, b];
 }
 
@@ -273,6 +306,7 @@ export function Compare({ deck, draft, load, pad, candT, holdT, setHoldT, xOf, o
   const A = compareCells(hsV, hs ? load.coByT.get(h.t) || null : null, { ...ctxBase, groups: null, row: h, betaShort: sameBench(hs) });
   const B = compareCells(candV, load.coByT.get(cand.t) || null, { ...ctxBase, groups, row: null, betaShort: sameBench(cand) });
   oneFundLine(A, B);
+  oneShortLine(A, B);
   const vd = F.verdictOf({ pct: A.fit.data.pct === "" ? null : A.fit.data.pct, vol: A.vol.data.vol === "" ? null : A.vol.data.vol },
     { pct: B.fit.data.pct === "" ? null : B.fit.data.pct, vol: B.vol.data.vol === "" ? null : B.vol.data.vol });
   const verdict = verdictText(vd.kind, cand.nk);

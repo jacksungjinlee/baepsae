@@ -6,8 +6,10 @@ Each line shows only where it is true, next to the thing it explains. Fixture da
   않았어요.' only when exactly ONE other company with both numbers has a ROE beyond ±100% and the other four are inside it, so that
   counting that one inside the range would make the five the map needs (company.js roePbrMapOneFar). Never with two or more far
   companies, never with a map, never where the few-companies line shows.
-- H (equity below zero): '주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.' is not shipped: both pages it was meant for have a
-  ROE (only the PBR is missing), so the line would not be true. It is recorded as approved but not shipped.
+- H (equity below zero): '주주 몫의 순자산이 마이너스라 ROE와 PBR을 계산하지 않았어요.' is not shipped for the Korean pages it was meant for:
+  both have a ROE (only the PBR is missing), so the line would not be true there; that case is still recorded as approved but not
+  shipped. Since 2026-12-23 it ships for US companies whose equity is below zero, where ROE and PBR are both blank (key
+  co.tiles.roePbrNeg; tests/test_us_neg_eq.py checks where it shows and that a Korean company never gets it).
 (Answer B, the ETF line in 점검, is held for Jack's wording and is not in this file.)
 """
 import json
@@ -134,15 +136,16 @@ def test_built_once_into_the_app(built):
     html = read(built)
     for v in NEW.values():
         assert html.count(v) == 1, (built, v)
-    assert OWNERS not in html, built                                         # not shipped (not true: those pages have a ROE)
+    assert html.count(OWNERS) == 1, built                                    # 2026-12-23: shipped once, for US companies (co.tiles.roePbrNeg)
 
 
 def test_the_owners_equity_line_is_recorded_as_not_shipped():
-    assert OWNERS not in read("src/copy/v2.js")
+    # 2026-12-23: one key, for the US case (tests/test_us_neg_eq.py); the Korean case stays recorded as approved but not shipped
+    assert read("src/copy/v2.js").count(json.dumps(OWNERS, ensure_ascii=False)) == 1
+    assert approved_rows()["co.tiles.roePbrNeg"][0] == OWNERS and approved_rows()["co.tiles.roePbrNeg"][1].startswith("Jack, 2026-12-16")
     doc = read("docs/tasks/v18.3-approved-in-chat.md")
-    line = next((x for x in doc.splitlines() if OWNERS in x), None)
-    assert line is not None and "**Not shipped**" in line and "Jack, 2026-12-16" in line, line
-    assert not line.startswith("| `"), line                                 # no key: tests/copytrace.py does not read it
+    line = next((x for x in doc.splitlines() if OWNERS in x and not x.startswith("| `")), None)
+    assert line is not None and "**Not shipped**" in line and "Jack, 2026-12-16" in line and "036420" in line, line
 
 
 def test_the_map_one_far_line_h_only_with_exactly_one_far_company():
