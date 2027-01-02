@@ -90,14 +90,17 @@ def test_the_warn_card_drops_the_quarter_part_for_a_year_that_does_not_end_in_de
       const m = /^(\\d{4})\\.([1-4])Q$/.exec(co.bq);
       const q = C2.co.warn.quarter.replace('{y}', m[1]).replace('{q}', String(Number(m[2])));
       const Y = C2.app.reportYear.replace('{year}', String(co.fy));
-      const has = (txt) => ({ q: txt.includes(q), y: txt.includes(Y), both: txt.includes(q + ' · ' + Y) });
+      // y: how many times the 사업보고서 part shows on the page (the card's own line plus any other); the same count with and without
+      // the quarter part means the card's line is still there (round 2: a page line elsewhere must not stand in for it)
+      const has = (txt) => ({ q: txt.includes(q), y: txt.split(Y).length - 1, both: txt.includes(q + ' · ' + Y) });
       out = { bq: co.bq, fy: co.fy, dec: has(page(world(t, null), t)), march: has(page(world(t, co.fy + '.03'), t)),
-        twice: has(page(world(t, co.fy + '.06'), t)), none: has(page(world(t, null, { noRecord: true }), t)) };""")
+        june: has(page(world(t, co.fy + '.06'), t)), none: has(page(world(t, null, { noRecord: true }), t)) };""")
     assert got["bq"] and got["fy"], got
-    assert got["dec"] == {"q": True, "y": True, "both": True}, got                   # 12월 결산: 예전 그대로
-    assert got["march"] == {"q": False, "y": True, "both": False}, got               # 3월 결산: 분기 쪽이 없고 사업보고서 쪽은 그대로
-    assert got["twice"] == {"q": False, "y": True, "both": False}, got               # 6월 결산
-    assert got["none"] == {"q": True, "y": True, "both": True}, got                  # 기록을 쓸 수 없으면: 예전 그대로
+    n = got["dec"]["y"]
+    assert n >= 1 and got["dec"] == {"q": True, "y": n, "both": True}, got          # 12월 결산: 예전 그대로
+    assert got["march"] == {"q": False, "y": n, "both": False}, got                  # 3월 결산: 분기 쪽이 없고 사업보고서 쪽은 그대로
+    assert got["june"] == {"q": False, "y": n, "both": False}, got                   # 6월 결산
+    assert got["none"] == {"q": True, "y": n, "both": True}, got                     # 기록을 쓸 수 없으면: 예전 그대로
 
 
 def test_every_warn_source_line_passes_the_flag():
