@@ -11,11 +11,11 @@ import { num, hasGroup, universe, inUniverse, companyCount, isStockLike, CARDS, 
   divShareChanged, divNcYear, divTwoYears, isPreferred, noTradeOf, BETA_SE_MAX, isFin, usDebtRule, krDivYear } from "./engine.js";
 import { noStmtFor, stmtNotWonFor, unitHeldFor } from "./fix.js";
 import { fcurBlankOf, pbrZeroOf, fgnBlank } from "./fcur.js";
-import { STALE_DAYS } from "../data.js";
+import { STALE_DAYS, samePublish } from "../data.js";
 import { GROUP_MIN } from "./track.js";
 import { DCF, reverseDcf } from "./dcf.js";
 import { okCode } from "./routes.js";
-import { epsBase, epsNiSeries, epsInOf, perShort, pxAdjFull, nioYear, nioNa } from "../repair.js";
+import { epsBase, epsNiSeries, epsInOf, perShort, pxAdjFull, nioYear, nioNa, krPerEnds, krPeriods, samePeriods } from "../repair.js";
 import { SMALL_YIELD } from "./smallcfg.js";
 
 export { DCF, dcfPerShare, reverseDcf, okAssume } from "./dcf.js";
@@ -743,6 +743,46 @@ export function indMedian(group, get) {
   const used = (group || []).filter((x) => { const v = get(x); return v != null && v > 0; });
   const vals = used.map(get);
   return vals.length >= VALUE_MIN ? { med: median(vals), n: vals.length, co: companyCount(used) } : null;
+}
+
+// Line 5 short (Jack, 2026-12-30, answer 5a): which period a Korean company's PER · EPS, ROE and PBR come from (src/repair.js
+// krPeriods), read against this load's data.json record of 사업보고서 period ends (divCheck.per.ends). The record is only used when
+// data.json and corp.json are one publish (their publishedAt): a day's record against another day's fy · bq could be wrong. Read once
+// per load; the console says once why the short forms show nowhere when the record cannot be used, and how many Korean companies have
+// known periods (by reason for the rest).
+const PER_ENDS = new WeakMap();
+const PER_WHY = { none: "data.json has no divCheck.per record", notReady: "data.json divCheck.per is not ready",
+  shape: "data.json divCheck.per.ends cannot be read", publish: "data.json and corp.json are from different publishes" };
+function perEndsOf(load) {
+  const d = load && load.data;
+  if (!d || typeof d !== "object") return null;
+  if (PER_ENDS.has(d)) return PER_ENDS.get(d);
+  const c = load.corp;
+  const r = c && samePublish(d.publishedAt, c.publishedAt) ? krPerEnds(d) : { map: null, why: "publish" };
+  PER_ENDS.set(d, r.map);
+  if (!load.preview && c && Array.isArray(c.companies)) {
+    if (!r.map) console.warn(`[v2] line 5 short (the periods of ROE and PBR) shows nowhere: ${PER_WHY[r.why] || r.why}`);
+    else {
+      const why = {};
+      let ok = 0;
+      for (const co of c.companies) { const p = krPeriods(co, r.map); if (p.why) why[p.why] = (why[p.why] || 0) + 1; else ok++; }
+      console.info(`[v2] line 5: periods known for ${ok} of ${c.companies.length} Korean companies; the rest, by reason: `
+        + (Object.entries(why).map(([k, n]) => `${k} ${n}`).join(" · ") || "none"));
+    }
+  }
+  return r.map;
+}
+// s: a data.json row. -> { fy, y, q } | { why } ("us" for anything but a Korean stock).
+export function krPeriodOf(load, s) {
+  if (!s || s.cls !== "kr") return { why: "us" };
+  return krPeriods(load && load.coByT ? load.coByT.get(s.t) || null : null, perEndsOf(load));
+}
+// The one period of every point on the 업종 지도 (roePbrMap's pts: each has its ROE and a PBR above 0), Korean groups only: the axes'
+// short forms show only then (a point of another quarter, a June year end, a PBR on the 사업보고서's equity: no short form on that axis,
+// since it would not be true for that point). -> { fy, y, q } | null
+export function mapPeriods(load, m) {
+  if (!m || !Array.isArray(m.pts) || !load || !load.byT) return null;
+  return samePeriods(m.pts.map((p) => krPeriodOf(load, load.byT.get(p.t))));
 }
 
 // 업종 지도 (ROE x PBR): this group's companies, with a least-squares line PBR = a + b x ROE fitted on the OTHER members

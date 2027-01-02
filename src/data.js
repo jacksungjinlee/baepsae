@@ -3,7 +3,7 @@
 // 실패하면 { ok:false } 를 돌려주고, 화면은 '불러오지 못했어요'를 보여줘요.
 // 빈 결과나 내장 예시 데이터를 실제 시세처럼 보여주지 않기 위해서예요.
 
-import { pxBad, spNo, fundRow, pxAdj, pxAdjMarked, pxAdjHeld, pxAdjReadable, pxAdjHold, perShortHold } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
+import { pxBad, spNo, fundRow, pxAdj, pxAdjMarked, pxAdjHeld, pxAdjReadable, pxAdjHold, perShortHold, krPerEnds } from "./repair.js";   // 2026-11-14: 과거 주가 기록 오류 표시 (mergeStocks) · 2026-11-27: 공시로 확인하지 못한 분할 (spNo) · ETF · 펀드의 PBR
 
 // JSON 에 NaN·Infinity 가 끼면 브라우저는 파일 전체를 거부해요. 따옴표 밖에 있는 것만 null 로 고쳐요
 // (미국 기업 설명 글에는 'NaN' 같은 낱말이 들어갈 수 있어서 따옴표 안은 건드리지 않아요).
@@ -146,8 +146,10 @@ export function warnStaleFields(j, where) {
 // 과 같은 발행(publishedAt 이 같은 시각)일 때만 data.json 의 것을 빌려 써요. 다른 발행이면 예전 4일 규칙 (console 에 남겨요).
 // data.json 의 발행 정보는 한 번 받아 두고, corp.json 이 다른 발행이면 다시 받아요 (포트폴리오가 받은 data.json 도 같이 써요).
 let DATA_PUB = null, DATA_PUB_PENDING = null;
+// perEnds (Jack 2026-12-30, 답 5a): 사업보고서 기간 끝 기록 (repair.js krPerEnds · divCheck.per.ends) — 줄 5 가 그 회사의 결산월을 확인해요.
+// corp.json 과 같은 발행일 때만 쓰여요 (periodEndsFor).
 const pubOf = (j) => ({ publishedAt: (j && j.publishedAt) || null, staleAfter: j && j.staleAfter != null ? j.staleAfter : null,
-  nextPub: j && j.nextPub != null ? j.nextPub : null, aged: ownAgedOf(j) });   // aged (2026-11-20): 기업분석의 '잠시 빼 두었어요' 줄
+  nextPub: j && j.nextPub != null ? j.nextPub : null, aged: ownAgedOf(j), perEnds: krPerEnds(j) });   // aged (2026-11-20): 기업분석의 '잠시 빼 두었어요' 줄
 export function samePublish(a, b) {
   const x = Date.parse(a || ""), y = Date.parse(b || "");
   return Number.isFinite(x) && x === y;
@@ -180,6 +182,21 @@ export function corpStaleArgs(corpPublishedAt, pub, where) {
     return none;
   }
   return { staleAfter: pub.staleAfter, nextPub: pub.nextPub };
+}
+
+// 줄 5 (Jack 2026-12-30, 답 5a): corp.json 화면이 쓰는 사업보고서 기간 끝 기록 (repair.js krPerEnds 의 map) — data.json 과 같은 발행일 때만.
+// pub: loadDataPublishFor 의 결과 (null: 받는 중이거나 못 받음 → 줄 없음). 쓸 수 없으면 null 이고 그 까닭을 화면마다 한 번 남겨요.
+const PER_WARNED = new Set();
+const PER_WHY_KO = { none: "data.json 에 divCheck.per 기록이 없어요", notReady: "data.json 의 divCheck.per 가 아직 다 읽히지 않았어요 (ready 아님)",
+  shape: "data.json 의 divCheck.per.ends 를 읽을 수 없어요", publish: "corp.json 과 data.json 의 발행이 달라요" };
+export function periodEndsFor(corpPublishedAt, pub, where) {
+  if (!pub) return null;
+  const r = samePublish(corpPublishedAt, pub.publishedAt) ? pub.perEnds || { map: null, why: "none" } : { map: null, why: "publish" };
+  if (!r.map && !PER_WARNED.has(where + r.why)) {
+    PER_WARNED.add(where + r.why);
+    console.warn("[뱁새] " + where + ": 줄 5 (PER · EPS · ROE · PBR 의 기간) 를 보이지 않아요 · " + (PER_WHY_KO[r.why] || r.why));
+  }
+  return r.map;
 }
 
 // v19.1c: 열어 둔 화면이 '늦음'을 놓치지 않게 다시 볼 시각 (데이터를 다시 받지는 않아요). 아침에 열어 둔 앱도 staleAfter(예정일 16:47)가
