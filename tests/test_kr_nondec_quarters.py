@@ -74,6 +74,11 @@ A = {2024: 50, 2025: 100, 2026: 300}                              # 사업보고
 Q = {(2024, "11013"): 10, (2024, "11012"): 20, (2024, "11014"): 30,
      (2025, "11013"): 40, (2025, "11012"): 80, (2025, "11014"): 120,
      (2026, "11013"): 5, (2026, "11012"): 10}                     # its cumulative net income (억) in each quarterly report
+JUNE = 7            # a June year end (#322 review): its quarters straddle two DART years (1Q to 09 and the half to 12 of yr, 3Q to 03 of yr + 1)
+AJ = {2024: 70, 2025: 200, 2026: 400}                             # 사업보고서 (2024.06 · 2025.06 · 2026.06)
+QJ = {(2024, "11013"): 11, (2024, "11012"): 22, (2025, "11014"): 33,      # fiscal year to 2025-06: 1Q to 2024-09, half to 2024-12, 3Q to 2025-03
+      (2025, "11013"): 44, (2025, "11012"): 88, (2026, "11014"): 132,     # fiscal year to 2026-06
+      (2026, "11013"): 60}                                                # fiscal year to 2027-06: 1Q to 2026-09
 
 
 def _rows(ni, rev):
@@ -86,7 +91,7 @@ def _rows(ni, rev):
             {"account_nm": "부채총계", "sj_div": "BS", "thstrm_amount": w(2000)}]
 
 
-def _step(monkeypatch, tmp_path, today, px_date, capsys, fy_m=True):
+def _step(monkeypatch, tmp_path, today, px_date, capsys, fy_m=True, june=False):
     """One DART step → (fin per stock, fy per stock, log, reports asked). Fake DART: the December companies have their 2025
     사업보고서 and 2025 · 2026 quarters (2026 up to 3Q); MARCH has the reports in A and Q."""
     asked = collections.Counter()
@@ -98,8 +103,9 @@ def _step(monkeypatch, tmp_path, today, px_date, capsys, fy_m=True):
         rows = None
         if endpoint.startswith("fnltt") and fs == "CFS" and y is not None:
             asked[(i, y, r)] += 1
-            if i == MARCH:
-                v = A.get(y) if r == ANNUAL else Q.get((y, r))
+            if i == MARCH or (june and i == JUNE):
+                a, q = (A, Q) if i == MARCH else (AJ, QJ)
+                v = a.get(y) if r == ANNUAL else q.get((y, r))
                 rows = _rows(v, v * 10) if v is not None else None
             elif (r == ANNUAL and y <= 2025) or (r != ANNUAL and y in (2025, 2026)):
                 rows = _rows(100 + y % 10 + int(r) % 10, 1000)
@@ -113,9 +119,9 @@ def _step(monkeypatch, tmp_path, today, px_date, capsys, fy_m=True):
     stocks = [{"t": f"{i:06d}", "cls": "kr", "cap": float(N - i), "shr": 1_000_000, "price": 10000.0} for i in range(N)]
     c = F.DartClient("k", today=today, path=str(tmp_path / f"c{today.isoformat()}{fy_m}.json.gz"))
     c.px_date = px_date
-    c.q_nondec, c.q_nondec_why = frozenset({f"{MARCH:06d}"}), None
+    c.q_nondec, c.q_nondec_why = frozenset({f"{MARCH:06d}"} | ({f"{JUNE:06d}"} if june else set())), None
     if fy_m:
-        c.q_fy_m = ({f"{MARCH:06d}": 3}, [])
+        c.q_fy_m = ({f"{MARCH:06d}": 3, **({f"{JUNE:06d}": 6} if june else {})}, [])
     _, fin = F.enrich_with_dart(stocks, c)
     return fin, {s["t"]: s.get("fy") for s in stocks}, capsys.readouterr().out, asked
 
@@ -170,3 +176,19 @@ def test_main_hands_the_fiscal_months_to_the_dart_client():
     j = src.index("client.q_fy_m = kr_q_fy_month(prev)")
     k = src.index('kr, fin_map = ph.run("DART", enrich_with_dart, kr, client')
     assert i < j < k
+
+
+def test_a_june_company_pairs_each_quarter_with_the_same_quarter_a_year_before(monkeypatch, tmp_path, capsys):
+    J = f"{JUNE:06d}"
+    fin, fy, log, _ = _step(monkeypatch, tmp_path, D(2026, 12, 31), D(2026, 12, 30), capsys, june=True)
+    # 사업보고서 (2025.06) + 3Q to 2026-03 (named 2026) − 3Q to 2025-03 (named 2025): the twelve months to 2026-03
+    assert fy[J] == 2025 and fin[J]["bq"] == "2026.3Q", (fy[J], fin[J].get("bq"))
+    assert fin[J]["ttm"]["ni"] == AJ[2025] + QJ[(2026, "11014")] - QJ[(2025, "11014")] == 299
+    assert "· 결산월에 맞춰 분기를 고르는 회사 2곳 (3월 1 · 6월 1)" in log, log
+    fin, fy, log, _ = _step(monkeypatch, tmp_path, D(2027, 1, 5), D(2027, 1, 4), capsys, june=True)
+    # 사업보고서 (2026.06) + 1Q to 2026-09 − 1Q to 2025-09: the twelve months to 2026-09
+    assert fy[J] == 2026 and fin[J]["bq"] == "2026.1Q", (fy[J], fin[J].get("bq"))
+    assert fin[J]["ttm"]["ni"] == AJ[2026] + QJ[(2026, "11013")] - QJ[(2025, "11013")] == 416
+    for t in DEC:
+        if t != J:
+            assert fy[t] == 2025 and fin[t]["bq"] == "2026.3Q", (t, fin[t].get("bq"))
