@@ -212,6 +212,17 @@ export function periodFrom(co, key) {
 }
 export const epsPeriod = (co) => periodFrom(co, "epsIn");
 export const bpsPeriod = (co) => periodFrom(co, "bpsIn");
+// (2027-01-02) A quarter label ("{y}년 {q}분기까지 …", co.value.basisQ · co.earn.decomp basisQ) reads co.bq as a calendar quarter. DART
+// numbers the quarterly reports of a company whose year does not end in December by its own fiscal year: a March year end's
+// "2026.2Q" is the half to 2026-09, a June year end's "2026.3Q" the quarter to 2026-03. true when the record of 사업보고서 period
+// ends (krPerEnds(data.json).map) says this company has a year end that is not December: the quarter label is not shown for it
+// (no label rather than a wrong one). false when every one of its ends is December, and when the record cannot tell (no record,
+// the company not in it): the label is as before there. The 사업보고서 label ("{fy}년 사업보고서") is true for any year end.
+export function notDecEnd(co, ends) {
+  if (!co || typeof co !== "object" || !ends || typeof ends.get !== "function") return false;
+  const own = ends.get(co.t) || [];
+  return own.some((x) => typeof x === "string" && x.slice(5) !== "12");
+}
 
 // ================= Line 5: the period behind each of PER · EPS, ROE and PBR (Jack, 2026-12-30, answer 5a) =================
 // "PER과 EPS는 최근 4개 분기 이익, ROE는 {fy}년 사업보고서, PBR은 {y}년 {q}분기 말 순자산으로 계산했어요." and its short forms

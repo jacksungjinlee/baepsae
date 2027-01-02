@@ -772,6 +772,10 @@ function perEndsOf(load) {
   }
   return r.map;
 }
+// The record itself (a Map code -> its 사업보고서 period ends, or null when it cannot be used), for the quarter labels (repair.js notDecEnd)
+export function perEndsFor(load) {
+  return perEndsOf(load);
+}
 // s: a data.json row. -> { fy, y, q } | { why } ("us" for anything but a Korean stock).
 export function krPeriodOf(load, s) {
   if (!s || s.cls !== "kr") return { why: "us" };
