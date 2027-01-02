@@ -491,6 +491,68 @@ from a row, the test skips and names the row instead of failing, so unrelated PR
 the test then only acts on a stale row. It does not pin the rows, so adding one needs no test edit. `tests/test_nio_wide.py` checks
 that the 4 rows above stay listed and that the 18 removed ones are blanked by the checks alone, the same way.
 
+## Owners' profit check: the new-catch limit (지배주주 순이익 검사의 한도 · `NIO_CHK_MAX` · `NIO_WIDE_MAX`, since #302)
+
+The owners' profit check (`nio_guard`) has two limits, both safety rules (Jack decides any change): more than `NIO_CHK_MAX` = 25
+companies newly caught by #262's rules (sum, EPS sign) in one run, or more than `NIO_WIDE_MAX` = 25 companies newly caught only by the
+wider check (#274). "Newly" means not in the last good record: the last publish's record (data.json `nioChk`). So many new catches at
+once more likely means our reading broke than that 25 companies misfiled, so the run holds those back instead of blanking them.
+
+The limit (25) and the rule (count companies not in the last good record) are unchanged by #302. What changed is that a capped or errored
+day no longer wipes that record: the day after one counts against the list from before it (for an error, only within 5 trading days).
+The limit therefore no longer stays tripped by itself while such a list exists (when none does, see the end of this section). On a
+capped day, every year blanked beyond the hand list's was already known. One part is looser than before #302 (it needed Jack's yes):
+after a capped or errored day, up to 25 new catches (counted against that earlier list) are blanked the usual way. Before, the next day
+counted every old catch as new, so it capped again and held back every new catch until someone changed the code.
+
+What a capped day does (since #302; before it, a capped run blanked only the hand list's years and put every company blanked the day
+before back on screen with its wrong figure):
+- Years the last record already knew were wrong are blanked as on any day: this year E1 where the minority part is under 2%, else
+  PER·EPS·ROE blank; an older year that year only; must-have stocks keep this year (`kept`); separate statements are not blanked
+  (`noBlank`). The hand list's years too, as before.
+- Only the new catches are held back. #262's limit: every new year. The wider check's limit: only its own new years (`wide.held`);
+  #262's and the hand list's years are blanked as usual. Held years still count as new in the next run, so a fault in the check stays
+  held back instead of reaching the screen a day later.
+- The log has the cap line as before (「새로 걸린 곳이 n곳으로 한도(25)를 넘었어요 — … 새로 걸린 해는 비우지 않았어요 … — 오류 없이
+  검사한 마지막 발행본까지 걸린 해와 손 목록(data/nio_known_wrong.csv)의 해는 비웠어요: …」 or 「이 검사로만 새로 걸린 곳이 …」) and, every
+  capped or wide-capped run, one summary line: `!! 한도에 걸려 새로 걸린 n곳(code name years, … at most 20 named)은 비우지 않았고, 이미 걸려
+  있던 m곳은 계속 비웠어요 (code years, …) — #262 의 한도 · 더 넓은 검사의 한도`. n is what stays on screen unchecked today. m counts the
+  companies blanked today for years already caught in the last good record (caught, not necessarily blanked there); it should be close
+  to the previous publish's blanked companies (data.json `nioChk.bad`) that are still caught. When #262's limit trips but nothing new is held back (every new year is on separate statements, a
+  must-have stock's this year, or on the hand list), the line reads `!! 한도에 걸려 비우지 않고 남긴 새로 걸린 해는 없고 (별도 재무제표 ·
+  필수 종목의 올해 · 손 목록의 해뿐이에요), 이미 걸려 있던 m곳은 계속 비웠어요 …` instead. "오류 없이 검사한 마지막 발행본" (the last publish
+  whose check finished) is yesterday's publish on most days; after one or more errored runs, it is the last publish before them.
+- The record says `capped: true` (or `wide.capped`), `bad` = what was blanked (known years and the hand list), and `knownCarry
+  {v: 1, known: {code: [years]}}` = what the next run counts as already caught: today's still-caught known years (separate statements and
+  must-have years included) plus what it blanked, minus held years. The gate row 「지배주주 순이익 검사 (nioChk · 경고만)」 warns but never
+  fails, on the same records as before; since #302 its two cap warnings read 「새로 걸린 회사가 한도(25)를 넘어 검사가 새로 잡은 해는
+  비우지 않았어요 (오류 없이 검사한 마지막 발행본까지 걸린 해 · 손 목록의 해만 비웠어요)」 (the bracket only when something was blanked) and
+  「더 넓은 검사로만 새로 걸린 회사가 한도(25)를 넘어 그 검사로만 새로 잡은 해는 비우지 않았어요 (오류 없이 검사한 마지막 발행본까지 걸린 해는
+  비웠어요 · 틀린 값이 나갈 수 있어요 · n곳)」 (n = companies with held years; the 「… 비웠어요 ·」 part only when blanking is on). Before #302
+  they said 「검사가 잡은 해는 비우지 않았어요 (손 목록의 해만 비웠어요)」 and 「그 검사로만 잡은 해는 비우지 않았어요 (틀린 값이 나갈 수 있어요 ·
+  n곳)」.
+
+An errored day: if `nio_guard` stops on an error, nothing is blanked (as before, loud, gate warning) and the record is
+`{v: 1, err: …}`. Since #302 the run also copies the last record's 'already caught' set into it (`knownCarry {v, d, hops, known}`: `d`
+is the pxDate of the publish it came from, `hops` how many errored runs it has crossed), with one `!!` line saying how many companies and
+how old. The next run uses it to count new catches (its log says so, with the age in KR trading days) if `d` is at most
+`NIO_CARRY_MAX_DAYS` = 5 trading days before today's pxDate (weekends and the holiday table excluded); otherwise it counts everything as
+new, as with no record, and says why in a `!!` line. A record from before #302 (no `knownCarry`) is read as before. When the carried list
+is used, the run's first line says 「새로 걸린 곳 n · 오류 없이 검사한 마지막 발행본(d)까지 걸린 곳 m」 instead of 「… 지난 발행본에도 걸린 곳 m」.
+
+What to do on a capped day: read the summary line. If the n new companies share one reason or one kind of filing, the check or the
+data broke: fix that in a PR (with tests) and the next run, with today's held years still counted as new, catches up. If they are real
+filing errors, tell Jack with the list; never raise the limit without him. Nothing already blanked comes back on screen meanwhile.
+
+The limit can still stay tripped by itself when there is no usable earlier list: no record at all (data.json has no `nioChk`), an
+errored record with no `knownCarry` (written before #302, or an error whose own earlier list was missing or too old), or a carried list
+older than 5 trading days. Then every catch counts as new, and with more than 25 of them every day caps and holds back all new catches
+until someone acts. The log says which: 「지난 발행본에 검사 기록이 없어 모두 새로 걸린 것으로 세요」, or a `!!` line from the check saying
+why the carried list was not used (and, on the errored day itself, 「… 이어 갈 '이미 걸림' 목록이 없어요 …」). Recovery is Jack's decision:
+tell him with the list and the reason, and after his yes make a code change or a one-off change in a PR. One way that needs no change to
+the limit: add the checked companies' caught years to the hand list `data/nio_known_wrong.csv`. Hand-list years are blanked on capped
+days too, and the next day they count as already caught.
+
 ## Unit-check gate rows (공시 단위 확인)
 
 The pipeline (`fetch_data.py` `unit_guard`) blanks every number built on a Korean company's statements when they look read
