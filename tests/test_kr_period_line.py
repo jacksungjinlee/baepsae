@@ -467,3 +467,46 @@ def test_bq_lag_is_counted_in_the_2_0_console_line():
       const s = W.LOAD.byT.get('005930'); K.krPeriodOf(W.LOAD, s);
       out = INFO.filter((x) => x.includes('line 5:'));""")
     assert len(got) == 1 and "bqLag 2" in got[0], got                               # 말없이 빠지지 않아요: 까닭별 수에 bqLag 가 있어요
+
+
+# ── 7. (2027-01-02) 기존 분기 이름표는 12월 결산인 회사에만 ──────────────────────────────────────────
+# DART 는 12월 결산이 아닌 회사의 분기 보고서를 그 회사의 회계연도로 번호를 매겨요 (3월 결산의 "2026.2Q" 는 2026-09 까지의 반기,
+# 6월 결산의 "2026.3Q" 는 2026-03 까지의 분기). 그래서 "{y}년 {q}분기까지" (co.value.basisQ · co.decomp.basisQ) 는 그 회사에 맞지 않아요:
+# 그 회사에는 그 줄이 없어요 (틀린 줄 대신 · Jack 2026-12-30 답 5b "take it off where line 5 can't show"). 사업보고서 줄은 그대로.
+def test_the_quarter_labels_are_left_off_a_company_whose_year_does_not_end_in_december():
+    got = run("""
+      // the 주가 분해 card needs a 3-year price change and the profit of 3 years ago (the fixture has none): the same for the three worlds
+      const ED = { '005930': { epsIn: undefined, r36: 20, ni: [1000, 900, 800], shm: 100, eps: 1200 } };
+      const Wd = world({ edit: ED }), Wm = world({ edit: ED, ends: { '005930': ['2025.03'] } }), Wn = world({ edit: ED, noRecord: true });
+      const co = (W) => W.LOAD.coByT.get('005930');
+      const tab = (W) => text(renderToStaticMarkup(h(CT.ValueTab, { load: W.LOAD, s: W.LOAD.byT.get('005930'), store: STORE, onMore() {} })));
+      const earn = (W) => text(renderToStaticMarkup(h(CT.EarnTab, { load: W.LOAD, s: W.LOAD.byT.get('005930'), onMore() {} })));
+      const V = C2.co.value, Dq = C2.co.decomp;
+      const vq = RP.epsPeriod(co(Wd));
+      const decQ = (W) => earn(W).includes(Dq.basisQ.split('{y}')[0]);
+      const M = new Map([['005930', ['2025.03']]]), MX = new Map([['005930', ['2024.12', '2025.06']]]), DEC = new Map([['005930', ['2024.12', '2025.12']]]);
+      const fyCo = { ...co(Wd), epsIn: { ni: 1, b: 'o', p: 'fy', sh: 1 }, bpsIn: { eq: 1, b: 'o', sh: 1, p: 'fy' } };
+      const dq = K.decompose(co(Wd));
+      out = { q: vq, dec: CT.valueBasis(co(Wd), Wd.ENDS), march: CT.valueBasis(co(Wd), M), mixed: CT.valueBasis(co(Wd), MX), decOnly: CT.valueBasis(co(Wd), DEC),
+        noEnds: CT.valueBasis(co(Wd)), other: CT.valueBasis(co(Wd), new Map()), fyMarch: CT.valueBasis(fyCo, M), fyDec: CT.valueBasis(fyCo, DEC),
+        nd: [RP.notDecEnd(co(Wd), M), RP.notDecEnd(co(Wd), MX), RP.notDecEnd(co(Wd), DEC), RP.notDecEnd(co(Wd), null), RP.notDecEnd(null, M),
+             RP.notDecEnd(co(Wd), new Map([['005930', [null, 7]]])), RP.notDecEnd(co(Wd), {})],
+        tabD: tab(Wd).includes(V.basisQ.split('{y}')[0]), tabM: tab(Wm).includes(V.basisQ.split('{y}')[0]), tabN: tab(Wn).includes(V.basisQ.split('{y}')[0]),
+        moreD: text(more(Wd, '005930')).includes(V.basisQ.split('{y}')[0]), moreM: text(more(Wm, '005930')).includes(V.basisQ.split('{y}')[0]),
+        earnD: decQ(Wd), earnM: decQ(Wm), earnN: decQ(Wn), head: !!dq.head };""")
+    Q = "PER은 {y}년 {q}분기까지 최근 4개 분기 이익, PBR은 그 분기 자본 기준이에요.".replace("{y}", str(got["q"]["y"])).replace("{q}", str(got["q"]["q"]))
+    assert got["dec"] == Q and got["decOnly"] == Q                                    # 12월 결산: 그대로
+    assert got["march"] is None and got["mixed"] is None                              # 12월이 아닌 결산이 하나라도 있으면: 줄 없음
+    assert got["noEnds"] == Q and got["other"] == Q                                   # 기록이 없거나 그 회사가 기록에 없으면: 예전 그대로
+    assert got["fyMarch"] == got["fyDec"] == "PER · PBR은 2025년 사업보고서 기준이에요."   # 사업보고서 줄은 결산월과 상관없이 맞아요
+    assert got["nd"] == [True, True, False, False, False, False, False], got["nd"]
+    assert got["tabD"] and not got["tabM"] and got["tabN"], got                       # 가치 탭
+    assert got["moreD"] and not got["moreM"], got                                     # 가치 자세히
+    assert got["head"] and got["earnD"] and not got["earnM"] and got["earnN"], got    # 실적 탭 주가 분해
+
+
+def test_the_quarter_labels_read_the_record_through_one_helper():
+    src = open(os.path.join(ROOT, "src", "v2", "cotabs.jsx"), encoding="utf-8").read()
+    assert src.count("valueBasis(co, perEndsFor(load))") == 4 and "valueBasis(co)" not in src
+    assert "<Decomp co={co} s={s} ends={perEndsFor(load)} />" in src and src.count("<Decomp ") == 1
+    assert "const q = pe && !pe.fy && !notDecEnd(co, ends) ? pe : null;" in src
