@@ -305,3 +305,27 @@ company and report year (the later year-end of the pair). Count-error check: 20 
 **How to resume:** from the worktree, `setsid nohup python3 -u step1/scripts/reread.py --wait >>
 <scratchpad>/br02cache/reread_<date>.log 2>&1 < /dev/null &`. Anything already answered costs no call. `--estimate`
 prints what is left; `--reextract` reads the cached zips again with no call (after a parser fix).
+
+## 2027-01-02: `share_table.csv` (spec 12-20 item 4)
+
+The year-end 유통주식수 table, for the product to reuse: every company, every year-end held (FY2015–FY2022 reports),
+one row each (16,364 rows, 2,375 companies). Written by `step2/scripts/stage_a.py` from `shares.csv` through the
+share-count gate (`step1/scripts/gate1.py` as run, plus stage A's derived basis events). Every year held is used, so
+this table is not a test input; the test's own counts at each start date are in `step2/inputs.csv`.
+
+| Column | Meaning |
+|---|---|
+| `corp_code`, `stock_code`, `name` | the company |
+| `bsns_year`, `stlm_dt` | the report's business year and the year-end the count is for |
+| `count_reported` | year-end common shares outstanding (issued minus treasury) as DART serves it (else the total); after the 12-23 item 6 rescale when `rescaled` says so |
+| `count_how` | `parsed` (common row read), `common_raw` or `total_raw` (fallbacks) |
+| `rescaled` | `/1e+03` or `/1e+06` when a DART unit slip was rescaled and confirmed by 자본금 / 액면가 within 5% |
+| `issued`, `treasury` | common issued and treasury shares at the year-end |
+| `factor_to_last_year_end`, `count_on_last_year_end_basis` | multiply to put the count on the share basis of the company's last year-end held (splits, 병합, 무상증자, 주식배당, 감자 with a ratio) |
+| `factor_to_today`, `count_on_today_basis` | the same to the basis of today (events up to data commit `event_table_commit`) |
+| `chg_same_basis` | change from the year-end before, on one basis |
+| `basis_factor_from_prev`, `basis_events_from_prev` | the basis events placed between the two year-ends, and their product |
+| `large_change` | 1 when `chg_same_basis` is beyond +30% / −20% (the gate's band) |
+| `verdict`, `explained_by` | for a large change: `matched` with the evidence (held event table, the same year's statements, 증자(감자) 현황, par value, own-share trades), `no-ratio` (a 감자 / 병합 or 무상증자 the statements show with no ratio held), or `unmatched` |
+| `real_events`, `struct_events`, `hold_days` | events near the pair: real issues / 소각 (DART decisions), 인적분할 / restructure / merger days, unconfirmed share-count days |
+| `event_table_commit` | the data branch commit the event table was refreshed from |
