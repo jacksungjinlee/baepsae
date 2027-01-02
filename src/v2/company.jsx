@@ -26,7 +26,8 @@ import { C, fill, nf, p1, mdText, priceText, todayKst, wonText, divCutText } fro
 import { Page, Card, AppBar, DateLine, LoadFail, Footer, Note, CardPic, KrOwnCloseLine, SIDE_W, tx, tap, useMode, useLayout } from "./ui.jsx";
 import { CoMark } from "./logo.jsx";
 import { opLossAgoOf, rangeShortOf, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, roePbrNegOf, dpsMissingOf, findCompany, groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, warnings, cardRanks, myCards, holdingsOf, RANK_CARDS,
-  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf, fineGroupOf, usDebtNegEqRowsBlank } from "./company.js";
+  splitGuardCount, SPLIT_GUARD, divCheckCount, warnChips, warnKind, uncheckedCount, divHiddenLine, DIV_HIDDEN_UI, divTileKey, divSmallView, smallGroupOf, fineGroupOf, usDebtNegEqRowsBlank, perEndsFor } from "./company.js";
+import { notDecEnd } from "../repair.js";
 import { EarnBars, ValueScale, Coins, Waves } from "./coart.jsx";
 import { pfRows, isImported, limitsOf } from "./pf.js";
 import { limitPct } from "./pfview.jsx";
@@ -419,8 +420,10 @@ export function warnText(f) {
   if (f.code === "icr") return f.x < 0 || Object.is(f.x, -0) ? W.icrLoss || null : W.icr ? fill(W.icr, { x: nf(f.x, 2) }) : null;
   return W[f.code] || null;
 }
-function warnSource(w) {
-  return [w.quarter && C.co.warn.quarter ? fill(C.co.warn.quarter, { y: w.quarter.y, q: w.quarter.q }) : null,
+// qOff (2027-01-02, #323 review): no quarter part for a company whose year does not end in December (repair.js notDecEnd: its
+// quarter is DART's fiscal-quarter number, not the calendar's); the 사업보고서 part as before
+function warnSource(w, qOff = false) {
+  return [w.quarter && !qOff && C.co.warn.quarter ? fill(C.co.warn.quarter, { y: w.quarter.y, q: w.quarter.q }) : null,
     w.fy ? fill(C.app.reportYear, { year: w.fy }) : null].filter(Boolean).join(" · ");
 }
 // v19.3e (Part I): the chips of the checks that ran and passed (company.warnChips), on the "없어요" card only.
@@ -441,6 +444,7 @@ function WarnChipGrid({ chips }) {
 function Warnings({ load, s, wide }) {
   const [open, setOpen] = useState(false);
   const w = useMemo(() => warnings(s, load.coByT.get(s.t) || null), [load, s]);
+  const qOff = useMemo(() => notDecEnd(load.coByT.get(s.t) || null, perEndsFor(load)), [load, s]);
   const W = C.co.warn;
   // say-why 25 (Jack, 2026-12-13): a US company has no 재무 경고 (and no 공시 tab) until US filings (SEC) are added; his line where the
   // card would be (warn.warnings has nothing for a US stock: this card was empty for every US page before)
@@ -517,7 +521,7 @@ function Warnings({ load, s, wide }) {
             {subText && <div data-ui-v2="co-warn-sub" data-sub={w.partial ? "noIcr" : w.sub || ""} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: 2 })}>{subText}</div>}
             {/* Jack, 2026-11-14: how many checks could not run, under "확인한 …" (its own line, not PR #68's sub-line) */}
             {some && cnt && <div data-ui-v2="co-warn-count" data-k={uncheckedCount(w, off)} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: 2 })}>{cnt}</div>}
-            {warnSource(w) && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3, { marginTop: SPACE(1) })}>{warnSource(w)}</div>}
+            {warnSource(w, qOff) && <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3, { marginTop: SPACE(1) })}>{warnSource(w, qOff)}</div>}
           </div>
         </div>
         <WarnChipGrid chips={chips} />
@@ -566,7 +570,7 @@ function Warnings({ load, s, wide }) {
           <IcrOffNote show={off} />
           {noIcr && <p data-ui-v2="co-warn-noicr" style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2) })}>{noIcr}</p>}
           {cnt && <p data-ui-v2="co-warn-count" data-k={uncheckedCount(w, off)} style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(2) })}>{cnt}</p>}
-          {warnSource(w) && <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3, { marginTop: SPACE(2) })}>{warnSource(w)}</p>}
+          {warnSource(w, qOff) && <p style={tx(SIZE.xs, WEIGHT.regular, COLOR.text3, { marginTop: SPACE(2) })}>{warnSource(w, qOff)}</p>}
         </div>
       </BottomSheet>
     </>
