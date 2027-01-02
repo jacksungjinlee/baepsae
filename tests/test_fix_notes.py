@@ -396,7 +396,9 @@ def test_period_labels_follow_eps_in_p_with_existing_words_only():
               CS=cases)
     Q = "PER은 2026년 2분기까지 최근 4개 분기 이익, PBR은 그 분기 자본 기준이에요."
     Y = "PER · PBR은 2025년 사업보고서 기준이에요."
-    OLD_Q, OLD_Y = " · 최근 4개분기 합산(2026.2Q)", " · 직전 사업보고서"
+    # Jack 2026-12-30 (answer 5): the subtitle's " · 최근 4개분기 합산(2026.2Q)" sat over ROE too, so it is gone; line 5 under the tiles
+    # names each period where it is true (tests/test_kr_period_line.py). " · 직전 사업보고서" stays as it was.
+    OLD_Q, OLD_Y = "", " · 직전 사업보고서"
     want = {"today": (Q, OLD_Q), "noBq": (Y, OLD_Y), "fy": (None, OLD_Y), "fyBoth": (Y, OLD_Y), "q": (Q, OLD_Q), "qBoth": (Q, OLD_Q),
             "qOtherB": (None, OLD_Q), "qFyB": (None, OLD_Q), "odd": (None, ""), "fyNoBq": (Y, OLD_Y)}
     for k, (v, old) in want.items():
@@ -422,7 +424,8 @@ def test_the_pipelines_ttm_period_reads_as_the_companys_latest_four_quarters():
       out = Object.fromEntries(Object.entries(CS).map(([k, co]) => [k, { v: B.CT.valueBasis(co), e: RP.epsPeriod(co), b: RP.bpsPeriod(co), old: OLD.epsPeriodSub(co) }]));""",
               CS=cases)
     Q = "PER은 2026년 2분기까지 최근 4개 분기 이익, PBR은 그 분기 자본 기준이에요."
-    OLD_Q, OLD_Q1, OLD_Y = " · 최근 4개분기 합산(2026.2Q)", " · 최근 4개분기 합산(2026.1Q)", " · 직전 사업보고서"
+    # Jack 2026-12-30 (answer 5): the quarter suffix is gone (it sat over ROE too); line 5 replaces it (tests/test_kr_period_line.py)
+    OLD_Q, OLD_Q1, OLD_Y = "", "", " · 직전 사업보고서"
     assert got["ttm"]["e"] == {"y": 2026, "q": 2} and got["ttm"]["v"] == Q and got["ttm"]["old"] == OLD_Q, got["ttm"]
     assert got["ttmBoth"]["b"] == {"y": 2026, "q": 2} and got["ttmBoth"]["v"] == Q, got["ttmBoth"]
     assert got["ttmFyB"]["e"] == {"y": 2026, "q": 2} and got["ttmFyB"]["b"] == {"fy": True} and got["ttmFyB"]["v"] is None   # 두 기간이 달라요

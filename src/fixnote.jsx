@@ -105,6 +105,21 @@ export const FIX_KR_OWN_CLOSE_LIST_EN_ONE = "{names}: we couldn't confirm today'
 export const FIX_KR_OWN_CLOSE_LIST_EN = "{names}: we couldn't confirm today's close, so these show the {date} close.";                    // Jack 승인 2026-11-22
 export const FIX_KR_OWN_CLOSE_LIST_MORE_EN = "{names} and {n} more: we couldn't confirm today's close, so these show the {date} close.";  // Jack 승인 2026-11-22
 export const FIX_US_OWN_CLOSE_ALL_EN = "US stocks: we couldn't confirm today's close, so these show the {date} close.";                   // Jack 승인 2026-11-22
+// 줄 5 (Jack 승인 2026-12-30, 답 5a): PER · EPS, ROE, PBR 이 각각 어느 기간의 숫자인지. 한국 회사만, 그 회사에 맞을 때만 (src/repair.js
+// krPeriods · krPeriodsShown: 12월 결산 · 최근 4개 분기 EPS · 그 분기 말 자본 · 사업보고서 ROE, 세 숫자가 다 보이는 칸), 그 회사의 분기로.
+// 기업분석 투자지표 칸 밑 · 기업 비교의 그 회사 칸 · 조건 검색 표 밑 (보이는 회사가 모두 같은 기간일 때만) · 종목 고르기에서 펼친 종목의 칸 밑.
+// 짧은 꼴 (숫자 하나 옆 · 지도의 축): 시장 지도 04 의 두 축 끝 (점이 모두 같은 기간일 때만). 2.0 의 짧은 꼴(co.period)과 같은 글자예요
+// (tests/test_kr_period_line.py 가 같은지 봐요). 영어 글은 승인되지 않아 영어 화면에는 없어요.
+export const FIX_PERIOD_LINE = "PER과 EPS는 최근 4개 분기 이익, ROE는 {fy}년 사업보고서, PBR은 {y}년 {q}분기 말 순자산으로 계산했어요.";   // Jack 승인 2026-12-30 (답 5a, 줄 5)
+export const FIX_PERIOD_YEAR = "{fy}년";               // Jack 승인 2026-12-30 (답 5a, 줄 5 짧은 꼴) — ROE · 2.0 co.period.year
+export const FIX_PERIOD_QUARTER = "{y}년 {q}분기 말";  // Jack 승인 2026-12-30 (답 5a, 줄 5 짧은 꼴) — PBR · 2.0 co.period.quarter
+// 빈 자리가 남으면 null (자리가 빈 줄은 보이지 않아요)
+const fillPer = (tpl, p) => { const t = tpl.replace(/\{(fy|y|q)\}/g, (m, k) => (Number.isInteger(p[k]) ? String(p[k]) : m)); return /\{/.test(t) ? null : t; };
+// p: repair.js krPeriods 의 { fy, y, q } (그 밖이면 null)
+export const periodLineText = (p) => (p && !p.why ? fillPer(FIX_PERIOD_LINE, p) : null);
+export const periodYearText = (p) => (p && !p.why ? fillPer(FIX_PERIOD_YEAR, p) : null);
+export const periodQuarterText = (p) => (p && !p.why ? fillPer(FIX_PERIOD_QUARTER, p) : null);
+
 // 자리 채우기: 넣는 글에 '$' 가 있어도 그대로 들어가요 (String.replace 의 '$&' 같은 뜻이 생기지 않게 함수로)
 const fillOwn = (tpl, v) => tpl.replace(/\{(names|n|date)\}/g, (m, k) => (v[k] == null ? m : String(v[k])));
 // 한 종목 (data.json 종목 또는 corp.json 회사 — 회사 줄에는 cls 가 없어서 marketDate 로 그 데이터의 pxDate 를 받아요): 줄 또는 null.
@@ -169,6 +184,13 @@ export function fixEpsText(lang = "ko") {
 export const fixIcrText = (lang = "ko") => (lang === "en" ? FIX_ICR_EN : FIX_ICR);
 
 const LINE = { fontSize: 12, color: C.sub, lineHeight: 1.6, marginTop: 8, wordBreak: "keep-all", overflowWrap: "break-word" };
+
+// 줄 5 한 줄 (위 FIX_PERIOD_LINE). p: repair.js krPeriodsShown 의 결과 — 기간을 알고 세 숫자가 다 보이는 회사만 (그 밖이면 줄 없음).
+// 한국어 화면만 (영어 글은 승인되지 않았어요).
+export function PeriodLine({ p, lang = "ko", style }) {
+  const text = lang === "en" ? null : periodLineText(p);
+  return text ? <div data-period-line="5" data-fy={p.fy} data-q={p.y + "." + p.q} style={{ ...LINE, ...style }}>{text}</div> : null;
+}
 
 // 기업분석 · 첫 화면 성적표: 화면이 읽은 corp.json 과 그 칸에 숫자가 보이는 회사들(cos, corp.json 의 줄)로 정해요 — 그중 하나라도
 // 고쳐지지 않았으면 줄이 있어요. force: 두 끝을 같은 기준에 세울 수 없어 숫자를 빼고 이 줄만 보이는 칸 (repair.js epsBase).

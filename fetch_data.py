@@ -6174,6 +6174,57 @@ def kr_q_nondec_read(prev):
     return frozenset(out), why
 
 
+
+def kr_q_fy_month(prev):
+    """(2027-01-02) 직전 발행본(data.json)의 divCheck.per.ends → ({코드: 결산월}, 달이 둘 이상이라 고르지 않은 코드 목록). 결산월은 그 회사의 사업보고서
+    기간 끝이 모두 같은 한 달 (12월이 아닌 1 ~ 11월) 일 때만 적어요 — 기간 끝의 달이 둘 이상인 회사 (한 해에 두 번 이상 결산하는 리츠 · 결산월을 바꾼
+    회사) 는 고르지 않고 예전처럼 분기를 찾아요 (리츠는 줄 4c 가 숫자를 비워요). 읽을 수 없으면 ({}, []) (까닭은 kr_q_nondec_read 가 크게). (순수 함수)"""
+    ends = (((prev or {}).get("divCheck") or {}).get("per") or {}).get("ends") if isinstance(prev, dict) else None
+    if not isinstance(ends, dict):
+        return {}, []
+    months = collections.defaultdict(set)
+    for ym, codes in ends.items():
+        if not (isinstance(ym, str) and len(ym) == 7 and ym[4] == "." and ym[:4].isdigit() and ym[5:].isdigit()) or not isinstance(codes, list):
+            continue
+        mo = int(ym[5:])
+        if 1 <= mo <= 12:
+            for t in codes:
+                if isinstance(t, str):
+                    months[t].add(mo)
+    one = {t: next(iter(m)) for t, m in months.items() if len(m) == 1 and 12 not in m}
+    many = sorted(t for t, m in months.items() if len(m) > 1 and m != {12})
+    return one, many
+
+
+def nondec_q_line(fy_q, show=8):
+    """(2027-01-02) 결산월로 분기를 고른 회사 {코드: (이름, 결산월, 쓴 분기 또는 None)} → 로그 한 줄 (분기마다 몇 곳 · 분기 없이 사업보고서만인 곳 · 예).
+    (순수 함수)"""
+    got = {t: v for t, v in fy_q.items() if v[2]}
+    by = collections.Counter(v[2] for v in got.values())
+    ex = ", ".join(f"{t} {v[0]} ({v[1]}월 결산 · {v[2] or '사업보고서만'})".replace("  ", " ") for t, v in sorted(fy_q.items())[:show])
+    return (f"· 결산월에 맞춘 분기 (TTM): {len(got):,}/{len(fy_q):,}곳"
+            + (" — " + " · ".join(f"{q} {n}" for q, n in sorted(by.items(), reverse=True)) if by else "")
+            + (f" · 분기 없이 사업보고서만 {len(fy_q) - len(got):,}곳" if len(got) < len(fy_q) else "")
+            + f" (예: {ex}{'…' if len(fy_q) > show else ''})")
+
+
+def nondec_q_order(yr, m, today):
+    """(2027-01-02) 결산월 m (1 ~ 11) 회사의 yr 사업보고서 (기간 끝 yr 년 m월) 바로 다음 회계연도의 분기 → [(DART 사업연도, 보고서 코드)] (기간 끝이
+    늦은 것부터 · 기간 끝이 오늘 전인 것만). DART 는 보고서의 사업연도를 기간 끝의 해로 적어요: 신영증권 (3월 결산) 의 '사업보고서 (2026.03)' 도
+    그 다음 반기 '(2026.09)' 도 2026 이에요. 12월 결산처럼 늘 yr + 1 의 분기를 고르면 3월 결산은 한 해 뒤 회계연도의 분기를 직전 사업보고서와
+    섞었어요 (2025.03 사업보고서 + 2026.09 반기 누적 − 2025.09 반기 누적 · 12달이 아닌 기간 · 2027-01-02 기신정기 · 이지케어텍은 손익의 부호까지
+    틀렸어요). 그 분기의 지난해 같은 분기는 사업연도 − 1 의 같은 보고서예요 (compute_ttm). m = 12 이면 12월 결산과 같아요. (순수 함수)"""
+    out = []
+    for k, r in ((3, "11014"), (2, "11012"), (1, "11013")):
+        mo = m + 3 * k
+        y = yr + 1 if mo > 12 else yr
+        mo = mo - 12 if mo > 12 else mo
+        end = dt.date(y + (mo == 12), mo % 12 + 1, 1) - dt.timedelta(days=1)
+        if end < today:
+            out.append((end, y, r))
+    out.sort(reverse=True)
+    return [(y, r) for _, y, r in out]
+
 def dart_q_other(client, corp, year, reprt, fs, call):
     """(2026-12-30) 그 회사의 같은 분기 보고서를 다른 재무제표(fs)로 → (해석한 분기 값 또는 None, 상태). 상태: found 있음 · still 없음(013 · 읽을
     줄이 없음) · unasked 아직 묻지 않음 · cap 실행당 한도(KR_Q_OTHER_PER_RUN) · nocall DART 를 부르지 않는 실행 · fail 답을 받지 못함 · day 그날
@@ -6381,6 +6432,7 @@ class DartClient:
         self.q_other_ev = {}                      # 이 실행에서 물은 키 → [끝났는지, (값, 상태)] (같은 회사의 우선주가 다시 묻지 않게)
         self.q_nondec = None                      # 12월 결산이 아닌 종목 코드 (main 이 kr_q_nondec_read(직전 발행본)으로 · enrich_with_dart)
         self.q_nondec_why = None                  # (리뷰 #311 S3) 그 목록을 읽지 못했거나 비었을 때의 까닭 (enrich_with_dart 가 크게 남겨요)
+        self.q_fy_m = None                        # (2027-01-02) 12월이 아닌 결산월 {코드: 달} · 달이 둘 이상인 코드 (main 이 kr_q_fy_month(직전 발행본)으로)
         self.q_other_day = None                   # (리뷰 #311 S2) 다른 재무제표 묻기가 쉬었을 때 본 그날의 호출 수 {"d", "n"} (로그)
         # 2026-11-24 (#180 리뷰 3차 S1): 한국 날짜 하루의 DART 호출 수 — 보관본 meta.dartDay {"d": KST 날짜, "n": 그날 이 보관본의 실행들이 부른 수}.
         # save() 가 지난 저장 뒤 부른 수를 그때의 한국 날짜에 더해요. 늘어난 창만 이 수를 봐요 (DART_LATE_DAY_STOP) — 예전 규칙의 조회는 막지 않아요
@@ -9213,6 +9265,18 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
             "('fy' · 확인 필요) 다른 재무제표를 묻지 않아요")
         if nd_why:
             log(f"  !! 12월 결산이 아닌 회사 목록: {nd_why} (읽은 {len(nondec):,}곳은 그대로 써요)")
+    # (2027-01-02) 결산월이 한 달로 정해진 12월 결산이 아닌 회사는 분기를 그 회사의 회계연도로 골라요 (nondec_q_order) — 늘 한 줄, 목록이 없으면 크게
+    fy_rec = getattr(client, "q_fy_m", None)
+    fy_m, fy_many = (fy_rec if isinstance(fy_rec, tuple) and len(fy_rec) == 2 and isinstance(fy_rec[0], dict) else ({}, []))
+    fy_m = {t: m for t, m in fy_m.items() if t in nondec and isinstance(m, int) and 1 <= m <= 11}
+    if nondec and not fy_m:
+        log(f"  !! 결산월 기록 (직전 발행본 divCheck.per.ends) 을 읽지 못했어요 ({'main 이 넘기지 않았어요' if fy_rec is None else '결산월이 한 달인 종목이 없어요'}) — "
+            "결산월이 12월이 아닌 종목의 분기도 12월 결산처럼 골라요 (3월 결산은 한 해 뒤 회계연도의 분기를 섞을 수 있어요)")
+    elif fy_m:
+        by_m = collections.Counter(fy_m.values())
+        log(f"· 결산월에 맞춰 분기를 고르는 회사 {len(fy_m):,}곳 (" + " · ".join(f"{m}월 {n}" for m, n in sorted(by_m.items())) + ")"
+            + (f" · 기간 끝의 달이 둘 이상이라 예전처럼 고르는 회사 {len(fy_many):,}곳" if fy_many else ""))
+    fyq_used = {}                            # (2027-01-02) 결산월로 분기를 고른 회사 {코드: (이름, 결산월, 쓴 분기 또는 None)} — 로그
     annual_due = today > report_deadline(year, "11011")
     mq_y, mq_r, market_q = q_market(year, qy, q_cur, today)       # (2026-12-30) 시장 분기 — 이보다 앞선 회사는 이름을 남겨요 (q_lag_line)
     q_lags = {}                            # (2026-12-30) {코드: (이름, 쓴 분기, 까닭 코드, 까닭 글)}
@@ -9294,37 +9358,43 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
                     g3_cut.append(f"{s['t']} {s.get('nk', '')}".strip())
             if fin:
                 qy_c = yr + 1
-                order_c = order if qy_c == qy else [r for r in Q_NEWEST_FIRST if report_period_end(qy_c, r) < today]
+                fm = fy_m.get(s["t"])
+                if fm:
+                    # (2027-01-02) 결산월 fm 회사: yr 사업보고서 바로 다음 회계연도의 분기 (DART 사업연도가 보고서마다 달라요 · nondec_q_order)
+                    cand = nondec_q_order(yr, fm, today)
+                else:
+                    order_c = order if qy_c == qy else [r for r in Q_NEWEST_FIRST if report_period_end(qy_c, r) < today]
+                    cand = [(qy_c, r) for r in order_c]
                 skipped = []                    # (2026-12-30) 쓰지 못한 분기 [(보고서, 까닭, 다른 재무제표 상태)] — 이름 붙은 로그 줄 (q_lag_note)
                 other_try = KR_Q_OTHER_KIND and qy_c == mq_y and mq_r != "11011" and s["t"] not in nondec
-                for r in order_c:
-                    ytd = dart_quarter(client, corp, qy_c, r, fs=fin.get("fs"))
+                for qy_r, r in cand:
+                    ytd = dart_quarter(client, corp, qy_r, r, fs=fin.get("fs"))
                     if not ytd:
                         ost = None
                         if other_try:
                             # (2026-12-30 · 꺼짐) 연결 분기가 없으면 같은 보고서의 별도로 TTM 을 모두 별도로 만들어요 (dart_q_other_ttm · 위 설명)
                             try:
-                                got, ost = dart_q_other_ttm(client, corp, fin, yr, qy_c, r, s, pref_shares, unit_log)
+                                got, ost = dart_q_other_ttm(client, corp, fin, yr, qy_r, r, s, pref_shares, unit_log)
                             except Exception as e:         # (리뷰 #311 S1) 새 길의 오류가 회사의 숫자를 지우지 않게 — 크게 남기고 예전처럼
                                 got, ost, other_try = None, "err", False      # 이 회사는 다른 분기로 다시 해 보지 않아요 (한 번만 세요)
                                 with client.lock:
                                     q_lag_err.append((s["t"], s.get("nk") or "", "별도 분기 만들기", f"{type(e).__name__}: {str(e)[:120]}"))
                             if got:
-                                q_other_apply(fin, got, f"{qy_c}.{REPRT_KO[r]}")
+                                q_other_apply(fin, got, f"{qy_r}.{REPRT_KO[r]}")
                                 with client.lock:
                                     q_switched.append((s["t"], s.get("nk") or "", fin["bq"]))
                                 break
                         skipped.append((r, "none", ost))
                         continue
-                    prev = dart_quarter(client, corp, yr, r, fs=fin.get("fs"))
+                    prev = dart_quarter(client, corp, qy_r - 1, r, fs=fin.get("fs"))   # 지난해 같은 분기 (12월 결산은 yr · 결산월 회사는 그 분기의 한 해 앞)
                     # (2026-11-13) 공시 단위 고침: 올해 분기 보고서가 단위를 잘못 적었고 표마다 증명이 되면 나눠서 써요 (unit_fix_quarter ·
                     # 못 하면 그대로 → unit_guard 가 숫자를 비워요)
-                    ytd = unit_fix_quarter(client, corp, fin, qy_c, r, ytd, prev, s, pref_shares, unit_log)
+                    ytd = unit_fix_quarter(client, corp, fin, qy_r, r, ytd, prev, s, pref_shares, unit_log)
                     t2 = compute_ttm(fin, ytd, prev)
                     if t2 and ytd and ytd.get("unitFix"):
-                        fin["unitFix"] = [{"rep": f"{qy_c}.{REPRT_KO[r]}", **ytd["unitFix"]}]   # corp.json unitFix
+                        fin["unitFix"] = [{"rep": f"{qy_r}.{REPRT_KO[r]}", **ytd["unitFix"]}]   # corp.json unitFix
                     if t2:
-                        fin["ttm"], fin["bs2"], fin["bq"] = t2["ttm"], t2["bs"], f"{qy_c}.{REPRT_KO[r]}"
+                        fin["ttm"], fin["bs2"], fin["bq"] = t2["ttm"], t2["bs"], f"{qy_r}.{REPRT_KO[r]}"
                         fin["bsP"] = t2["bsP"]          # (2026-11-13) 지난해 같은 분기 재무상태표 — 공시 단위 확인만 (unit_check)
                         fin["qChk"] = t2["chk"]         # (2026-11-13) 두 분기 보고서의 손익 쪽 기준값 — 공시 단위 확인만
                         break
@@ -9332,6 +9402,9 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
                 if not fin.get("bq") and yr == year and not order:
                     # 봄(사업보고서 제출 뒤 ~ 1분기 보고서 70% 전)과 연초에는 사업보고서 자체가 '최근 4개 분기'예요
                     fin["bq"] = f"{yr}.4Q"
+                if fm:
+                    with client.lock:
+                        fyq_used[s["t"]] = (s.get("nk") or "", fm, fin.get("bq") if fin.get("ttm") else None)
                 fin_map[s["t"]] = fin
             s.update(f)
             if fin:
@@ -9449,6 +9522,8 @@ def enrich_with_dart(kr_stocks, client, pref_shares=None, nio_hand=None, nondec=
     except Exception as e:
         log(f"  !! 최신 분기가 시장 분기({market_q})보다 앞선 회사 줄을 만들지 못했어요 ({type(e).__name__}: {str(e)[:160]}) — {len(q_lags):,}곳 · "
             "숫자는 그대로 실었어요")
+    if fyq_used:
+        log(nondec_q_line(fyq_used))
     return kr_stocks, fin_map
 
 
@@ -30124,6 +30199,7 @@ def main():
         if keep_v2:
             client.remove_after_save.append(keep_v2)
         client.q_nondec, client.q_nondec_why = kr_q_nondec_read(prev)   # (2026-12-30) 12월 결산이 아닌 회사 (직전 발행본 · enrich_with_dart 가 읽고 · 까닭은 크게)
+        client.q_fy_m = kr_q_fy_month(prev)       # (2027-01-02) 그 회사들의 결산월 — 분기를 그 회사의 회계연도로 골라요 (nondec_q_order)
         kr, fin_map = ph.run("DART", enrich_with_dart, kr, client, kmeta.get("_prefShares") or {})
         ksic = ph.run("업종 코드", fetch_ksic, kr, client)
     else:

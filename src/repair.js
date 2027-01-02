@@ -212,6 +212,106 @@ export function periodFrom(co, key) {
 }
 export const epsPeriod = (co) => periodFrom(co, "epsIn");
 export const bpsPeriod = (co) => periodFrom(co, "bpsIn");
+// (2027-01-02) A quarter label ("{y}년 {q}분기까지 …", co.value.basisQ · co.earn.decomp basisQ) reads co.bq as a calendar quarter. DART
+// numbers the quarterly reports of a company whose year does not end in December by its own fiscal year: a March year end's
+// "2026.2Q" is the half to 2026-09, a June year end's "2026.3Q" the quarter to 2026-03. true when the record of 사업보고서 period
+// ends (krPerEnds(data.json).map) says this company has a year end that is not December: the quarter label is not shown for it
+// (no label rather than a wrong one). false when every one of its ends is December, and when the record cannot tell (no record,
+// the company not in it): the label is as before there. The 사업보고서 label ("{fy}년 사업보고서") is true for any year end.
+export function notDecEnd(co, ends) {
+  if (!co || typeof co !== "object" || !ends || typeof ends.get !== "function") return false;
+  const own = ends.get(co.t) || [];
+  return own.some((x) => typeof x === "string" && x.slice(5) !== "12");
+}
+
+// ================= Line 5: the period behind each of PER · EPS, ROE and PBR (Jack, 2026-12-30, answer 5a) =================
+// "PER과 EPS는 최근 4개 분기 이익, ROE는 {fy}년 사업보고서, PBR은 {y}년 {q}분기 말 순자산으로 계산했어요." and its short forms
+// ("{fy}년" · "{y}년 {q}분기 말"), only where they are true for that Korean company (Jack: "Line 5 must be true for each stock. If a
+// company's latest quarter differs, show its own quarter." and "If a line isn't true for a case, don't show it there"). The words are in
+// src/copy/v2.js (co.period) and src/fixnote.jsx (FIX_PERIOD_*); this part is pure.
+// What the pipeline writes (fetch_data.py fill_multiples · eps_source · bps_source · roe_source):
+//   epsIn.p "ttm": EPS, and PER = price ÷ that EPS, from the latest four quarters to the company's bq
+//   bpsIn.p "ttm": BPS, and PBR = price ÷ that BPS, from the equity on bq's balance sheet
+//   roeIn.p "fy", or no roeIn (the 사업보고서's total net income ÷ total equity, as before the re-read): ROE from the fy 사업보고서
+// The calendar year and quarter are only known for a December year end: DART names the reports of a March or June year end by a year
+// and quarter that are not the calendar's (on the 2026-12-29 data a June year end's bq "2026.3Q" is the quarter to 31 March 2026, a
+// March year end's "2026.2Q" the one to 30 September 2026). data.json divCheck.per.ends (#287's short-fiscal-period record: the period
+// end "YYYY.MM" of every 사업보고서 filed since its `since`) says which year end a company has: line 5 needs `${fy}.12` among its own
+// ends and no other month.
+
+const END_RX = /^\d{4}\.(0[1-9]|1[0-2])$/;
+// data.json -> { map: Map(code -> [its 사업보고서 period ends]) | null, why: null | "none" | "notReady" | "shape" }. Unusable (map null):
+// no record, a record not ready (it has not read back far enough, fetch_data.kr_per_ready), or one in a shape this cannot read (one bad
+// end or code makes the whole record unusable rather than half-read). Line 5 then shows nowhere and the caller says why in the console.
+export function krPerEnds(d) {
+  const dc = d && typeof d === "object" && !Array.isArray(d) && d.divCheck && typeof d.divCheck === "object" ? d.divCheck : null;
+  const r = dc ? dc.per : null;
+  if (r == null) return { map: null, why: "none" };
+  if (typeof r !== "object" || r.ready !== true) return { map: null, why: "notReady" };
+  const ends = r.ends;
+  if (!ends || typeof ends !== "object" || Array.isArray(ends)) return { map: null, why: "shape" };
+  const map = new Map();
+  for (const [e, codes] of Object.entries(ends)) {
+    if (!END_RX.test(e) || !Array.isArray(codes) || !codes.every((t) => typeof t === "string")) return { map: null, why: "shape" };
+    for (const t of codes) { if (!map.has(t)) map.set(t, []); map.get(t).push(e); }
+  }
+  return { map, why: null };
+}
+
+// The periods for one Korean company. co: its corp.json row · ends: krPerEnds(data.json).map, from the same publish as co (the caller
+// checks the two files' publishedAt). -> { fy, y, q } when line 5 is true for it (PER · EPS from the four quarters to y.q, ROE from the
+// fy 사업보고서, PBR from the equity at the end of y.q, a December year end), else { why } with the first reason it is not:
+//   noCo no corp.json row · cur statements not in won (stmtNotWon) · unit held for the unit check (unitHeld) · nioNa PER · EPS · ROE
+//   blanked by the owners' profit check · noFy no 사업보고서 year · noQ no quarter (bq) · qOdd a quarter that is not one of the four after
+//   the fy year end · bqLag a newer quarterly report is on DART but the numbers do not use it (corp.json bqLag, fetch_data.py
+//   q_lag_mark since #311: the "latest four quarters" and the quarter named would not be the latest) · eps EPS not from the latest
+//   four quarters (epsIn.p "fy", none, or another value) · bps PBR not from the latest quarter's equity · roe ROE not from the
+//   사업보고서 · noRecord no usable 사업보고서 record (ends null) · notDec a year end that is not December · fyEnd no December fy
+//   사업보고서 in the record (its year end cannot be confirmed)
+// Whether each number is shown is the caller's question (a blank PER, a ROE that is "–"): see krPeriodsShown.
+export function krPeriods(co, ends) {
+  if (!co || typeof co !== "object") return { why: "noCo" };
+  if (stmtNotWon(co)) return { why: "cur" };
+  if (unitHeld(co)) return { why: "unit" };
+  if (nioNa(co)) return { why: "nioNa" };
+  const fy = co.fy;
+  if (!Number.isInteger(fy)) return { why: "noFy" };
+  const m = typeof co.bq === "string" ? Q_RX.exec(co.bq) : null;
+  if (!m) return { why: "noQ" };
+  const y = Number(m[1]), q = Number(m[2]);
+  if (!((y === fy + 1 && q <= 3) || (y === fy && q === 4))) return { why: "qOdd" };
+  // Review S1 of #308 (2026-12-30): a company whose newer quarterly report is filed but unused (wrong number 10, corp.json bqLag = that
+  // quarter, e.g. "2026.3Q") gets no line 5 and no short form anywhere, and counts as "periods not the same" on a map or a table
+  if (co.bqLag) return { why: "bqLag" };
+  const e = co.epsIn, b = co.bpsIn, r = co.roeIn;
+  if (!e || typeof e !== "object" || e.p !== "ttm") return { why: "eps" };
+  if (!b || typeof b !== "object" || b.p !== "ttm") return { why: "bps" };
+  if (r != null && (typeof r !== "object" || r.p !== "fy")) return { why: "roe" };
+  if (!ends || typeof ends.get !== "function") return { why: "noRecord" };
+  const own = ends.get(co.t) || [];
+  if (own.some((x) => x.slice(5) !== "12")) return { why: "notDec" };
+  if (!own.includes(fy + ".12")) return { why: "fyEnd" };
+  return { fy, y, q };
+}
+
+// Line 5 in full where PER, PBR and ROE are shown together: the periods, only when each of the three is a number on the screen (a blank
+// PER of a loss, a ROE left "–": the line would name a figure that is not there). nums: { per, pbr, roe } as shown. -> periods | { why }
+// (why "shown" for a missing number).
+export function krPeriodsShown(co, ends, nums) {
+  const p = krPeriods(co, ends);
+  if (p.why) return p;
+  const fin = (v) => typeof v === "number" && Number.isFinite(v);
+  return nums && fin(nums.per) && fin(nums.pbr) && fin(nums.roe) ? p : { why: "shown" };
+}
+
+// One period for several companies shown together (a table, a map): the same { fy, y, q } for every one of them, else null.
+// list: periods (krPeriods / krPeriodsShown results).
+export function samePeriods(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const a = list[0];
+  if (!a || a.why) return null;
+  return list.every((p) => p && !p.why && p.fy === a.fy && p.y === a.y && p.q === a.q) ? { fy: a.fy, y: a.y, q: a.q } : null;
+}
 
 // The 이자보상배율 check is switched off for this company (corp.json flWhy.icr "off"; financial companies never carry it).
 // Not for a company whose statements are not in won (stmtNotWon): no signal is computed for it at all, and the currency line

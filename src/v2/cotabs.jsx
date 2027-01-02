@@ -45,14 +45,14 @@ import { Page, Card, AppBar, ScreenTitle, DateLine, LoadFail, Footer, Note, KrOw
 import { groupOf, earnKr, earnUs, valueTile, divKr, divUs, riskTile, growthVsInd, growthVsIndFew, annualRows, yoy, decompose, pbrStrip, indMedian,
   roePbrMap, impliedGrowth, receipt, discFor, discDate, perMillionView, perMillionKr, payout, DCF, round, pastNiGrowth, dcfVs, divHiddenLine, divYearsNc,
   divBlankKind, divSmallView, riskWhyOf, opMissingOf, pbrMissingOf, pbrNegOf, dpsMissingOf, decompWhyOf, dcfNoNiOf, dcfNoPastOf, dcfNoPastNioOf, payoutWhyOf, payoutNioOf, payoutShortOf,
-  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf, usNegEqOf, roePbrNegOf } from "./company.js";
+  roePbrMapFew, roePbrMapOneFar, smallGroupOf, roePbrMapFewSmall, fineGroupOf, roePbrMapFine, usYahooNoOf, usNegEqOf, roePbrNegOf, mapPeriods, perEndsFor } from "./company.js";
 import { growthBasis, num, exactData } from "./engine.js";
 import { signedPct, eokText } from "./deckcalc.js";
 import { withAssume, assumeOf } from "./store.js";
 import { OLD_LINKS, dartFilingUrl } from "./routes.js";
 import { usOf, priceMd, priceDate, lineDate, timesText, pctText, yieldText, manWon, bigWon, usGrowthText, dcfHeadText, riskBandText, riskBandNote } from "./cofmt.js";
 import { epsFixFor, epsBasisCardGone, nioNaFor, perShortFor, stmtNotWonFor, unitHeldFor, pxBadFor, pxBadFullFor, pxBadPartFor } from "./fix.js";
-import { epsPeriod, bpsPeriod, nioYear, perShort } from "../repair.js";
+import { epsPeriod, bpsPeriod, nioYear, perShort, notDecEnd } from "../repair.js";
 import { EpsFixNote, StmtCurNote, FcurNote, FcurTotNote, FcurNiNote, PbrZeroNote, FgnCutNote, UnitChkNote, unitChkText, NoStmtNote, PxBadOneNote, pxBadOneText, valueFewWhy } from "./fixnote.jsx";
 import { fcurBlank, fcurBlankOf, fcurDyBlank, fcurNiOf, fcurTotOf, FCUR_TOT_CONV, pbrZeroOf, fgnBlank } from "./fcur.js";
 import { CoinFlow, PayoutRing } from "./coart.jsx";
@@ -122,7 +122,7 @@ function Bars({ rows, fmt, aria, latest = COLOR.ink, earlier = COLOR.border }) {
 }
 
 // ================= 실적 =================
-function Decomp({ co, s }) {
+function Decomp({ co, s, ends = null }) {
   const D = C.co.decomp;
   if (!D.title) return null;
   // 2026-11-14 evening (Jack): its 3-year price change (r36) was blanked for a bad day in the series while the 52주 range shows (a stock
@@ -164,7 +164,8 @@ function Decomp({ co, s }) {
   // EPS now's period (repair.js epsPeriod): the re-read's epsIn.p when it wrote one ("fy" = 사업보고서 even with bq set),
   // else bq as before; a p that cannot be read -> no basis line rather than a wrong one
   const pe = epsPeriod(co);
-  const q = pe && !pe.fy ? pe : null;
+  // (2027-01-02) not for a year end that is not December: its quarter (bq) is DART's number there, not the calendar's (repair.js notDecEnd)
+  const q = pe && !pe.fy && !notDecEnd(co, ends) ? pe : null;
   const basis = !d.head ? null : q && D.basisQ && d.fyThen ? fill(D.basisQ, { y: q.y, q: q.q, fy: d.fyThen })
     : pe && pe.fy && D.basisY && d.fyThen ? fill(D.basisY, { fy: d.fyThen, fyNow: d.fyThen + 2 }) : null;
   const msg = d.why === "loss" ? D.none : d.why === "missing" ? C.co.tiles.na : null;
@@ -309,7 +310,7 @@ export function EarnTab({ load, s, onMore }) {
       </Card>
       {!cur && !short && <GrowthVs load={load} s={s} co={co} />}
       {/* 과거 주가 기록 오류 (data.json pxBad, Jack 2026-11-14): its 3-year price change was blanked, so no 주가 분해 (the header says why) */}
-      {!cur && !short && !pxBadFullFor(s, co) && <Decomp co={co} s={s} />}
+      {!cur && !short && !pxBadFullFor(s, co) && <Decomp co={co} s={s} ends={perEndsFor(load)} />}
       {!cur && !short && rows && E.moreTitle && <MoreLink id="co-earn-more" label={E.more} onClick={onMore} />}
     </div>
   );
@@ -503,12 +504,14 @@ function Dcf({ load, s, co, a, onTry }) {
 // when corp.json carries the TTM quarter (bq), else the 사업보고서 (fy). After the DART re-read epsIn.p / bpsIn.p say each
 // one's period (repair.js epsPeriod · bpsPeriod: "fy" can come with bq set). The existing lines name both at once, so a line
 // only when PER and PBR are on the same period; on different periods (or a p that cannot be read) no line, never a wrong one.
-export function valueBasis(co) {
+// ends: the record of 사업보고서 period ends (company.js perEndsFor): no quarter line for a company whose year does not end in December
+// (repair.js notDecEnd · 2027-01-02), the 사업보고서 line as before.
+export function valueBasis(co, ends = null) {
   const V = C.co.value;
   if (!co) return null;
   const pe = epsPeriod(co), pb = bpsPeriod(co);
   if (!pe || !pb) return null;
-  if (!pe.fy && !pb.fy && pe.y === pb.y && pe.q === pb.q) return V.basisQ ? fill(V.basisQ, { y: pe.y, q: pe.q }) : null;
+  if (!pe.fy && !pb.fy && pe.y === pb.y && pe.q === pb.q) return V.basisQ && !notDecEnd(co, ends) ? fill(V.basisQ, { y: pe.y, q: pe.q }) : null;
   if (pe.fy && pb.fy) return Number.isInteger(co.fy) && V.basisY ? fill(V.basisY, { fy: co.fy }) : null;
   return null;
 }
@@ -653,7 +656,7 @@ export function ValueTab({ load, s, store, onMore }) {
           </>
         )}
         {/* #262 review N3: not beside a PER the owners' profit check blanked (naV) */}
-        {!usOf(s) && !cur && !naV && valueBasis(co) && <Src data-ui-v2="co-value-basis">{valueBasis(co)}</Src>}
+        {!usOf(s) && !cur && !naV && valueBasis(co, perEndsFor(load)) && <Src data-ui-v2="co-value-basis">{valueBasis(co, perEndsFor(load))}</Src>}
         <EpsFixNote s={s} show={(epsFixFor(s) && per != null && !compare) || naV} />
         {!cur && !fc && !gAll && !cAll && <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
       </Card>
@@ -702,9 +705,13 @@ export function ValueTab({ load, s, store, onMore }) {
   );
 }
 
-function Scatter({ s, group, small, fine }) {
+function Scatter({ s, group, small, fine, load }) {
   const M = C.co.map;
   const m = useMemo(() => roePbrMap(s, group), [s, group]);
+  // line 5 short (Jack, 2026-12-30, answer 5a: "on a map axis"): a Korean map's ROE axis ends with the 사업보고서 year and its PBR axis
+  // with the quarter-end of the equity, only when every point on it has those same periods (company.js mapPeriods)
+  const PD = C.co.period || {};
+  const ax = !usOf(s) && m ? mapPeriods(load, m) : null;
   // design chat item 2 (Jack, 2026-12-17): no map because the company's own fine industry group has fewer than 5 US companies and it has
   // no group to draw one from (company.js fineGroupOf · roePbrMapFine, data.json indFine): the card keeps its title, with his line
   if (!m && !small && all(M.title, M.fine) && roePbrMapFine(s, fine)) {
@@ -756,7 +763,9 @@ function Scatter({ s, group, small, fine }) {
         <circle cx={sx(me.x)} cy={sy(me.y)} r={7} style={{ fill: COLOR.ink, stroke: COLOR.surface }} strokeWidth={2} />
       </svg>
       <div style={tx(SIZE.xs, WEIGHT.regular, COLOR.text2, { marginTop: SPACE(1) })}>
-        <div>{M.x}</div><div>{M.y}</div><div>{M.line}</div>
+        <div>{M.x}{ax && PD.year && <span data-ui-v2="co-map-x-period">{" · "}{fill(PD.year, { fy: ax.fy })}</span>}</div>
+        <div>{M.y}{ax && PD.quarter && <span data-ui-v2="co-map-y-period">{" · "}{fill(PD.quarter, { y: ax.y, q: ax.q })}</span>}</div>
+        <div>{M.line}</div>
       </div>
       {M[m.pos] && <p style={tx(SIZE.xs, WEIGHT.semi, COLOR.ink, { marginTop: SPACE(2) })}>{M[m.pos]}</p>}
       {/* say-why 46 (Jack, 2026-12-13): the company's ROE lies outside the peers' ROE range, so no sentence: why, in its place */}
@@ -901,7 +910,7 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
             {rows.length > 0 && <div style={{ marginTop: SPACE(2) }}>{rows.map((x, i) => <RatioRow key={x.label} {...x} first={i === 0} />)}</div>}
             {negV && <Note data-ui-v2="co-value-more-negeq">{C.co.tiles.roePbrNeg}</Note>}
             {/* #262 review N3: not when the owners' profit check blanked PER (its line below says so) */}
-            {!usOf(s) && !(num(s.per) == null && (nioNaFor(s) || perShortFor(s))) && valueBasis(co) && <Src>{valueBasis(co)}</Src>}
+            {!usOf(s) && !(num(s.per) == null && (nioNaFor(s) || perShortFor(s))) && valueBasis(co, perEndsFor(load)) && <Src>{valueBasis(co, perEndsFor(load))}</Src>}
             {/* 공시 단위 고침 (corp.json unitFix): the receipts above use a quarterly report read in the right unit; Jack's approved
                 line (co.unitFix, 2026-11-13), here on 가치 자세히 only */}
             {!usOf(s) && co && Array.isArray(co.unitFix) && co.unitFix.length > 0 && C.co.unitFix && <Note data-ui-v2="unit-fix">{C.co.unitFix}</Note>}
@@ -914,7 +923,7 @@ export function ValueMore({ load, s, store, setStoreData, pad, onBack, backLabel
             {fc ? <FcurNote s={s} /> : gAll || cAll || !rows.length ? null : <DateLine date={lineDate(load, s)} fresh={load.fresh} />}
           </Card>
         )}
-        <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} fine={fineGroupOf(load.data.stocks, s)} />
+        <Scatter s={s} group={group} small={smallGroupOf(load.data.stocks, s)} fine={fineGroupOf(load.data.stocks, s)} load={load} />
         <Calc load={load} s={s} store={store} setStoreData={setStoreData} />
       </div>
       <Footer />

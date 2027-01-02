@@ -7,11 +7,11 @@ import { C, FONT, SERIF, RAD, HAIR, navPush } from "./tokens.js";
 import { GUIDES, GUIDE_ORDER } from "./guides.jsx";
 import { Ic } from "./icons.jsx";
 import { Bird, store, SECTORS, SEC, KEY_SLOTS, KEY_SLOT, LoadFail, DateBadge, T_LOAD_FAIL, SiteFooterLine } from "./detail.jsx";
-import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold, corpPerShortHold, krDivAdjBars, oldDivPer } from "./data.js";
+import { loadJson, krGrowthBasis, krGrowthDcfLine, krRevDcfText, krRevDcfNote, loadDataPublishFor, corpStaleArgs, corpPxAdjHold, corpPerShortHold, krDivAdjBars, oldDivPer, periodEndsFor } from "./data.js";
 // 2026-11-08 (Jack): PER · EPS (와 같은 순이익으로 계산한 ROE · 배당성향 · 주가 분해 · DCF) 칸마다 한 줄, 이자보상배율이 꺼진 회사의
 // 재무 신호 밑에 한 줄 — DART 다시 읽기 전까지 (src/repair.js, src/fixnote.jsx)
-import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, PerShortListLine, FIX_KR_AGED, FIX_NIO_NA, FIX_PER_SHORT } from "./fixnote.jsx";
-import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull, pxAdjFull, nioNaNeeded, perShortNeeded } from "./repair.js";
+import { EpsFixLine, IcrOffLine, StmtCurLine, UnitChkLine, PxBadLine, PxBadOneLine, PxAdjLine, pxAdjLineTexts, epsLineKind, KrOwnCloseLine, KrOwnCloseListLine, PerShortListLine, FIX_KR_AGED, FIX_NIO_NA, FIX_PER_SHORT, PeriodLine, periodYearText, periodQuarterText } from "./fixnote.jsx";
+import { epsBase, epsPeriod, stmtNotWon, stmtCurOf, unitHeld, pxBad, pxBadFull, spNo, spNoFull, pxAdjFull, nioNaNeeded, perShortNeeded, krPeriods, krPeriodsShown, samePeriods } from "./repair.js";
 
 const KEY_DCF = "baepsae_v12_dcf";
 
@@ -439,7 +439,8 @@ export function screenFilter(companies, f) {
   });
 }
 
-export function ScreenerView({ data, onOpen, setExplain }) {
+// perEnds: data.json 의 사업보고서 기간 끝 기록 (CompanyView 와 같아요 · null 이면 줄 5 가 없어요)
+export function ScreenerView({ data, onOpen, setExplain, perEnds = null }) {
   const [f, setF] = useState({ sec: "all", capMin: 0, vz: 0, qz: 0, mz: 0, pz: 0, lz: 0 });
   const [cols, setCols] = useState(DEFAULT_COLS);
   const [sort, setSort] = useState({ k: "cap", dir: -1 });
@@ -469,6 +470,11 @@ export function ScreenerView({ data, onOpen, setExplain }) {
     persist([...saved.filter((x) => x.name !== name), { name, f, cols, sort }].slice(0, 12));
   };
   const cs = SCREEN_COLS.filter((c) => cols.includes(c.k));
+  // Jack 2026-12-30 (답 5a, 줄 5): 표 밑에 한 번, PER · PBR · ROE 열이 모두 보이고 보이는 회사(넓은 화면 100 · 휴대폰은 그 앞 50)가 모두
+  // 같은 기간일 때만 (repair.js krPeriods · samePeriods: 열의 숫자가 어느 기간인지 — 빈 칸 '–' 은 숫자가 없을 뿐 다른 기간이 아니에요).
+  // 한 회사라도 다른 분기 · 다른 결산월 · 모르는 기간이면 줄이 없어요
+  const per5 = ["per", "pbr", "roe"].every((k) => cols.includes(k)) && rows.length
+    ? samePeriods(rows.slice(0, 100).map((c) => krPeriods(c, perEnds))) : null;
   const chip = (on, label, onClick, key) => (
     <button key={key || label} className="bchip" onClick={onClick} style={{ border: "1.5px solid " + (on ? C.ink : C.line), background: on ? C.ink : "#fff", color: on ? "#fff" : C.sub, borderRadius: 999, padding: "5px 11px", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>{label}</button>
   );
@@ -569,6 +575,7 @@ export function ScreenerView({ data, onOpen, setExplain }) {
               ))}
             </div>
             {rows.length > 100 && <div style={{ fontSize: 10.5, color: C.faint, marginTop: 8 }}>상위 100개까지 보여요. 조건을 좁히면 더 정확해져요.</div>}
+            <PeriodLine p={per5} />
             <EpsFixLine many corp={data} cos={rows.slice(0, 100).filter((c) => c.per != null || c.roe != null)}
               show={cs.some((x) => x.k === "per" || x.k === "roe") && rows.slice(0, 100).some((c) => c.per != null || c.roe != null)} />
             {/* 2026-12-30 (Jack 답 4 · 줄 4c): 보이는 줄에 짧은 회계기간으로 비운 회사가 있고, 비운 숫자 (PER · ROE · 매출성장 · 퀄리티 · EV/EBITDA · P/OCF) 의 열이 보이면 한 번 */}
@@ -696,7 +703,8 @@ export function GuideListView({ onRead }) {
 
 // ---------------- 시장 지도 ----------------
 // stale (v19.1c): data.json 의 staleAfter · nextPub — corp.json 과 같은 발행일 때만 (data.js corpStaleArgs), 아니면 null (4일 규칙)
-export function MarketView({ data, heldMap, onOpen, setExplain, stale = null }) {
+// perEnds: data.json 의 사업보고서 기간 끝 기록 (CorpApp · null 이면 04 의 축에 기간이 없어요)
+export function MarketView({ data, heldMap, onOpen, setExplain, stale = null, perEnds = null }) {
   const [capMin, setCapMin] = useState(1);
   const [secFilter, setSecFilter] = useState("all");
   const [heldOnly, setHeldOnly] = useState(false);
@@ -728,6 +736,11 @@ export function MarketView({ data, heldMap, onOpen, setExplain, stale = null }) 
     .filter((c) => c.pbr != null && c.roe != null && passBase(c))
     .map((c) => ({ id: c.t, nm: c.nk, x: c.roe, y: c.pbr, r: clamp(Math.sqrt(c.cap || 0.3) * 2.6, 2.5, 15),
       color: SEC(c.s).color, held: !!heldMap[c.t], label: `${c.nk}\nROE ${pc(c.roe)} · PBR ${c.pbr}배` })), [comps, capMin, secFilter, heldMap, heldOnly]);
+  // Jack 2026-12-30 (답 5a, 줄 5 짧은 꼴 "on a map axis"): 04 에 그린 회사 모두가 같은 기간일 때만 ROE 축 끝에 사업보고서 연도, PBR 축 끝에
+  // 자본의 분기 말 (repair.js krPeriods · samePeriods). 한 곳이라도 다른 분기 · 다른 결산월 · 모르는 기간이면 그 축에 기간이 없어요
+  const ax04 = useMemo(() => samePeriods(comps.filter((c) => c.pbr != null && c.roe != null && passBase(c)).map((c) => krPeriods(c, perEnds))),
+    [comps, capMin, secFilter, heldMap, heldOnly, perEnds]);
+  const axTag = (t) => (t ? " · " + t : "");
   const hasMult = useMemo(() => comps.some((c) => c.per != null || c.pbr != null), [comps]);
   const roeTrend = useMemo(() => {
     const ps = pbrRoePts;
@@ -856,7 +869,8 @@ export function MarketView({ data, heldMap, onOpen, setExplain, stale = null }) 
           <div style={{ marginTop: 8 }}>
             {!hasMult ? <Sub style={{ padding: "30px 0", textAlign: "center" }}>PER·PBR 데이터가 아직 없어요.<br />데이터 갱신을 한 번 실행하면 채워져요.</Sub>
               : <Scatter pts={pbrRoePts} xDomain={[-10, 40]} yDomain={[0, 8]} height={340} zoomable trend={roeTrend}
-                  xLabel="ROE (%) — 오른쪽일수록 자본을 잘 굴리는 회사" yLabel="PBR (배) — 위일수록 장부가치 대비 비싼 회사" onPick={onOpen} />}
+                  xLabel={"ROE (%) — 오른쪽일수록 자본을 잘 굴리는 회사" + axTag(periodYearText(ax04))}
+                  yLabel={"PBR (배) — 위일수록 장부가치 대비 비싼 회사" + axTag(periodQuarterText(ax04))} onPick={onOpen} />}
           </div>
           <EpsFixLine many corp={data} cos={comps.filter((c) => c.pbr != null && c.roe != null && passBase(c))} show={hasMult && pbrRoePts.length > 0} />
           {/* 2026-11-19 (Jack): PBR 은 가격으로 만든 숫자예요 — 마지막 확인 종가(pxd)로 실은 회사가 점으로 있으면 이름 · 날짜와 Jack 의 줄 */}
@@ -1137,12 +1151,15 @@ function MultRow({ label, valTxt, band, sentence, onWhy }) {
 
 // 투자지표 부제의 기간: 다시 읽은 epsIn.p 가 있으면 그것("fy" = 직전 사업보고서, bq 가 있어도), 없으면 예전처럼 bq. 읽을 수 없는 p 면
 // 기간을 말하지 않아요 (틀린 말 대신). (repair.js epsPeriod, PR #89 리뷰)
+// Jack 2026-12-30 (답 5): 예전의 ' · 최근 4개분기 합산(YYYY.QQ)' 은 ROE (사업보고서) 위에도 있어 맞지 않았어요 — 빼요. 맞는 회사에는 칸 밑의
+// 줄 5 (PeriodLine) 가 숫자마다의 기간을 말해요 (답 5b: 줄 5 가 맞지 않는 회사도 틀린 이름표는 내려요). ' · 직전 사업보고서' 는 그대로예요.
 export function epsPeriodSub(c) {
   const pe = epsPeriod(c);
-  return !pe ? "" : pe.fy ? " · 직전 사업보고서" : " · 최근 4개분기 합산(" + pe.y + "." + pe.q + "Q)";
+  return pe && pe.fy ? " · 직전 사업보고서" : "";
 }
 
-export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setExplain, aged = null }) {
+// perEnds: data.json 의 사업보고서 기간 끝 기록 (data.js periodEndsFor · 같은 발행일 때만, 아니면 null: 줄 5 가 없어요)
+export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setExplain, aged = null, perEnds = null }) {
   const [guideOpen, setGuideOpen] = useState(false);
   // #224 리뷰 B1 (2026-12-08): 기업분석은 베타 줄 밑에 고친 과거 주가의 줄을 말해요 (PxAdjLine) — 그 회사는 고친 숫자를 다시 넣어 읽어요 (repair.js
   // pxAdjFull · 받을 때 data.js corpPxAdjHold 가 다른 화면을 위해 빼 두었어요). 같은 업종 회사들은 목록처럼 그대로.
@@ -1327,6 +1344,8 @@ export function CompanyView({ data, t, heldInfo, onBack, onOpen, onCompare, setE
             </>) : perBars ? <div data-div-bars="perHidden" style={{ height: 16 }} /> : <div style={{ height: 16, fontSize: 10.5, color: C.faint, display: "flex", alignItems: "center" }}>3년 추이 데이터 없음</div>}
             cap={perLine ? <><span data-div-line={per.ui}>{perLine}</span>{per.cut ? <span data-div-cut="1">{" "}{per.cut}</span> : null}</> : perBars ? null : payout == null ? (cur || naC || shortC ? null : "배당이 없거나 이익 데이터가 없어요") : payout > 100 ? `배당성향 ${payout.toFixed(0)}% — 이익보다 커요` : `배당성향 ${payout.toFixed(0)}% · 3년 주당배당 기준`} />
         </div>
+        {/* Jack 2026-12-30 (답 5a, 줄 5): PER · PBR · ROE 가 다 보이고 그 기간이 이 회사에 맞을 때 (repair.js krPeriodsShown), 이 회사의 분기로 */}
+        <PeriodLine p={krPeriodsShown(c, perEnds, { per: c.per, pbr: c.pbr, roe: c.roe })} style={{ marginTop: 10 }} />
         {/* #262 (Jack, 2026-12-16 E1): PER · EPS · ROE blanked by the owners' profit check (nioNa): the tiles' "—" without a cap, his line here */}
         {/* 2026-12-30 (Jack 답 4 · 줄 4c): 짧은 회계기간으로 비운 회사 (shortC) — 타일의 "—" 밑 이유 없이, 이 줄 (shortLine) 한 번 */}
         <EpsFixLine corp={data} cos={[c]} show={c.per != null || c.roe != null || payout != null || naC || shortC} shortLine={FIX_PER_SHORT} style={{ marginTop: 10 }} />
@@ -1525,7 +1544,8 @@ function DiscSignals({ c }) {
 }
 
 // ---------------- 기업 비교 ----------------
-export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
+// perEnds: data.json 의 사업보고서 기간 끝 기록 (CompanyView 와 같아요 · null 이면 줄 5 가 없어요)
+export function CompareView({ data, baseT, onOpen, onBack, setExplain, perEnds = null }) {
   // #224 리뷰 B1: 기업 비교는 베타 밑 그 회사 칸에 고친 과거 주가의 줄을 말해요 — 나란히 놓는 회사는 고친 숫자를 다시 넣어 읽어요 (pxAdjFull)
   const base = pxAdjFull(data.companies.find((x) => x.t === baseT));
   const peers = useMemo(() => data.companies.filter((x) => x.s === base?.s && x.t !== baseT && !isPrefCode(x.t))     // #146: 우선주는 비교 후보에서 빼요
@@ -1534,6 +1554,8 @@ export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
   if (!base) return <Card><Sub>데이터를 찾지 못했어요.</Sub></Card>;
   const cols = [base, ...sel.map((t) => pxAdjFull(data.companies.find((x) => x.t === t))).filter(Boolean)];
   const gb = new Map(cols.map((c) => [c.t, krGrowthBasis(c.g3, c.rev)]));      // 회사마다 매출 성장 계산 기준 (null: 모름)
+  // Jack 2026-12-30 (답 5a, 줄 5): 회사마다 그 회사의 기간으로, PER · PBR · ROE 가 다 보이고 기간이 맞는 회사의 칸에만 (PBR 줄 바로 밑)
+  const per5 = new Map(cols.map((c) => [c.t, krPeriodsShown(c, perEnds, { per: c.per, pbr: c.pbr, roe: c.roe })]));
   const sec = data.sectors[base.s] || {};
   const toggle = (t) => setSel(sel.includes(t) ? sel.filter((x) => x !== t) : sel.length < 3 ? [...sel, t] : sel);
   const F = {
@@ -1575,10 +1597,13 @@ export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
               <button onClick={() => onOpen(c.t)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: FONT, fontSize: 14, fontWeight: 800, color: C.ink }}>{c.nk}{i === 0 && <span style={{ marginLeft: 6, fontSize: 9.5, color: C.apricotDeep, fontWeight: 800 }}>기준</span>}</button>
               <div style={{ marginTop: 8 }}>
                 {ROWS.map(([ko, fn, med]) => (
-                  <div key={ko} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "5px 0", borderBottom: "1px solid " + C.line, fontSize: 11.5 }}>
-                    <span style={{ color: C.sub }}>{ko}</span>
-                    <span style={{ fontWeight: 800, color: C.ink, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fn(c)}{med && <span style={{ marginLeft: 7, fontWeight: 400, color: C.faint }}>중간 {med}</span>}</span>
-                  </div>
+                  <React.Fragment key={ko}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "5px 0", borderBottom: "1px solid " + C.line, fontSize: 11.5 }}>
+                      <span style={{ color: C.sub }}>{ko}</span>
+                      <span style={{ fontWeight: 800, color: C.ink, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fn(c)}{med && <span style={{ marginLeft: 7, fontWeight: 400, color: C.faint }}>중간 {med}</span>}</span>
+                    </div>
+                    {ko === "PBR" && <PeriodLine p={per5.get(c.t)} style={{ marginTop: 4, marginBottom: 4 }} />}
+                  </React.Fragment>
                 ))}
                 {/* 2026-11-14 저녁 (Jack): 52주는 보이는 회사의 '베타' 가 과거 주가 기록 오류로 비었으면, 그 회사 칸의 맨 끝 줄(베타) 바로 밑에 짧은 줄 */}
                 <PxBadOneLine c={c} field="beta" style={{ marginTop: 6 }} />
@@ -1603,13 +1628,25 @@ export function CompareView({ data, baseT, onOpen, onBack, setExplain }) {
             </thead>
             <tbody>
               {ROWS.map(([ko, fn, med]) => (
-                <tr key={ko}>
-                  <td style={{ padding: "8px 10px", fontSize: 11.5, fontWeight: 700, color: C.sub, borderBottom: "1px solid " + C.line }}>{ko}</td>
-                  {cols.map((c, i) => (
-                    <td key={c.t} style={{ padding: "8px 10px", fontSize: 12.5, fontWeight: 800, color: C.ink, textAlign: "center", borderBottom: "1px solid " + C.line, background: i === 0 ? C.apricotSoft : "transparent", fontVariantNumeric: "tabular-nums" }}>{fn(c)}</td>
-                  ))}
-                  <td style={{ padding: "8px 10px", fontSize: 11.5, color: C.faint, textAlign: "center", borderBottom: "1px solid " + C.line, fontVariantNumeric: "tabular-nums" }}>{med || "—"}</td>
-                </tr>
+                <React.Fragment key={ko}>
+                  <tr>
+                    <td style={{ padding: "8px 10px", fontSize: 11.5, fontWeight: 700, color: C.sub, borderBottom: "1px solid " + C.line }}>{ko}</td>
+                    {cols.map((c, i) => (
+                      <td key={c.t} style={{ padding: "8px 10px", fontSize: 12.5, fontWeight: 800, color: C.ink, textAlign: "center", borderBottom: "1px solid " + C.line, background: i === 0 ? C.apricotSoft : "transparent", fontVariantNumeric: "tabular-nums" }}>{fn(c)}</td>
+                    ))}
+                    <td style={{ padding: "8px 10px", fontSize: 11.5, color: C.faint, textAlign: "center", borderBottom: "1px solid " + C.line, fontVariantNumeric: "tabular-nums" }}>{med || "—"}</td>
+                  </tr>
+                  {/* Jack 2026-12-30 (답 5a, 줄 5): PBR 줄 밑, 그 회사 칸에만 그 회사의 기간 */}
+                  {ko === "PBR" && cols.some((c) => !per5.get(c.t).why) && (
+                    <tr data-period="5">
+                      <td style={{ padding: "4px 10px" }} />
+                      {cols.map((c, i) => (
+                        <td key={c.t} style={{ padding: "4px 10px", verticalAlign: "top", background: i === 0 ? C.apricotSoft : "transparent" }}><PeriodLine p={per5.get(c.t)} style={{ marginTop: 0 }} /></td>
+                      ))}
+                      <td />
+                    </tr>
+                  )}
+                </React.Fragment>
               ))}
               {/* 2026-11-14 저녁 (Jack): 52주는 보이는 회사의 '베타' 가 과거 주가 기록 오류로 비었으면, 베타 줄 바로 밑에 그 회사 칸에만 짧은 줄 */}
               {cols.some((c) => pxBad(c) && !pxBadFull(c)) && (
@@ -1883,6 +1920,9 @@ export default function CorpApp({ jump, onJumpDone, lang, first, onFirstDone }) 
     if (r.ok) setPub(await loadDataPublishFor(r.data.publishedAt));
   })(); }, [tries]);
   const stale = useMemo(() => (state.st === "ready" ? corpStaleArgs(state.data.publishedAt, pub, "기업분석") : null), [state, pub]);
+  // 줄 5 (Jack 2026-12-30, 답 5a): 회사마다의 결산월을 확인하는 data.json 의 사업보고서 기간 끝 기록 — 같은 발행일 때만 (받는 중 · 못 받음 ·
+  // 다른 발행이면 null: 줄 5 와 짧은 꼴이 없어요, 까닭은 console)
+  const perEnds = useMemo(() => (state.st === "ready" ? periodEndsFor(state.data.publishedAt, pub, "기업분석") : null), [state, pub]);
 
   // 포트폴리오 보유 종목 맵 (읽기 전용)
   useEffect(() => { (async () => {
@@ -1929,12 +1969,12 @@ export default function CorpApp({ jump, onJumpDone, lang, first, onFirstDone }) 
         </div>
         <DateBadge date={d.pxDate || d.asOf} publishedAt={d.publishedAt || d.asOf} staleAfter={stale && stale.staleAfter} nextPub={stale && stale.nextPub} suffix=" · 사업보고서는 직전 연도 기준" />
       </div>
-      {view.kind === "market" && <MarketView data={d} heldMap={heldMap} onOpen={(t) => setView({ kind: "co", t })} setExplain={setExplain} stale={stale} />}
-      {view.kind === "screen" && <ScreenerView data={d} onOpen={(t) => setView({ kind: "co", t })} setExplain={setExplain} />}
+      {view.kind === "market" && <MarketView data={d} heldMap={heldMap} onOpen={(t) => setView({ kind: "co", t })} setExplain={setExplain} stale={stale} perEnds={perEnds} />}
+      {view.kind === "screen" && <ScreenerView data={d} onOpen={(t) => setView({ kind: "co", t })} setExplain={setExplain} perEnds={perEnds} />}
       {view.kind === "guide" && <GuideListView onRead={setGuideId} />}
       {view.kind === "search" && <SearchView data={d} heldMap={heldMap} onOpen={(t) => setView({ kind: "co", t })} />}
-      {view.kind === "co" && <CompanyView data={d} t={view.t} heldInfo={heldMap[view.t]} onBack={() => setView({ kind: "search" })} onOpen={(t) => setView({ kind: "co", t })} onCompare={() => setView({ kind: "cmp", t: view.t })} setExplain={setExplain} aged={pub ? pub.aged : null} />}
-      {view.kind === "cmp" && <CompareView data={d} baseT={view.t} onOpen={(t) => setView({ kind: "co", t })} onBack={() => setView({ kind: "co", t: view.t })} setExplain={setExplain} />}
+      {view.kind === "co" && <CompanyView data={d} t={view.t} heldInfo={heldMap[view.t]} onBack={() => setView({ kind: "search" })} onOpen={(t) => setView({ kind: "co", t })} onCompare={() => setView({ kind: "cmp", t: view.t })} setExplain={setExplain} aged={pub ? pub.aged : null} perEnds={perEnds} />}
+      {view.kind === "cmp" && <CompareView data={d} baseT={view.t} onOpen={(t) => setView({ kind: "co", t })} onBack={() => setView({ kind: "co", t: view.t })} setExplain={setExplain} perEnds={perEnds} />}
       {view.kind === "market" && (
         <div style={{ fontSize: 10.5, color: C.faint, textAlign: "center", marginTop: 20, lineHeight: 1.7 }}>
           <SiteFooterLine />
