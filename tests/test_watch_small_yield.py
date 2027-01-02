@@ -123,6 +123,12 @@ const KINDS = ['pxBelow', 'pbrBelow', 'dyAtLeast'];
 // TPC로보틱스 as the 11-28 publish has it (048770: dyt blank, dvLine 3, 10원 to the small holders at 4,350원 -> 0.23%)
 const tpc = (more = {}) => ({ t: '048770', nk: 'TPC로보틱스', cls: 'kr', price: 4350, pbr: 1.1, d1: 0.5, dps: 10, dyt: null, dvLine: 3,
   dpsSmall: 10, dytSmall: 0.23, divSt: 'nd', dps3a: [null, null, null], dpsF: [null, null, null], fy: 2025, ...more });
+// #293 (2027-01-02, review N1): a short-period payer with a full-year yield and a cut, shaped like 396690 on the 01-01 publish (186원 over
+// 709원 = 26.23%, two dividends, the latest 56원 under half of 130원), so lines 1b and 6d are on the screens whatever the day's file holds.
+// Added to the file as published only (never to the stripped copy).
+const reitYear = () => ({ t: '9Y2930', nk: 'test REIT', cls: 'kr', price: 709, pbr: 0.2, d1: 0.5, dps: 142, divSt: 'nd', dps3a: [null, null, null],
+  dpsF: [null, null, null], fy: 2025, dvPer: 2, dyt: 26.23, dpsY: 186, dvYn: 2, dvCut: [56, 130] });
+const withYear = (D) => { D.stocks = D.stocks.filter((s) => s.t !== '9Y2930').concat([reitYear()]); return D; };
 const storeOf = (watch) => ({ data: { v: 1, decks: [], watch }, writable: true, key: 'baepsae2.v1' });
 const screen = (load, watch) => renderToStaticMarkup(h(Wx.WatchScreen, { load, store: storeOf(watch), setStoreData() {}, pad: 0, onBack() {}, onAdd() {} }));
 const screen0 = (load, watch) => renderToStaticMarkup(h(Wx0.WatchScreen, { load, store: storeOf(watch), setStoreData() {}, pad: 0, onBack() {}, onAdd() {} }));
@@ -186,7 +192,8 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
           conds: [{{ k: 'pxBelow', v: 1e12 }}, {{ k: 'pbrBelow', v: 1000 }}, {{ k: 'dyAtLeast', v: 0.1 }}] }}]));
         const someSmall = stocks.filter((s) => s.cls === 'kr' && s.dytSmall != null).map((s) => s.t);
         // the screens: every Korean stock with a blank all-holder yield, a reason mark or a 소액주주 field, and the first 300 others
-        const odd = (s) => s.cls === 'kr' && (s.dyt == null || s.dvLine != null || s.dytSmall != null || s.dpsSmall != null);
+        // (#293, 2027-01-02: and every stock with a full-year yield, so lines 1b and 6d are on the screens wherever they apply)
+        const odd = (s) => s.cls === 'kr' && (s.dyt == null || s.dvLine != null || s.dytSmall != null || s.dpsSmall != null || K.divYearOf(s) != null);
         const shown = new Set([...stocks.filter(odd), ...stocks.filter((s) => !odd(s)).slice(0, 300)].map((s) => s.t));
         const onScreen = Object.fromEntries(Object.entries(watch).filter(([t]) => shown.has(t)));
         // sheets with the 배당수익률 field empty (#206 review S1: its "지금 …" line): TPC, 30 Korean and 10 US stocks whose yield shows
@@ -208,6 +215,7 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
           return JSON.stringify({{ vals, st, hits: hits.map(hitRow), marks, lines, said, html }});
         }};
         const now = () => snap(Wt, Wx, {{ screen }}), main = () => snap(Wt0, Wx0, {{ screen: screen0 }});
+        // main as published: #181's line on 홈 rows (rows181) and #293's lines 1b · 6d on the screens (add293)
         const main181 = () => snap(Wt0, Wx0, {{ screen: (l, w) => add293(screen0(l, w), l, w), rows: rows181 }});
         return {{ now, main, main181, fresh, stocks, watch, someSmall, yShown }};
       }};
@@ -232,7 +240,7 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
       // exactly those cards, and then everything must be the same; on a copy with #293's figures stripped (strip293 below), nothing is
       // added. Added 2027-01-02, when the 01-01 publish first carried these yields (Jack's 12-07 rule: accepts approved text only,
       // exactly where approved; listed under 안전 규칙 변경).
-      let n293 = 0;
+      let n293 = 0, n293cut = 0;
       const line293 = (s) => {{
         const y = K.divYearOf(s);
         if (!y || !C2.co.div.periodYear) return '';
@@ -246,6 +254,7 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
         const line = line293(s);
         if (!line) return card;
         n293 += 1;
+        if (line.includes('data-ui-v2="div-period-cut"')) n293cut += 1;
         return card.slice(0, -'</section>'.length) + line + '</section>';
       }});
       // #293's figures taken out (the three fields engine.krDivYear reads besides dyt · price · dvPer): no short-period full-year yield left
@@ -268,11 +277,11 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
           n: stocks.length, small: someSmall.length, yShown: yShown.length }};
       }};
       {{
-        const A = prep(JSON.parse(RAW));
+        const A = prep(withYear(JSON.parse(RAW)));                  // as published, plus the full-year row with a cut (#293)
         for (const [k, a] of [['off', [false, null, null]], ['onNoBasis', [true, null, P.smallLine]], ['onNoLine', [true, P.smallBasis, null]],
                               ['wordsOff', [false, P.smallBasis, P.smallLine]], ['onNoWords', [true, null, null]]]) {{
-          ins = 0; lost = 0; n293 = 0; set(...a); const x = A.now(); set(false, null, null); const y = A.main181();
-          res['asIs_' + k] = {{ same: x === y, len: x.length, ins, lost, n293 }};
+          ins = 0; lost = 0; n293 = 0; n293cut = 0; set(...a); const x = A.now(); set(false, null, null); const y = A.main181();
+          res['asIs_' + k] = {{ same: x === y, len: x.length, ins, lost, n293, n293cut }};
         }}
         res.controlAsIs = control(A);
       }}
@@ -293,6 +302,8 @@ def test_off_or_without_both_lines_everything_is_as_on_main_for_every_stock(name
         a = got["asIs_" + k]
         # main + #181's line where #181 draws it == today, everything compared (a["ins"]: rows that got the line)
         assert a["same"] is True and a["len"] > 10000 and a["lost"] == 0, (name, "as published", k, a)
+        # #293: lines 1b and 6d were on the screens (the full-year row with a cut, fresh and stale: review N1)
+        assert a["n293"] >= 2 and a["n293cut"] >= 2, (name, "as published", k, a)
     assert got["leftTot"] == 0, got
     assert got["leftYear"] == 0, got                                 # #293: the stripped copy holds no full-year yield
     for c in (got["control"], got["controlAsIs"]):
