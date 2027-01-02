@@ -1,111 +1,111 @@
-corp_code,stock_code,y0,y1,kind,date,ratio,how,qty
-00144818,000220,2020,2021,irds:무상증자,2021-03-31,2,clean ratio,7458698
-00135999,001000,2015,2016,par:액면분할,2016-12-30,5,"par value change, count moved by the same factor",
-00137368,002870,2016,2017,par:액면분할,2017-12-30,10,"par value change, count moved by the same factor",
-00132725,003080,2015,2016,par:액면분할,2016-12-30,10,"par value change, count moved by the same factor",
-00138224,003410,2017,2018,par:액면분할,2018-12-30,5,"par value change, count moved by the same factor",
-00109514,004870,2016,2017,irds:무상증자,2017-03-03,4,clean ratio,48820887
-00168331,005320,2016,2017,irds:무상증자,2017-05-15,2,clean ratio,5964371
-00155531,005810,2020,2021,irds:무상증자,2021-02-18,1.5,clean ratio,3245972
-00133238,005980,2015,2016,par:액면분할,2016-12-30,10,"par value change, count moved by the same factor",
-00111227,006580,2016,2017,par:액면분할,2017-12-30,10,"par value change, count moved by the same factor",
-00164362,008800,2015,2016,par:액면분할,2016-12-30,10,"par value change, count moved by the same factor",
-00125822,009620,2016,2017,irds:무상증자,2017-12-15,1.5,clean ratio,1375000
-00129509,014130,2017,2018,par:액면분할,2018-12-30,10,"par value change, count moved by the same factor",
-00103547,018620,2017,2018,irds:무상증자,2018-02-07,1.120015099,shares before (outstanding),1439000
-00191287,020400,2018,2019,par:액면분할,2019-12-30,5,"par value change, count moved by the same factor",
-00166175,021040,2021,2022,par:액면병합,2022-12-30,0.1,"par value change, count moved by the same factor",
-00136776,025620,2016,2017,irds:무상증자,2017-12-06,1.193606758,shares before (outstanding),13088346
-00244419,033430,2017,2018,par:액면분할,2018-12-30,5,"par value change, count moved by the same factor",
-00204642,033830,2016,2017,par:액면분할,2017-12-30,10,"par value change, count moved by the same factor",
-00260569,036200,2015,2016,irds:무상증자,2016-12-21,2,clean ratio,14893360
-00177320,036480,2017,2018,par:액면분할,2018-12-30,10,"par value change, count moved by the same factor",
-00264228,038620,2020,2021,irds:무상증자,2021-01-01,1.05,clean ratio,1757263
-00264228,038620,2020,2021,irds:무상증자,2021-07-02,1.524967749,shares before (outstanding),18450138
-00297961,043290,2019,2020,par:액면분할,2020-12-30,5,"par value change, count moved by the same factor",
-00111218,044180,2018,2019,par:액면병합,2019-12-30,0.2,"par value change, count moved by the same factor",
-00269241,044380,2019,2020,par:액면병합,2020-12-30,0.5,"par value change, count moved by the same factor",
-00138747,050860,2020,2021,irds:무상증자,2021-06-18,1.30701229,shares before (outstanding),5000000
-00405719,052460,2017,2018,irds:무상증자,2018-10-30,2,clean ratio,6553968
-00423177,054450,2017,2018,irds:무상증자,2018-03-27,1.320947701,shares before (outstanding),2874933
-00361381,054950,2020,2021,irds:무상증자,2021-03-31,2,clean ratio,5758984
-00441128,058220,2016,2017,par:액면분할,2017-12-30,2.5,"par value change, count moved by the same factor",
-00441128,058220,2018,2019,par:액면병합,2019-12-30,0.4,"par value change, count moved by the same factor",
-00404288,059120,2019,2020,irds:무상증자,2020-09-15,1.487959529,shares before (outstanding),3196942
-00288495,060560,2016,2017,irds:무상증자,2017-10-27,1.775519474,shares before (outstanding),41533275
-00367695,060900,2015,2016,par:액면분할,2016-12-30,5,"par value change, count moved by the same factor",
-00308896,068940,2016,2017,par:액면분할,2017-12-30,2.5,"par value change, count moved by the same factor",
-00490179,075130,2021,2022,irds:무상증자,2022-03-31,2,clean ratio,7662320
-00177816,078600,2015,2016,irds:무상증자,2016-12-15,1.2,clean ratio,2107960
-00456218,080160,2016,2017,irds:무상증자,2017-06-22,1.5,clean ratio,6300000
-00535676,089030,2021,2022,irds:무상증자,2022-08-02,1.95,clean ratio,18439641
-00416414,089140,2015,2016,irds:무상증자,2016-11-04,1.5,clean ratio,3384720
-00416414,089140,2020,2021,irds:무상증자,2021-06-21,3,clean ratio,21374344
-00454937,090410,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",
-00478900,093190,2016,2017,irds:무상증자,2017-07-10,2,clean ratio,9038905
-00579971,094360,2015,2016,irds:무상증자,2016-01-01,2,clean ratio,3444531
-00537832,094940,2015,2016,irds:무상증자,2016-01-01,1.5,clean ratio,1555262
-00537832,094940,2020,2021,irds:무상증자,2021-02-17,1.3,clean ratio,1787184
-00609315,096640,2019,2020,stmt:무상증자,2020-12-30,1.17544784,statement range 1.1539-1.1974 (geometric middle),
-00562360,097780,2021,2022,par:액면병합,2022-12-30,0.2,"par value change, count moved by the same factor",
-00367385,097870,2017,2018,irds:무상증자,2018-04-25,1.486437613,shares before (outstanding),2690000
-00527491,101670,2015,2016,par:액면분할,2016-12-30,2.5,"par value change, count moved by the same factor",
-00118284,109860,2020,2021,irds:무상증자,2021-11-11,1.3,clean ratio,2100000
-00653194,109960,2017,2018,irds:무상증자,2018-06-18,2,clean ratio,89266330
-00663669,114630,2021,2022,irds:무상증자,2022-09-02,3.75,clean ratio,44156361
-00625942,114810,2020,2021,irds:무상증자,2021-01-01,2,clean ratio,12087255
-00604815,121890,2017,2018,irds:무상증자,2018-03-16,1.5,clean ratio,2762678
-00527880,122800,2015,2016,par:액면분할,2016-12-30,5,"par value change, count moved by the same factor",
-00815767,123420,2015,2016,irds:무상증자,2016-05-11,1.1,clean ratio,3119075
-00806972,127160,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",
-00614593,137940,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",
-00406392,138250,2016,2017,par:액면분할,2017-12-30,10,"par value change, count moved by the same factor",
-00535375,139670,2019,2020,irds:무상증자,2020-02-21,2,clean ratio,6529396
-00652159,144620,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",
-00659684,174880,2018,2019,par:액면분할,2019-12-30,5,"par value change, count moved by the same factor",
-00838005,178320,2021,2022,irds:무상증자,2022-03-30,2,clean ratio,18790321
-00983271,181710,2021,2022,irds:무상증자,2022-01-01,2,clean ratio,17952890
-00983916,187420,2017,2018,irds:무상증자,2018-03-21,2,clean ratio,9086753
-00994994,187790,2017,2018,irds:무상증자,2018-02-13,1.2,clean ratio,7851267
-00620558,195990,2016,2017,par:액면병합,2017-12-30,0.2,"par value change, count moved by the same factor",
-00667425,200470,2021,2022,irds:무상증자,2022-11-07,1.482296403,shares before (outstanding),13640916
-01021949,206560,2015,2016,irds:무상증자,2016-12-22,1.763442369,shares before (outstanding),10811625
-00957568,214310,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",
-01065013,215380,2018,2019,irds:무상증자,2019-08-01,1.2,clean ratio,4862902
-01064069,215480,2021,2022,par:액면병합,2022-12-30,0.2,"par value change, count moved by the same factor",
-01065679,215790,2017,2018,par:액면병합,2018-12-30,0.2,"par value change, count moved by the same factor",
-00819073,216050,2021,2022,stmt:무상증자,2022-12-30,1.594089299,statement range 1.5941-1.5941 (geometric middle),
-01075126,223310,2016,2017,irds:무상증자,2017-03-22,2.027226909,shares before (outstanding),7545674
-00374020,063760,2020,2021,irds:무상증자,2021-03-26,2,clean ratio,4416630
-00961774,179900,2017,2018,irds:무상증자,2018-11-09,3,clean ratio,10532750
-01042979,205470,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",
-01109955,219420,2017,2018,irds:무상증자,2018-02-26,5.85,clean ratio,7863700
-01097906,226360,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",
-00556712,238490,2019,2020,irds:무상증자,2020-06-25,2,clean ratio,5656118
-00963976,255220,2018,2019,irds:무상증자,2019-08-08,3,clean ratio,23502766
-01037214,256940,2019,2020,irds:무상증자,2020-05-21,3,clean ratio,10142392
-01182408,258790,2018,2019,stmt:무상증자,2019-12-30,1.929928881,statement range 1.7351-2.1467 (geometric middle),
-01144028,260930,2020,2021,irds:무상증자,2021-03-26,2,clean ratio,9219440
-00571298,263600,2018,2019,irds:무상증자,2019-07-16,2,clean ratio,7965155
-00962223,263860,2017,2018,irds:무상증자,2018-07-06,1.95,clean ratio,4589700
-00867849,173130,2015,2016,irds:무상증자,2016-04-22,4.95,clean ratio,790000
-00811372,194700,2021,2022,irds:무상증자,2022-09-07,2,clean ratio,8851108
-01128622,239340,2018,2019,par:액면분할,2019-12-30,5,"par value change, count moved by the same factor",
-01182550,245620,2020,2021,irds:무상증자,2021-03-18,2,clean ratio,40609344
-01344336,226330,2018,2019,irds:무상증자,2019-08-27,2.2,clean ratio,5753438
-01275665,302550,2017,2018,irds:무상증자,2018-02-28,2.15,clean ratio,2358923
-00601191,299030,2020,2021,irds:무상증자,2021-03-23,2,clean ratio,3516971
-01319899,302440,2019,2020,irds:무상증자,2020-10-20,3,clean ratio,4080000
-01276026,314130,2017,2018,irds:무상증자,2018-09-10,2,clean ratio,2616000
-01359815,320000,2019,2020,par:액면분할,2020-12-30,5,"par value change, count moved by the same factor",
-01014718,361390,2020,2021,stmt:무상증자,2021-12-30,3.263093707,statement range 3.0185-3.5275 (geometric middle),
-00545716,089860,2020,2021,irds:무상증자,2021-05-17,2.5,clean ratio,17653800
-00636656,099430,2020,2021,irds:무상증자,2021-02-05,2,clean ratio,6239500
-01012066,195940,2019,2020,irds:무상증자,2020-02-21,1.109446,shares before (outstanding),218892
-00760971,259960,2020,2021,par:액면분할,2021-12-30,5,"par value change, count moved by the same factor",
-01393721,331380,2020,2021,par:액면분할,2021-12-30,5,"par value change, count moved by the same factor",
-01440153,351320,2020,2021,par:액면분할,2021-12-30,5,"par value change, count moved by the same factor",
-00531078,084440,2021,2022,par:액면분할,2022-09-29,5,"par value change, count moved by the same factor",
-01419135,344860,2021,2022,par:액면분할,2022-12-30,5,"par value change, count moved by the same factor",
-00622787,377740,2020,2021,irds:무상증자,2021-03-17,16,shares before (outstanding),87708795
-01573284,391710,2021,2022,par:액면분할,2022-12-30,5,"par value change, count moved by the same factor",
+corp_code,stock_code,y0,y1,kind,date,ratio,how,qty,src_first_dt
+00144818,000220,2020,2021,irds:무상증자,2021-03-31,2,clean ratio,7458698,20220323
+00135999,001000,2015,2016,par:액면분할,2016-12-30,5,"par value change, count moved by the same factor",,20170331
+00137368,002870,2016,2017,par:액면분할,2017-12-30,10,"par value change, count moved by the same factor",,20180329
+00132725,003080,2015,2016,par:액면분할,2016-12-30,10,"par value change, count moved by the same factor",,20170331
+00138224,003410,2017,2018,par:액면분할,2018-12-30,5,"par value change, count moved by the same factor",,20190401
+00109514,004870,2016,2017,irds:무상증자,2017-03-03,4,clean ratio,48820887,20180330
+00168331,005320,2016,2017,irds:무상증자,2017-05-15,2,clean ratio,5964371,20180402
+00155531,005810,2020,2021,irds:무상증자,2021-02-18,1.5,clean ratio,3245972,20220317
+00133238,005980,2015,2016,par:액면분할,2016-12-30,10,"par value change, count moved by the same factor",,20170331
+00111227,006580,2016,2017,par:액면분할,2017-12-30,10,"par value change, count moved by the same factor",,20180402
+00164362,008800,2015,2016,par:액면분할,2016-12-30,10,"par value change, count moved by the same factor",,20170330
+00125822,009620,2016,2017,irds:무상증자,2017-12-15,1.5,clean ratio,1375000,20180402
+00129509,014130,2017,2018,par:액면분할,2018-12-30,10,"par value change, count moved by the same factor",,20190401
+00103547,018620,2017,2018,irds:무상증자,2018-02-07,1.120015099,shares before (outstanding),1439000,20190329
+00191287,020400,2018,2019,par:액면분할,2019-12-30,5,"par value change, count moved by the same factor",,20200330
+00166175,021040,2021,2022,par:액면병합,2022-12-30,0.1,"par value change, count moved by the same factor",,20230321
+00136776,025620,2016,2017,irds:무상증자,2017-12-06,1.193606758,shares before (outstanding),13088346,20180330
+00244419,033430,2017,2018,par:액면분할,2018-12-30,5,"par value change, count moved by the same factor",,20190328
+00204642,033830,2016,2017,par:액면분할,2017-12-30,10,"par value change, count moved by the same factor",,20180330
+00260569,036200,2015,2016,irds:무상증자,2016-12-21,2,clean ratio,14893360,20170331
+00177320,036480,2017,2018,par:액면분할,2018-12-30,10,"par value change, count moved by the same factor",,20190329
+00264228,038620,2020,2021,irds:무상증자,2021-01-01,1.05,clean ratio,1757263,20220321
+00264228,038620,2020,2021,irds:무상증자,2021-07-02,1.524967749,shares before (outstanding),18450138,20220321
+00297961,043290,2019,2020,par:액면분할,2020-12-30,5,"par value change, count moved by the same factor",,20210318
+00111218,044180,2018,2019,par:액면병합,2019-12-30,0.2,"par value change, count moved by the same factor",,20200406
+00269241,044380,2019,2020,par:액면병합,2020-12-30,0.5,"par value change, count moved by the same factor",,20210322
+00138747,050860,2020,2021,irds:무상증자,2021-06-18,1.30701229,shares before (outstanding),5000000,20210917
+00405719,052460,2017,2018,irds:무상증자,2018-10-30,2,clean ratio,6553968,20190329
+00423177,054450,2017,2018,irds:무상증자,2018-03-27,1.320947701,shares before (outstanding),2874933,20190329
+00361381,054950,2020,2021,irds:무상증자,2021-03-31,2,clean ratio,5758984,20220316
+00441128,058220,2016,2017,par:액면분할,2017-12-30,2.5,"par value change, count moved by the same factor",,20180402
+00441128,058220,2018,2019,par:액면병합,2019-12-30,0.4,"par value change, count moved by the same factor",,20200330
+00404288,059120,2019,2020,irds:무상증자,2020-09-15,1.487959529,shares before (outstanding),3196942,20210317
+00288495,060560,2016,2017,irds:무상증자,2017-10-27,1.775519474,shares before (outstanding),41533275,20180402
+00367695,060900,2015,2016,par:액면분할,2016-12-30,5,"par value change, count moved by the same factor",,20170331
+00308896,068940,2016,2017,par:액면분할,2017-12-30,2.5,"par value change, count moved by the same factor",,20180330
+00490179,075130,2021,2022,irds:무상증자,2022-03-31,2,clean ratio,7662320,20230315
+00177816,078600,2015,2016,irds:무상증자,2016-12-15,1.2,clean ratio,2107960,20170331
+00456218,080160,2016,2017,irds:무상증자,2017-06-22,1.5,clean ratio,6300000,20180330
+00535676,089030,2021,2022,irds:무상증자,2022-08-02,1.95,clean ratio,18439641,20230320
+00416414,089140,2015,2016,irds:무상증자,2016-11-04,1.5,clean ratio,3384720,20170330
+00416414,089140,2020,2021,irds:무상증자,2021-06-21,3,clean ratio,21374344,20220322
+00454937,090410,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",,20180330
+00478900,093190,2016,2017,irds:무상증자,2017-07-10,2,clean ratio,9038905,20180402
+00579971,094360,2015,2016,irds:무상증자,2016-01-01,2,clean ratio,3444531,20170331
+00537832,094940,2015,2016,irds:무상증자,2016-01-01,1.5,clean ratio,1555262,20170330
+00537832,094940,2020,2021,irds:무상증자,2021-02-17,1.3,clean ratio,1787184,20220321
+00609315,096640,2019,2020,stmt:무상증자,2020-12-30,1.17544784,statement range 1.1539-1.1974 (geometric middle),,20210322
+00562360,097780,2021,2022,par:액면병합,2022-12-30,0.2,"par value change, count moved by the same factor",,20230320
+00367385,097870,2017,2018,irds:무상증자,2018-04-25,1.486437613,shares before (outstanding),2690000,20180928
+00527491,101670,2015,2016,par:액면분할,2016-12-30,2.5,"par value change, count moved by the same factor",,20170327
+00118284,109860,2020,2021,irds:무상증자,2021-11-11,1.3,clean ratio,2100000,20220323
+00653194,109960,2017,2018,irds:무상증자,2018-06-18,2,clean ratio,89266330,20190329
+00663669,114630,2021,2022,irds:무상증자,2022-09-02,3.75,clean ratio,44156361,20230314
+00625942,114810,2020,2021,irds:무상증자,2021-01-01,2,clean ratio,12087255,20220407
+00604815,121890,2017,2018,irds:무상증자,2018-03-16,1.5,clean ratio,2762678,20190401
+00527880,122800,2015,2016,par:액면분할,2016-12-30,5,"par value change, count moved by the same factor",,20170331
+00815767,123420,2015,2016,irds:무상증자,2016-05-11,1.1,clean ratio,3119075,20170331
+00806972,127160,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",,20180402
+00614593,137940,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",,20180402
+00406392,138250,2016,2017,par:액면분할,2017-12-30,10,"par value change, count moved by the same factor",,20180330
+00535375,139670,2019,2020,irds:무상증자,2020-02-21,2,clean ratio,6529396,20210318
+00652159,144620,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",,20180402
+00659684,174880,2018,2019,par:액면분할,2019-12-30,5,"par value change, count moved by the same factor",,20200330
+00838005,178320,2021,2022,irds:무상증자,2022-03-30,2,clean ratio,18790321,20230302
+00983271,181710,2021,2022,irds:무상증자,2022-01-01,2,clean ratio,17952890,20230320
+00983916,187420,2017,2018,irds:무상증자,2018-03-21,2,clean ratio,9086753,20190401
+00994994,187790,2017,2018,irds:무상증자,2018-02-13,1.2,clean ratio,7851267,20190328
+00620558,195990,2016,2017,par:액면병합,2017-12-30,0.2,"par value change, count moved by the same factor",,20180330
+00667425,200470,2021,2022,irds:무상증자,2022-11-07,1.482296403,shares before (outstanding),13640916,20230323
+01021949,206560,2015,2016,irds:무상증자,2016-12-22,1.763442369,shares before (outstanding),10811625,20170331
+00957568,214310,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",,20180402
+01065013,215380,2018,2019,irds:무상증자,2019-08-01,1.2,clean ratio,4862902,20200330
+01064069,215480,2021,2022,par:액면병합,2022-12-30,0.2,"par value change, count moved by the same factor",,20230320
+01065679,215790,2017,2018,par:액면병합,2018-12-30,0.2,"par value change, count moved by the same factor",,20190401
+00819073,216050,2021,2022,stmt:무상증자,2022-12-30,1.594089299,statement range 1.5941-1.5941 (geometric middle),,20230322
+01075126,223310,2016,2017,irds:무상증자,2017-03-22,2.027226909,shares before (outstanding),7545674,20180330
+00374020,063760,2020,2021,irds:무상증자,2021-03-26,2,clean ratio,4416630,20220318
+00961774,179900,2017,2018,irds:무상증자,2018-11-09,3,clean ratio,10532750,20190401
+01042979,205470,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",,20180330
+01109955,219420,2017,2018,irds:무상증자,2018-02-26,5.85,clean ratio,7863700,20190329
+01097906,226360,2016,2017,par:액면분할,2017-12-30,5,"par value change, count moved by the same factor",,20180329
+00556712,238490,2019,2020,irds:무상증자,2020-06-25,2,clean ratio,5656118,20210316
+00963976,255220,2018,2019,irds:무상증자,2019-08-08,3,clean ratio,23502766,20200330
+01037214,256940,2019,2020,irds:무상증자,2020-05-21,3,clean ratio,10142392,20210322
+01182408,258790,2018,2019,stmt:무상증자,2019-12-30,1.929928881,statement range 1.7351-2.1467 (geometric middle),,20200330
+01144028,260930,2020,2021,irds:무상증자,2021-03-26,2,clean ratio,9219440,20220322
+00571298,263600,2018,2019,irds:무상증자,2019-07-16,2,clean ratio,7965155,20200330
+00962223,263860,2017,2018,irds:무상증자,2018-07-06,1.95,clean ratio,4589700,20190329
+00867849,173130,2015,2016,irds:무상증자,2016-04-22,4.95,clean ratio,790000,
+00811372,194700,2021,2022,irds:무상증자,2022-09-07,2,clean ratio,8851108,20230322
+01128622,239340,2018,2019,par:액면분할,2019-12-30,5,"par value change, count moved by the same factor",,20200330
+01182550,245620,2020,2021,irds:무상증자,2021-03-18,2,clean ratio,40609344,20220318
+01344336,226330,2018,2019,irds:무상증자,2019-08-27,2.2,clean ratio,5753438,20200330
+01275665,302550,2017,2018,irds:무상증자,2018-02-28,2.15,clean ratio,2358923,
+00601191,299030,2020,2021,irds:무상증자,2021-03-23,2,clean ratio,3516971,20220322
+01319899,302440,2019,2020,irds:무상증자,2020-10-20,3,clean ratio,4080000,20210323
+01276026,314130,2017,2018,irds:무상증자,2018-09-10,2,clean ratio,2616000,
+01359815,320000,2019,2020,par:액면분할,2020-12-30,5,"par value change, count moved by the same factor",,20210319
+01014718,361390,2020,2021,stmt:무상증자,2021-12-30,3.263093707,statement range 3.0185-3.5275 (geometric middle),,20220322
+00545716,089860,2020,2021,irds:무상증자,2021-05-17,2.5,clean ratio,17653800,20220315
+00636656,099430,2020,2021,irds:무상증자,2021-02-05,2,clean ratio,6239500,20220323
+01012066,195940,2019,2020,irds:무상증자,2020-02-21,1.109446,shares before (outstanding),218892,
+00760971,259960,2020,2021,par:액면분할,2021-12-30,5,"par value change, count moved by the same factor",,20220314
+01393721,331380,2020,2021,par:액면분할,2021-12-30,5,"par value change, count moved by the same factor",,20220318
+01440153,351320,2020,2021,par:액면분할,2021-12-30,5,"par value change, count moved by the same factor",,20220318
+00531078,084440,2021,2022,par:액면분할,2022-09-29,5,"par value change, count moved by the same factor",,20221215
+01419135,344860,2021,2022,par:액면분할,2022-12-30,5,"par value change, count moved by the same factor",,20230320
+00622787,377740,2020,2021,irds:무상증자,2021-03-17,16,shares before (outstanding),87708795,
+01573284,391710,2021,2022,par:액면분할,2022-12-30,5,"par value change, count moved by the same factor",,20230321

@@ -12,7 +12,7 @@ Writes (step2/):
   derived_events.csv  the basis events stage A derived from evidence already held (증자(감자) 현황, par value,
                       statements);
   counts_a.csv        the per-date count tables of the hand-back.
-and step1/share_table.csv (12-20 item 4).
+and step1/share_table.csv (12-20 item 4). Needs step2/px_d.csv (px_api.py: the real close on each start date).
 """
 import os, sys, re, csv, json, math, statistics, argparse, collections, datetime as dt
 
@@ -51,9 +51,9 @@ def fmt(v):
     return v
 
 
-def chain(I, corp, L, k=5):
-    """the k latest fiscal periods ending at L, in the company's report list (short periods included)"""
-    P = sorted(set(I.P.get(corp, [])) | {L})
+def chain(I, corp, L, D, k=5):
+    """the k latest fiscal periods ending at L, in the company's report list as known at D (short periods included)"""
+    P = sorted(set(A.periods_at(I, corp, D)) | {L})
     i = P.index(L)
     out = []
     for j in range(k):
@@ -61,10 +61,10 @@ def chain(I, corp, L, k=5):
     return out
 
 
-def all_chain(I, corp, L, years):
-    """every fiscal period from L back to the earliest one held"""
+def all_chain(I, corp, L, years, D):
+    """every fiscal period from L back to the earliest one held (report list as known at D)"""
     lo = min(years) if years else L
-    out, p, P = [], L, sorted(set(I.P.get(corp, [])) | {L})
+    out, p, P = [], L, sorted(set(A.periods_at(I, corp, D)) | {L})
     while p >= lo:
         out.append(p)
         i = P.index(p) if p in P else None
@@ -109,7 +109,7 @@ def company_date(I, corp, D, urow, extra, stats):
         out.update(status="left out", why="latest 사업보고서 has no structured statements (013)")
         return out, years_rows, gp
     yrs, bad = A.years_at(I, corp, D)
-    short, first = A.short_periods(I, corp)
+    short, first = A.short_periods(I, corp, D)
     Dd = dt.date.fromisoformat(D)
 
     # share counts and the gate, on the year-ends known at D
@@ -174,7 +174,7 @@ def company_date(I, corp, D, urow, extra, stats):
         out.update(status="left out", why="latest report unreadable at the date (" + bad[Ld] + ")")
         return out, years_rows, gp
 
-    win = chain(I, corp, Ld, 5)
+    win = chain(I, corp, Ld, D, 5)
     out["years_window"] = " ".join(win)
     Ly = int(Ld[:4])
 
@@ -210,7 +210,7 @@ def company_date(I, corp, D, urow, extra, stats):
         roes = [chk[k]["roe"] for k in gy]
         o.update(years_used=" ".join(gy), normroe=sum(roes) / len(roes), normroe_med=statistics.median(roes),
                  normroe_3=sum(roes[:3]) / 3, roe_list=" ".join(f"{x:.6g}" for x in roes))
-        allg = [k for k in all_chain(I, corp, Ld, list(yrs)) if good(k, keep_short)]
+        allg = [k for k in all_chain(I, corp, Ld, list(yrs), D) if good(k, keep_short)]
         o["normroe_all"] = sum(chk[k]["roe"] for k in allg) / len(allg)
         o["years_all"] = len(allg)
         med = o["normroe_med"]
@@ -230,7 +230,7 @@ def company_date(I, corp, D, urow, extra, stats):
         if drow is not None and (drow.get("first_dt") or "9") < dcut and fnum(drow["dps0"]) is not None:
             dps, dhow, dbas = fnum(drow["dps0"]), f"alotMatter {drow['bsns_year']} 당기", per_end(lt)
         else:
-            nxt = [p for p in I.P.get(corp, []) if lt < p <= Ld]
+            nxt = [p for p in A.periods_at(I, corp, D) if lt < p <= Ld]
             d2 = I.div.get((corp, nxt[0])) if nxt else None
             if d2 is not None and (d2.get("first_dt") or "9") < dcut and fnum(d2["dps1"]) is not None:
                 dps, dhow, dbas = fnum(d2["dps1"]), f"alotMatter {d2['bsns_year']} 전기", per_end(nxt[0])
@@ -267,22 +267,51 @@ def company_date(I, corp, D, urow, extra, stats):
                                      > 1.01 * (srow.get("common_out") or srow.get("common_out_raw")))
     # n: the share-count window (year-ends of L-3 .. L), rule 2, the gate
     out.update(n_block(I, corp, D, g0, g, Ly, gp, stats))
+    # derived basis events dated on or before D whose ratio comes from a report first received on or after D
+    late = [e for e in extra.get(corp, []) if e["date"] <= Dd and (e.get("src_first_dt") or "0") >= dc]
+    out["derived_from_later_report"] = "; ".join(f"{e['date']} {e['kind']} x{e['ratio']:.4g} ({e['src']}, received "
+                                                 f"{e['src_first_dt']})" for e in late)
 
-    # the price on D and its share basis
-    bar = A.naver_close(stock, D)
+    # the price on D: the real close (Naver's unadjusted daily price API, px_api.py), else a factor pinned by the KRX
+    # tick grid on the Naver bars up to D, else none (left out). The adjusted Naver bar on D is kept for the checks.
+    bar5 = A.naver_bar(stock, D)
+    bar = (bar5[3], bar5[4]) if bar5 else None
     out["px_naver"] = bar[0] if bar else None
     out["vol_on_date"] = bar[1] if bar else None
     evs = g["evs"] if g else A.events(I, corp, stock, extra)
     B, used, unres, at = A.after_d(evs, D)
-    out["basis_after_d"] = B
+    out["basis_after_d"] = B                         # the old P_D factor (Naver close x B); a check only
+    out["px_d_old"] = bar[0] * B if bar else None
+    api = I.px.get((D, stock)) or {}
+    pa = fnum(api.get("px_api"))
+    px, src = None, ""
+    if bar is not None and pa:
+        px, src = pa, "API"
+        out["px_on_tick"] = int(A.on_tick(pa, out["market"], D))
+        fx = [fnum(api.get(k)) / x for k, x in (("open_api", bar5[0]), ("high_api", bar5[1]), ("low_api", bar5[2]),
+                                                ("px_api", bar5[3])) if fnum(api.get(k)) and x]
+        out["api_factor"] = pa / bar[0]
+        out["api_factor_spread"] = (max(fx) / min(fx) - 1) if fx else None
+        out["api_factor_loose"] = int(bool(fx) and max(fx) / min(fx) - 1 > max(0.01, 3 / min(x for x in bar5[:4] if x)))
+    elif bar is not None:
+        F, pf, info = A.tick_factor(stock, D, out["market"], B)
+        out.update(px_factor=F, px_factor_hit=info.get("hit"), px_factor_chance=info.get("log10_chance"),
+                   px_factor_why=info.get("why", ""), px_api_none=api.get("why_none", "") or "not asked")
+        if pf:
+            px, src = pf, "tick-grid factor"
+            out["px_on_tick"] = 1
+        else:
+            src = "none"
+    out["px_d_src"] = src
+    out["px_old_vs_new"] = (out["px_d_old"] / px - 1) if (px and out["px_d_old"]) else None
     out["basis_after_d_events"] = "; ".join(f"{e['date']} {e['kind']} x{(e.get('ratio') or e.get('pxf')):.4g}"
                                             for e in used)
     out["basis_unresolved_after_d"] = "; ".join(f"{e['date']} {e['kind']}" for e in unres)
+    out["unresolved_after_d"] = int(bool(unres))    # spec line 28: out only of the 1-, 3-, 5-year windows with the day
     out["basis_event_at_d"] = "; ".join(f"{e['date']} {e['kind']}" for e in at)
     for yrs_, tag in ((1, "1y"), (3, "3y"), (5, "5y")):      # event dates only (the spec leaves these out of a window)
         end = dt.date(Dd.year + yrs_, Dd.month, Dd.day)
         out[f"unresolved_within_{tag}"] = int(any(e["date"] <= end for e in unres))
-    px = (bar[0] * B) if bar else None
     out["px_d"] = px
     ye_l = per_end(out["latest_year"]) if out.get("latest_year") else None
     conf = [e["date"] for e in evs if (e["cls"] == "basis" and e.get("ratio")) or e.get("pxf")]
@@ -301,8 +330,8 @@ def company_date(I, corp, D, urow, extra, stats):
     def price_ok(status_why):
         if bar is None:
             return "no Naver bar on the date"
-        if unres:
-            return "price basis unresolved: an unconfirmed share-count day after the date"
+        if px is None:
+            return "no real close on the date: no API row and the tick grid does not pin a factor"
         if at:
             return "price basis unresolved: a share-basis event at the date"
         if spin:
@@ -313,6 +342,7 @@ def company_date(I, corp, D, urow, extra, stats):
 
     pwhy = price_ok(None)
     out["price_issue"] = pwhy
+    out["in_but_no_real_close"] = int(out["status"] == "in" and pwhy.startswith("no real close"))
     if out["status"] == "in" and pwhy:
         out.update(status="left out", why=pwhy)
     if out["status"] == "in":
@@ -352,7 +382,7 @@ def company_date(I, corp, D, urow, extra, stats):
         out["latest_year_ks"] = ks["latest_year"]
     # report-only inputs
     out.update(pipe(yrs, chk, Ld, f_to, Dd))
-    out.update(rpm_hist(I, corp, yrs, chk, Ld))
+    out.update(rpm_hist(I, corp, yrs, chk, Ld, D))
     return out, years_rows, gp
 
 
@@ -381,13 +411,13 @@ def pipe(yrs, chk, Ld, f_to, Dd):
     return o
 
 
-def rpm_hist(I, corp, yrs, chk, Ld):
+def rpm_hist(I, corp, yrs, chk, Ld, D):
     """RPM from history (report only), 8 or more good full years in a row ending at the latest: (mean 지배주주 순이익 of
     the last 3 years - mean of the first 3) / (profit kept plus new share money in between). In between = years 3 to
     N-2 (the two windows' middle years are 2 and N-1, and money kept in year k earns from year k+1). Kept = 지배주주
     순이익 - 배당금 지급 (cash flow); new share money = the cash flow's 주식의 발행 line (buy-backs are not held)."""
     ks = []
-    for k in all_chain(I, corp, Ld, list(yrs)):
+    for k in all_chain(I, corp, Ld, list(yrs), D):
         if k in chk and not chk[k]["drop"] and not chk[k]["short"] and yrs[k]["nio"] is not None:
             ks.append(k)
         else:
@@ -438,7 +468,8 @@ def classify(I, p0, p1):
 def n_block(I, corp, D, g0, g, Ly, gp, stats):
     """n on the year-ends of L-3 .. L (spec "Inputs"; 12-20 items 1 and 2; 12-21 items 1 and 2; 12-23 item 6)."""
     o = {"n": 0.0, "n_cap": 0.0, "no_share_count": "", "n_years": "", "gate_touched": 0, "gate_unmatched": 0,
-         "gate_how": "", "rule2": "", "bonus_no_ratio_cut": ""}
+         "gate_how": "", "rule2": "", "bonus_no_ratio_cut": "", "gate_pairs_stmt_served_after_d": 0,
+         "gate_pairs_cf_known_at_d": 0, "rule2_sce_served_after_d": 0}
     if not g or not g["rows"]:
         o["no_share_count"] = "no year-end count"
         return o
@@ -462,7 +493,10 @@ def n_block(I, corp, D, g0, g, Ly, gp, stats):
                    "basis_events_with_derived": q["basis_events"] if q else "",
                    "adj_chg_with_derived": q["adj_chg"] if q else "", "verdict": v, "how": how,
                    "real_events": p["real_events"], "struct_events": p["struct_events"], "hold_days": p["hold_days"],
-                   "par0": p["par0"], "par1": p["par1"]})
+                   "par0": p["par0"], "par1": p["par1"], "cf_share_issue_won": (q or p)["cf_share_issue_won"],
+                   "cf_src": (q or p)["cf_src"], "cf_served": (q or p)["cf_served"],
+                   "stmt_served_after_d_y1": p["stmt_served_after_d_y1"],
+                   "stmt_served_after_d_y0": p["stmt_served_after_d_y0"]})
     # a pair that only became large once derived events were placed (none expected): listed, treated as unmatched
     for (a, b), q in p1.items():
         if q["adj_flag"] and Ly - 3 <= a and b <= Ly and (a, b) not in verdict:
@@ -473,6 +507,10 @@ def n_block(I, corp, D, g0, g, Ly, gp, stats):
             verdict[(a, b)] = (v, "after derived events: " + how)
             gp.append({"start_date": D, "corp_code": corp, "stock_code": q["stock_code"], "name": q["name"], "y0": a,
                        "y1": b, "adj_chg_with_derived": q["adj_chg"], "verdict": v, "how": "after derived events: " + how})
+    o["gate_pairs_stmt_served_after_d"] = sum(1 for (a, b) in verdict if (p1.get((a, b)) or {}).get(
+        "stmt_served_after_d_y1") or (p1.get((a, b)) or {}).get("stmt_served_after_d_y0"))
+    o["gate_pairs_cf_known_at_d"] = sum(1 for (a, b) in verdict if (p1.get((a, b)) or {}).get("cf_src")
+                                        == "version known at D")
     o["gate_touched"] = int(bool(verdict))
     o["gate_unmatched"] = int(any(v == "unmatched" for v, _ in verdict.values()))
     o["gate_how"] = "; ".join(f"{a}-{b} {v}: {h[:80]}" for (a, b), (v, h) in sorted(verdict.items()))
@@ -482,6 +520,8 @@ def n_block(I, corp, D, g0, g, Ly, gp, stats):
     for j, why in r2:
         cut = max(cut, j)
     o["rule2"] = "; ".join(w for _, w in r2)
+    o["rule2_sce_served_after_d"] = sum(1 for j, w in r2 if w.startswith("자본변동표")
+                                        and (p1.get((ys[j - 1], ys[j])) or {}).get("stmt_served_after_d_y1"))
     nr = [(j, f"{ys[j - 1]}-{ys[j]}") for j in range(1, len(ys)) if verdict.get((ys[j - 1], ys[j]), ("",))[0] == "no-ratio"]
     for j, why in nr:
         cut = max(cut, j)
@@ -593,15 +633,74 @@ def counts(I, out, yrows, gps):
             add("5 share-count gate", "company-dates cut at a basis event with no ratio", D)
         if o.get("price_issue"):
             add("7 price on the date", o["price_issue"], D)
-        if o.get("basis_unresolved_after_d"):
-            for tag in ("1y", "3y", "5y"):
-                if o.get(f"unresolved_within_{tag}"):
-                    add("7 price on the date", f"  of which the unconfirmed day is within {tag[0]} year(s) of the date", D)
         if o.get("halted_on_date"):
             add("7 price on the date", "bar on the date has zero volume (halted)", D)
-        if o.get("basis_after_d_events"):
-            add("7 price on the date", "Naver close put back on the date's share basis (events after the date)", D)
+        if o.get("px_d_src"):
+            add("7a P_D source (company-dates with a Naver bar on the date)", {
+                "API": "real close from the API", "tick-grid factor": "no API row: factor pinned by the tick grid",
+                "none": "no API row, factor not pinned: left out"}[o["px_d_src"]], D)
+            if o["px_d_src"] != "API":
+                add("7a P_D source (company-dates with a Naver bar on the date)",
+                    "  why no API row: " + (o.get("px_api_none") or ""), D)
+            if o["px_d_src"] == "none":
+                add("7a P_D source (company-dates with a Naver bar on the date)",
+                    "  why not pinned: " + re.sub(r"\(chance .*\)|^\d+ ", "", o.get("px_factor_why") or "").strip(), D)
+            if o["status"] == "in":
+                add("7a P_D source (company-dates with a Naver bar on the date)", "in, P_D from " + o["px_d_src"], D)
+            if o["px_d_src"] == "API":
+                add("7a P_D source (company-dates with a Naver bar on the date)", "API close off the KRX tick grid", D, 0)
+                add("7a P_D source (company-dates with a Naver bar on the date)",
+                    "API open / high / low / close do not scale with the Naver bar by one factor", D, 0)
+            if o["px_d_src"] == "API" and not o.get("px_on_tick"):
+                add("7a P_D source (company-dates with a Naver bar on the date)", "API close off the KRX tick grid", D)
+            if o["px_d_src"] == "API" and o.get("api_factor_loose"):
+                add("7a P_D source (company-dates with a Naver bar on the date)",
+                    "API open / high / low / close do not scale with the Naver bar by one factor", D)
+        if o.get("px_old_vs_new") is not None:
+            x = abs(o["px_old_vs_new"])
+            b = ("same (under 0.05%)" if x < 0.0005 else "0.05% to 1%" if x < 0.01 else "1% to 5%" if x < 0.05 else
+                 "5% to 10%" if x < 0.10 else "10% to 50%" if x < 0.50 else "50% or more")
+            add("7b old P_D (Naver close x B(D)) vs new P_D, company-dates with both", b, D)
+            if o["status"] == "in":
+                add("7b old P_D (Naver close x B(D)) vs new P_D, company-dates with both", "  in: " + b, D)
+        if o.get("unresolved_after_d") and o.get("px_d") is not None:
+            add("7c unconfirmed share-count day after the date (kept, flagged)", "company-dates with a price", D)
+            if o["status"] == "in":
+                add("7c unconfirmed share-count day after the date (kept, flagged)", "in", D)
+                for tag in ("1y", "3y", "5y"):
+                    if o.get(f"unresolved_within_{tag}"):
+                        add("7c unconfirmed share-count day after the date (kept, flagged)",
+                            f"  in, the day within {tag[0]} year(s): out of the windows of {tag[0]}+ years", D)
+        if o.get("gate_pairs_stmt_served_after_d"):
+            add("5c gate evidence served after the date", "pairs touched whose 재무상태표 / 자본변동표 lines come "
+                "from a version served after the date", D, o["gate_pairs_stmt_served_after_d"])
+            add("5c gate evidence served after the date", "  company-dates with such a pair", D)
+            if o["status"] == "in":
+                add("5c gate evidence served after the date", "  of which in", D)
+        if o.get("gate_pairs_cf_known_at_d"):
+            add("5c gate evidence served after the date", "pairs touched whose cash-flow 주식의 발행 line is read in the "
+                "version known at the date", D, o["gate_pairs_cf_known_at_d"])
+        if o.get("rule2_sce_served_after_d"):
+            add("5c gate evidence served after the date", "rule-2 cuts from a 자본변동표 served after the date", D,
+                o["rule2_sce_served_after_d"])
+            add("5c gate evidence served after the date", "  company-dates with such a cut", D)
+        if o.get("derived_from_later_report"):
+            add("5c gate evidence served after the date", "company-dates using a derived ratio from a report "
+                "received after the date", D)
+            if o["status"] == "in":
+                add("5c gate evidence served after the date", "  of which in", D)
+        if o.get("in_but_no_real_close"):
+            add("7d robustness: the price on the date", "would be in, but no real close (left out; Naver x B(D) "
+                "kept in px_d_old)", D)
         if o["status"] == "in":
+            add("7d robustness: the price on the date", "in", D)
+            if o.get("px_d_src") == "API":
+                add("7d robustness: the price on the date", "in, P_D from the API only (tick-grid factors out)", D)
+            if not o.get("unresolved_after_d"):
+                add("7d robustness: the price on the date", "in, no unconfirmed share-count day after the date", D)
+            if not o.get("derived_from_later_report"):
+                add("7d robustness: the price on the date", "in, no derived ratio from a report received after the "
+                    "date", D)
             add("8 in: inputs", "in", D)
             if o.get("latest_fallback"):
                 add("8 in: inputs", "latest year is the year before the latest report", D)
@@ -633,6 +732,9 @@ def counts(I, out, yrows, gps):
                 add("8 in: inputs", "uses a statement read in the version known at the date", D)
             if (o.get("normroe") or 0) <= 0:
                 add("8 in: inputs", "normal ROE at or below zero", D)
+    for r in A.rows(os.path.join(A.STEP0, "universe.csv")):   # only start_date and excluded are read here
+        if r["excluded"] == "financial":
+            add("1 universe", "not in the universe: financial by today's KSIC code (known weakness)", r["start_date"])
     for g in gps:
         key = re.sub(r"[\d,]+ of [\d,]+ new shares", "N of M new shares", re.split(r" · | \(| / 증자\(", g["how"])[0])[:90]
         add("5b gate: pairs touched, by verdict and how", f"{g['verdict']}: {key}", g["start_date"])

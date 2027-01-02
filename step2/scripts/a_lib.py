@@ -2,8 +2,9 @@
 the "Changes before results" of 12-20, 12-21, 12-23 and 12-30). Research only.
 
 No DART call: every DART value comes from step 1's files and its cache, read through gate1's client, whose transport
-raises on any call. No price after a start date is read: naver_close(code, D) reads the Naver bars line by line and
-stops at the first bar dated after D, and returns only the bar dated D.
+raises on any call. No price after a start date is read: the real close on D comes from step2/px_d.csv (px_api.py,
+which parses only the API row dated D); naver_bar(code, D) and bars_upto(code, D) read the Naver bars line by line and
+stop at the first bar dated after D without parsing it.
 
 Stage A computes no outcome. It does not read step1/delisting_classes.csv or any price after a start date.
 """
@@ -96,7 +97,6 @@ class Inputs:
         self.Lr = {c: dict(x.split(":") for x in p["latest_report"].split()) for c, p in self.plan.items()}
         rep = rows(os.path.join(STEP1, "reports.csv"))
         self.ridx = L.report_index(rep)                    # corp -> period -> {first_dt, versions}
-        self.P = {c: sorted(v) for c, v in self.ridx.items()}
         self.fin = {}                                      # (corp, period) -> {"fs", "served_dt", "cols": {col: row}}
         for r in rows(os.path.join(STEP1, "fin.csv")):
             e = self.fin.setdefault((r["corp_code"], r["period"]), {"fs": r["fs"], "bsns_year": r["bsns_year"],
@@ -134,6 +134,12 @@ class Inputs:
         for r in (sk.get("bonus") or {}).get("rec") or []:
             if len(r) > 6 and isinstance(r[6], dict) and fnum(r[6].get("px")):
                 self.bonus_px[(r[0], r[1])] = fnum(r[6]["px"])
+        self.px = {}                                       # (D, stock) -> the real close on D (px_api.py)
+        pp = os.environ.get("BR02_PX_D") or os.path.join(STEP2, "px_d.csv")   # (the variable: tests only)
+        if not os.path.exists(pp):
+            raise SystemExit("step2/px_d.csv is missing: run step2/scripts/px_api.py first (the real close on D)")
+        for r in rows(pp):
+            self.px[(r["start_date"], r["stock_code"])] = r
         self.manual = dict(L.fd.KR_HOLD_MANUAL)             # the pipeline's hand-checked hold days (worktree copy)
         if not self.manual:
             raise SystemExit("KR_HOLD_MANUAL is empty: the price basis of its days would be unresolved")
@@ -145,10 +151,16 @@ NAVER_LOG = collections.Counter()                   # lines read per outcome: "d
 
 
 def naver_close(code, D):
-    """The Naver bar dated D: (close, volume) or None. Reads the file line by line; of each line it first reads only
-    the 8-digit date, and stops at the first date after D without parsing that line's numbers, so no bar after D is
-    read. A date with two different values, or a close that is not a positive number, gives None (the pipeline's
-    naver_clean drops those bars)."""
+    """The Naver bar dated D: (close, volume) or None (see naver_bar)."""
+    b = naver_bar(code, D)
+    return (b[3], b[4]) if b else None
+
+
+def naver_bar(code, D):
+    """The Naver bar dated D: (open, high, low, close, volume) or None. Reads the file line by line; of each line it
+    first reads only the 8-digit date, and stops at the first date after D without parsing that line's numbers, so no
+    bar after D is read. A date with two different values, or a close that is not a positive number, gives None (the
+    pipeline's naver_clean drops those bars)."""
     p = os.path.join(NAVER, f"{code}.xml")
     if not os.path.exists(p):
         return None
@@ -169,11 +181,142 @@ def naver_close(code, D):
             NAVER_LOG["date"] += 1
             m = _BAR.search(raw.decode("euc-kr", errors="replace"))
             if m and m.group(1) == D.replace("-", ""):
-                got.append((fnum(m.group(5)), fnum(m.group(6))))
-    vals = {g for g in got if g[0] is not None and g[0] > 0}
+                got.append(tuple(fnum(m.group(i)) for i in (2, 3, 4, 5, 6)))
+    vals = {g for g in got if g[3] is not None and g[3] > 0}
     if len(vals) != 1:
         return None
     return next(iter(vals))
+
+
+def bars_upto(code, D, days=40):
+    """The Naver bars dated in [D - days, D] as (date, open, high, low, close); stops at the first bar after D, whose
+    numbers are never parsed."""
+    p = os.path.join(NAVER, f"{code}.xml")
+    d = D.replace("-", "").encode()
+    lo = (dt.date.fromisoformat(D) - dt.timedelta(days=days)).strftime("%Y%m%d").encode()
+    out = []
+    with open(p, "rb") as f:
+        for raw in f:
+            k = raw.find(b'item data="')
+            if k < 0:
+                continue
+            day = raw[k + 11:k + 19]
+            if day > d:
+                break
+            if day < lo:
+                continue
+            m = _BAR.search(raw.decode("euc-kr", errors="replace"))
+            if m:
+                out.append((m.group(1),) + tuple(fnum(m.group(i)) for i in (2, 3, 4, 5)))
+    return out
+
+
+# ── the KRX tick grid (호가가격단위) and a price factor pinned by it ────────────────────────────────────────────────────
+def _tick_table(mkt, D):
+    if D >= "2023-01-25":                              # one table for both markets from 2023-01-25
+        return ((2000, 1), (5000, 5), (20000, 10), (50000, 50), (200000, 100), (500000, 500)), 1000
+    if str(mkt).startswith("KOSDAQ"):
+        return ((1000, 1), (5000, 5), (10000, 10), (50000, 50)), 100
+    return ((1000, 1), (5000, 5), (10000, 10), (50000, 50), (100000, 100), (500000, 500)), 1000
+
+
+def krx_tick(p, mkt, D):
+    tab, top = _tick_table(mkt, D)
+    for lim, t in tab:
+        if p < lim:
+            return t
+    return top
+
+
+def on_tick(p, mkt, D):
+    """a real KRX price sits on the grid of its price band"""
+    return p is not None and p > 0 and abs(p / krx_tick(p, mkt, D) - round(p / krx_tick(p, mkt, D))) < 1e-9
+
+
+def grid_points(lo, hi, mkt, D):
+    """every KRX grid price in [lo, hi]"""
+    import numpy as np
+    tab, top = _tick_table(mkt, D)
+    out, a = [], 0
+    for lim, t in list(tab) + [(float("inf"), top)]:
+        b0, b1 = max(a, lo), min(lim, hi)
+        if b1 >= b0:
+            k0, k1 = math.ceil(b0 / t), math.floor(b1 / t)
+            if lim != float("inf") and k1 * t >= lim:
+                k1 -= 1
+            if k1 >= k0:
+                out.append(np.arange(k0, k1 + 1, dtype=float) * t)
+        a = lim
+    return np.concatenate(out) if out else np.array([])
+
+
+def _log10_binom_tail(n, k, p):
+    """log10 P(X >= k) for X ~ Binomial(n, p): the chance that k or more of n values sit on the grid by luck"""
+    if p >= 1:
+        return 0.0
+    if p <= 0:
+        return -math.inf if k > 0 else 0.0
+    terms = [math.lgamma(n + 1) - math.lgamma(j + 1) - math.lgamma(n - j + 1) + j * math.log(p)
+             + (n - j) * math.log1p(-p) for j in range(k, n + 1)]
+    m = max(terms)
+    return (m + math.log(sum(math.exp(t - m) for t in terms))) / math.log(10)
+
+
+def tick_factor(code, D, mkt, prior, days=40, band=1.1, min_hit=0.95, max_chance=-6.0, same_tol=0.01):
+    """The factor F that puts the Naver bars of the `days` days up to D (read only up to D) back on the KRX tick grid
+    (real price = bar x F), for a company-date with no real close from the API. Naver stores adjusted bars as whole
+    won, so a real price R gives a bar N near R / F, and R lies within about F of N x F. The grid repeats itself at
+    x10 (tick 5 under 5,000, 50 under 50,000, 500 under 500,000) and often fits F x 2 or F x 5 too, so it cannot tell
+    those apart on its own: the search stays within [prior / band, prior x band] around the factor the share-basis
+    events after D give (1 when there is none). Candidates are F = g / vmax for every grid price g; a candidate fits a
+    value when the value x F lies within F of a grid price.
+    -> (F, P_D on the grid, info) when the best candidate (most values fitted, then nearest the prior) fits at least
+       min_hit of the open / high / low / close values, the chance of that by luck is at most 10^max_chance, and every
+       candidate that fits min_hit gives a close within same_tol of it; else (None, None, info with the reason).
+    The settings were chosen on the company-dates that have the API close (px_check.py table 1): with F within 10% of
+    the prior, 1.9% of the pinned closes are more than 1% off the API close; from 10% to 40% away, 27% are."""
+    import numpy as np
+    bars = bars_upto(code, D, days)
+    if not bars or bars[-1][0] != D.replace("-", ""):
+        return None, None, {"why": "no bar on the date"}
+    v = np.array([x for b in bars for x in b[1:] if x and x > 0], dtype=float)
+    vmax = v.max()
+    g = grid_points(vmax * prior / band, vmax * prior * band, mkt, D)
+    if g.size == 0:
+        return None, None, {"why": "no grid price in range"}
+    F = np.unique(np.concatenate([g / vmax, [prior]]))
+    tab, top = _tick_table(mkt, D)
+    best = []
+    for i in range(0, F.size, 2000):
+        Fb = F[i:i + 2000]
+        R = np.outer(Fb, v)
+        T = np.full(R.shape, float(top))
+        for lim, t in reversed(tab):
+            T = np.where(R < lim, float(t), T)
+        dist = np.abs(R - np.round(R / T) * T)
+        hit = (dist <= Fb[:, None] + 1e-6)
+        pm = np.minimum(1.0, 2 * Fb[:, None] / T).mean(1)
+        for f, h, q in zip(Fb, hit.sum(1), pm):
+            best.append((int(h), float(f), float(q)))
+    n = int(v.size)
+    c = bars[-1][4]
+
+    def pd(f):
+        x = c * f
+        t = krx_tick(x, mkt, D)
+        return float(round(x / t) * t)
+    best.sort(key=lambda x: (-x[0], abs(math.log(x[1] / prior))))
+    h, fb, q = best[0]
+    ch = _log10_binom_tail(n, h, q)
+    info = {"n_values": n, "n_bars": len(bars), "prior": prior, "F": fb, "hit": h / n, "log10_chance": ch}
+    if h < min_hit * n:
+        return None, None, {**info, "why": f"no factor near the prior puts {min_hit:.0%} of the bar values on the grid"}
+    if ch > max_chance:
+        return None, None, {**info, "why": f"the grid does not pin the factor (chance 10^{ch:.1f})"}
+    alt = {pd(f) for hh, f, _ in best if hh >= min_hit * n}
+    if max(alt) / min(alt) - 1 > same_tol + 1e-12:
+        return None, None, {**info, "why": f"{len(alt)} different closes fit"}
+    return fb, pd(fb), {**info, "why": ""}
 
 
 # ── statements as known on D ───────────────────────────────────────────────────────────────────────────────────────
@@ -200,10 +343,17 @@ def report_values(I, corp, per, D):
     return a["cols"], f["fs"], how, a["read_rc"] or rc
 
 
-def period_keys(I, corp, per):
+def periods_at(I, corp, D):
+    """the 사업보고서 periods of the report list whose first version was received before D (D None: all of them)"""
+    d = D.replace("-", "") if D else None
+    return sorted(p for p, v in I.ridx.get(corp, {}).items() if d is None or v["first_dt"] < d)
+
+
+def period_keys(I, corp, per, D):
     """fiscal period end of each column of report per: col 0 = per, col k = the k-th earlier 사업보고서 period in the
-    report list (so a short year after a year-end change lines up), else 12 months back per missing report."""
-    P = I.P.get(corp, [per])
+    report list as known at D (so a short year after a year-end change lines up), else 12 months back per missing
+    report."""
+    P = periods_at(I, corp, D) or [per]
     if per not in P:
         P = sorted(set(P) | {per})
     i = P.index(per)
@@ -213,9 +363,10 @@ def period_keys(I, corp, per):
     return out
 
 
-def short_periods(I, corp):
-    """12-30 rule: a 사업보고서 period ending less than 12 months after the company's previous one. -> (set, first)"""
-    P = I.P.get(corp, [])
+def short_periods(I, corp, D):
+    """12-30 rule: a 사업보고서 period ending less than 12 months after the company's previous one, in the report list
+    as known at D. -> (set, first)"""
+    P = periods_at(I, corp, D)
     s = {P[i] for i in range(1, len(P)) if months(P[i]) - months(P[i - 1]) < 12}
     return s, (P[0] if P else None)
 
@@ -241,7 +392,7 @@ def years_at(I, corp, D):
         if cols is None:
             bad[per] = how
             continue
-        keys = period_keys(I, corp, per)
+        keys = period_keys(I, corp, per, D)
         for c, row in cols.items():
             if c not in keys:
                 continue
@@ -416,6 +567,28 @@ def factor(effs, t1, t2):
     return f
 
 
+def served_after(I, corp, D, per):
+    """True when the report of period per is read at D in a version other than the one served (the served version was
+    received on or after D): gate1's balance-sheet and 자본변동표 lines then come from a version served after D."""
+    if not per:
+        return False
+    rc = I.use.get((corp, D), {}).get(per)
+    return rc is not None
+
+
+def cf_known_at(I, corp, D, fy):
+    """The cash flow's 주식의 발행 line of the gate's y1 report as known at D (12-23 item 2): the served figure when
+    the served version was received before D, else the figure of the version known at D (fin_asof.csv).
+    -> (figure, source, served-after-D flag)"""
+    per = fy.get("period")
+    if not served_after(I, corp, D, per):
+        return fy.get("share_issue"), "served", 0
+    cols, fs, how, ver = report_values(I, corp, per, D)
+    if cols is None or 0 not in cols:
+        return fy.get("share_issue"), "served after D: " + how, 1
+    return fnum(cols[0].get("share_issue")), "version known at D", 1
+
+
 def gate_at(I, corp, D, extra, with_layers=True):
     """The share-count gate at D on the year-ends known at D (gate1's code: counts, rescale of DART unit errors, basis
     events and their assignment, pairs beyond +30% / -20%, and the layers of evidence)."""
@@ -450,6 +623,11 @@ def gate_at(I, corp, D, extra, with_layers=True):
         pk = par[a] / par[b] if (a in par and b in par and par[a] and par[b]) else None
         fy = fin.get(b) or {}
         dci = (r1["cum_isu"] - r0["cum_isu"]) if (r1["cum_isu"] is not None and r0["cum_isu"] is not None) else None
+        cf, cf_src = fy.get("share_issue"), "served"
+        late1 = late0 = 0                                # the y1 / y0 statements the gate reads were served on/after D
+        if D:
+            cf, cf_src, late1 = cf_known_at(I, corp, D, fy)
+            late0 = int(served_after(I, corp, D, (fin.get(a) or {}).get("period")))
         p = {"corp_code": corp, "stock_code": stock, "name": I.G["plan"][corp]["name"], "y0": a, "y1": b,
              "ye0": r0["stlm"], "ye1": r1["stlm"], "out0": r0["out"], "out1": r1["out"],
              "rescaled": (r0["rescaled"] + " " + r1["rescaled"]).strip(), "raw_chg": r1["out"] / r0["out"] - 1,
@@ -463,7 +641,10 @@ def gate_at(I, corp, D, extra, with_layers=True):
              "par0": par.get(a, ""), "par1": par.get(b, ""), "par_ratio": pk, "iss0": r0["iss"], "iss1": r1["iss"],
              "tes0": r0["tes"], "tes1": r1["tes"], "d_cum_issued": dci, "d_cum_decreased": r1["cum_dcrs"] - r0["cum_dcrs"],
              "d_redc": r1["redc"] - r0["redc"], "d_incnr": r1["incnr"] - r0["incnr"],
-             "cf_share_issue_won": fy.get("share_issue"), "other_out0": r0["other_out"], "other_out1": r1["other_out"],
+             "cf_share_issue_won": cf, "cf_src": cf_src, "cf_served": fy.get("share_issue"),
+             "stmt_served_after_d_y1": late1, "stmt_served_after_d_y0": late0,
+             "per1": fy.get("period"), "per0": (fin.get(a) or {}).get("period"),
+             "other_out0": r0["other_out"], "other_out1": r1["other_out"],
              "fs1": fs_of.get((corp, b)), "fs0": fs_of.get((corp, a))}
         if p["adj_flag"] and with_layers:
             fin_, det = gate1.layer(p)
@@ -542,6 +723,7 @@ def derive_extra(I, corp, D_last):
         if not p["adj_flag"]:
             continue
         new = []
+        src_dt = (I.ridx.get(corp, {}).get(p.get("per1")) or {}).get("first_dt", "")   # the y1 report's receipt
         lo, hi = p["ye0"] - dt.timedelta(days=gate1.TOL), p["ye1"] + dt.timedelta(days=gate1.TOL)
         items = irds_items(I, corp, p["y1"], lo, hi)
         bon = [x for x in items if "무상증자" in x[1] or "주식배당" in x[1]]
@@ -581,6 +763,10 @@ def derive_extra(I, corp, D_last):
             notes.append({"corp_code": corp, "stock_code": stock, "y0": p["y0"], "y1": p["y1"], "kind": "stmt:무상증자",
                           "date": day, "ratio": r_, "how": f"statement range {lo_:.4f}-{hi_:.4f} (geometric middle)",
                           "qty": ""})
+        for ev in new:
+            ev["src_first_dt"] = src_dt
+        for n_ in notes[len(notes) - len(new):]:
+            n_["src_first_dt"] = src_dt
         extra += new
     return extra, notes
 

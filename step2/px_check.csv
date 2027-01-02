@@ -1,0 +1,17 @@
+table,key,2017-04-03,2018-04-02,2019-04-01,2020-04-01,2021-04-01,2022-04-01,2023-04-03
+1 fallback tried on company-dates with the API close (as if it had none),tried,1604,1636,1713,1855,1953,2050,2137
+1 fallback tried on company-dates with the API close (as if it had none),pinned,1107,1180,1278,1388,1519,1691,1742
+1 fallback tried on company-dates with the API close (as if it had none),"  pinned, same close as the API",1053,1130,1236,1365,1486,1656,1694
+1 fallback tried on company-dates with the API close (as if it had none),"  in: pinned, same close as the API",894,962,1076,1248,1350,1501,1553
+1 fallback tried on company-dates with the API close (as if it had none),not pinned,497,456,435,467,434,359,395
+1 fallback tried on company-dates with the API close (as if it had none),"  pinned, within 1% of the API",28,20,12,1,11,10,17
+1 fallback tried on company-dates with the API close (as if it had none),"  in: pinned, within 1% of the API",23,17,10,1,10,9,16
+1 fallback tried on company-dates with the API close (as if it had none),"  pinned, 50% or more off",19,24,25,17,18,22,16
+1 fallback tried on company-dates with the API close (as if it had none),"  in: pinned, 50% or more off",17,21,21,14,17,21,13
+1 fallback tried on company-dates with the API close (as if it had none),"  pinned, 10% to 50% off",5,5,2,2,1,2,11
+1 fallback tried on company-dates with the API close (as if it had none),"  in: pinned, 10% to 50% off",3,4,1,2,1,1,9
+1 fallback tried on company-dates with the API close (as if it had none),"  pinned, 1% to 10% off",2,1,3,3,3,1,4
+1 fallback tried on company-dates with the API close (as if it had none),"  in: pinned, 1% to 10% off",1,1,3,3,3,1,4
+2 API closes,company-dates,1604,1636,1713,1855,1953,2050,2137
+2 API closes,off the KRX tick grid,0,0,0,0,0,0,0
+2 API closes,open / high / low / close do not scale with the Naver bar by one factor,0,0,0,0,0,0,0
